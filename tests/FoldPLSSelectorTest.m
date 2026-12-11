@@ -245,6 +245,53 @@ classdef FoldPLSSelectorTest < matlab.unittest.TestCase
                 'patworks:featureSelection:InvalidSupportingModel');
         end
 
+        function supportModelValueMatchesTheFactory(testCase,method)
+            % SupportModel= gives the selection of the same model made by a
+            % factory, and selectors with equal models are equal values.
+            [X,y] = regressionData();
+            byValue = patworks.featureSelection.FoldPLSSelector( ...
+                Method=method,Threshold=1,SupportModel=supportModel());
+            testCase.verifyEmpty(byValue.ModelFactory);
+            testCase.verifyEqual(byValue.SupportModel,supportModel());
+            testCase.verifyTrue(isequal(byValue,patworks.featureSelection.FoldPLSSelector( ...
+                Method=method,Threshold=1,SupportModel=supportModel())));
+            fittedValue = byValue.fit(X,y);
+            fittedFactory = foldSelector(method).fit(X,y);
+            testCase.verifyEqual(fittedValue.FeatureScores,fittedFactory.FeatureScores,AbsTol=0);
+            testCase.verifyEqual(fittedValue.getSupport(),fittedFactory.getSupport());
+            testCase.verifyEqual(fittedValue.Model.Coef,fittedFactory.Model.Coef,AbsTol=0);
+            testCase.verifyEqual(fittedValue.SupportModel,supportModel(),'The template stays unfitted.');
+            % In cross-validation it is refitted in every fold, as the factory.
+            [~,~,folds] = regressionData();
+            template = patworks.Pipeline({byValue,patworks.regression.PLS(NumComponents=1,Scale=false)});
+            reference = patworks.Pipeline({foldSelector(method),patworks.regression.PLS(NumComponents=1,Scale=false)});
+            cv = patworks.modelSelection.crossValidate(template,X,y,FoldIDs=folds,NJobs=1);
+            expected = patworks.modelSelection.crossValidate(reference,X,y,FoldIDs=folds,NJobs=1);
+            testCase.verifyEqual(cv.FoldScores,expected.FoldScores,AbsTol=0);
+        end
+
+        function rejectsInvalidSupportModel(testCase)
+            [X,y] = regressionData();
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector( ...
+                ModelFactory=@supportModel,SupportModel=supportModel()), ...
+                'patworks:featureSelection:InvalidModelFactory');
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector( ...
+                SupportModel=supportModel().fit(X,y)), ...
+                'patworks:featureSelection:InvalidSupportingModel');
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(SupportModel=3), ...
+                'patworks:featureSelection:InvalidSupportingModel');
+            testCase.verifyError(@() patworks.featureSelection.FoldPLSSelector(ModelFactory="PLS"), ...
+                'patworks:featureSelection:InvalidModelFactory');
+            selector = patworks.featureSelection.FoldPLSSelector( ...
+                SupportModel=patworks.decomposition.PCA());
+            testCase.verifyError(@() selector.fit(ones(4,2),(1:4).'), ...
+                'patworks:featureSelection:InvalidSupportingModel');
+            % The default is still the factory of a 2-LV PLS.
+            default = patworks.featureSelection.FoldPLSSelector();
+            testCase.verifyEmpty(default.SupportModel);
+            testCase.verifyClass(default.ModelFactory(),'patworks.regression.PLS');
+        end
+
         function unfittedTransformIsRejected(testCase)
             testCase.verifyError(@() foldSelector("vip").transform(ones(4,2)), ...
                 'patworks:estimator:NotFitted');

@@ -286,6 +286,26 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
                 Visible="off"), 'patworks:plot:Classes');
         end
 
+        function classScoresKeepEverySampleInsideTheAxes(testCase)
+            % An overflowing distance is drawn on the upper edge, not left out.
+            model = fit(patworks.classification.SIMCA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);
+            X = testCase.ClassX;
+            X(1, :) = 1e200;                    % Q overflows to Inf
+            d = patworks.SpectralData(X, Axis=testCase.Classes.Axis, Samples=testCase.Classes.Samples, Name="overflow");
+            for scale = ["none" "all" "auto"]
+                h = patworks.plot.classScores(model, d, LogScale=scale, Visible="off");
+                testCase.addTeardown(@() close(h.Figure));
+                testCase.verifyTrue(isinf(h.Data.DistanceA(1)), 'The data keeps the true distance.');
+                testCase.verifyEqual(h.Info.NumOffScale, 1);
+                xy = h.Info.Plotted;
+                testCase.verifyTrue(all(isfinite(xy), 'all'));
+                testCase.verifyTrue(all(xy(:, 1) >= h.Axes.XLim(1) & xy(:, 1) <= h.Axes.XLim(2)), scale);
+                testCase.verifyTrue(all(xy(:, 2) >= h.Axes.YLim(1) & xy(:, 2) <= h.Axes.YLim(2)), scale);
+                testCase.verifyTrue(h.Axes.XLim(1) < 1 && h.Axes.XLim(2) > 1, 'The class limit is shown.');
+                testCase.verifyEqual(h.Axes.XLim, h.Info.AxisLimits);
+            end
+        end
+
         function classScoresForPLSDAUseCentroidDistances(testCase)
             d = testCase.Classes;
             model = fit(patworks.classification.PLSDA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);

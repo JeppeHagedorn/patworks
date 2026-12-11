@@ -936,6 +936,22 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(window.Value, 15, 'The shared form shows the values of the selected step.');
             app.selectStep(4);
             testCase.verifyEqual(window.Value, 9);
+
+            % Only the form shown takes height: a short form after a tall
+            % one leaves no gap (each form has a row; the others are 0).
+            area = findobj(form.Children, 'flat', 'Type', 'uigridlayout');
+            testCase.assertNumElements(area, 1);
+            savgol = findall(app.Figure, 'Tag', 'Settings:SavGol');
+            testCase.verifyEqual(area.RowHeight{savgol.Layout.Row}, 'fit');
+            testCase.verifyEqual(nnz(cellfun(@(h) isequal(h, 0), area.RowHeight)), ...
+                numel(area.RowHeight) - 1);
+            app.selectStep(3);
+            msc = findall(app.Figure, 'Tag', 'Settings:MSC');
+            testCase.verifyEqual(area.RowHeight{msc.Layout.Row}, 'fit');
+            testCase.verifyEqual(area.RowHeight{savgol.Layout.Row}, 0);
+            app.selectStep(0);
+            testCase.verifyEqual(area.RowHeight{1}, 'fit', 'The empty text has row 1.');
+            testCase.verifyEqual(area.RowHeight{msc.Layout.Row}, 0);
         end
 
         function idleCoordinatorSettlesTheWindowOnce(testCase)
@@ -1107,11 +1123,26 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app = testCase.launch(X, Steps="SNV", LineBudget=100);
             app.addStep("MeanCenter");
             testCase.verifyGreaterThan(idle(), before);
+            expected = app.result();
+            code = app.generateCode();
             window = app.Figure;
             window.CloseRequestFcn(window, []);
-            testCase.verifyFalse(isvalid(app));
             testCase.verifyFalse(isvalid(window));
             testCase.verifyEqual(idle(), before, 'Closing leaves no timer behind.');
+            % The app stays for its result and code (owner: r = app.result()
+            % after closing); changes need the window.
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "MeanCenter"], 'The steps stay readable.');
+            testCase.verifyError(@() app.addStep("SNV"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.colorBy("cohort"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.previewSelected(true), 'patworks:app:Closed');
+            testCase.verifyError(@() app.showAllLines(true), 'patworks:app:Closed');
+            testCase.verifyError(@() app.undo(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(idle(), before);
 
             % A window deleted behind the app's back leaves the recipe usable.
             headless = testCase.launch(X, LineBudget=100);

@@ -207,6 +207,7 @@ calibration data and return <code>1</code> (inlier) or <code>-1</code> (outlier)
 <tr><td><code>CooksDistance(model)</code></td><td>Cook's distance, <code>4/N</code> default line</td></tr>
 <tr><td><code>mccvOutlierMap(template, X, y)</code></td><td>Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier</td></tr>
 <tr><td><code>OneClassSVM(Nu=0.05)</code></td><td>No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction <code>Nu</code> outside; for several clusters or curved structure, ideally on PCA scores (<a href="MODELS.html#support-vector-machines">Models</a>)</td></tr>
+<tr><td><code>scoreEllipse(model.XScores, Components=[1 2], Points=T)</code></td><td>Not a detector: the 95 % Hotelling T² ellipse of two score components (the limit, centre, covariance, boundary curve and which rows of <code>T</code> lie outside), as <code>patworks.plot.scores</code> draws it</td></tr>
 </tbody>
 </table>
 <p><code>mccvOutlierMap</code> refits the template on many random training subsets (or

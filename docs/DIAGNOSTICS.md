@@ -236,6 +236,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |
 | `OneClassSVM(Nu=0.05)` | No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction `Nu` outside; for several clusters or curved structure, ideally on PCA scores ([Models](MODELS.md#support-vector-machines)) |
+| `scoreEllipse(model.XScores, Components=[1 2], Points=T)` | Not a detector: the 95 % Hotelling T² ellipse of two score components (the limit, centre, covariance, boundary curve and which rows of `T` lie outside), as `patworks.plot.scores` draws it |
 
 `mccvOutlierMap` refits the template on many random training subsets (or
 whole `Groups`), so it finds samples whose prediction is poor whichever

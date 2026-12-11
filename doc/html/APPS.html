@@ -17,10 +17,14 @@ they are released.</p>
 <tbody>
 <tr><td><code>patworks.app.Data</code></td><td>Look at the spectra, cut axis ranges and exclude samples with a reason</td><td>the curated data, the <code>patworks.Curation</code> record, the original data and an optional first recipe step</td></tr>
 <tr><td><code>patworks.app.Preprocessing</code></td><td>Build a preprocessing recipe on live spectra</td><td>the unfitted <code>Pipeline</code>, the fitted one and the processed data</td></tr>
+<tr><td><code>patworks.app.CVScheme</code></td><td>Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes</td><td>the <code>makeSplits</code> split struct and the <code>makeSplits</code> call</td></tr>
+<tr><td><code>patworks.app.VariableSelection</code></td><td>Run selectors inside the CV folds; selection frequency, CV error with and without</td><td>the runs, the proposed regions, and the recipe with a selector step or fixed ranges</td></tr>
+<tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
+<tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the fitted PCA model, its T² and Q limits, the map and the selected samples</td></tr>
+<tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
 </tbody>
 </table>
-<p>More windows (CV scheme, variable selection, model) follow the same rules
-below.</p>
+<p>Every window follows the same rules below.</p>
 <h2 id="the-window">The window</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 app = patworks.app.Preprocessing(d.role(&quot;calibration&quot;));</code></pre>
@@ -32,9 +36,9 @@ the window up to date). At the bottom of the sidebar, <strong>Copy as code</stro
 the script that reproduces the result on the clipboard, and the primary
 button (<strong>Use recipe</strong>) hands the result back. While there are changes that
 were not handed back, the window title ends with •; undoing back to the
-state you handed back (or opened with) clears it. The time is shown in coral
-only when an update took longer than its budget (300 ms for an edit, 150 ms
-for a selection).</p>
+state you handed back (or opened with) clears it. The time is shown muted
+within its budget (300 ms for an edit, 150 ms for a selection), in amber up
+to twice the budget, and in coral above that.</p>
 <p>The plots follow the window size: they are the tiles of one MATLAB tiled
 layout, so stacked plots keep their x axes aligned and fill the plot area,
 share one colour bar beside the stack when the spectra are coloured by a
@@ -54,7 +58,12 @@ if ~isempty(r)
 end</code></pre>
 <p><code>pick</code> opens the window like the constructor (same inputs and options),
 waits (<code>uiwait</code>) and returns <code>result(app)</code> when you press the primary
-button, or <code>[]</code> when you close the window. The window closes either way.</p>
+button, or <code>[]</code> when you close the window. The window closes either way.
+The generated code uses the names of the variables you passed: the data
+(<code>VariableName=</code>), and for a matrix the responses or labels (<code>YName=</code> in
+Model and Variable selection, <code>LabelName=</code> in Classification); <code>pick</code> passes
+both names on. A data variable named like one the script assigns (<code>model</code>,
+<code>grid</code>, ...) is first copied to a free name (<code>modelData = model;</code>).</p>
 <h2 id="every-action-is-a-method">Every action is a method</h2>
 <p>Every control calls a public method, so a session can be scripted, tested or
 replayed without clicking. <code>Visible=&quot;off&quot;</code> creates the window hidden.</p>
@@ -83,11 +92,16 @@ it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <cod
 and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
 before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).
 The idle settle that draws every line again adds a row of its own,
-<code>Settled: every line drawn</code>. The status bar shows an edit in coral above
-300 ms, a selection above 150 ms and the first frame above 3 s.</li>
-<li><code>close(app)</code> or <code>delete(app)</code> closes the window. Closing it with its close
-button asks first when changes were not handed back with the primary
-button.</li>
+<code>Settled: every line drawn</code>. The status bar shows the time muted within
+its budget (an edit 300 ms, a selection 150 ms, the first frame 3 s), in
+amber up to twice the budget (for an edit the 600 ms worst case) and in
+coral above that.</li>
+<li><code>close(app)</code> closes the window and keeps <code>app</code>: <code>result(app)</code>,
+<code>generateCode(app)</code> and the read-only properties give the state at closing
+(<code>app.IsClosed</code> is true), and a change (an edit, undo, commit) raises
+<code>patworks:app:Closed</code>. Closing it with its close button does the same and
+asks first when changes were not handed back with the primary button.
+<code>delete(app)</code> also deletes the object.</li>
 </ul>
 <h2 id="the-gui-is-optional">The GUI is optional</h2>
 <p>A window only calls the public API, the same functions a script would. Its
@@ -99,6 +113,25 @@ isequal(pre, r.Processed)  % true</code></pre>
 <p>The test suite checks this for every window. No function outside the apps
 and plots needs a window, and closing a window leaves no timers or listeners
 behind.</p>
+<h2 id="default-cross-validation">Default cross-validation</h2>
+<p>Every window that cross-validates (Variable selection, Model,
+Classification) uses the same design when you pass no <code>Splits=</code>, and the CV
+scheme window opens on it too: <strong>venetian blinds with 5 splits</strong>. When the
+<code>SampleID</code>s repeat (replicate scans of one specimen), the scans of a
+specimen stay in one split (<code>Groups=</code> the SampleIDs), so no specimen is in
+training and test at once. For classification the blinds run within each
+class (<code>Labels=</code> the classes), so every class is in every split; with
+replicates too, both apply. Fewer splits are used only when there are fewer
+than five samples (specimens), or a class has fewer. The generated code
+always shows the <code>makeSplits</code> call, for example:</p>
+<pre><code class="language-matlab">splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5, Groups=cal.SampleID);</code></pre>
+<p>Pass <code>Splits=</code> (from the CV scheme window or <code>makeSplits</code>) to use another
+design.</p>
+<p>Every window reads the calibration rows by one rule, so splits made in one
+window index the same rows in another: the rows with <code>Role</code> "calibration";
+every row when there is no <code>Role</code> column or every <code>Role</code> is blank. Some
+blank roles among others are an error (<code>patworks:app:MissingRole</code>), never a
+guess.</p>
 <h2 id="keyboard-and-mouse">Keyboard and mouse</h2>
 <p>Shortcuts work while the focus is not in a text field (keys typed into a
 field are the field's own). F1 shows them, and the mouse actions, in an
@@ -112,7 +145,7 @@ overlay at the top right of the plots, with a button that opens this guide.</p>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help</td></tr>
-<tr><td>Esc</td><td>Hide the help; clear the named spectrum; in Data also clear the selection and end <strong>Brush to cut</strong></td></tr>
+<tr><td>Esc</td><td>Hide the help; clear the named spectrum; in Data also clear the selection and end <strong>Brush to cut</strong>; in Model, Classification and VariableSelection stop a run</td></tr>
 <tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
 </tbody>
 </table>
@@ -262,6 +295,331 @@ setting it cannot edit, raises <code>patworks:app:UnsupportedStep</code>, and a 
 <code>Pipeline</code> <code>patworks:app:FittedRecipe</code>.</li>
 <li>Click a spectrum to mark it in both plots and name it in the status bar
 (<code>highlightSpectrum(app, k)</code>); Esc clears it.</li>
+</ul>
+<h2 id="cv-scheme">CV scheme</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+splits = patworks.app.CVScheme.pick(d, Groups=&quot;Batch&quot;);   % waits until you press Use splits</code></pre>
+<p><code>patworks.app.CVScheme(d)</code> is a small viewer for choosing a cross-validation
+scheme and seeing whether it is honest before any model uses it. It takes a
+<code>SpectralData</code> (for data with a <code>Role</code> column, its calibration rows, as
+<code>d.role(&quot;calibration&quot;)</code>; <strong>Rows</strong> switches to every row), or a vector of
+responses <code>y</code> with optional <code>Groups=</code>, <code>SampleIDs=</code> and <code>Time=</code> vectors, or
+an existing split struct (<code>Splits=</code>, shown as the method <strong>Supplied
+splits</strong>). With no <code>Method=</code> it opens on the <a href="#default-cross-validation">default
+design</a>, the same splits the other windows
+use: venetian blinds, at most 5 splits (fewer for fewer specimens or a
+smaller class with <code>Classes=</code>), and <code>Groups=&quot;SampleID&quot;</code> when the SampleIDs
+of the data repeat. For a vector <code>y</code>, <code>SampleIDs=ids</code> with repeated IDs
+groups the same way: the code names the vector <code>sampleIDs</code>
+(<code>Groups=sampleIDs</code>), and <strong>Groups</strong> offers it. With <code>Curation=</code> (from the <a href="#data">Data</a> window) the excluded
+scans are in no split: the splits index the rows of <code>apply(curation, d)</code>.</p>
+<ul>
+<li><strong>Method</strong> and its settings: the <code>makeSplits</code> methods (k-fold, random,
+venetian, contiguous, group, stratified, leave one out, holdout, time,
+group-time) with only the settings each one uses (<code>NumFolds</code>,
+<code>NumRepeats</code>, <code>Seed</code>, <code>BlockSize</code>, <code>TestFraction</code>, <code>InitialTrainSize</code>,
+<code>TestSize</code>, <code>Gap</code>; 0 means the <code>makeSplits</code> default for the two time
+sizes). Every change makes the splits again with <code>makeSplits</code>; a setting
+it rejects is reported and the scheme stays as it was. Undo and redo
+recall the schemes from a cache.</li>
+<li><strong>Groups</strong> (a <code>Samples</code> column: batches, or <code>SampleID</code> for replicate
+scans) are checked in every scheme; <strong>Keep groups together</strong> also passes
+them to <code>makeSplits</code>, so each group stays in one fold. <strong>Classes</strong> are
+balanced over the folds where <code>makeSplits</code> can (stratified, random,
+holdout, contiguous, venetian).</li>
+<li><strong>The map</strong> has one row per sample and one column per split: training
+blue, test orange, unused light grey, gap purple; white lines separate
+repeats and, sorted by group, the groups. <strong>Sort rows by</strong> row order, y,
+group, time or test fold (a staircase when every row is tested once).
+Click a cell to name the sample and its role in that split.</li>
+<li><strong>How much is held out.</strong> A thin strip above the map has one stacked bar
+per split in the same colours (test, training, gap, unused), with the
+test share written above it (up to 25 splits): a contiguous scheme of 4
+blocks reads <em>25 %</em> over every column. Click a bar for the counts
+(<em>Split 3: 10 test (25 %), 30 training (75 %)</em>). The table's <strong>Held out
+per split</strong> line says the same for the whole scheme, <em>25 % (10 of 40
+rows) · training 75 %</em>, as a range when the splits differ (<em>32.5–35 %
+(13–14 of 40 rows)</em>), <em>1 row (2.5 %)</em> for leave one out, and how many
+rows are never tested (holdout, time designs).</li>
+<li><strong>Integrity.</strong> A group or a <code>SampleID</code> with rows in training <em>and</em> test
+of one split makes the CV error too optimistic: the window names them
+in coral above the table and marks their rows with a coral strip beside
+the map. Time designs on data with <code>Time=</code> are checked for time order.
+The table gives the scheme, how often each row is tested, the test rows
+per split, the groups, the replicates, the range of test-set medians of y
+and, with several roles, the cohorts in each test set.</li>
+<li><strong>y in each test set</strong>: the test values of every split (orange squares,
+with their range and median) against the range and median of all rows,
+so a stratification failure or a fold of extremes shows.</li>
+<li><strong>Hold for compare</strong> keeps the table of this scheme in a second column
+while you try another (<code>holdForCompare(app)</code>, <code>clearCompare(app)</code>).</li>
+</ul>
+<p><code>result(app)</code> is the split struct exactly as <code>makeSplits</code> makes it (pass it
+as <code>Splits=</code> to <code>crossValidate</code> and the searches), and <code>generateCode(app)</code>
+writes the call:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.CVScheme(d, Method=&quot;venetian&quot;, NumFolds=5, Visible=&quot;off&quot;);
+s = result(app);
+code = generateCode(app);   % cal = d.role(&quot;calibration&quot;); splits = ...makeSplits(cal.NumSamples, ...)
+eval(code);
+isequal(splits, s)          % true
+close(app)</code></pre>
+<p>Every control is a method: <code>setMethod</code>, <code>setOption</code>, <code>setGroups</code>,
+<code>keepGroupsTogether</code>, <code>setClasses</code>, <code>setRows</code>, <code>sortRows</code>,
+<code>holdForCompare</code>, <code>clearCompare</code>; <code>app.Checks</code> holds what the integrity
+panel says. See <code>help patworks.app.CVScheme</code>.</p>
+<h2 id="variable-selection">Variable selection</h2>
+<p><code>patworks.app.VariableSelection(cal)</code> runs variable selectors <strong>inside the
+cross-validation folds</strong> and shows how stable their choice is. Pick a
+selector (VIP, iPLS, CARS and MC-UVE are listed; tick <strong>More</strong> for SPA,
+CovSel and recursive PLS), set its main settings and the LVs of the PLS
+model whose CV error is compared, and press <strong>Run in CV folds</strong> (R). A run
+fits recipe + selector + PLS on the training rows of every fold with
+<code>crossValidate</code>, keeps each fold's selection and turns the masks into
+selection frequencies with <code>selectionStability</code> (its <code>Resamples</code> are the
+training rows of the folds). Runs are slow by nature: the status bar shows
+the fold and the time, <strong>Cancel</strong> (Esc) stops at the next fold with nothing
+changed, and every run is cached by selector, settings and LVs, so undo,
+redo and switching runs never compute again. Spectra and samples are never
+subsampled for speed.</p>
+<ul>
+<li><strong>Top:</strong> the mean calibration spectrum, with the proposed regions shaded
+green.</li>
+<li><strong>Frequency:</strong> how often each variable was selected over the training
+folds by the shown run, with the threshold (coral, dashed). With K folds
+frequencies come in steps of 1/K; they describe the procedure and are not
+p-values.</li>
+<li><strong>Strips:</strong> one row per run on the same axis (viridis, 0 to 1), so several
+selectors compare at a glance; click a strip to show that run.</li>
+<li><strong>CV error:</strong> RMSE of every fold (dots) and the pooled RMSECV (bar, with
+its value) of the PLS model without the selection and with each run, all
+on the same folds.</li>
+<li><strong>Proposed regions:</strong> consecutive variables selected in at least the
+threshold share of the folds (default 0.8). They are a proposal and are
+never applied by themselves. <strong>Accept as step</strong> appends the selector to
+the recipe (<code>result(app).Recipe</code>): it is refitted wherever the recipe is
+fitted, so cross-validation stays leak-free. <strong>Accept as ranges</strong> appends
+an <code>IndexSelector</code> of the regions instead and returns them in
+<code>result(app).Ranges</code>; they were chosen with every calibration sample, so a
+cross-validation of a model on them is optimistic, and the generated code
+says so. <strong>Dismiss</strong> hands back no selection.</li>
+</ul>
+<p>The folds default to the <a href="#default-cross-validation">shared design</a> (5
+venetian blinds, replicate scans of a <code>SampleID</code> kept together); pass <code>Splits=</code> (a <code>makeSplits</code> result) and
+<code>Recipe=</code> (an unfitted preprocessing <code>Pipeline</code>) to use your own. The code
+calls them <code>splits</code> and <code>recipe</code>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+app = patworks.app.VariableSelection(cal, Visible=&quot;off&quot;);
+setOption(app, &quot;NumComponents&quot;, 3);   % VIP of a 3-LV PLS model per fold
+run(app);
+acceptAsSelector(app);
+r = result(app);                      % r.Recipe ends in the fold-refitted selector
+close(app)</code></pre>
+<p><code>result(app)</code> equals (<code>isequal</code>) the struct <code>selection</code> that
+<code>generateCode(app)</code> makes: the VIP selector carries its supporting PLS model
+as a value (<code>FoldPLSSelector(SupportModel=...)</code>), not as a function handle.
+See <code>help patworks.app.VariableSelection</code> for every method.</p>
+<h2 id="model">Model</h2>
+<p><code>patworks.app.Model(d)</code> chooses a regression model and the value of its main
+tuning parameter by cross-validation. It takes the data (a <code>SpectralData</code>, or
+<code>X</code> and <code>y</code>), an optional preprocessing recipe (<code>Recipe=</code>, an unfitted
+<code>Pipeline</code>, for example <code>result(...).Recipe</code> of the Preprocessing window, a
+selector step included) and optional splits (<code>Splits=</code>, a <code>makeSplits</code> struct
+over the calibration rows; by default the <a href="#default-cross-validation">shared
+design</a>, written in the code). The model is fitted on the calibration rows only; test and
+validation rows are predicted by that calibration model.</p>
+<ul>
+<li><strong>Model</strong> lists the regressors of the catalogue (PLS, PCR, LS-SVM, k-NN;
+<code>patworks.app.Model.catalogue()</code>), with their settings below it.</li>
+<li><strong>Tuning grid</strong> is the parameter the CV curve runs over: the number of
+components for PLS and PCR, Gamma (on a log scale) for LS-SVM, the number
+of neighbours for k-NN (<code>setGrid(app, from, to, count)</code>).</li>
+<li><strong>Run cross-validation</strong> (R, <code>runCrossValidation(app)</code>) runs
+<code>patworks.modelSelection.crossValidate</code> of the whole <code>Pipeline</code>, recipe
+included, at every grid value, so every step is refitted in each training
+fold, and fits it on all calibration rows for the RMSEC. The status bar
+shows the progress; the button turns into <strong>Cancel</strong> (Esc) while it runs. Each
+value is computed once and kept, so choosing another value, undo, redo
+and going back to settings that were run are instant.</li>
+<li>The <strong>CV curve</strong> shows RMSECV (solid) and RMSEC (dashed) against the
+tuning value, with the range of the fold RMSEs, the chosen value and two
+aids: the lowest RMSECV and, for component counts, the value of van der
+Voet's randomisation test (<code>patworks.metrics.randomizationTest</code>: the fewest
+components whose cross-validated errors are not significantly larger than
+at the lowest RMSECV, p ≥ 0.05). When the calibration SampleIDs repeat,
+the test takes the replicate scans of one SampleID as one unit
+(<code>Groups=</code>), as the folds do, and the aid says <em>by SampleID</em>. Nothing is
+chosen for you: <strong>Use</strong> beside
+an aid (<code>useSuggestion(app, &quot;vanDerVoet&quot;)</code>) sets it as a change you can
+undo.</li>
+<li><strong>Predicted vs reference</strong> shows the cross-validated predictions of the
+calibration rows (the fitted ones before a run, labelled so) and the test
+rows predicted by the calibration model, with a 1:1 line; the residuals
+are drawn against the reference value or the sample row. Statistics
+(RMSEC, RMSECV, RMSEP, R² and bias) come from <code>patworks.metrics</code>. Click a
+point to name the sample (Esc clears it).</li>
+</ul>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+app = patworks.app.Model(d, Recipe=recipe, Visible=&quot;off&quot;);
+setGrid(app, 1, 6);
+runCrossValidation(app);
+setValue(app, 4);
+r = result(app);          % Model, Fitted, CV, Curve, Test
+code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted
+close(app)</code></pre>
+<p><strong>Adding a model.</strong> The window has no code for any particular model: each
+regressor is one descriptor in <code>patworks.app.internal.ModelCatalogue.entries()</code>
+(see its help). A descriptor names the class (<code>patworks.regression.X</code>), the
+main tuning parameter (constructor option, axis label, <code>&quot;integer&quot;</code> or
+<code>&quot;log&quot;</code> scale, start value, limits and a default grid computed from the
+number of training rows and variables), the other settings the window shows
+(in the <code>SettingsForm</code> format: name, kind, default, limits, choices) and the
+aids that apply (<code>&quot;vanDerVoet&quot;</code> only where smaller values are simpler
+models). The window builds the estimator, its <code>Pipeline</code>, the CV runs and the
+generated constructor call from these fields alone, so adding a regressor is
+one <code>entry(...)</code> line; the test suite cross-validates every descriptor and
+checks <code>result(app)</code> against <code>eval(generateCode(app))</code>.</p>
+<h2 id="explore">Explore</h2>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+r = patworks.app.Explore.pick(d);   % waits until you press Use
+r.Selection                         % SampleIDs of the samples you selected</code></pre>
+<p><code>patworks.app.Explore(d)</code> opens a <code>SpectralData</code> (or `patworks.app.Explore(X,
+y, Axis=wl, Samples=T)` a matrix with an optional sample table, for example
+class labels; with no input the bundled beer data) for a first exploratory
+look. Three linked views:</p>
+<ul>
+<li><strong>Map</strong>: the PCA scores of two chosen components (<em>PC1 (52.3 %)</em> on the
+axes) with the 95 % Hotelling T² ellipse
+(<a href="DIAGNOSTICS.html#flag-samples-in-code"><code>patworks.outliers.scoreEllipse</code></a>),
+or a UMAP or t-SNE map. The map's subtitle gives its
+<code>patworks.metrics.trustworthiness</code> (how well it keeps each calibration
+sample's five nearest neighbours; 1 is perfect, about 0.5 random). Read a
+UMAP or t-SNE map for neighbourhoods only: cluster sizes and the distances
+between clusters have no meaning.</li>
+<li><strong>Influence</strong>: Hotelling T² against Q residuals with both 95 % limits
+(<code>HotellingT2.PredictionLimit</code>, the Jackson-Mudholkar Q limit), as
+<code>patworks.plot.outlierMap</code> draws them.</li>
+<li><strong>Loadings</strong> of the two chosen components over the spectral axis, or the
+<strong>explained variance</strong> per component with its cumulative sum.</li>
+</ul>
+<p><strong>Colour by</strong> cohort, a response or a column of the sample table: classes
+take tab10 colours named in the legend, numbers a viridis scale with a colour
+bar; the marker always shows the cohort (calibration circles, test squares,
+validation triangles). <strong>Click</strong> a sample in any view to select it in every
+view (its name appears beside it and in the status bar with its T², Q and
+y); Shift+click adds or removes one, Shift+drag adds a box, a click on empty
+space or Esc clears, ↑ ↓ step through the samples. <strong>Copy IDs</strong>
+(<code>copySelection(app)</code>) puts the SampleIDs on the clipboard as a string array.
+Selecting never excludes anything: leave samples out in the
+<a href="#data">Data</a> window, which records why. In code, <code>ColorBy=</code> and
+<code>colorBy(app, name)</code> take the name of a sample-table column (for example
+<code>ColorBy=&quot;Origin&quot;</code>), a response (<code>&quot;y&quot;</code> is the first) or <code>&quot;cohort&quot;</code>.</p>
+<p>PCA centres on the calibration mean, and UMAP and t-SNE centre too
+(<code>Standardize=false</code>), so there is no separate centring step; the map
+subtitle reads, for example, <em>PC1 vs PC2 · mean-centred · fitted on 40
+calibration · 20 projected · after SNV → SavGol</em>.</p>
+<p><strong>Leak-free.</strong> Every model is fitted on the calibration rows only (<code>Role</code>
+"calibration", or every row without a <code>Role</code>), after the rows and ranges a
+<code>Curation=</code> leaves out are removed. Test and validation rows are projected:
+the PCA and UMAP models transform them. t-SNE cannot place new samples, so
+its map shows the calibration rows only and says so in its subtitle. A
+<code>Recipe=</code> (an unfitted <code>Pipeline</code> of preprocessing steps, for example from
+the Preprocessing window) is fitted on the calibration rows inside each
+model's <code>Pipeline</code>; <strong>Apply the recipe</strong> switches it off and on.</p>
+<p><strong>Speed.</strong> PCA is refitted on every change of <strong>PCA components</strong> or the
+recipe; switching components, colours or views redraws only what changed.
+UMAP and t-SNE run only when you press <strong>Compute</strong> (R, <code>compute(app)</code>), with
+the time in the status bar; every map is kept, keyed by its method, settings
+and recipe, so switching back, undo and redo are instant. No sample is ever
+left out of a view.</p>
+<p><code>result(app)</code> returns <code>Model</code> (the fitted PCA, or <code>Pipeline</code> with the
+recipe), <code>T2</code> and <code>Q</code> (fitted <code>HotellingT2</code> and <code>QResiduals</code>), <code>Map</code> (the
+fitted UMAP or TSNE, <code>[]</code> for the PCA scores), <code>Selection</code> (SampleIDs) and
+<code>SelectedRows</code>; <code>generateCode(app)</code> writes the same with the public API
+(and, commented out, the <code>patworks.plot</code> calls that draw the views as
+figures). <code>patworks.app.Explore.maps()</code> lists the maps and the settings the
+window edits.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.Explore(d, NumComponents=3, Visible=&quot;off&quot;);
+showComponents(app, [1 3]);
+selectSamples(app, [5 41]);
+r = result(app);
+t2 = fit(patworks.outliers.HotellingT2(r.Model), d.role(&quot;calibration&quot;));
+isequal(r.T2, t2)                   % true: the window calls the same API
+disp(r.Selection)
+close(app)</code></pre>
+<h2 id="classification">Classification</h2>
+<p><code>patworks.app.Classification(d)</code> chooses a classifier and the value of its
+main tuning parameter by cross-validation, for a <code>SpectralData</code> with a class
+column (<code>d.classLabels()</code>: <code>Samples.Class</code>, or the column named by
+<code>ClassColumn</code>) or a matrix <code>X</code> with its classes
+(<code>patworks.app.Classification(X, labels)</code>). It is fitted on the calibration
+rows; rows with another <code>Role</code> (or <code>Test=</code> and <code>TestLabels=</code> with a matrix)
+are predicted by the calibration model only. <code>Recipe=</code> takes an unfitted
+preprocessing <code>Pipeline</code> (from the Preprocessing window), refitted in every
+training fold; <code>Splits=</code> a <code>makeSplits</code> design. Without one the folds are the
+<a href="#default-cross-validation">shared design</a>, venetian blinds within each class
+(<code>makeSplits(numel(y), Method=&quot;venetian&quot;, NumFolds=5, Labels=y)</code>, fewer folds
+when a class has fewer than five samples; <code>Groups=cal.SampleID</code> added for
+replicate scans), and the code says so.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;);
+app = patworks.app.Classification(d, Model=&quot;SIMCA&quot;, Visible=&quot;off&quot;);
+runCrossValidation(app);
+r = result(app);          % Model, Fitted, CV, Curve, Report, Test, TestReport
+disp(r.Report.PerClass(:, [&quot;Class&quot; &quot;Sensitivity&quot; &quot;Specificity&quot;]))
+close(app)</code></pre>
+<ul>
+<li><strong>Classifiers.</strong> <code>patworks.app.Classification.catalogue()</code> lists them:
+PLS-DA (number of components), SIMCA (components per class; rule,
+confidence and scaling), SVM-DA (box constraint C on a log grid, kernel
+rbf or linear, kernel width from the median heuristic) and k-NN (number of
+neighbours). The window has no code for any one of them: each is one
+descriptor (estimator class, tuning parameter and grid, other settings,
+kind and plot), so the other classifiers of <code>patworks.classification</code>
+can be added the same way.</li>
+<li><strong>Run cross-validation</strong> (R, <code>runCrossValidation(app)</code>) calls
+<code>crossValidate</code> with <code>Scoring=&quot;balancedAccuracy&quot;</code> for every grid value not
+yet run, with progress in the status bar and Cancel (Esc); each value is kept,
+so choosing another value, undo and redo are instant. The curve shows the
+CV error, 1 − balanced accuracy (or 1 − accuracy, <strong>CV error</strong>,
+<code>setErrorMetric(app, &quot;accuracy&quot;)</code>), with the range over the folds and the
+error of the fit to all calibration rows. The lowest CV error (the first
+of ties: the fewest components) is marked, as <code>plsdaPathSearch</code> chooses;
+nothing is applied until you press <strong>Use</strong> or pick a value.</li>
+<li><strong>Confusion matrix and report.</strong> The confusion matrix of the
+cross-validated predictions (before a run: of the fit, and its title says
+so), or of the test rows (<strong>Confusion of</strong>, <code>showReport(app, &quot;test&quot;)</code>),
+with the per-class figures of merit of
+<code>patworks.metrics.classificationReport</code> under it: support, sensitivity,
+specificity, precision, F1, and how many were assigned to no class. Click
+a cell to list its samples.</li>
+<li><strong>SIMCA</strong> accepts or rejects every sample for every class model, so a
+sample may be accepted by several classes or by none; the window never
+forces it into one. The report judges each class model on its own (its
+sensitivity: own members accepted; its specificity: all other samples
+rejected) from the memberships the folds' models give the held-out rows
+(<code>crossValidate(..., ReturnModels=true)</code> and <code>diagnostics(...).Membership</code>,
+written in the code), and the confusion counts acceptances (a row can
+count in several columns) with a <strong>Not assigned</strong> column. Its heading
+gives the <strong>mean class-model sensitivity</strong> (each class model's acceptance
+of its own members, averaged), not the balanced accuracy of the curve:
+the curve scores SIMCA's strict label, where a row accepted by several
+classes counts as wrong, so the two differ when class models overlap.</li>
+<li><strong>The model plot</strong> depends on the classifier: SIMCA the Coomans plot of
+two classes (<code>patworks.plot.classScores</code>: reduced distances with the class
+limits at 1); PLS-DA the scores of the first two components; SVM-DA the
+votes and k-NN the vote shares of two classes (<strong>Classes … vs …</strong>,
+<code>setClassPair(app, a, b)</code>). Points are coloured by true class; test rows
+are hollow (framed in the Coomans plot). The plot shows the calibration
+model on every row: calibration rows there are fitted, not
+cross-validated. Click a point to name the sample, its true class and its
+predicted class, or the classes that accept it (<code>highlightSample(app, k)</code>).</li>
+<li><strong>Use classifier</strong> hands back <code>result(app)</code>; <strong>Copy as code</strong> gives the
+script (data, splits, <code>makeModel</code>, the curve loop, <code>model</code>, <code>fitted</code>,
+<code>cv</code>, <code>report</code>, <code>testPredicted</code>, <code>testReport</code>) that reproduces it exactly
+(<code>isequal</code>).</li>
 </ul>
 <h2 id="see-also">See also</h2>
 <ul>

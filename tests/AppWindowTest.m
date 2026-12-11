@@ -263,18 +263,39 @@ classdef AppWindowTest < matlab.unittest.TestCase
         end
 
         function closingReleasesTheWindow(testCase)
+            idle = @() numel(timerfindall('Tag', 'PATworksAppIdle'));
+            before = idle();
             w = testCase.launch();
             w.setCount(1);   % uncommitted: a hidden window still closes without asking
             window = w.Figure;
             window.CloseRequestFcn(window, []);
-            testCase.verifyFalse(isvalid(w));
             testCase.verifyFalse(isvalid(window));
+            % The app stays: the result and the code of the state at closing.
+            testCase.assertTrue(isvalid(w));
+            testCase.verifyTrue(w.IsClosed);
+            testCase.verifyEqual(w.result(), 1);
+            testCase.verifyEqual(w.generateCode(), "count = 1;");
+            testCase.verifyTrue(w.IsDirty);
+            testCase.verifyEqual(idle(), before, 'Closing leaves no timer behind.');
+            % Changes need the window.
+            testCase.verifyError(@() w.setCount(2), 'patworks:app:Closed');
+            testCase.verifyError(@() w.undo(), 'patworks:app:Closed');
+            testCase.verifyError(@() w.redo(), 'patworks:app:Closed');
+            testCase.verifyError(@() w.commit(), 'patworks:app:Closed');
+            testCase.verifyError(@() w.showHelp(true), 'patworks:app:Closed');
+            testCase.verifyEqual(w.count(), 1);
+            w.settle();   % what a late idle timer does: nothing
+            close(w);     % closing again does nothing
+            testCase.verifyTrue(isvalid(w));
+            delete(w);
+            testCase.verifyFalse(isvalid(w));
 
             other = testCase.launch();
             window = other.Figure;
             close(other);
-            testCase.verifyFalse(isvalid(other));
+            testCase.verifyTrue(isvalid(other));
             testCase.verifyFalse(isvalid(window));
+            testCase.verifyEqual(other.result(), 0);
 
             % A figure deleted behind the window's back leaves it usable.
             headless = testCase.launch();
@@ -284,6 +305,31 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(headless.Timings.Action(end), "set 2");
             headless.setCountFromControl(-1);
             testCase.verifyTrue(startsWith(headless.Status, "Not applied"));
+        end
+
+        function timingColoursFollowTheBudgets(testCase)
+            % Muted within the budget, amber up to twice it (the worst
+            % case: 600 ms for an edit), coral above.
+            T = patworks.app.internal.AppTheme;
+            colour = @(ms, budget) patworks.app.internal.AppWindow.timingColor(ms, budget);
+            edit = patworks.app.internal.AppWindow.EditBudgetMs;
+            select = patworks.app.internal.AppWindow.SelectBudgetMs;
+            testCase.verifyEqual(edit, 300);
+            testCase.verifyEqual(select, 150);
+            testCase.verifyEqual(colour(210, edit), T.MutedText);
+            testCase.verifyEqual(colour(300, edit), T.MutedText);
+            testCase.verifyEqual(colour(458, edit), T.Warning);
+            testCase.verifyEqual(colour(600, edit), T.Warning);
+            testCase.verifyEqual(colour(622, edit), T.Error);
+            testCase.verifyEqual(colour(200, select), T.Warning);
+            testCase.verifyEqual(colour(301, select), T.Error);
+
+            % The status bar uses it.
+            w = testCase.launch();
+            w.setCount(1);
+            total = w.Timings.TotalMs(end);
+            label = findall(w.Figure, 'Tag', 'Timing');
+            testCase.verifyEqual(label.FontColor, colour(total, edit));
         end
 
         function themeKeepsTheWindowOnTheScreen(testCase)

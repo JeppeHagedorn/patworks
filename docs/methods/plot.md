@@ -27,17 +27,17 @@ Each name links to its source, whose help text has the full description, the opt
 | [`embedding`](../../+patworks/+plot/embedding.m) | function | Plot a two-dimensional UMAP or t-SNE map of the samples | `Components`, `ColorBy`, `Neighbors`, `ShowReference`, `AxisLabel` |
 | [`importance`](../../+patworks/+plot/importance.m) | function | Plot VIP scores or selectivity ratios along the spectral axis | `Method`, `Threshold`, `Exclude` |
 | [`innerRelation`](../../+patworks/+plot/innerRelation.m) | function | Plot X scores against Y scores for one PLS component | `Component`, `Response`, `ColorBy` |
-| [`intervals`](../../+patworks/+plot/intervals.m) | function | Plot prediction intervals against reference values | `Coverage`, `Response` |
-| [`landscape`](../../+patworks/+plot/landscape.m) | function | Plot a two-dimensional landscape or image map | `Sample`, `SampleMode`, `XAxis`, `YAxis`, `ColorLabel`, `Diverging`, `ColorLimits`, `Contours`, and 4 more |
+| [`intervals`](../../+patworks/+plot/intervals.m) | function | Plot prediction intervals against reference values | `Lower`, `Upper`, `Coverage`, `Response` |
+| [`landscape`](../../+patworks/+plot/landscape.m) | function | Plot a two-dimensional landscape or image map | `Sample`, `SampleMode`, `XAxis`, `YAxis`, `XLabel`, `YLabel`, `ColorLabel`, `Diverging`, and 6 more |
 | [`loadings`](../../+patworks/+plot/loadings.m) | function | Plot component loadings (or weights) along the spectral axis | `Kind`, `Components`, `Exclude` |
 | [`loadingsHeatmap`](../../+patworks/+plot/loadingsHeatmap.m) | function | Plot loadings of many components as a variables-by-components map | `Kind`, `Components`, `Normalize` |
 | [`multiwayLoadings`](../../+patworks/+plot/multiwayLoadings.m) | function | Plot the loadings of one mode of a PARAFAC or Tucker model | `Mode`, `Axis`, `AxisLabel`, `Components` |
 | [`outlierMap`](../../+patworks/+plot/outlierMap.m) | function | Plot score distance (Hotelling T²) against orthogonal distance (Q) | `Calibration`, `Confidence`, `QLimitMethod`, `ColorBy`, `NumLabels` |
 | [`permutation`](../../+patworks/+plot/permutation.m) | function | Plot a response-permutation null distribution | `Alpha`, `StatisticLabel`, `NumBins` |
-| [`pipeline`](../../+patworks/+plot/pipeline.m) | function | Draw how a fitted model was built, step by step | `Thumbnails`, `ColorBy`, `Summary`, `MaxSpectra`, `Orientation`, `Predictions`, `Response`, `Parent`, and 1 more |
+| [`pipeline`](../../+patworks/+plot/pipeline.m) | function | Draw how a fitted model was built, step by step | `Thumbnails`, `ColorBy`, `Summary`, `MaxSpectra`, `Orientation`, `Predictions`, `Response`, `Title`, and 3 more |
 | [`Plot`](../../+patworks/+plot/Plot.m) | class | Standard result of every patworks.plot function |  |
 | [`predicted`](../../+patworks/+plot/predicted.m) | function | Plot predicted against reference values | `Response`, `Metrics`, `Names`, `Predictions` |
-| [`preprocessing`](../../+patworks/+plot/preprocessing.m) | function | Plot the spectra before and after each preprocessing step | `Steps`, `ColorBy`, `Exclude`, `Parent`, `Visible` |
+| [`preprocessing`](../../+patworks/+plot/preprocessing.m) | function | Plot the spectra before and after each preprocessing step | `Steps`, `ColorBy`, `Exclude`, `Title`, `Subtitle`, `Parent`, `Visible` |
 | [`regions`](../../+patworks/+plot/regions.m) | function | Plot the selected wavelength regions over the mean spectrum | `Axis`, `YLabel` |
 | [`residuals`](../../+patworks/+plot/residuals.m) | function | Plot prediction residuals against prediction, reference, order or time | `Versus`, `TimeColumn`, `Limits`, `ColorBy`, `Response` |
 | [`scores`](../../+patworks/+plot/scores.m) | function | Plot sample scores on two latent components | `Components`, `ColorBy`, `Ellipse`, `Confidence` |
@@ -48,7 +48,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`spectra`](../../+patworks/+plot/spectra.m) | function | Plot spectra against their axis | `ColorBy`, `Summary`, `Exclude`, `YLabel` |
 | [`splits`](../../+patworks/+plot/splits.m) | function | Plot which samples are in which cross-validation split | `GroupBy` |
 | [`stability`](../../+patworks/+plot/stability.m) | function | Plot how often each variable is selected across resamples | `Threshold`, `MeanSpectrum`, `Axis` |
-| [`trajectory`](../../+patworks/+plot/trajectory.m) | function | Plot predictions over time or sample order, per batch | `TimeColumn`, `GroupBy`, `Chart`, `ChartReference`, `Target`, `Response`, `YLabel` |
+| [`trajectory`](../../+patworks/+plot/trajectory.m) | function | Plot predictions over time or sample order, per batch | `TimeColumn`, `GroupBy`, `Chart`, `ChartReference`, `Target`, `Lambda`, `LimitMultiplier`, `Allowance`, and 3 more |
 | [`transfer`](../../+patworks/+plot/transfer.m) | function | Plot how transfer standards differ between two instruments | `View`, `Names`, `YLabel` |
 | [`tuning`](../../+patworks/+plot/tuning.m) | function | Plot the cross-validated score over the tuned hyperparameters | `Parameters`, `LogScale`, `Units` |
 

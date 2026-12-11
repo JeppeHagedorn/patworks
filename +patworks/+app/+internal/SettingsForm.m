@@ -6,7 +6,10 @@ classdef SettingsForm < handle
     %   the struct VALUES. The controls for a KEY (for example a step type)
     %   are built the first time it is shown and kept: showing another key
     %   only switches which set is visible, and showing the same key again
-    %   only updates values that changed. A change in a control calls
+    %   only updates values that changed. Each form has a row of its own,
+    %   and only the row of the form shown has a height, so the settings
+    %   area is as tall as that form (a short form leaves no gap below
+    %   it). A change in a control calls
     %   FCN(NAME, VALUE) with the value in the form the option takes (10^x
     %   for a "power10" option).
     %
@@ -73,8 +76,9 @@ classdef SettingsForm < handle
             obj.Forms = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.Panel = uigridlayout(parent, [2 1], 'RowHeight', {'fit', 0}, 'Padding', [0 0 0 0], ...
                 'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Sidebar, 'Tag', 'SettingsForm');
+            % Row 1 holds the empty text, row k+1 the k-th form built.
             obj.Area = uigridlayout(obj.Panel, [1 1], 'RowHeight', {'fit'}, 'Padding', [0 0 0 0], ...
-                'BackgroundColor', T.Sidebar);
+                'RowSpacing', 0, 'BackgroundColor', T.Sidebar);
             obj.ErrorLabel = uilabel(obj.Panel, 'Text', '', 'FontName', T.FontName, ...
                 'FontSize', T.StatusFontSize, 'FontColor', T.Error, 'WordWrap', 'on', ...
                 'Tag', 'SettingsError');
@@ -124,6 +128,7 @@ classdef SettingsForm < handle
                     form.Grid.Visible = 'on';
                 end
                 obj.Key = key;
+                obj.sizeArea();
             end
             if key == ""
                 return
@@ -169,7 +174,9 @@ classdef SettingsForm < handle
                 'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
                 'Tag', "Settings:" + key);
-            grid.Layout.Row = 1;
+            rowIndex = numel(obj.Area.RowHeight) + 1;
+            obj.Area.RowHeight{rowIndex} = 0;
+            grid.Layout.Row = rowIndex;
             grid.Layout.Column = 1;
             controls = struct();
             if isempty(specs)
@@ -203,8 +210,23 @@ classdef SettingsForm < handle
                     'ValueChangedFcn', @(source, ~) obj.onEdited(source, spec));
                 controls.(spec.Name) = control;
             end
-            form = struct('Grid', grid, 'Controls', controls, 'Specs', specs);
+            form = struct('Grid', grid, 'Controls', controls, 'Specs', specs, 'Row', rowIndex);
             obj.NumBuilt = obj.NumBuilt + 1;
+        end
+
+        function sizeArea(obj)
+            % Only the row of what is shown has a height ('fit'): hidden
+            % forms keep their controls but take no space.
+            heights = repmat({0}, 1, numel(obj.Area.RowHeight));
+            shown = 1;
+            if obj.Key ~= ""
+                form = obj.Forms(char(obj.Key));
+                shown = form.Row;
+            end
+            heights{shown} = 'fit';
+            if ~isequal(obj.Area.RowHeight, heights)
+                obj.Area.RowHeight = heights;
+            end
         end
 
         function onEdited(obj, control, spec)
