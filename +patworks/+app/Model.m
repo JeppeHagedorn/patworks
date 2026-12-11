@@ -1318,7 +1318,7 @@ classdef Model < patworks.app.internal.AppWindow
             g.CurveLegend = legend(ax, [g.RMSECV, g.RMSEC, g.FoldRange, g.Chosen, g.Lowest, g.Voet], ...
                 {'RMSECV', 'RMSEC', 'Fold RMSE range', 'Chosen', 'Lowest RMSECV', 'van der Voet'}, ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'Box', 'off', ...
-                'AutoUpdate', 'off', 'NumColumns', 6);
+                'AutoUpdate', 'off');
             patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
             ylabel(ax, "RMSE" + unitsText(obj.ResponseUnits));
 
@@ -1529,8 +1529,7 @@ classdef Model < patworks.app.internal.AppWindow
             end
             if numel(g.CurveLegend.String) ~= numel(labels)
                 g.CurveLegend = legend(ax, handles, labels, 'Location', 'northoutside', ...
-                    'Orientation', 'horizontal', 'Box', 'off', 'AutoUpdate', 'off', ...
-                    'NumColumns', numel(labels));
+                    'Orientation', 'horizontal', 'Box', 'off', 'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
                 obj.Graphics = g;
             else
@@ -1717,10 +1716,11 @@ function ax = styledAxes(ax, tag, heading)
     ax.Tag = tag;
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', heading, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    % A blank subtitle from the start, not '': the tiled layout sizes a
-    % tile's title area when the window first lays out, and a subtitle that
-    % gets its text later (at the first draw) then sat a line below the
-    % title in a window opened at its final size (a resize fixed it).
+    % A blank subtitle from the start, not '', and outside legends without
+    % a fixed NumColumns: a window opened directly at 1024x768 sometimes
+    % kept a title area a line too tall (a gap between the title and the
+    % subtitle of the CV curve) that a resize removed; the other windows,
+    % whose outside legends have neither, never did.
     set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
         'Color', T.MutedText);
     try
