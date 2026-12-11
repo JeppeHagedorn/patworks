@@ -115,10 +115,7 @@ function result=permutationImportance(model,X,y,options)
         if (definition.Task=="classification")~=labels
             error('patworks:explain:Metric','Use classification metrics with explicit label mode; numeric responses/class scores require a numeric-target metric or callback.');
         end
-        if direction=="auto", direction=string(definition.Direction); end
-        if ~any(direction==["minimize","maximize"])
-            error('patworks:explain:Direction','Metric "%s" has a target value, not a better direction; use a metric callback with an explicit Direction.',definition.Name);
-        end
+        if direction=="auto", direction=definition.Direction; end
     end
     blocks=blockCodes(options.RowBlocks,n);
     permutations=zeros(n,repeats);

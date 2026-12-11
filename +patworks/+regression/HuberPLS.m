@@ -30,7 +30,7 @@ classdef HuberPLS < patworks.Transformer
     %   accepted from pipelines and ignored.
     %
     %   Notes:
-    %       Scale defaults to false, as in PLS.
+    %       Scale defaults to false here, unlike PLS (true).
     %       One response only. Centring uses the weighted mean, done internally.
     %       Guide: docs/MODELS.md (robust models).
     %

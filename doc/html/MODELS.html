@@ -176,16 +176,6 @@ turns NAS scores into decisions.</p>
 <tr><td>Fractions from pure spectra, each with a credible interval</td><td>Bayesian CLS (MCMC)</td><td><code>regression.bayesianCLS(X,S)</code></td></tr>
 </tbody>
 </table>
-<p><code>bayesianCLS</code> integrates out the noise variance. With
-<code>Constraint=&quot;nonnegative&quot;</code> it samples by random-walk Metropolis and rejects
-proposals with a negative concentration, so the posterior of a component near
-zero is the truncated posterior (up to 0.20 proposals were reflected, which
-biased such components upwards). <code>PriorPrecision</code> λ is the noise-scaled
-shrinkage prior C | σ ~ N(0, σ²/λ·I); for <code>&quot;unconstrained&quot;</code> and
-<code>&quot;nonnegative&quot;</code> it adds K to the degrees of freedom. On the simplex the
-truncated normaliser is not proportional to σ^−K, so that conjugate argument
-does not hold: there λ‖C‖² is only added to the residual and the degrees of
-freedom are unchanged.</p>
 <pre><code class="language-matlab">x = linspace(1000,1600,301);
 band = @(mu,w) exp(-((x-mu)/w).^2);
 S = [band(1150,60); band(1300,80); band(1450,70)];   % pure spectra
@@ -1331,10 +1321,7 @@ predictive covariance is exhausted early, the shorter model is kept with
 <code>TerminationReason=&quot;predictive-covariance-exhausted&quot;</code> and
 <code>NumComponentsFitted</code> &lt; <code>NumComponents</code>. Prediction is
 <code>(X - XMean)*Coef&#x27; + YMean</code>; <code>YMean</code> is the fitted value at <code>XMean</code>, not the
-response mean. <code>ResidualCovariance</code> is the covariance of the kept residuals
-divided by (kept rows − A − 1); with <code>Alpha &lt; 1</code> it is multiplied by the
-consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
-1 − <code>Confidence</code> of clean samples exceed <code>ResponseCutoff</code>.</p>
+response mean.</p>
 <p><strong>Robust diagnostics.</strong> <code>diagnostics</code> returns score and orthogonal distances
 (and, for PLS with Y, response residual distances) with <code>InlierMask</code>.
 <code>Confidence</code> (default 0.975) sets the diagnostic cutoffs only; the internal

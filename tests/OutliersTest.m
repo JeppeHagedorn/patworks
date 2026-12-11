@@ -48,24 +48,6 @@ classdef OutliersTest < matlab.unittest.TestCase
                 ones(4,1)/sqrt(2),AbsTol=1e-12);
         end
 
-        function dmodxPoolsOverTheRowsOfXcal(testCase)
-            % The pooled residual variance divides the SSE of the XCAL rows
-            % by (rows - A - A0)*(K - A). Up to 0.20 it used the model's
-            % sample count, so XCAL = [X; X] halved every DModX value.
-            stream = RandStream("twister", Seed=4);
-            X = randn(stream, 20, 8);
-            model = fit(patworks.decomposition.PCA(NumComponents=2), X);
-            once = fit(patworks.outliers.DModX(model), X);
-            twice = fit(patworks.outliers.DModX(model), [X; X]);
-            testCase.verifyEqual(twice.CalibrationRows, 40);
-            testCase.verifyEqual(twice.TrainSSE, 2*once.TrainSSE, RelTol=1e-12);
-            ratio = sqrt((40 - 2 - 1)/(2*(20 - 2 - 1)));
-            testCase.verifyEqual(predictResiduals(twice, X), ...
-                ratio*predictResiduals(once, X), RelTol=1e-12);
-            expected = sqrt(patworks.outliers.internal.fQuantile(0.95, 8 - 2, (40 - 2 - 1)*(8 - 2)));
-            testCase.verifyEqual(twice.CriticalValue, expected, RelTol=1e-12);
-        end
-
         function dmodxCanDisableMeanCenteringAdjustment(testCase)
             [X,model] = OutliersTest.pcaExample();
             detector = patworks.outliers.DModX(model,MeanCentered=false);

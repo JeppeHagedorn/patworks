@@ -397,11 +397,6 @@ classdef FoldGram
             end
             stable = zeros(M, F);
             doubtful = false(M, F);
-            % fitIKPLS's constant-response floor 4*sqrt(n)*||Xs||_F*|mean(y)|
-            % per fold (||Xs||_F^2 = trace of the scaled training Gram).
-            gramDiagonal = (1:k + 1:k * k).' + (0:F - 1) * (k * k);
-            traceGt = reshape(sum(GtJ(gramDiagonal), 1), 1, F);
-            floorScale = 4 * sqrt(obj.TrainCount) .* sqrt(max(traceGt, 0));   % 1-by-F
             % One batched Lanczos run over all folds (pagemtimes), or one
             % fold after another with plain (threaded BLAS) products when
             % numel(J) * M exceeds fastPLS1Tuning("FoldLoopThreshold")
@@ -418,9 +413,12 @@ classdef FoldGram
                     Bs = zeros(k, mc, F, A);
                     for f = 1:F
                         Gf = GtJ(:, :, f);
-                        responseFloor = floorScale(f) * abs(reshape(obj.YMean(ms, f), 1, mc));
+                        sy = 1;
+                        if scale
+                            sy = reshape(obj.YStd(ms, f), 1, mc);
+                        end
                         [Bf, lz] = patworks.regression.internal.lanczosPLS1( ...
-                            @(V) Gf * V, St3(:, :, f), A, responseFloor, false);
+                            @(V) Gf * V, St3(:, :, f), A, sy, false);
                         stable(ms, f) = lz.Stable(:);
                         doubtful(ms, f) = lz.Doubtful(:) | eps * lz.Loss(:) > tolerance;
                         Bs(:, :, f, :) = reshape(Bf, k, mc, 1, A);
@@ -428,10 +426,12 @@ classdef FoldGram
                     Bs = Bs .* cs;                         % coefficients in X units
                 else
                     S = reshape(St3, k, mc * F);
-                    responseFloor = reshape(abs(obj.YMean(ms, :)) .* floorScale, 1, mc * F);
+                    sy = 1;
+                    if scale
+                        sy = reshape(obj.YStd(ms, :), 1, mc * F);
+                    end
                     matvec = @(V) reshape(pagemtimes(GtJ, reshape(V, k, mc, F)), k, mc * F);
-                    [Bs, lz] = patworks.regression.internal.lanczosPLS1(matvec, S, A, ...
-                        responseFloor, false);
+                    [Bs, lz] = patworks.regression.internal.lanczosPLS1(matvec, S, A, sy, false);
                     stable(ms, :) = reshape(lz.Stable, mc, F);
                     doubtful(ms, :) = reshape(lz.Doubtful | eps * lz.Loss > tolerance, mc, F);
                     Bs = reshape(Bs, k, mc, F, A) .* cs;   % coefficients in X units

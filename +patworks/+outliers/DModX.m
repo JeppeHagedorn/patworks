@@ -21,10 +21,8 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %   Properties (after fit):
     %       CriticalValue - limit, sqrt(F(Confidence; P-A, (N-A-A0)*(P-A)))
     %                       for P model-input variables, A components,
-    %                       A0 = MeanCentered, N = CalibrationRows
+    %                       A0 = MeanCentered
     %       TrainSSE      - calibration sum of squared residuals
-    %       CalibrationRows - rows of XCAL (N above): the pooled SD is
-    %                       sqrt(TrainSSE/((N-A-A0)*(P-A)))
     %       A0, MeanCentered, NumComponents, NumSamples, Estimator
     %
     %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
@@ -34,11 +32,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %       P is the number of variables the model sees (after a pipeline
     %       prefix such as RangeSelector), where the residual lives; up to
     %       0.18 it was the raw width passed to fit, which gave a wrong limit
-    %       when the prefix kept fewer variables. N is the number of rows
-    %       of XCAL, the spectra whose residuals make TrainSSE; up to 0.20
-    %       it was the model's calibration count NumSamples, so an XCAL with
-    %       more or fewer rows than the model's calibration set gave a
-    %       pooled SD too large or too small. Guide: docs/DIAGNOSTICS.md.
+    %       when the prefix kept fewer variables. Guide: docs/DIAGNOSTICS.md.
     %       Limit is the same as CriticalValue.
     %
     %   Example:
@@ -56,7 +50,6 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
         MeanCentered = true
         TrainSSE = []
         A0 = []
-        CalibrationRows = []
     end
 
     methods
@@ -79,9 +72,8 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
             residual = patworks.outliers.internal.residualSpectrum(X,obj.Estimator);
             obj.TrainSSE = sum(residual.^2,'all');
             obj.A0 = double(obj.MeanCentered);
-            obj.CalibrationRows = size(residual,1);
             variableDegrees = obj.NumModelFeatures-obj.NumComponents;
-            sampleDegrees = obj.sampleDegrees();
+            sampleDegrees = obj.NumSamples-obj.NumComponents-obj.A0;
             obj.CriticalValue = sqrt(patworks.outliers.internal.fQuantile( ...
                 obj.Confidence,variableDegrees,sampleDegrees*variableDegrees));
         end
@@ -89,20 +81,10 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
         function values = computeResidualsCore(obj, X, ~)
             residual = patworks.outliers.internal.residualSpectrum(X,obj.Estimator);
             variableDegrees = obj.NumModelFeatures-obj.NumComponents;
-            sampleDegrees = obj.sampleDegrees();
+            sampleDegrees = obj.NumSamples-obj.NumComponents-obj.A0;
             sampleVariance = sum(residual.^2,2)/variableDegrees;
             modelVariance = obj.TrainSSE/(sampleDegrees*variableDegrees);
             values = patworks.outliers.internal.realSqrt(sampleVariance/modelVariance);
-        end
-
-        function degrees = sampleDegrees(obj)
-            % Degrees of freedom of TrainSSE over the samples: the rows that
-            % gave it (a detector saved before 0.21 has no CalibrationRows).
-            rows = obj.CalibrationRows;
-            if isempty(rows)
-                rows = obj.NumSamples;
-            end
-            degrees = rows-obj.NumComponents-obj.A0;
         end
     end
 end

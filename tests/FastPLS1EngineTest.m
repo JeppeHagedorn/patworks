@@ -164,44 +164,6 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
             end
         end
 
-        function constantAndOffsetResponsesAgreeOnStable(testCase, scale)
-            % fitIKPLS stops at eps*max(||X'y||, 4*sqrt(n)*||X||_F*|mean/std|):
-            % a response constant up to rounding gets 0 components. Up to
-            % the first 0.21 draft the batched engines ignored that floor
-            % and reported Stable = A with Doubtful = false.
-            [X, base] = syntheticData(40, 15, 21);
-            n = size(X, 1);
-            responses = {0.1*ones(n, 1), 1e4 + 0.01*base};
-            folds = mod((0:n - 1).', 4) + 1;
-            train = arrayfun(@(f) find(folds ~= f), 1:4, UniformOutput=false);
-            test = arrayfun(@(f) find(folds == f), 1:4, UniformOutput=false);
-            Wt = double(folds ~= 1:4);
-            A = 5;
-            warningState = warning('off', 'patworks:regression:UnstableComponents');
-            testCase.addTeardown(@() warning(warningState));
-            for index = 1:2
-                y = responses{index};
-                out = patworks.regression.internal.resamplePLS1(X, y, A, Wt, ...
-                    struct('Scale', scale));
-                gram = patworks.regression.internal.FoldGram.fromSplits(X, train, test, false);
-                gram = gram.setResponse(y);
-                [~, ~, info] = gram.solve([], A, scale);
-                for f = 1:4
-                    state = patworks.regression.internal.fitIKPLS(X(train{f}, :), ...
-                        y(train{f}), A, scale, 1, "double", false);
-                    if index == 1
-                        testCase.verifyEqual(state.MaxStableComponents, 0);
-                    end
-                    testCase.verifyTrue(out.Doubtful(f) || ...
-                        out.Stable(f) == state.MaxStableComponents, ...
-                        sprintf('resamplePLS1, response %d, fold %d', index, f));
-                    testCase.verifyTrue(info.Doubtful(1, f) || ...
-                        info.Stable(1, f) == state.MaxStableComponents, ...
-                        sprintf('FoldGram, response %d, fold %d', index, f));
-                end
-            end
-        end
-
         function foldGramFromFoldDataMatchesFromSplits(testCase)
             [X, y] = syntheticData(50, 20, 17);
             n = size(X, 1);

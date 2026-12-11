@@ -19,12 +19,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     %      intercept; rows with squared residual distance at most
     %      chi2Quantile(0.975,Q) are kept and the regression is refitted
     %      by least squares on them. The residual covariance is that of
-    %      the kept residuals, normalized by (kept rows - A - 1) for the
-    %      A+1 fitted coefficients and, when ALPHA < 1, multiplied by the
-    %      consistency factor of the 0.975 trimming, mcdConsistency(0.975,Q)
-    %      (Rousseeuw et al. 2004; as fastMCD's reweighting). Up to 0.20
-    %      it was normalized by (kept rows - 1) without the factor, so too
-    %      many clean samples exceeded the response cutoff.
+    %      the kept residuals, normalized by (kept rows - 1).
     %   ALPHA = 1 uses the classical mean and covariance of [X Y] and
     %   ordinary least squares of Y on all scores.
     %
@@ -174,11 +169,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     end
     coefficients = Rd \ (Qd.' * Y(keep, :));
     keptResiduals = Y(keep, :) - design * coefficients;
-    residualCovariance = (keptResiduals.' * keptResiduals) / (kept - fitted - 1);
-    if alpha < 1
-        residualCovariance = residualCovariance * ...
-            patworks.internal.robust.mcdConsistency(0.975, q);
-    end
+    residualCovariance = (keptResiduals.' * keptResiduals) / (kept - 1);
     residualCovariance = (residualCovariance + residualCovariance.') / 2;
 
     % 4. Final model in original units.

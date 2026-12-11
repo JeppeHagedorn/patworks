@@ -7,6 +7,17 @@ classdef AppClassificationTest < matlab.unittest.TestCase
     %   eval(generateCode()) (isequal).
 
     methods (TestClassSetup)
+        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
+            % Iris has 4 variables; a selection recipe keeping 3 caps PLS-DA
+            % at 3 components.
+            d = patworks.datasets.load("iris");
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=[true true true false])});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifyEqual(app.Grid, 1:3);
+            plain = testCase.launch(d);
+            testCase.verifyEqual(plain.Grid, 1:4);
+        end
+
         function addPaths(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));

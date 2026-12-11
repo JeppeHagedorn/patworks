@@ -92,9 +92,8 @@ retuned. They decide which route computes a result, not the result.
 - One numeric response, double precision, and a `patworks.regression.PLS`
   with its default `Algorithm=1` and `MissingX="error"`.
 - No preprocessing that learns from the data ahead of the PLS. Row-wise
-  steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
-  selection) are allowed and are applied once to all rows. Filters across
-  samples (`Dimension=1`) are not row-wise: they keep the per-fold fits.
+  steps without fitted state (SNV, Savitzky–Golay, baselines, range
+  selection) are allowed and are applied once to all rows.
 - For `permutationTest` and `selectionStability`: the workflow made by
   `plsCVWorkflow` or `plsSelectionWorkflow`, passed directly and not wrapped
   in another function.

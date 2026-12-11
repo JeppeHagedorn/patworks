@@ -259,7 +259,6 @@ function [minimum, maximum, budget, direction] = validateSearchBounds(nWindows, 
         end
         definition = patworks.metrics.definition(options.Scoring);
         direction = string(definition.Direction);
-        patworks.modelSelection.internal.requireRankingDirection(direction, definition.Name);
     else
         direction = string(options.Direction);
     end

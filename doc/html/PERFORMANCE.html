@@ -89,9 +89,8 @@ retuned. They decide which route computes a result, not the result.</p>
 <li>One numeric response, double precision, and a <code>patworks.regression.PLS</code>
 with its default <code>Algorithm=1</code> and <code>MissingX=&quot;error&quot;</code>.</li>
 <li>No preprocessing that learns from the data ahead of the PLS. Row-wise
-steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
-selection) are allowed and are applied once to all rows. Filters across
-samples (<code>Dimension=1</code>) are not row-wise: they keep the per-fold fits.</li>
+steps without fitted state (SNV, Savitzky–Golay, baselines, range
+selection) are allowed and are applied once to all rows.</li>
 <li>For <code>permutationTest</code> and <code>selectionStability</code>: the workflow made by
 <code>plsCVWorkflow</code> or <code>plsSelectionWorkflow</code>, passed directly and not wrapped
 in another function.</li>

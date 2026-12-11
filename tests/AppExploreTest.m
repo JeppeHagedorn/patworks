@@ -451,6 +451,43 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d)));
         end
 
+        function keysCountScansOverTheDataAsGiven(testCase)
+            % With a curation that removes an earlier scan of a SampleID,
+            % the key Explore hands back still names the same scan as
+            % patworks.Curation does: it round-trips to the same row.
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            c = excludeRows(patworks.Curation(), d, 3, Reason="failed scan");   % S02, scan 1
+            app = testCase.launch(d, Curation=c, NumComponents=2);
+            app.selectSamples(3);   % curated row 3: original row 4, S02 scan 2
+            r = app.result();
+            testCase.verifyEqual(r.Samples.Row, 3);
+            testCase.verifyEqual(r.Samples.SampleID, "S02");
+            testCase.verifyEqual(r.Samples.Occurrence, 2);
+            flagged = excludeSamples(c, r.Samples.SampleID, Occurrence=r.Samples.Occurrence, Reason="flagged");
+            testCase.verifyEqual(find(~flagged.keepRows(d)), [3; 4]);
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d)));
+        end
+
+        function aRestoreOnOtherRowsFindsTheSameScans(testCase)
+            % The selection comes back by SampleID and scan, not by row
+            % number; a scan the new curation removes is dropped.
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            app = testCase.launch(d, NumComponents=2);
+            app.selectSamples([5 6 9]);   % S03 scans 1 and 2, S05 scan 1
+            restore = app.result().Restore;
+            c = excludeRows(patworks.Curation(), d, [2 9]);
+            again = testCase.launch(d, Curation=c, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state");
+            testCase.verifyEqual(again.Selection, [4; 5]);   % rows 5 and 6 of d, one row up
+            samples = again.result().Samples;
+            testCase.verifyEqual(samples.SampleID, ["S03"; "S03"]);
+            testCase.verifyEqual(samples.Occurrence, [1; 2]);
+        end
+
         function pickReturnsTheResultOrNothing(testCase)
             d = patworks.datasets.load("beer");
             previous = patworks.app.internal.AppWindow.pickHook(@(app) commitAfterSelecting(app));

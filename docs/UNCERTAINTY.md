@@ -152,8 +152,6 @@ axis shift, baseline offset and tilt, gain), predicts every copy and reports
 the spread of the predictions. With `DecomposeVariance=true` (default) it also
 simulates each error alone, which shows the one to improve first. It covers
 the instrument only; `bootstrapPLS` covers the choice of calibration samples.
-Per-row `Metadata` (one value per spectrum, such as a temperature or a
-dilution factor) goes with every perturbed copy of its spectrum.
 
 ## Test whether the model beats chance
 

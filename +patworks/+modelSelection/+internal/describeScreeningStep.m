@@ -43,10 +43,7 @@ function [label, kind, isRowStateless] = describeScreeningStep(step, metadata)
         short = cls;
     end
 
-    % Row-stateless transformers depend ONLY on each row independently or fixed parameters.
-    % AsLS, ArPLS and AirPLS correct every spectrum from unit weights since
-    % 0.21 (up to 0.20 they warm-started from the first fitted spectrum and
-    % were wrongly listed here).
+    % Row-stateless transformers depend ONLY on each row independently or fixed parameters
     rowStatelessClasses = [ ...
         "patworks.preprocessing.SavGol", ...
         "patworks.preprocessing.MeanFilter", ...
@@ -76,11 +73,6 @@ function [label, kind, isRowStateless] = describeScreeningStep(step, metadata)
         "patworks.preprocessing.RangeSelector", ...
         "patworks.preprocessing.IndexSelector"];
     isRowStateless = ismember(cls, rowStatelessClasses);
-    if isRowStateless && isprop(step, 'Dimension') && ~isequal(step.Dimension, 2)
-        % SavGol and ModifiedSincFilter with Dimension=1 filter each
-        % variable across neighbouring samples (as linearFilterMatrix).
-        isRowStateless = false;
-    end
     if ~isRowStateless && isa(step, 'patworks.Transformer')
         % Steps outside PATworks opt in through the isRowWise hook.
         isRowStateless = isequal(step.isRowWise(), true) && ~step.IsFitted;

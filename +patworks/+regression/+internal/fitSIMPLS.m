@@ -10,18 +10,6 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
     q = size(Y, 2);
 
     S = X.' * Y;
-    % The stopping tests are relative to the initial cross-covariance
-    % magnitude S0 = ||X'Y||_F: ||X'y_a|| <= eps*S0 (q = 1, q < p) and
-    % lambda_max(S*S') <= eps*S0*||X'Y||_F (q >= p), so rescaling X or Y does not
-    % change the number of stable components. Up to 0.20 they compared
-    % with an absolute eps (as IKPLS), and data in small units (around
-    % 1e-5 with several responses) got zero components. S0 is at least
-    % 4*sqrt(n)*||X||_F*||mean(Y)./std(Y)||, the size of X'Y when the
-    % centred Y is only rounding error (a constant response), which scales
-    % with the data in the same way.
-    crossNorm = norm(S, 'fro');
-    initialNorm = max(crossNorm, ...
-        4 * sqrt(n) * norm(X, 'fro') * norm(state.YMean ./ state.YStd));
     W = zeros(p, count, 'like', X);
     P = zeros(p, count, 'like', X);
     Q = zeros(q, count, 'like', Y);
@@ -34,7 +22,7 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
     largestScoreNorm = 0;
 
     for a = 1:count
-        [wUnit, ok] = dominantDirection(S, p, q, machineEpsilon, initialNorm, crossNorm);
+        [wUnit, ok] = dominantDirection(S, p, q, machineEpsilon);
         if ~ok
             stable = a - 1;
             break
@@ -107,11 +95,11 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
     state.ExplainedYVarianceRatio = orthonormalVarianceRatio(Y, Q, stable, count);
 end
 
-function [rDir, ok] = dominantDirection(S, p, q, tol, reference, crossNorm)
+function [rDir, ok] = dominantDirection(S, p, q, tol)
     ok = true;
     if q == 1
         sNorm = norm(S);
-        if sNorm <= tol * reference
+        if sNorm <= tol
             rDir = S;
             ok = false;
             return
@@ -122,7 +110,7 @@ function [rDir, ok] = dominantDirection(S, p, q, tol, reference, crossNorm)
         [~, pos] = max(vals);
         rDir = S * vecs(:, pos);
         sNorm = norm(rDir);
-        if sNorm <= tol * reference
+        if sNorm <= tol
             ok = false;
             return
         end
@@ -131,7 +119,7 @@ function [rDir, ok] = dominantDirection(S, p, q, tol, reference, crossNorm)
         [vecs, vals] = eig(S * S.', 'vector');
         [maxVal, pos] = max(vals);
         rDir = vecs(:, pos);
-        if abs(maxVal) <= tol * reference * crossNorm
+        if abs(maxVal) <= tol
             ok = false;
         end
     end

@@ -108,25 +108,7 @@ patworks.plot.spectra(Xt, ColorBy=&quot;y&quot;, YLabel=&quot;SNV intensity&quot
 <p><code>transformThrough</code> on a fitted pipeline returns the output (and metadata) after
 any step. Row-wise corrections (SNV, RNV, derivatives, smoothing, baselines)
 learn nothing; MSC, EMSC, VSN, PQN, every column scaler and every
-orthogonal filter learn from the rows they are fitted on. AsLS, ArPLS and
-AirPLS correct every spectrum from unit weights, so a corrected spectrum
-depends only on itself (up to 0.20 they started from the weights fitted on
-the first calibration spectrum, as chemotools, and <code>MaxIterationsAfterWarmStart</code>
-capped transform; that option now has no effect).</p>
-<p><code>OSC(Method=&quot;wold&quot;)</code> follows Wold et al. (1998): starting from the first
-principal component score t, it repeats t* = t orthogonalised to y, w from a
-generalised inverse of X (X*w = t*) and t = X*w until t is stable, and removes
-that same t from the calibration and from new spectra. So
-<code>transform(fit(osc, X, y), X)</code> equals the fit's own correction and X'y is
-kept. As Fearn (2000) pointed out, with centred data and more variables than
-samples X*w = t* exactly, so the iteration stops after one pass and the
-component is simply the first principal component score orthogonalised to y.
-Up to 0.20 (as chemotools 0.5.0) transform removed X*w for a one-component
-weight, which is not orthogonal to y and removed part of the predictive
-covariance.</p>
-<p><code>OSC(Method=&quot;sjoblom&quot;)</code> is kept as published (Sjöblom et al. 1998): its
-component X*w with w = X'<em>t</em> is not orthogonal to y, so it can remove a large
-part of the X–y covariance. Prefer <code>&quot;wold&quot;</code> or <code>&quot;fearn&quot;</code> when that matters.</p>
+orthogonal filter learn from the rows they are fitted on.</p>
 <h2 id="try-recipes-interactively-experimental">Try recipes interactively (experimental)</h2>
 <pre><code class="language-matlab">app = patworks.app.Preprocessing(cal);   % opens the window</code></pre>
 <p><code>patworks.app.Preprocessing</code> opens calibration spectra (a <code>SpectralData</code> or a

@@ -415,8 +415,7 @@ function [direction, fastMetricName] = scoringDirection(scoring, requested, metr
     end
     direction = string(requested);
     if direction == "auto"
-        direction = string(definition.Direction);
-        patworks.modelSelection.internal.requireRankingDirection(direction, definition.Name);
+        direction = definition.Direction;
     end
 end
 

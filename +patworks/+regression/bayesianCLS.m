@@ -19,13 +19,7 @@ function result = bayesianCLS(X, pureSpectra, options)
     %       NumWarmup      - discarded warm-up draws per chain (400)
     %       NumChains      - independent chains (4)
     %       PriorAlpha     - Dirichlet prior for "simplex", scalar or 1-by-K (1 = flat)
-    %       PriorPrecision - Gaussian shrinkage of C towards 0 (0 = none):
-    %                        C | sigma ~ N(0, sigma^2/PriorPrecision*I),
-    %                        which adds K degrees of freedom for
-    %                        "unconstrained" and "nonnegative"; on the
-    %                        simplex it only adds PriorPrecision*||C||^2 to
-    %                        the residual (the conjugate argument does not
-    %                        hold there)
+    %       PriorPrecision - Gaussian shrinkage of C towards 0 (0 = none)
     %       KeepDraws      - also return all draws in R.Draws (false)
     %       Seed           - random seed (2300); global rng is restored
     %       NJobs          - parallel workers over spectra ("auto")
@@ -164,31 +158,15 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
     K = cfg.K;
     G = cfg.G + cfg.PriorPrec * eye(K);
     cInit = computeConstrainedInit(G, h, cfg.Constraint);
-    % PriorPrecision lambda is a conjugate shrinkage prior scaled by the
-    % noise, C | sigma ~ N(0, sigma^2/lambda*I): it adds lambda*||C||^2 to
-    % the residual sum of squares and K dimensions to the exponent after
-    % sigma^2 is integrated out (Gelman et al., Bayesian Data Analysis, 3rd
-    % ed., sec. 14.8), and the prior noise scale comes from the data
-    % residual alone. Up to 0.20 the K was missing, so intervals with
-    % PriorPrecision > 0 were too wide. On the simplex (K-1 free
-    % dimensions, bounded) the truncated normaliser is not proportional to
-    % sigma^-K, so that argument does not hold: "simplex" keeps the
-    % earlier exponent and noise scale.
-    conjugate = cfg.PriorPrec > 0 && cfg.Constraint ~= "simplex";
-    priorDims = K * conjugate;
-    residualGram = G;
-    if conjugate
-        residualGram = cfg.G;
-    end
-    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (residualGram * cInit));
+    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (G * cInit));
 
     nu0 = 2;
     s0Sq = rssMin / max(1, cfg.EffP - K);
-    nuPost = cfg.EffP + nu0 + priorDims;
+    nuPost = cfg.EffP + nu0;
 
     if cfg.Constraint == "unconstrained"
         [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained( ...
-            cfg, sampleIdx, G, h, xSq, nu0, s0Sq, priorDims);
+            cfg, sampleIdx, G, h, xSq, nu0, s0Sq);
     else
         [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC( ...
             cfg, sampleIdx, G, h, xSq, nu0, s0Sq, nuPost, cInit);
@@ -221,7 +199,7 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
         'SigmaMean', sigmaMean, 'Diag', diagOut, 'AcceptanceRate', accRate, 'Draws', draws);
 end
 
-function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx, G, h, xSq, nu0, s0Sq, priorDims)
+function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx, G, h, xSq, nu0, s0Sq)
     K = cfg.K;
     [L, flag] = chol(G, 'lower');
     if flag ~= 0
@@ -239,7 +217,7 @@ function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx
     % centre cHat and scale matrix (nu0*s0Sq + rssHat)/dof * inv(G).
 
     rssHat = max(0, xSq - 2 * (h.' * cHat) + cHat.' * (G * cHat));
-    dof = max(3, cfg.EffP - K + nu0 + priorDims);
+    dof = max(3, cfg.EffP - K + nu0);
     scaleFactor = sqrt((nu0 * s0Sq + rssHat) / dof);
 
     chains = zeros(cfg.NumDraws, K, cfg.NumChains);
@@ -306,7 +284,7 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
             cCur = softmaxSimplex(zCur);
         else
             zCur = [];
-            cCur = abs(cInit + 0.1 * propChol * randn(st, dim, 1));   % start only
+            cCur = abs(cInit + 0.1 * propChol * randn(st, dim, 1));
         end
         lpCur = logPost(cCur);
         scaleAdapt = 1.0;
@@ -322,14 +300,8 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
                     cProp = softmaxSimplex(zProp);
                 end
             else
-                % Random-walk Metropolis on the nonnegative orthant: a
-                % proposal outside it has zero posterior density and is
-                % rejected, which keeps the symmetric acceptance exact. Up
-                % to 0.20 it was reflected (abs), whose kernel is not
-                % symmetric for a correlated proposal, so the posterior of
-                % a component near zero was biased upwards.
-                cProp = cCur + stepDelta;
-                valid = all(cProp >= 0);
+                cProp = abs(cCur + stepDelta);
+                valid = true;
             end
 
             if valid
