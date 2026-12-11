@@ -54,6 +54,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       YName         - name of the response vector Y in the generated
     %                       code (default: the name of the variable you
     %                       passed, else y); pick passes it on
+    %       Restore    - restorePoint(APP) of an earlier VariableSelection
+    %                    window: reopen with its decisions
     %       Title, Position, Visible - as in every app window
     %
     %   Methods:
@@ -182,7 +184,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Variable selection"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

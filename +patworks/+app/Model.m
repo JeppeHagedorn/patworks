@@ -51,6 +51,9 @@ classdef Model < patworks.app.internal.AppWindow
     %       YName        - name of the response vector Y in the generated
     %                      code (default: the name of the variable you
     %                      passed, else ycal); pick passes it on
+    %       Restore      - result(APP).Restore of an earlier Model window:
+    %                      reopen as it was (its CV runs reused when the
+    %                      inputs are the same)
     %       Title, Position, Visible - as for every app window
     %
     %   Methods:
@@ -186,7 +189,7 @@ classdef Model < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Model"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

@@ -127,14 +127,14 @@ file. It is the one field of `result(app)` that the generated code does not
 make: compare the other fields with `rmfield(r, "Restore")`.
 
 ```matlab
-d = patworks.datasets.load("beer");
-app = patworks.app.Model(d, Visible="off");
-runCrossValidation(app);
-setValue(app, 4);
-r = result(app);
-close(app)
-again = patworks.app.Model(d, Restore=r.Restore, Visible="off");   % no CV runs
-isequal(rmfield(result(again), "Restore"), rmfield(r, "Restore"))  % true
+beer = patworks.datasets.load("beer");
+first = patworks.app.Model(beer, Visible="off");
+runCrossValidation(first);
+setValue(first, 4);
+m = result(first);
+close(first)
+again = patworks.app.Model(beer, Restore=m.Restore, Visible="off");   % no CV runs
+isequal(rmfield(result(again), "Restore"), rmfield(m, "Restore"))     % true
 close(again)
 ```
 

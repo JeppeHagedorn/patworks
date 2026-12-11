@@ -79,6 +79,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       VariableName     - name of the data in the code (default: the
     %                          name of the variable you passed, else data,
     %                          or y for a vector)
+    %       Restore    - restorePoint(APP) of an earlier CVScheme window:
+    %                    reopen with its decisions
     %       Title, Position, Visible
     %
     %   Methods (every control calls one of them):
@@ -208,7 +210,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 options.SortBy {mustBeTextScalar} = "row"
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "CV scheme"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

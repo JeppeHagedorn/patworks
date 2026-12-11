@@ -775,7 +775,7 @@
       {"name": "IdleDelay", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -793,7 +793,7 @@
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "LabelName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -835,7 +835,7 @@
       {"name": "IdleDelay", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -853,7 +853,7 @@
       {"name": "ColorBy", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -906,7 +906,7 @@
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -939,7 +939,7 @@
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
@@ -985,7 +985,7 @@
       {"name": "SortBy", "kind": "namevalue", "type": ["choices={'row','y','group','time','fold'}"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
-      {"name": "Restore", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]

@@ -41,6 +41,8 @@ classdef Data < patworks.app.internal.AppWindow
     %       VariableName - name of the data in the generated code (default:
     %                    the name of the variable you passed, else data, or
     %                    X for a matrix)
+    %       Restore    - restorePoint(APP) of an earlier Data window:
+    %                    reopen with its decisions
     %       Title      - window title (default "Data")
     %       Position   - [left bottom width height] of the window in pixels
     %       Visible    - "on" (default) or "off"
@@ -184,7 +186,7 @@ classdef Data < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Data"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

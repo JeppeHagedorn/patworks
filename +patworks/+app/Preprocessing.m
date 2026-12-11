@@ -65,6 +65,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    the name of the variable you passed, else cal for
     %                    a SpectralData, data for one with other roles and
     %                    Xcal for a matrix; Test is always Xtest)
+    %       Restore    - restorePoint(APP) of an earlier Preprocessing
+    %                    window: reopen with its decisions
     %       Title      - window title (default "Preprocessing")
     %       Position   - [left bottom width height] of the window in pixels,
     %                    used as given (default: 1280 x 800, centred and
@@ -235,7 +237,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Preprocessing"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

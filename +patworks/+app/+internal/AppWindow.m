@@ -386,6 +386,17 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
+        function mustBeRestore(value)
+            %mustBeRestore - Empty, or a scalar struct (a window's Restore)
+            if isempty(value) && isnumeric(value)
+                return
+            end
+            if ~(isstruct(value) && isscalar(value))
+                error('patworks:app:RestoreFormat', ...
+                    'Restore must be the Restore field of a window''s result, or [].');
+            end
+        end
+
         function color = timingColor(totalMs, budgetMs)
             %timingColor - Colour of an update time in the status bar
             %   C = AppWindow.timingColor(MS, BUDGET): AppTheme.MutedText

@@ -65,6 +65,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %       LabelName    - name of the LABELS variable in the generated code
     %                      (default: the name of the variable you passed,
     %                      else labels); pick passes it on
+    %       Restore      - result(APP).Restore of an earlier Classification
+    %                      window: reopen as it was (its CV runs reused
+    %                      when the inputs are the same)
     %       Title, Position, Visible - as for every app window
     %
     %   Methods:
@@ -198,7 +201,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.LabelName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Classification"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

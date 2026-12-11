@@ -61,6 +61,8 @@ classdef Explore < patworks.app.internal.AppWindow
     %       VariableName  - name of the data in the generated code (default:
     %                       the name of the variable you passed, else data,
     %                       or X for a matrix)
+    %       Restore    - restorePoint(APP) of an earlier Explore window:
+    %                    reopen with its decisions
     %       Title, Position, Visible - as for every app window
     %
     %   Methods (every control calls one of them):
@@ -181,7 +183,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 options.ColorBy {mustBeTextScalar} = ""
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Explore"
-                options.Restore {mustBeA(options.Restore, ["struct", "double"])} = []
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end

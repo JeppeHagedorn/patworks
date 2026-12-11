@@ -115,14 +115,14 @@ Restore that no longer fits opens the window as usual and the status bar says
 why. <code>Restore</code> is a plain struct (no graphics), so it can be saved in a MAT
 file. It is the one field of <code>result(app)</code> that the generated code does not
 make: compare the other fields with <code>rmfield(r, &quot;Restore&quot;)</code>.</p>
-<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
-app = patworks.app.Model(d, Visible=&quot;off&quot;);
-runCrossValidation(app);
-setValue(app, 4);
-r = result(app);
-close(app)
-again = patworks.app.Model(d, Restore=r.Restore, Visible=&quot;off&quot;);   % no CV runs
-isequal(rmfield(result(again), &quot;Restore&quot;), rmfield(r, &quot;Restore&quot;))  % true
+<pre><code class="language-matlab">beer = patworks.datasets.load(&quot;beer&quot;);
+first = patworks.app.Model(beer, Visible=&quot;off&quot;);
+runCrossValidation(first);
+setValue(first, 4);
+m = result(first);
+close(first)
+again = patworks.app.Model(beer, Restore=m.Restore, Visible=&quot;off&quot;);   % no CV runs
+isequal(rmfield(result(again), &quot;Restore&quot;), rmfield(m, &quot;Restore&quot;))     % true
 close(again)</code></pre>
 <h2 id="the-gui-is-optional">The GUI is optional</h2>
 <p>A window only calls the public API, the same functions a script would. Its
