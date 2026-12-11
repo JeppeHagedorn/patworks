@@ -202,7 +202,7 @@ calibration data and return <code>1</code> (inlier) or <code>-1</code> (outlier)
 <tbody>
 <tr><td><code>HotellingT2(model, Confidence=0.95)</code></td><td>T² with an F-distribution limit</td></tr>
 <tr><td><code>QResiduals(model, Method=&quot;jackson-mudholkar&quot;)</code></td><td>Q with a Jackson-Mudholkar, scaled chi-square or empirical <code>&quot;percentile&quot;</code> limit</td></tr>
-<tr><td><code>DModX(model)</code></td><td>Normalised residual SD (distance to model) with an F limit</td></tr>
+<tr><td><code>DModX(model)</code></td><td>Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to <code>fit</code></td></tr>
 <tr><td><code>Leverage</code>, <code>StudentizedResiduals</code></td><td>Regression leverage and studentized y-residuals</td></tr>
 <tr><td><code>CooksDistance(model)</code></td><td>Cook's distance, <code>4/N</code> default line</td></tr>
 <tr><td><code>mccvOutlierMap(template, X, y)</code></td><td>Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier</td></tr>

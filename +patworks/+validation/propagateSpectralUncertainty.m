@@ -111,8 +111,14 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
         noiseSD = reshape(noiseSD, 1, P);
     end
 
-    meta = options.Metadata;
-    evalPredict = @(Xbatch) runModelPredict(fittedModel, Xbatch, meta);
+    % Per-row metadata (one entry per spectrum, e.g. a temperature) is
+    % tiled with the stacked copies of X, so each perturbed copy is
+    % predicted with its own spectrum's values. Up to 0.20 the original
+    % N rows were passed with the N*m stacked rows, and the size error was
+    % swallowed by a retry without metadata.
+    [~, ~, wholeMeta, rowMeta] = patworks.modelSelection.internal.splitRowMetadata( ...
+        X, [], options.Metadata);
+    evalPredict = @(Xbatch) runModelPredict(fittedModel, Xbatch, wholeMeta, rowMeta, N);
 
     nominalPred = double(evalPredict(X)); % N x Q
     Q = size(nominalPred, 2);
@@ -198,15 +204,36 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
         'Seed', options.Seed);
 end
 
-function out = runModelPredict(model, Xbatch, meta)
-    if ~isempty(fieldnames(meta))
-        try
-            out = model.predict(Xbatch, Metadata=meta);
-            return
-        catch
-        end
+function out = runModelPredict(model, Xbatch, wholeMeta, rowMeta, N)
+    meta = wholeMeta;
+    rowNames = fieldnames(rowMeta);
+    if ~isempty(rowNames)
+        copies = size(Xbatch, 1) / N;
+        meta = patworks.modelSelection.internal.sliceMetadata( ...
+            wholeMeta, rowMeta, repmat((1:N).', copies, 1), rowNames);
     end
-    out = model.predict(Xbatch);
+    if isempty(fieldnames(meta))
+        out = model.predict(Xbatch);
+        return
+    end
+    try
+        out = model.predict(Xbatch, Metadata=meta);
+    catch problem
+        % Only a model whose predict takes no Metadata option is retried
+        % without it; any other error is the caller's to see.
+        if ~rejectsOptions(problem)
+            rethrow(problem);
+        end
+        out = model.predict(Xbatch);
+    end
+end
+
+function tf = rejectsOptions(problem)
+    % As Pipeline: predict does not accept the Metadata name-value option.
+    identifier = string(problem.identifier);
+    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
+        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
+        "InvalidParameter"]);
 end
 
 function draws = simulatePerturbedPredictions(evalPredict, X, dX, d2X, normGrid, B, Q, spec, maxBatchRows, seed, streamOffset)
