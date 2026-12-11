@@ -31,6 +31,9 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
             sizes = {[1024 768], [1280 800]};
             if ispc
                 sizes = {[900 650], [800 600]};
+                % For the record: at 1024x768 the runner's screen clamps
+                % the window, and the log shows the figure sizes differ.
+                probeAppLayout(State, Count=1);
             end
             report = probeAppLayout(State, Count=6, Size=sizes{1}, Detour=sizes{2});
             bad = report(report.Changed > 0.02, :);
