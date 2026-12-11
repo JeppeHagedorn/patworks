@@ -16,6 +16,7 @@ they are released.
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
+| `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state, keep what it hands back, show stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 Every window follows the same rules below.
 
@@ -155,7 +156,7 @@ input of the next:
 
 | Option | Takes |
 | --- | --- |
-| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics) |
+| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics; Model and Classification take the curated data and use it only to name scans as the curation does, "scan 2" counted over the original data) |
 | `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation) |
 | `Splits=` | a `makeSplits` struct over the calibration rows |
 | `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics) |
@@ -831,8 +832,9 @@ once, take `t = inputStamps(ws, "model")` when a window opens and pass
 meantime, the stage is stale at once.
 
 `generateCode(ws)` is one script with fixed names (`curated`, `cal`, `y`,
-`pca`, `pcaFitted`, `splits`, `recipe`, `selector`, `model`, `fitted`,
-`cv`) that makes every current stage again (`isequal`), seeds and the
+`pca`, `pcaFitted`, `t2`, `q`, `exploreSamples`, `splits`, `recipe`,
+`selector`, `model`, `fitted`, `cv`) that makes every current stage again
+(`isequal`; an Explore map from UMAP or t-SNE is not written), seeds and the
 `crossValidate` options written out; stale stages are comments. The model
 is `Pipeline([recipe.Steps, {selector}, {...}])`, so the recipe the model
 windows got is `Pipeline([recipe.Steps, {selector}])`
@@ -1128,6 +1130,67 @@ flag(app, 3, "check the cuvette");
 r = result(app);
 isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true (NaN where a statistic is not defined)
 close(app)
+```
+
+## Workbench
+
+`patworks.app.Workbench(d)` runs a whole workflow on the `SpectralData` `d`;
+`patworks.app.Workbench(Workflow=ws)` opens a `WorkflowState`, for example
+one saved before (`save(wb, file)`, `load(wb, file)`, or **Save…** and
+**Open…** in the sidebar). The sidebar lists the stages in order: Data,
+Explore, CV scheme, Preprocessing, Variable selection, Model /
+Classification, Diagnostics and Validation. Each shows its status (*not
+started*, *done*, *stale* in coral, *skipped* when a later stage is set
+without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
+0.41") and **Open** and **Clear**. The main area is the assembled script,
+read-only: `generateCode(wb)`, the script of the
+[workflow state](#workflow-state). The workbench has no plots of its own.
+
+**Open** launches the stage's window on the current state: the curated data
+(Data gets the original and `Curation=`), `Recipe=` and `Splits=` from the
+earlier stages, and `Restore=` when that window set the stage before. When
+you press the window's primary button, the result is stored in the stage,
+an undoable step of the workbench (Ctrl+Z in the workbench takes a hand-off
+back). Several windows can be open at once, one per stage: **Open** on a
+stage whose window is open brings that window to the front. Each window
+keeps the stamps of its inputs from when it opened (`inputStamps`), so a
+result handed back after an upstream stage changed (Data cut a range while
+Preprocessing was open) is stored and shown stale at once. The windows open
+beside the sidebar, over the script, so the stages stay in reach with a
+trackpad or keyboard (↑ ↓ or 1-8 choose a stage, Enter opens it, Delete
+clears it). Closing the workbench closes its windows, and asks first when
+one holds changes that were not handed back.
+
+The workbench decides nothing: it fits, transforms, predicts and scores
+nothing, never opens the next stage by itself and never reruns a stale stage
+(reopen it). When Variable selection or Model hands back before a CV scheme
+was chosen, the splits that window showed and used become the splits stage.
+**Review flags in Data** (`reviewFlags(wb, c)`) opens Data with the current
+curation merged with a proposal `c`, a `patworks.Curation` of scans with
+their reasons (Diagnostics will make one), keyed like every `Curation` by
+SampleID and Occurrence counted over the original data, also after rows were
+removed (a scan excluded already keeps its reason): every proposed
+scan is shown excluded, and nothing changes until Data hands back, so Data
+stays the only place that curates. A model chosen after its predictions of
+the test rows were seen gets a comment in the script; nothing is blocked.
+Diagnostics and Validation open on the fitted model of the Model /
+Classification stage: Diagnostics on the original data with `Curation=`,
+`Recipe=` and `Splits=` (its flags keyed over the original data; its
+`Curation` proposal becomes `wb.Proposal`, applied only through **Review
+flags in Data**), Validation on the curated data with `CV=` and `TestSeen=`
+(the cohorts seen before the model was chosen) from the workflow (accepting it records that the test rows were seen). Their
+results are kept in the workflow and noted in the script as comments; their
+own **Copy as code** writes their tables.
+
+```matlab
+d = patworks.datasets.load("beer");
+wb = patworks.app.Workbench(d, Visible="off");
+app = open(wb, "recipe");          % Preprocessing on the current state
+addStep(app, "SNV");
+commit(app);                       % the recipe stage is set (undo(wb) takes it back)
+overview(wb)                       % the sidebar as a table
+code = generateCode(wb);           % eval(code) makes the stored stages again
+close(wb)                          % closes the Preprocessing window too
 ```
 
 ## See also

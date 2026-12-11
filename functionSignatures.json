@@ -791,7 +791,7 @@
   "patworks.app.WorkflowState.accept": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.WorkflowState"]},
-      {"name": "window", "kind": "required", "type": ["choices={'Data','Explore','CVScheme','Preprocessing','VariableSelection','Model','Classification'}"]},
+      {"name": "window", "kind": "required", "type": ["choices={'Data','Explore','CVScheme','Preprocessing','VariableSelection','Model','Classification','Diagnostics','Validation'}"]},
       {"name": "result", "kind": "required"},
       {"name": "InputStamps", "kind": "namevalue", "type": ["struct"]}
     ]
@@ -857,11 +857,24 @@
       {"name": "method", "kind": "required", "type": ["choices={'conditional','refit'}"]}
     ]
   },
+  "patworks.app.Workbench": {
+    "inputs": [
+      {"name": "data", "kind": "ordered", "type": ["patworks.SpectralData"]},
+      {"name": "Workflow", "kind": "namevalue", "type": ["patworks.app.WorkflowState"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
   "patworks.app.Classification": {
     "inputs": [
       {"name": "data", "kind": "ordered"},
       {"name": "labels", "kind": "ordered"},
       {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
       {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
       {"name": "Estimator", "kind": "namevalue", "type": ["choices={'PLSDA','SIMCA','SVMDA','KNN'}"]},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
@@ -1048,6 +1061,7 @@
       {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
       {"name": "Response", "kind": "namevalue"},
       {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
       {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
       {"name": "Estimator", "kind": "namevalue", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},

@@ -49,6 +49,30 @@ All notable changes to **PATworks** are documented in this file.
   fills, and the reason for each column it leaves empty, without computing
   anything or raising an error; for the Diagnostics window. See
   `docs/DIAGNOSTICS.md`.
+- `patworks.app.Workbench` (experimental): one workflow across the app
+  windows. The sidebar lists the stages (Data, Explore, CV scheme,
+  Preprocessing, Variable selection, Model / Classification, Diagnostics
+  and Validation) with their status (not started, done,
+  stale in coral, skipped), a one-line summary, Open and Clear; the main
+  area is the assembled script (`generateCode(wb)`, read-only). Each window
+  opens on the current state (`Curation=`, `Recipe=`, `Splits=`,
+  `Restore=`), several at once but one per stage (Open again brings it to
+  the front); its hand-off is accepted with the input stamps taken when it
+  opened, inside an undoable step, so a result made before an upstream
+  change is stored and stale. `reviewFlags(wb, c)` opens Data with the
+  current curation merged with a proposal (scans keyed over the original
+  data, as `patworks.Curation` keys them). Closing the workbench closes its
+  windows (asking about changes not handed back). The workbench fits and
+  decides nothing. `WorkflowState/generateCode` now also writes Explore's
+  `t2`, `q` and `exploreSamples` (scans keyed over the original data), and
+  `WorkflowState` gains the stages `diagnostics` and `validation`
+  (`accept(ws, "Diagnostics", r)`, `accept(ws, "Validation", r)`; noted in
+  the script as comments; Validation's test predictions record that the
+  test rows were seen); Diagnostics' proposal feeds Review flags in Data,
+  and Validation gets `TestSeen=` from the workflow. `patworks.app.Model`
+  and `patworks.app.Classification` take an optional `Curation=` that only
+  names scans (their "scan 2" counts over the original data, as in Data);
+  the Workbench passes it. See `docs/APPS.md`.
 - `recipeOf(inspector, ID)` on `patworks.inspector.ScreeningInspector`
   returns the unfitted preprocessing `Pipeline` of screened model `ID`
   (default the selected model). It holds the screen's steps in the order

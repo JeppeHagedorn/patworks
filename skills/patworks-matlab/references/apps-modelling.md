@@ -91,6 +91,15 @@ per-class report.
 per cohort, `Baseline=` comparison, method performance (study tables
 from other methods: `methodPerformanceApp`), reports on request (`writeReport`).
 
+## A whole workflow: Workbench
+
+`wb = patworks.app.Workbench(d)` lists the stages (Data to Model /
+Classification) with their status and opens each window on the current
+state with `open(wb, "recipe")` (several at once, one per stage). A commit
+in a window is stored in `wb.Workflow` (a `patworks.app.WorkflowState`;
+`undo(wb)` takes it back); a stage whose inputs changed while its window was
+open is stale, never rerun. `generateCode(wb)` is the whole script.
+
 ## Mistakes to avoid
 
 - Accept as ranges (`acceptAsRanges`) picks regions with every

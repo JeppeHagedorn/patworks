@@ -31,6 +31,7 @@ classdef WorkflowState
     %                   splits, recipe
     %       model     - the rows and columns of Data, the task (and
     %                   response), splits, recipe, selection
+    %       diagnostics, validation - the inputs of the model and the model
     %   A curation that only excludes scans keeps the recipe current; one
     %   that cuts axis ranges keeps the splits current. Several windows can
     %   be open at once: take T = inputStamps(WS, STAGE) when a window
@@ -64,6 +65,11 @@ classdef WorkflowState
     %                             calibration rows and its crossValidate
     %       CVOptions           - the crossValidate options of CV besides
     %                             Splits (Scoring, NJobs, Seed, ...)
+    %       Diagnostics, Validation - the accepted results of those windows
+    %                             (without Restore); the script notes them
+    %                             as comments (their windows write their
+    %                             own code). Accepting Validation records
+    %                             that the test rows were seen
     %       Restores            - the Restore field of the window result
     %                             that set each stage, one field per stage:
     %                             reopen the window with Restore= (never
@@ -79,7 +85,7 @@ classdef WorkflowState
     %       accept(WS, WINDOW, R, InputStamps=T) - store result R of the
     %                         window WINDOW ("Data", "Explore", "CVScheme",
     %                         "Preprocessing", "VariableSelection", "Model",
-    %                         "Classification")
+    %                         "Classification", "Diagnostics", "Validation")
     %       setCuration(WS, C), setSplits(WS, S, Scheme=O),
     %       setRecipe(WS, P), setSelection(WS, KIND, STEP, Ranges=R),
     %       setModel(WS, M, Fitted=F, CV=CV, CVOptions=O, Splits=S,
@@ -117,10 +123,10 @@ classdef WorkflowState
 
     properties (Constant)
         % The stages in workflow order.
-        StageNames = ["data" "explore" "splits" "recipe" "selection" "model"]
+        StageNames = ["data" "explore" "splits" "recipe" "selection" "model" "diagnostics" "validation"]
         % The windows accept takes results of.
         WindowNames = ["Data" "Explore" "CVScheme" "Preprocessing" "VariableSelection" ...
-            "Model" "Classification"]
+            "Model" "Classification" "Diagnostics" "Validation"]
     end
 
     properties (SetAccess = private)
@@ -139,14 +145,17 @@ classdef WorkflowState
         Fitted = []
         CV = []
         CVOptions = []
+        Diagnostics = []
+        Validation = []
         Restores = struct('data', [], 'explore', [], 'splits', [], 'recipe', [], ...
-            'selection', [], 'model', [])
+            'selection', [], 'model', [], 'diagnostics', [], 'validation', [])
         TestSeenAt (1,1) double = 0
         ModelAcceptedAt (1,1) double = 0
         Revision (1,1) double = 0
         Stamps = struct('rows', 0, 'columns', 0, 'task', 0, 'explore', 0, 'splits', 0, ...
-            'recipe', 0, 'selection', 0, 'model', 0)
-        Inputs = struct('explore', [], 'splits', [], 'recipe', [], 'selection', [], 'model', [])
+            'recipe', 0, 'selection', 0, 'model', 0, 'diagnostics', 0, 'validation', 0)
+        Inputs = struct('explore', [], 'splits', [], 'recipe', [], 'selection', [], 'model', [], ...
+            'diagnostics', [], 'validation', [])
     end
 
     properties (Dependent)
@@ -354,6 +363,7 @@ classdef WorkflowState
             %       "Classification"    - the same; task "classification";
             %                             R.Response (the class column)
             %                             must be that of WS.Original
+            %       "Diagnostics", "Validation" - R without Restore
             %   A model result with test results (TestPredicted or
             %   TestReport) records that the test rows were seen. R.Restore
             %   is kept in WS.Restores. WS = accept(..., InputStamps=T)
@@ -429,6 +439,26 @@ classdef WorkflowState
                     end
                     obj = obj.setSelection(selection.Kind, selection.Step, ...
                         Ranges=selection.Ranges, InputStamps=ticket);
+                case {"Diagnostics", "Validation"}
+                    % Kept as handed back (without Restore); nothing
+                    % downstream reads them. Validation predictions of the
+                    % test rows mean those rows have been seen.
+                    stage = lower(window);
+                    if ~(isstruct(result) && isscalar(result))
+                        error('patworks:app:ResultShape', ...
+                            'This is not result(APP) of patworks.app.%s.', window);
+                    end
+                    value = result;
+                    if isfield(value, 'Restore')
+                        value = rmfield(value, 'Restore');
+                    end
+                    changed = ~isequaln(obj.(window), value);
+                    obj.(window) = value;
+                    obj = obj.record(stage, changed, ticket);
+                    if window == "Validation" && obj.TestSeenAt == 0 && ...
+                            isfield(value, 'TestPredicted') && ~isempty(value.TestPredicted)
+                        obj.TestSeenAt = obj.Revision;
+                    end
                 otherwise   % Model, Classification
                     needFields(result, ["Model" "Fitted" "CV"], window);
                     task = "regression";
@@ -820,6 +850,10 @@ classdef WorkflowState
                     obj.CV = [];
                     obj.CVOptions = [];
                     obj.ModelAcceptedAt = 0;
+                case "diagnostics"
+                    obj.Diagnostics = [];
+                case "validation"
+                    obj.Validation = [];
             end
             obj.Inputs.(stage) = [];
             obj.Restores.(stage) = [];
@@ -852,6 +886,8 @@ classdef WorkflowState
             %       curated  - apply(Curation, Original) (Data)
             %       cal, y   - the calibration rows and their responses
             %       pca, pcaFitted - Explore.PCA and Explore.Fitted
+            %       t2, q    - Explore.T2 and Explore.Q (their limits)
+            %       exploreSamples - Explore.Samples (the selected scans)
             %       splits   - Splits
             %       recipe   - Recipe ([] for none)
             %       selector - Selection.Step
@@ -871,7 +907,8 @@ classdef WorkflowState
                 obj (1,1) patworks.app.WorkflowState
             end
             assigned = ["curated" "cal" "y" "splits" "recipe" "selector" "model" "fitted" ...
-                "cv" "excluded" "ids" "scan" "pca" "pcaFitted"];
+                "cv" "excluded" "ids" "scan" "pca" "pcaFitted" "t2" "q" "exploreRows" ...
+                "exploreIDs" "exploreScans" "exploreSamples"];
             lines = ["% Workflow assembled by patworks.app.WorkflowState", ...
                 "% The original data " + obj.DataName + " is read, never changed."];
             [name, lines] = patworks.app.internal.scriptName(obj.DataName, lines, assigned);
@@ -930,6 +967,12 @@ classdef WorkflowState
             if hasModel
                 lines = [lines, "", obj.block("model", obj.modelLines())];
             end
+            if ~isempty(obj.Inputs.diagnostics)
+                lines = [lines, "", obj.block("diagnostics", obj.reviewLines("Diagnostics"))];
+            end
+            if ~isempty(obj.Inputs.validation)
+                lines = [lines, "", obj.block("validation", obj.reviewLines("Validation"))];
+            end
             code = strjoin(lines, newline);
         end
 
@@ -967,6 +1010,13 @@ classdef WorkflowState
                 error('patworks:app:WorkflowFile', '%s holds no saved WorkflowState.', file);
             end
             obj = contents.workflow;
+            for stage = ["diagnostics" "validation"]   % saved before these stages existed
+                if ~isfield(obj.Stamps, stage)
+                    obj.Stamps.(stage) = 0;
+                    obj.Inputs.(stage) = [];
+                    obj.Restores.(stage) = [];
+                end
+            end
             if obj.FormatVersion > 1
                 error('patworks:app:WorkflowFormat', ...
                     'The file is from a newer PATworks (format %d).', obj.FormatVersion);
@@ -1111,7 +1161,49 @@ classdef WorkflowState
             end
             if isfield(explored, 'Fitted') && ~isempty(explored.Fitted)
                 lines(end+1) = "pcaFitted = fit(pca, cal);   % on the calibration rows";
+                if isfield(explored, 'T2') && ~isempty(explored.T2)
+                    lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), cal);   % limit: t2.PredictionLimit";
+                end
+                if isfield(explored, 'Q') && ~isempty(explored.Q)
+                    lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted), cal);    % limit: q.CriticalValue";
+                end
             end
+            if isfield(explored, 'Samples') && istable(explored.Samples) && ...
+                    all(ismember(["Row" "SampleID" "Occurrence"], ...
+                    string(explored.Samples.Properties.VariableNames)))
+                rows = reshape(double(explored.Samples.Row), [], 1);
+                scans = reshape(double(explored.Samples.Occurrence), [], 1);
+                if isempty(rows)
+                    lines = [lines, "exploreRows = zeros(0, 1);   % the scans selected in Explore (rows of curated)", ...
+                        "exploreScans = zeros(0, 1);"];
+                else
+                    lines = [lines, "exploreRows = " + mat2str(rows) + ";   % the scans selected in Explore (rows of curated)", ...
+                        "exploreScans = " + mat2str(scans) + ";   % their scan of the SampleID, counted in " + obj.DataName + ...
+                        " (as patworks.Curation counts)"];
+                end
+                lines = [lines, "exploreIDs = string(curated.SampleID(:));", ...
+                    "exploreSamples = table(exploreRows, exploreIDs(exploreRows), exploreScans, ...", ...
+                    "    'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});"];
+            end
+        end
+
+        function lines = reviewLines(obj, window)
+            % Diagnostics and Validation look at the model; the script
+            % notes what was looked at (their own Copy as code makes it).
+            value = obj.(window);
+            lines = "% " + window + " (patworks.app." + window + ") looked at the fitted model;";
+            if window == "Diagnostics"
+                count = 0;
+                if isstruct(value) && isfield(value, 'Flags') && istable(value.Flags)
+                    count = height(value.Flags);
+                end
+                lines = [lines, "% " + count + " scan(s) flagged: a proposal, applied only through Data " + ...
+                    "(the curation above)."];
+            else
+                lines = [lines, "% its statistics are on rows other than the calibration rows " + ...
+                    "(the test rows are seen from here on)."];
+            end
+            lines(end+1) = "% Reopen the window (or its Copy as code) for the tables; nothing here is run.";
         end
 
         function lines = selectionLines(obj)
@@ -1222,6 +1314,8 @@ function names = inputsOf(stage)
             names = ["rows" "columns" "task" "splits" "recipe"];
         case "model"
             names = ["rows" "columns" "task" "splits" "recipe" "selection"];
+        case {"diagnostics", "validation"}
+            names = ["rows" "columns" "task" "splits" "recipe" "selection" "model"];
         otherwise
             names = strings(1, 0);
     end
