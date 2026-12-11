@@ -150,11 +150,12 @@ writes to `artifacts/app-gallery/`:
 | `index.html` | Contact sheet of all of the above |
 
 The window is captured with `exportapp`, then drawn and captured again every
-0.2 s until two captures in a row match in the plot area (the
+0.2 s until three captures in a row match in the plot area, and not before
+1.5 s (an intermediate layout can hold for two captures on a fast runner; the
 `_plots.png` image is cut from the same capture; `exportgraphics` is used
 only for classic figures, as it lays a panel out again off-screen at its own
 size): a hidden window lays out asynchronously, and the time this takes is recorded as `SettleMs`
-(`timings.csv`, contact sheet). A layout still changing after 3 s keeps its
+(`timings.csv`, contact sheet). A layout still changing after 4 s keeps its
 last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png` and gets a
 note in the manifest and on the contact sheet, but the state does not fail:
 hidden windows on the CI runner can keep relaying out where a real display
