@@ -935,6 +935,7 @@
       {"name": "SlopeLimits", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
       {"name": "InterceptLimits", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
       {"name": "TestSeen", "kind": "namevalue"},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
       {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "TestY", "kind": "namevalue"},

@@ -5,6 +5,28 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- `patworks.app.Workbench` and `WorkflowState` (review of the Workbench):
+  stamps are never handed out twice in a session (revisions start from the
+  clock and only increase, also after an undo or a load), so a window
+  opened before an undo and handed back after a new change is stale, not
+  current. A second hand-off from a Model, Classification or Variable
+  selection window that set the splits stage on its first is current.
+  `wb.Proposal` is only the scans Diagnostics flagged (not the curation it
+  was opened with), so Review flags in Data never excludes again a scan you
+  have taken back; flags of a stale Diagnostics stage are not offered
+  (`patworks:app:StaleProposal`); the counts say "N flagged", as the stage
+  summary; `reviewFlags(wb, c)` keeps `c` as `wb.Proposal` until Data hands
+  back. A hand-off the workflow refuses leaves the window dirty with the
+  error in its status bar (`rejectHandOff`), not "Handed back". "Close all"
+  in the close prompt still asks about the workbench's own changes.
+  Diagnostics opens with `Model=` the workflow's model (its CV refits that
+  model, also outside the app catalogue) and that model's own recipe.
+  Validation gains `Curation=` (scan labels only, counted over the original
+  data), which the workbench passes. The stage keys work while the
+  read-only script has focus (in every window, a read-only text area no
+  longer blocks the shortcuts; Ctrl+C there copies its selection). The
+  help and docs state that the script rebuilds the stages up to the model
+  and only notes Diagnostics and Validation.
 - `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
   split scheme grouped or stratified by a `Samples` column (categorical,
   datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),

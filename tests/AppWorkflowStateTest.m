@@ -477,6 +477,36 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             save(other, 'x');
             testCase.verifyError(@() patworks.app.WorkflowState.load(other), 'patworks:app:WorkflowFile');
         end
+
+        function stampsAreNeverReusedAfterGoingBack(testCase)
+            % The Workbench undoes by using an older state again. A change
+            % made after that must get a stamp no window took on the
+            % undone branch, or that window's stale result passes as current.
+            d = patworks.datasets.load("beer");
+            ws0 = useDefaultSplits(patworks.app.WorkflowState(d));
+            ws1 = setRecipe(ws0, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            ticket = inputStamps(ws1, "model");   % a Model window opened on ws1
+            ws2 = setRecipe(ws0, patworks.Pipeline({patworks.preprocessing.MSC()}));   % undo, then MSC
+            testCase.verifyNotEqual(ws2.Stamps.recipe, ws1.Stamps.recipe);
+            testCase.verifyGreaterThan(ws2.Revision, ws1.Revision, 'Revisions only increase.');
+            testCase.verifyNotEqual(inputStamps(ws2, "model"), ticket);
+            % The window's result (SNV) handed back to the MSC branch is stale.
+            model = patworks.Pipeline([ws1.Recipe.Steps, {patworks.regression.PLS(NumComponents=3)}]);
+            ws3 = setModel(ws2, model, Fitted=fit(model, ws1.Calibration, responses(ws1)), InputStamps=ticket);
+            testCase.verifyTrue(isStale(ws3, "model"));
+
+            % A loaded state: revisions handed out later stay above its own.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "workflow.mat");
+            save(ws3, file);
+            loaded = patworks.app.WorkflowState.load(file);
+            testCase.verifyEqual(loaded.Stamps, ws3.Stamps);
+            fresh = patworks.app.WorkflowState(d);
+            testCase.verifyGreaterThan(min([fresh.Stamps.rows, fresh.Stamps.columns, fresh.Stamps.task]), ...
+                loaded.Revision);
+            again = setRecipe(loaded, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            testCase.verifyGreaterThan(again.Stamps.recipe, loaded.Revision);
+        end
     end
 
     methods (Test, TestTags = {'Graphics'})
