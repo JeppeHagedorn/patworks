@@ -45,13 +45,7 @@ function report = probeAppLayout(stateName, options)
     data = state.Data();
     for k = 1:options.Count
         variant = options.Variants(1 + mod(k - 1, numel(options.Variants)));
-        mode = "off";
-        if ismember(variant, ["open", "refresh"])
-            mode = variant;
-        end
-        previous = patworks.app.internal.AppWindow.layoutNudge(mode);
         app = state.Build(data, [80 60 options.Size]);
-        patworks.app.internal.AppWindow.layoutNudge(previous);
         fig = app.Figure;
         intervene(fig, variant);
         settle(fig, file);

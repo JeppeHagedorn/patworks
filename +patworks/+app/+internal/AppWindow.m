@@ -413,18 +413,6 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
-        function previous = layoutNudge(mode)
-            %layoutNudge - Experiment switch: "off", "open" or "refresh" (tools/probeAppLayout)
-            persistent current
-            if isempty(current)
-                current = "off";
-            end
-            previous = current;
-            if nargin > 0
-                current = string(mode);
-            end
-        end
-
         function previous = pickHook(hook)
             %pickHook - Function run on a picking window before it waits (for tests)
             %   OLD = AppWindow.pickHook(FCN) makes waitForResult call
@@ -597,9 +585,6 @@ classdef (Abstract) AppWindow < handle
                 obj.refreshView("opened", 0, obj.OpenBudgetMs);
                 obj.Figure.Visible = char(visible);
                 drawnow;
-                if patworks.app.internal.AppWindow.layoutNudge() ~= "off"
-                    obj.nudgeLayout();
-                end
             catch problem
                 delete(obj);
                 rethrow(problem);
@@ -694,9 +679,6 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
-                if patworks.app.internal.AppWindow.layoutNudge() == "refresh"
-                    obj.nudgeLayout();
-                end
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
             end
             drawn = toc(stopwatch);
@@ -779,19 +761,6 @@ classdef (Abstract) AppWindow < handle
                 end
                 delete(obj);
             end
-        end
-
-        function nudgeLayout(obj)
-            %nudgeLayout - The window one pixel wider and back: MATLAB lays it out again
-            fig = obj.Figure;
-            if ~obj.hasWindow() || fig.WindowState ~= "normal"
-                return
-            end
-            box = fig.Position;
-            fig.Position = box + [0 0 1 0];
-            drawnow;
-            fig.Position = box;
-            drawnow;
         end
 
         function restored = useRestore(obj, restore)

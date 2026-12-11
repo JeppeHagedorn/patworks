@@ -1688,8 +1688,8 @@ classdef Classification < patworks.app.internal.AppWindow
                 drawCurveAxis(ax, tuning, grid);
                 names = g.CurveLegend.String;
                 names{3} = sprintf('Fold range (%d)', numel(obj.Splits));
-                g.CurveLegend.String = names;
-                ax.YLabel.String = "1 − " + obj.metricName();
+                setIfChanged(g.CurveLegend, 'String', names);
+                setIfChanged(ax.YLabel, 'String', "1 − " + obj.metricName());
                 if isempty(curve)
                     set([g.ErrorCV, g.ErrorFit, g.FoldRange, g.Lowest], 'XData', NaN, 'YData', NaN);
                     g.Prompt.String = sprintf('Run cross-validation (R) for the %d values of %s', ...
@@ -1727,7 +1727,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     shortNumber(1 - curve.(column)(curve{:, 1} == view.Value)) + " at " + ...
                     tuning.Name + " = " + shortNumber(view.Value);
             end
-            ax.Subtitle.String = subtitle;
+            setIfChanged(ax.Subtitle, 'String', subtitle);
         end
 
         function drawConfusion(obj)
@@ -1783,20 +1783,20 @@ classdef Classification < patworks.app.internal.AppWindow
                 'XTickLabel', cellstr(replace(columns, "Not assigned", "None")), ...
                 'YTickLabel', cellstr(report.RowClasses), 'TickLabelInterpreter', 'none', ...
                 'XTickLabelRotation', 0);
-            ax.XLabel.String = "Assigned class";
+            setIfChanged(ax.XLabel, 'String', "Assigned class");
             if report.Mode == "membership"
-                ax.XLabel.String = "Accepted by class model (a row may count in several)";
+                setIfChanged(ax.XLabel, 'String', "Accepted by class model (a row may count in several)");
             end
-            ax.YLabel.String = "True class";
+            setIfChanged(ax.YLabel, 'String', "True class");
             source = obj.View.Reports.CalibrationSource;
             if obj.ReportCohort == "test" && ~isempty(obj.View.Reports.Test)
-                ax.Title.String = "Confusion · test rows";
-                ax.Subtitle.String = "Predicted by the calibration model";
+                setIfChanged(ax.Title, 'String', "Confusion · test rows");
+                setIfChanged(ax.Subtitle, 'String', "Predicted by the calibration model");
             else
-                ax.Title.String = "Confusion · calibration (" + source + ")";
-                ax.Subtitle.String = "Cross-validated predictions";
+                setIfChanged(ax.Title, 'String', "Confusion · calibration (" + source + ")");
+                setIfChanged(ax.Subtitle, 'String', "Cross-validated predictions");
                 if source == "fit"
-                    ax.Subtitle.String = "Fitted, not cross-validated: run cross-validation";
+                    setIfChanged(ax.Subtitle, 'String', "Fitted, not cross-validated: run cross-validation");
                 end
             end
             obj.Graphics = g;
@@ -1988,8 +1988,8 @@ classdef Classification < patworks.app.internal.AppWindow
             target.setPoints(xy(:, 1), xy(:, 2), obj.Cohort, obj.SampleIDs);
             target.setColors(colors);
             target.setKeys(names, keys);
-            target.Axes.XLabel.String = labels(1);
-            target.Axes.YLabel.String = labels(2);
+            setIfChanged(target.Axes.XLabel, 'String', labels(1));
+            setIfChanged(target.Axes.YLabel, 'String', labels(2));
         end
 
         function text = modelViewNote(obj)
@@ -2144,20 +2144,20 @@ end
 function drawCurveAxis(ax, tuning, grid)
     % Scale, ticks, limits and label of the CV curve for a grid.
     if tuning.Scale == "log"
-        ax.XScale = 'log';
-        ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
+        setIfChanged(ax, 'XScale', 'log');
+        setIfChanged(ax, 'XLim', [grid(1) / 10^0.25, grid(end) * 10^0.25]);
         powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
         if numel(powers) >= 2
-            ax.XTick = 10 .^ powers;
+            setIfChanged(ax, 'XTick', 10 .^ powers);
         else
             ax.XTickMode = 'auto';
         end
     else
-        ax.XScale = 'linear';
-        ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
-        ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
+        setIfChanged(ax, 'XScale', 'linear');
+        setIfChanged(ax, 'XLim', [grid(1) - 0.5, grid(end) + 0.5]);
+        setIfChanged(ax, 'XTick', grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15))))));
     end
-    ax.XLabel.String = tuning.Label;
+    setIfChanged(ax.XLabel, 'String', tuning.Label);
 end
 
 function index = nearestIndex(values, target, scale)
@@ -2228,5 +2228,22 @@ function refill(cache, fields, keyField, valueField)
     values = fields.(valueField);
     for k = 1:min(numel(names), numel(values))
         cache(char(names{k})) = values{k};
+    end
+end
+
+function setIfChanged(target, name, value)
+    % Set a property only when its value changes: setting even the same
+    % text or ticks makes MATLAB measure the text again, and a measurement
+    % that lands while the tiled layout is being laid out can leave a
+    % tile's title area too tall (the gap under the CV curve title of a
+    % window opened at its size; tools/probeAppLayout).
+    current = target.(name);
+    if ischar(current) || isstring(current) || iscell(current)
+        same = isequal(string(current), string(value));
+    else
+        same = isequal(current, value);
+    end
+    if ~same
+        target.(name) = value;
     end
 end
