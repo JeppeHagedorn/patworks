@@ -534,6 +534,10 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- Model and Classification opened directly at a small size (1024×768)
+  sometimes showed a gap between the CV curve's title and its subtitle
+  that resizing removed: the curve legends no longer fix their number of
+  columns, and the plot subtitles start as a blank line rather than empty.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says
