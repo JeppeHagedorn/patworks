@@ -423,6 +423,14 @@ classdef Pipeline < patworks.Transformer
             first = obj.Steps{1};
             tf = isa(first, 'patworks.Transformer') && first.acceptsMissingX();
         end
+
+        function tf = acceptsAnyInputWidth(obj)
+            %acceptsAnyInputWidth - True when the first step sets its own input width
+            %   (XAxisInterpolator resamples spectra of any length onto its
+            %   grid). Later steps see what the first one returns.
+            first = obj.Steps{1};
+            tf = isa(first, 'patworks.Transformer') && first.acceptsAnyInputWidth();
+        end
     end
 
     methods (Access = private)
@@ -456,7 +464,7 @@ classdef Pipeline < patworks.Transformer
                 error('patworks:estimator:NotFitted', ...
                     'Call fit or fitTransform and retain the returned object.');
             end
-            if size(X, 2) ~= obj.NumFeaturesIn
+            if size(X, 2) ~= obj.NumFeaturesIn && ~obj.acceptsAnyInputWidth()
                 error('patworks:estimator:FeatureMismatch', ...
                     'Expected %d variables, received %d.', ...
                     obj.NumFeaturesIn, size(X, 2));

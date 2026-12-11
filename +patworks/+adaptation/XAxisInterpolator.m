@@ -28,7 +28,11 @@ classdef XAxisInterpolator < patworks.Transformer
     %       NumFeaturesOut - number of grid points
     %
     %   Notes:
-    %       fit learns nothing from the spectra. Each input axis must be
+    %       fit learns nothing from the spectra, and transform accepts
+    %       spectra of any length (also inside a Pipeline that starts with
+    %       this step): the width is checked against Metadata.XAxis, not
+    %       against the fit data. Up to 0.20 a fitted step rejected spectra
+    %       with a different number of points. Each input axis must be
     %       strictly monotonic: descending (wavenumber) axes are sorted
     %       internally, so no flipping is needed.
     %       A shared axis is one vectorized call and is never sent to a pool
@@ -99,6 +103,16 @@ classdef XAxisInterpolator < patworks.Transformer
             end
             obj.requireFitted();
             names = compose("x_%g", obj.CommonXAxis);
+        end
+    end
+
+    methods (Hidden)
+        function tf = acceptsAnyInputWidth(~)
+            %acceptsAnyInputWidth - Spectra of any length can be resampled
+            %   The input width is set by Metadata.XAxis at transform, which
+            %   must have one value per column of X; it need not match the
+            %   width of the fit data (another instrument's grid).
+            tf = true;
         end
     end
 
