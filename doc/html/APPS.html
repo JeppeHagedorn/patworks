@@ -995,7 +995,7 @@ result per row of <code>ShapleyRows</code>), <code>PartialDependence</code>, <co
 <code>Curation</code> and <code>Restore</code>;
 <code>generateCode(app)</code> writes the same calls (<code>sampleDiagnostics</code>, or <code>predict</code>
 and the table; the groups and the background explicitly) and reproduces
-them exactly (<code>isequal</code>). On 500 × 2000 spectra a PLS model opens within the
+them exactly (<code>isequaln</code>: Cook's distance is NaN for new rows). On 500 × 2000 spectra a PLS model opens within the
 3 s budget: the table and the maps are the only work done on opening.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 cal = d.role(&quot;calibration&quot;);
@@ -1003,7 +1003,7 @@ fitted = fit(patworks.regression.PLS(NumComponents=4), cal);
 app = patworks.app.Diagnostics(fitted, d, Visible=&quot;off&quot;);
 flag(app, 3, &quot;check the cuvette&quot;);
 r = result(app);
-isequal(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true
+isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true (NaN where a statistic is not defined)
 close(app)</code></pre>
 <h2 id="see-also">See also</h2>
 <ul>

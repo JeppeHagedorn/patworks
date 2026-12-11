@@ -890,8 +890,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %                     empty one) with the flagged scans excluded;
             %                     not applied
             %       Restore     - how to reopen the window as it is
-            %   Everything but Restore is identical (isequal) to what
-            %   generateCode(APP) makes.
+            %   Everything but Restore is identical (isequaln: NaN where a
+            %   statistic is not defined) to what generateCode(APP) makes.
             arguments
                 obj (1,1) patworks.app.Diagnostics
             end
@@ -1015,7 +1015,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 view.Table = obj.genericTable();
             end
             % The order changes with the table only (a selection keeps it).
-            if ~(isfield(obj.View, 'Table') && isequal(obj.View.Table, view.Table) && ...
+            if ~(isfield(obj.View, 'Table') && isequaln(obj.View.Table, view.Table) && ...
                     numel(obj.Order) == height(view.Table))
                 obj.Order = obj.tableOrder(view.Table);
             end

@@ -35,8 +35,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T));
-            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyTrue(isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifyEmpty(r.CV);
             testCase.verifyEmpty(r.Importance);
             testCase.verifyEqual(height(r.Flags), 0);
@@ -79,7 +79,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             expected = patworks.explain.permutationShapley(fitted, d.X(row, :), d.X(calRows(sort(pick)), :), ...
                 VariableGroups=groups, VariableGroupNames=names, NumPermutations=4, Seed=2300, ...
                 Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
-            testCase.verifyTrue(isequal(r.Shapley{1}, expected));
+            testCase.verifyTrue(isequaln(r.Shapley{1}, expected));
             testCase.verifyEqual(r.Shapley{1}.BaseValue + sum(r.Shapley{1}.Values), r.Table.Predicted(row), ...
                 AbsTol=1e-8);
             testCase.verifyEqual(r.Shapley{1}.GroupNames(1), names(1));
@@ -164,8 +164,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(app.Available.inner, "PLS regression");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T));
-            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyTrue(isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
             app.showMap("t2q");
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), "PCR · 3 PC T²");
             testCase.verifyEqual(app.Views.Map.X, T.T2, AbsTol=1e-12);
@@ -182,7 +182,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             r = app.result();
             splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
             model = patworks.Pipeline([recipe.Steps, {patworks.regression.PCR(NumComponents=3, Scale=false)}]);
-            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, ...
+            testCase.verifyTrue(isequaln(r.CV, patworks.modelSelection.crossValidate(model, cal, ...
                 cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1)));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, recipe=recipe));
         end
@@ -437,9 +437,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             column = columns(ceil(numel(columns) / 2));
             cal = d.role("calibration");
             meta = struct("XAxis", d.Axis);
-            testCase.verifyTrue(isequal(r.PartialDependence, patworks.explain.partialDependence(fitted, ...
+            testCase.verifyTrue(isequaln(r.PartialDependence, patworks.explain.partialDependence(fitted, ...
                 cal.X, Feature=column, NumGridPoints=5, Metadata=meta, MaxEvaluations=200000)));
-            testCase.verifyTrue(isequal(r.ALE, patworks.explain.accumulatedLocalEffects(fitted, ...
+            testCase.verifyTrue(isequaln(r.ALE, patworks.explain.accumulatedLocalEffects(fitted, ...
                 cal.X, Feature=column, NumBins=4, Metadata=meta, MaxEvaluations=200000)));
             testCase.verifyEqual(r.PartialDependence.ReferenceCount, cal.NumSamples);
             testCase.verifyEqual(app.DrillKind, "pdp");
@@ -453,7 +453,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app.setExplain("Interval", 4);
             testCase.verifyEmpty(app.result().PartialDependence);
             app.undo();
-            testCase.verifyTrue(isequal(app.result().PartialDependence, r.PartialDependence));
+            testCase.verifyTrue(isequaln(app.result().PartialDependence, r.PartialDependence));
         end
 
         function escStopsImportanceAndTheGroupsEqualTheSingleCall(testCase)
@@ -479,7 +479,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             expected = patworks.explain.permutationImportance(fitted, d.X(rows, :), r.Table.Reference(rows), ...
                 VariableGroups=groups, VariableGroupNames=names, NumRepeats=3, Seed=2300, ...
                 Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
-            testCase.verifyTrue(isequal(r.Importance, expected));
+            testCase.verifyTrue(isequaln(r.Importance, expected));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             % The budget of the whole call is checked before any group.
             app.setExplain("Repeats", 100);
@@ -502,8 +502,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Method, "refit");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T));
-            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyTrue(isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             app.showMap("cooks");
             defined = isfinite(T.CooksDistance);
@@ -558,7 +558,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app = testCase.launch(pls1, d2, Response=2);
             [T, limits] = patworks.diagnostics.sampleDiagnostics(pls1, d2.response(2), NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T) || isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Table, T) || isequaln(r.Table, T));
             testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifySubstring(string(app.generateCode()), ".response(2)");
             app.setMethod("refit");
@@ -636,7 +636,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.MapKind, "cooks");
             testCase.verifyEqual(again.DrillKind, "spectrum");
             testCase.verifyEqual(again.Selected, 7);
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyTrue(isequaln(decisions(again.result()), decisions(r)));
             % Other inputs: the decisions, never a computation on opening.
             cal = d.role("calibration");
             other = fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1));
