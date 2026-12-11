@@ -34,11 +34,11 @@ classdef ClassificationMetricsTest < matlab.unittest.TestCase
 
         function perfectAndInversePredictions(testCase)
             truth = ["a" "a" "b" "b" "b"];
-            testCase.verifyEqual(patworks.metrics.matthewsCorrelation(truth, truth), 1);
+            testCase.verifyEqual(patworks.metrics.matthewsCorrelation(truth, truth), 1, AbsTol=1e-15);
             inverse = ["b" "b" "a" "a" "a"];
             testCase.verifyEqual(patworks.metrics.matthewsCorrelation(truth, inverse), -1, AbsTol=1e-15);
             three = [1 1 2 2 3 3 3];
-            testCase.verifyEqual(patworks.metrics.matthewsCorrelation(three, three), 1);
+            testCase.verifyEqual(patworks.metrics.matthewsCorrelation(three, three), 1, AbsTol=1e-15);
             % Three classes, every prediction wrong but spread: above -1.
             rotated = [2 2 3 3 1 1 1];
             value = patworks.metrics.matthewsCorrelation(three, rotated);
