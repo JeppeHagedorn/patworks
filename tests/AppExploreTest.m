@@ -49,7 +49,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
             t2 = fit(patworks.outliers.HotellingT2(model), cal);
             q = fit(patworks.outliers.QResiduals(model), cal);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Model, model));
+            testCase.verifyTrue(isequal(r.Fitted, model));
+            testCase.verifyEqual(r.PCA, patworks.decomposition.PCA(NumComponents=5));
+            testCase.verifyEqual(r.Samples.Properties.VariableNames, {'Row', 'SampleID', 'Occurrence'});
+            testCase.verifyEqual(height(r.Samples), 0);
             testCase.verifyTrue(isequal(r.T2, t2));
             testCase.verifyTrue(isequal(r.Q, q));
             testCase.verifyEmpty(r.Map);
@@ -94,12 +97,13 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "cal = data.role(""calibration"");");
             testCase.verifySubstring(code, "PCA(NumComponents=3)");
             testCase.verifySubstring(code, "selectedRows = [5;41];");
-            testCase.verifySubstring(code, "% patworks.plot.scores(model, data, Components=[1 3]");
+            testCase.verifySubstring(code, "% patworks.plot.scores(pcaFitted, data, Components=[1 3]");
             out = runScript(code, d);
             r = app.result();
-            testCase.verifyTrue(isequal(r, out));
-            testCase.verifyEqual(r.Selection, string(d.SampleID([5; 41])));
-            testCase.verifyEqual(r.SelectedRows, [5; 41]);
+            testCase.verifyTrue(isequal(withoutRestore(r), out));
+            testCase.verifyEqual(r.Samples.SampleID, string(d.SampleID([5; 41])));
+            testCase.verifyEqual(r.Samples.Row, [5; 41]);
+            testCase.verifyEqual(r.Samples.Occurrence, [1; 1]);
         end
 
         function umapIsComputedOnDemandAndPlacesTheTestRows(testCase)
@@ -143,14 +147,14 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app.selectSamples(45);
             r = app.result();
             out = runScript(app.generateCode(), d, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}));
-            testCase.verifyTrue(isequal(r, out));
+            testCase.verifyTrue(isequal(withoutRestore(r), out));
             testCase.verifyTrue(isequal(r.Map, reference));
             testCase.verifySubstring(app.generateCode(), "patworks.Pipeline([recipe.Steps, {");
 
             % The recipe can be switched off; the PCA model follows.
             change(app, 'UseRecipe', false);
             testCase.verifyFalse(app.UseRecipe);
-            testCase.verifyClass(app.result().Model, 'patworks.decomposition.PCA');
+            testCase.verifyClass(app.result().Fitted, 'patworks.decomposition.PCA');
         end
 
         function mapSettingsRoundTripExactlyInTheCode(testCase)
@@ -166,7 +170,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             r = app.result();
             testCase.verifyEqual(r.Map.MinDist, 0.1 + 0.05);
             out = runScript(app.generateCode(), d);
-            testCase.verifyTrue(isequal(r, out));
+            testCase.verifyTrue(isequal(withoutRestore(r), out));
             app.setOption("MinDist", 0.15);
             testCase.verifySubstring(app.Plots.Map.Prompt, "Press Compute", ...
                 '0.15 is another setting than 0.1 + 0.05: not taken from the cache.');
@@ -195,7 +199,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(map.Highlighted, 2);
             testCase.verifyEqual(app.Plots.Diagnostics.Highlighted, [2 50]);
             out = runScript(app.generateCode(), d);
-            testCase.verifyTrue(isequal(app.result(), out));
+            testCase.verifyTrue(isequal(withoutRestore(app.result()), out));
 
             % Back to PCA: nothing to compute (R is the Compute key).
             change(app, 'Method', 'pca');
@@ -217,7 +221,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "data = patworks.SpectralData(X, Y=y, Axis=axisValues, Samples=samples);");
             out = runScript(code, [], X=X, y=y, axisValues=axisValues, samples=samples);
-            testCase.verifyTrue(isequal(app.result(), out));
+            testCase.verifyTrue(isequal(withoutRestore(app.result()), out));
 
             % A numeric column: colours on a viridis scale with a colour bar.
             app.colorBy("column:Batch");
@@ -246,9 +250,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "dataCurated");
             out = runScript(code, d);
-            testCase.verifyTrue(isequal(app.result(), out));
+            testCase.verifyTrue(isequal(withoutRestore(app.result()), out));
             reference = fit(patworks.decomposition.PCA(NumComponents=2), curated.role("calibration"));
-            testCase.verifyTrue(isequal(app.result().Model, reference));
+            testCase.verifyTrue(isequal(app.result().Fitted, reference));
         end
 
         function editsUndoRedoAndCommit(testCase)
@@ -260,7 +264,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyTrue(app.IsDirty);
             testCase.verifyEqual(numel(app.Plots.Lower.Bars.YData), 1);   % loadings view: bars untouched
             app.showLower("variance");
-            model = app.result().Model;
+            model = app.result().Fitted;
             testCase.verifyEqual(app.Plots.Lower.Bars.YData, 100 * model.ExplainedVarianceRatio(:).', ...
                 AbsTol=1e-12);
             testCase.verifyEqual(string(app.Plots.Lower.Axes.Title.String), "Explained variance");
@@ -401,7 +405,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.app.Explore(d, ColorBy="nothing", Visible="off"), ...
                 'patworks:app:ColorBy');
             testCase.verifyError(@() patworks.app.Explore(d, Curation="none", Visible="off"), ...
-                'patworks:app:CurationType');
+                'MATLAB:validators:mustBeA');
             [X, ~, y] = exampleData();
             testCase.verifyError(@() patworks.app.Explore(X, y(1:3), Visible="off"), 'patworks:app:TargetSize');
             testCase.verifyError(@() patworks.app.Explore(X, Axis=1:3, Visible="off"), 'patworks:app:AxisSize');
@@ -433,12 +437,63 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.CanRedo);
         end
 
+        function replicateScansAreNamedBySampleIDAndOccurrence(testCase)
+            % Samples names each selected scan unambiguously (per-scan rule).
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            app = testCase.launch(d, NumComponents=2);
+            app.selectSamples([3 4 7]);
+            r = app.result();
+            testCase.verifyEqual(r.Samples.Row, [3; 4; 7]);
+            testCase.verifyEqual(r.Samples.SampleID, ids([3; 4; 7]));
+            testCase.verifyEqual(r.Samples.Occurrence, [1; 2; 1]);
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d)));
+        end
+
+        function keysCountScansOverTheDataAsGiven(testCase)
+            % With a curation that removes an earlier scan of a SampleID,
+            % the key Explore hands back still names the same scan as
+            % patworks.Curation does: it round-trips to the same row.
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            c = excludeRows(patworks.Curation(), d, 3, Reason="failed scan");   % S02, scan 1
+            app = testCase.launch(d, Curation=c, NumComponents=2);
+            app.selectSamples(3);   % curated row 3: original row 4, S02 scan 2
+            r = app.result();
+            testCase.verifyEqual(r.Samples.Row, 3);
+            testCase.verifyEqual(r.Samples.SampleID, "S02");
+            testCase.verifyEqual(r.Samples.Occurrence, 2);
+            flagged = excludeSamples(c, r.Samples.SampleID, Occurrence=r.Samples.Occurrence, Reason="flagged");
+            testCase.verifyEqual(find(~flagged.keepRows(d)), [3; 4]);
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d)));
+        end
+
+        function aRestoreOnOtherRowsFindsTheSameScans(testCase)
+            % The selection comes back by SampleID and scan, not by row
+            % number; a scan the new curation removes is dropped.
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            app = testCase.launch(d, NumComponents=2);
+            app.selectSamples([5 6 9]);   % S03 scans 1 and 2, S05 scan 1
+            restore = app.result().Restore;
+            c = excludeRows(patworks.Curation(), d, [2 9]);
+            again = testCase.launch(d, Curation=c, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state");
+            testCase.verifyEqual(again.Selection, [4; 5]);   % rows 5 and 6 of d, one row up
+            samples = again.result().Samples;
+            testCase.verifyEqual(samples.SampleID, ["S03"; "S03"]);
+            testCase.verifyEqual(samples.Occurrence, [1; 2]);
+        end
+
         function pickReturnsTheResultOrNothing(testCase)
             d = patworks.datasets.load("beer");
             previous = patworks.app.internal.AppWindow.pickHook(@(app) commitAfterSelecting(app));
             testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
             r = patworks.app.Explore.pick(d, Visible="off");
-            testCase.verifyEqual(r.SelectedRows, 4);
+            testCase.verifyEqual(r.Samples.Row, 4);
             patworks.app.internal.AppWindow.pickHook(@(app) close(app));
             testCase.verifyEqual(patworks.app.Explore.pick(d, Visible="off"), []);
         end
@@ -494,7 +549,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
                 "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected");
             testCase.verifySubstring(app.generateCode(), "% PCA centres on the calibration mean");
             % PCA centres on the calibration mean itself: no centring step.
-            testCase.verifyEqual(app.result().Model.Mean, mean(d.role("calibration").X, 1), AbsTol=1e-12);
+            testCase.verifyEqual(app.result().Fitted.Mean, mean(d.role("calibration").X, 1), AbsTol=1e-12);
             testCase.verifyEmpty(findall(app.Figure, 'Tag', 'Centring'));
 
             recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
@@ -526,18 +581,18 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app = testCase.launch(cur.Data, Recipe=pre.Recipe, NumComponents=3);
             app.selectSamples([2 50]);
             r = app.result();
-            testCase.verifyTrue(isequal(r, runScript(app.generateCode(), cur.Data, Recipe=pre.Recipe)));
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), cur.Data, Recipe=pre.Recipe)));
             reference = fit(patworks.Pipeline([pre.Recipe.Steps, ...
                 {patworks.decomposition.PCA(NumComponents=3)}]), cur.Data.role("calibration"));
-            testCase.verifyTrue(isequal(r.Model, reference));
+            testCase.verifyTrue(isequal(r.Fitted, reference));
 
             % The original data with the Curation and the recipe: the same models.
             app = testCase.launch(d, Curation=cur.Curation, Recipe=pre.Recipe, NumComponents=3);
             app.selectSamples([2 50]);
             again = app.result();
-            testCase.verifyTrue(isequal(again, runScript(app.generateCode(), d, Recipe=pre.Recipe)));
-            testCase.verifyTrue(isequal(again.Model, reference));
-            testCase.verifyEqual(again.Selection, r.Selection);
+            testCase.verifyTrue(isequal(withoutRestore(again), runScript(app.generateCode(), d, Recipe=pre.Recipe)));
+            testCase.verifyTrue(isequal(again.Fitted, reference));
+            testCase.verifyEqual(again.Samples, r.Samples);
         end
 
         function theMapsAreADataDrivenCatalogue(testCase)
@@ -639,15 +694,20 @@ function out = runScript(code, data, inputs)
     y = inputs.y; %#ok<NASGU>
     axisValues = inputs.axisValues; %#ok<NASGU>
     samples = inputs.samples; %#ok<NASGU>
-    model = [];
+    pca = [];
+    pcaFitted = [];
     t2 = [];
     q = [];
     map = [];
-    selection = [];
-    selectedRows = [];
+    selectedSamples = [];
     eval(code);
-    out = struct('Model', model, 'T2', t2, 'Q', q, 'Map', map, 'Selection', selection, ...
-        'SelectedRows', selectedRows);
+    out = struct('PCA', pca, 'Fitted', pcaFitted, 'T2', t2, 'Q', q, 'Map', map, ...
+        'Samples', selectedSamples);
+end
+
+function value = withoutRestore(r)
+    % The result without its Restore (the window's own reopening record).
+    value = rmfield(r, 'Restore');
 end
 
 function [X, axisValues, y, samples] = exampleData()

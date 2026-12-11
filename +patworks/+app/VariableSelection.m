@@ -54,8 +54,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       YName         - name of the response vector Y in the generated
     %                       code (default: the name of the variable you
     %                       passed, else y); pick passes it on
-    %       Restore    - restorePoint(APP) of an earlier VariableSelection
-    %                    window: reopen with its decisions
+    %       Restore       - result(APP).Restore of an earlier
+    %                       VariableSelection window: reopen as it was (its
+    %                       runs reused, not run again, when the inputs are
+    %                       the same)
     %       Title, Position, Visible - as in every app window
     %
     %   Methods:
@@ -111,7 +113,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       setOption(app, "NumComponents", 3);
     %       run(app);
     %       acceptAsSelector(app);
-    %       r = result(app);     % r.Recipe: Pipeline ending in the selector
+    %       r = result(app);     % r.Recipe: the recipe ending in r.Selection.Step
     %       close(app)
     %
     %   See also patworks.modelSelection.selectionStability,
@@ -501,7 +503,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function acceptAsSelector(obj)
             %acceptAsSelector - Accept the shown run's selector as a recipe step
             %   acceptAsSelector(APP): result(APP).Recipe becomes the recipe
-            %   with the selector appended. Wherever that recipe is fitted
+            %   with the selector appended (result(APP).Selection.Step).
+            %   Wherever that recipe is fitted
             %   (crossValidate, a Model window, fit) the selector is fitted
             %   again on those rows: the leak-free choice. The threshold
             %   plays no part; the selector's own settings decide.
@@ -517,8 +520,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function acceptAsRanges(obj)
             %acceptAsRanges - Accept the proposed regions as fixed ranges
             %   acceptAsRanges(APP): result(APP).Recipe becomes the recipe
-            %   with an IndexSelector that keeps the proposed regions, and
-            %   result(APP).Ranges lists them. They were chosen with every
+            %   with a patworks.preprocessing.RangeSelector of the proposed
+            %   regions (axis values, so they keep the same variables
+            %   wherever the axis is), and result(APP).Selection.Ranges
+            %   lists them. They were chosen with every
             %   calibration sample, so a cross-validation of a model on them
             %   is optimistic; the generated code says so.
             %
@@ -573,25 +578,37 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function value = result(obj)
             %RESULT - The runs, the proposal and the accepted selection
             %   R = RESULT(APP) returns a struct with
-            %       Data          - the calibration data (cal in the code)
-            %       Splits        - the CV folds
-            %       Preprocessing - the recipe you passed ([] without one)
-            %       Runs          - struct array, one per run: Name,
-            %                       Selector (unfitted), NumComponents,
-            %                       Baseline (crossValidate without the
-            %                       selection), CV (with it; FittedModels
-            %                       not kept) and Stability
-            %                       (selectionStability of the fold masks)
-            %       Threshold     - the proposal threshold
-            %       Selected      - the run shown (0 = none)
-            %       Regions       - its proposed regions: From, To, NumVariables
-            %       Decision      - "none", "selector", "ranges" or "dismissed"
-            %       Recipe        - the recipe with the selector appended
-            %                       (selector) or with an IndexSelector of
-            %                       the ranges (ranges); [] otherwise
-            %       Ranges        - the accepted ranges [From To] (ranges)
-            %   It is identical (isequal) to the struct selection that
-            %   generateCode(APP) makes.
+            %       Data      - the calibration data (cal in the code)
+            %       Splits    - the CV folds
+            %       Runs      - struct array, one per run: Name, Selector
+            %                   (unfitted), NumComponents, Baseline
+            %                   (crossValidate without the selection), CV
+            %                   (with it; FittedModels not kept) and
+            %                   Stability (selectionStability of the fold
+            %                   masks)
+            %       Threshold - the proposal threshold
+            %       Selected  - the run shown (0 = none)
+            %       Regions   - its proposed regions: From, To, NumVariables
+            %       Decision  - "none", "selector", "ranges" or "dismissed"
+            %       Selection - the accepted selection, a struct:
+            %                     Kind   - "selector", "ranges" or "none"
+            %                     Step   - the unfitted step: the run's
+            %                              selector, or a
+            %                              patworks.preprocessing.RangeSelector
+            %                              of the ranges ([] for "none");
+            %                              for a matrix without Axis= an
+            %                              IndexSelector of those columns
+            %                     Ranges - the accepted ranges [From To]
+            %                              in axis units, column numbers
+            %                              without an axis (zeros(0, 2)
+            %                              unless "ranges")
+            %       Recipe    - the output recipe: the recipe you passed
+            %                   with Selection.Step appended; the recipe you
+            %                   passed ([] without one) when nothing is
+            %                   accepted
+            %       Restore   - reopens the window as it is (Restore=)
+            %   All but Restore are identical (isequal) to the struct
+            %   selection that generateCode(APP) makes.
             %
             %   See also generateCode, commit
             arguments
@@ -608,25 +625,36 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     'Stability', obj.stabilityOf(spec, obj.State.Threshold));
             end
             accepted = obj.State.Accepted;
-            selectedRecipe = [];
-            ranges = zeros(0, 2);
+            selection = struct('Kind', "none", 'Step', [], 'Ranges', zeros(0, 2));
             switch accepted.Kind
                 case "selector"
-                    selectedRecipe = patworks.Pipeline([obj.recipeSteps(), ...
-                        {runs(accepted.Run).Selector}]);
+                    selection.Kind = "selector";
+                    selection.Step = runs(accepted.Run).Selector;
                 case "ranges"
                     regions = obj.regionsOf(accepted.Run, accepted.Threshold);
-                    ranges = [regions.From, regions.To];
-                    axisValues = runs(accepted.Run).Stability.XAxis;
-                    keep = any(axisValues(:) >= ranges(:, 1).' & axisValues(:) <= ranges(:, 2).', 2).';
-                    selectedRecipe = patworks.Pipeline([obj.recipeSteps(), ...
-                        {patworks.preprocessing.IndexSelector(Features=keep)}]);
+                    selection.Kind = "ranges";
+                    selection.Ranges = [regions.From, regions.To];
+                    if obj.hasAxis()
+                        selection.Step = patworks.preprocessing.RangeSelector(Ranges=selection.Ranges);
+                    else
+                        % No axis (a matrix without Axis=): the ranges are
+                        % column numbers, and so is the step.
+                        columns = runs(accepted.Run).Stability.XAxis;
+                        keep = any(columns(:) >= selection.Ranges(:, 1).' & ...
+                            columns(:) <= selection.Ranges(:, 2).', 2).';
+                        selection.Step = patworks.preprocessing.IndexSelector(Features=keep);
+                    end
             end
-            value = struct('Data', obj.Cal, 'Splits', obj.SplitsValue, ...
-                'Preprocessing', obj.RecipeInput, 'Runs', runs, ...
+            selectedRecipe = obj.RecipeInput;
+            if ~isempty(selection.Step)
+                selectedRecipe = patworks.Pipeline([obj.recipeSteps(), {selection.Step}]);
+            end
+            value = struct('Data', obj.Cal, 'Splits', obj.SplitsValue, 'Runs', runs, ...
                 'Threshold', obj.State.Threshold, 'Selected', obj.State.Selected, ...
                 'Regions', obj.regionsOf(obj.State.Selected, obj.State.Threshold), ...
-                'Decision', accepted.Kind, 'Recipe', selectedRecipe, 'Ranges', ranges);
+                'Decision', accepted.Kind, 'Selection', selection, 'Recipe', selectedRecipe, ...
+                'Restore', []);
+            value.Restore = obj.restorePoint();
         end
 
         function code = generateCode(obj)
@@ -707,21 +735,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             lines(end+1) = "regions = " + regionTable(regions) + ";";
             accepted = obj.State.Accepted;
-            steps = "{";
-            if ~isempty(obj.RecipeInput)
-                steps = "[recipe.Steps, {";
-            end
-            closing = "}";
-            if ~isempty(obj.RecipeInput)
-                closing = "}]";
-            end
             switch accepted.Kind
                 case "selector"
                     lines = [lines, ...
                         "% Accepted: the selector of run " + accepted.Run + " as a recipe step. It is fitted", ...
                         "% again wherever the recipe is fitted (in every CV fold): leak-free.", ...
-                        "selectedRecipe = patworks.Pipeline(" + steps + "selector" + accepted.Run + closing + ");", ...
-                        "ranges = zeros(0, 2);"];
+                        "ranges = zeros(0, 2);", ...
+                        "selectionStep = selector" + accepted.Run + ";"];
                 case "ranges"
                     chosen = obj.regionsOf(accepted.Run, accepted.Threshold);
                     lines = [lines, ...
@@ -732,27 +752,45 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                         "% calibration sample, so a cross-validation of a model on these fixed ranges is", ...
                         "% optimistic. Judge it on independent test data, or accept the selector as a", ...
                         "% recipe step instead, which is refitted inside every fold.", ...
-                        "ranges = " + matrixLiteral([chosen.From, chosen.To]) + ";", ...
-                        "keep = any(stability" + accepted.Run + ".XAxis(:) >= ranges(:, 1).' & stability" + ...
-                            accepted.Run + ".XAxis(:) <= ranges(:, 2).', 2).';", ...
-                        "selectedRecipe = patworks.Pipeline(" + steps + ...
-                            "patworks.preprocessing.IndexSelector(Features=keep)" + closing + ");"];
+                        "ranges = " + matrixLiteral([chosen.From, chosen.To]) + ";"];
+                    if obj.hasAxis()
+                        lines = [lines, ...
+                            "% Axis values: they keep the same variables wherever the axis is.", ...
+                            "selectionStep = patworks.preprocessing.RangeSelector(Ranges=ranges);"];
+                    else
+                        lines = [lines, ...
+                            "% The data has no axis: the ranges are column numbers of the data.", ...
+                            "columns = stability" + accepted.Run + ".XAxis;", ...
+                            "keep = any(columns(:) >= ranges(:, 1).' & columns(:) <= ranges(:, 2).', 2).';", ...
+                            "selectionStep = patworks.preprocessing.IndexSelector(Features=keep);"];
+                    end
                 case "dismissed"
                     lines = [lines, "% The proposal was dismissed: no selection is handed back.", ...
-                        "selectedRecipe = [];", "ranges = zeros(0, 2);"];
+                        "ranges = zeros(0, 2);", "selectionStep = [];"];
                 otherwise
-                    lines = [lines, "selectedRecipe = [];", "ranges = zeros(0, 2);"];
+                    lines = [lines, "ranges = zeros(0, 2);", "selectionStep = [];"];
             end
-            preprocessing = "[]";
-            if ~isempty(obj.RecipeInput)
-                preprocessing = "recipe";
+            kind = accepted.Kind;
+            if ~ismember(kind, ["selector", "ranges"])
+                kind = "none";
+            end
+            hasRecipe = ~isempty(obj.RecipeInput);
+            if kind == "none" && hasRecipe
+                lines(end+1) = "selectedRecipe = recipe;   % nothing accepted: the recipe as passed";
+            elseif kind == "none"
+                lines(end+1) = "selectedRecipe = [];";
+            elseif hasRecipe
+                lines(end+1) = "selectedRecipe = patworks.Pipeline([recipe.Steps, {selectionStep}]);";
+            else
+                lines(end+1) = "selectedRecipe = patworks.Pipeline({selectionStep});";
             end
             lines = [lines, ...
-                "selection = struct('Data', cal, 'Splits', splits, 'Preprocessing', " + preprocessing + ...
-                    ", 'Runs', runs, ...", ...
+                "selection = struct('Data', cal, 'Splits', splits, 'Runs', runs, ...", ...
                 "    'Threshold', " + literal(obj.State.Threshold) + ", 'Selected', " + selected + ...
                     ", 'Regions', regions, ...", ...
-                "    'Decision', """ + accepted.Kind + """, 'Recipe', selectedRecipe, 'Ranges', ranges);"];
+                "    'Decision', """ + accepted.Kind + """, ...", ...
+                "    'Selection', struct('Kind', """ + kind + """, 'Step', selectionStep, 'Ranges', ranges), ...", ...
+                "    'Recipe', selectedRecipe);"];
             code = strjoin(lines, newline);
         end
     end
@@ -847,12 +885,42 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 isequal(a.Threshold, b.Threshold) && isequal(a.Accepted, b.Accepted);
         end
 
+        function fields = restoreFields(obj)
+            % Every list setting and every run so far (its CV results and
+            % frequencies): reopened with the same inputs, nothing runs again.
+            fields = struct('ShowAll', obj.ShowAll, ...
+                'RunKeys', {keys(obj.CVCache)}, 'Runs', {values(obj.CVCache)}, ...
+                'BaseKeys', {keys(obj.BaseCache)}, 'Bases', {values(obj.BaseCache)}, ...
+                'StabilityKeys', {keys(obj.StabilityCache)}, ...
+                'Stabilities', {values(obj.StabilityCache)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The list setting of RESTORE; its runs only when the inputs
+            % have the stamp they had.
+            fields = restore.Fields;
+            if isfield(fields, 'ShowAll') && islogical(fields.ShowAll) && isscalar(fields.ShowAll)
+                obj.ShowAll = fields.ShowAll;
+            end
+            if sameInput
+                refill(obj.CVCache, fields, 'RunKeys', 'Runs');
+                refill(obj.BaseCache, fields, 'BaseKeys', 'Bases');
+                refill(obj.StabilityCache, fields, 'StabilityKeys', 'Stabilities');
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            % The calibration data, the recipe and the folds: what every run depends on.
+            stamp = patworks.app.internal.AppWindow.fingerprint(obj.Cal, obj.RecipeInput, obj.SplitsValue);
+        end
+
         function text = describeResult(~, value)
             switch value.Decision
                 case "selector"
                     text = "the recipe with the selector as a step";
                 case "ranges"
-                    text = "the recipe with " + size(value.Ranges, 1) + " fixed ranges";
+                    text = "the recipe with " + size(value.Selection.Ranges, 1) + " fixed ranges";
                 otherwise
                     text = numel(value.Runs) + " runs and no selection";
             end
@@ -929,14 +997,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     error('patworks:app:YWithData', ...
                         'A SpectralData carries its own responses; pass Y only with a matrix.');
                 end
-                cal = data;
                 % The rule every window shares (blank roles, missing calibration).
-                isCal = patworks.app.internal.calibrationRows(data, ...
-                    Purpose="the selection runs on those rows");
-                if any(~isCal)
-                    obj.RoleSplit = true;
-                    cal = data.role("calibration");
-                end
+                W = patworks.app.internal.WindowInput;
+                [isCal, roles] = W.roles(data, "the selection runs on those rows");
+                obj.RoleSplit = any(~isCal);
+                cal = W.split(data, isCal, roles);
             else
                 if ~(isnumeric(data) && ismatrix(data))
                     error('patworks:app:DataType', ...
@@ -1169,6 +1234,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             else
                 model = pls;
             end
+        end
+
+        function tf = hasAxis(obj)
+            % The data has an axis of its own (a matrix only with Axis=).
+            tf = obj.InputKind ~= "matrix" || obj.HasAxis;
         end
 
         function key = runKey(obj, spec)
@@ -2119,4 +2189,20 @@ function text = regionText(from, to, unit, count)
         noun = "variable";
     end
     text = strtrim(span + " " + unit) + " · " + count + " " + noun;
+end
+
+function refill(cache, fields, keyField, valueField)
+    % Put the cached runs of a Restore back into the containers.Map CACHE.
+    if ~isfield(fields, keyField) || ~isfield(fields, valueField)
+        return
+    end
+    names = fields.(keyField);
+    stored = fields.(valueField);
+    for k = 1:min(numel(names), numel(stored))
+        name = names{k};
+        if ischar(name) || isstring(name)
+            name = char(name);
+        end
+        cache(name) = stored{k};
+    end
 end

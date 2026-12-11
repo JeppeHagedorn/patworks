@@ -21,6 +21,9 @@ function states = exploreStates()
         appGallery.entry("explore-selection", ...
             "Explore window on beer coloured by cohort, PC1 vs PC3, three samples selected (rings and names in both scatter views, the selection named in the sidebar and the status bar), explained variance with PC1 and PC3 highlighted.", ...
             "app", @appGallery.beerData, @(data, position) exploreSelectionState(data, position))
+        appGallery.entry("explore-restored", ...
+            "The explore-selection state reopened from its result's Restore (Restore=): PC1 vs PC3, the three samples selected and the explained variance view come back with the PCA fit, nothing fitted again.", ...
+            "app", @appGallery.beerData, @(data, position) exploreRestoredState(data, position))
         ];
 end
 
@@ -45,6 +48,13 @@ function app = exploreSelectionState(data, position)
     showComponents(app, [1 3]);
     selectSamples(app, [6 22 47]);
     showLower(app, "variance");
+end
+
+function app = exploreRestoredState(data, position)
+    first = exploreSelectionState(data, position);
+    restore = first.result().Restore;
+    delete(first);
+    app = openExplore(position, data, Restore=restore);
 end
 
 function data = coffeeData()

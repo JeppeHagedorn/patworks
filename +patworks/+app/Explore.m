@@ -8,8 +8,9 @@ classdef Explore < patworks.app.internal.AppWindow
     %   of Hotelling T² against Q residuals with their 95 % limits. Colour
     %   the samples by cohort, by a response or by a column of the sample
     %   table; click or brush samples in any view to select them in every
-    %   view. Selecting never excludes anything. "Use" hands back the
-    %   fitted model(s) and the selection (result, Committed event).
+    %   view. Selecting never excludes anything. "Use" hands back the PCA
+    %   model (unfitted and fitted), the map and the selection (result,
+    %   Committed event).
     %
     %   Experimental: names and layout may change until the apps are
     %   released (docs/APPS.md).
@@ -61,8 +62,9 @@ classdef Explore < patworks.app.internal.AppWindow
     %       VariableName  - name of the data in the generated code (default:
     %                       the name of the variable you passed, else data,
     %                       or X for a matrix)
-    %       Restore    - restorePoint(APP) of an earlier Explore window:
-    %                    reopen with its decisions
+    %       Restore       - result(APP).Restore of an earlier Explore
+    %                       window: reopen as it was (its PCA fits and maps
+    %                       reused when the inputs are the same)
     %       Title, Position, Visible - as for every app window
     %
     %   Methods (every control calls one of them):
@@ -82,13 +84,13 @@ classdef Explore < patworks.app.internal.AppWindow
     %       copySelection(APP)         - the selected SampleIDs (also put
     %                                    on the clipboard as a string array)
     %       resetView(APP)             - automatic limits in every view
-    %       result(APP)                - struct: Model (fitted PCA or
-    %                                    Pipeline), T2 and Q (fitted
+    %       result(APP)                - struct: PCA (unfitted PCA or
+    %                                    Pipeline), Fitted, T2 and Q (fitted
     %                                    HotellingT2 and QResiduals), Map
     %                                    (fitted UMAP/TSNE or Pipeline, []
-    %                                    for the PCA map), Selection
-    %                                    (SampleIDs) and SelectedRows (rows
-    %                                    of Data)
+    %                                    for the PCA map), Samples (table
+    %                                    Row, SampleID, Occurrence of the
+    %                                    selection) and Restore
     %       generateCode(APP)          - the same as a MATLAB script
     %       commit(APP), undo(APP), redo(APP), close(APP)
     %       patworks.app.Explore.maps() - table of the maps offered
@@ -118,7 +120,7 @@ classdef Explore < patworks.app.internal.AppWindow
     %       showComponents(app, [1 3]);
     %       selectSamples(app, [5 41]);
     %       r = result(app);
-    %       disp(r.Selection)
+    %       disp(r.Samples)
     %       disp(generateCode(app))
     %       close(app)
     %
@@ -176,7 +178,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 y = []
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Samples = []
-                options.Curation = []
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.NumComponents {mustBeScalarOrEmpty, mustBeNumeric, mustBeInteger, mustBePositive} = []
                 options.Method {mustBeTextScalar, mustBeMember(options.Method, ["pca", "umap", "tsne"])} = "pca"
@@ -219,11 +221,13 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             candidate = struct('Method', string(options.Method), 'NumComponents', double(count), ...
                 'Settings', settings, 'UseRecipe', ~isempty(obj.Recipe), 'Selection', zeros(0, 1));
-            obj.apply(candidate);
-            obj.State = candidate;
             obj.ColorBy = obj.defaultColor(string(options.ColorBy));
-
-            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
+            % Restore=: the decisions and view of an earlier result (its
+            % PCA fits and maps reused when the inputs are the same).
+            if ~obj.useRestore(options.Restore)
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -499,42 +503,53 @@ classdef Explore < patworks.app.internal.AppWindow
         end
 
         function value = result(obj)
-            %RESULT - The fitted models and the selection
+            %RESULT - The PCA model, unfitted and fitted, its limits, the map and the selection
             %   R = RESULT(APP) returns a struct with
-            %       Model        - the PCA model fitted on the calibration
-            %                      rows (a Pipeline with the recipe in front
-            %                      when it is on)
-            %       T2, Q        - patworks.outliers.HotellingT2 and
-            %                      QResiduals of Model, fitted on the
-            %                      calibration rows (95 %)
-            %       Map          - the fitted UMAP or TSNE (or Pipeline) of
-            %                      the map shown; [] for the PCA scores. A
-            %                      map not yet computed is computed now
-            %       Selection    - SampleIDs of the selected rows (string)
-            %       SelectedRows - the selected rows of Data
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       PCA      - the unfitted PCA (a Pipeline with the recipe
+            %                  in front when it is on)
+            %       Fitted   - fit(PCA, CAL): fitted on the calibration rows
+            %       T2, Q    - patworks.outliers.HotellingT2 and QResiduals
+            %                  of Fitted, fitted on the calibration rows
+            %                  (95 %)
+            %       Map      - the fitted UMAP or TSNE (or Pipeline) of the
+            %                  map shown; [] for the PCA scores. A map not
+            %                  yet computed is computed now
+            %       Samples  - the selection: table of Row (rows of Data),
+            %                  SampleID and Occurrence (the scan of that
+            %                  SampleID, 1, 2, ... in row order of the data
+            %                  as given, before the Curation, as
+            %                  patworks.Curation counts it), one row per
+            %                  selected scan
+            %       Restore  - reopens the window as it is (Restore=)
+            %   PCA, Fitted, T2, Q, Map and Samples are identical (isequal)
+            %   to pca, pcaFitted, t2, q, map and selectedSamples of
+            %   generateCode(APP).
             %
             %   See also generateCode, commit
             arguments
                 obj (1,1) patworks.app.Explore
             end
-            entry = obj.pcaEntry(obj.State);
+            state = obj.State;
+            entry = obj.pcaEntry(state);
             map = [];
-            shown = obj.lookup(obj.State.Method);
+            shown = obj.lookup(state.Method);
             if shown.Explicit
-                computed = obj.mapEntry(obj.State);
+                computed = obj.mapEntry(state);
                 map = computed.Model;
             end
-            rows = obj.State.Selection;
-            value = struct('Model', entry.Model, 'T2', entry.T2, 'Q', entry.Q, 'Map', map, ...
-                'Selection', string(obj.Data.SampleID(rows)), 'SelectedRows', rows);
+            template = obj.withRecipe(patworks.decomposition.PCA(NumComponents=state.NumComponents), state);
+            value = struct('PCA', template, 'Fitted', entry.Model, 'T2', entry.T2, 'Q', entry.Q, ...
+                'Map', map, 'Samples', obj.Keys.keys(state.Selection), 'Restore', []);
+            value.Restore = obj.restorePoint();
         end
 
         function code = generateCode(obj)
             %generateCode - The analysis as a MATLAB script
             %   CODE = generateCode(APP) fits the same models on the same
-            %   rows with the public API: model (PCA), t2 and q (limits),
-            %   map (UMAP or t-SNE, else []), selectedRows and selection.
+            %   rows with the public API: pca (the unfitted PCA), pcaFitted,
+            %   t2 and q (limits), map (UMAP or t-SNE, else []),
+            %   selectedRows and selectedSamples (Row, SampleID,
+            %   Occurrence).
             %   The data is the variable you passed (data, or X with y,
             %   axisValues and samples for a matrix); the Recipe is recipe.
             %   Commented lines draw the views as figures (patworks.plot).
@@ -559,10 +574,11 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             lines(end+1) = "% PCA centres on the calibration mean";
             pca = "patworks.decomposition.PCA(NumComponents=" + state.NumComponents + ")";
-            lines(end+1) = "model = fit(" + obj.withRecipe(pca, state) + ", " + calName + ");";
-            lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(model), " + calName + ...
+            lines(end+1) = "pca = " + obj.withRecipe(pca, state) + ";";
+            lines(end+1) = "pcaFitted = fit(pca, " + calName + ");";
+            lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), " + calName + ...
                 ");   % limit: t2.PredictionLimit";
-            lines(end+1) = "q = fit(patworks.outliers.QResiduals(model), " + calName + ...
+            lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted), " + calName + ...
                 ");    % limit: q.CriticalValue";
             entry = obj.lookup(state.Method);
             if entry.Explicit
@@ -580,7 +596,24 @@ classdef Explore < patworks.app.internal.AppWindow
             else
                 lines(end+1) = "selectedRows = " + mat2str(rows) + ";   % rows of " + dataName;
             end
-            lines(end+1) = "selection = string(" + dataName + ".SampleID(selectedRows));";
+            lines(end+1) = "sampleIDs = string(" + dataName + ".SampleID(:));";
+            if isempty(obj.Curation)
+                lines(end+1) = "% Occurrence: the scan of its SampleID (1, 2, ... in row order)";
+                lines(end+1) = "scans = arrayfun(@(r) nnz(sampleIDs(1:r) == sampleIDs(r)), selectedRows);";
+            else
+                % Counted over the data as given (as patworks.Curation counts),
+                % which the curated rows no longer show: written out.
+                scans = obj.Keys.keys(rows).Occurrence;
+                text = "zeros(0, 1)";
+                if ~isempty(scans)
+                    text = mat2str(scans);
+                end
+                lines(end+1) = "% Occurrence: the scan of its SampleID in the data before curation, as";
+                lines(end+1) = "% patworks.Curation counts it (1, 2, ... in row order)";
+                lines(end+1) = "scans = " + text + ";";
+            end
+            lines(end+1) = "selectedSamples = table(selectedRows, sampleIDs(selectedRows), scans, ...";
+            lines(end+1) = "    'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Occurrence'});";
             lines = [lines, obj.figureLines(dataName, calName)];
             code = strjoin(lines, newline);
         end
@@ -660,13 +693,60 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.phase("selection");
         end
 
+        function fields = restoreFields(obj)
+            % The view settings and every PCA fit and map so far: reopened
+            % with the same inputs, nothing is fitted again.
+            selected = obj.Keys.keys(obj.State.Selection);
+            fields = struct('Components', obj.Components, 'ColorBy', obj.ColorBy, ...
+                'LowerView', obj.LowerView, ...
+                'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
+                'PCAKeys', {keys(obj.PCACache)}, 'PCA', {values(obj.PCACache)}, ...
+                'MapKeys', {keys(obj.MapCache)}, 'Maps', {values(obj.MapCache)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The view settings of RESTORE; its fits only when the inputs
+            % have the stamp they had.
+            fields = restore.Fields;
+            if isfield(fields, 'ColorBy') && any(obj.colorItems() == string(fields.ColorBy))
+                obj.ColorBy = string(fields.ColorBy);
+            end
+            if isfield(fields, 'LowerView') && ismember(string(fields.LowerView), ["loadings", "variance"])
+                obj.LowerView = string(fields.LowerView);
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if isfield(fields, 'Components') && isnumeric(fields.Components) && ...
+                    numel(fields.Components) == 2 && isfield(state, 'NumComponents') && ...
+                    all(fields.Components >= 1 & fields.Components <= state.NumComponents) && ...
+                    fields.Components(1) ~= fields.Components(2)
+                obj.Components = reshape(double(fields.Components), 1, 2);
+            end
+            if sameInput
+                refill(obj.PCACache, fields, 'PCAKeys', 'PCA');
+                refill(obj.MapCache, fields, 'MapKeys', 'Maps');
+            elseif isfield(state, 'Selection')
+                % Other inputs: the rows may name other scans now. Find the
+                % selected scans by SampleID and scan; those gone are dropped.
+                rows = zeros(0, 1);
+                if isfield(fields, 'SelectedIDs') && isfield(fields, 'SelectedScans')
+                    rows = obj.Keys.rowsOf(string(fields.SelectedIDs), double(fields.SelectedScans));
+                end
+                state.Selection = reshape(unique(rows), [], 1);
+            end
+        end
+
+        function stamp = inputStamp(obj)
+            % The data, its curation and the recipe: what every fit depends on.
+            stamp = patworks.app.internal.AppWindow.fingerprint(obj.Original, obj.Curation, obj.Recipe);
+        end
+
         function text = describeResult(obj, value)
             text = "the PCA model (" + obj.NumComponents + " PC) with its T² and Q limits";
             if ~isempty(value.Map)
                 shown = obj.lookup(obj.Method);
                 text = text + ", the " + shown.Label + " map";
             end
-            text = text + " and " + numel(value.SelectedRows) + " selected samples";
+            text = text + " and " + height(value.Samples) + " selected samples";
         end
 
         function navigate(obj, offset)
@@ -764,17 +844,20 @@ classdef Explore < patworks.app.internal.AppWindow
                 error('patworks:app:DataType', 'Give a patworks.SpectralData or a numeric matrix.');
             end
             explored = obj.Original;
-            if ~isempty(curation)
-                if ~(isa(curation, 'patworks.Curation') && isscalar(curation))
-                    error('patworks:app:CurationType', 'Curation must be one patworks.Curation.');
-                end
+            if ~isequal(curation, patworks.Curation())
                 obj.Curation = curation;
                 explored = apply(curation, explored);
             end
             obj.Data = explored;
             count = explored.NumSamples;
             obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
-            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            % Scans are counted over the data as given, as patworks.Curation
+            % counts them: a key names the same scan whatever is excluded.
+            kept = [];
+            if ~isempty(obj.Curation)
+                kept = find(obj.Curation.keepRows(obj.Original));
+            end
+            obj.Keys = patworks.app.internal.SampleSelection(string(obj.Original.SampleID), Kept=kept);
             % The rule every window shares (blank roles, missing calibration).
             [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
                 Purpose="the models are fitted on those rows");
@@ -1542,8 +1625,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 name = "data";
             else
                 % The data is read again after the script assigns these.
-                [name, lines] = patworks.app.internal.scriptName(name, lines, ["model", "t2", "q", ...
-                    "map", "selectedRows", "selection"]);
+                [name, lines] = patworks.app.internal.scriptName(name, lines, ["pca", "pcaFitted", ...
+                    "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
             end
             if ~isempty(obj.Curation)
                 lines = [lines, splitlines(obj.Curation.generateCode(name, obj.Original)).'];
@@ -1564,10 +1647,10 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             components = obj.validComponents();
             lines = ["% The views as figures:", ...
-                "% patworks.plot.scores(model, " + dataName + ", Components=" + mat2str(components) + ...
+                "% patworks.plot.scores(pcaFitted, " + dataName + ", Components=" + mat2str(components) + ...
                 colorArg + ");", ...
-                "% patworks.plot.loadings(model, " + calName + ", Components=" + mat2str(components) + ");", ...
-                "% patworks.plot.outlierMap(model, " + dataName + ", Calibration=" + calName + colorArg + ");"];
+                "% patworks.plot.loadings(pcaFitted, " + calName + ", Components=" + mat2str(components) + ");", ...
+                "% patworks.plot.outlierMap(pcaFitted, " + dataName + ", Calibration=" + calName + colorArg + ");"];
             entry = obj.lookup(obj.State.Method);
             if entry.Explicit
                 target = dataName;
@@ -1682,4 +1765,16 @@ function lower = buildLower(ax)
         'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Interpreter', 'none');
     lower = struct('Axes', ax, 'Lines', lines, 'Zero', zero, 'Bars', bars, ...
         'Cumulative', cumulative, 'Legend', legendHandle);
+end
+
+function refill(cache, fields, keyField, valueField)
+    % Put the cached fits of a Restore back into the containers.Map CACHE.
+    if ~isfield(fields, keyField) || ~isfield(fields, valueField)
+        return
+    end
+    names = fields.(keyField);
+    stored = fields.(valueField);
+    for k = 1:min(numel(names), numel(stored))
+        cache(char(names{k})) = stored{k};
+    end
 end

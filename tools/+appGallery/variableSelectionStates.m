@@ -21,6 +21,9 @@ function states = variableSelectionStates()
         appGallery.entry("vs-accepted-ranges", ...
             "The VIP run with the threshold at 0.6 and its regions accepted as fixed ranges: the coral note says a CV on them is optimistic.", ...
             "app", @appGallery.beerCalibration, @(data, position) vsRangesState(data, position))
+        appGallery.entry("vs-restored", ...
+            "The vs-compare state reopened from its result's Restore (Restore=): both runs (VIP and iPLS) and their CV rows come back without running again; iPLS shown.", ...
+            "app", @appGallery.beerCalibration, @(data, position) vsRestoredState(data, position))
         ];
 end
 
@@ -47,4 +50,11 @@ function app = vsRangesState(data, position)
     app = vsVipState(data, position);
     setThreshold(app, 0.6);
     acceptAsRanges(app);
+end
+
+function app = vsRestoredState(data, position)
+    first = vsCompareState(data, position);
+    restore = first.result().Restore;
+    delete(first);
+    app = openVariableSelection(position, data, Restore=restore);
 end

@@ -29,7 +29,11 @@ classdef EstimatorCatalogue
     %                       Grid    - @(C) default grid struct(Scale, From,
     %                                 To, Count) for the data context C:
     %                                 NumTrain (rows of the smallest
-    %                                 training fold), NumVariables and, for
+    %                                 training fold), NumVariables,
+    %                                 optionally ModelVariables (the
+    %                                 variables after the window's recipe,
+    %                                 which caps components instead of
+    %                                 NumVariables) and, for
     %                                 classification, NumClasses and
     %                                 MinClassTrain (members of the smallest
     %                                 class in the smallest training fold)
@@ -204,7 +208,7 @@ classdef EstimatorCatalogue
         function list = regressors()
             C = patworks.app.internal.EstimatorCatalogue;
             components = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([10, c.NumTrain - 1, c.NumVariables])), 'Count', 0);
+                'To', max(1, min([10, c.NumTrain - 1, modelWidth(c)])), 'Count', 0);
             scale = C.option("Scale", "flag", false);
             latent = ["residuals", "leverage", "qresiduals", "cooks"];
             list = [ ...
@@ -232,9 +236,9 @@ classdef EstimatorCatalogue
         function list = classifiers()
             C = patworks.app.internal.EstimatorCatalogue;
             components = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([10, c.NumTrain - 1, c.NumVariables])), 'Count', 0);
+                'To', max(1, min([10, c.NumTrain - 1, modelWidth(c)])), 'Count', 0);
             classComponents = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([6, c.MinClassTrain - 2, c.NumVariables - 1])), 'Count', 0);
+                'To', max(1, min([6, c.MinClassTrain - 2, modelWidth(c) - 1])), 'Count', 0);
             serial = struct('NJobs', 1);
             list = [ ...
                 C.classifier("PLSDA", "patworks.classification.PLSDA", "PLS discriminant analysis", ...
@@ -308,5 +312,14 @@ classdef EstimatorCatalogue
             value = struct('Name', name, 'Kind', kind, 'Default', {default}, ...
                 'Limits', shape.Limits, 'Step', shape.Step, 'Choices', {shape.Choices});
         end
+    end
+end
+
+function width = modelWidth(context)
+    % Variables the model gets: after the recipe (ModelVariables) when the
+    % window knows it, else the data's NumVariables.
+    width = context.NumVariables;
+    if isfield(context, 'ModelVariables') && context.ModelVariables > 0
+        width = context.ModelVariables;
     end
 end
