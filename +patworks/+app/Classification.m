@@ -45,6 +45,12 @@ classdef Classification < patworks.app.internal.AppWindow
     %   close the window.
     %
     %   Options:
+    %       Curation     - SpectralData only: the patworks.Curation that
+    %                      made D from its original (D = apply(C,
+    %                      original)), e.g. from patworks.app.Data. It only
+    %                      names the scans: "scan 2" counts over the
+    %                      original data, as patworks.Curation does. D is
+    %                      still the data modelled (default: none)
     %       Recipe       - an unfitted patworks.Pipeline of preprocessing
     %                      steps (e.g. result(...).Recipe of
     %                      patworks.app.Preprocessing); default none. It is
@@ -195,6 +201,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 data = []
                 labels = []
                 options.Recipe {mustBeScalarOrEmpty} = []
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
                 options.Estimator {mustBeTextScalar} = "PLSDA"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
@@ -993,6 +1000,11 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj.readMatrix(data, labels, options);
             end
             obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            if isa(data, 'patworks.SpectralData') && ~isequal(options.Curation, patworks.Curation())
+                % Scans named as patworks.Curation names them: counted
+                % over the original data the curation was applied to.
+                obj.Keys = patworks.app.internal.SampleSelection.fromCuration(obj.SampleIDs, options.Curation);
+            end
             if any(ismissing(obj.YCal) | strlength(obj.YCal) == 0)
                 error('patworks:app:ClassLabels', 'Every calibration row needs a class.');
             end

@@ -303,10 +303,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             % scan of S1; the proposal names the second scan of S1 and the
             % first of S3, keyed over the original data as Curation keys
             % them (in the curated data S1's second scan is its first row).
-            beer = patworks.datasets.load("beer");
-            n = beer.NumSamples;
-            ids = "S" + string(ceil((1:n).' / 2));
-            d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
+            d = replicateBeer();
             wb = testCase.openWorkbench(d);
             testCase.verifyError(@() reviewFlags(wb), 'patworks:app:NoProposal');
             app = open(wb, "data");
@@ -344,6 +341,47 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyError(@() reviewFlags(wb, other), 'patworks:app:Proposal');
         end
 
+        function modelWindowsNameScansAsTheCurationDoes(testCase)
+            % S1 has two scans; Data excludes the first. In the curated
+            % rows the second is S1's only row, yet every window names it
+            % scan 2, as patworks.Curation does.
+            d = replicateBeer();
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air spectrum");
+            curated = curation.apply(d);
+            testCase.verifyEqual(string(curated.SampleID(1)), "S1");
+            app = patworks.app.Model(curated, Curation=curation, Visible="off");
+            testCase.addTeardown(@() close(app));
+            app.highlightSample(1);
+            testCase.verifySubstring(app.Status, "S1 · row 1 · scan 2");
+            plain = patworks.app.Model(curated, Visible="off");
+            testCase.addTeardown(@() close(plain));
+            plain.highlightSample(1);
+            testCase.verifyFalse(contains(plain.Status, "scan"), 'Without the curation: one scan of S1.');
+            testCase.verifyEqual(result(app).Model, result(plain).Model, 'The curation only names scans.');
+            testCase.verifyEqual(generateCode(app), generateCode(plain));
+
+            iris = patworks.datasets.load("iris");
+            ids = "S" + string(ceil((1:iris.NumSamples).' / 2));
+            flowers = patworks.SpectralData(iris.X, Axis=iris.Axis, Samples=iris.Samples, SampleIDs=ids, ...
+                ClassColumn=iris.ClassColumn);
+            flowerCuration = patworks.Curation().excludeRows(flowers, 1);
+            classified = patworks.app.Classification(flowerCuration.apply(flowers), Curation=flowerCuration, ...
+                Visible="off");
+            testCase.addTeardown(@() close(classified));
+            classified.highlightSample(1);
+            testCase.verifySubstring(classified.Status, "S1 · row 1 · scan 2");
+
+            % The Workbench passes the curation to Model and Classification.
+            wb = testCase.openWorkbench(d);
+            data = open(wb, "data");
+            data.selectSpectra(1);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            model = open(wb, "model", Window="Model");
+            model.highlightSample(1);
+            testCase.verifySubstring(model.Status, "S1 · row 1 · scan 2");
+        end
+
         function savesAndOpensWorkflows(testCase)
             d = patworks.datasets.load("beer");
             wb = testCase.openWorkbench(d);
@@ -375,6 +413,14 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.addTeardown(@() deleteIfValid(wb));
         end
     end
+end
+
+function d = replicateBeer()
+    % Beer with two scans per SampleID: S1, S1, S2, S2, ...
+    beer = patworks.datasets.load("beer");
+    n = beer.NumSamples;
+    ids = "S" + string(ceil((1:n).' / 2));
+    d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
 end
 
 function deleteIfValid(wb)

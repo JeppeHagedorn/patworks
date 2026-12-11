@@ -141,7 +141,7 @@ input of the next:</p>
 <table>
 <thead><tr><th>Option</th><th>Takes</th></tr></thead>
 <tbody>
-<tr><td><code>Curation=</code></td><td>a <code>patworks.Curation</code> (Data, CVScheme, Explore, Diagnostics)</td></tr>
+<tr><td><code>Curation=</code></td><td>a <code>patworks.Curation</code> (Data, CVScheme, Explore, Diagnostics; Model and Classification take the curated data and use it only to name scans as the curation does, "scan 2" counted over the original data)</td></tr>
 <tr><td><code>Recipe=</code></td><td>an unfitted preprocessing <code>Pipeline</code>, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation)</td></tr>
 <tr><td><code>Splits=</code></td><td>a <code>makeSplits</code> struct over the calibration rows</td></tr>
 <tr><td><code>Estimator=</code></td><td>the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics)</td></tr>

@@ -156,7 +156,7 @@ input of the next:
 
 | Option | Takes |
 | --- | --- |
-| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics) |
+| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore, Diagnostics; Model and Classification take the curated data and use it only to name scans as the curation does, "scan 2" counted over the original data) |
 | `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows (Diagnostics: the recipe of the fitted model, for its cross-validation) |
 | `Splits=` | a `makeSplits` struct over the calibration rows |
 | `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification); of the fitted model (Diagnostics) |

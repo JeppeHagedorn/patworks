@@ -32,6 +32,12 @@ classdef Model < patworks.app.internal.AppWindow
     %   Options:
     %       Response     - SpectralData only: the response to model, by
     %                      number or name (default 1)
+    %       Curation     - SpectralData only: the patworks.Curation that
+    %                      made D from its original (D = apply(C,
+    %                      original)), e.g. from patworks.app.Data. It only
+    %                      names the scans: "scan 2" counts over the
+    %                      original data, as patworks.Curation does. D is
+    %                      still the data modelled (default: none)
     %       Recipe       - an unfitted patworks.Pipeline of preprocessing
     %                      (and selection) steps, e.g. result(...).Recipe of
     %                      patworks.app.Preprocessing; default none. It is
@@ -183,6 +189,7 @@ classdef Model < patworks.app.internal.AppWindow
                 y = []
                 options.Response {mustBeScalarOrEmpty} = 1
                 options.Recipe {mustBeScalarOrEmpty} = []
+                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
                 options.Estimator {mustBeTextScalar} = "PLS"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
@@ -841,6 +848,11 @@ classdef Model < patworks.app.internal.AppWindow
                 obj.readMatrix(data, y, options);
             end
             obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            if isa(data, 'patworks.SpectralData') && ~isequal(options.Curation, patworks.Curation())
+                % Scans named as patworks.Curation names them: counted
+                % over the original data the curation was applied to.
+                obj.Keys = patworks.app.internal.SampleSelection.fromCuration(obj.SampleIDs, options.Curation);
+            end
             if any(~isfinite(obj.YCal))
                 error('patworks:app:ResponseValues', ...
                     'Every calibration row needs a finite reference value.');

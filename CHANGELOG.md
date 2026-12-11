@@ -25,7 +25,10 @@ All notable changes to **PATworks** are documented in this file.
   (`accept(ws, "Diagnostics", r)`, `accept(ws, "Validation", r)`; noted in
   the script as comments; Validation's test predictions record that the
   test rows were seen); Diagnostics' proposal feeds Review flags in Data,
-  and Validation gets `TestSeen=` from the workflow. See `docs/APPS.md`.
+  and Validation gets `TestSeen=` from the workflow. `patworks.app.Model`
+  and `patworks.app.Classification` take an optional `Curation=` that only
+  names scans (their "scan 2" counts over the original data, as in Data);
+  the Workbench passes it. See `docs/APPS.md`.
 - `patworks.app.WorkflowState` (experimental): the graphics-free record of
   an app workflow for the coming Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their

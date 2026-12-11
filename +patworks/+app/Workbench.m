@@ -967,7 +967,9 @@ function app = launchVariableSelection(ws, ~, restore, common)
 end
 
 function app = launchModel(ws, windowName, restore, common)
-    args = {'Recipe', ws.modelRecipe(), 'Splits', currentSplits(ws)};
+    % The curated data is modelled; Curation= only names the scans as the
+    % curation does (counted over the original data).
+    args = {'Recipe', ws.modelRecipe(), 'Splits', currentSplits(ws), 'Curation', ws.Curation};
     if windowName == "Classification"
         app = patworks.app.Classification(ws.Data, args{:}, common{:}, VariableName="curated", ...
             Restore=restore);

@@ -214,6 +214,48 @@ classdef SampleSelection
     end
 
     methods (Static)
+        function obj = fromCuration(sampleIDs, curation)
+            %fromCuration - Keys of curated rows, counted over the original data
+            %   S = SampleSelection.fromCuration(IDS, C) describes the rows
+            %   of a window given apply(C, D) (not D): IDS are the SampleIDs
+            %   of those curated rows. The scans C excludes are put back,
+            %   by their SampleID and Occurrence, in front of the kept scan
+            %   that follows them, so Occurrence and the scan labels count
+            %   over the original data as with Kept= (the original row
+            %   order between different SampleIDs is not needed for that).
+            %   OriginalRows are then positions in that rebuilt list.
+            arguments
+                sampleIDs
+                curation (1,1) patworks.Curation
+            end
+            ids = reshape(string(sampleIDs), [], 1);
+            excluded = curation.ExcludedSamples;
+            excludedIDs = reshape(string(excluded.SampleID), [], 1);
+            excludedScans = reshape(double(excluded.Occurrence), [], 1);
+            [names, ~, group] = unique(ids, 'stable');
+            emitted = zeros(numel(names), 1);   % scans of each ID listed so far
+            rebuilt = strings(0, 1);
+            kept = zeros(numel(ids), 1);
+            for r = 1:numel(ids)
+                g = group(r);
+                gone = excludedScans(excludedIDs == names(g));
+                while any(gone == emitted(g) + 1)
+                    rebuilt(end+1, 1) = names(g); %#ok<AGROW>
+                    emitted(g) = emitted(g) + 1;
+                end
+                rebuilt(end+1, 1) = names(g); %#ok<AGROW>
+                emitted(g) = emitted(g) + 1;
+                kept(r) = numel(rebuilt);
+            end
+            % Excluded scans after the last kept one still make the ID replicated.
+            for g = 1:numel(names)
+                gone = excludedScans(excludedIDs == names(g));
+                extra = nnz(gone > emitted(g));
+                rebuilt = [rebuilt; repmat(names(g), extra, 1)]; %#ok<AGROW>
+            end
+            obj = patworks.app.internal.SampleSelection(rebuilt, zeros(0, 1), Kept=kept);
+        end
+
         function occurrence = occurrences(sampleIDs)
             %occurrences - Scan number of every row among the rows with its SampleID (1, 2, ...)
             sampleIDs = reshape(string(sampleIDs), [], 1);
