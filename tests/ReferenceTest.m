@@ -57,6 +57,25 @@ classdef ReferenceTest < matlab.unittest.TestCase
                 referenceCase.trainResponse,Metadata=externalLabels(referenceCase.matlabMetadata));
             actualTest = fitted.transform(referenceCase.Xtest, ...
                 Metadata=externalLabels(referenceCase.predictionMetadata));
+            if startsWith(string(referenceCase.name), ["airpls_", "arpls_", "asls_"])
+                % chemotools starts every spectrum from the weights fitted
+                % on the first calibration spectrum; PATworks (since 0.21)
+                % corrects each spectrum on its own from unit weights, so
+                % the pinned numbers no longer apply. Check that each row
+                % depends only on itself (RemainingBaselineTest checks the
+                % published AsLS iteration).
+                testCase.verifySize(actualTest, size(referenceCase.Xtest));
+                Xtest = referenceCase.Xtest;
+                alone = zeros(size(Xtest));
+                for row = 1:size(Xtest, 1)
+                    alone(row, :) = fitted.transform(Xtest(row, :));
+                end
+                testCase.verifyEqual(actualTest, alone, AbsTol=1e-12);
+                refitted = template.fit(Xtest(end:-1:1, :));
+                testCase.verifyEqual(refitted.transform(Xtest), actualTest, AbsTol=1e-12);
+                testCase.verifyFalse(template.IsFitted);
+                return
+            end
             if any(string(referenceCase.name) == replacedByPublishedMethod())
                 % chemotools Wold OSC deflates the calibration with t* but
                 % transforms with X*w for a one-component weight, which is

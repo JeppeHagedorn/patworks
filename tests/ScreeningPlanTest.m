@@ -247,12 +247,11 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             [~, ~, mscStateless] = patworks.modelSelection.internal.describeScreeningStep( ...
                 patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}));
             testCase.verifyFalse(mscStateless);
-            % Filters across samples (Dimension=1) and the warm-started
-            % Whittaker baselines depend on other rows: never hoisted.
+            % Filters across samples (Dimension=1) depend on other rows:
+            % never hoisted. The reweighted Whittaker baselines start every
+            % spectrum from unit weights (since 0.21) and are row-wise.
             notRowWise = {patworks.preprocessing.SavGol(Window=5, PolyOrder=2, Dimension=1), ...
-                patworks.preprocessing.ModifiedSincFilter(Window=9, Dimension=1), ...
-                patworks.preprocessing.AsLS(), patworks.preprocessing.ArPLS(), ...
-                patworks.preprocessing.AirPLS()};
+                patworks.preprocessing.ModifiedSincFilter(Window=9, Dimension=1)};
             for k = 1:numel(notRowWise)
                 [~, ~, rowWise] = patworks.modelSelection.internal.describeScreeningStep(notRowWise{k});
                 testCase.verifyFalse(rowWise, class(notRowWise{k}));
@@ -260,6 +259,12 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             [~, ~, alongSpectrum] = patworks.modelSelection.internal.describeScreeningStep( ...
                 patworks.preprocessing.ModifiedSincFilter(Window=9));
             testCase.verifyTrue(alongSpectrum);
+            rowWise = {patworks.preprocessing.AsLS(), patworks.preprocessing.ArPLS(), ...
+                patworks.preprocessing.AirPLS()};
+            for k = 1:numel(rowWise)
+                [~, ~, hoisted] = patworks.modelSelection.internal.describeScreeningStep(rowWise{k});
+                testCase.verifyTrue(hoisted, class(rowWise{k}));
+            end
 
             stages = {{[], bundle, testSupport.RowWiseSquare()}, ...
                 {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}};

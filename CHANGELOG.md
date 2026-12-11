@@ -391,9 +391,13 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.
-- `preprocessing.OSC(Method="wold")` (the default): the component is now
-  t = X*w with w from a generalised inverse of X (Wold et al. 1998, steps
-  4-8), used both to deflate the calibration and in `transform`. Up to 0.20
+- `preprocessing.OSC(Method="wold")` (the default) follows Wold et al.
+  (1998): from the first principal component score t it iterates t* = t
+  orthogonalised to y, w from a generalised inverse of X (X*w = t*) and
+  t = X*w, and that same t deflates the calibration and is used in
+  `transform`. With centred data and more variables than samples X*w = t*
+  exactly, so it stops after one pass at the y-orthogonalised PC1 score
+  (Fearn 2000). Up to 0.20
   the fit deflated with the Y-orthogonal t* but `transform` removed X*w for a
   one-component weight, which is correlated with y: `transform(fit(X,y),X)`
   differed from the fit's correction (by 10-80% in tests) and removed up to
@@ -410,12 +414,15 @@ Each of these changes numbers a careful user would call wrong before.
   stated posterior: components near zero had posterior means and upper
   limits biased upwards (about 30% on overlapping pure spectra). Posterior
   summaries and draws of this option change.
-- `regression.bayesianCLS(PriorPrecision=λ > 0)`: the prior is the
+- `regression.bayesianCLS(PriorPrecision=λ > 0)` with
+  `Constraint="unconstrained"` or `"nonnegative"`: the prior is the
   noise-scaled shrinkage C | σ ~ N(0, σ²/λ·I), and its K dimensions now enter
   the degrees of freedom (t posterior with P + 2 instead of P - K + 2 dof
   when unconstrained); the prior noise scale comes from the data residual
-  without the λ‖C‖² term. Intervals with `PriorPrecision > 0` are narrower;
-  `PriorPrecision=0` (default) is unchanged.
+  without the λ‖C‖² term. Intervals with `PriorPrecision > 0` are narrower.
+  `Constraint="simplex"` (the default) is unchanged: on the simplex the
+  normaliser is not proportional to σ^−K, so the conjugate argument does not
+  apply. `PriorPrecision=0` (default) is unchanged.
 - `regression.PLS` (all algorithms): components stop when ‖X'Y‖ of the
   deflated data falls below eps times a reference (its initial value, and
   at least the size it has when the centred Y is only rounding, i.e. a
@@ -425,7 +432,10 @@ Each of these changes numbers a careful user would call wrong before.
   number of components. A response that earlier components already fit
   exactly now stops the model (`MaxStableComponents` smaller, with the
   `UnstableComponents` warning) instead of adding components made of
-  rounding error. The batched PLS1 engines use the same relative rule.
+  rounding error. The batched PLS1 engines (`resamplePLS1`, `FoldGram`)
+  use the same rule, including the constant-response floor, so a constant
+  or near-constant response in a fold or resample gets the same component
+  count as the exact fit (or is refitted exactly).
 - `outliers.DModX`: the pooled residual SD and the F limit use the number of
   rows passed to `fit` (new property `CalibrationRows`), not the model's
   calibration count. Fitting on the model's calibration set is unchanged;
@@ -452,10 +462,19 @@ Each of these changes numbers a careful user would call wrong before.
   `mccvOutlierMap`, `bootstrapPLS`) no longer apply `SavGol` or
   `ModifiedSincFilter` with `Dimension=1` (filtering across samples) once to
   all rows: held-out samples were smoothed into the training rows and the CV
-  error was optimistic. `AsLS`, `ArPLS` and `AirPLS` are not hoisted either
-  (they warm-start every spectrum from the first fitted one, which could be
-  a held-out spectrum); screens with them are fitted per fold, so they are
-  slower and their CV numbers can differ slightly.
+  error was optimistic.
+- `AsLS`, `ArPLS` and `AirPLS` correct every spectrum on its own from unit
+  weights, for up to `MaxIterations` reweightings (Eilers and Boelens 2005;
+  Baek et al. 2015; Zhang et al. 2010). Up to 0.20 (as chemotools)
+  `transform` started every spectrum from the weights fitted on the first
+  calibration spectrum and stopped after `MaxIterationsAfterWarmStart`
+  iterations, so a corrected spectrum depended on which spectrum came first
+  in the fit, and screening applied the step once to all rows although it
+  was not row-wise. Corrected spectra differ (most for spectra unlike the
+  first calibration spectrum and with small iteration caps), transform is
+  slower, `MaxIterationsAfterWarmStart` is accepted but has no effect, and
+  `InitialWeights_` is empty. The chemotools reference cases for these
+  steps now check that each row depends only on itself.
 
 ### Fixed: errors instead of silent wrong results
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval

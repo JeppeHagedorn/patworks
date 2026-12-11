@@ -201,21 +201,23 @@ classdef ProjectionTest < matlab.unittest.TestCase
         end
 
         function woldOscFirstComponentMatchesClosedForm(testCase)
-            % One Wold component on p > n data removes the leading
-            % eigenvector u of Q*Xc*Xc'*Q (Q projects out y): the corrected
-            % calibration is (I - u*u')*Xc. Independent of the OSC code.
+            % Wold et al. (1998) with p > n: X*w = t* exactly, so one pass
+            % removes u = Q*t1/||Q*t1||, t1 the first principal component
+            % score and Q the projector orthogonal to y (Fearn 2000). The
+            % corrected calibration is (I - u*u')*Xc. Independent of the
+            % OSC code.
             [X, y] = oscData("wide");
             Xc = X - mean(X, 1);
             yc = y - mean(y);
             Q = eye(numel(y)) - yc * yc.' / (yc.' * yc);
-            [vectors, values] = eig(Q * (Xc * Xc.') * Q, 'vector');
-            [~, top] = max(values);
-            u = vectors(:, top);
+            [~, ~, V] = svd(Xc, 'econ');
+            u = Q * (Xc * V(:, 1));
+            u = u / norm(u);
             expected = (eye(numel(y)) - u * u.') * Xc + mean(X, 1);
-            fitted = fit(patworks.preprocessing.OSC(NumComponents=1, ...
-                Tolerance=1e-13, MaxIterations=20000), X, y);
+            fitted = fit(patworks.preprocessing.OSC(NumComponents=1), X, y);
             testCase.verifyEqual(transform(fitted, X), expected, ...
-                AbsTol=1e-7 * max(abs(Xc), [], 'all'));
+                AbsTol=1e-10 * max(abs(Xc), [], 'all'));
+            testCase.verifyEqual(fitted.NumIterations, 2);
         end
 
         function epoWithoutExternalDataIsIdentity(testCase)

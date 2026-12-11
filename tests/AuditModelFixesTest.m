@@ -285,6 +285,44 @@ classdef AuditModelFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.PosteriorSD, scale*sqrt(dof/(dof - 2)), RelTol=0.02);
         end
 
+        function bayesianCLSSimplexKeepsItsPriorExponent(testCase)
+            % On the simplex the noise-scaled conjugate argument does not
+            % hold, so PriorPrecision keeps the 0.20 posterior: exponent
+            % (P + 2)/2 and prior noise scale from the penalised residual
+            % at the start point. Its SD is computed on a grid along the
+            % simplex; adding K (as for "unconstrained") would make it
+            % about 20% smaller here.
+            P = 6;
+            K = 2;
+            lambda = 20;
+            position = linspace(0, 1, P);
+            S = [exp(-((position - 0.3)/0.3).^2); exp(-((position - 0.7)/0.3).^2)];
+            x = 0.8*S(1, :) + 0.2*S(2, :) + 0.1*sin(3.1*(1:P));
+            result = patworks.regression.bayesianCLS(x, S, Constraint="simplex", ...
+                PriorPrecision=lambda, NumDraws=20000, NumWarmup=1000, NumChains=4, ...
+                Seed=13, NJobs=1);
+
+            G = S*S.' + lambda*eye(K);
+            h = S*x.';
+            start = (G + 1e-10*trace(G)/K*eye(K)) \ h;     % the sampler's start
+            sorted = sort(start, 'descend');
+            shifted = cumsum(sorted) - 1;
+            rho = find(sorted - shifted./(1:K).' > 0, 1, 'last');
+            start = max(start - shifted(rho)/rho, 0);
+            start = start/sum(start);
+            s0Sq = (sum(x.^2) - 2*h.'*start + start.'*G*start)/(P - K);
+            c1 = linspace(0, 1, 20001);
+            C = [c1; 1 - c1];
+            rss = sum(x.^2) - 2*h.'*C + sum(C.*(G*C), 1);
+            logDensity = -0.5*(P + 2)*log(2*s0Sq + max(rss, 0));
+            weight = exp(logDensity - max(logDensity));
+            meanC1 = sum(weight.*c1)/sum(weight);
+            sdC1 = sqrt(sum(weight.*c1.^2)/sum(weight) - meanC1^2);
+
+            testCase.verifyEqual(result.PosteriorMean(1), meanC1, AbsTol=0.02);
+            testCase.verifyEqual(result.PosteriorSD(1), sdC1, RelTol=0.06);
+        end
+
         function bayesianCLSNonnegativeMatchesTheTruncatedPosterior(testCase)
             % Two overlapping pure spectra (posterior correlation about
             % -0.92) and a mixture with no first component: the posterior

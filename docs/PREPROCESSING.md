@@ -115,17 +115,26 @@ patworks.plot.spectra(Xt, ColorBy="y", YLabel="SNV intensity");
 any step. Row-wise corrections (SNV, RNV, derivatives, smoothing, baselines)
 learn nothing; MSC, EMSC, VSN, PQN, every column scaler and every
 orthogonal filter learn from the rows they are fitted on. AsLS, ArPLS and
-AirPLS start every spectrum from the weights fitted on the first
-calibration spectrum (as chemotools), so screening and the batched PLS1
-engines fit them per fold rather than once to all rows.
+AirPLS correct every spectrum from unit weights, so a corrected spectrum
+depends only on itself (up to 0.20 they started from the weights fitted on
+the first calibration spectrum, as chemotools, and `MaxIterationsAfterWarmStart`
+capped transform; that option now has no effect).
 
-`OSC(Method="wold")` follows Wold et al. (1998): the Y-orthogonal score
-t* is reproduced as t = X*w with w from a generalised inverse of X, and the
-same t is removed from the calibration and from new spectra, so
-`transform(fit(osc, X, y), X)` equals the fit's own correction and, with more
-variables than samples, X'y is unchanged. Up to 0.20 (as chemotools 0.5.0)
-transform removed X*w for a one-component weight, which is not orthogonal to
-y and removed part of the predictive covariance.
+`OSC(Method="wold")` follows Wold et al. (1998): starting from the first
+principal component score t, it repeats t* = t orthogonalised to y, w from a
+generalised inverse of X (X*w = t*) and t = X*w until t is stable, and removes
+that same t from the calibration and from new spectra. So
+`transform(fit(osc, X, y), X)` equals the fit's own correction and X'y is
+kept. As Fearn (2000) pointed out, with centred data and more variables than
+samples X*w = t* exactly, so the iteration stops after one pass and the
+component is simply the first principal component score orthogonalised to y.
+Up to 0.20 (as chemotools 0.5.0) transform removed X*w for a one-component
+weight, which is not orthogonal to y and removed part of the predictive
+covariance.
+
+`OSC(Method="sjoblom")` is kept as published (Sjöblom et al. 1998): its
+component X*w with w = X'*t* is not orthogonal to y, so it can remove a large
+part of the X–y covariance. Prefer `"wold"` or `"fearn"` when that matters.
 
 ## Try recipes interactively (experimental)
 

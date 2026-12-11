@@ -210,7 +210,11 @@ These methods estimate composition from spectra with few or no reference analyse
 proposals with a negative concentration, so the posterior of a component near
 zero is the truncated posterior (up to 0.20 proposals were reflected, which
 biased such components upwards). `PriorPrecision` λ is the noise-scaled
-shrinkage prior C | σ ~ N(0, σ²/λ·I); it adds K to the degrees of freedom.
+shrinkage prior C | σ ~ N(0, σ²/λ·I); for `"unconstrained"` and
+`"nonnegative"` it adds K to the degrees of freedom. On the simplex the
+truncated normaliser is not proportional to σ^−K, so that conjugate argument
+does not hold: there λ‖C‖² is only added to the residual and the degrees of
+freedom are unchanged.
 
 ```matlab
 x = linspace(1000,1600,301);

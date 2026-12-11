@@ -19,7 +19,13 @@ function result = bayesianCLS(X, pureSpectra, options)
     %       NumWarmup      - discarded warm-up draws per chain (400)
     %       NumChains      - independent chains (4)
     %       PriorAlpha     - Dirichlet prior for "simplex", scalar or 1-by-K (1 = flat)
-    %       PriorPrecision - Gaussian shrinkage of C towards 0 (0 = none)
+    %       PriorPrecision - Gaussian shrinkage of C towards 0 (0 = none):
+    %                        C | sigma ~ N(0, sigma^2/PriorPrecision*I),
+    %                        which adds K degrees of freedom for
+    %                        "unconstrained" and "nonnegative"; on the
+    %                        simplex it only adds PriorPrecision*||C||^2 to
+    %                        the residual (the conjugate argument does not
+    %                        hold there)
     %       KeepDraws      - also return all draws in R.Draws (false)
     %       Seed           - random seed (2300); global rng is restored
     %       NJobs          - parallel workers over spectra ("auto")
@@ -158,17 +164,24 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
     K = cfg.K;
     G = cfg.G + cfg.PriorPrec * eye(K);
     cInit = computeConstrainedInit(G, h, cfg.Constraint);
-    % Prior noise scale from the data residual at the start point (the
-    % shrinkage term is not noise).
-    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (cfg.G * cInit));
-
     % PriorPrecision lambda is a conjugate shrinkage prior scaled by the
     % noise, C | sigma ~ N(0, sigma^2/lambda*I): it adds lambda*||C||^2 to
     % the residual sum of squares and K dimensions to the exponent after
     % sigma^2 is integrated out (Gelman et al., Bayesian Data Analysis, 3rd
-    % ed., sec. 14.8). Up to 0.20 the K was missing, so intervals with
-    % PriorPrecision > 0 were too wide.
-    priorDims = K * (cfg.PriorPrec > 0);
+    % ed., sec. 14.8), and the prior noise scale comes from the data
+    % residual alone. Up to 0.20 the K was missing, so intervals with
+    % PriorPrecision > 0 were too wide. On the simplex (K-1 free
+    % dimensions, bounded) the truncated normaliser is not proportional to
+    % sigma^-K, so that argument does not hold: "simplex" keeps the
+    % earlier exponent and noise scale.
+    conjugate = cfg.PriorPrec > 0 && cfg.Constraint ~= "simplex";
+    priorDims = K * conjugate;
+    residualGram = G;
+    if conjugate
+        residualGram = cfg.G;
+    end
+    rssMin = max(1e-15 * max(xSq, 1), xSq - 2 * (h.' * cInit) + cInit.' * (residualGram * cInit));
+
     nu0 = 2;
     s0Sq = rssMin / max(1, cfg.EffP - K);
     nuPost = cfg.EffP + nu0 + priorDims;

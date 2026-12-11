@@ -109,6 +109,20 @@ classdef SepSyxSlopeReportingTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.Direction, "minimize");
         end
 
+        function intervalSearchAndPermutationImportanceRejectSlope(testCase)
+            stream = RandStream('mt19937ar', 'Seed', 32);
+            X = randn(stream, 30, 12);
+            y = X(:, 1) + 0.1*randn(stream, 30, 1);
+            splits = patworks.modelSelection.makeSplits(30, NumFolds=3, Seed=1);
+            testCase.verifyError(@() patworks.modelSelection.multiIntervalPLSSearch( ...
+                X, y, Width=4, Components=1:2, Strategy="forward", MaxIntervals=2, ...
+                Splits=splits, Scoring="slope", NJobs=1), ...
+                'patworks:modelSelection:MissingDirection');
+            model = fit(patworks.regression.PLS(NumComponents=2), X, y);
+            testCase.verifyError(@() patworks.explain.permutationImportance( ...
+                model, X, y, Scoring="slope", NumRepeats=2), 'patworks:explain:Direction');
+        end
+
         function regressorsAndPipelineExposeMetricsInDiagnostics(testCase)
             stream = RandStream('mt19937ar', 'Seed', 2027);
             n = 24;

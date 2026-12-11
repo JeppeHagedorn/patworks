@@ -39,3 +39,7 @@ the published method. Details and dates are in CHANGELOG.md.
   at the centre of D'D; PATworks uses D'D (4), as its sparse solver does.
 - DModX: chemotools divides the SSE of the spectra passed to fit by the
   model's sample count; PATworks by the rows passed to fit.
+- AsLS, ArPLS, AirPLS: chemotools starts every spectrum in transform from
+  the weights fitted on the first calibration spectrum (with a separate
+  iteration cap); PATworks corrects each spectrum from unit weights, so the
+  result depends only on that spectrum.

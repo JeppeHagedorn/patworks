@@ -94,9 +94,7 @@ retuned. They decide which route computes a result, not the result.
 - No preprocessing that learns from the data ahead of the PLS. Row-wise
   steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
   selection) are allowed and are applied once to all rows. Filters across
-  samples (`Dimension=1`) and AsLS, ArPLS and AirPLS (which warm-start
-  every spectrum from the first fitted one) are not row-wise: they keep
-  the per-fold fits.
+  samples (`Dimension=1`) are not row-wise: they keep the per-fold fits.
 - For `permutationTest` and `selectionStability`: the workflow made by
   `plsCVWorkflow` or `plsSelectionWorkflow`, passed directly and not wrapped
   in another function.

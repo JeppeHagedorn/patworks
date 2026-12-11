@@ -27,12 +27,18 @@ classdef OSC < patworks.Transformer
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic.
     %       XLoadings is the same as Loadings (the name of the other two-way models).
-    %       Method="wold" reproduces the Y-orthogonal score t* as t = X*w with
-    %       w from a generalised inverse of X and removes that t from the
-    %       calibration and from new spectra alike (Wold et al. 1998), so
-    %       transform(fitted, Xcal) equals the fit's correction. Up to 0.20
-    %       (as chemotools 0.5.0) transform removed part of the
+    %       Method="wold" follows Wold et al. (1998): from the first
+    %       principal component score t it iterates t* = t orthogonalised to
+    %       Y, w from a generalised inverse of X (X*w = t*), t = X*w, then
+    %       removes that t from the calibration and from new spectra alike,
+    %       so transform(fitted, Xcal) equals the fit's correction. With
+    %       more variables than samples X*w = t* exactly and it stops after
+    %       one pass at the Y-orthogonalised PC1 score (Fearn 2000). Up to
+    %       0.20 (as chemotools 0.5.0) transform removed part of the
     %       response-correlated variation.
+    %       Method="sjoblom" is kept as published (Sjoblom et al. 1998): its
+    %       component X*w, with w = X'*t*, is not orthogonal to Y, so it can
+    %       remove a large part of the X-y covariance.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -125,30 +131,42 @@ classdef OSC < patworks.Transformer
             for component = 1:nComponents
                 [left, singular, directions] = patworks.decomposition.internal.svdParts(Xk);
                 current = Xk * directions(:, 1);
-                if isWold
-                    current = current - Y * (yInverse * current);
-                end
                 converged = false;
-                for iteration = 1:obj.MaxIterations
-                    if isWold
-                        orthScores = current;
-                    else
-                        orthScores = orthogonalizeCentered(current, Y, yInverse);
-                    end
-                    weight = normalizedWeight(Xk, orthScores, label, total);
-                    candidate = Xk * weight;
-                    if isWold
-                        candidate = candidate - Y * (yInverse * candidate);
-                    end
-                    relChange = norm(candidate - current) / max(norm(current), eps);
-                    if relChange < obj.Tolerance
-                        if isWold
-                            current = candidate;
+                if isWold
+                    % Wold et al. (1998), Chemom. Intell. Lab. Syst. 44:175,
+                    % steps 2-6: start from the first principal component
+                    % score t; t* = t orthogonalised to Y; w solves X*w = t*
+                    % through a generalised inverse of X; t = X*w; repeat
+                    % until t is stable. With centred data and p >= n - 1,
+                    % X*w = t* exactly, so it stops after one pass at the
+                    % Y-orthogonalised PC1 score (Fearn 2000, Chemom. Intell.
+                    % Lab. Syst. 50:47).
+                    for iteration = 1:obj.MaxIterations
+                        target = current - Y * (yInverse * current);
+                        requireNonzero(target.' * target, ...
+                            'Wold orthogonal score', total);
+                        weight = generalizedInverseWeight(left, singular, ...
+                            directions, target, size(Xk));
+                        candidate = Xk * weight;
+                        relChange = norm(candidate - current) / max(norm(current), eps);
+                        current = candidate;
+                        if relChange < obj.Tolerance
+                            converged = true;
+                            break
                         end
-                        converged = true;
-                        break
                     end
-                    current = candidate;
+                else
+                    for iteration = 1:obj.MaxIterations
+                        orthScores = orthogonalizeCentered(current, Y, yInverse);
+                        weight = normalizedWeight(Xk, orthScores, label, total);
+                        candidate = Xk * weight;
+                        relChange = norm(candidate - current) / max(norm(current), eps);
+                        if relChange < obj.Tolerance
+                            converged = true;
+                            break
+                        end
+                        current = candidate;
+                    end
                 end
                 if ~converged
                     warning('patworks:preprocessing:Convergence', ...
@@ -157,19 +175,12 @@ classdef OSC < patworks.Transformer
                 end
 
                 if isWold
-                    % Wold et al. (1998), Chemom. Intell. Lab. Syst. 44:175,
-                    % steps 4-8: w solves X*w = t* through a generalised
-                    % inverse of X, the component is t = X*w, and X is
-                    % deflated with that same t. New spectra are corrected
-                    % with the same t = X*w (transformCore), so calibration
-                    % and new data get one correction. Up to 0.20 the fit
-                    % deflated with t* but transform removed X*w for the
-                    % one-component weight X'*t*, which is not orthogonal to
-                    % Y (as in chemotools 0.5.0).
-                    requireNonzero(current.' * current, ...
-                        'Wold final orthogonal score', total);
-                    weight = generalizedInverseWeight(left, singular, ...
-                        directions, current, size(Xk));
+                    % Steps 7-8: the component is t = X*w with the normalised
+                    % w, X is deflated with that t, and new spectra are
+                    % corrected with the same t = X*w (transformCore). Up to
+                    % 0.20 the fit deflated with t* but transform removed
+                    % X*w for the one-component weight X'*t*, which is not
+                    % orthogonal to Y (as in chemotools 0.5.0).
                     weightNorm = norm(weight);
                     requireNonzero(weightNorm, 'Wold final weight');
                     weight = weight / weightNorm;
