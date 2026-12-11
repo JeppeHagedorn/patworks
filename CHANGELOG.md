@@ -559,10 +559,19 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- CI: a test job may run for 150 minutes instead of 100. Windows needs
+  85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
-  sometimes showed a gap between the CV curve's title and its subtitle
-  that resizing removed: the curve legends no longer fix their number of
-  columns, and the plot subtitles start as a blank line rather than empty.
+  sometimes showed a band of about 30 px under a plot title that resizing
+  removed (the intermittent app gallery resize failure, about one open in
+  four). A hidden window's plot panel starts at a placeholder size, and a
+  tile title or subtitle that changed while the window received its real
+  size left the tiled layout with a stale measurement. Titles and info
+  lines that change are now drawn by `patworks.app.internal.TileHeader`
+  (text the layout does not measure; the axes keep one blank title and
+  subtitle line), so changing them never changes the layout.
+  `tools/probeAppLayout` reproduces the check in a loop and
+  `AppLayoutStabilityTest` runs it.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says

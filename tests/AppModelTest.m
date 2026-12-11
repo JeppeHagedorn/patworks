@@ -517,7 +517,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
             testCase.verifySubstring(app.Suggestions.Note, "partition");
             testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
-            testCase.verifySubstring(string(app.Axes.Predicted.Subtitle.String), "fitted (not cross-validated)");
+            testCase.verifySubstring(app.Views.Predicted.InfoString, "fitted (not cross-validated)");
         end
 
         function useModelFiresCommittedAndPickWaits(testCase)
