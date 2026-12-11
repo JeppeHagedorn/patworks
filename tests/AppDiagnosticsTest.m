@@ -566,7 +566,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app = testCase.launch(pls1, d2, Response=2);
             [T, limits] = patworks.diagnostics.sampleDiagnostics(pls1, d2.response(2), NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequaln(r.Table, T) || isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Table, T));
             testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifySubstring(string(app.generateCode()), ".response(2)");
             app.setMethod("refit");
