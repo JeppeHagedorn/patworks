@@ -52,9 +52,10 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(stats.RMSE(3), patworks.metrics.rmse(yTest, testPredicted), RelTol=1e-12);
             testCase.verifyEqual(stats.Bias(3), mean(testPredicted - yTest), AbsTol=1e-12);
             % The test row is regressionStatistics of the test rows alone.
-            alone = patworks.metrics.regressionStatistics(yTest, testPredicted).Summary;
+            summaryAlone = patworks.metrics.regressionStatistics(yTest, testPredicted);
+            alone = summaryAlone.Summary;
             for name = ["RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx"]
-                testCase.verifyEqual(stats.(name)(3), alone.(name), AbsTol=1e-10, name);
+                testCase.verifyEqual(stats.(name)(3), alone.(name), name, AbsTol=1e-10);
             end
 
             % Predictions: every row of the data, in data order.
@@ -479,7 +480,10 @@ end
 
 function code = rebase(code, folder)
     % The script with outputRoot set to FOLDER.
-    code = regexprep(code, 'outputRoot = "[^\n]*";', ['outputRoot = "' char(folder) '";'], 'once');
+    lines = splitlines(string(code));
+    first = find(startsWith(lines, "outputRoot = "), 1);
+    lines(first) = "outputRoot = """ + folder + """;";
+    code = strjoin(lines, newline);
 end
 
 function out = runScript(code, inputs)

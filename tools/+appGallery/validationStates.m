@@ -38,7 +38,7 @@ function inputs = beerModels()
 end
 
 function app = openValidation(inputs, position, varargin)
-    app = patworks.app.Validation(inputs.Fitted, inputs.Data, CV=inputs.CV, Baseline=inputs.Baseline, ...
+    app = patworks.app.Validation(inputs.Fitted, inputs.Data, 'CV', inputs.CV, 'Baseline', inputs.Baseline, ...
         varargin{:}, Position=position, Visible="off");
 end
 
