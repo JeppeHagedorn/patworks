@@ -182,7 +182,6 @@ classdef Classification < patworks.app.internal.AppWindow
         DrawnCurve (1,1) string = ""
         DrawnModelView (1,1) string = ""
         DrawnConfusion (1,1) string = ""
-        ModelXY = zeros(0, 2)    % Position of every row in the model plot
     end
 
     methods
@@ -1983,7 +1982,6 @@ classdef Classification < patworks.app.internal.AppWindow
                 names(end+1, 1) = "Class unknown";
                 keys(end+1, :) = grey;
             end
-            obj.ModelXY = xy;
             target.setPoints(xy(:, 1), xy(:, 2), obj.Cohort, obj.SampleIDs);
             target.setColors(colors);
             target.setKeys(names, keys);

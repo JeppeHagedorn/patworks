@@ -23,7 +23,7 @@ function states = dataStates()
             "app", @appGallery.beerData, @(data, position) snvState(data, position))
         appGallery.entry("data-dense", ...
             "500 generated spectra x 2000 variables in the data window, every spectrum drawn as a light line (alpha 0.25, settled), sample list sorted most atypical first with the ten most atypical drawn dark.", ...
-            "app", @() syntheticSpectra(500, 2000), @(data, position) denseDataState(data, position))
+            "app", @() appGallery.syntheticSpectra(500, 2000), @(data, position) denseDataState(data, position))
         ];
 end
 
