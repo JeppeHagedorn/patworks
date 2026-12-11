@@ -418,6 +418,11 @@ All notable changes to **PATworks** are documented in this file.
   named beside its ring. Classification draws test rows with their
   cohort's marker (squares) in their class colour instead of hollow or
   framed. Numbers, results and generated code are unchanged.
+- Apps: Data, Explore, Model and Classification name a sample with one
+  text (`patworks.app.internal.SampleSelection`): *S017 · row 17*, with
+  *· scan 2* when replicate scans share the SampleID (the Occurrence of
+  `patworks.Curation`). Model and Classification name a test row of a
+  matrix input by its row of the data (*Test 3 · row 43 · Test*).
 - Error identifiers of the moved diagnostics: `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of

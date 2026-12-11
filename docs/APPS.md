@@ -183,6 +183,14 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Double-click | Reset the view (the **Reset view** button does the same) |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
 
+Every window names a sample the same way: its SampleID and row (*S017 ·
+row 17*), plus the scan (*· scan 2*) when replicate scans share the
+SampleID, the same Occurrence that `patworks.Curation` uses; a window then
+adds what it knows (cohort, reference, prediction). In the scatter plots of
+Explore, Model and Classification a click acts on release and only when
+the pointer moved at most 3 pixels, so a drag pans and never selects; a
+click on empty space clears the selection.
+
 ## Every spectrum stays visible
 
 Speed never hides a spectrum, because an outlier or an odd shape is what you

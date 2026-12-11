@@ -152,6 +152,7 @@ classdef Explore < patworks.app.internal.AppWindow
         IsCal (:,1) logical = false(0, 1)   % Row of Data is a calibration row
         Cohort (:,1) string = strings(0, 1)   % Cohort of each row ("Calibration", "Test", ...)
         SampleIDs (:,1) string = strings(0, 1)   % SampleID of each row, as text
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         InputKind (1,1) string = "data"   % "data" or "matrix"
         MatrixParts = struct()    % Which of Y, Axis, Samples a matrix came with
         VariableName (1,1) string = ""
@@ -770,6 +771,7 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.Data = explored;
             count = explored.NumSamples;
             obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
             % The rule every window shares (blank roles, missing calibration).
             [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
                 Purpose="the models are fitted on those rows");
@@ -1302,10 +1304,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 text = "No sample selected";
                 return
             end
-            ids = obj.SampleIDs(rows);
             if isscalar(rows)
                 pca = obj.pcaEntry(obj.State);
-                text = ids + " · row " + rows + " · " + obj.Cohort(rows) + ...
+                text = obj.Keys.label(rows) + " · " + obj.Cohort(rows) + ...
                     sprintf(" · T² %.3g · Q %.3g", pca.T2Values(rows), pca.QValues(rows));
                 d = obj.Data;
                 if d.NumResponses > 0 && isfinite(d.Y(rows, 1))
@@ -1313,11 +1314,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 end
                 return
             end
-            shown = strjoin(ids(1:min(5, end)), ", ");
-            if numel(ids) > 5
-                shown = shown + ", …";
-            end
-            text = numel(rows) + " selected: " + shown;
+            text = obj.Keys.describe(rows);
         end
 
         function syncControls(obj)

@@ -160,7 +160,7 @@ classdef Classification < patworks.app.internal.AppWindow
         IsCal (:,1) logical = false(0, 1)
         Cohort (:,1) string = strings(0, 1)
         SampleIDs (:,1) string = strings(0, 1)
-        RowLabels (:,1) string = strings(0, 1)
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         InputKind (1,1) string = "matrix"     % "data", "matrix" or "matrix+axis"
         MetaArgs = {}
         AxisValues = []
@@ -919,6 +919,7 @@ classdef Classification < patworks.app.internal.AppWindow
             else
                 obj.readMatrix(data, labels, options);
             end
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
             if any(ismissing(obj.YCal) | strlength(obj.YCal) == 0)
                 error('patworks:app:ClassLabels', 'Every calibration row needs a class.');
             end
@@ -961,7 +962,6 @@ classdef Classification < patworks.app.internal.AppWindow
             if ismember('SampleID', samples.Properties.VariableNames)
                 obj.SampleIDs = string(samples.SampleID);
             end
-            obj.RowLabels = "row " + string((1:count).');
             everyLabel = string(data.classLabels());
             obj.CalInput = data;
             if any(~isCal)
@@ -969,7 +969,6 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj.CalInput = data.role("calibration");
                 obj.OtherInput = data.role(obj.OtherRoles);
                 obj.YOther = everyLabel(~isCal);
-                obj.RowLabels(~isCal) = obj.RowLabels(~isCal) + " · " + obj.Cohort(~isCal);
             end
             obj.YCal = everyLabel(isCal);
             obj.AxisValues = data.Axis;
@@ -989,7 +988,6 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.IsCal = true(count, 1);
             obj.Cohort = repmat("Calibration", count, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
-            obj.RowLabels = "row " + string((1:count).');
             obj.AxisValues = 1:width;
             obj.DataContext.NumVariables = width;
             if ~isempty(options.TestLabels) && isempty(options.Test)
@@ -1016,7 +1014,6 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj.IsCal = [obj.IsCal; false(tests, 1)];
                 obj.Cohort = [obj.Cohort; repmat("Test", tests, 1)];
                 obj.SampleIDs = [obj.SampleIDs; "Test " + string((1:tests).')];
-                obj.RowLabels = [obj.RowLabels; "test row " + string((1:tests).')];
                 allX = [X; test];
             end
             if ~isempty(options.Axis)
@@ -2032,6 +2029,15 @@ classdef Classification < patworks.app.internal.AppWindow
 
         % ---- text ---------------------------------------------------------
 
+        function text = rowLabel(obj, index)
+            % "S017 · row 17 · scan 2 · Test": the shared sample text, then
+            % the cohort of a row that is not a calibration row.
+            text = obj.Keys.label(index);
+            if ~obj.IsCal(index)
+                text = text + " · " + obj.Cohort(index);
+            end
+        end
+
         function text = sampleText(obj, index)
             % "S017 · row 17 · true A · predicted B (CV)", SIMCA: "accepted by A + B" or "no class".
             view = obj.View;
@@ -2053,7 +2059,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     predicted = "accepted by " + strjoin(accepted, " + ");
                 end
             end
-            text = obj.SampleIDs(index) + " · " + obj.RowLabels(index) + " · true " + truth + ...
+            text = obj.rowLabel(index) + " · true " + truth + ...
                 " · " + predicted + source;
         end
 

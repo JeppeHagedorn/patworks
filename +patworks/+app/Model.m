@@ -145,7 +145,7 @@ classdef Model < patworks.app.internal.AppWindow
         IsCal (:,1) logical = false(0, 1)   % Drawn row is a calibration row
         Cohort (:,1) string = strings(0, 1) % Cohort of each row
         SampleIDs (:,1) string = strings(0, 1)
-        RowLabels (:,1) string = strings(0, 1)
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         InputKind (1,1) string = "matrix"   % "data", "matrix" or "matrix+axis"
         MetaArgs = {}            % {'Metadata', context} for matrix+axis
         AxisValues = []
@@ -780,6 +780,7 @@ classdef Model < patworks.app.internal.AppWindow
             else
                 obj.readMatrix(data, y, options);
             end
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
             if any(~isfinite(obj.YCal))
                 error('patworks:app:ResponseValues', ...
                     'Every calibration row needs a finite reference value.');
@@ -831,7 +832,6 @@ classdef Model < patworks.app.internal.AppWindow
             if ismember('SampleID', samples.Properties.VariableNames)
                 obj.SampleIDs = string(samples.SampleID);
             end
-            obj.RowLabels = "row " + string((1:count).');
             obj.CalInput = data;
             Y = data.Y(:, obj.ResponseIndex);
             if any(~isCal)
@@ -839,7 +839,6 @@ classdef Model < patworks.app.internal.AppWindow
                 obj.CalInput = data.role("calibration");
                 obj.OtherInput = data.role(obj.OtherRoles);
                 obj.YOther = Y(~isCal);
-                obj.RowLabels(~isCal) = obj.RowLabels(~isCal) + " · " + obj.Cohort(~isCal);
             end
             obj.YCal = obj.CalInput.Y(:, obj.ResponseIndex);
             obj.AxisValues = data.Axis;
@@ -863,7 +862,6 @@ classdef Model < patworks.app.internal.AppWindow
             obj.IsCal = true(count, 1);
             obj.Cohort = repmat("Calibration", count, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
-            obj.RowLabels = "row " + string((1:count).');
             obj.AxisValues = 1:width;
             obj.DataContext.NumVariables = width;
             if ~isempty(options.TestY) && isempty(options.Test)
@@ -888,7 +886,6 @@ classdef Model < patworks.app.internal.AppWindow
                 obj.IsCal = [obj.IsCal; false(tests, 1)];
                 obj.Cohort = [obj.Cohort; repmat("Test", tests, 1)];
                 obj.SampleIDs = [obj.SampleIDs; "Test " + string((1:tests).')];
-                obj.RowLabels = [obj.RowLabels; "test row " + string((1:tests).')];
             end
             if ~isempty(options.Axis)
                 if ~isvector(options.Axis) || numel(options.Axis) ~= width
@@ -1596,6 +1593,15 @@ classdef Model < patworks.app.internal.AppWindow
 
         % ---- text ---------------------------------------------------------
 
+        function text = rowLabel(obj, index)
+            % "S017 · row 17 · scan 2 · Test": the shared sample text, then
+            % the cohort of a row that is not a calibration row.
+            text = obj.Keys.label(index);
+            if ~obj.IsCal(index)
+                text = text + " · " + obj.Cohort(index);
+            end
+        end
+
         function text = sampleText(obj, index)
             % "S017 · row 17 · reference 12.3 · predicted 12.9 (CV)"
             view = obj.View;
@@ -1603,7 +1609,7 @@ classdef Model < patworks.app.internal.AppWindow
             if obj.IsCal(index)
                 source = " (" + view.CalSource + ")";
             end
-            text = obj.SampleIDs(index) + " · " + obj.RowLabels(index) + " · reference " + ...
+            text = obj.rowLabel(index) + " · reference " + ...
                 shortNumber(view.Reference(index)) + " · predicted " + ...
                 shortNumber(view.Predicted(index)) + source;
         end

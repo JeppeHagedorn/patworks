@@ -167,6 +167,7 @@ classdef Data < patworks.app.internal.AppWindow
         ExcludedKey = {}
         CutKey = []
         ScanOf = zeros(0, 1)                % Occurrence of each row among the rows with its SampleID
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         ColoredBy (1,1) string = ""         % Colouring the view was last given
         Scale = []                          % ColorScale while the lines are coloured by y
         ViewButtonStyle = struct()          % Colours of an inactive view button
@@ -885,13 +886,8 @@ classdef Data < patworks.app.internal.AppWindow
                 obj.SignalLabel = string(data.Info.SignalLabel);
             end
             obj.SampleIDs = reshape(string(data.SampleID), [], 1);
-            [~, ~, group] = unique(obj.SampleIDs, 'stable');
-            obj.ScanOf = zeros(numel(group), 1);
-            counts = zeros(max([group; 0]), 1);
-            for k = 1:numel(group)
-                counts(group(k)) = counts(group(k)) + 1;
-                obj.ScanOf(k) = counts(group(k));
-            end
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            obj.ScanOf = obj.Keys.Occurrence;
             samples = data.Samples;
             if ismember('Role', samples.Properties.VariableNames)
                 roles = string(samples.Role);
@@ -985,11 +981,12 @@ classdef Data < patworks.app.internal.AppWindow
         end
 
         function text = selectionText(obj, rows)
-            % "S017 · row 17 · y = 12.3" for one spectrum, else a count.
+            % "S017 · row 17 · y = 12.3" (" · scan 2" for a replicate scan)
+            % for one spectrum, else a count.
             if isempty(rows)
                 text = "No spectrum selected";
             elseif isscalar(rows)
-                text = obj.SampleIDs(rows) + " · row " + rows;
+                text = obj.Keys.label(rows);
                 if ~isempty(obj.Responses)
                     text = text + " · " + obj.ResponseName + " = " + ...
                         string(sprintf('%.3g', obj.Responses(rows)));
