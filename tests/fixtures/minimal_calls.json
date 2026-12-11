@@ -196,7 +196,7 @@
       "args": [
         "patworks.app.WorkflowState(ctx.cal)",
         "\"Explore\"",
-        "struct()"
+        "struct('PCA', [], 'Fitted', [])"
       ],
       "extra": [],
       "dummy": false
