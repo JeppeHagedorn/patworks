@@ -1402,6 +1402,12 @@
       {"name": "RMSECVTolerance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
     ]
   },
+  "patworks.inspector.ScreeningInspector.recipeOf": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.inspector.ScreeningInspector"]},
+      {"name": "modelID", "kind": "ordered", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.plot.pipeline": {
     "inputs": [
       {"name": "model", "kind": "required"},

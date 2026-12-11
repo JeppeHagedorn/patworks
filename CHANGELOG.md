@@ -5,6 +5,22 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `recipeOf(inspector, ID)` on `patworks.inspector.ScreeningInspector`
+  returns the unfitted preprocessing `Pipeline` of screened model `ID`
+  (default the selected model). It holds the screen's steps in the order
+  they were applied, without the final PLS, or is `[]` for a raw model.
+  Pass it to `patworks.app.Model(cal, Recipe=recipe)` to continue from a
+  screen in the Model window. Refitted on the calibration rows, it gives
+  exactly the preprocessed spectra of `fitModel(inspector, ID)`.
+- `docs/design/INSPECTOR_PARITY.md` lists every public getter, view and
+  action of `PLSInspector`, `PCAInspector` and
+  `patworks.validation.methodPerformanceApp`. Each gets its counterpart in
+  the app windows (Explore, Diagnostics, Validation) or in the
+  `patworks.diagnostics` and `patworks.metrics` functions, and the gaps are
+  marked. `docs/DIAGNOSTICS.md` has a new section, "Classic inspectors and
+  the app windows". It says which window covers which inspector task.
+  Nothing is deprecated: every classic inspector keeps working unchanged
+  and none of them warns.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
