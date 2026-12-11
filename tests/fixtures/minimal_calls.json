@@ -357,6 +357,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.diagnostics.sampleDiagnostics",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.diagnostics.plsInnerRelations",
       "args": [
         "ctx.pls",

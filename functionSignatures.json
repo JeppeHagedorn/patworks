@@ -1094,6 +1094,19 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.diagnostics.sampleDiagnostics": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "data", "kind": "required"},
+      {"name": "Y", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "TrainingRows", "kind": "namevalue", "type": [["logical", "vector"], ["numeric", "vector", "integer", "positive"]]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'conditional','refit'}"]]},
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
   "patworks.diagnostics.plsInnerRelations": {
     "inputs": [
       {"name": "model", "kind": "required"},

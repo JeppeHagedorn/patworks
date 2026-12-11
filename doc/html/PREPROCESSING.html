@@ -58,7 +58,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 <tr><td>Known instrument or site offsets</td><td>Group centering</td><td>The group is known when the spectrum is measured</td><td><code>GroupCenter(Mode=&quot;within&quot;)</code></td></tr>
 <tr><td>Variation unrelated to the response</td><td>OSC, OPLS filter, DO</td><td>Remove the largest Y-orthogonal variation</td><td><code>OSC(NumComponents=1)</code>, <code>OPLSFilter(NumComponents=1)</code></td></tr>
 <tr><td></td><td>EPO, GLSW</td><td>Remove a measured nuisance (temperature, instrument)</td><td><code>EPO(NumComponents=2)</code>, <code>GLSW(Alpha=0.02)</code></td></tr>
-<tr><td>An uninformative region</td><td>Range or index selection</td><td>Drop opaque, saturated or empty regions</td><td><code>RangeSelector(Start=a, End=b)</code>, <code>d.window(a, b)</code></td></tr>
+<tr><td>An uninformative region</td><td>Range or index selection</td><td>Drop opaque, saturated or empty regions</td><td><code>RangeSelector(Start=a, End=b)</code>, <code>RangeSelector(Ranges=[a b; c d])</code>, <code>d.window(a, b)</code></td></tr>
 <tr><td>Peaks shift between spectra</td><td>Piecewise registration</td><td>Known reference peaks move by a few channels</td><td><code>adaptation.PiecewiseSpectralRegistration(AnchorWindows=W)</code></td></tr>
 <tr><td>You want a few interpretable numbers</td><td>Band features</td><td>Area, height or position of named bands</td><td><code>preprocessing.SpectralBandFeatures(Bands=B)</code></td></tr>
 <tr><td>Spectra in transmittance or reflectance</td><td>Unit conversion</td><td>Bring the signal to a scale linear in concentration (absorbance, Kubelka-Munk)</td><td><code>IntensityConverter(InputUnit=&quot;reflectance&quot;, OutputUnit=&quot;kubelka_munk&quot;)</code></td></tr>
@@ -464,6 +464,20 @@ integrates over increasing axis values, so a descending axis gives a
 positive area. <code>RangeSelector()</code> without <code>End</code> keeps the full spectrum
 (earlier versions dropped the last variable; pass <code>End=-1</code> with index
 positions for the old result).</p></li>
+<li><p><strong>Several ranges.</strong> <code>RangeSelector(Ranges=[a b; c d])</code> keeps every
+variable whose axis value lies in any of the closed intervals (one per
+row, ends included, in either order; rows may overlap). <code>Ranges</code> are
+always axis values: without an axis the fit raises
+<code>patworks:preprocessing:NoAxis</code>, and a range that holds no variable raises
+<code>patworks:preprocessing:EmptyRange</code>. A range may reach past the ends of the
+axis. <code>Ranges</code> cannot be combined with <code>Start</code>/<code>End</code> or
+<code>PositionUnits=&quot;index&quot;</code>.</p></li>
+</ul>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+step = patworks.preprocessing.RangeSelector(Ranges=[1100 1300; 1500 1700]);
+kept = transform(fit(step, d.role(&quot;calibration&quot;)), d);
+fprintf(&quot;%d of %d variables kept\n&quot;, kept.NumVariables, d.NumVariables);</code></pre>
+<ul>
 <li><p><code>PeakNormalizer</code> and <code>BandNormalizer</code> leave a spectrum unscaled (with a
 warning, <code>patworks:preprocessing:ZeroPeakFactor</code> / <code>ZeroBandFactor</code>) only when its
 divisor is zero up to round-off relative to that spectrum,

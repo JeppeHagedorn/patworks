@@ -5,6 +5,31 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
+  sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
+  `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
+  prediction, residual, leverage, signed studentized residual, T², Q and
+  Cook's distance (`Method="conditional"` by default, `"refit"` on request),
+  the same scaled by their limits, and the triage archetype; a second output
+  holds the limits. Only the training rows (default `Role` "calibration")
+  set the limits, centring and residual variance; other rows are projected.
+  The numbers are those of `OutlierTriagePlot` and `summarizeWorkflow`
+  (unchanged). Other models raise `patworks:diagnostics:UnsupportedModel`.
+  Pinned against an independent NumPy computation
+  (`tests/fixtures/sample_diagnostics_reference.json`). See
+  `docs/DIAGNOSTICS.md`.
+- `patworks.preprocessing.RangeSelector(Ranges=[a b; c d])`: keep the
+  variables whose axis value lies in any of several closed axis ranges.
+  Without an axis the fit raises `patworks:preprocessing:NoAxis`; a range
+  that holds no variable raises `patworks:preprocessing:EmptyRange`.
+- `patworks.validation.writeModelReport` checks the model before writing
+  anything: any model other than continuous PLS (alone or ending a Pipeline)
+  raises `patworks:validation:InvalidModel` naming its class (MLR, LS-SVM
+  and others used to fail inside the writer with
+  `patworks:outliers:InvalidModel`). The triage kernel behind
+  `OutlierTriagePlot` and `summarizeWorkflow` now reports a `YTest` of the
+  wrong size as `patworks:diagnostics:ResponseSize` (was
+  `patworks:regression:ResponseSize`); its numbers are unchanged.
 - Usage skill: a module `references/apps.md` (routed from `SKILL.md`) on
   when to open the Data and Preprocessing windows, how they hand back
   results (`pick`, `result`, Use), that `generateCode` reproduces the

@@ -136,8 +136,13 @@ function label = formatShortLabel(step, short, metadata)
                 label = "IndexSel";
             end
         case "RangeSelector"
-            label = sprintf("Range[%s..%s]", boundText(step.Start, "first"), ...
-                boundText(step.End, "end"));
+            if isprop(step, 'Ranges') && ~isempty(step.Ranges)
+                bounds = compose("%.4g..%.4g", min(step.Ranges, [], 2), max(step.Ranges, [], 2));
+                label = sprintf("Ranges[%s]", strjoin(reshape(bounds, 1, []), ","));
+            else
+                label = sprintf("Range[%s..%s]", boundText(step.Start, "first"), ...
+                    boundText(step.End, "end"));
+            end
         case "FoldPLSSelector"
             if ~isempty(step.TopK)
                 label = sprintf("%s(TopK=%d)", upper(step.Method), step.TopK);

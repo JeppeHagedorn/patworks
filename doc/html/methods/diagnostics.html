@@ -8,7 +8,7 @@
 <body>
 <header class="site"><a href="../index.html">PATworks documentation</a></header>
 <h1 id="diagnostics">Diagnostics</h1>
-<p><code>patworks.diagnostics</code>: Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, workflow summary.</p>
+<p><code>patworks.diagnostics</code>: Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, per-sample tables, workflow summary.</p>
 <p>Guides: <a href="../DIAGNOSTICS.html">Finding unusual and influential samples</a>, <a href="../REPORTS.html">Reports: hand over a calibration in one file</a>.</p>
 <p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.diagnostics.&lt;name&gt;</code> shows the same.</p>
 <table>
@@ -18,6 +18,7 @@
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+diagnostics/modelContributions.m"><code>modelContributions</code></a></td><td>function</td><td>Split each sample's Q and T² over the model's input variables</td><td><code>Axis</code>, <code>Metadata</code>, <code>Convention</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+diagnostics/plsInnerRelations.m"><code>plsInnerRelations</code></a></td><td>function</td><td>X scores against response scores for each PLS latent variable</td><td><code>Components</code>, <code>YScoreMode</code>, <code>Metadata</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+diagnostics/regressionInfluence.m"><code>regressionInfluence</code></a></td><td>function</td><td>Cook's distance and leverage of each calibration sample</td><td><code>Method</code>, <code>Components</code>, <code>NJobs</code>, <code>Metadata</code>, <code>SampleMetadata</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+diagnostics/sampleDiagnostics.m"><code>sampleDiagnostics</code></a></td><td>function</td><td>Leverage, residuals, Q, T² and Cook's distance of every sample</td><td><code>Y</code>, <code>TrainingRows</code>, <code>Response</code>, <code>Confidence</code>, <code>Method</code>, <code>NJobs</code>, <code>Metadata</code>, <code>Row</code>, and 17 more</td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+diagnostics/summarizeWorkflow.m"><code>summarizeWorkflow</code></a></td><td>function</td><td>One struct (and JSON) summarizing a fitted model and its checks</td><td><code>XTest</code>, <code>YTest</code>, <code>CrossValidation</code>, <code>Groups</code>, <code>SampleIDs</code>, <code>TestSampleIDs</code>, <code>Axis</code>, <code>AxisUnits</code>, and 4 more</td></tr>
 </tbody>
 </table>
