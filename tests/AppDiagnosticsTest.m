@@ -647,11 +647,17 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % Review num-2: with X of rank A every orthogonal distance is
             % rounding noise and the cutoff 0; those rows are inliers with
             % Q = 0, as RobustPLS counts them, never orthogonal outliers.
-            [d, ~] = beerPLS();
+            % Two well-conditioned variables and two components: the
+            % residual of every row is rounding noise (a near-collinear pair
+            % of wavelengths is not: there OD is a real, small distance).
+            stream = RandStream('mt19937ar', 'Seed', 17);
+            X = randn(stream, 50, 2);
+            y = X * [1; -0.5] + 0.1 * randn(stream, 50, 1);
+            roles = repmat("calibration", 50, 1);
+            roles(5:5:end) = "test";
+            d = patworks.SpectralData(X, Y=y, Samples=table(roles, 'VariableNames', {'Role'}));
             cal = d.role("calibration");
-            window = [d.Axis(10) d.Axis(11)];   % two variables, two components
-            robust = fit(patworks.Pipeline({patworks.preprocessing.RangeSelector(Ranges=window), ...
-                patworks.regression.RobustPLS(NumComponents=2)}), cal, cal.Y(:, 1));
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y);
             [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
             testCase.verifyEqual(T.Q, zeros(height(T), 1));
             testCase.verifyEqual(T.ReducedQ, zeros(height(T), 1));
