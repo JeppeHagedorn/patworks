@@ -53,15 +53,22 @@ function report = probeAppLayout(stateName, options)
             fprintf("  settled: %s\n", stageText(fig));
         end
         before = layoutOf(fig);
+        figBefore = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
         opened = imread(file);
         fig.Position = [80 60 options.Detour];
         settle(fig, file);
         fig.Position = [80 60 options.Size];
         settle(fig, file);
         after = layoutOf(fig);
+        figAfter = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
         resized = imread(file);
         changed = changedShare(opened, resized);
-        rows(k, :) = {k, changed, before, after, describeMoves(before, after)};
+        moves = describeMoves(before, after);
+        if ~isequal(figBefore, figAfter)
+            moves = newline + sprintf("    figure Position/Inner/Outer: %s -> %s", mat2str(figBefore), ...
+                mat2str(figAfter)) + moves;
+        end
+        rows(k, :) = {k, changed, before, after, moves};
         fprintf("%s open %d: %.2f %% changed%s\n", stateName, k, 100 * changed, rows{k, 5});
         delete(app);
     end
