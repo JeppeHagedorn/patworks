@@ -11,16 +11,19 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Lambda                - baseline stiffness (default 1e4); larger = smoother
     %       Asymmetry             - weight of points above the baseline, 0 to 1
     %                               (default 0.01; typical 0.001 to 0.05)
-    %       MaxIterations         - reweighting iterations during fit (default 100)
-    %       MaxIterationsAfterWarmStart - iterations per spectrum in transform (default 20)
+    %       MaxIterations         - reweighting iterations per spectrum (default 100)
+    %       MaxIterationsAfterWarmStart - accepted for compatibility; no effect
+    %                               since 0.21 (there is no warm start)
     %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing
     %                               Toolbox is installed), a count, or 1 = serial
     %
     %   Notes:
-    %       Each spectrum gets its own baseline. Fit only stores starting
-    %       weights from the first calibration spectrum to speed up transform.
+    %       Each spectrum gets its own baseline, from unit weights, so a
+    %       corrected spectrum depends only on itself (row-wise; screening
+    %       applies it once to all rows). Up to 0.20 transform started from
+    %       the weights fitted on the first calibration spectrum.
     %       Lambda acts on variable position, not axis units.
     %
     %   Example:

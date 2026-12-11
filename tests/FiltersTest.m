@@ -92,10 +92,13 @@ classdef FiltersTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual, [2 3 2]/7, AbsTol=1e-12);
         end
 
-        function bandedWhittakerPreservesUpstreamThreePointCase(testCase)
+        function bandedWhittakerMatchesClosedFormOnThreePoints(testCase)
+            % (I + D'*D) \ x with D = [1 -2 1] (Eilers 2003). Up to 0.20 the
+            % banded solver used 5 at (2,2) here (an upstream special case)
+            % and returned [0.2 0.3 0.2].
             transformer = patworks.preprocessing.WhittakerFilter(Lambda=1);
             actual = fitTransform(transformer, [0 1 0]);
-            testCase.verifyEqual(actual, [0.2 0.3 0.2], AbsTol=1e-12);
+            testCase.verifyEqual(actual, [2 3 2]/7, AbsTol=1e-12);
         end
 
         function whittakerPreservesLinearSpectrum(testCase)
@@ -124,23 +127,26 @@ classdef FiltersTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual, zeros(2, 12), AbsTol=1e-12);
         end
 
-        function airPlsLearnsFirstSpectrumOnly(testCase)
+        function airPlsDoesNotLearnFromTheFittedSpectra(testCase)
+            % Since 0.21 nothing is learned from the spectra: every one
+            % starts from unit weights.
             transformer = patworks.preprocessing.AirPLS(Lambda=1, MaxIterations=1);
-            first = [0 1 0];
-            fittedFirst = fit(transformer, first);
-            fittedBoth = fit(transformer, [first; 12 2 5]);
-            testCase.verifyEqual(fittedBoth.InitialWeights_, ...
-                fittedFirst.InitialWeights_, AbsTol=1e-12);
-            testCase.verifyEqual(fittedFirst.InitialWeights_, ...
-                [1 0 1], AbsTol=1e-12);
+            fittedFirst = fit(transformer, [0 1 0]);
+            fittedOther = fit(transformer, [12 2 5; 1 1 1]);
+            testCase.verifyEmpty(fittedFirst.InitialWeights_);
+            testCase.verifyEqual(transform(fittedOther, [0 1 0]), ...
+                transform(fittedFirst, [0 1 0]), AbsTol=1e-12);
         end
 
-        function airPlsUsesFittedWeightsAndIterationCap(testCase)
+        function airPlsOneIterationIsTheUnitWeightWhittakerFit(testCase)
+            % One iteration from unit weights: baseline (I + D'D) \ x =
+            % [2 3 2]/7 for x = [0 1 0]. MaxIterationsAfterWarmStart has no
+            % effect since 0.21 (up to 0.20 transform warm-started and
+            % returned [0 1 0]).
             transformer = patworks.preprocessing.AirPLS( ...
                 Lambda=1, MaxIterations=1, MaxIterationsAfterWarmStart=20);
-            fitted = fit(transformer, [0 1 0]);
-            actual = transform(fitted, [0 1 0]);
-            testCase.verifyEqual(actual, [0 1 0], AbsTol=1e-12);
+            actual = transform(fit(transformer, [0 1 0]), [0 1 0]);
+            testCase.verifyEqual(actual, [0 1 0] - [2 3 2]/7, AbsTol=1e-12);
         end
     end
 end

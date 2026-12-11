@@ -175,6 +175,25 @@ classdef FastPLS1IntegrationTest < matlab.unittest.TestCase
             testCase.verifyEqual(fast.Results.Status, exact.Results.Status);
         end
 
+        function filtersAcrossSamplesAreNotHoisted(testCase)
+            % SavGol/ModifiedSincFilter with Dimension=1 smooth each
+            % variable across neighbouring samples. Up to 0.20 the batched
+            % path applied them once to all rows, so held-out samples were
+            % smoothed into the training rows and the CV error differed
+            % from the per-fold path.
+            [X, y] = study("corn");
+            folds = mod((0:size(X, 1) - 1).', 5) + 1;
+            recipes = struct('Name', {"savgol-samples", "sinc-samples"});
+            runCall = @() patworks.modelSelection.plsPathSearch(@acrossSamplesRecipe, recipes, 1:8, X, y, ...
+                FoldIDs=folds, NJobs=1);
+            [fast, exact] = bothPaths(runCall);
+            verifyRelative(testCase, fast.Results.SelectionScore, exact.Results.SelectionScore, 1e-8);
+            testCase.verifyEqual(fast.BestIndex, exact.BestIndex);
+            plan = patworks.regression.internal.fastPLS1Template(patworks.Pipeline( ...
+                {acrossSamplesRecipe(recipes(1)), patworks.regression.PLS(NumComponents=2)}), X, y);
+            testCase.verifyFalse(plan.Eligible);
+        end
+
         function pathSearchRankDeficientData(testCase)
             stream = RandStream('mt19937ar', 'Seed', 8);
             X = randn(stream, 40, 3) * randn(stream, 3, 60);      % rank 3
@@ -520,6 +539,14 @@ function prefix = recipe(settings)
             prefix = patworks.preprocessing.MSC();
         otherwise
             prefix = [];
+    end
+end
+
+function prefix = acrossSamplesRecipe(settings)
+    if settings.Name == "savgol-samples"
+        prefix = patworks.preprocessing.SavGol(Window=5, PolyOrder=2, Dimension=1);
+    else
+        prefix = patworks.preprocessing.ModifiedSincFilter(Window=7, Dimension=1);
     end
 end
 
