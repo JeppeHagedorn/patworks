@@ -700,22 +700,31 @@ Each of these changes numbers a careful user would call wrong before.
 
 ### Fixed: numerical results change (second pre-1.0 audit)
 - `monitoring.replayReferenceRun(SpectralMethod="centered-gradient")`: the
-  library now goes through the same operator as the scans. Each library row
-  is embedded in the full channel grid (linear interpolation between
-  `LibraryVariables`, on `ScanAxis` when given; end values held outside),
-  then centred, LOESS-smoothed (`SpectralWindow`), differentiated, smoothed,
-  cropped and re-centred. Up to 0.20 the library was differentiated along
-  its own columns and never smoothed: with non-contiguous
-  `LibraryVariables` (e.g. every second channel) every component score was
-  half the true value, and with `SpectralWindow > 1` a pure component leaked
-  into the scores of the others. Component scores, raw predictions and
-  refitted calibrations of this method change; `"direct"` is unchanged.
+  library and the scans go through one operator on the library channels
+  only. The measured difference is taken at `LibraryVariables`, then both
+  are centred, LOESS-smoothed (`SpectralWindow`, in channels),
+  differentiated with respect to the channel positions (true spacing),
+  smoothed again and re-centred. Up to 0.20 the library was differentiated
+  along its own columns and never smoothed while the scans were processed
+  on the full grid and then cropped: with non-contiguous `LibraryVariables`
+  (e.g. every second channel) every component score was half the true
+  value, with `SpectralWindow > 1` a pure component leaked into the other
+  scores, and bands with slope at a crop edge biased the scores. A scan that
+  is c times a library row on the library channels now scores exactly c.
+  Channels outside `LibraryVariables` are no longer read, so an invalid
+  value there no longer marks a scan invalid. Component scores, raw
+  predictions and refitted calibrations of this method change; `"direct"`
+  is unchanged.
 - `monitoring.BatchMonitor`: the Q and T² limits are, by default
   (`LimitMethod="crossvalidated"`), order statistics of cross-validated
   distances: each calibration row is scored by a standardisation and PCA
   fitted without it (leave-one-out up to 200 rows, else 20 interleaved
-  folds), and the limit is the ceil(Confidence·(n+1))-th smallest
-  (split-conformal rank). Up to 0.20 the limits were order statistics of the
+  folds), and the limit is the ceil(Confidence·(n+1))-th smallest: an
+  empirical rank with approximate coverage that depends on the PCA being
+  stable across the held-out fits, not a conformal guarantee (the
+  jackknife/CV scheme has none; Barber et al. 2021). Rows of a held-out fit
+  with a degenerate component are left out of the T² limit, with a warning
+  and a note in `ThresholdMethod`. Up to 0.20 the limits were order statistics of the
   in-sample distances, which are smaller than a new spectrum's: in a
   simulation (n = 40, 60 variables, 3 PCs, Confidence 0.95) 27% (Q) and 11%
   (T²) of new in-control spectra exceeded them, against about 4% now. The
@@ -724,14 +733,19 @@ Each of these changes numbers a careful user would call wrong before.
   `QLimit`, `T2Limit`, `QExceeded` and `T2Exceeded` change (limits are
   higher). With fewer than NumComponents + 2 rows the monitor falls back to
   resubstitution with the warning `patworks:monitoring:LimitFallback`.
-- `outliers.StudentizedResiduals`: the residual SD divides by n − A − 1 and
-  the leverage is 1/n + t(T'T)⁻¹t', since PLS spends one degree of freedom
-  on the intercept (internally studentized residual of a centred
-  regression, Cook & Weisberg 1982). Values change by
-  sqrt((n−A−1)/(n−A))·sqrt((1−h)/(1−h−1/n)) for score leverage h: smaller
-  for typical samples, larger for high-leverage ones; `CriticalValue`
-  changes with them. `Leverage` and the PLS inspector's own studentized
-  residuals (`getRegressionStats`, `sampleDiagnostics`) are unchanged.
+- `outliers.StudentizedResiduals`: values use the calibration statistics
+  from `fit`: s² = SSE/(n − A − 1) (PLS spends one degree of freedom on the
+  intercept) and h = 1/n + (t − t̄)(Tc'Tc)⁻¹(t − t̄)' with the centred
+  calibration scores Tc. Calibration rows (`fitPredict`,
+  `fitPredictResiduals`, or the new option `Workset=true`) get the
+  internally studentized residual e/(s·√(1 − h)) (Cook & Weisberg 1982);
+  new samples (the default for `predictResiduals` and `predict`) get the
+  prediction form e/(s·√(1 + h)), as in the OLS prediction interval, which
+  stays finite however far a sample lies. Up to 0.20 every batch used its
+  own SD (n − A) and its own uncentred T'T without 1/n, so values depended on
+  which samples were scored together. `CriticalValue` and all values change.
+  `Leverage` and the PLS inspector's own studentized residuals
+  (`getRegressionStats`, `sampleDiagnostics`) are unchanged.
 - `metrics.limitOfDetection`: the default spectral noise variance (from the
   calibration residuals) divides the residual sum of squares by
   (n − 1 − A)·(p − A), the degrees of freedom left after the mean and the A

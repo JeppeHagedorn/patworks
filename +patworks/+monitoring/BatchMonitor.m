@@ -54,10 +54,17 @@ classdef BatchMonitor
     %
     %   Notes:
     %       Cross-validated limits are the ceil(Confidence*(n+1))-th smallest
-    %       of the n held-out distances (capped at the largest), the
-    %       split-conformal rank (Lei et al. 2018, J. Am. Stat. Assoc. 113,
-    %       1094): a new in-control spectrum exceeds them with probability
-    %       close to 1 - Confidence. In-sample distances are smaller than a
+    %       of the n held-out distances (capped at the largest): an
+    %       empirical rank, not a conformal guarantee. Each row is scored by
+    %       its own held-out fit while compare uses the model fitted on all
+    %       rows, the jackknife/cross-validation scheme, which has no
+    %       finite-sample coverage guarantee (Barber, Candes, Ramdas and
+    %       Tibshirani 2021, Ann. Stat. 49, 486-507). The false-alarm rate of
+    %       new in-control spectra is approximately 1 - Confidence when the
+    %       PCA is stable across the held-out fits (about 4% at a nominal 5%
+    %       in a simulation). A held-out fit with a degenerate component
+    %       leaves its rows out of the T2 limit, with a warning and a note
+    %       in ThresholdMethod. In-sample distances are smaller than a
     %       new spectrum's, so resubstitution limits are too tight (with
     %       n = 20, 3 PCs and Confidence 0.99, about 13% of new in-control
     %       spectra exceed T2Limit). The Preprocessing step is fitted once on
@@ -194,8 +201,28 @@ classdef BatchMonitor
                 end
             end
             obj.QLimit=orderStatistic(obj.LimitQ,position);
-            if obj.DefinedT2, obj.T2Limit=orderStatistic(obj.LimitT2,position);
-            else, obj.T2Limit=NaN; end
+            if ~obj.DefinedT2
+                obj.T2Limit=NaN;
+            elseif all(isfinite(obj.LimitT2))
+                obj.T2Limit=orderStatistic(obj.LimitT2,position);
+            else
+                % A held-out fit with a degenerate component gives no T2
+                % for its rows (NaN). Rank the other rows; with none left,
+                % use the in-sample T2.
+                valid=isfinite(obj.LimitT2); m=nnz(valid);
+                if m>0
+                    obj.T2Limit=orderStatistic(obj.LimitT2(valid), ...
+                        min(m,ceil(double(obj.Confidence)*(m+1))));
+                    note=sprintf("T2 limit from %d of %d held-out rows",m,n);
+                else
+                    obj.T2Limit=orderStatistic(obj.CalibrationT2,max(1,ceil(double(obj.Confidence)*n)));
+                    note="T2 limit from in-sample distances";
+                end
+                warning('patworks:monitoring:LimitFallback', ...
+                    ['%d held-out fit(s) had a degenerate component, so their rows have no ' ...
+                     'held-out T2; %s.'],n-m,note);
+                obj.ThresholdMethod=obj.ThresholdMethod+" ("+note+")";
+            end
             obj.BinEdges=cell(1,p); obj.ReferenceBinCounts=cell(1,p);
             for feature=1:p
                 values=sort(X(:,feature));
@@ -303,9 +330,9 @@ function [q,t2]=heldOutDistances(X,count,definedT2)
         model=fit(patworks.decomposition.PCA(NumComponents=count),(train-center)./scale);
         [q(out),t2(out),defined]=distances(model,(X(out,:)-center)./scale);
         if definedT2 && ~defined
-            % A held-out fit with a degenerate component cannot rank this
-            % row; count it above every limit (conservative).
-            t2(out)=Inf;
+            % A held-out fit with a degenerate component cannot score
+            % these rows: they are left out of the T2 limit (see fit).
+            t2(out)=NaN;
         end
     end
 end

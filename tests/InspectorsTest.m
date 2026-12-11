@@ -160,7 +160,7 @@ classdef InspectorsTest < matlab.unittest.TestCase
             inspector = patworks.inspector.PLSInspector(model,X,responses);
 
             statistics = inspector.getRegressionStats('train',Response=2);
-            student = inspector.StudentizedDetector.predictResiduals(X,responses);
+            student = inspector.StudentizedDetector.predictResiduals(X,responses,Workset=true);
             allTargets = reshape(student,2,[]).';
             % The inspector keeps the pre-0.21 convention (no intercept degree
             % of freedom); the detector counts it (see StudentizedResiduals).

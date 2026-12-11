@@ -295,7 +295,7 @@ classdef AxisAndBugFixesTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=2), X, y);
             [labels, fitted] = fitPredict(patworks.outliers.StudentizedResiduals(model), X, y);
             testCase.verifyTrue(fitted.IsFitted);
-            testCase.verifyEqual(labels, predict(fitted, X, y));
+            testCase.verifyEqual(labels, predict(fitted, X, y, Workset=true));
         end
 
         function dmodxLimitUsesTheModelInputWidth(testCase)

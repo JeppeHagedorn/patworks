@@ -136,26 +136,43 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
 
         function verifyStudentizedDepartures(testCase, template, detector, entry, ...
                 Xcal, ycal, Xtest, ytest)
-            % Since 0.21 the intercept counts as a parameter: s^2 = SSE/(n-A-1)
-            % and h = 1/n + score leverage. Upstream (and PATworks up to
-            % 0.20) used SSE/(n-A) and the score leverage hs alone, so each
-            % value is the upstream one times
-            % sqrt((n-A-1)/(n-A)) * sqrt((1-hs)/(1-hs-1/n)).
-            calExpected = testCase.studentizedExpected(detector,Xcal,entry.calStats);
-            testExpected = testCase.studentizedExpected(detector,Xtest,entry.testStats);
+            % Since 0.21 the values use the calibration statistics (XCAL):
+            % s^2 = SSE/(n-A-1) and h = 1/n + centred score leverage, with
+            % e/(s*sqrt(1-h)) for calibration rows (Workset=true, fitPredict*)
+            % and e/(s*sqrt(1+h)) for new samples. Upstream (and PATworks up
+            % to 0.20) used each batch's own SD and uncentred T'T, so the
+            % values are recomputed here; the upstream values still pin the
+            % residuals: upstream.*sqrt(1-hs) is proportional to e per response.
             tolerance = {'AbsTol',2e-9,'RelTol',5e-9};
-            critical = patworks.outliers.internal.linearPercentile(calExpected,detector.Confidence);
+            [calWorkset, ~] = OutliersReferenceTest.studentizedExpected(detector,Xcal,ycal,Xcal,ycal);
+            [~, testNew] = OutliersReferenceTest.studentizedExpected(detector,Xcal,ycal,Xtest,ytest);
+            critical = patworks.outliers.internal.linearPercentile(calWorkset,detector.Confidence);
             testCase.verifyEqual(detector.CriticalValue,critical,tolerance{:});
-            testCase.verifyEqual(detector.predictResiduals(Xcal,ycal),calExpected,tolerance{:});
-            testCase.verifyEqual(detector.predictResiduals(Xtest,ytest),testExpected,tolerance{:});
-            testCase.verifyEqual(detector.predictResiduals(Xtest,ytest,Validate=false), ...
-                testCase.studentizedExpected(detector,Xtest,entry.uncheckedStats),tolerance{:});
-            labels = ones(size(testExpected));
-            labels(detector.predictResiduals(Xtest,ytest) > detector.CriticalValue) = -1;
+            testCase.verifyEqual(detector.predictResiduals(Xcal,ycal,Workset=true),calWorkset,tolerance{:});
+            testCase.verifyEqual(detector.predictResiduals(Xtest,ytest),testNew,tolerance{:});
+            testCase.verifyEqual(detector.predictResiduals(Xtest,ytest,Validate=false),testNew,tolerance{:});
+            labels = ones(size(testNew));
+            labels(testNew > critical) = -1;
             testCase.verifyEqual(detector.predict(Xtest,ytest),labels);
             [statistics,fitted] = template.fitPredictResiduals(Xcal,ycal);
-            testCase.verifyEqual(statistics,calExpected,tolerance{:});
+            testCase.verifyEqual(statistics,calWorkset,tolerance{:});
             testCase.verifyEqual(fitted.CriticalValue,critical,tolerance{:});
+            testCase.verifyUpstreamResiduals(detector,Xcal,ycal,entry.calStats);
+            testCase.verifyUpstreamResiduals(detector,Xtest,ytest,entry.testStats);
+        end
+
+        function verifyUpstreamResiduals(testCase, detector, X, y, packed)
+            upstream = OutliersReferenceTest.unpack(packed);
+            [e, ~] = OutliersReferenceTest.residualsAndScores(detector,X,y);
+            Z = patworks.outliers.internal.applyPrefix(X,detector.Preprocessing,struct());
+            hs = patworks.outliers.internal.leverage(Z,detector.Estimator);
+            u = reshape(upstream,size(e,2),[]).';
+            ratio = u.*sqrt(1-hs)./e;
+            usable = abs(e) > 1e-8*max(abs(e),[],'all') & isfinite(ratio);
+            for column = 1:size(e,2)
+                r = ratio(usable(:,column),column);
+                testCase.verifyEqual(r,repmat(r(1),size(r)),RelTol=1e-6);
+            end
         end
 
         function verifyPCA(testCase, model, entry)
@@ -178,14 +195,26 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
-        function expected = studentizedExpected(detector, X, packed)
-            upstream = OutliersReferenceTest.unpack(packed);
+        function [workset, newSamples] = studentizedExpected(detector, Xcal, ycal, X, y)
+            [ec, Tc] = OutliersReferenceTest.residualsAndScores(detector,Xcal,ycal);
+            [e, T] = OutliersReferenceTest.residualsAndScores(detector,X,y);
+            n = size(Tc,1); A = size(Tc,2);
+            center = mean(Tc,1); C = Tc-center; G = C.'*C;
+            h = 1/n + sum(((T-center)/G).*(T-center),2);
+            s = sqrt(sum(ec.^2,1)/(n-A-1));
+            workset = reshape((e./(s.*sqrt(1-h))).',[],1);
+            newSamples = reshape((e./(s.*sqrt(1+h))).',[],1);
+        end
+
+        function [e, T] = residualsAndScores(detector, X, y)
             Z = patworks.outliers.internal.applyPrefix(X,detector.Preprocessing,struct());
-            scoreLeverage = patworks.outliers.internal.leverage(Z,detector.Estimator);
-            n = size(X,1); A = detector.NumComponents;
-            factor = sqrt((n-A-1)/(n-A))*sqrt((1-scoreLeverage)./(1-scoreLeverage-1/n));
-            factor = repelem(factor,numel(upstream)/n);
-            expected = upstream.*reshape(factor,size(upstream));
+            T = double(detector.Estimator.transform(Z));
+            predictions = double(detector.Estimator.predict(Z));
+            y = double(y);
+            if isvector(y) && numel(y) == size(X,1)
+                y = y(:);
+            end
+            e = y - predictions;
         end
 
         function model = makeModel(entry)

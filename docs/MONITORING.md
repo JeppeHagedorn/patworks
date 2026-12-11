@@ -317,10 +317,17 @@ inspection change the real false-alarm rate. The Shewhart option of
   from cross-validated distances: each calibration row is scored by a
   standardisation and PCA fitted without it (leave-one-out up to 200 rows,
   else 20 interleaved folds). The limit is the `ceil(Confidence*(n+1))`-th
-  smallest of these n distances (the split-conformal rank, Lei et al. 2018;
-  capped at the largest), so a new in-control spectrum exceeds it with
-  probability close to `1 - Confidence` (default 0.99; with n rows the
-  smallest achievable rate is about 1/(n+1)). The held-out distances are
+  smallest of these n distances (capped at the largest). This is an
+  empirical rank, not a conformal guarantee: each row is scored by its own
+  held-out fit while `compare` uses the model fitted on all rows, the
+  jackknife/cross-validation scheme, which has no finite-sample coverage
+  guarantee (Barber, Candès, Ramdas and Tibshirani 2021). A new in-control
+  spectrum exceeds the limit with probability approximately
+  `1 - Confidence` (default 0.99) when the PCA is stable across the
+  held-out fits; with n rows the smallest achievable rate is about
+  1/(n+1). A held-out fit with a degenerate component leaves its rows out
+  of the T² limit (warning `patworks:monitoring:LimitFallback`, noted in
+  `ThresholdMethod`). The held-out distances are
   `LimitQ` and `LimitT2`; the in-sample ones stay in `CalibrationQ` and
   `CalibrationT2`. The preprocessing step is fitted once on all rows.
 - `LimitMethod="resubstitution"` (the rule up to 0.20) takes the
@@ -354,17 +361,19 @@ scan gets a missing prediction, with channels listed in
 `Scans.InvalidChannels`. With `SpectralMethod="direct"` the library is fitted
 to differential absorbance over the selected channels. With
 `SpectralMethod="centered-gradient"`, library rows and measured differences
-go through the same operator: mean-centred, optionally LOESS-smoothed
-(`SpectralWindow` in channels; 1 disables smoothing), differentiated along
-the channels, smoothed again, cropped and re-centred, using the full scan
-before the crop. Each library row is first placed on the full channel grid:
-linear interpolation between its `LibraryVariables` (on `ScanAxis` when
-given), its end values held outside them. A scan whose differential
-absorbance is c times that embedded row therefore scores exactly c, also
-with non-contiguous `LibraryVariables`; up to 0.20 the library was
-differentiated along its own columns and never smoothed, which halved the
-scores for every-second-channel libraries and mixed components when
-smoothing. `LibraryVariables` maps each library column to an input
+go through the same operator on the library channels only: the measured
+difference is taken at `LibraryVariables`, then both are mean-centred,
+optionally LOESS-smoothed (`SpectralWindow` in channels; 1 disables
+smoothing), differentiated with respect to the channel positions (central
+differences with the true spacing, so non-contiguous `LibraryVariables`
+are handled), smoothed again and re-centred. Channels outside
+`LibraryVariables` are not used (an invalid value there does not stop a
+scan). A scan whose differential absorbance is c times a library row on
+those channels therefore scores exactly c, whatever the spectrum does
+beyond the crop. Up to 0.20 the library was differentiated along its own
+columns and never smoothed while the scans used the full grid before the
+crop, which halved the scores for every-second-channel libraries and mixed
+components when smoothing. `LibraryVariables` maps each library column to an input
 column (default all). With physical axes, both `ScanAxis` and `LibraryAxis`
 are required and must match in order and units; without them the output
 records `Grid.Basis="channel indices only"`, which checks only array sizes.

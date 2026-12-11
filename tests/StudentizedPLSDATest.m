@@ -13,7 +13,7 @@ classdef StudentizedPLSDATest < matlab.unittest.TestCase
             expected = residual./(sqrt(sum(residual.^2)/6)*sqrt(1-leverage));
 
             detector = patworks.outliers.StudentizedResiduals(model).fit(X,observed);
-            actual = detector.predictResiduals(X,observed);
+            actual = detector.predictResiduals(X,observed,Workset=true);
 
             testCase.verifyEqual(actual,expected,AbsTol=1e-12);
             testCase.verifySize(actual,[8 1]);
@@ -33,7 +33,7 @@ classdef StudentizedPLSDATest < matlab.unittest.TestCase
             expected = residual./(sqrt(sum(residual.^2,1)/6).*sqrt(1-leverage));
 
             detector = patworks.outliers.StudentizedResiduals(model).fit(X,observed);
-            actual = detector.predictResiduals(X,observed);
+            actual = detector.predictResiduals(X,observed,Workset=true);
 
             testCase.verifyEqual(actual,reshape(expected.',[],1),AbsTol=1e-12);
             testCase.verifySize(actual,[16 1]);

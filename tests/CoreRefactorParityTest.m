@@ -691,7 +691,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             [studVals, studFit] = studProto.fitPredictResiduals(X, y);
             testCase.verifyFalse(studProto.IsFitted);
             CoreRefactorParityTest.assertClose(testCase, ...
-                studFit.predictResiduals(X, y), studVals, CoreRefactorParityTest.RelTol);
+                studFit.predictResiduals(X, y, Workset=true), studVals, CoreRefactorParityTest.RelTol);
         end
 
         function modelSelectionLeakageIsolationAndReproducibility(testCase)

@@ -184,35 +184,12 @@ classdef OutliersTest < matlab.unittest.TestCase
                 'patworks:outliers:SingularScores');
         end
 
-        function studentizedResidualsPreserveSignsAndBatchScaling(testCase)
-            X = (1:6).';
-            y = 2*X+[0.2;-0.1;0.15;-0.2;0.1;-0.15];
-            model = fit(patworks.regression.PLS(NumComponents=1),X,y);
-            detector = fit(patworks.outliers.StudentizedResiduals( ...
-                model,Confidence=0.5),X,y);
-            future = [1;2;4;5];
-            residual = [-5;-0.1;0.1;5];
-            ynew = model.predict(future)+residual;
-            scores = model.transform(future);
-            % Centred regression on the batch: h = 1/n + t^2/sum(t^2) and
-            % s^2 = SSE/(n-A-1) with n = 4, A = 1.
-            leverage = 1/4 + scores.^2/sum(scores.^2);
-            spread = sqrt(sum(residual.^2)/2);
-            expected = residual./(spread*sqrt(1-leverage));
-
-            values = detector.predictResiduals(future,ynew);
-            flags = detector.predict(future,ynew);
-
-            testCase.verifyEqual(values,expected,AbsTol=1e-12);
-            testCase.verifyEqual(flags(1),1);
-            testCase.verifyEqual(flags(end),-1);
-        end
-
         function studentizedMatchesOrdinaryLeastSquaresWithIntercept(testCase)
-            % A one-variable, one-component PLS is simple linear regression:
-            % the values must be the internally studentized residuals
-            % e./(s*sqrt(1-diag(H))), H the hat matrix of [1 x] and
-            % s^2 = SSE/(n-2) (Cook & Weisberg 1982).
+            % A one-variable, one-component PLS is simple linear regression.
+            % Calibration (workset) rows: the internally studentized
+            % residual e./(s*sqrt(1-diag(H))), H the hat matrix of [1 x],
+            % s^2 = SSE/(n-2) (Cook & Weisberg 1982). The same rows scored
+            % as new samples: e./(s*sqrt(1+diag(H))), the OLS prediction form.
             x = [0.3;1.1;1.9;3.2;4.0;5.5;6.1;8.4];
             y = 1.5 - 0.7*x + [0.12;-0.3;0.05;0.2;-0.1;0.25;-0.22;0.08];
             model = fit(patworks.regression.PLS(NumComponents=1),x,y);
@@ -220,11 +197,62 @@ classdef OutliersTest < matlab.unittest.TestCase
             hat = diag(design*((design.'*design)\design.'));
             residual = y - design*(design\y);
             spread = sqrt(sum(residual.^2)/(numel(x)-2));
-            expected = residual./(spread*sqrt(1-hat));
 
+            [values, detector] = fitPredictResiduals(patworks.outliers.StudentizedResiduals(model),x,y);
+
+            testCase.verifyEqual(values,residual./(spread*sqrt(1-hat)),AbsTol=1e-10);
+            testCase.verifyEqual(detector.predictResiduals(x,y,Workset=true),values,AbsTol=1e-14);
+            testCase.verifyEqual(detector.predictResiduals(x,y), ...
+                residual./(spread*sqrt(1+hat)),AbsTol=1e-10);
+            testCase.verifyEqual(detector.CriticalValue, ...
+                patworks.outliers.internal.linearPercentile(values,0.95),AbsTol=1e-12);
+        end
+
+        function studentizedNewSamplesUsePredictionForm(testCase)
+            % New samples: e./(s*sqrt(1+h)) with the calibration s and
+            % h = [1 x0]*inv(D'D)*[1 x0]', D = [1 x] (OLS prediction form).
+            x = (1:6).';
+            y = 2*x+[0.2;-0.1;0.15;-0.2;0.1;-0.15];
+            model = fit(patworks.regression.PLS(NumComponents=1),x,y);
+            detector = fit(patworks.outliers.StudentizedResiduals( ...
+                model,Confidence=0.5),x,y);
+            future = [1;2;4;5];
+            residual = [-5;-0.1;0.1;5];
+            ynew = model.predict(future)+residual;
+            design = [ones(6,1) x];
+            s = sqrt(sum((y-design*(design\y)).^2)/4);
+            h = sum(([ones(4,1) future]/(design.'*design)).*[ones(4,1) future],2);
+            expected = residual./(s*sqrt(1+h));
+
+            values = detector.predictResiduals(future,ynew);
+            flags = detector.predict(future,ynew);
+
+            testCase.verifyEqual(values,expected,AbsTol=1e-10);
+            testCase.verifyEqual(flags(1),1);
+            testCase.verifyEqual(flags(end),-1);
+        end
+
+        function studentizedFarNewSampleIsFlaggedNotNaN(testCase)
+            % A new sample far outside the calibration range with a large
+            % error must give a finite value above the limit. With the batch's
+            % own uncentred T'T plus 1/n (first fix) h exceeded 1 and the
+            % value became NaN, labelled an inlier.
+            x = (1:8).';
+            y = 2*x+[0.2;-0.1;0.15;-0.2;0.1;-0.15;0.12;-0.08];
+            model = fit(patworks.regression.PLS(NumComponents=1),x,y);
             detector = fit(patworks.outliers.StudentizedResiduals(model),x,y);
+            future = [4;5;20;4.5];
+            ynew = model.predict(future)+[0.1;-0.1;30;0.05];
 
-            testCase.verifyEqual(detector.predictResiduals(x,y),expected,AbsTol=1e-10);
+            values = detector.predictResiduals(future,ynew);
+            flags = detector.predict(future,ynew);
+
+            testCase.verifyTrue(all(isfinite(values)));
+            testCase.verifyEqual(flags(3),-1);
+            design = [ones(8,1) x];
+            s = sqrt(sum((y-design*(design\y)).^2)/6);
+            h3 = [1 20]/(design.'*design)*[1;20];
+            testCase.verifyEqual(values(3),30/(s*sqrt(1+h3)),RelTol=1e-10);
         end
 
         function studentizedMultipleResponsesFlattenSampleFirst(testCase)
@@ -235,15 +263,15 @@ classdef OutliersTest < matlab.unittest.TestCase
             detector = fit(patworks.outliers.StudentizedResiduals(model),X,y);
             future = [1;3;5;8];
             residual = [1 2;-1 0.5;0.5 -2;2 -1];
-            scores = model.transform(future);
-            leverage = 1/4 + scores.^2/sum(scores.^2);
-            spread = sqrt(sum(residual.^2,1)/2);
-            expectedMatrix = residual./(spread.*sqrt(1-leverage));
+            design = [ones(8,1) X];
+            s = sqrt(sum((y-design*(design\y)).^2,1)/6);
+            h = sum(([ones(4,1) future]/(design.'*design)).*[ones(4,1) future],2);
+            expectedMatrix = residual./(s.*sqrt(1+h));
 
             values = detector.predictResiduals(future,model.predict(future)+residual);
 
             testCase.verifySize(values,[8 1]);
-            testCase.verifyEqual(values,reshape(expectedMatrix.',[],1),AbsTol=1e-12);
+            testCase.verifyEqual(values,reshape(expectedMatrix.',[],1),AbsTol=1e-10);
         end
 
         function studentizedRequiresObservedResponses(testCase)

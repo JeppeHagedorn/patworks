@@ -125,6 +125,23 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(rate(3),.15);
             testCase.verifyGreaterThan(rate(4),.07);
         end
+        function degenerateHeldOutFitDoesNotSwitchOffT2(testCase)
+            % Variable 2 varies only in row 1, so the fit without row 1 has
+            % a zero-variance second component and no T2 for that row. The
+            % T2 limit must come from the other 9 held-out rows (finite),
+            % not become Inf (which switched the T2 chart off).
+            X=[(1:10).'/3 [1; zeros(9,1)]];
+            monitor=testCase.verifyWarning(@() fit(patworks.monitoring.BatchMonitor( ...
+                NumComponents=2,Confidence=.99),X),'patworks:monitoring:LimitFallback');
+            testCase.verifyTrue(monitor.DefinedT2);
+            testCase.verifyTrue(isnan(monitor.LimitT2(1)));
+            testCase.verifyTrue(all(isfinite(monitor.LimitT2(2:end))));
+            testCase.verifyEqual(monitor.T2Limit,max(monitor.LimitT2(2:end)));
+            testCase.verifyTrue(contains(monitor.ThresholdMethod,"9 of 10"));
+            report=monitor.compare([0 0;100 5]);
+            testCase.verifyTrue(report.T2Exceeded(2));
+        end
+
         function tooFewRowsFallBackToResubstitution(testCase)
             X=[0 0;1 1;2 1];
             monitor=testCase.verifyWarning(@() fit(patworks.monitoring.BatchMonitor( ...

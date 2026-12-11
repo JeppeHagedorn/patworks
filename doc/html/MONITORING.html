@@ -266,10 +266,17 @@ T² and <code>DefinedT2=false</code>.</li>
 from cross-validated distances: each calibration row is scored by a
 standardisation and PCA fitted without it (leave-one-out up to 200 rows,
 else 20 interleaved folds). The limit is the <code>ceil(Confidence*(n+1))</code>-th
-smallest of these n distances (the split-conformal rank, Lei et al. 2018;
-capped at the largest), so a new in-control spectrum exceeds it with
-probability close to <code>1 - Confidence</code> (default 0.99; with n rows the
-smallest achievable rate is about 1/(n+1)). The held-out distances are
+smallest of these n distances (capped at the largest). This is an
+empirical rank, not a conformal guarantee: each row is scored by its own
+held-out fit while <code>compare</code> uses the model fitted on all rows, the
+jackknife/cross-validation scheme, which has no finite-sample coverage
+guarantee (Barber, Candès, Ramdas and Tibshirani 2021). A new in-control
+spectrum exceeds the limit with probability approximately
+<code>1 - Confidence</code> (default 0.99) when the PCA is stable across the
+held-out fits; with n rows the smallest achievable rate is about
+1/(n+1). A held-out fit with a degenerate component leaves its rows out
+of the T² limit (warning <code>patworks:monitoring:LimitFallback</code>, noted in
+<code>ThresholdMethod</code>). The held-out distances are
 <code>LimitQ</code> and <code>LimitT2</code>; the in-sample ones stay in <code>CalibrationQ</code> and
 <code>CalibrationT2</code>. The preprocessing step is fitted once on all rows.</li>
 <li><code>LimitMethod=&quot;resubstitution&quot;</code> (the rule up to 0.20) takes the
@@ -303,17 +310,19 @@ scan gets a missing prediction, with channels listed in
 <code>Scans.InvalidChannels</code>. With <code>SpectralMethod=&quot;direct&quot;</code> the library is fitted
 to differential absorbance over the selected channels. With
 <code>SpectralMethod=&quot;centered-gradient&quot;</code>, library rows and measured differences
-go through the same operator: mean-centred, optionally LOESS-smoothed
-(<code>SpectralWindow</code> in channels; 1 disables smoothing), differentiated along
-the channels, smoothed again, cropped and re-centred, using the full scan
-before the crop. Each library row is first placed on the full channel grid:
-linear interpolation between its <code>LibraryVariables</code> (on <code>ScanAxis</code> when
-given), its end values held outside them. A scan whose differential
-absorbance is c times that embedded row therefore scores exactly c, also
-with non-contiguous <code>LibraryVariables</code>; up to 0.20 the library was
-differentiated along its own columns and never smoothed, which halved the
-scores for every-second-channel libraries and mixed components when
-smoothing. <code>LibraryVariables</code> maps each library column to an input
+go through the same operator on the library channels only: the measured
+difference is taken at <code>LibraryVariables</code>, then both are mean-centred,
+optionally LOESS-smoothed (<code>SpectralWindow</code> in channels; 1 disables
+smoothing), differentiated with respect to the channel positions (central
+differences with the true spacing, so non-contiguous <code>LibraryVariables</code>
+are handled), smoothed again and re-centred. Channels outside
+<code>LibraryVariables</code> are not used (an invalid value there does not stop a
+scan). A scan whose differential absorbance is c times a library row on
+those channels therefore scores exactly c, whatever the spectrum does
+beyond the crop. Up to 0.20 the library was differentiated along its own
+columns and never smoothed while the scans used the full grid before the
+crop, which halved the scores for every-second-channel libraries and mixed
+components when smoothing. <code>LibraryVariables</code> maps each library column to an input
 column (default all). With physical axes, both <code>ScanAxis</code> and <code>LibraryAxis</code>
 are required and must match in order and units; without them the output
 records <code>Grid.Basis=&quot;channel indices only&quot;</code>, which checks only array sizes.</p>

@@ -232,7 +232,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | `HotellingT2(model, Confidence=0.95)` | T² with an F-distribution limit |
 | `QResiduals(model, Method="jackson-mudholkar")` | Q with a Jackson-Mudholkar, scaled chi-square or empirical `"percentile"` limit |
 | `DModX(model)` | Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to `fit`; calibration rows get the SIMCA workset factor sqrt(N/(N−A−A0)) (`fitPredict`, `fitPredictResiduals`, or `Workset=true`) |
-| `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals; the studentized residual counts the intercept: s² = SSE/(n−A−1), h = 1/n + score leverage |
+| `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals from the calibration s² = SSE/(n−A−1) and h = 1/n + centred score leverage: e/(s√(1−h)) for calibration rows, e/(s√(1+h)) for new samples |
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |
 | `OneClassSVM(Nu=0.05)` | No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction `Nu` outside; for several clusters or curved structure, ideally on PCA scores ([Models](MODELS.md#support-vector-machines)) |
@@ -252,13 +252,18 @@ spectra, and an identical new spectrum is still new), so they score new
 samples unless you pass `Workset=true`. Up to 0.20 no row was corrected.
 
 **Studentized residuals.** PLS centres X and y, so its fit spends one
-degree of freedom on the intercept. `StudentizedResiduals` divides each
-residual by s·sqrt(1−h) with s² = SSE/(n−A−1) and h = 1/n + t(T'T)⁻¹t'
-(the internally studentized residual of a centred regression, Cook and
-Weisberg 1982), n, T and the SSE from the batch passed in. Up to 0.20 it
-used n−A and left out 1/n, which made typical values too large and hid
-high-leverage samples. The PLS inspector's regression views keep the
-earlier convention for now.
+degree of freedom on the intercept. `StudentizedResiduals` takes s² =
+SSE/(n−A−1) and the centred score Gram matrix Tc'Tc from the calibration
+rows passed to `fit`, and uses h = 1/n + (t − t̄)(Tc'Tc)⁻¹(t − t̄)'.
+Calibration rows get the internally studentized residual e/(s·√(1−h))
+(Cook and Weisberg 1982): `fitPredict`, `fitPredictResiduals`, or
+`predictResiduals(..., Workset=true)`. Other samples get e/(s·√(1+h)), the
+error over its prediction SD as in the OLS prediction interval; it stays
+finite for a sample far from the calibration, so such a sample with a large
+error is flagged. As with DModX, rows are not recognised by content. For
+PLS the scores depend on y, so s is still somewhat optimistic. Up to 0.20
+each batch used its own SD and uncentred T'T without 1/n. The PLS
+inspector's regression views keep that earlier convention for now.
 
 `mccvOutlierMap` refits the template on many random training subsets (or
 whole `Groups`), so it finds samples whose prediction is poor whichever
