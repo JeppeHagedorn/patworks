@@ -1069,9 +1069,10 @@ nothing is hidden:
   the squared score and orthogonal distances. On T² vs Q each cohort is
   held to its own T² limit (T2 / ReducedT2): when the prediction limit of
   new rows differs from the calibration limit both are drawn and named.
-  Cook's distance is drawn only where it is defined; when new rows have
-  none the map says so (*not defined for new rows*) and leaves them out,
-  never at zero. A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+  Cook's distance is a statistic of the calibration rows only: new rows
+  have none (NaN; they are triaged on the prediction-form |studentized
+  residual| > 2), stay on the map in grey on the axis, keyed *not
+  applicable*, and the info line says how many. A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
   the class indicator of the selected **Class**. For a selected sample: its
   Q and T² contributions over the axis against the calibration range (PLS,
   PLS-DA; for SIMCA those of the selected class model,

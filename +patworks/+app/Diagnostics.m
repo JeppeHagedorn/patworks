@@ -3046,25 +3046,35 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         labels(3) = "Hotelling T² against Q of the PLS-DA latent space";
                     end
                 case "cooks"
-                    % Rows without a Cook's distance (new rows, where it is
-                    % not defined) are left out, and the info line says so.
-                    defined = isfinite(T.CooksDistance);
-                    rows = find(defined);
-                    x = T.Row(rows);
-                    y = T.CooksDistance(rows);
+                    % Cook's distance is a deletion statistic of the
+                    % calibration rows only; a row outside the fit has none
+                    % (NaN; it is triaged on the prediction-form
+                    % |studentized| > 2 instead). Such rows stay on the map,
+                    % on the axis in grey and keyed "not applicable", so no
+                    % sample is dropped and none reads as a Cook's value.
+                    x = T.Row;
+                    y = T.CooksDistance;
+                    missing = ~isfinite(y);
+                    y(missing) = 0;
                     aids.Y = L.CooksDCutoff;
                     aids.Name = "4/N";
-                    info = "Cook's distance of the calibration rows";
-                    if any(defined & ~T.Training)
-                        info = "Cook's distance; test rows: projected leverage (screening)";
-                    end
-                    newRows = nnz(~defined & ~T.Training);
+                    info = "Cook's distance: calibration rows only";
+                    newRows = nnz(missing & ~T.Training);
+                    undefined = nnz(missing & T.Training);
                     if newRows > 0
-                        info = info + " · not defined for new rows (" + newRows + " not shown)";
+                        info = info + " · " + newRows + " new rows not applicable (grey; triaged on " + ...
+                            "prediction-form |studentized| > 2)";
                     end
-                    undefined = nnz(~defined & T.Training);
                     if undefined > 0
-                        info = info + " · undefined for " + undefined + " calibration row(s)";
+                        info = info + " · undefined for " + undefined + " calibration row(s) (grey)";
+                    end
+                    if any(missing)
+                        accent = patworks.app.internal.AppTheme.Accent;
+                        grey = [0.75 0.77 0.8];
+                        aids.Colors = repmat(accent, n, 1);
+                        aids.Colors(missing, :) = repmat(grey, nnz(missing), 1);
+                        aids.KeyNames = ["Cook's distance"; "Not applicable (no Cook's distance)"];
+                        aids.KeyColors = [accent; grey];
                     end
                     labels = ["Row of the data", "Cook's distance (" + L.Method + ")", info];
                 case "scores"

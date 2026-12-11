@@ -506,44 +506,52 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             app.showMap("cooks");
-            defined = isfinite(T.CooksDistance);
-            testCase.verifyEqual(app.Views.Map.Y, T.CooksDistance(defined), AbsTol=1e-12);
+            expected = T.CooksDistance;
+            expected(~isfinite(expected)) = 0;   % new rows: on the axis, marked not applicable
+            testCase.verifyEqual(app.Views.Map.Y, expected, AbsTol=1e-12);
         end
 
         function newRowsGetTheirOwnLimitsAndNoInventedCooks(testCase)
-            % Cook's distance is plotted only where it is defined, and the
-            % info line says when new rows have none; T² vs Q draws each
-            % cohort's limit (T2 / ReducedT2) and names both when they differ.
+            % Cook's distance is defined for calibration rows only: new
+            % rows (NaN) stay on the map, on the axis in grey and keyed
+            % "not applicable", never dropped; T² vs Q draws each cohort's
+            % limit and names both.
             [d, fitted] = beerPLS();
             app = testCase.launch(fitted, d);
             T = app.Table;
+            testCase.verifyTrue(all(isnan(T.CooksDistance(~T.Training))), 'Cook''s is NaN for new rows.');
+            testCase.verifyTrue(all(isfinite(T.CooksDistance(T.Training))));
             app.showMap("cooks");
-            defined = isfinite(T.CooksDistance);
-            testCase.verifyEqual(app.Views.Map.X, T.Row(defined));
-            testCase.verifyFalse(any(app.Views.Map.Y == 0 & ~T.Training(defined)), 'No zeros for new rows.');
-            if any(~defined & ~T.Training)
-                testCase.verifySubstring(string(app.Views.Map.InfoString), "not defined for new rows");
-            end
+            testCase.verifyEqual(app.Views.Map.X, T.Row, 'Every row on the map.');
+            testCase.verifyEqual(app.Views.Map.Y(T.Training), T.CooksDistance(T.Training), AbsTol=1e-12);
+            testCase.verifyEqual(app.Views.Map.Y(~T.Training), zeros(nnz(~T.Training), 1));
+            info = string(app.Views.Map.InfoString);
+            testCase.verifySubstring(info, "calibration rows only");
+            testCase.verifySubstring(info, nnz(~T.Training) + " new rows not applicable");
+            testCase.verifySubstring(info, "|studentized| > 2");
             app.selectSample(testRow(d, 1));
-            text = string(control(app, 'SampleText').Text);
-            if ~isfinite(T.CooksDistance(testRow(d, 1)))
-                testCase.verifySubstring(text, "Cook's not defined for new rows");
-            end
+            testCase.verifySubstring(string(control(app, 'SampleText').Text), "Cook's not defined for new rows");
+            % Two T² limits: ReducedT2 divides each cohort by its own.
+            L = app.Limits;
+            testCase.verifyEqual(T.ReducedT2(T.Training), T.T2(T.Training) / L.T2CalibrationLimit, RelTol=1e-12);
+            testCase.verifyEqual(T.ReducedT2(~T.Training), T.T2(~T.Training) / L.T2PredictionLimit, RelTol=1e-12);
+            testCase.verifyNotEqual(L.T2PredictionLimit, L.T2CalibrationLimit);
             app.showMap("t2q");
-            perRow = T.T2 ./ T.ReducedT2;
-            calLimit = perRow(find(T.Training & isfinite(perRow) & perRow > 0, 1));
-            newLimit = perRow(find(~T.Training & isfinite(perRow) & perRow > 0, 1));
             vertical = findall(app.Axes.Map, 'Tag', 'PATworksLimitX');
-            testCase.verifyEqual(vertical.Value, calLimit, RelTol=1e-12);
+            testCase.verifyEqual(vertical.Value, L.T2CalibrationLimit, RelTol=1e-12);
             curve = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyEqual(curve.XData, [L.T2PredictionLimit L.T2PredictionLimit], RelTol=1e-12);
             key = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
-            if abs(newLimit - calLimit) > 1e-9 * calLimit
-                testCase.verifyEqual(curve.XData, [newLimit newLimit], RelTol=1e-12);
-                testCase.verifySubstring(string(key.DisplayName), "for new rows");
-            else
-                testCase.verifyTrue(all(isnan(curve.XData)));
-                testCase.verifySubstring(string(key.DisplayName), "limits");
-            end
+            testCase.verifySubstring(string(key.DisplayName), "for calibration rows");
+            testCase.verifySubstring(string(key.DisplayName), "for new rows");
+            % Without new rows there is one limit, the calibration one.
+            cal = d.role("calibration");
+            only = testCase.launch(fitted, cal);
+            only.showMap("t2q");
+            curve = findall(only.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyTrue(all(isnan(curve.XData)));
+            vertical = findall(only.Axes.Map, 'Tag', 'PATworksLimitX');
+            testCase.verifyEqual(vertical.Value, only.Limits.T2CalibrationLimit, RelTol=1e-12);
         end
 
         function aSingleResponseModelOnSeveralResponsesOpens(testCase)
