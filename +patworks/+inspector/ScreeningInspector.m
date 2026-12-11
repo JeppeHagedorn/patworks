@@ -39,6 +39,9 @@ classdef ScreeningInspector < handle
     %       selectPool          - recompute the pool with new MaxRatio or
     %                             RMSECVTolerance; returns the pool table
     %       fitModel(ID)        - refit that pipeline on XCAL, YCAL (cached)
+    %       recipeOf(ID)        - the unfitted preprocessing Pipeline of a
+    %                             screened model (without the PLS step), for
+    %                             patworks.app.Model(..., Recipe=RECIPE)
     %       createPLSInspector  - PLSInspector of the selected model
     %       summary, closeFigures
     %
@@ -56,6 +59,7 @@ classdef ScreeningInspector < handle
     %       inspector = patworks.inspector.ScreeningInspector(result, cal);
     %       fig = inspect(inspector, Visible="off");
     %       info = summary(inspector);
+    %       recipe = recipeOf(inspector);   % e.g. patworks.app.Model(cal, Recipe=recipe)
     %       fprintf("Selected model %d: %s, %d LVs\n", info.SelectedModelID, info.SelectedRecipe, info.SelectedLVs);
     %       closeFigures(inspector);
     %
@@ -220,6 +224,34 @@ classdef ScreeningInspector < handle
                 obj.ScreeningResult, modelID);
             fitted = template.fit(obj.XTrain, obj.YTrain, Metadata=obj.Metadata);
             obj.FittedCache(modelID) = fitted;
+        end
+
+        function recipe = recipeOf(obj, modelID)
+            %recipeOf - Unfitted preprocessing Pipeline of a screened model
+            %   RECIPE = recipeOf(INSPECTOR, ID) returns the preprocessing
+            %   (and variable-selection) steps of screened model ID as an
+            %   unfitted patworks.Pipeline, without the final PLS step, in
+            %   the order the screen applied them. Pass it to
+            %   patworks.app.Model(CAL, Recipe=RECIPE) to continue in the
+            %   Model window. RECIPE is [] when the model used no
+            %   preprocessing. ID defaults to SelectedModelID.
+            %
+            %   Fitting RECIPE on XCAL, YCAL gives the same preprocessed
+            %   spectra as the preprocessing steps of fitModel(INSPECTOR, ID).
+            %
+            %   See also fitModel, patworks.modelSelection.reconstructScreenedPipeline
+            arguments
+                obj
+                modelID (1,1) double {mustBeInteger, mustBePositive, mustBeFinite} = obj.SelectedModelID
+            end
+            template = patworks.modelSelection.reconstructScreenedPipeline( ...
+                obj.ScreeningResult, modelID);
+            steps = template.Steps(1:end - 1);
+            if isempty(steps)
+                recipe = [];
+            else
+                recipe = patworks.Pipeline(steps);
+            end
         end
 
         function plsInspector = createPLSInspector(obj, modelID)
