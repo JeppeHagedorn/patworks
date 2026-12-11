@@ -184,9 +184,40 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Classification",
+      "args": [
+        "ctx.iris"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.metrics.classificationReport",
+      "args": [
+        "ctx.irisClasses",
+        "ctx.irisClasses"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Data",
       "args": [
         "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.CVScheme",
+      "args": [
+        "ctx.cal"
       ],
       "extra": [
         "Visible",
@@ -226,6 +257,48 @@
       "name": "patworks.app.Preprocessing",
       "args": [
         "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Explore",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.outliers.scoreEllipse",
+      "args": [
+        "ctx.scores"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Model",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.VariableSelection",
+      "args": [
+        "ctx.X",
+        "ctx.y"
       ],
       "extra": [
         "Visible",
@@ -276,6 +349,18 @@
         "ctx.pls",
         "ctx.X",
         "ctx.y"
+      ],
+      "extra": [
+        "NJobs",
+        "1"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.diagnostics.sampleDiagnostics",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
       ],
       "extra": [
         "NJobs",
@@ -1551,6 +1636,10 @@
   ],
   "skipped": [],
   "accepted": [
+    {
+      "case": "patworks.app.CVScheme/NumFolds/empty",
+      "reason": "[] is the documented default (the NumFolds of the shared default design, or 5 with a Method); an empty value is legitimately accepted"
+    },
     {
       "case": "patworks.inspector.ScreeningInspector/MaxRatio/empty",
       "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"

@@ -14,6 +14,7 @@ other modules.
 
 Open Data first, then Preprocessing on the curated data; it fits each step
 on calibration rows only and draws test rows transformed by that fit.
+Splits, models and classifiers: [apps-modelling](apps-modelling.md).
 
 ## Hand-off: pick, result, Use
 

@@ -22,6 +22,7 @@ the reason.
 | How do T² and Q change with the LV count? | Cumulative Q/T² paths | `patworks.diagnostics.latentDiagnostics(model, Xcal)` |
 | Which samples predict badly whichever subset trains the model? | Monte Carlo CV outlier map | `patworks.outliers.mccvOutlierMap(template, X, y)` |
 | Flag new samples in code | Detector objects | `patworks.outliers.QResiduals(model).fit(Xcal)` |
+| Every per-sample statistic of a PLS model in one table | Sample diagnostics | `patworks.diagnostics.sampleDiagnostics(model, d)` |
 | Explore linked views by clicking | Inspector | `patworks.inspect(model, d)` |
 | Plot any two diagnostics against each other | Diagnostic scatter | `showDiagnostic(patworks.inspect(model, d))` |
 
@@ -184,11 +185,42 @@ and reports, and give the same values as the interactive views:
 | `modelContributions(model, X)` | Q and T² contributions of every sample and variable |
 | `plsInnerRelations(model, X, Y)` | X scores t and response scores u for each PLS LV |
 | `regressionInfluence(model, Xcal, Ycal)` | Cook's distance, leverage and residuals for every LV count |
+| `sampleDiagnostics(model, d)` | One table row per sample: reference, prediction, leverage, studentized residual, T², Q, Cook's distance, the same scaled by their limits, and the triage archetype |
 | `summarizeWorkflow(model, Xcal, Ycal)` | A struct and JSON summary: steps, metrics, outlier triage, warnings |
 
 They used to be in `patworks.inspector`; the old names
 (`patworks.inspector.latentDiagnostics`, ...) still work and return the same
 result.
+
+### One table per sample
+
+`sampleDiagnostics` takes a fitted PLS model (alone or at the end of a
+`Pipeline`) and the whole data set, and returns one row per row of the data,
+in its order, with `Row`, `SampleID`, `Occurrence` (which scan with that ID,
+as `patworks.Curation` counts it) and `Cohort` first, so a row can be
+excluded with `Curation.excludeSamples(..., Occurrence=...)`. The training
+rows (by default those with `Role` "calibration") are the samples the model
+was fitted on: they alone set the T² and Q limits, the centring and the
+residual variance. Every other row is projected into the fitted model as a
+new sample; its leverage and Cook's distance are screening values, not
+deletion statistics.
+
+```matlab
+d = patworks.datasets.load("beer");
+model = fit(patworks.regression.PLS(NumComponents=4), d.role("calibration"));
+[T, limits] = patworks.diagnostics.sampleDiagnostics(model, d);
+T = sortrows(T, "ReducedQ", "descend");
+disp(T(1:5, ["Row" "SampleID" "Cohort" "Leverage" "StudentizedResidual" "ReducedT2" "ReducedQ" "NormalizedCooksD"]))
+```
+
+The numbers are those of the outlier triage plot
+(`patworks.plotting.OutlierTriagePlot`) and of `summarizeWorkflow`. Cook's
+distance uses `Method="conditional"` (the fitted LVs held fixed) unless you
+ask for `Method="refit"`. Only continuous PLS is supported; any other model
+raises `patworks:diagnostics:UnsupportedModel`. For PCR and MLR use
+`regressionInfluence` (leverage and Cook's distance), for PCA the
+`HotellingT2` and `QResiduals` detectors; non-latent models (LS-SVM, k-NN,
+...) have residuals only.
 
 ## Flag samples in code
 
@@ -204,6 +236,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |
 | `OneClassSVM(Nu=0.05)` | No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction `Nu` outside; for several clusters or curved structure, ideally on PCA scores ([Models](MODELS.md#support-vector-machines)) |
+| `scoreEllipse(model.XScores, Components=[1 2], Points=T)` | Not a detector: the 95 % Hotelling T² ellipse of two score components (the limit, centre, covariance, boundary curve and which rows of `T` lie outside), as `patworks.plot.scores` draws it |
 
 `mccvOutlierMap` refits the template on many random training subsets (or
 whole `Groups`), so it finds samples whose prediction is poor whichever

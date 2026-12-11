@@ -334,9 +334,9 @@ the search on each training fold, with its own inner folds.</li>
 <h2 id="select-variables-inside-the-folds">Select variables inside the folds</h2>
 <p>Put a selector in the pipeline before the model. It is then refitted on
 each training fold, so the selection never sees the held-out samples:</p>
-<pre><code class="language-matlab">support = @() patworks.regression.PLS(NumComponents=3, Scale=false);
+<pre><code class="language-matlab">support = patworks.regression.PLS(NumComponents=3, Scale=false);
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
-    patworks.featureSelection.FoldPLSSelector(Method=&quot;vip&quot;, Threshold=1, ModelFactory=support), ...
+    patworks.featureSelection.FoldPLSSelector(Method=&quot;vip&quot;, Threshold=1, SupportModel=support), ...
     patworks.regression.PLS(NumComponents=3, Scale=false)});
 cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
 fitted = fit(template, cal);
@@ -345,6 +345,11 @@ patworks.plot.regions(fitted, cal);</code></pre>
 is the classic leak: it can make pure noise look predictive. Do not do it.
 <code>VIPSelector</code> and <code>SRSelector</code> keep a model you have already fitted and are
 therefore rejected by CV and searches; use <code>FoldPLSSelector</code>.</p>
+<p><code>FoldPLSSelector</code> takes its supporting model as <code>SupportModel=</code> (an unfitted
+model value, as above) or as <code>ModelFactory=</code> (a function <code>@() ...</code> that
+returns one). Prefer <code>SupportModel</code>: two selectors made with equal models
+are equal (<code>isequal</code>), so a pipeline written out as code compares equal to
+the one it reproduces; two anonymous functions never do.</p>
 <table>
 <thead><tr><th>Selector</th><th>What decides the kept variables</th></tr></thead>
 <tbody>

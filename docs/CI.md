@@ -140,6 +140,8 @@ writes to `artifacts/app-gallery/`:
 | File | What |
 | --- | --- |
 | `<state>_1280x800.png`, `<state>_1024x768.png` | The whole app window (`exportapp`) at the two gallery sizes. Each size is a new window built at that size, never resized; the file is named by the size of the image it holds, and the manifest notes any difference from the size asked for |
+| `<state>_resized_1024x768.png` | Resize check: one state per window opened at 1280×800, settled, resized to 1024×768 and captured again; compared with the window opened at 1024×768 |
+| `benchmarkPreprocessingApp*.csv` | `benchmarkPreprocessingApp` on 500 × 2000 spectra, density view, hidden window (a separate step that never fails the job): relative edit and drawing times |
 | `<state>_1280x800_plots.png` | Only the plot area, cut from the window capture, for judging the lines |
 | `<state>_<NN>-<figure>_<W>x<H>.png` | Each figure of a classic inspector, at its own size |
 | `timings.csv` | Per capture: build, start-up, first frame, the drawnow before the capture, and export time (ms) |
@@ -148,11 +150,12 @@ writes to `artifacts/app-gallery/`:
 | `index.html` | Contact sheet of all of the above |
 
 The window is captured with `exportapp`, then drawn and captured again every
-0.2 s until two captures in a row match in the plot area (the
+0.2 s until three captures in a row match in the plot area, and not before
+1.5 s (an intermediate layout can hold for two captures on a fast runner; the
 `_plots.png` image is cut from the same capture; `exportgraphics` is used
 only for classic figures, as it lays a panel out again off-screen at its own
 size): a hidden window lays out asynchronously, and the time this takes is recorded as `SettleMs`
-(`timings.csv`, contact sheet). A layout still changing after 3 s keeps its
+(`timings.csv`, contact sheet). A layout still changing after 4 s keeps its
 last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png` and gets a
 note in the manifest and on the contact sheet, but the state does not fail:
 hidden windows on the CI runner can keep relaying out where a real display
@@ -160,6 +163,14 @@ holds still (seen at 1024×768: unstable in CI, 0 changed pixels on the
 owner's display). The layout gate is `tools/ownerCheckApps`, run by the owner
 on a real display: it captures each window repeatedly, checks that a resize
 keeps the layout and runs `benchmarkPreprocessingApp`.
+
+Resize check: for `preprocessing-recipe`, `data-curated` and the first state
+of any other window class, a window opened at 1280×800 is resized to
+1024×768 and compared (above the status bar, which shows times) with the
+capture of the window opened at 1024×768. The manifest records the changed
+share of the pixels (`Resize.ChangedShare`); above 2 % with every capture
+settled the state fails, and with a capture that never settled the check is
+only reported (`unsettled`).
 
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept

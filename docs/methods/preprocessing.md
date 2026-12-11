@@ -36,10 +36,10 @@ Estimate a smooth background under the peaks and subtract it.
 | [`TopHatBaseline`](../../+patworks/+preprocessing/TopHatBaseline.m) | class | Remove baselines by morphological opening (top-hat filter) | `HalfWidth`, `SmoothBaseline`, `PositionUnits`, `Axis` |
 | [`PolynomialBaseline`](../../+patworks/+preprocessing/PolynomialBaseline.m) | class | Fit and subtract a polynomial baseline from each spectrum | `Order`, `Indices` |
 | [`LinearBaseline`](../../+patworks/+preprocessing/LinearBaseline.m) | class | Subtract the straight line through each spectrum's end points |  |
-| [`ConstantBaseline`](../../+patworks/+preprocessing/ConstantBaseline.m) | class | Subtract each spectrum's mean over a flat region | `PositionUnits`, `Axis` |
+| [`ConstantBaseline`](../../+patworks/+preprocessing/ConstantBaseline.m) | class | Subtract each spectrum's mean over a flat region | `Start`, `End`, `PositionUnits`, `Axis` |
 | [`SplineBaseline`](../../+patworks/+preprocessing/SplineBaseline.m) | class | Subtract a cubic spline drawn through anchor points | `Indices` |
 | [`RubberbandBaseline`](../../+patworks/+preprocessing/RubberbandBaseline.m) | class | Subtract the lower convex hull of each spectrum | `NJobs` |
-| [`ReferenceBaseline`](../../+patworks/+preprocessing/ReferenceBaseline.m) | class | Subtract a reference spectrum, optionally scaled per spectrum | `Reference`, `ScaleReference`, `PositionUnits`, `Axis` |
+| [`ReferenceBaseline`](../../+patworks/+preprocessing/ReferenceBaseline.m) | class | Subtract a reference spectrum, optionally scaled per spectrum | `Reference`, `ScaleReference`, `Start`, `End`, `PositionUnits`, `Axis` |
 | [`BackgroundFit`](../../+patworks/+preprocessing/BackgroundFit.m) | class | Subtract a fitted amount of measured background spectra | `Background`, `Baseline`, `Order`, `Lambda`, `Asymmetry`, `NonNegativeScale`, `RemoveBaseline`, `MaxIterations` |
 
 ## Smoothing and derivatives
@@ -70,7 +70,7 @@ Divide each spectrum by one number of its own (a norm, a peak, a band, a dilutio
 | [`CenteredVectorNormalizer`](../../+patworks/+preprocessing/CenteredVectorNormalizer.m) | class | Center each spectrum and scale it to unit length | `Variables`, `ZeroScale` |
 | [`RangeNormalizer`](../../+patworks/+preprocessing/RangeNormalizer.m) | class | Scale each spectrum to the range 0 to 1, or divide by its maximum | `UseMin` |
 | [`PeakNormalizer`](../../+patworks/+preprocessing/PeakNormalizer.m) | class | Divide each spectrum by its value at one point | `Point`, `PositionUnits`, `Axis` |
-| [`BandNormalizer`](../../+patworks/+preprocessing/BandNormalizer.m) | class | Divide each spectrum by the mean or area of one band | `PositionUnits`, `Axis`, `Aggregation`, `BaselineCorrection` |
+| [`BandNormalizer`](../../+patworks/+preprocessing/BandNormalizer.m) | class | Divide each spectrum by the mean or area of one band | `Start`, `End`, `PositionUnits`, `Axis`, `Aggregation`, `BaselineCorrection` |
 | [`PQN`](../../+patworks/+preprocessing/PQN.m) | class | Correct dilution by probabilistic quotient normalization | `InitialNormalization`, `Variables`, `Reference`, `RelativeTolerance` |
 | [`normalizationReport`](../../+patworks/+preprocessing/normalizationReport.m) | function | Report the divisor each spectrum gets from a normalization step | `Step`, `ScanIDs`, `Metadata`, `AbsDivisorLimits` |
 
@@ -108,7 +108,7 @@ Keep part of the spectrum, or replace it by band measurements.
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`RangeSelector`](../../+patworks/+preprocessing/RangeSelector.m) | class | Keep one contiguous range of variables | `Start`, `End`, `PositionUnits`, `Axis` |
+| [`RangeSelector`](../../+patworks/+preprocessing/RangeSelector.m) | class | Keep one or several axis ranges of variables | `Start`, `End`, `PositionUnits`, `Ranges`, `Axis` |
 | [`IndexSelector`](../../+patworks/+preprocessing/IndexSelector.m) | class | Keep chosen variables by index, mask or axis value | `Features`, `Axis` |
 | [`SpectralBandFeatures`](../../+patworks/+preprocessing/SpectralBandFeatures.m) | class | Measure area, height and peak position of named bands | `Bands`, `BandNames`, `Measures`, `BaselineCorrection` |
 

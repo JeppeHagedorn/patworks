@@ -7,7 +7,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`AddNoise`](../../+patworks/+augmentation/AddNoise.m) | class | Add random noise to spectra | `Scale`, `Distribution`, `Seed` |
-| [`Augmenter`](../../+patworks/+augmentation/Augmenter.m) | class | Base class for steps that add random variation to spectra |  |
+| [`Augmenter`](../../+patworks/+augmentation/Augmenter.m) | class | Base class for steps that add random variation to spectra | `Seed` |
 | [`BaselineShift`](../../+patworks/+augmentation/BaselineShift.m) | class | Add a random constant offset to each spectrum | `Scale`, `Seed` |
 | [`FractionalShift`](../../+patworks/+augmentation/FractionalShift.m) | class | Shift each spectrum by a random fraction of variables | `Shift`, `MinShift`, `PaddingMode`, `PadValue`, `Seed` |
 | [`GaussianBroadening`](../../+patworks/+augmentation/GaussianBroadening.m) | class | Blur each spectrum with a Gaussian of random width | `Sigma`, `Truncate`, `Mode`, `PadValue`, `Seed` |

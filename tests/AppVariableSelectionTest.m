@@ -1,0 +1,626 @@
+classdef AppVariableSelectionTest < matlab.unittest.TestCase
+    %AppVariableSelectionTest - The variable selection window runs selectors inside CV and hands back what the code gives
+    %   The window is driven through its methods, its controls' callbacks
+    %   and its key handler, always hidden. Its numbers are compared with
+    %   crossValidate and selectionStability called independently, and
+    %   result() with eval(generateCode()) on the same inputs.
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function opensOnTheBundledBeerWithNothingRun(testCase)
+            app = patworks.app.VariableSelection(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Variable selection");
+            testCase.verifyEqual(string(control(app, 'Primary').Text), "Use selection");
+            testCase.verifyEqual(height(app.Runs), 0);
+            testCase.verifyEqual(app.Selected, 0);
+            testCase.verifyEqual(app.Threshold, 0.8);
+            testCase.verifyEqual(app.Decision, "none");
+            testCase.verifyEqual(height(app.Regions), 0);
+            testCase.verifyFalse(app.Running);
+            testCase.verifyGreaterThan(app.StartupSeconds, 0);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifySubstring(code, "Method=""venetian"", NumFolds=5");
+            r = app.result();
+            testCase.verifyEqual(r, runScript(code));
+            testCase.verifyEqual(r.Data.NumSamples, 40);
+            testCase.verifyEmpty(r.Runs);
+            testCase.verifyEmpty(r.Recipe);
+            % The mean spectrum is drawn; the frequency plot asks for a run.
+            line = control(app, 'MeanSpectrum');
+            d = patworks.datasets.load("beer");
+            testCase.verifyEqual(line.YData, mean(d.role("calibration").X, 1), AbsTol=1e-12);
+            testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Press Run");
+            testCase.verifyEqual(string(app.Plots.Spectrum.XLabel.String), "");
+            testCase.verifyEqual(string(app.Plots.StripAxes.XLabel.String), "Wavelength (nm)");
+            testCase.verifyEqual(string(control(app, 'CVPrompt').Visible), "on");
+            % Only the four common selectors are listed at first.
+            testCase.verifyEqual(string(control(app, 'Selector').Items), ["VIP" "iPLS" "CARS" "MC-UVE"]);
+        end
+
+        function closingKeepsTheResultAndRefusesChanges(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            app.setNumComponents(2);
+            app.run();
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.assertTrue(isvalid(app));
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.run(), 'patworks:app:Closed');
+            testCase.verifyError(@() app.setThreshold(0.5), 'patworks:app:Closed');
+            testCase.verifyError(@() app.acceptAsSelector(), 'patworks:app:Closed');
+            testCase.verifyEqual(app.result(), expected);
+        end
+
+        function vipRunMatchesCrossValidateAndSelectionStability(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            app.setOption("NumComponents", 3);
+            app.setNumComponents(2);
+            app.run();
+
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifyEqual(app.Runs.Name, "VIP");
+            testCase.verifyEqual(app.Runs.NumComponents, 2);
+            testCase.verifyEqual(app.Selected, 1);
+            testCase.verifySubstring(app.Status, "Ran VIP in");
+
+            % Independently: the same folds, crossValidate and selectionStability.
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            selector = patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1, ...
+                SupportModel=patworks.regression.PLS(NumComponents=3));
+            model = patworks.Pipeline({selector, patworks.regression.PLS(NumComponents=2)});
+            cv = patworks.modelSelection.crossValidate(model, cal, Splits=splits, ReturnModels=true, NJobs=1);
+            masks = cell(numel(splits), 1);
+            for k = 1:numel(splits)
+                masks{k} = getSupport(cv.FittedModels{k}.Steps{1});
+            end
+            baseline = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=2), ...
+                cal, Splits=splits, NJobs=1);
+            r = app.result();
+            testCase.verifyEqual(r.Runs(1).CV.FoldScores, cv.FoldScores);
+            testCase.verifyEqual(r.Runs(1).CV.Score, cv.Score);
+            testCase.verifyEqual(r.Runs(1).Baseline.Score, baseline.Score);
+            testCase.verifyEqual(app.Runs.RMSECV, cv.Score);
+            testCase.verifyEqual(app.Runs.BaselineRMSECV, baseline.Score);
+            testCase.verifyEqual(r.Runs(1).Stability.SelectionFrequency, mean(cell2mat(masks), 1));
+            testCase.verifyEqual(r.Runs(1).Stability.XAxis, axisValues);
+            testCase.verifyEmpty(r.Runs(1).CV.FittedModels);
+
+            % The plots show it: frequency area, one strip, CV rows.
+            area = control(app, 'FrequencyArea');
+            testCase.verifyEqual(max(area.YData), max(r.Runs(1).Stability.SelectionFrequency));
+            strips = control(app, 'FrequencyStrips');
+            testCase.verifyEqual(size(strips.Faces, 1), numel(axisValues));
+            dots = control(app, 'FoldDots');
+            testCase.verifyEqual(numel(dots.XData), 2 * numel(splits));
+            pooled = control(app, 'PooledRMSECV');
+            testCase.verifyEqual(pooled.XData, [baseline.Score, cv.Score]);
+            testCase.verifyEqual(numel(findall(app.Plots.CV, 'Tag', 'PooledLabel')), 2);
+
+            % The code reproduces it exactly (isequal): the support model is a value.
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = patworks.SpectralData(X, Y=y, Axis=axisValues);");
+            testCase.verifySubstring(code, "SupportModel=patworks.regression.PLS(NumComponents=3)");
+            testCase.verifySubstring(code, "ReturnModels=true, NJobs=1");
+            testCase.verifyEqual(r, runScript(code, X, y, axisValues));
+
+            app.acceptAsSelector();
+            testCase.verifyEqual(app.Decision, "selector");
+            r = app.result();
+            testCase.verifyClass(r.Recipe, 'patworks.Pipeline');
+            testCase.verifyClass(r.Recipe.Steps{1}, 'patworks.featureSelection.FoldPLSSelector');
+            testCase.verifyEqual(r, runScript(app.generateCode(), X, y, axisValues));
+        end
+
+        function recipeSelectorAndRangesAreIdenticalToTheCode(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            app = testCase.launch(cal, Recipe=recipe);
+            app.setSelector("iPLS");
+            app.setOption("Width", 8);
+            app.setOption("MaxIntervals", 2);
+            app.setOption("MaxComponents", 3);
+            app.setOption("Strategy", "forward");
+            app.run();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "% recipe: the unfitted preprocessing Pipeline you passed");
+            testCase.verifySubstring(code, "Strategy=""forward"", Width=8, MaxIntervals=2, Components=1:3");
+            testCase.verifySubstring(code, "patworks.Pipeline([recipe.Steps, {selector1, ");
+            testCase.verifyEqual(app.result(), runScript(code, [], [], [], cal, recipe));
+
+            app.setThreshold(0.2);
+            testCase.verifyGreaterThan(height(app.Regions), 0);
+            app.acceptAsRanges();
+            testCase.verifyEqual(app.Decision, "ranges");
+            r = app.result();
+            testCase.verifyEqual(r.Ranges, [r.Regions.From, r.Regions.To]);
+            index = r.Recipe.Steps{end};
+            testCase.verifyClass(index, 'patworks.preprocessing.IndexSelector');
+            testCase.verifyEqual(find(index.Features), r.Runs(1).Stability.StableIndices);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "Leakage caveat");
+            testCase.verifySubstring(code, "IndexSelector(Features=keep)");
+            testCase.verifyEqual(r, runScript(code, [], [], [], cal, recipe));
+            % The accepted ranges keep their threshold when it changes later.
+            app.setThreshold(1);
+            testCase.verifyEqual(app.result().Ranges, r.Ranges);
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], cal, recipe));
+
+            app.acceptAsSelector();
+            r = app.result();
+            testCase.verifyClass(r.Recipe.Steps{1}, 'patworks.preprocessing.SNV');
+            testCase.verifyClass(r.Recipe.Steps{2}, 'patworks.featureSelection.IntervalPLSSelector');
+            testCase.verifyEqual(r, runScript(app.generateCode(), [], [], [], cal, recipe));
+
+            app.dismiss();
+            testCase.verifyEqual(app.Decision, "dismissed");
+            testCase.verifySubstring(app.generateCode(), "dismissed");
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], cal, recipe));
+            testCase.verifyEqual(string(control(app, 'DecisionLabel').Text), ...
+                "Dismissed: no selection is handed back.");
+        end
+
+        function givenSplitsAndAWidthChangingRecipe(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues);
+            recipe = patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=1200, End=2200)});
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4, Seed=11);
+            app = testCase.launch(cal, Recipe=recipe, Splits=splits, Selector="CovSel");
+            app.setOption("TopK", 4);
+            app.run();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "% splits: the CV folds you passed");
+            testCase.verifySubstring(code, "processed = transform(fit(recipe, cal), cal);");
+            r = app.result();
+            processed = transform(fit(recipe, cal), cal);
+            testCase.verifyLessThan(processed.NumVariables, cal.NumVariables);
+            testCase.verifyEqual(r.Runs(1).Stability.XAxis, processed.Axis);
+            testCase.verifyEqual(numel(r.Runs(1).CV.FoldScores), 4);
+            testCase.verifyEqual(r, runScript(code, [], [], [], cal, recipe, splits));
+            testCase.verifyTrue(app.ShowAll);
+            testCase.verifySubstring(string(control(app, 'Summary').Text), "4 folds (given)");
+        end
+
+        function undoAndRedoNeverRunAgain(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            app.run();
+            first = app.result();
+            testCase.verifyTrue(app.IsDirty);
+            app.undo();
+            testCase.verifyEqual(height(app.Runs), 0);
+            testCase.verifyFalse(app.IsDirty);
+            % Any new fold would be cancelled: redo must come from the cache.
+            app.CancelAtFold = 1;
+            app.redo();
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifyEqual(app.result(), first);
+            % Running the same settings again only shows that run.
+            app.run();
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifySubstring(app.Status, "already has these settings");
+            app.CancelAtFold = Inf;
+
+            app.setOption("TopK", 6);
+            app.run();
+            testCase.verifyEqual(height(app.Runs), 2);
+            testCase.verifyEqual(app.Selected, 2);
+            app.acceptAsSelector();
+            app.removeRun(1);
+            testCase.verifyEqual(app.Selected, 1);
+            testCase.verifyEqual(app.Decision, "selector");
+            testCase.verifyEqual(app.result().Recipe.Steps{1}.TopK, 6);
+            app.removeRun(1);
+            testCase.verifyEqual(app.Decision, "none");
+            testCase.verifyEqual(app.Selected, 0);
+            app.undo();
+            testCase.verifyEqual(app.Decision, "selector");
+
+            committed = app.commit();
+            testCase.verifyFalse(app.IsDirty);
+            testCase.verifyEqual(committed.Decision, "selector");
+            % Choosing the next selector does not change the result.
+            app.setSelector("SPA");
+            testCase.verifyFalse(app.IsDirty);
+        end
+
+        function removingAnEarlierRunKeepsTheShownRun(testCase)
+            % Three runs, the last shown: removing run 1 keeps it shown.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            for k = [4 5 6]
+                app.setOption("TopK", k);
+                app.run();
+            end
+            testCase.verifyEqual(app.Selected, 3);
+            shown = app.result().Runs(3);
+            app.removeRun(1);
+            testCase.verifyEqual(app.Selected, 2);
+            testCase.verifyEqual(app.result().Runs(2), shown);
+            % Again after a fourth run (runs 5, 6 and 7 left, 7 shown).
+            app.setOption("TopK", 7);
+            app.run();
+            shown = app.result().Runs(3);
+            app.removeRun(1);
+            testCase.verifyEqual(app.Selected, 2);
+            testCase.verifyEqual(app.result().Runs(2), shown);
+        end
+
+        function undoIsRefusedDuringARun(testCase)
+            % Undo or redo pressed during a run would be reverted silently
+            % by the run's commit: refused (Busy) and disabled while it runs.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            app.setThreshold(0.6);
+            seen = containers.Map({'busy', 'undoEnabled', 'tried'}, {0, "?", false});
+            app.FoldFcn = @(w, k) undoDuring(w, k, seen);
+            app.run();
+            testCase.verifyEqual(seen('busy'), 2, 'The undo key and undo() are both refused.');
+            testCase.verifyEqual(seen('undoEnabled'), "off");
+            testCase.verifyEqual(app.Threshold, 0.6);
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifyEqual(string(control(app, 'Undo').Enable), "on");
+            app.FoldFcn = [];
+            app.undo();
+            testCase.verifyEqual(height(app.Runs), 0, 'After the run, undo removes it.');
+            testCase.verifyEqual(app.Threshold, 0.6);
+        end
+
+        function cancelStopsARunAndChangesNothing(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            app.CancelAtFold = 2;
+            app.run();
+            testCase.verifyEqual(height(app.Runs), 0);
+            testCase.verifyFalse(app.Running);
+            testCase.verifySubstring(app.Status, "cancelled");
+            testCase.verifyFalse(app.CanUndo);
+            testCase.verifyEqual(string(control(app, 'Run').Enable), "on");
+            testCase.verifyEqual(string(control(app, 'Cancel').Enable), "off");
+            % cancel without a run does nothing.
+            app.cancel();
+            app.CancelAtFold = Inf;
+            app.run();
+            testCase.verifyEqual(height(app.Runs), 1);
+        end
+
+        function thresholdProposesRegionsAndNeverApplies(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");
+            testCase.verifyError(@() app.acceptAsSelector(), 'patworks:app:NoRun');
+            app.setOption("TopK", 5);
+            app.run();
+            testCase.verifyEqual(app.Decision, "none");
+            r = app.result();
+            frequency = r.Runs(1).Stability.SelectionFrequency;
+            app.setThreshold(0);
+            testCase.verifyEqual(sum(app.Regions.NumVariables), numel(frequency));
+            app.setThreshold(1);
+            testCase.verifyEqual(sum(app.Regions.NumVariables), nnz(frequency >= 1));
+            list = control(app, 'RegionList');
+            testCase.verifyEqual(numel(list.Items), max(1, height(app.Regions)));
+            app.setThreshold(0.5);
+            regions = app.Regions;
+            for k = 1:height(regions)
+                item = string(list.Items{k});
+                testCase.verifyEqual(contains(item, "–"), regions.From(k) ~= regions.To(k), item);
+                testCase.verifyTrue(endsWith(item, " " + regions.NumVariables(k) + " variable" + ...
+                    repmat('s', 1, regions.NumVariables(k) ~= 1)), item);
+            end
+            app.setThreshold(1);
+            if height(app.Regions) == 0
+                testCase.verifyError(@() app.acceptAsRanges(), 'patworks:app:NoRegions');
+                testCase.verifySubstring(string(list.Items{1}), "lower the threshold");
+            end
+            testCase.verifyEqual(app.Decision, "none");
+            bands = findall(app.Plots.Frequency, 'Tag', 'RegionBands');
+            testCase.verifyNumElements(bands, 1);
+            testCase.verifyEqual(size(bands.XData, 2), max(1, height(app.Regions)));
+            line = control(app, 'ThresholdLine');
+            testCase.verifyEqual(line.YData, [1 1]);
+            testCase.verifyEqual(string(line.DisplayName), "Threshold 1.00");
+            app.selectRun(0);
+            testCase.verifyEqual(height(app.Regions), 0);
+            testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Click a strip");
+            testCase.verifyError(@() app.selectRun(2), 'patworks:app:RunIndex');
+            testCase.verifyError(@() app.removeRun(3), 'patworks:app:RunIndex');
+            % The colour bar keys the strips only: it sits under them, and the
+            % frequency legend above its plot, off the frequencies.
+            bar = findall(app.Figure, 'Tag', 'FrequencyScale');
+            testCase.verifyNumElements(bar, 1);
+            testCase.verifyEqual(string(bar.Layout.Tile), "south");
+            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "northoutside");
+        end
+
+        function controlsAndKeysCallTheMethods(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            testCase.change(app, 'ShowAll', true);
+            testCase.verifyTrue(app.ShowAll);
+            testCase.verifyEqual(numel(control(app, 'Selector').Items), 7);
+            testCase.change(app, 'Selector', 'CovSel');
+            testCase.change(app, 'option:TopK', 3);
+            testCase.verifySubstring(app.generateCode(), "% Variable selection");
+            testCase.change(app, 'NumComponents', 2);
+            press(control(app, 'Run'));
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.verifyEqual(app.Runs.NumComponents, 2);
+            testCase.verifySubstring(app.Runs.Settings, "TopK 3");
+            key(app, 'r');   % the same settings: shows run 1
+            testCase.verifyEqual(height(app.Runs), 1);
+            testCase.change(app, 'option:TopK', 4);
+            key(app, 'r');
+            testCase.verifyEqual(height(app.Runs), 2);
+            key(app, 'uparrow');
+            testCase.verifyEqual(app.Selected, 1);
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Selected, 2);
+            app.simulateStripClick(1);
+            testCase.verifyEqual(app.Selected, 1);
+            app.simulateStripClick(5);   % no strip there
+            testCase.verifyEqual(app.Selected, 1);
+            testCase.change(app, 'RunList', 2);
+            testCase.verifyEqual(app.Selected, 2);
+            testCase.change(app, 'Threshold', 0.4);
+            testCase.verifyEqual(app.Threshold, 0.4);
+            press(control(app, 'AcceptSelector'));
+            testCase.verifyEqual(app.Decision, "selector");
+            if height(app.Regions) > 0
+                press(control(app, 'AcceptRanges'));
+                testCase.verifyEqual(app.Decision, "ranges");
+            end
+            press(control(app, 'Dismiss'));
+            testCase.verifyEqual(app.Decision, "dismissed");
+            key(app, 'delete');
+            testCase.verifyEqual(height(app.Runs), 1);
+            press(control(app, 'RemoveRun'));
+            testCase.verifyEqual(height(app.Runs), 0);
+            key(app, 'z', {'control'});
+            testCase.verifyEqual(height(app.Runs), 1);
+            key(app, 'escape');   % nothing to cancel
+            key(app, 'f1');
+            testCase.verifyTrue(app.HelpShown);
+            key(app, 'escape');
+            testCase.verifyFalse(app.HelpShown);
+
+            % A rejected setting shows under the form and changes nothing.
+            app.setSelector("Recursive PLS");
+            before = app.generateCode();
+            target = control(app, 'option:MaxIterations');
+            target.Limits = [0 Inf];
+            target.Value = 0;
+            target.ValueChangedFcn(target, []);
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.verifyEqual(app.generateCode(), before);
+
+            % Pan in one stacked plot moves the others; double-click resets.
+            app.Plots.Spectrum.XLim = [1300 1600];
+            drawnow;
+            testCase.verifyEqual(app.Plots.StripAxes.XLim, [1300 1600]);
+            app.resetView();
+            testCase.verifyEqual(app.Plots.Frequency.XLim, [min(axisValues), max(axisValues)]);
+            app.showAllSelectors(false);
+            testCase.verifyFalse(app.ShowAll);
+        end
+
+        function inputsAreValidated(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues);
+            launch = @(varargin) patworks.app.VariableSelection(varargin{:}, Visible="off");
+            testCase.verifyError(@() launch(cal, Axis=axisValues), 'patworks:app:AxisWithData');
+            testCase.verifyError(@() launch(cal, y), 'patworks:app:YWithData');
+            testCase.verifyError(@() launch(X), 'patworks:app:NoResponse');
+            testCase.verifyError(@() launch(X, y(1:3)), 'patworks:app:TargetSize');
+            testCase.verifyError(@() launch(X, y, Axis=axisValues(1:3)), 'patworks:app:AxisSize');
+            testCase.verifyError(@() launch({X}, y), 'patworks:app:DataType');
+            testCase.verifyError(@() launch(X(1:3, :), y(1:3)), 'patworks:app:TooFewSamples');
+            testCase.verifyError(@() launch(X(:, 1), y), 'patworks:app:TooFewVariables');
+            testCase.verifyError(@() launch(patworks.SpectralData(X, Axis=axisValues)), 'patworks:app:NoResponse');
+            model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS()});
+            testCase.verifyError(@() launch(cal, Recipe=model), 'patworks:app:RecipeHasModel');
+            fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV()}), X);
+            testCase.verifyError(@() launch(cal, Recipe=fitted), 'patworks:app:FittedRecipe');
+            testCase.verifyError(@() launch(cal, Recipe=42), 'patworks:app:RecipeType');
+            testCase.verifyError(@() launch(cal, Splits=42), 'patworks:app:Splits');
+            bad = struct('TrainIndices', {1:5}, 'TestIndices', {200});
+            testCase.verifyError(@() launch(cal, Splits=bad), 'patworks:app:Splits');
+            testCase.verifyError(@() launch(cal, Response=3), 'patworks:app:Response');
+            testCase.verifyError(@() launch(cal, Response="fat"), 'patworks:app:Response');
+            roles = patworks.SpectralData(X, Y=y, Samples=table(repmat("test", size(X, 1), 1), ...
+                'VariableNames', {'Role'}));
+            testCase.verifyError(@() launch(roles), 'patworks:app:NoCalibration');
+
+            app = testCase.launch(cal);
+            testCase.verifyError(@() app.setSelector("Lasso"), 'patworks:app:UnknownSelector');
+            testCase.verifyError(@() app.setOption("Width", 3), 'patworks:app:UnknownOption');
+            testCase.verifyError(@() app.setOption("Threshold", -1), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Threshold", "high"), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("NumComponents", 2.5), 'patworks:app:OptionValue');
+            app.setSelector("iPLS");
+            testCase.verifyError(@() app.setOption("Strategy", "sideways"), 'patworks:app:OptionValue');
+            testCase.verifyFalse(app.CanRedo);
+            % A fold that keeps fewer variables than the PLS LVs: said plainly.
+            app.setSelector("SPA");
+            app.setOption("NumVariables", 2);
+            testCase.verifyError(@() app.run(), 'patworks:app:TooFewKept');
+            testCase.verifyEqual(height(app.Runs), 0);
+        end
+
+        function dataWithRolesRepeatsAndSeveralResponses(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            count = size(X, 1);
+            roles = repmat("calibration", count, 1);
+            roles(1:5:end) = "test";
+            ids = "S" + ceil((1:count).' / 2);    % two scans per specimen
+            data = patworks.SpectralData(X, Y=[y, 2 * y], ResponseNames=["a" "b"], Axis=axisValues, ...
+                Samples=table(roles, ids, 'VariableNames', {'Role', 'SampleID'}));
+            app = testCase.launch(data, Response="b", Selector="CovSel");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "cal = data.role(""calibration"");");
+            testCase.verifySubstring(code, "cal = cal.response(""b"");");
+            testCase.verifySubstring(code, "Method=""venetian"", NumFolds=5, Groups=cal.SampleID");
+            testCase.verifySubstring(string(control(app, 'Summary').Text), "by SampleID");
+            r = app.result();
+            testCase.verifyEqual(r.Data.NumSamples, nnz(roles == "calibration"));
+            testCase.verifyEqual(r.Data.ResponseNames, "b");
+            app.run();
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], data));
+            byNumber = testCase.launch(data, Response=1, Selector="CovSel");
+            testCase.verifySubstring(byNumber.generateCode(), "cal = cal.response(""a"");");
+        end
+
+        function pickWaitsForTheResult(testCase)
+            [X, axisValues, y] = exampleSpectra();
+            previous = patworks.app.internal.AppWindow.pickHook(@(app) runAndCommit(app));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            r = patworks.app.VariableSelection.pick(X, y, Axis=axisValues, Selector="CovSel", Visible="off");
+            testCase.verifyEqual(numel(r.Runs), 1);
+            testCase.verifyEqual(r.Decision, "selector");
+            patworks.app.internal.AppWindow.pickHook(@(app) close(app));
+            testCase.verifyEqual(patworks.app.VariableSelection.pick(X, y, Visible="off"), []);
+            % pick passes the name of Y on (YName), as the constructor reads it.
+            yRef = y;
+            store = containers.Map();
+            patworks.app.internal.AppWindow.pickHook(@(app) storeCodeAndClose(app, store));
+            patworks.app.VariableSelection.pick(X, yRef, Axis=axisValues, Visible="off");
+            testCase.verifySubstring(store('code'), "Y=yRef");
+            app = testCase.launch(X, yRef, Axis=axisValues, YName="reference");
+            testCase.verifySubstring(app.generateCode(), "Y=reference");
+        end
+
+        function catalogueListsTheSelectors(testCase)
+            T = patworks.app.VariableSelection.catalogue();
+            testCase.verifyEqual(T.Name(1:4).', ["VIP" "iPLS" "CARS" "MC-UVE"]);
+            testCase.verifyTrue(all(T.Group(1:4) == "Common"));
+            testCase.verifyEqual(T.Class(3), "patworks.featureSelection.CARSSelector");
+            testCase.verifySubstring(T.Options(1), "NumComponents");
+        end
+
+        function everySelectorRunsInsideTheFolds(testCase)
+            % Small settings: every catalogue entry builds and runs in CV.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            settings = { ...
+                "CARS", {"NumIterations", 6}; ...
+                "MC-UVE", {"NumResamples", 10, "Threshold", 0.5}; ...
+                "SPA", {"NumVariables", 4}; ...
+                "Recursive PLS", {"MaxIterations", 2}};
+            for k = 1:size(settings, 1)
+                app.setSelector(settings{k, 1});
+                pairs = settings{k, 2};
+                for j = 1:2:numel(pairs)
+                    app.setOption(pairs{j}, pairs{j + 1});
+                end
+                app.run();
+            end
+            testCase.verifyEqual(height(app.Runs), size(settings, 1));
+            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, y, axisValues));
+            strips = control(app, 'FrequencyStrips');
+            testCase.verifyEqual(size(strips.Faces, 1), size(settings, 1) * numel(axisValues));
+            testCase.verifyEqual(numel(app.Plots.StripAxes.YTick), size(settings, 1));
+        end
+    end
+
+    methods (Access = private)
+        function app = launch(testCase, varargin)
+            app = patworks.app.VariableSelection(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+
+        function change(testCase, app, tag, value)
+            target = control(app, tag);
+            testCase.assertNumElements(target, 1, "No control tagged " + tag);
+            target.Value = value;
+            target.ValueChangedFcn(target, []);
+        end
+    end
+end
+
+function [X, axisValues, y] = exampleSpectra()
+    % Thirty spectra of three overlapping bands; y is the first band's
+    % amount. No random numbers.
+    axisValues = linspace(1100, 2300, 40);
+    sample = (1:30).';
+    a = 1 + 0.5 * sin(sample);
+    b = 1 + 0.5 * cos(1.7 * sample);
+    c = 0.3 * sin(2.3 * sample);
+    X = a .* exp(-((axisValues - 1450) / 90) .^ 2) + b .* exp(-((axisValues - 1800) / 120) .^ 2) + ...
+        c .* exp(-((axisValues - 2100) / 70) .^ 2) + 0.01 * cos(0.37 * sample * (1:40));
+    y = a;
+end
+
+function selection = runScript(code, X, y, axisValues, data, recipe, splits) %#ok<INUSD>
+    % Run generated code on the names it documents; return selection.
+    selection = [];
+    eval(code);
+end
+
+function undoDuring(app, fold, seen)
+    % Once, at the first fold 2 (the run cross-validates twice: without and
+    % with the selector).
+    if fold ~= 2 || seen('tried')
+        return
+    end
+    seen('tried') = true;
+    seen('undoEnabled') = string(control(app, 'Undo').Enable);
+    try
+        app.undo();
+    catch problem
+        if problem.identifier == "patworks:app:Busy"
+            seen('busy') = seen('busy') + 1;
+        end
+    end
+    % The Ctrl+Z key goes through the same method; the key handler reports
+    % the refusal in the status bar.
+    key(app, 'z', {'control'});
+    if contains(app.Status, "run is in progress")
+        seen('busy') = seen('busy') + 1;
+    end
+end
+
+function runAndCommit(app)
+    app.run();
+    app.acceptAsSelector();
+    app.commit();
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function press(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function key(app, name, modifiers)
+    if nargin < 3
+        modifiers = {};
+    end
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function storeCodeAndClose(app, store)
+    store('code') = app.generateCode();
+    close(app);
+end

@@ -162,8 +162,15 @@ classdef SIMCA
             end
         end
 
-        function data = diagnostics(obj, X)
+        function data = diagnostics(obj, X, options)
             %DIAGNOSTICS - Return Q, T2 and open-set class membership
+            %   Metadata=M (from a Pipeline or SpectralData) is accepted and
+            %   ignored, as in fit and predict.
+            arguments
+                obj
+                X
+                options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
+            end
             X = patworks.internal.unwrapData(X);
             if ~obj.IsFitted
                 error('patworks:estimator:NotFitted', 'Fit SIMCA before prediction.');

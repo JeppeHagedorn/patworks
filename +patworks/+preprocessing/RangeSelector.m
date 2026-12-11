@@ -1,10 +1,12 @@
 classdef RangeSelector < patworks.featureSelection.internal.Selector
-    %RangeSelector - Keep one contiguous range of variables
+    %RangeSelector - Keep one or several axis ranges of variables
     %   OBJ = patworks.preprocessing.RangeSelector(Start=A, End=B) keeps the
     %   variables between A and B and drops the rest. RangeSelector() keeps
-    %   the full spectrum. Use it inside a Pipeline to cut the spectrum to the
-    %   useful region; use IndexSelector for several separate regions and
-    %   SpectralData.window outside a pipeline.
+    %   the full spectrum. OBJ = RangeSelector(Ranges=[A1 B1; A2 B2]) keeps
+    %   the variables whose axis value lies in any of the ranges. Use it
+    %   inside a Pipeline to cut the spectrum to the useful regions; use
+    %   IndexSelector for variables by index and SpectralData.window outside
+    %   a pipeline.
     %
     %   Options:
     %       Start - first variable kept (default: the first variable)
@@ -17,6 +19,10 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %               when an axis is available, else variable indices; "index"
     %               1-based variable indices; "axis" axis values (error when
     %               there is no axis)
+    %       Ranges - K-by-2 axis values [low high] (default none): keep every
+    %               variable whose axis value lies in any row's closed
+    %               interval [min, max]. Always axis units; not with Start,
+    %               End or PositionUnits="index"
     %       Axis  - axis values, one per variable (default none: the axis of
     %               the data at fit, from SpectralData or a Pipeline's metadata)
     %
@@ -32,6 +38,12 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %       descending (wavenumber) axes give the same variables. A value
     %       more than half a step outside the axis raises
     %       patworks:preprocessing:OutsideAxis.
+    %       Ranges: rows may overlap and come in any order; the kept
+    %       variables keep their axis order. A range may reach past the
+    %       axis, but every range must hold at least one variable
+    %       (patworks:preprocessing:EmptyRange). Without an axis (a matrix
+    %       with no Axis= and no XAxis metadata) Ranges raise
+    %       patworks:preprocessing:NoAxis.
     %       Indices keep the exclusive End of Python slicing. Code written
     %       for the old default (End=-1, dropping the last variable) now
     %       keeps it. On SpectralData, positions are axis values; pass
@@ -43,6 +55,8 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     %       cal = d.role("calibration");
     %       fitted = fit(patworks.preprocessing.RangeSelector(Start=1100, End=1700), cal);
     %       patworks.plot.spectra(transform(fitted, cal));
+    %       bands = fit(patworks.preprocessing.RangeSelector(Ranges=[1100 1300; 1500 1700]), cal);
+    %       disp(nnz(getSupport(bands)))
     %
     %   See also IndexSelector, patworks.SpectralData, patworks.Pipeline
 
@@ -50,6 +64,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
         Start = []
         End = []
         PositionUnits (1,1) string = "auto"
+        Ranges = zeros(0, 2)
         Axis = []
         FittedAxis = []
     end
@@ -59,6 +74,7 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
                 options.Start {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.End {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.PositionUnits {mustBeTextScalar, mustBeMember(options.PositionUnits, ["auto","index","axis"])} = "auto"
+                options.Ranges {mustBeNumeric,mustBeReal,mustBeFinite} = zeros(0, 2)
                 options.Axis {mustBeNumeric,mustBeReal,mustBeFinite} = []
                 options.XAxis {mustBeNumeric,mustBeReal,mustBeFinite}   % deprecated alias of Axis
             end
@@ -72,6 +88,24 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             if ~isempty(options.Axis) && ~isvector(options.Axis)
                 error('patworks:preprocessing:InvalidAxis','Axis must be a vector.');
             end
+            ranges = double(options.Ranges);
+            if ~isempty(ranges)
+                if ~ismatrix(ranges) || size(ranges, 2) ~= 2
+                    error('patworks:preprocessing:InvalidRange', ...
+                        'Ranges must be a K-by-2 matrix of axis values [low high].');
+                end
+                if ~isempty(options.Start) || ~isempty(options.End)
+                    error('patworks:preprocessing:InvalidRange', ...
+                        'Give either Ranges or Start and End, not both.');
+                end
+                if string(options.PositionUnits) == "index"
+                    error('patworks:preprocessing:InvalidRange', ...
+                        'Ranges are axis values; PositionUnits="index" does not apply.');
+                end
+            else
+                ranges = zeros(0, 2);
+            end
+            obj.Ranges = ranges;
             obj.Start = double(options.Start);
             obj.End = double(options.End);
             obj.PositionUnits = string(options.PositionUnits);
@@ -93,6 +127,10 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
     methods (Access=protected)
         function obj = fitWithContextCore(obj,X,~,metadata)
             count = size(X,2);
+            if ~isempty(obj.Ranges)
+                obj = obj.fitRanges(count, metadata);
+                return
+            end
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
                 obj.PositionUnits, obj.Axis, metadata, count, "patworks:preprocessing:InvalidAxis", ...
                 [obj.Start(:); obj.End(:)]);
@@ -128,6 +166,29 @@ classdef RangeSelector < patworks.featureSelection.internal.Selector
             end
             mask = false(1,count);
             mask(min(max(first,1),count+1):min(max(last-1,0),count)) = true;
+            obj = obj.setMask(mask);
+        end
+
+        function obj = fitRanges(obj, count, metadata)
+            % Ranges are always axis values: the axis given, else the
+            % data's (SpectralData or Metadata.XAxis), else NoAxis.
+            coordinates = patworks.preprocessing.internal.resolvePositionAxis( ...
+                "axis", obj.Axis, metadata, count, "patworks:preprocessing:InvalidAxis");
+            obj.FittedAxis = coordinates;
+            mask = false(1, count);
+            for k = 1:size(obj.Ranges, 1)
+                bottom = min(obj.Ranges(k, :));
+                top = max(obj.Ranges(k, :));
+                % Allow the round-off of a limit typed from a printed axis value.
+                slack = 4*eps(max(abs([bottom top])));
+                inside = coordinates >= bottom - slack & coordinates <= top + slack;
+                if ~any(inside)
+                    error('patworks:preprocessing:EmptyRange', ...
+                        'Range %d [%g %g] holds no axis value (the axis runs from %g to %g).', ...
+                        k, bottom, top, min(coordinates), max(coordinates));
+                end
+                mask = mask | inside;
+            end
             obj = obj.setMask(mask);
         end
     end

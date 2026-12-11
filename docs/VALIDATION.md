@@ -313,6 +313,19 @@ quantity. In `plsPathSearch` and the interval searches `Scoring="auto"` and
 `Aggregation="auto"` are the spelled defaults and mean `"rmse"` and
 `"pooled"`.
 
+Per-class figures of merit:
+`patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions)`
+gives each class's support, sensitivity (recall), specificity, precision and F1, with
+accuracy, balanced accuracy and macro F1. A prediction `""` (a strict SIMCA
+model that accepts no class or several) counts as not assigned. For SIMCA,
+pass the acceptance matrix instead, `classificationReport(y, M,
+Classes=model.Classes)`, where `M` is the `Membership` field of
+`diagnostics(model, X)`: every
+class model is then judged on its own (own members accepted, all other
+samples rejected, as in authentication), and samples accepted by several
+classes or none are counted. `patworks.app.Classification` shows this report
+beside the confusion matrix.
+
 Default folds: `makeSplits` and `plot.cvSchemes` make 5 folds; inner folds of
 `nestedValidate` and `PredictionEnsemble` default to 3. `screenPLS` is the
 only search with an implicit design (5 venetian folds); every other search

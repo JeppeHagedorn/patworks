@@ -9,7 +9,11 @@ classdef ColorScale < handle
     %   ColorLimits=LIMITS so their lines map colours the same way.
     %
     %   Options:
-    %       Tag - tag of the colour bar
+    %       Tag  - tag of the colour bar
+    %       Tile - "east" (default: a vertical bar beside the whole stack)
+    %              or "south" (a horizontal bar under the last axes, for a
+    %              scale that only the bottom view uses; the axes keep
+    %              their common width)
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -33,6 +37,7 @@ classdef ColorScale < handle
                 limits (1,2) double {mustBeFinite}
                 label (1,1) string = ""
                 options.Tag (1,1) string = ""
+                options.Tile (1,1) string {mustBeMember(options.Tile, ["east" "south"])} = "east"
             end
             S = patworks.plotting.Style;
             if limits(2) <= limits(1)
@@ -49,7 +54,7 @@ classdef ColorScale < handle
             bar = colorbar(owner, 'FontName', S.FontName, 'FontSize', S.TiledAxesFontSize, ...
                 'Tag', options.Tag);
             if isa(owner.Parent, 'matlab.graphics.layout.TiledChartLayout')
-                bar.Layout.Tile = 'east';
+                bar.Layout.Tile = char(options.Tile);
             end
             bar.Label.String = label;
             obj.Colorbar = bar;

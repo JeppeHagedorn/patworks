@@ -8,9 +8,9 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`calibration`](../../+patworks/+report/calibration.m) | function | Report a fitted regression model in one call: data, errors, diagnostics | `CrossValidation`, `Search`, `Bootstrap`, `Response`, `Units`, `GroupColumn`, `Title`, `Author`, and 8 more |
+| [`calibration`](../../+patworks/+report/calibration.m) | function | Report a fitted regression model in one call: data, errors, diagnostics | `CrossValidation`, `Splits`, `Template`, `Search`, `Bootstrap`, `Response`, `Units`, `GroupColumn`, and 10 more |
 | [`classification`](../../+patworks/+report/classification.m) | function | Report a fitted classifier in one call: confusion, class metrics | `CrossValidation`, `ClassColumn`, `GroupColumn`, `Title`, `Author`, `Notes`, `Sections`, `OutputFile`, and 5 more |
-| [`Report`](../../+patworks/+report/Report.m) | class | Build a report from text, tables, figures and metrics, then save it |  |
+| [`Report`](../../+patworks/+report/Report.m) | class | Build a report from text, tables, figures and metrics, then save it | `Subtitle`, `Author`, `Resolution` |
 
 ---
 

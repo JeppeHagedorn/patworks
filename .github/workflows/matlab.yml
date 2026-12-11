@@ -269,6 +269,19 @@ jobs:
             report = renderAppGallery();
             disp(report);
 
+      - name: Benchmark the preprocessing app (density view, relative)
+        # Hidden window, software rendering: compare runs, not the budget.
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            patworks.setup;
+            addpath('tools');
+            benchmarkPreprocessingApp(Views="density", Repeats=8, Visible="off",
+            Folder=fullfile(pwd, "artifacts", "app-gallery"));
+
       - name: Upload the gallery
         if: always()
         uses: actions/upload-artifact@v4

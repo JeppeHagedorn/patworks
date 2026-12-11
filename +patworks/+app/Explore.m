@@ -1,0 +1,1685 @@
+classdef Explore < patworks.app.internal.AppWindow
+    %Explore - Exploratory look at a data set: PCA scores, UMAP or t-SNE maps, T² and Q
+    %   APP = patworks.app.Explore(D) opens a window on the
+    %   patworks.SpectralData D. It fits a PCA model on the calibration rows
+    %   and shows three linked views: a sample map (PCA scores with the 95 %
+    %   Hotelling T² ellipse, or a UMAP or t-SNE map), the loadings over the
+    %   spectral axis (or the explained variance), and the influence plot
+    %   of Hotelling T² against Q residuals with their 95 % limits. Colour
+    %   the samples by cohort, by a response or by a column of the sample
+    %   table; click or brush samples in any view to select them in every
+    %   view. Selecting never excludes anything. "Use" hands back the
+    %   fitted model(s) and the selection (result, Committed event).
+    %
+    %   Experimental: names and layout may change until the apps are
+    %   released (docs/APPS.md).
+    %
+    %   APP = patworks.app.Explore() opens the bundled beer data
+    %   (calibration and test rows).
+    %
+    %   APP = patworks.app.Explore(X, Y, Axis=AXIS, Samples=T) opens the
+    %   spectra in the rows of the matrix X with the responses Y, the axis
+    %   AXIS and the sample table T (each optional; class labels go in a
+    %   column of T). The window wraps them as patworks.SpectralData(X,
+    %   Y=Y, Axis=AXIS, Samples=T) and the generated code does the same.
+    %
+    %   R = patworks.app.Explore.pick(D, ...) opens the window and waits: R
+    %   is result(APP) when you press "Use", [] when you close the window.
+    %
+    %   Centring: PCA centres on the calibration mean; UMAP and t-SNE
+    %   centre too (Standardize=false, which the window keeps). There is
+    %   no separate centring step; the map subtitle says "mean-centred".
+    %
+    %   Leak-free: every model is fitted on the calibration rows only (Role
+    %   "calibration", or every row without a Role column), after the rows
+    %   and ranges a Curation leaves out are removed. Test, validation and
+    %   other rows are projected: PCA and UMAP transform them; t-SNE cannot
+    %   place new samples, so its map shows the calibration rows only and
+    %   says so. A Recipe (an unfitted patworks.Pipeline of preprocessing
+    %   steps) is fitted on the calibration rows inside each model's
+    %   Pipeline. PCA is refitted on every setting change; UMAP and t-SNE
+    %   run only when you press Compute (compute), and each map is kept,
+    %   keyed by its method, settings and recipe, so switching back or undo
+    %   is instant. No sample is ever left out of a view to save time.
+    %
+    %   Options:
+    %       Axis          - one coordinate per variable, with a matrix only
+    %       Samples       - table of sample metadata (one row per spectrum),
+    %                       with a matrix only
+    %       Curation      - a patworks.Curation (from patworks.app.Data): its
+    %                       excluded scans and cut ranges are removed first
+    %       Recipe        - an unfitted patworks.Pipeline of preprocessing
+    %                       steps, fitted on the calibration rows before each
+    %                       model (the code names it recipe)
+    %       NumComponents - PCA components (default min(5, largest allowed))
+    %       Method        - map shown first: "pca" (default), "umap" or
+    %                       "tsne" (a map is computed only on Compute)
+    %       ColorBy       - "cohort", a column of the sample table or a
+    %                       response by name ("y": the first response)
+    %                       (default: cohort with several cohorts, else the
+    %                       class column, else the first response)
+    %       VariableName  - name of the data in the generated code (default:
+    %                       the name of the variable you passed, else data,
+    %                       or X for a matrix)
+    %       Title, Position, Visible - as for every app window
+    %
+    %   Methods (every control calls one of them):
+    %       setMethod(APP, M)          - map: "pca", "umap" or "tsne"
+    %       setNumComponents(APP, A)   - refit PCA with A components
+    %       setOption(APP, NAME, VALUE) - a setting of the UMAP or t-SNE map
+    %                                    shown (see maps)
+    %       compute(APP)               - fit the UMAP or t-SNE map now
+    %       useRecipe(APP, TF)         - apply the Recipe or not
+    %       showComponents(APP, [I J]) - PCs of the scores and loadings
+    %       colorBy(APP, NAME)         - "cohort", a sample-table column or
+    %                                    a response (see ColorChoices)
+    %       showLower(APP, VIEW)       - "loadings" or "variance"
+    %       selectSamples(APP, ROWS, ADD) - select rows of Data (ADD: add
+    %                                    to the selection)
+    %       clearSelection(APP)        - select nothing (Esc)
+    %       copySelection(APP)         - the selected SampleIDs (also put
+    %                                    on the clipboard as a string array)
+    %       resetView(APP)             - automatic limits in every view
+    %       result(APP)                - struct: Model (fitted PCA or
+    %                                    Pipeline), T2 and Q (fitted
+    %                                    HotellingT2 and QResiduals), Map
+    %                                    (fitted UMAP/TSNE or Pipeline, []
+    %                                    for the PCA map), Selection
+    %                                    (SampleIDs) and SelectedRows (rows
+    %                                    of Data)
+    %       generateCode(APP)          - the same as a MATLAB script
+    %       commit(APP), undo(APP), redo(APP), close(APP)
+    %       patworks.app.Explore.maps() - table of the maps offered
+    %
+    %   Properties:
+    %       Data          - the data explored (after the Curation)
+    %       Method, NumComponents, UseRecipe, Selection, Components,
+    %       ColorBy, ColorChoices, LowerView, Figure, Timings, Status,
+    %       IsDirty, CanUndo, CanRedo
+    %
+    %   Events:
+    %       Committed - "Use" was pressed; the event data's Result is
+    %                   result(APP)
+    %
+    %   Notes:
+    %       The numbers come from the public API: PCA (scores, loadings,
+    %       explained variance), HotellingT2 (PredictionLimit, the limit for
+    %       a new sample) and QResiduals (Jackson-Mudholkar limit), both at
+    %       95 % and fitted on the calibration rows, the ellipse from
+    %       patworks.outliers.scoreEllipse, UMAP and TSNE. result(APP) is
+    %       identical (isequal) to what generateCode(APP) makes. Mouse
+    %       actions and keys: F1 in the window. Guide: docs/APPS.md.
+    %
+    %   Example:
+    %       d = patworks.datasets.load("beer");
+    %       app = patworks.app.Explore(d, Visible="off");
+    %       showComponents(app, [1 3]);
+    %       selectSamples(app, [5 41]);
+    %       r = result(app);
+    %       disp(r.Selection)
+    %       disp(generateCode(app))
+    %       close(app)
+    %
+    %   See also patworks.decomposition.PCA, patworks.decomposition.UMAP,
+    %       patworks.decomposition.TSNE, patworks.outliers.HotellingT2,
+    %       patworks.outliers.QResiduals, patworks.plot.scores
+
+    properties (Dependent, SetAccess = private)
+        Method          % Map shown: "pca", "umap" or "tsne"
+        NumComponents   % PCA components
+        UseRecipe       % The Recipe is applied before every model
+        Selection       % Selected rows of Data (column)
+        ColorChoices    % Table: Key, Label and Kind of every colouring offered
+    end
+
+    properties (SetAccess = private)
+        Data                                 % The data explored (after the Curation)
+        Components (1,2) double = [1 2]      % PCs of the scores and loadings
+        ColorBy (1,1) string = "cohort"      % Point colours: a ColorChoices key ("cohort", "column:NAME", "response:NAME")
+        LowerView (1,1) string = "loadings"  % Lower plot: "loadings" or "variance"
+    end
+
+    properties (SetAccess = private, Hidden)
+        Plots = struct('Map', [], 'Diagnostics', [], 'Lower', [], 'Scale', [])   % The views
+        DrawnRows = zeros(0, 1)              % Rows of Data drawn in the map
+    end
+
+    properties (Access = private)
+        Original                  % The data as given (a matrix wrapped)
+        Curation = []             % The Curation given, or []
+        Recipe = []               % The unfitted recipe, or []
+        Cal                       % Calibration rows of Data (SpectralData)
+        IsCal (:,1) logical = false(0, 1)   % Row of Data is a calibration row
+        Cohort (:,1) string = strings(0, 1)   % Cohort of each row ("Calibration", "Test", ...)
+        SampleIDs (:,1) string = strings(0, 1)   % SampleID of each row, as text
+        InputKind (1,1) string = "data"   % "data" or "matrix"
+        MatrixParts = struct()    % Which of Y, Axis, Samples a matrix came with
+        VariableName (1,1) string = ""
+        Library                   % The maps offered (struct array)
+        MaxComponents (1,1) double = 2
+        PCACache                  % containers.Map: PCA fits by key
+        MapCache                  % containers.Map: UMAP/t-SNE fits by key
+        Colors = struct('Key', "", 'RGB', [], 'Names', strings(0, 1), ...
+            'KeyColors', zeros(0, 3), 'Limits', [], 'Label', "", 'Kind', "cohort")
+        Drawn = struct('Map', "", 'Diagnostics', "", 'Lower', "", 'Colors', "")
+        UI = struct()             % Controls
+        Form = []                 % SettingsForm of the UMAP / t-SNE settings
+    end
+
+    methods
+        function obj = Explore(data, y, options)
+            arguments
+                data = []
+                y = []
+                options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
+                options.Samples = []
+                options.Curation = []
+                options.Recipe {mustBeScalarOrEmpty} = []
+                options.NumComponents {mustBeScalarOrEmpty, mustBeNumeric, mustBeInteger, mustBePositive} = []
+                options.Method {mustBeTextScalar, mustBeMember(options.Method, ["pca", "umap", "tsne"])} = "pca"
+                options.ColorBy {mustBeTextScalar} = ""
+                options.VariableName {mustBeTextScalar} = ""
+                options.Title {mustBeTextScalar} = "Explore"
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
+            end
+            started = tic;
+            obj.VariableName = string(options.VariableName);
+            if strlength(obj.VariableName) == 0 && nargin >= 1
+                try
+                    obj.VariableName = string(inputname(1));
+                catch
+                    % Called with an expression: the default name is used.
+                end
+            end
+            visible = patworks.internal.onOff(options.Visible);
+            obj.readData(data, y, options.Axis, options.Samples, options.Curation);
+            obj.readRecipe(options.Recipe);
+            obj.PCACache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.MapCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            calCount = obj.Cal.NumSamples;
+            obj.MaxComponents = min([20, calCount - 2, obj.Cal.NumVariables]);
+            if obj.MaxComponents < 2
+                error('patworks:app:TooFewSamples', ...
+                    'Exploring needs at least 4 calibration spectra and 2 variables.');
+            end
+            obj.Library = mapLibrary(calCount);
+            count = options.NumComponents;
+            if isempty(count)
+                count = min(5, obj.MaxComponents);
+            end
+            obj.mustBeComponentCount(count);
+            settings = struct();
+            for entry = reshape(obj.Library, 1, [])
+                settings.(entry.Key) = entry.Defaults;
+            end
+            candidate = struct('Method', string(options.Method), 'NumComponents', double(count), ...
+                'Settings', settings, 'UseRecipe', ~isempty(obj.Recipe), 'Selection', zeros(0, 1));
+            obj.apply(candidate);
+            obj.State = candidate;
+            obj.ColorBy = obj.defaultColor(string(options.ColorBy));
+
+            obj.buildWindow(string(options.Title), PrimaryText="Use", HelpTopic="APPS", ...
+                Position=options.Position);
+            try
+                obj.buildControls();
+            catch problem
+                delete(obj);
+                rethrow(problem);
+            end
+            obj.showWindow(visible, started);
+        end
+
+        function value = get.Method(obj)
+            value = obj.State.Method;
+        end
+
+        function value = get.NumComponents(obj)
+            value = obj.State.NumComponents;
+        end
+
+        function value = get.UseRecipe(obj)
+            value = obj.State.UseRecipe;
+        end
+
+        function value = get.Selection(obj)
+            value = obj.State.Selection;
+        end
+
+        function value = get.ColorChoices(obj)
+            [keys, labels, kinds] = obj.colorItems();
+            value = table(keys, labels, kinds, 'VariableNames', {'Key', 'Label', 'Kind'});
+        end
+
+        function setMethod(obj, method)
+            %setMethod - Show the PCA scores, the UMAP map or the t-SNE map
+            %   setMethod(APP, "umap") shows the UMAP map of the current
+            %   settings if it was computed, else a prompt to press
+            %   Compute: switching never starts a long computation.
+            %
+            %   See also compute, setOption
+            arguments
+                obj (1,1) patworks.app.Explore
+                method {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            entry = obj.lookup(method);
+            candidate = obj.State;
+            candidate.Method = entry.Key;
+            obj.transact("Map: " + entry.Label, candidate);
+        end
+
+        function setNumComponents(obj, count)
+            %setNumComponents - Refit the PCA model with COUNT components
+            %   The scores, loadings, explained variance, T², Q and their
+            %   limits all follow. COUNT is 2 to the largest the data allow
+            %   (calibration rows - 2, at most 20).
+            arguments
+                obj (1,1) patworks.app.Explore
+                count (1,1) double
+            end
+            obj.requireWindow();
+            obj.mustBeComponentCount(count);
+            candidate = obj.State;
+            candidate.NumComponents = count;
+            obj.transact("PCA components → " + count, candidate);
+        end
+
+        function setOption(obj, name, value)
+            %setOption - Change a setting of the UMAP or t-SNE map shown
+            %   setOption(APP, NAME, VALUE) for the map of the current
+            %   Method (see patworks.app.Explore.maps for the settings).
+            %   The map is computed again only on Compute (a map computed
+            %   earlier for the same settings shows at once).
+            arguments
+                obj (1,1) patworks.app.Explore
+                name {mustBeTextScalar}
+                value (1,1) double {mustBeReal, mustBeFinite}
+            end
+            obj.requireWindow();
+            entry = obj.lookup(obj.State.Method);
+            name = string(name);
+            if isempty(entry.Options) || ~any([entry.Options.Name] == name)
+                error('patworks:app:UnknownOption', '%s has no setting %s in this app.', entry.Label, name);
+            end
+            spec = entry.Options([entry.Options.Name] == name);
+            if spec.Kind == "integer" && value ~= fix(value)
+                error('patworks:app:OptionValue', '%s must be a whole number.', name);
+            end
+            if value < spec.Limits(1) || value > spec.Limits(2)
+                error('patworks:app:OptionValue', '%s must be between %g and %g.', name, ...
+                    spec.Limits(1), spec.Limits(2));
+            end
+            candidate = obj.State;
+            candidate.Settings.(entry.Key).(name) = double(value);
+            obj.transact(entry.Label + " " + name + " → " + sprintf('%.4g', value), candidate);
+        end
+
+        function compute(obj)
+            %COMPUTE - Fit the UMAP or t-SNE map of the current settings now
+            %   The map is fitted on the calibration rows (with the recipe
+            %   when it is on); UMAP then places the other rows. The status
+            %   bar says what runs; a map computed before is reused.
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            obj.requireWindow();
+            entry = obj.lookup(obj.State.Method);
+            if ~entry.Explicit
+                obj.setStatus(entry.Label + " is computed with every change: nothing to compute.");
+                return
+            end
+            key = obj.mapKey(obj.State);
+            if isKey(obj.MapCache, key)
+                obj.refreshView(entry.Label + " map already computed for these settings", 0, obj.SelectBudgetMs);
+                return
+            end
+            obj.setStatus("Computing the " + entry.Label + " map of " + obj.Cal.NumSamples + ...
+                " calibration spectra…");
+            if obj.hasWindow()
+                drawnow;
+            end
+            stopwatch = tic;
+            obj.mapEntry(obj.State);
+            elapsed = toc(stopwatch);
+            if obj.IsClosed
+                return   % closed while it computed: the map stays cached
+            end
+            obj.refreshView(sprintf('Computed the %s map in %.1f s', entry.Label, elapsed), ...
+                elapsed, obj.EditBudgetMs);
+        end
+
+        function useRecipe(obj, enabled)
+            %useRecipe - Apply the Recipe before every model, or not
+            arguments
+                obj (1,1) patworks.app.Explore
+                enabled (1,1) logical = true
+            end
+            obj.requireWindow();
+            if enabled && isempty(obj.Recipe)
+                error('patworks:app:NoRecipe', 'No Recipe was given: open the window with Recipe=.');
+            end
+            candidate = obj.State;
+            candidate.UseRecipe = enabled;
+            action = "Recipe off: models on the spectra as they are";
+            if enabled
+                action = "Recipe on: " + obj.recipeText();
+            end
+            obj.transact(action, candidate);
+        end
+
+        function showComponents(obj, components)
+            %showComponents - The two PCs of the scores plot and the loadings
+            %   showComponents(APP, [I J]) with distinct I and J between 1
+            %   and NumComponents. A view setting: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Explore
+                components (1,2) double {mustBeInteger, mustBePositive}
+            end
+            obj.requireWindow();
+            if components(1) == components(2) || any(components > obj.NumComponents)
+                error('patworks:app:Components', ...
+                    'Choose two different components between 1 and %d.', obj.NumComponents);
+            end
+            obj.Components = components;
+            obj.refreshView("PC" + components(1) + " vs PC" + components(2), 0, obj.SelectBudgetMs);
+        end
+
+        function colorBy(obj, key)
+            %colorBy - Colour the samples in every view
+            %   colorBy(APP, "cohort") colours calibration blue, test
+            %   orange and validation green; colorBy(APP, NAME) colours by
+            %   the column NAME of the sample table or the response NAME
+            %   ("y": the first response): classes (text, categorical,
+            %   logical or at most 10 whole numbers) in tab10 colours,
+            %   numbers on a viridis scale with a colour bar. The marker
+            %   always shows the cohort. A name that is both a column and
+            %   a response means the column; "response:NAME" and
+            %   "column:NAME" (the Key column of ColorChoices) choose
+            %   explicitly. A view setting: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Explore
+                key {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            key = obj.colorKey(string(key));
+            [keys, labels] = obj.colorItems();
+            obj.ColorBy = key;
+            obj.refreshView("Coloured by " + labels(keys == key), 0, obj.SelectBudgetMs);
+        end
+
+        function showLower(obj, view)
+            %showLower - The lower plot: "loadings" (over the axis) or "variance"
+            arguments
+                obj (1,1) patworks.app.Explore
+                view {mustBeTextScalar, mustBeMember(view, ["loadings", "variance"])}
+            end
+            obj.requireWindow();
+            obj.LowerView = string(view);
+            action = "Loadings over the axis";
+            if obj.LowerView == "variance"
+                action = "Explained variance per component";
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
+        function selectSamples(obj, rows, add)
+            %selectSamples - Select samples (rows of Data) in every view
+            %   selectSamples(APP, ROWS) selects ROWS; selectSamples(APP,
+            %   ROWS, true) adds them to the selection. The status bar names
+            %   them. Selecting changes nothing else: no sample is excluded.
+            arguments
+                obj (1,1) patworks.app.Explore
+                rows {mustBeNumeric, mustBeInteger, mustBePositive}
+                add (1,1) logical = false
+            end
+            obj.requireWindow();
+            rows = reshape(double(rows), [], 1);
+            if any(rows > obj.Data.NumSamples)
+                error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', obj.Data.NumSamples);
+            end
+            if add
+                rows = [obj.State.Selection; rows];
+            end
+            candidate = obj.State;
+            candidate.Selection = sort(unique(rows));
+            obj.transact(obj.selectionText(candidate.Selection), candidate, Record=false);
+        end
+
+        function clearSelection(obj)
+            %clearSelection - Select nothing (Esc)
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            obj.requireWindow();
+            candidate = obj.State;
+            candidate.Selection = zeros(0, 1);
+            obj.transact("Selection cleared", candidate, Record=false);
+        end
+
+        function ids = copySelection(obj)
+            %copySelection - The SampleIDs of the selection; also on the clipboard
+            %   IDS = copySelection(APP) returns a string column and puts it
+            %   on the clipboard as a MATLAB string array (["S03" "S17"]).
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            ids = string(obj.Data.SampleID(obj.State.Selection));
+            ids = reshape(ids, [], 1);
+            text = "[" + strjoin("""" + ids.' + """", " ") + "]";
+            try
+                clipboard('copy', char(text));
+                obj.setStatus("Copied " + numel(ids) + " SampleIDs: " + text);
+            catch
+                obj.setStatus("No clipboard here: copySelection(app) returns the IDs.");
+            end
+        end
+
+        function resetView(obj)
+            %resetView - Automatic limits in every view
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            obj.requireWindow();
+            if ~obj.hasWindow()
+                return
+            end
+            obj.Plots.Map.resetView();
+            obj.Plots.Diagnostics.resetView();
+            set(obj.Plots.Lower.Axes, 'YLimMode', 'auto');
+            if obj.LowerView == "loadings"
+                set(obj.Plots.Lower.Axes, 'XLimMode', 'auto');
+            end
+        end
+
+        function value = result(obj)
+            %RESULT - The fitted models and the selection
+            %   R = RESULT(APP) returns a struct with
+            %       Model        - the PCA model fitted on the calibration
+            %                      rows (a Pipeline with the recipe in front
+            %                      when it is on)
+            %       T2, Q        - patworks.outliers.HotellingT2 and
+            %                      QResiduals of Model, fitted on the
+            %                      calibration rows (95 %)
+            %       Map          - the fitted UMAP or TSNE (or Pipeline) of
+            %                      the map shown; [] for the PCA scores. A
+            %                      map not yet computed is computed now
+            %       Selection    - SampleIDs of the selected rows (string)
+            %       SelectedRows - the selected rows of Data
+            %   They are identical (isequal) to what generateCode(APP) makes.
+            %
+            %   See also generateCode, commit
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            entry = obj.pcaEntry(obj.State);
+            map = [];
+            shown = obj.lookup(obj.State.Method);
+            if shown.Explicit
+                computed = obj.mapEntry(obj.State);
+                map = computed.Model;
+            end
+            rows = obj.State.Selection;
+            value = struct('Model', entry.Model, 'T2', entry.T2, 'Q', entry.Q, 'Map', map, ...
+                'Selection', string(obj.Data.SampleID(rows)), 'SelectedRows', rows);
+        end
+
+        function code = generateCode(obj)
+            %generateCode - The analysis as a MATLAB script
+            %   CODE = generateCode(APP) fits the same models on the same
+            %   rows with the public API: model (PCA), t2 and q (limits),
+            %   map (UMAP or t-SNE, else []), selectedRows and selection.
+            %   The data is the variable you passed (data, or X with y,
+            %   axisValues and samples for a matrix); the Recipe is recipe.
+            %   Commented lines draw the views as figures (patworks.plot).
+            %
+            %   See also result
+            arguments
+                obj (1,1) patworks.app.Explore
+            end
+            [lines, dataName] = obj.dataLines();
+            calName = dataName;
+            if ~all(obj.IsCal)
+                calName = "cal";
+                if dataName == "cal"
+                    calName = "calRows";
+                end
+                lines(end+1) = calName + " = " + dataName + ...
+                    ".role(""calibration"");   % every model is fitted on these rows only";
+            end
+            state = obj.State;
+            if state.UseRecipe
+                lines(end+1) = "% recipe: the unfitted Pipeline passed as Recipe (" + obj.recipeText() + ")";
+            end
+            lines(end+1) = "% PCA centres on the calibration mean";
+            pca = "patworks.decomposition.PCA(NumComponents=" + state.NumComponents + ")";
+            lines(end+1) = "model = fit(" + obj.withRecipe(pca, state) + ", " + calName + ");";
+            lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(model), " + calName + ...
+                ");   % limit: t2.PredictionLimit";
+            lines(end+1) = "q = fit(patworks.outliers.QResiduals(model), " + calName + ...
+                ");    % limit: q.CriticalValue";
+            entry = obj.lookup(state.Method);
+            if entry.Explicit
+                call = entry.Class + "(" + optionText(entry, state.Settings.(entry.Key)) + ")";
+                lines(end+1) = "map = fit(" + obj.withRecipe(call, state) + ", " + calName + ");";
+                if ~entry.Transforms
+                    lines(end+1) = "% t-SNE places the calibration rows only: it cannot map new samples.";
+                end
+            else
+                lines(end+1) = "map = [];   % the PCA scores are the map";
+            end
+            rows = state.Selection;
+            if isempty(rows)
+                lines(end+1) = "selectedRows = zeros(0, 1);";
+            else
+                lines(end+1) = "selectedRows = " + mat2str(rows) + ";   % rows of " + dataName;
+            end
+            lines(end+1) = "selection = string(" + dataName + ".SampleID(selectedRows));";
+            lines = [lines, obj.figureLines(dataName, calName)];
+            code = strjoin(lines, newline);
+        end
+    end
+
+    methods (Static)
+        function value = pick(varargin)
+            %PICK - Open the window, wait, and return what you hand back
+            %   R = patworks.app.Explore.pick(D, ...) opens the window like
+            %   patworks.app.Explore(D, ...) and waits. R is result(APP)
+            %   when you press "Use" and [] when you close the window.
+            %
+            %   Example:
+            %       % r = patworks.app.Explore.pick(d);   % waits for you
+            %
+            %   See also result, commit
+            name = "";
+            try
+                name = string(inputname(1));
+            catch
+                % An expression, or no input: the window's default name.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            app = patworks.app.Explore(args{:});
+            value = app.waitForResult();
+        end
+
+        function value = maps()
+            %MAPS - Table of the sample maps the window offers
+            %   T = patworks.app.Explore.maps() returns one row per map:
+            %   Key, Label, Class, Options (the settings the window edits),
+            %   Transforms (new rows can be placed on the map) and Explicit
+            %   (computed only on Compute).
+            library = mapLibrary(40);
+            count = numel(library);
+            options = strings(count, 1);
+            for k = 1:count
+                if ~isempty(library(k).Options)
+                    options(k) = strjoin([library(k).Options.Name], ", ");
+                end
+            end
+            value = table([library.Key].', [library.Label].', [library.Class].', options, ...
+                [library.Transforms].', [library.Explicit].', ...
+                'VariableNames', {'Key', 'Label', 'Class', 'Options', 'Transforms', 'Explicit'});
+        end
+    end
+
+    methods (Access = protected)
+        function apply(obj, candidate)
+            % Fit the PCA model the candidate needs (cached); maps are
+            % computed only on Compute.
+            if any(candidate.Selection > obj.Data.NumSamples)
+                error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', obj.Data.NumSamples);
+            end
+            obj.pcaEntry(candidate);
+        end
+
+        function draw(obj)
+            % Bring every control and view up to date; each view is drawn
+            % again only when what it shows changed.
+            obj.syncControls();
+            obj.phase("controls");
+            % Each scatter legend is brought up to date once, at the end.
+            views = [obj.Plots.Map, obj.Plots.Diagnostics];
+            for view = views
+                view.holdLegend(true);
+            end
+            release = onCleanup(@() releaseLegends(views)); %#ok<NASGU>
+            obj.drawColors();
+            obj.drawMap();
+            obj.phase("map");
+            obj.drawDiagnostics();
+            obj.phase("diagnostics");
+            obj.drawLower();
+            obj.phase("lower plot");
+            obj.drawSelection();
+            obj.phase("selection");
+        end
+
+        function text = describeResult(obj, value)
+            text = "the PCA model (" + obj.NumComponents + " PC) with its T² and Q limits";
+            if ~isempty(value.Map)
+                shown = obj.lookup(obj.Method);
+                text = text + ", the " + shown.Label + " map";
+            end
+            text = text + " and " + numel(value.SelectedRows) + " selected samples";
+        end
+
+        function navigate(obj, offset)
+            % Arrow keys move a single selection to the previous or next row.
+            count = obj.Data.NumSamples;
+            rows = obj.State.Selection;
+            if isempty(rows)
+                target = 1 + (offset < 0) * (count - 1);
+            else
+                target = mod(rows(end) - 1 + offset, count) + 1;
+            end
+            obj.selectSamples(target);
+        end
+
+        function handled = onKey(obj, event)
+            % Esc clears the selection; R computes the UMAP or t-SNE map.
+            handled = false;
+            key = lower(string(event.Key));
+            if key == "escape" && ~isempty(obj.State.Selection)
+                obj.clearSelection();
+                handled = true;
+            elseif key == "r" && isempty(event.Modifier)
+                obj.compute();
+                handled = true;
+            end
+        end
+
+        function rows = shortcuts(~)
+            rows = [ ...
+                "Ctrl+Z", "Undo"; ...
+                "Ctrl+Shift+Z", "Redo"; ...
+                "↑ ↓", "Select the previous or next sample"; ...
+                "R", "Compute the UMAP or t-SNE map"; ...
+                "Ctrl+C", "Copy as code"; ...
+                "F1", "Show or hide this help"; ...
+                "Esc", "Hide this help, clear the selection"];
+        end
+
+        function rows = mouseActions(~)
+            rows = [ ...
+                "Click", "Select the nearest sample in every view (empty space: none)"; ...
+                "Shift+click", "Add a sample to the selection, or take it out"; ...
+                "Shift+drag", "Add the samples in the box"; ...
+                "Drag", "Pan"; ...
+                "Scroll", "Zoom"; ...
+                "Double-click", "Reset the view"];
+        end
+    end
+
+    methods (Access = private)
+        % ---- data ------------------------------------------------------
+
+        function readData(obj, data, y, axisValues, samples, curation)
+            % The data as a SpectralData (a matrix wrapped as the code
+            % wraps it), the Curation applied, the cohorts.
+            if isnumeric(data) && isempty(data)
+                data = patworks.datasets.load("beer");
+            end
+            if isa(data, 'patworks.SpectralData')
+                if ~isscalar(data)
+                    error('patworks:app:DataType', 'Give one SpectralData.');
+                end
+                if ~isempty(y) || ~isempty(axisValues) || ~isempty(samples)
+                    error('patworks:app:AxisWithData', ...
+                        'A SpectralData carries its own responses, axis and sample table; pass Y, Axis and Samples only with a matrix.');
+                end
+                obj.Original = data;
+            elseif isnumeric(data) || islogical(data)
+                X = patworks.internal.matrix(data);
+                obj.InputKind = "matrix";
+                args = {};
+                parts = struct('Y', false, 'Axis', false, 'Samples', false);
+                if ~isempty(y)
+                    if ~(isnumeric(y) || islogical(y)) || size(y, 1) ~= size(X, 1) && numel(y) ~= size(X, 1)
+                        error('patworks:app:TargetSize', 'Y must have one row per spectrum.');
+                    end
+                    args = [args, {'Y', y}];
+                    parts.Y = true;
+                end
+                if ~isempty(axisValues)
+                    if ~isvector(axisValues) || numel(axisValues) ~= size(X, 2)
+                        error('patworks:app:AxisSize', 'Axis must contain one coordinate per variable.');
+                    end
+                    args = [args, {'Axis', axisValues}];
+                    parts.Axis = true;
+                end
+                if ~isempty(samples)
+                    if ~istable(samples) || height(samples) ~= size(X, 1)
+                        error('patworks:app:SamplesSize', 'Samples must be a table with one row per spectrum.');
+                    end
+                    args = [args, {'Samples', samples}];
+                    parts.Samples = true;
+                end
+                obj.MatrixParts = parts;
+                obj.Original = patworks.SpectralData(X, args{:});
+            else
+                error('patworks:app:DataType', 'Give a patworks.SpectralData or a numeric matrix.');
+            end
+            explored = obj.Original;
+            if ~isempty(curation)
+                if ~(isa(curation, 'patworks.Curation') && isscalar(curation))
+                    error('patworks:app:CurationType', 'Curation must be one patworks.Curation.');
+                end
+                obj.Curation = curation;
+                explored = apply(curation, explored);
+            end
+            obj.Data = explored;
+            count = explored.NumSamples;
+            obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
+            % The rule every window shares (blank roles, missing calibration).
+            [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
+                Purpose="the models are fitted on those rows");
+            obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
+            if all(obj.IsCal)
+                obj.Cal = explored;
+            else
+                obj.Cal = explored.role("calibration");
+            end
+        end
+
+        function readRecipe(obj, recipe)
+            if isempty(recipe)
+                return
+            end
+            % The check every window shares.
+            patworks.app.internal.checkRecipe(recipe, "the window fits it on the calibration rows");
+            obj.Recipe = recipe;
+        end
+
+        function text = recipeText(obj)
+            % "SNV → SavGol": the steps of the recipe.
+            names = strings(1, numel(obj.Recipe.Steps));
+            for k = 1:numel(names)
+                names(k) = string(regexprep(class(obj.Recipe.Steps{k}), '^.*\.', ''));
+            end
+            text = strjoin(names, " → ");
+        end
+
+        function estimator = withRecipe(obj, estimator, state)
+            % The model to fit: ESTIMATOR, behind the recipe when it is on
+            % (objects, or their code when ESTIMATOR is text).
+            if ~state.UseRecipe
+                return
+            end
+            if isstring(estimator)
+                estimator = "patworks.Pipeline([recipe.Steps, {" + estimator + "}])";
+            else
+                estimator = patworks.Pipeline([obj.Recipe.Steps, {estimator}]);
+            end
+        end
+
+        % ---- models (cached) -------------------------------------------
+
+        function entry = pcaEntry(obj, state)
+            % The PCA model of STATE with its limits and values for every row.
+            key = sprintf('%d|%d', state.NumComponents, state.UseRecipe);
+            if isKey(obj.PCACache, key)
+                entry = obj.PCACache(key);
+                return
+            end
+            cal = obj.Cal;
+            template = patworks.decomposition.PCA(NumComponents=state.NumComponents);
+            model = fit(obj.withRecipe(template, state), cal);
+            t2 = fit(patworks.outliers.HotellingT2(model), cal);
+            q = fit(patworks.outliers.QResiduals(model), cal);
+            estimator = model;
+            axisValues = obj.Data.Axis;
+            axisLabel = obj.Data.axisLabel();
+            if isa(model, 'patworks.Pipeline')
+                estimator = model.Steps{end};
+                prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
+                meta = prefix.transformMetadata(cal.metadata());
+                width = estimator.NumFeaturesIn;
+                if isfield(meta, 'XAxis') && numel(meta.XAxis) == width
+                    axisValues = reshape(double(meta.XAxis), 1, []);
+                else
+                    axisValues = 1:width;
+                    axisLabel = "Variable";
+                end
+            end
+            entry = struct('Model', model, 'T2', t2, 'Q', q, ...
+                'Scores', double(transform(model, obj.Data)), ...
+                'CalScores', estimator.XScores, ...
+                'T2Values', predictResiduals(t2, obj.Data), ...
+                'QValues', predictResiduals(q, obj.Data), ...
+                'Loadings', estimator.Components.', ...
+                'Explained', 100 * reshape(estimator.ExplainedVarianceRatio, 1, []), ...
+                'Axis', axisValues, 'AxisLabel', axisLabel);
+            obj.PCACache(key) = entry;
+        end
+
+        function key = mapKey(obj, state)
+            % The cache key of a map: method, its settings, the recipe.
+            entry = obj.lookup(state.Method);
+            key = char(entry.Key + "|" + optionText(entry, state.Settings.(entry.Key)) + ...
+                "|" + state.UseRecipe);
+        end
+
+        function computed = mapEntry(obj, state)
+            % The UMAP or t-SNE map of STATE: fitted now unless cached.
+            key = obj.mapKey(state);
+            if isKey(obj.MapCache, key)
+                computed = obj.MapCache(key);
+                return
+            end
+            entry = obj.lookup(state.Method);
+            values = state.Settings.(entry.Key);
+            pairs = reshape([cellstr(fieldnames(values).'); struct2cell(values).'], 1, []);
+            template = feval(char(entry.Class), pairs{:});
+            model = fit(obj.withRecipe(template, state), obj.Cal);
+            estimator = model;
+            if isa(model, 'patworks.Pipeline')
+                estimator = model.Steps{end};
+            end
+            coordinates = nan(obj.Data.NumSamples, 2);
+            coordinates(obj.IsCal, :) = estimator.Embedding(:, 1:2);
+            placed = obj.IsCal;
+            if entry.Transforms && ~all(obj.IsCal)
+                others = double(transform(model, obj.Data.rows(~obj.IsCal)));
+                coordinates(~obj.IsCal, :) = others(:, 1:2);
+                placed(:) = true;
+            end
+            % How well the map keeps each calibration sample's 5 nearest
+            % neighbours (of the spectra the map was made from).
+            trust = NaN;
+            if obj.Cal.NumSamples > 10
+                spectra = obj.Cal;
+                if isa(model, 'patworks.Pipeline')
+                    spectra = transform(patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1)), spectra);
+                end
+                trust = patworks.metrics.trustworthiness(spectra, estimator);
+            end
+            computed = struct('Model', model, 'Coordinates', coordinates, 'Placed', placed, ...
+                'Trustworthiness', trust);
+            obj.MapCache(key) = computed;
+        end
+
+        function entry = lookup(obj, key)
+            match = [obj.Library.Key] == string(key);
+            if ~any(match)
+                error('patworks:app:UnknownMethod', 'Unknown map "%s". Choose one of: %s.', ...
+                    string(key), strjoin([obj.Library.Key], ", "));
+            end
+            entry = obj.Library(match);
+        end
+
+        function mustBeComponentCount(obj, count)
+            if ~(isscalar(count) && count == fix(count) && count >= 2 && count <= obj.MaxComponents)
+                error('patworks:app:ComponentCount', ...
+                    'NumComponents must be a whole number from 2 to %d.', obj.MaxComponents);
+            end
+        end
+
+        % ---- colours ---------------------------------------------------
+
+        function [keys, labels, kinds] = colorItems(obj)
+            % Cohort, then each response, then each column of the sample table.
+            d = obj.Data;
+            keys = "cohort";
+            labels = "Cohort";
+            kinds = "cohort";
+            for k = 1:d.NumResponses
+                keys(end+1, 1) = "response:" + d.ResponseNames(k); %#ok<AGROW>
+                labels(end+1, 1) = d.ResponseNames(k); %#ok<AGROW>
+                kinds(end+1, 1) = "response"; %#ok<AGROW>
+            end
+            columns = string(d.Samples.Properties.VariableNames);
+            columns = columns(~ismember(columns, ["SampleID", "Role"]));
+            for name = columns
+                values = d.Samples.(name);
+                if ~(isnumeric(values) || islogical(values) || iscategorical(values) || ...
+                        isstring(values) || iscellstr(values)) || size(values, 2) ~= 1
+                    continue
+                end
+                label = name;
+                if any(lower(d.ResponseNames) == lower(name))
+                    label = name + " (sample table)";
+                end
+                keys(end+1, 1) = "column:" + name; %#ok<AGROW>
+                labels(end+1, 1) = label; %#ok<AGROW>
+                kinds(end+1, 1) = "column"; %#ok<AGROW>
+            end
+        end
+
+        function key = defaultColor(obj, given)
+            keys = obj.colorItems();
+            if strlength(given) > 0
+                key = obj.colorKey(given);
+                return
+            end
+            key = "cohort";
+            if numel(unique(obj.Cohort)) > 1
+                return
+            end
+            d = obj.Data;
+            if d.hasClassLabels()
+                column = d.ClassColumn;
+                if strlength(column) == 0
+                    column = "Class";
+                end
+                if any(keys == "column:" + column)
+                    key = "column:" + column;
+                    return
+                end
+            end
+            if d.NumResponses > 0
+                key = "response:" + d.ResponseNames(1);
+            end
+        end
+
+        function key = colorKey(obj, given)
+            % The ColorChoices key of a ColorBy request: a key, "cohort"
+            % (or "role"), a column of the sample table, a response, or
+            % "y" for the first response (names in any case).
+            [keys, labels] = obj.colorItems();
+            index = find(keys == given, 1);
+            if isempty(index)
+                name = lower(given);
+                columns = lower(extractAfter(keys, "column:"));
+                responses = lower(extractAfter(keys, "response:"));
+                if any(name == ["cohort", "role"])
+                    index = 1;
+                elseif any(columns == name)
+                    index = find(columns == name, 1);
+                elseif any(responses == name)
+                    index = find(responses == name, 1);
+                elseif name == "y"
+                    index = find(startsWith(keys, "response:"), 1);
+                end
+            end
+            if isempty(index)
+                error('patworks:app:ColorBy', 'Colour by one of: %s.', ...
+                    strjoin(["cohort"; labels(2:end)], ", "));
+            end
+            key = keys(index);
+        end
+
+        function text = recipeSuffix(obj, state)
+            % " · after SNV → SavGol" while the recipe is on, else "".
+            text = "";
+            if state.UseRecipe
+                text = " · after " + obj.recipeText();
+            end
+        end
+
+        function colors = resolveColors(obj)
+            % RGB per row of Data for ColorBy, with the legend names.
+            colors = struct('Key', obj.ColorBy, 'RGB', [], 'Names', strings(0, 1), ...
+                'KeyColors', zeros(0, 3), 'Limits', [], 'Label', "", 'Kind', "cohort");
+            if obj.ColorBy == "cohort"
+                return
+            end
+            d = obj.Data;
+            parts = split(obj.ColorBy, ":");
+            name = join(parts(2:end), ":");
+            if parts(1) == "response"
+                index = find(d.ResponseNames == name, 1);
+                spec = patworks.plot.internal.colorSpec(d, d.Y(:, index));
+                spec.Label = d.responseLabel(index);
+            else
+                spec = patworks.plot.internal.colorSpec(d, d.Samples.(name));
+                spec.Label = name;
+            end
+            [grey, missingLabel] = patworks.plot.internal.missingColor();
+            count = d.NumSamples;
+            rgb = repmat(grey, count, 1);
+            colors.Label = spec.Label;
+            if spec.Kind == "categorical"
+                colors.Kind = "categorical";
+                groups = spec.Groups;
+                keyColors = zeros(numel(groups), 3);
+                extra = 0;
+                for k = 1:numel(groups)
+                    standard = patworks.plot.internal.isStandardRole(groups(k));
+                    if groups(k) == missingLabel
+                        color = grey;
+                    else
+                        color = patworks.plot.internal.roleStyle(groups(k), extra + 1, groups);
+                    end
+                    if ~standard
+                        extra = extra + 1;
+                    end
+                    keyColors(k, :) = color;
+                    members = spec.Values == groups(k);
+                    rgb(members, :) = repmat(color, nnz(members), 1);
+                end
+                colors.Names = groups + " · " + arrayfun(@(g) nnz(spec.Values == g), groups);
+                colors.KeyColors = keyColors;
+            else
+                colors.Kind = "continuous";
+                values = spec.Values;
+                finite = isfinite(values);
+                limits = [min(values(finite)), max(values(finite))];
+                if isempty(limits)
+                    limits = [0 1];
+                elseif limits(2) <= limits(1)
+                    limits = limits(1) + [-0.5 0.5];
+                end
+                map = patworks.plotting.internal.colorMap('viridis');
+                position = (values(finite) - limits(1)) / (limits(2) - limits(1));
+                rgb(finite, :) = interp1(linspace(0, 1, size(map, 1)), map, position);
+                colors.Limits = limits;
+                if any(~finite)
+                    colors.Names = missingLabel + " · " + nnz(~finite);
+                    colors.KeyColors = grey;
+                end
+            end
+            colors.RGB = rgb;
+        end
+
+        % ---- drawing ---------------------------------------------------
+
+        function drawColors(obj)
+            % The colours of every row (both scatter views take them from here).
+            if obj.Drawn.Colors == obj.ColorBy
+                return
+            end
+            obj.Colors = obj.resolveColors();
+            obj.Drawn.Colors = obj.ColorBy;
+            colors = obj.Colors;
+            scale = obj.Plots.Scale;
+            continuous = colors.Kind == "continuous";
+            if continuous
+                if isempty(scale) || ~isvalid(scale)
+                    scale = patworks.app.internal.ColorScale( ...
+                        [obj.Plots.Map.Axes, obj.Plots.Diagnostics.Axes], colors.Limits, colors.Label, ...
+                        Tag="ColorScale");
+                    obj.own(scale);
+                    obj.Plots.Scale = scale;
+                else
+                    scale.setLimits(colors.Limits);
+                    scale.Colorbar.Label.String = colors.Label;
+                end
+            end
+            if ~isempty(scale) && isvalid(scale) && isvalid(scale.Colorbar)
+                scale.Colorbar.Visible = matlab.lang.OnOffSwitchState(continuous);
+            end
+            % Points already drawn take the new colours in place (no
+            % redraw, the zoom stays); new points take them in drawMap.
+            map = obj.Plots.Map;
+            % A colour bar carries continuous colours: the cohort keys show only their marker.
+            map.setKeys(colors.Names, colors.KeyColors, MutedCohorts=continuous);
+            if map.NumPoints == numel(obj.DrawnRows) && map.NumPoints > 0
+                map.setColors(obj.rowColors(obj.DrawnRows));
+            end
+            diagnostics = obj.Plots.Diagnostics;
+            diagnostics.setKeys(colors.Names, colors.KeyColors, MutedCohorts=continuous);
+            if diagnostics.NumPoints == obj.Data.NumSamples
+                diagnostics.setColors(obj.rowColors((1:obj.Data.NumSamples).'));
+            end
+        end
+
+        function drawMap(obj)
+            state = obj.State;
+            entry = obj.lookup(state.Method);
+            view = obj.Plots.Map;
+            pca = obj.pcaEntry(state);
+            components = obj.validComponents();
+            computed = [];
+            if entry.Explicit && isKey(obj.MapCache, obj.mapKey(state))
+                computed = obj.mapEntry(state);
+            end
+            signature = string(entry.Key) + "|" + mat2str(components) + "|" + state.NumComponents + ...
+                "|" + state.UseRecipe + "|" + ~isempty(computed) + "|" + string(obj.mapKey(state));
+            if signature == obj.Drawn.Map
+                return
+            end
+            obj.Drawn.Map = signature;
+            calCount = nnz(obj.IsCal);
+            others = nnz(~obj.IsCal);
+            if ~entry.Explicit
+                rows = (1:obj.Data.NumSamples).';
+                scores = pca.Scores;
+                view.setTitle("PCA scores");
+                info = "PC" + components(1) + " vs PC" + components(2) + " · mean-centred · fitted on " + ...
+                    calCount + " calibration";
+                if others > 0
+                    info = info + " · " + others + " projected";
+                end
+                view.setInfo(info + obj.recipeSuffix(state));
+                labels = strings(1, 2);
+                for k = 1:2
+                    labels(k) = sprintf('PC%d (%.1f %%)', components(k), pca.Explained(components(k)));
+                end
+                xlabel(view.Axes, labels(1));
+                ylabel(view.Axes, labels(2));
+                view.setPrompt("");
+                view.setPoints(scores(:, components(1)), scores(:, components(2)), obj.Cohort, obj.SampleIDs);
+                ellipse = patworks.outliers.scoreEllipse(pca.CalScores, Components=components);
+                view.setLimitCurve(ellipse.Curve(:, 1), ellipse.Curve(:, 2), "T² 95 %");
+                view.setZeroLines(true);
+            else
+                view.setTitle(entry.Label + " map");
+                view.setZeroLines(false);
+                view.setLimitCurve([], [], "");
+                xlabel(view.Axes, entry.Label + " 1");
+                ylabel(view.Axes, entry.Label + " 2");
+                if isempty(computed)
+                    rows = zeros(0, 1);
+                    view.setInfo("");
+                    view.setPrompt("Press Compute to fit the " + entry.Label + " map on the " + calCount + ...
+                        " calibration spectra");
+                else
+                    rows = find(computed.Placed);
+                    info = "mean-centred · fitted on " + calCount + " calibration";
+                    if others > 0 && entry.Transforms
+                        info = info + " · " + others + " placed by transform";
+                    elseif others > 0
+                        info = info + " · cannot place the " + others + " others";
+                    end
+                    if isfinite(computed.Trustworthiness)
+                        info = info + sprintf(" · trustworthiness %.2f", computed.Trustworthiness);
+                    end
+                    view.setInfo(info + obj.recipeSuffix(state));
+                    view.setPrompt("");
+                    view.setPoints(computed.Coordinates(rows, 1), computed.Coordinates(rows, 2), ...
+                        obj.Cohort(rows), obj.SampleIDs(rows));
+                end
+            end
+            obj.DrawnRows = rows;
+            if ~isempty(rows)
+                view.setColors(obj.rowColors(rows));
+            end
+            view.resetView();
+        end
+
+        function drawDiagnostics(obj)
+            state = obj.State;
+            signature = state.NumComponents + "|" + state.UseRecipe;
+            if signature == obj.Drawn.Diagnostics
+                return
+            end
+            obj.Drawn.Diagnostics = signature;
+            pca = obj.pcaEntry(state);
+            view = obj.Plots.Diagnostics;
+            view.setPoints(pca.T2Values, pca.QValues, obj.Cohort, obj.SampleIDs);
+            view.setColors(obj.rowColors((1:obj.Data.NumSamples).'));
+            view.setLimitLines(pca.T2.PredictionLimit, pca.Q.CriticalValue, "95 % limits");
+            above = pca.T2Values > pca.T2.PredictionLimit | pca.QValues > pca.Q.CriticalValue;
+            view.setInfo(state.NumComponents + " PC · limits from " + nnz(obj.IsCal) + ...
+                " calibration spectra · " + nnz(above) + " beyond a limit");
+            view.resetView();
+        end
+
+        function drawLower(obj)
+            state = obj.State;
+            components = obj.validComponents();
+            signature = obj.LowerView + "|" + mat2str(components) + "|" + state.NumComponents + ...
+                "|" + state.UseRecipe;
+            if signature == obj.Drawn.Lower
+                return
+            end
+            obj.Drawn.Lower = signature;
+            pca = obj.pcaEntry(state);
+            lower = obj.Plots.Lower;
+            ax = lower.Axes;
+            loadingsShown = obj.LowerView == "loadings";
+            set([lower.Lines, lower.Zero], 'Visible', matlab.lang.OnOffSwitchState(loadingsShown));
+            set([lower.Bars, lower.Cumulative], 'Visible', matlab.lang.OnOffSwitchState(~loadingsShown));
+            if loadingsShown
+                for k = 1:2
+                    c = components(k);
+                    set(lower.Lines(k), 'XData', pca.Axis, 'YData', pca.Loadings(:, c).', ...
+                        'DisplayName', sprintf('PC%d (%.1f %%)', c, pca.Explained(c)));
+                end
+                direction = 'normal';
+                if patworks.app.internal.SpectraView.isWavenumber(pca.AxisLabel)
+                    direction = 'reverse';
+                end
+                ax.XDir = direction;
+                xlabel(ax, pca.AxisLabel);
+                ylabel(ax, "Loading");
+                set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XLimitMethod', 'tight');
+                ax.Title.String = "Loadings";
+                ax.Subtitle.String = "PC" + components(1) + " and PC" + components(2) + ...
+                    obj.recipeSuffix(state);
+                lower.Legend.PlotChildren = lower.Lines;
+            else
+                count = numel(pca.Explained);
+                shades = repmat([0.74 0.80 0.87], count, 1);   % the other components, tinted
+                tab10 = patworks.plotting.internal.colorMap('tab10');
+                shades(components, :) = repmat(tab10(1, :), 2, 1);
+                set(lower.Bars, 'XData', 1:count, 'YData', pca.Explained, 'CData', shades);
+                set(lower.Cumulative, 'XData', 1:count, 'YData', cumsum(pca.Explained));
+                set(ax, 'XDir', 'normal', 'XLimMode', 'manual', 'XLim', [0.4, count + 0.6], ...
+                    'YLimMode', 'manual', 'YLim', [0 105], 'XTick', 1:count);
+                xlabel(ax, "Component");
+                ylabel(ax, "Explained variance (%)");
+                ax.Title.String = "Explained variance";
+                ax.Subtitle.String = sprintf('%.1f %% in %d components · PC%d and PC%d highlighted', ...
+                    sum(pca.Explained), count, components(1), components(2));
+                lower.Legend.PlotChildren = [lower.Bars, lower.Cumulative];
+            end
+            if loadingsShown
+                ax.XTickMode = 'auto';
+            end
+        end
+
+        function drawSelection(obj)
+            rows = obj.State.Selection;
+            [~, inMap] = ismember(rows, obj.DrawnRows);
+            map = obj.Plots.Map;
+            if map.NumPoints == numel(obj.DrawnRows) && map.Prompt == ""
+                wanted = reshape(sort(inMap(inMap > 0)), 1, []);
+                if ~isequal(map.Highlighted, wanted)
+                    map.highlight(wanted);
+                end
+            end
+            diagnostics = obj.Plots.Diagnostics;
+            if ~isequal(diagnostics.Highlighted, reshape(rows, 1, []))
+                diagnostics.highlight(rows);
+            end
+            T = patworks.app.internal.AppTheme;
+            obj.UI.SelectionText.Text = obj.selectionText(rows);
+            obj.UI.SelectionText.FontColor = T.MutedText;
+            obj.UI.CopySelection.Enable = matlab.lang.OnOffSwitchState(~isempty(rows));
+            obj.UI.ClearSelection.Enable = matlab.lang.OnOffSwitchState(~isempty(rows));
+        end
+
+        function rgb = rowColors(obj, rows)
+            % Colours of ROWS, or [] (cohort colours).
+            rgb = [];
+            if ~isempty(obj.Colors.RGB)
+                rgb = obj.Colors.RGB(rows, :);
+            end
+        end
+
+        function components = validComponents(obj)
+            % The chosen PCs, back to [1 2] when the model has fewer.
+            if any(obj.Components > obj.State.NumComponents)
+                obj.Components = [1 2];
+            end
+            components = obj.Components;
+        end
+
+        function text = selectionText(obj, rows)
+            % "S07 · Test · T² 3.21 · Q 0.0123 · extract 12.3", or a count.
+            if isempty(rows)
+                text = "No sample selected";
+                return
+            end
+            ids = obj.SampleIDs(rows);
+            if isscalar(rows)
+                pca = obj.pcaEntry(obj.State);
+                text = ids + " · row " + rows + " · " + obj.Cohort(rows) + ...
+                    sprintf(" · T² %.3g · Q %.3g", pca.T2Values(rows), pca.QValues(rows));
+                d = obj.Data;
+                if d.NumResponses > 0 && isfinite(d.Y(rows, 1))
+                    text = text + " · " + d.ResponseNames(1) + " " + sprintf('%.4g', d.Y(rows, 1));
+                end
+                return
+            end
+            shown = strjoin(ids(1:min(5, end)), ", ");
+            if numel(ids) > 5
+                shown = shown + ", …";
+            end
+            text = numel(rows) + " selected: " + shown;
+        end
+
+        function syncControls(obj)
+            state = obj.State;
+            entry = obj.lookup(state.Method);
+            setIfChanged(obj.UI.Method, 'Value', char(entry.Key));
+            setIfChanged(obj.UI.Count, 'Value', state.NumComponents);
+            if isempty(entry.Options)
+                obj.Form.show("");
+            else
+                obj.Form.show(entry.Key, entry.Options, state.Settings.(entry.Key));
+            end
+            computed = ~entry.Explicit || isKey(obj.MapCache, obj.mapKey(state));
+            obj.UI.Compute.Enable = matlab.lang.OnOffSwitchState(entry.Explicit && ~computed);
+            note = "";
+            if entry.Explicit && computed
+                note = "Computed";
+            elseif entry.Explicit
+                note = "Not computed for these settings";
+            end
+            obj.UI.ComputeNote.Text = note;
+            obj.UI.Recipe.Value = state.UseRecipe;
+            items = "PC" + string(1:state.NumComponents);
+            if ~isequal(string(obj.UI.PCx.Items), items)
+                set([obj.UI.PCx, obj.UI.PCy], 'Items', cellstr(items), 'ItemsData', 1:state.NumComponents);
+            end
+            components = obj.validComponents();
+            setIfChanged(obj.UI.PCx, 'Value', components(1));
+            setIfChanged(obj.UI.PCy, 'Value', components(2));
+            setIfChanged(obj.UI.ColorBy, 'Value', char(obj.ColorBy));
+            setIfChanged(obj.UI.Lower, 'Value', char(obj.LowerView));
+            code = cellstr(splitlines(obj.generateCode()));
+            if ~isequal(obj.UI.Code.Value, code)
+                obj.UI.Code.Value = code;
+            end
+        end
+
+        % ---- window ----------------------------------------------------
+
+        function buildControls(obj)
+            T = patworks.app.internal.AppTheme;
+            row = T.RowHeight;
+            heading = T.HeadingHeight;
+            side = obj.Layout.Sidebar;
+            side.RowHeight = {row, heading, row, row, 'fit', row, row, heading, row, row, row, ...
+                heading, 'fit', row, heading, '1x'};
+            side.ColumnWidth = {'1x'};
+            side.RowSpacing = T.Spacing / 2;
+
+            summary = obj.dataSummary();
+            uilabel(side, 'Text', summary, 'Tooltip', summary, 'FontColor', T.MutedText, 'Tag', 'Summary');
+            T.heading(side, 'Map');
+            library = obj.Library;
+            methodRow = labelled(side, 'Method');
+            obj.UI.Method = uidropdown(methodRow, 'Tag', 'Method', 'Items', cellstr([library.Label]), ...
+                'ItemsData', cellstr([library.Key]), 'Value', char(obj.State.Method), ...
+                'Tooltip', 'PCA scores (with T² ellipse), or a UMAP or t-SNE map (computed on Compute)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setMethod(source.Value)));
+            countRow = labelled(side, 'PCA components');
+            obj.UI.Count = uispinner(countRow, 'Tag', 'NumComponents', 'Limits', [2 max(3, obj.MaxComponents)], ...
+                'Step', 1, 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', ...
+                'Value', obj.State.NumComponents, 'Interruptible', 'off', ...
+                'Tooltip', 'Components of the PCA model behind the scores, loadings, T² and Q', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setNumComponents(source.Value)));
+            obj.Form = patworks.app.internal.SettingsForm(side, ...
+                Callback=@(name, value) obj.guarded(@() obj.setOption(name, value)), ...
+                EmptyText="PCA is refitted with every change.");
+            obj.own(obj.Form);
+            computeRow = uigridlayout(side, [1 2], 'ColumnWidth', {96, '1x'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            obj.UI.Compute = uibutton(computeRow, 'Text', 'Compute', 'Tag', 'Compute', ...
+                'Tooltip', 'Fit the UMAP or t-SNE map of these settings on the calibration rows', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.compute()));
+            obj.UI.ComputeNote = uilabel(computeRow, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'ComputeNote');
+            recipeText = "Apply the recipe (none given)";
+            if ~isempty(obj.Recipe)
+                recipeText = "Apply the recipe: " + obj.recipeText();
+            end
+            obj.UI.Recipe = uicheckbox(side, 'Tag', 'UseRecipe', 'Text', recipeText, ...
+                'Value', obj.State.UseRecipe, 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Recipe)), ...
+                'Tooltip', 'Fit the recipe on the calibration rows in front of every model', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
+
+            T.heading(side, 'View');
+            pcRow = uigridlayout(side, [1 4], 'ColumnWidth', {120, '1x', 'fit', '1x'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            uilabel(pcRow, 'Text', 'Components', 'FontColor', T.Text);
+            obj.UI.PCx = uidropdown(pcRow, 'Tag', 'PCx', 'Items', {'PC1'}, 'ItemsData', 1, ...
+                'Tooltip', 'Component on the horizontal axis of the scores (and the first loading)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showComponents([source.Value, obj.Components(2)])));
+            uilabel(pcRow, 'Text', 'vs', 'FontColor', T.MutedText);
+            obj.UI.PCy = uidropdown(pcRow, 'Tag', 'PCy', 'Items', {'PC1'}, 'ItemsData', 1, ...
+                'Tooltip', 'Component on the vertical axis of the scores (and the second loading)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showComponents([obj.Components(1), source.Value])));
+            colorRow = labelled(side, 'Colour by');
+            [keys, labels] = obj.colorItems();
+            obj.UI.ColorBy = uidropdown(colorRow, 'Tag', 'ColorBy', 'Items', cellstr(labels), ...
+                'ItemsData', cellstr(keys), 'Value', char(obj.ColorBy), ...
+                'Tooltip', 'Colour the samples in every view; the marker shows the cohort', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.colorBy(source.Value)));
+            lowerRow = labelled(side, 'Lower plot');
+            obj.UI.Lower = uidropdown(lowerRow, 'Tag', 'LowerView', ...
+                'Items', {'Loadings over the axis', 'Explained variance'}, ...
+                'ItemsData', {'loadings', 'variance'}, 'Value', char(obj.LowerView), ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showLower(source.Value)));
+
+            T.heading(side, 'Selection');
+            obj.UI.SelectionText = uilabel(side, 'Text', 'No sample selected', 'WordWrap', 'on', ...
+                'FontColor', T.MutedText, 'Tag', 'SelectionText');
+            buttons = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', 'fit'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            obj.UI.CopySelection = uibutton(buttons, 'Text', 'Copy IDs', 'Tag', 'CopySelection', ...
+                'Tooltip', 'Copy the SampleIDs of the selection as a string array', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.copySelection()));
+            obj.UI.ClearSelection = uibutton(buttons, 'Text', 'Clear', 'Tag', 'ClearSelection', ...
+                'Tooltip', 'Select nothing (Esc)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.clearSelection()));
+            uibutton(buttons, 'Text', 'Reset view', 'Tag', 'ResetView', ...
+                'Tooltip', 'Automatic limits in every plot (or double-click a plot)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
+
+            T.heading(side, 'Code');
+            obj.UI.Code = uitextarea(side, 'Tag', 'Code', 'Editable', 'off', ...
+                'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'WordWrap', 'off');
+
+            % Map and diagnostics side by side (three fifths of the
+            % height), the loadings across the full width below.
+            stack = obj.plotStack(1);
+            stack.GridSize = [5 2];
+            mapAxes = nexttile(stack, 1, [3 1]);
+            diagnosticsAxes = nexttile(stack, 2, [3 1]);
+            lowerAxes = nexttile(stack, 7, [2 2]);
+            obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, Title="PCA scores", Tag="MapView");
+            obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, ...
+                Title="Influence: T² vs Q", XLabel="Hotelling T²", YLabel="Q residuals", ...
+                Tag="DiagnosticsView");
+            obj.own(obj.Plots.Map);
+            obj.own(obj.Plots.Diagnostics);
+            for view = [obj.Plots.Map, obj.Plots.Diagnostics]
+                view.ResetFcn = @() obj.guarded(@() obj.resetView());
+            end
+            obj.own(listener(obj.Plots.Map, 'PointsClicked', ...
+                @(~, data) obj.guarded(@() obj.onPicked(data, true, "click"))));
+            obj.own(listener(obj.Plots.Map, 'PointsBrushed', ...
+                @(~, data) obj.guarded(@() obj.onPicked(data, true, "brush"))));
+            obj.own(listener(obj.Plots.Diagnostics, 'PointsClicked', ...
+                @(~, data) obj.guarded(@() obj.onPicked(data, false, "click"))));
+            obj.own(listener(obj.Plots.Diagnostics, 'PointsBrushed', ...
+                @(~, data) obj.guarded(@() obj.onPicked(data, false, "brush"))));
+            obj.Plots.Lower = buildLower(lowerAxes);
+        end
+
+        function onPicked(obj, data, fromMap, gesture)
+            % A click or brush in a scatter view: rows of Data.
+            indices = data.Indices;
+            if fromMap
+                rows = obj.DrawnRows(indices);
+            else
+                rows = indices(:);
+            end
+            rows = reshape(rows, [], 1);
+            if gesture == "click" && ~data.Additive
+                if isempty(rows)
+                    if ~isempty(obj.State.Selection)
+                        obj.clearSelection();
+                    end
+                else
+                    obj.selectSamples(rows);
+                end
+                return
+            end
+            current = obj.State.Selection;
+            if gesture == "click" && ~isempty(rows) && any(current == rows(1))
+                candidate = obj.State;   % Shift+click on a selected sample takes it out
+                candidate.Selection = current(current ~= rows(1));
+                obj.transact(obj.selectionText(candidate.Selection), candidate, Record=false);
+            elseif ~isempty(rows)
+                obj.selectSamples(rows, true);
+            end
+        end
+
+        function text = dataSummary(obj)
+            d = obj.Data;
+            calCount = nnz(obj.IsCal);
+            text = calCount + " spectra × " + d.NumVariables + " variables";
+            if ~all(obj.IsCal)
+                names = unique(lower(obj.Cohort(~obj.IsCal)), 'stable');
+                text = calCount + " calibration + " + nnz(~obj.IsCal) + " " + ...
+                    strjoin(reshape(names, 1, []), "/") + " · " + d.NumVariables + " variables";
+            end
+            if ~isempty(obj.Curation)
+                text = text + " · curated";
+            end
+            if strlength(d.Name) > 0
+                text = d.Name + "  ·  " + text;
+            end
+        end
+
+        function [lines, name] = dataLines(obj)
+            % The data in the script: the matrix wrapped, the curation applied.
+            lines = "% Exploratory analysis built in patworks.app.Explore";
+            name = obj.VariableName;
+            if obj.InputKind == "matrix"
+                source = name;
+                if strlength(source) == 0 || ~isvarname(source)
+                    source = "X";
+                end
+                parts = obj.MatrixParts;
+                call = "patworks.SpectralData(" + source;
+                if parts.Y
+                    call = call + ", Y=y";
+                end
+                if parts.Axis
+                    call = call + ", Axis=axisValues";
+                end
+                if parts.Samples
+                    call = call + ", Samples=samples";
+                end
+                name = "data";
+                lines(end+1) = name + " = " + call + ");";
+            elseif strlength(name) == 0 || ~isvarname(name)
+                name = "data";
+            else
+                % The data is read again after the script assigns these.
+                [name, lines] = patworks.app.internal.scriptName(name, lines, ["model", "t2", "q", ...
+                    "map", "selectedRows", "selection"]);
+            end
+            if ~isempty(obj.Curation)
+                lines = [lines, splitlines(obj.Curation.generateCode(name, obj.Original)).'];
+                name = name + "Curated";
+            end
+        end
+
+        function lines = figureLines(obj, dataName, calName)
+            % The views as figures, commented out.
+            colorArg = "";
+            if obj.ColorBy == "cohort"
+                if ~all(obj.IsCal)
+                    colorArg = ", ColorBy=""role""";
+                end
+            else
+                parts = split(obj.ColorBy, ":");
+                colorArg = ", ColorBy=""" + join(parts(2:end), ":") + """";
+            end
+            components = obj.validComponents();
+            lines = ["% The views as figures:", ...
+                "% patworks.plot.scores(model, " + dataName + ", Components=" + mat2str(components) + ...
+                colorArg + ");", ...
+                "% patworks.plot.loadings(model, " + calName + ", Components=" + mat2str(components) + ");", ...
+                "% patworks.plot.outlierMap(model, " + dataName + ", Calibration=" + calName + colorArg + ");"];
+            entry = obj.lookup(obj.State.Method);
+            if entry.Explicit
+                target = dataName;
+                if ~entry.Transforms
+                    target = calName;
+                end
+                lines(end+1) = "% patworks.plot.embedding(map, " + target + colorArg + ");";
+            end
+        end
+    end
+end
+
+% ---- local functions -------------------------------------------------------
+
+function library = mapLibrary(count)
+    % The maps the window offers, with the settings it edits (SettingsForm
+    % specs) and their starting values for COUNT calibration rows.
+    top = max(2, count - 1);
+    library = [ ...
+        mapEntry("pca", "PCA scores", "patworks.decomposition.PCA", emptySpecs(), struct(), true, false)
+        mapEntry("umap", "UMAP", "patworks.decomposition.UMAP", [ ...
+            spec("NumNeighbors", "integer", [2 top], 1)
+            spec("MinDist", "number", [0 1], 0.05)
+            spec("MaxIterations", "integer", [10 5000], 50)
+            spec("Seed", "integer", [0 1e6], 1)], ...
+            struct('NumNeighbors', min(15, top), 'MinDist', 0.1, 'MaxIterations', 300, 'Seed', 0), true, true)
+        mapEntry("tsne", "t-SNE", "patworks.decomposition.TSNE", [ ...
+            spec("Perplexity", "number", [2 top], 1)
+            spec("MaxIterations", "integer", [50 10000], 50)
+            spec("Seed", "integer", [0 1e6], 1)], ...
+            struct('Perplexity', max(2, min(30, floor((count - 1) / 3))), 'MaxIterations', 1000, 'Seed', 0), ...
+            false, true)];
+end
+
+function entry = mapEntry(key, label, className, options, defaults, transforms, explicit)
+    entry = struct('Key', string(key), 'Label', string(label), 'Class', string(className), ...
+        'Options', options, 'Defaults', defaults, 'Transforms', transforms, 'Explicit', explicit);
+end
+
+function value = spec(name, kind, limits, step)
+    value = struct('Name', string(name), 'Kind', string(kind), 'Limits', limits, 'Step', step, ...
+        'Choices', strings(1, 0));
+end
+
+function value = emptySpecs()
+    value = struct('Name', {}, 'Kind', {}, 'Limits', {}, 'Step', {}, 'Choices', {});
+end
+
+function text = optionText(entry, values)
+    % "NumNeighbors=15, MinDist=0.1, ...": the settings as name-value code,
+    % each literal reading back as exactly the stored value (0.1 + 0.05 is
+    % written 0.15000000000000002), so the code and the map cache key agree.
+    parts = strings(1, 0);
+    for option = reshape(entry.Options, 1, [])
+        parts(end+1) = option.Name + "=" + ...
+            patworks.app.internal.ModelCatalogue.literal(values.(option.Name)); %#ok<AGROW>
+    end
+    text = strjoin(parts, ", ");
+end
+
+function row = labelled(parent, text)
+    % A sidebar row: a label, then the control the caller adds.
+    T = patworks.app.internal.AppTheme;
+    row = uigridlayout(parent, [1 2], 'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], ...
+        'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+    uilabel(row, 'Text', text, 'FontColor', T.Text);
+end
+
+function releaseLegends(views)
+    for view = views
+        if isvalid(view)
+            view.holdLegend(false);
+        end
+    end
+end
+
+function setIfChanged(control, name, value)
+    if ~isequal(control.(name), value)
+        control.(name) = value;
+    end
+end
+
+function lower = buildLower(ax)
+    % The lower plot: two loading lines over the axis, or the explained
+    % variance bars with the cumulative line; both built once.
+    T = patworks.app.internal.AppTheme;
+    S = patworks.plotting.Style;
+    hold(ax, 'on');
+    patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
+    try
+        ax.Toolbar.Visible = 'off';
+    catch
+    end
+    ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
+    ax.TitleHorizontalAlignment = 'left';
+    set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text, 'Tag', 'LowerViewTitle');
+    set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
+        'Tag', 'LowerViewInfo');
+    ax.Tag = 'LowerPlot';
+    tab10 = patworks.plotting.internal.colorMap('tab10');
+    quiet = {'HitTest', 'off', 'PickableParts', 'none'};
+    lines = [line(ax, NaN, NaN, 'Color', tab10(1, :), 'LineWidth', S.LineWidth, 'Tag', 'PATworksLoading', quiet{:}), ...
+        line(ax, NaN, NaN, 'Color', tab10(2, :), 'LineWidth', S.LineWidth, 'Tag', 'PATworksLoading', quiet{:})];
+    zero = yline(ax, 0, ':', 'Color', patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
+        'HandleVisibility', 'off', quiet{:});
+    bars = bar(ax, 1, 0, 0.7, 'FaceColor', 'flat', 'EdgeColor', 'none', 'DisplayName', 'Explained', ...
+        'Visible', 'off', 'Tag', 'PATworksExplained', quiet{:});
+    cumulative = line(ax, NaN, NaN, 'Color', patworks.plotting.internal.colorRgb(S.ReferenceColor), ...
+        'Marker', 'o', 'MarkerSize', 5, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1.2, ...
+        'DisplayName', 'Cumulative', 'Visible', 'off', 'Tag', 'PATworksCumulative', quiet{:});
+    legendHandle = legend(ax, lines, 'Location', 'northeast', 'AutoUpdate', 'off', ...
+        'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Interpreter', 'none');
+    lower = struct('Axes', ax, 'Lines', lines, 'Zero', zero, 'Bars', bars, ...
+        'Cumulative', cumulative, 'Legend', legendHandle);
+end

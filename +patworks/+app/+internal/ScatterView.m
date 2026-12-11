@@ -1,0 +1,700 @@
+classdef ScatterView < handle
+    %ScatterView - Sample scatter of a PATworks app: cohorts, colours, selection, limits
+    %   V = patworks.app.internal.ScatterView(AX, Name=Value) draws a sample
+    %   map in the axes AX (for example a tile of the window's tiledlayout):
+    %   scores, an embedding, or two diagnostics against each other.
+    %   setPoints(V, X, Y, COHORT, NAMES) shows one point per sample, one
+    %   scatter object per cohort, so the marker tells the cohort apart
+    %   (calibration circles, test squares, validation triangles, as
+    %   patworks.plot.internal.roleStyle gives them). setColors(V, RGB)
+    %   colours each point (n-by-3; [] = the cohort colours); the window
+    %   maps classes or values to colours and names them with setKeys.
+    %   Every point stays drawn; nothing is subsampled.
+    %
+    %   The selection (highlight) is a dark ring around each selected point
+    %   with its name beside it (at most MaxLabels names). Limits are coral
+    %   and dashed: setLimitCurve draws a curve (a confidence ellipse),
+    %   setLimitLines a vertical and a horizontal limit. setZeroLines draws
+    %   dotted lines through the origin. The legend sits in one row above
+    %   the plot: one entry per cohort ("Calibration · 40") or per key,
+    %   then the limit and the selection.
+    %
+    %   Mouse (a click is a press and release without moving):
+    %       drag          - pan
+    %       scroll        - zoom
+    %       double-click  - reset the view (ResetFcn, else resetView)
+    %       click         - PointsClicked: the nearest point, if it lies
+    %                       within 4 % of the axes; Indices empty
+    %                       otherwise (a click on empty space)
+    %       Shift+click   - PointsClicked with Additive true
+    %       Shift+drag    - PointsBrushed: the points inside the box
+    %                       (Additive true)
+    %
+    %   Options:
+    %       Title, XLabel, YLabel - text of the title and the axis labels
+    %       Tag       - tag of the axes; the title, subtitle and prompt get
+    %                   Tag+"Title", Tag+"Info" and Tag+"Prompt"
+    %       MaxLabels - most selected points named on the plot (10)
+    %
+    %   Methods:
+    %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
+    %                                one string per point)
+    %       setColors(V, RGB)      - n-by-3 colours, or [] (cohort colours)
+    %       setKeys(V, NAMES, COLORS) - legend entries for the colours (a
+    %                                filled circle each); [] = the cohorts
+    %       highlight(V, ROWS)     - ring and name the points ROWS
+    %       setLimitCurve(V, X, Y, NAME) - a coral dashed curve ([] removes)
+    %       setLimitLines(V, XLIMIT, YLIMIT, NAME) - coral dashed lines (NaN:
+    %                                none)
+    %       setZeroLines(V, TF)    - dotted lines through zero
+    %       setTitle(V, TEXT), setInfo(V, TEXT), setPrompt(V, TEXT)
+    %       holdLegend(V, TF)      - hold the legend while several changes
+    %                                are made; false updates it once
+    %       resetView(V)           - automatic limits again
+    %       clickAt(V, X, Y, ADD), brush(V, XRANGE, YRANGE, ADD) - what the
+    %                                mouse gestures do
+    %
+    %   Events (data: patworks.app.internal.SpectraEventData with Indices
+    %   and Additive):
+    %       PointsClicked, PointsBrushed
+    %
+    %   Example:
+    %       fig = uifigure(Visible="off");
+    %       ax = axes(fig);
+    %       v = patworks.app.internal.ScatterView(ax, Title="Scores");
+    %       setPoints(v, randn(20, 1), randn(20, 1), repmat("Calibration", 20, 1), "S" + (1:20).');
+    %       highlight(v, [3 7]);
+    %       delete(v); delete(fig)
+    %
+    %   See also patworks.app.Explore, patworks.app.internal.SpectraView
+
+    events
+        PointsClicked   % A click picked the nearest point (Indices may be empty)
+        PointsBrushed   % A Shift+drag box picked the points inside it
+    end
+
+    properties (SetAccess = private)
+        Axes                               % The axes
+        X = zeros(0, 1)                    % Point coordinates
+        Y = zeros(0, 1)
+        Cohort = strings(0, 1)             % Cohort of each point
+        Names = strings(0, 1)              % Name of each point (labels, status)
+        Colors = []                        % n-by-3 colours, [] = by cohort
+        Highlighted = zeros(1, 0)          % Selected points
+        Prompt (1,1) string = ""           % Message shown instead of the points
+        MaxLabels (1,1) double = 10        % Most selected points named on the plot
+        MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
+    end
+
+    properties
+        ResetFcn = []                      % Called on double-click (default resetView)
+    end
+
+    properties (Dependent, SetAccess = private)
+        NumPoints
+    end
+
+    properties (Access = private)
+        Groups = struct('Name', {}, 'Rows', {}, 'Handle', {}, 'Key', {})
+        ColorKeys = gobjects(1, 0)
+        SelectionMarks
+        Labels = gobjects(1, 0)
+        LimitCurve
+        LimitX
+        LimitY
+        LimitKey
+        SelectedKey
+        ZeroX
+        ZeroY
+        TitleLabel
+        InfoLabel
+        PromptLabel
+        Legend = []
+        LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
+        LegendStale (1,1) logical = false  % A change waits for the release
+        BrushBox = []
+        Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
+    end
+
+    methods
+        function obj = ScatterView(ax, options)
+            arguments
+                ax
+                options.Title (1,1) string = ""
+                options.XLabel (1,1) string = ""
+                options.YLabel (1,1) string = ""
+                options.Tag (1,1) string = ""
+                options.MaxLabels (1,1) double {mustBeNonnegative} = 10
+            end
+            T = patworks.app.internal.AppTheme;
+            S = patworks.plotting.Style;
+            obj.Axes = ax;
+            obj.MaxLabels = options.MaxLabels;
+            ax.Tag = options.Tag;
+            hold(ax, 'on');
+            patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+            try
+                ax.Toolbar.Visible = 'off';   % it floats over the data; double-click resets
+            catch
+            end
+            ax.Interactions = [panInteraction, zoomInteraction];
+            ax.TitleHorizontalAlignment = 'left';
+            obj.TitleLabel = ax.Title;
+            obj.InfoLabel = ax.Subtitle;
+            set(obj.TitleLabel, 'String', options.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', ...
+                'Color', T.Text, 'Tag', options.Tag + "Title");
+            set(obj.InfoLabel, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+                'Color', T.MutedText, 'Tag', options.Tag + "Info", 'Interpreter', 'none');
+            obj.PromptLabel = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
+                'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+                'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
+                'HandleVisibility', 'off', 'Tag', options.Tag + "Prompt");
+            if strlength(options.XLabel) > 0
+                xlabel(ax, options.XLabel);
+            end
+            if strlength(options.YLabel) > 0
+                ylabel(ax, options.YLabel);
+            end
+            ax.ButtonDownFcn = @(~, ~) obj.onPress();
+
+            quiet = {'HitTest', 'off', 'PickableParts', 'none'};
+            zeroColor = patworks.plotting.internal.colorRgb(S.ZeroLineColor);
+            obj.ZeroX = xline(ax, 0, ':', 'Color', zeroColor, 'HandleVisibility', 'off', ...
+                'Visible', 'off', 'Tag', 'PATworksZeroLine', quiet{:});
+            obj.ZeroY = yline(ax, 0, ':', 'Color', zeroColor, 'HandleVisibility', 'off', ...
+                'Visible', 'off', 'Tag', 'PATworksZeroLine', quiet{:});
+            coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+            obj.LimitCurve = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
+                'Tag', 'PATworksLimitCurve', quiet{:});
+            obj.LimitX = xline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
+                'HandleVisibility', 'off', 'Tag', 'PATworksLimitX', quiet{:});
+            obj.LimitY = yline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
+                'HandleVisibility', 'off', 'Tag', 'PATworksLimitY', quiet{:});
+            obj.LimitKey = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
+                'Tag', 'PATworksLimitKey', quiet{:});
+            obj.SelectionMarks = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
+                'MarkerSize', 11, 'LineWidth', 1.6, 'Color', T.Selection, ...
+                'Tag', 'PATworksSelection', quiet{:});
+            obj.SelectedKey = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
+                'MarkerSize', 9, 'LineWidth', 1.6, 'Color', T.Selection, ...
+                'Tag', 'PATworksSelectedKey', quiet{:});
+        end
+
+        function delete(obj)
+            %DELETE - Remove the drawn objects (the axes stay)
+            parts = [obj.Labels(:); obj.ColorKeys(:)];
+            for k = 1:numel(obj.Groups)
+                parts = [parts; obj.Groups(k).Handle; obj.Groups(k).Key]; %#ok<AGROW>
+            end
+            parts = parts(isgraphics(parts));
+            delete(parts);
+        end
+
+        function count = get.NumPoints(obj)
+            count = numel(obj.X);
+        end
+
+        function setPoints(obj, x, y, cohort, names)
+            %setPoints - Show one point per sample, a scatter object per cohort
+            %   setPoints(V, X, Y, COHORT, NAMES). The objects of a cohort
+            %   are reused and only moved when the cohorts stay the same.
+            arguments
+                obj
+                x (:,1) double
+                y (:,1) double
+                cohort (:,1) string
+                names (:,1) string = "Point " + string((1:numel(x)).')
+            end
+            if numel(y) ~= numel(x) || numel(cohort) ~= numel(x) || numel(names) ~= numel(x)
+                error('patworks:app:PointsSize', 'X, Y, COHORT and NAMES need one value per point.');
+            end
+            obj.X = x;
+            obj.Y = y;
+            obj.Names = names;
+            if ~isequal(cohort, obj.Cohort) || isempty(obj.Groups)
+                obj.Cohort = cohort;
+                obj.buildGroups();
+            end
+            if size(obj.Colors, 1) ~= numel(x)
+                obj.Colors = [];
+            end
+            obj.drawPoints();
+            obj.Highlighted = obj.Highlighted(obj.Highlighted <= numel(x));
+            obj.drawSelection();
+            obj.drawLegend();
+        end
+
+        function setColors(obj, rgb)
+            %setColors - Colour each point (n-by-3), or by cohort ([])
+            arguments
+                obj
+                rgb double = []
+            end
+            if ~isempty(rgb) && ~isequal(size(rgb), [numel(obj.X) 3])
+                error('patworks:app:ColorSize', 'Give one RGB colour per point (%d-by-3).', numel(obj.X));
+            end
+            obj.Colors = rgb;
+            obj.drawPoints();
+            obj.drawLegend();
+        end
+
+        function setKeys(obj, names, colors, options)
+            %setKeys - Legend entries for the point colours ([] = the cohorts)
+            %   setKeys(V, NAMES, COLORS) names each colour (one row of
+            %   COLORS per name) with a filled circle in the legend; the
+            %   cohorts are then named by their marker in grey when there
+            %   are several. setKeys(V, [], []) names the cohorts again.
+            %   setKeys(V, [], [], MutedCohorts=true) names the cohorts by
+            %   their marker in grey: the points are coloured by a
+            %   continuous scale (a colour bar), not by cohort.
+            arguments
+                obj
+                names (:,1) string = strings(0, 1)
+                colors double = zeros(0, 3)
+                options.MutedCohorts (1,1) logical = false
+            end
+            obj.MutedCohorts = options.MutedCohorts;
+            delete(obj.ColorKeys(isgraphics(obj.ColorKeys)));
+            obj.ColorKeys = gobjects(1, 0);
+            for k = 1:numel(names)
+                obj.ColorKeys(k) = line(obj.Axes, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
+                    'MarkerSize', 8, 'MarkerFaceColor', colors(k, :), 'MarkerEdgeColor', [1 1 1], ...
+                    'DisplayName', names(k), 'HitTest', 'off', 'PickableParts', 'none', ...
+                    'Tag', 'PATworksColorKey');
+            end
+            obj.drawLegend();
+        end
+
+        function highlight(obj, rows)
+            %highlight - Ring and name the points ROWS (empty = none)
+            rows = reshape(double(rows), 1, []);
+            if any(rows < 1 | rows > numel(obj.X) | rows ~= fix(rows))
+                error('patworks:app:PointIndex', 'Points are 1 to %d.', numel(obj.X));
+            end
+            obj.Highlighted = rows;
+            obj.drawSelection();
+            obj.drawLegend();
+        end
+
+        function setLimitCurve(obj, x, y, name)
+            %setLimitCurve - A coral dashed curve (a confidence ellipse); [] removes it
+            arguments
+                obj
+                x double = []
+                y double = []
+                name (1,1) string = ""
+            end
+            if isempty(x)
+                set(obj.LimitCurve, 'XData', NaN, 'YData', NaN);
+            else
+                set(obj.LimitCurve, 'XData', x(:).', 'YData', y(:).');
+            end
+            obj.LimitKey.DisplayName = name;
+            obj.drawLegend();
+        end
+
+        function setLimitLines(obj, xLimit, yLimit, name)
+            %setLimitLines - Coral dashed limits: vertical at XLIMIT, horizontal at YLIMIT (NaN: none)
+            arguments
+                obj
+                xLimit (1,1) double = NaN
+                yLimit (1,1) double = NaN
+                name (1,1) string = ""
+            end
+            placeLine(obj.LimitX, xLimit);
+            placeLine(obj.LimitY, yLimit);
+            obj.LimitKey.DisplayName = name;
+            obj.drawLegend();
+        end
+
+        function setZeroLines(obj, shown)
+            %setZeroLines - Dotted lines through the origin
+            state = matlab.lang.OnOffSwitchState(logical(shown) && obj.Prompt == "");
+            set([obj.ZeroX, obj.ZeroY], 'Visible', state);
+            obj.ZeroX.UserData = logical(shown);
+        end
+
+        function setTitle(obj, text)
+            %setTitle - Text of the title (only set when it changes)
+            if ~strcmp(string(obj.TitleLabel.String), text)
+                obj.TitleLabel.String = text;
+            end
+        end
+
+        function setInfo(obj, text)
+            %setInfo - Text of the info line (the subtitle)
+            if ~strcmp(string(obj.InfoLabel.String), text)
+                obj.InfoLabel.String = text;
+            end
+        end
+
+        function setPrompt(obj, text)
+            %setPrompt - A centred message instead of the points ("" = the points)
+            arguments
+                obj
+                text (1,1) string
+            end
+            if text == obj.Prompt
+                return
+            end
+            obj.Prompt = text;
+            shown = matlab.lang.OnOffSwitchState(text == "");
+            obj.PromptLabel.String = text;
+            obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(text ~= "");
+            obj.Axes.Visible = shown;
+            handles = [obj.SelectionMarks, obj.LimitCurve];
+            for k = 1:numel(obj.Groups)
+                handles = [handles, obj.Groups(k).Handle]; %#ok<AGROW>
+            end
+            set(handles, 'Visible', shown);
+            set(obj.Labels(isgraphics(obj.Labels)), 'Visible', shown);
+            if text ~= ""
+                set([obj.LimitX, obj.LimitY, obj.ZeroX, obj.ZeroY], 'Visible', 'off');
+            else
+                set(obj.LimitX, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitX.UserData, true)));
+                set(obj.LimitY, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitY.UserData, true)));
+                obj.setZeroLines(isequal(obj.ZeroX.UserData, true));
+            end
+            if ~isempty(obj.Legend) && isvalid(obj.Legend)
+                obj.Legend.Visible = shown;
+            end
+        end
+
+        function holdLegend(obj, held)
+            %holdLegend - Update the legend once after several changes
+            %   holdLegend(V, true) makes the changes that follow leave the
+            %   legend alone; holdLegend(V, false) brings it up to date
+            %   once (a window's draw changes points, colours, limits and
+            %   selection in one go).
+            arguments
+                obj
+                held (1,1) logical
+            end
+            obj.LegendHeld = held;
+            if ~held && obj.LegendStale
+                obj.drawLegend();
+            end
+        end
+
+        function resetView(obj)
+            %resetView - Automatic limits again
+            set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
+        end
+
+        function index = clickAt(obj, x, y, additive)
+            %clickAt - The point nearest to (X, Y); fires PointsClicked
+            %   INDEX = clickAt(V, X, Y) is the nearest point when it lies
+            %   within 4 % of the axes range (in both directions together),
+            %   else empty (a click on empty space). clickAt(..., true) is
+            %   a Shift+click: the event's Additive is true.
+            if nargin < 4
+                additive = false;
+            end
+            index = zeros(1, 0);
+            if ~isempty(obj.X) && obj.Prompt == ""
+                xSpan = max(diff(obj.Axes.XLim), eps);
+                ySpan = max(diff(obj.Axes.YLim), eps);
+                distance = hypot((obj.X - x) / xSpan, (obj.Y - y) / ySpan);
+                [gap, nearest] = min(distance);
+                if gap <= 0.04
+                    index = nearest;
+                end
+            end
+            notify(obj, 'PointsClicked', patworks.app.internal.SpectraEventData(index, [], ...
+                logical(additive)));
+        end
+
+        function indices = brush(obj, xRange, yRange, additive)
+            %brush - The points inside a box; fires PointsBrushed
+            arguments
+                obj
+                xRange (1,2) double
+                yRange (1,2) double
+                additive (1,1) logical = true
+            end
+            xRange = sort(xRange);
+            yRange = sort(yRange);
+            indices = reshape(find(obj.X >= xRange(1) & obj.X <= xRange(2) & ...
+                obj.Y >= yRange(1) & obj.Y <= yRange(2)), 1, []);
+            notify(obj, 'PointsBrushed', patworks.app.internal.SpectraEventData(indices, [], additive));
+        end
+    end
+
+    methods (Hidden)
+        function simulateGesture(obj, kind, from, to, options)
+            %simulateGesture - A mouse gesture without a mouse (for tests)
+            %   simulateGesture(V, KIND, FROM, TO) runs what the figure
+            %   callbacks run for a press of KIND ("normal", "extend",
+            %   "alt" or "open") at axes point FROM, a drag to TO and the
+            %   release there. Moved=false releases where the button went
+            %   down; Release=false stops before the release.
+            arguments
+                obj
+                kind (1,1) string
+                from (1,2) double
+                to (1,2) double = from
+                options.Moved (1,1) logical = ~isequal(from, to)
+                options.Release (1,1) logical = true
+            end
+            fig = ancestor(obj.Axes, 'figure');
+            pressed = [100 100];
+            obj.press(fig, kind, from, pressed);
+            if obj.Brush.Kind == ""
+                return
+            end
+            if obj.Brush.Kind == "brush"
+                obj.dragTo(to);
+            end
+            if options.Release
+                obj.release(fig, to, pressed + 10 * options.Moved);
+            end
+        end
+    end
+
+    methods (Access = private)
+        function buildGroups(obj)
+            % One scatter object per cohort (marker and colour of its
+            % role) and its legend key; old ones are removed.
+            for k = 1:numel(obj.Groups)
+                delete(obj.Groups(k).Handle(isgraphics(obj.Groups(k).Handle)));
+                delete(obj.Groups(k).Key(isgraphics(obj.Groups(k).Key)));
+            end
+            S = patworks.plotting.Style;
+            names = unique(obj.Cohort, 'stable');
+            groups = struct('Name', {}, 'Rows', {}, 'Handle', {}, 'Key', {});
+            other = 0;
+            for k = 1:numel(names)
+                if ~patworks.plot.internal.isStandardRole(names(k))
+                    other = other + 1;
+                end
+                [color, marker] = patworks.plot.internal.roleStyle(names(k), max(other, 1), names);
+                rows = find(obj.Cohort == names(k));
+                handle = scatter(obj.Axes, NaN, NaN, S.MarkerSize, color, marker, 'filled', ...
+                    'MarkerFaceAlpha', S.MarkerAlpha, 'MarkerEdgeColor', [1 1 1], 'LineWidth', 0.4, ...
+                    'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'PATworksPoints', ...
+                    'UserData', names(k));
+                key = line(obj.Axes, NaN, NaN, 'LineStyle', 'none', 'Marker', marker, ...
+                    'MarkerSize', 8, 'MarkerFaceColor', color, 'MarkerEdgeColor', [1 1 1], ...
+                    'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'PATworksCohortKey', ...
+                    'UserData', color);
+                groups(k) = struct('Name', names(k), 'Rows', rows, 'Handle', handle, 'Key', key); %#ok<AGROW>
+            end
+            obj.Groups = groups;
+            % The selection rings stay on top of every point: a new line
+            % object is drawn last (cheaper than uistack, which reorders
+            % every child of the axes).
+            marks = obj.SelectionMarks;
+            obj.SelectionMarks = line(obj.Axes, marks.XData, marks.YData, 'LineStyle', 'none', ...
+                'Marker', 'o', 'MarkerSize', 11, 'LineWidth', 1.6, 'Color', marks.Color, ...
+                'Visible', marks.Visible, 'Tag', 'PATworksSelection', 'HitTest', 'off', ...
+                'PickableParts', 'none');
+            delete(marks);
+        end
+
+        function drawPoints(obj)
+            for k = 1:numel(obj.Groups)
+                group = obj.Groups(k);
+                rows = group.Rows;
+                handle = group.Handle;
+                if isempty(obj.Colors)
+                    color = group.Key.UserData;
+                else
+                    color = obj.Colors(rows, :);
+                end
+                set(handle, 'XData', obj.X(rows), 'YData', obj.Y(rows), 'CData', color);
+                if obj.Prompt ~= ""
+                    handle.Visible = 'off';
+                end
+            end
+        end
+
+        function drawSelection(obj)
+            rows = obj.Highlighted;
+            set(obj.SelectionMarks, 'XData', [obj.X(rows); NaN].', 'YData', [obj.Y(rows); NaN].');
+            % Names beside the first MaxLabels selected points.
+            named = rows(1:min(numel(rows), obj.MaxLabels));
+            T = patworks.app.internal.AppTheme;
+            for k = numel(obj.Labels) + 1:numel(named)
+                obj.Labels(k) = text(obj.Axes, NaN, NaN, '', 'FontName', T.FontName, ...
+                    'FontSize', T.StatusFontSize, 'Color', T.Text, 'Interpreter', 'none', ...
+                    'VerticalAlignment', 'bottom', 'HitTest', 'off', 'PickableParts', 'none', ...
+                    'Clipping', 'on', 'Tag', 'PATworksPointLabel');
+            end
+            for k = 1:numel(named)
+                set(obj.Labels(k), 'Position', [obj.X(named(k)), obj.Y(named(k)), 0], ...
+                    'String', "  " + obj.Names(named(k)), ...
+                    'Visible', matlab.lang.OnOffSwitchState(obj.Prompt == ""));
+            end
+            set(obj.Labels(numel(named) + 1:end), 'Visible', 'off');
+        end
+
+        function drawLegend(obj)
+            % Cohorts (or colour keys, then the cohorts' markers when there
+            % are several), the limit, the selection. While held, only
+            % marked stale (holdLegend).
+            if isempty(obj.Groups)
+                return
+            end
+            if obj.LegendHeld
+                obj.LegendStale = true;
+                return
+            end
+            obj.LegendStale = false;
+            keys = gobjects(1, 0);
+            several = numel(obj.Groups) > 1;
+            T = patworks.app.internal.AppTheme;
+            for k = 1:numel(obj.Groups)
+                group = obj.Groups(k);
+                label = group.Name + " · " + numel(group.Rows);
+                if isempty(obj.ColorKeys) && ~obj.MutedCohorts
+                    set(group.Key, 'MarkerFaceColor', group.Key.UserData, 'DisplayName', label);
+                else
+                    set(group.Key, 'MarkerFaceColor', T.MutedText, 'DisplayName', label);
+                end
+            end
+            if isempty(obj.ColorKeys) || several
+                keys = [obj.Groups.Key];
+            end
+            keys = [obj.ColorKeys, keys];
+            if strlength(obj.LimitKey.DisplayName) > 0
+                keys(end+1) = obj.LimitKey;
+            end
+            rows = obj.Highlighted;
+            if ~isempty(rows)
+                if isscalar(rows)
+                    obj.SelectedKey.DisplayName = "Selected · " + obj.Names(rows);
+                else
+                    obj.SelectedKey.DisplayName = "Selected · " + numel(rows);
+                end
+                keys(end+1) = obj.SelectedKey;
+            end
+            if isempty(obj.Legend) || ~isvalid(obj.Legend)
+                S = patworks.plotting.Style;
+                obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', ...
+                    'Orientation', 'horizontal', 'AutoUpdate', 'off', 'Interpreter', 'none', ...
+                    'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Box', 'off');
+                obj.Legend.ItemTokenSize = [14 10];
+                obj.Legend.Visible = matlab.lang.OnOffSwitchState(obj.Prompt == "");
+            elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
+                obj.Legend.PlotChildren = keys;
+            end
+        end
+
+        function onPress(obj)
+            fig = ancestor(obj.Axes, 'figure');
+            if isempty(fig)
+                return
+            end
+            obj.press(fig, string(fig.SelectionType), obj.Axes.CurrentPoint(1, 1:2), ...
+                double(fig.CurrentPoint));
+        end
+
+        function press(obj, fig, kind, point, pixel)
+            % Double-click resets at once; a click or a Shift+drag acts on
+            % release, so a drag that pans never selects.
+            if kind == "open"
+                if isempty(obj.ResetFcn)
+                    obj.resetView();
+                else
+                    feval(obj.ResetFcn);
+                end
+                return
+            end
+            if kind == "normal"
+                gesture = "click";
+            elseif kind == "extend"
+                gesture = "brush";
+            else
+                return
+            end
+            saved = {fig.WindowButtonUpFcn, fig.WindowButtonMotionFcn};
+            if obj.Brush.Kind ~= ""
+                saved = {obj.Brush.UpFcn, obj.Brush.MotionFcn};
+            end
+            obj.Brush = struct('Start', point, 'Pixel', pixel, 'Kind', gesture, ...
+                'UpFcn', saved(1), 'MotionFcn', saved(2));
+            if gesture == "brush"
+                obj.Axes.Interactions = [];   % no panning while brushing
+                fig.WindowButtonMotionFcn = @(~, ~) obj.onDrag();
+            end
+            fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
+        end
+
+        function onDrag(obj)
+            if isvalid(obj)
+                obj.dragTo(obj.Axes.CurrentPoint(1, 1:2));
+            end
+        end
+
+        function dragTo(obj, point)
+            % The box being dragged (accent).
+            start = obj.Brush.Start;
+            if isempty(start)
+                return
+            end
+            T = patworks.app.internal.AppTheme;
+            if isempty(obj.BrushBox) || ~isvalid(obj.BrushBox)
+                obj.BrushBox = patch(obj.Axes, NaN, NaN, T.Accent, 'FaceAlpha', 0.12, ...
+                    'EdgeColor', T.Accent, 'HitTest', 'off', 'PickableParts', 'none', ...
+                    'HandleVisibility', 'off', 'Tag', 'PATworksBrushBox');
+            end
+            xRange = sort([start(1), point(1)]);
+            yRange = sort([start(2), point(2)]);
+            set(obj.BrushBox, 'XData', xRange([1 2 2 1]), 'YData', yRange([1 1 2 2]), 'Visible', 'on');
+        end
+
+        function onRelease(obj, fig)
+            if ~isvalid(obj)
+                return
+            end
+            pixel = [];
+            if isvalid(fig)
+                pixel = double(fig.CurrentPoint);
+            end
+            obj.release(fig, obj.Axes.CurrentPoint(1, 1:2), pixel);
+        end
+
+        function release(obj, fig, point, pixel)
+            % End of a gesture: restore the figure's callbacks, then act.
+            gesture = obj.Brush;
+            obj.Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', []);
+            if isvalid(fig)
+                fig.WindowButtonUpFcn = gesture.UpFcn;
+                fig.WindowButtonMotionFcn = gesture.MotionFcn;
+            end
+            if ~isempty(obj.BrushBox) && isvalid(obj.BrushBox)
+                set(obj.BrushBox, 'XData', NaN, 'YData', NaN, 'Visible', 'off');
+            end
+            obj.Axes.Interactions = [panInteraction, zoomInteraction];
+            start = gesture.Start;
+            if isempty(start)
+                return
+            end
+            moved = true;
+            if numel(pixel) >= 2 && numel(gesture.Pixel) >= 2
+                moved = norm(pixel(1:2) - gesture.Pixel(1:2)) > 3;
+            end
+            if gesture.Kind == "click"
+                if ~moved
+                    obj.clickAt(start(1), start(2), false);
+                end
+            elseif moved
+                obj.brush([start(1) point(1)], [start(2) point(2)], true);
+            else
+                obj.clickAt(start(1), start(2), true);
+            end
+        end
+    end
+end
+
+function placeLine(handle, value)
+    % A constant line at VALUE, hidden for NaN; UserData says whether it
+    % is wanted (a prompt hides it for a while).
+    handle.UserData = isfinite(value);
+    if isfinite(value)
+        set(handle, 'Value', value, 'Visible', 'on');
+    else
+        handle.Visible = 'off';
+    end
+end

@@ -5,11 +5,145 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
+  sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
+  `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
+  prediction, residual, leverage, signed studentized residual, T², Q and
+  Cook's distance (`Method="conditional"` by default, `"refit"` on request),
+  the same scaled by their limits, and the triage archetype; a second output
+  holds the limits. Only the training rows (default `Role` "calibration")
+  set the limits, centring and residual variance; other rows are projected.
+  The numbers are those of `OutlierTriagePlot` and `summarizeWorkflow`
+  (unchanged). Other models raise `patworks:diagnostics:UnsupportedModel`.
+  Pinned against an independent NumPy computation
+  (`tests/fixtures/sample_diagnostics_reference.json`). See
+  `docs/DIAGNOSTICS.md`.
+- `patworks.preprocessing.RangeSelector(Ranges=[a b; c d])`: keep the
+  variables whose axis value lies in any of several closed axis ranges.
+  Without an axis the fit raises `patworks:preprocessing:NoAxis`; a range
+  that holds no variable raises `patworks:preprocessing:EmptyRange`.
+- `patworks.validation.writeModelReport` checks the model before writing
+  anything: any model other than continuous PLS (alone or ending a Pipeline)
+  raises `patworks:validation:InvalidModel` naming its class (MLR, LS-SVM
+  and others used to fail inside the writer with
+  `patworks:outliers:InvalidModel`). The triage kernel behind
+  `OutlierTriagePlot` and `summarizeWorkflow` now reports a `YTest` of the
+  wrong size as `patworks:diagnostics:ResponseSize` (was
+  `patworks:regression:ResponseSize`); its numbers are unchanged.
 - Usage skill: a module `references/apps.md` (routed from `SKILL.md`) on
   when to open the Data and Preprocessing windows, how they hand back
   results (`pick`, `result`, Use), that `generateCode` reproduces the
   result exactly, and headless use with `Visible="off"`; a skill-trial
   task for it.
+- Usage skill: a module `references/apps-modelling.md` on the CVScheme,
+  VariableSelection, Model, Explore and Classification windows: what each
+  returns, the shared default folds, and the `Splits=` / `Recipe=` hand-off
+  between windows, with a headless example checked against `generateCode`.
+- `patworks.app.CVScheme` (experimental): a small window to choose and
+  inspect a cross-validation scheme before it is used. It opens a
+  `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
+  `Curation=` are in no split) or a vector of responses with optional
+  `Groups`, `SampleIDs` and `Time`, or an existing split struct
+  (`Splits=`). It shows a sample-by-split map (training, test, unused, gap;
+  sorted by row, y, group, time or test fold), an integrity panel that names
+  groups and replicate SampleIDs in training and test of one split in coral
+  (and marks their rows beside the map), test sizes and coverage, the
+  spread of y in every test set against all rows, cohort counts per test
+  set, and a second scheme held for comparison. Every scheme is made by
+  `makeSplits`; `result(app)` is the split struct and `generateCode(app)`
+  the `makeSplits` call (supplied splits as `Method="predefined"` with
+  `FoldIDs`, or written out). Settings show per method, edits are undoable
+  and cached. A strip of stacked bars above the map and a "Held out per
+  split" line show the share of rows each split holds out (*25 % (10 of 40
+  rows) · training 75 %*). See `docs/APPS.md`.
+- `patworks.app.VariableSelection` (experimental): a window that runs
+  variable selectors (VIP, iPLS, CARS, MC-UVE; SPA, CovSel and recursive PLS
+  under More) inside the cross-validation folds after an optional recipe,
+  and shows the selection frequency over the mean spectrum, one strip per
+  run, and the CV error with and without the selection on the same folds
+  (every fold and the pooled RMSECV). Regions selected in at least a
+  threshold share of the folds are proposed, never applied: accept them as a
+  selector step of the recipe (refitted per fold) or as fixed ranges (an
+  `IndexSelector`, marked in the code as chosen from a selection run with
+  the leakage caveat), or dismiss them. Runs are explicit, show their fold
+  and time, can be cancelled between folds and are cached, so undo and redo
+  are instant. The numbers come from `crossValidate` and
+  `selectionStability`; `generateCode` reproduces `result`. Gallery states
+  `vs-vip-stability`, `vs-compare` and `vs-accepted-ranges`.
+- `patworks.app.Model` (experimental): choose a regressor and the value of
+  its main tuning parameter by cross-validation. Any catalogue model (PLS,
+  PCR, LS-SVM and k-NN to start; one descriptor each in
+  `patworks.app.internal.ModelCatalogue`) is cross-validated with
+  `crossValidate` over its grid, the recipe refitted in every fold; the CV
+  curve (RMSECV, RMSEC, fold range) marks the lowest RMSECV and, for
+  component counts, van der Voet's randomisation-test value, and nothing is
+  applied until you press Use. Predicted vs reference with cohorts (test
+  rows predicted by the calibration model), residuals, statistics from
+  `patworks.metrics`, click to name a sample, cached runs with cancel, undo,
+  `result` identical to `eval(generateCode())`. See `docs/APPS.md`.
+- `patworks.app.Explore` (experimental): a window for a first exploratory
+  look at a data set. A PCA model of the calibration rows (test and
+  validation rows projected) drives three linked views: the scores of two
+  chosen components with the 95 % Hotelling T² ellipse (or a UMAP or t-SNE
+  map, computed on demand with Compute and cached by method, settings and
+  recipe; t-SNE shows the calibration rows only and says so; the subtitle
+  gives the map's trustworthiness), T² against Q
+  with both limits, and the loadings over the axis or the explained
+  variance. Colour by cohort, a response or a sample-table column, by name
+  (`ColorBy="Origin"`; classes in tab10, numbers on viridis with a colour
+  bar; the marker shows the cohort). The map subtitle says the models
+  are mean-centred (PCA, UMAP and t-SNE centre themselves). Click, Shift+click or Shift+drag selects samples in every view;
+  "Copy IDs" and `result()` hand them back with the fitted PCA, its
+  `HotellingT2` and `QResiduals` and the map; `generateCode()` reproduces
+  them (isequal). Takes a `Curation` and an unfitted `Recipe`. New shared
+  `patworks.app.internal.ScatterView` (sample scatter with cohort markers,
+  colour keys, limits, linked selection and gestures). Gallery states
+  `explore-pca-scores`, `explore-umap-classes`, `explore-selection`.
+- `patworks.outliers.scoreEllipse`: the Hotelling T² confidence ellipse of
+  one or two score components (limit, centre, covariance, radii, boundary
+  curve, which points lie outside). `patworks.plot.scores` now draws its
+  ellipse from it; its numbers are unchanged.
+- `patworks.app.Classification` (experimental): choose a classifier and
+  the value of its main tuning parameter by cross-validation. PLS-DA,
+  SIMCA, SVM-DA and k-NN to start, one descriptor each in
+  `patworks.app.internal.ClassifierCatalogue`; `crossValidate` with
+  `Scoring="balancedAccuracy"` over the grid (default folds: venetian
+  blinds within each class), the recipe refitted in every fold; CV error curve (1 − balanced
+  accuracy or 1 − accuracy, fold range, fit error) with the lowest CV error
+  marked and nothing applied until you press Use; confusion matrix of the
+  CV or test predictions with the per-class report beside it; the Coomans
+  plot for SIMCA (samples accepted by several classes or none shown so),
+  scores for PLS-DA, class votes for SVM-DA and vote shares for k-NN; click
+  a sample or a cell, cached runs with cancel, undo, `result` identical to
+  `eval(generateCode())`. See `docs/APPS.md`.
+- App windows: one default cross-validation design when no `Splits=` are
+  given (`patworks.app.internal.defaultSplits`), used by VariableSelection,
+  Model and Classification, and the design `CVScheme` opens on: venetian
+  blinds with 5 splits; when SampleIDs repeat (replicate scans), the scans
+  of one SampleID stay in one split (`Groups=`); for classification the
+  blinds run within each class (`Labels=`). The generated code shows the
+  `makeSplits` call. Model previously defaulted to shuffled 5-fold, which
+  put replicate scans of one specimen in training and test.
+- `patworks.featureSelection.FoldPLSSelector`: `SupportModel=` takes the
+  unfitted supporting model as a value (for example
+  `SupportModel=patworks.regression.PLS(NumComponents=3)`) instead of a
+  `ModelFactory` function, so two selectors made with equal models are
+  `isequal`. The VariableSelection window writes its VIP selector this way,
+  and its `result` now equals `eval(generateCode())` exactly. `ModelFactory`
+  is unchanged and still the default.
+- `patworks.metrics.classificationReport`: support, sensitivity (recall),
+  specificity, precision and F1 per class, with accuracy, balanced accuracy
+  and macro F1, from predicted labels (unassigned `""` counted per class),
+  or per SIMCA class model from its acceptance matrix
+  (`diagnostics(model, X).Membership`, `Classes=model.Classes`): own
+  members accepted, all other samples (unknown classes too) rejected, and
+  the samples accepted by several classes or none. `SIMCA.diagnostics` now
+  accepts (and ignores) `Metadata=`, so `diagnostics` of a `Pipeline`
+  ending in SIMCA works on a `SpectralData` (it raised "too many inputs").
+  F1 is 2TP/(2TP+FP+FN), so a class with members that is never assigned
+  has F1 0 and a finite macro F1 (NaN only for a class with no members
+  that is never assigned). A logical label vector with `Classes=[false
+  true]` is read as labels, not as a membership matrix.
 - `patworks.Curation`: a value record of curation decisions, excluded
   scans (each with a reason) and cut axis ranges, kept apart from the
   data. Exclusion is per scan: a scan is its `SampleID` and `Occurrence`
@@ -19,6 +153,16 @@ All notable changes to **PATworks** are documented in this file.
   (the original is unchanged) and `generateCode(c, name, d)` writes script
   lines with `rows`/`select` (or `window`) whose result is identical to
   `apply`. Errors are `patworks:curation:*`. See `docs/DATA.md`.
+- App base fixes: closing an app window (`close(app)` or its close button)
+  keeps the app object, so `result(app)`, `generateCode(app)` and the
+  read-only properties still work (`IsClosed`); changes raise
+  `patworks:app:Closed`. The settings form is as tall as the form shown.
+  The status-bar time is amber above its budget (edit 300 ms, selection
+  150 ms) and coral above twice it (`AppWindow.timingColor`). The Data
+  summary fits the sidebar at 1024 × 768 ("beer · 60 × 926 → 58 × 740",
+  in full in its tooltip). Density edits set only what changed. The CI app
+  gallery adds a resize check and a relative `benchmarkPreprocessingApp`
+  run.
 - App review (Data and the shared base): excluded spectra are grey dashed
   lines on top of the others (#6B7280), counted in the subtitle ("58
   included · 2 excluded (dashed)") and the legend (cohorts count their
@@ -388,6 +532,43 @@ All notable changes to **PATworks** are documented in this file.
   (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
   ends, so in a long walkthrough a figure could stay empty while later
   sections computed.
+- App windows (review of the Phase 2 windows):
+  - Model: the van der Voet suggestion passes `Groups=` the calibration
+    SampleIDs to `randomizationTest` when they repeat, so replicate scans
+    are one unit (as in the folds), not independent samples.
+  - CVScheme opens on the shared default design (`defaultSplits`): fewer
+    than 5 splits for fewer specimens or a smaller class (it failed to open
+    before), and for a vector `y` with repeated `SampleIDs=` grouped by them
+    (the code names them `sampleIDs`, a column offered under **Groups**).
+  - Every window reads the calibration rows by one rule (no `Role` or all
+    blank: every row; some blank: `patworks:app:MissingRole`), so splits
+    handed between windows index the same rows; every window checks
+    `Recipe=` alike (no model step: `patworks:app:RecipeHasModel`), and an
+    unknown response is `patworks:app:Response` everywhere.
+  - Classification: the SIMCA report heading says *mean class-model
+    sensitivity* (not the curve's strict balanced accuracy); the Coomans
+    plot shows every row: `patworks.plot.classScores` puts its legend
+    outside the axes (inside, it hid the samples far from both classes,
+    such as the 50 setosa rows against versicolor and virginica), takes its
+    limits from every finite distance and the class limits, and draws an
+    infinite distance on the edge (`Info.NumOffScale`); the subtitle says
+    which rows are framed; the data summary wraps; the
+    report's numbers are right-aligned and the table is as tall as its rows.
+  - VariableSelection: removing an earlier run keeps the shown run shown;
+    undo and redo are refused (and disabled) during a run; the colour bar
+    sits under the strips it keys, the frequency legend above its plot;
+    "1806 nm · 1 variable" for a one-point region.
+  - Explore: UMAP and t-SNE settings are written as literals that read
+    back exactly (the cache keys too); R computes the map; with a
+    continuous colour the cohort keys are grey (the colour bar keys the
+    colours).
+  - Model and Classification: Esc stops a run. `pick` keeps the name of
+    the responses or labels (new `YName=` in Model and VariableSelection,
+    `LabelName=` in Classification); a data variable named like a variable
+    the script assigns is copied first, so `eval(generateCode(app))`
+    reproduces `result(app)`.
+  - The method catalogue lists options that share a help line and the
+    CVScheme options.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.

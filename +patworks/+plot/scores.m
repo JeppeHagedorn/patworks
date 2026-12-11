@@ -118,30 +118,25 @@ function h = scores(model, data, options)
             error('patworks:plot:TooFewSamples', ...
                 'The confidence limit needs more calibration samples (%d) than components (%d).', n, k);
         end
-        limit = k * (n^2 - 1) / (n * (n - k)) * ...
-            patworks.outliers.internal.fQuantile(options.Confidence, k, n - k);
-        center = mean(calibration(:, c), 1);
-        covariance = cov(calibration(:, c));
+        % The limit, centre and covariance come from the public function.
+        ellipse = patworks.outliers.scoreEllipse(calibration, Components=c, ...
+            Confidence=options.Confidence, Points=T);
+        limit = ellipse.Limit;
+        center = ellipse.Center;
+        covariance = ellipse.Covariance;
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
         limitText = sprintf('%g %% limit', 100*options.Confidence);
         if oneComponent
-            half = sqrt(limit * covariance);
             graphics.Ellipse = [ ...
-                yline(ax, center + half, '--', 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText); ...
-                yline(ax, center - half, '--', 'Color', coral, 'LineWidth', 1.2, 'HandleVisibility', 'off')];
-            outside = abs(T(:, 1) - center) > half;
+                yline(ax, ellipse.Curve(2), '--', 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText); ...
+                yline(ax, ellipse.Curve(1), '--', 'Color', coral, 'LineWidth', 1.2, 'HandleVisibility', 'off')];
         else
-            [vectors, variances] = eig((covariance + covariance.') / 2, 'vector');
-            theta = linspace(0, 2*pi, 241);
-            circle = [cos(theta); sin(theta)];
-            curve = center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle);
-            graphics.Ellipse = plot(ax, curve(1, :), curve(2, :), '--', ...
+            graphics.Ellipse = plot(ax, ellipse.Curve(:, 1), ellipse.Curve(:, 2), '--', ...
                 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText);
-            centred = T(:, c) - center;
-            outside = sum((centred / covariance) .* centred, 2) > limit;
         end
+        outside = ellipse.Outside;
         info.T2Limit = limit;
-        info.EllipseRadii = sqrt(limit * diag(covariance)).';
+        info.EllipseRadii = ellipse.Radii;
         info.EllipseCenter = center;
         info.Covariance = covariance;
         info.NumOutside = nnz(outside);

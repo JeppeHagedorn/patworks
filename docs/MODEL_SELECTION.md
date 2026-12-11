@@ -379,9 +379,9 @@ Put a selector in the pipeline before the model. It is then refitted on
 each training fold, so the selection never sees the held-out samples:
 
 ```matlab
-support = @() patworks.regression.PLS(NumComponents=3, Scale=false);
+support = patworks.regression.PLS(NumComponents=3, Scale=false);
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
-    patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1, ModelFactory=support), ...
+    patworks.featureSelection.FoldPLSSelector(Method="vip", Threshold=1, SupportModel=support), ...
     patworks.regression.PLS(NumComponents=3, Scale=false)});
 cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
 fitted = fit(template, cal);
@@ -392,6 +392,12 @@ Selecting variables on all data and then cross-validating the reduced model
 is the classic leak: it can make pure noise look predictive. Do not do it.
 `VIPSelector` and `SRSelector` keep a model you have already fitted and are
 therefore rejected by CV and searches; use `FoldPLSSelector`.
+
+`FoldPLSSelector` takes its supporting model as `SupportModel=` (an unfitted
+model value, as above) or as `ModelFactory=` (a function `@() ...` that
+returns one). Prefer `SupportModel`: two selectors made with equal models
+are equal (`isequal`), so a pipeline written out as code compares equal to
+the one it reproduces; two anonymous functions never do.
 
 | Selector | What decides the kept variables |
 | --- | --- |

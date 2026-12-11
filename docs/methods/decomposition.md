@@ -18,7 +18,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`RotatedPCA`](../../+patworks/+decomposition/RotatedPCA.m) | class | PCA with components rotated (varimax) to be easier to read | `NumComponents`, `Method`, `Gamma`, `Normalize`, `Tolerance`, `MaxIterations`, `NJobs` |
 | [`RotatedPredictor`](../../+patworks/+decomposition/RotatedPredictor.m) | class | Rotate the latent variables of a fitted PLS, PCR or PLS-DA model | `RotationInfo` |
 | [`SparsePCA`](../../+patworks/+decomposition/SparsePCA.m) | class | PCA whose loadings are zero outside a few variables | `NumComponents`, `L1Bound`, `Algorithm`, `Nonnegative`, `OrthogonalScores`, `Center`, `Scale`, `InitialLoadings`, and 3 more |
-| [`TSNE`](../../+patworks/+decomposition/TSNE.m) | class | Two-dimensional map of the samples that keeps neighbours together (t-SNE) | `Perplexity`, `NumComponents`, `Standardize`, `Initialization`, `Seed`, `MaxIterations`, `LearningRate`, `MinGradientNorm`, and 3 more |
+| [`TSNE`](../../+patworks/+decomposition/TSNE.m) | class | Two-dimensional map of the samples that keeps neighbours together (t-SNE) | `Perplexity`, `NumComponents`, `Standardize`, `Initialization`, `Seed`, `MaxIterations`, `LearningRate`, `EarlyExaggeration`, and 5 more |
 | [`UMAP`](../../+patworks/+decomposition/UMAP.m) | class | Two-dimensional map of the samples that can also place new samples | `NumNeighbors`, `MinDist`, `Spread`, `NumComponents`, `Standardize`, `Initialization`, `Seed`, `MaxIterations`, and 8 more |
 
 ---
