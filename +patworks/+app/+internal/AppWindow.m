@@ -65,6 +65,9 @@ classdef (Abstract) AppWindow < handle
     %   Methods:
     %       undo(W), redo(W)   - step back or forward through committed states
     %       commit(W)          - fire Committed with result(W); returns it
+    %       rejectHandOff(W, REASON) - for a listener of Committed that
+    %                            cannot take the result: W stays dirty and
+    %                            says "Not handed back: REASON"
     %       copyCode(W)        - put generateCode(W) on the clipboard
     %       showHelp(W, TF)    - show or hide the help overlay
     %       settle(W)          - draw every view in full now (what the idle
@@ -177,6 +180,7 @@ classdef (Abstract) AppWindow < handle
         IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
         Busy (1,1) double = 0     % Depth of transact/refreshView in progress; no settle while above 0
         CommittedState = []       % State at opening or at the last commit
+        Rejection = strings(1, 0) % Why a listener refused the hand-off in progress (rejectHandOff)
         Picking (1,1) logical = false
         Picked (1,1) logical = false
         PickedResult = []
@@ -316,9 +320,20 @@ classdef (Abstract) AppWindow < handle
             %   See also result
             obj.requireWindow();
             value = obj.result();
+            previous = obj.CommittedState;
             obj.CommittedState = obj.State;
             obj.setDirty(false);
+            obj.Rejection = "";   % a listener calls rejectHandOff to refuse it
             notify(obj, 'Committed', patworks.app.internal.CommittedData(value));
+            reason = obj.Rejection;
+            obj.Rejection = strings(1, 0);
+            if strlength(reason) > 0
+                % Not taken: the changes are still not handed back.
+                obj.CommittedState = previous;
+                obj.setDirty(true);
+                obj.setStatus("Not handed back: " + reason, "error");
+                return
+            end
             obj.setStatus("Handed back " + obj.describeResult(value) + ". result(app) returns it.");
             if obj.Picking
                 obj.Picked = true;
@@ -327,6 +342,28 @@ classdef (Abstract) AppWindow < handle
                     uiresume(obj.Figure);
                 end
             end
+        end
+
+        function rejectHandOff(obj, reason)
+            %rejectHandOff - A listener of Committed did not take the result
+            %   rejectHandOff(W, REASON), called by a listener of the
+            %   Committed event (the Workbench when it cannot store the
+            %   result), keeps W's changes as not handed back: W stays
+            %   dirty (its close button asks first) and its status bar
+            %   shows "Not handed back: REASON" instead of "Handed back".
+            arguments
+                obj
+                reason (1,1) string
+            end
+            if strlength(reason) == 0
+                reason = "the result was not taken";
+            end
+            if ~isempty(obj.Rejection)
+                obj.Rejection = reason;   % commit restores its own bookkeeping
+                return
+            end
+            obj.setDirty(true);
+            obj.setStatus("Not handed back: " + reason, "error");
         end
 
         function copyCode(obj)
@@ -1007,6 +1044,9 @@ classdef (Abstract) AppWindow < handle
             if isTextEntry(focus)
                 return
             end
+            if command && key == "c" && isReadOnlyText(focus)
+                return   % copies the text selected in it
+            end
             handled = true;
             switch key
                 case "z"
@@ -1283,9 +1323,16 @@ function tf = isTextEntry(component)
     end
     tf = isa(component, 'matlab.ui.control.EditField') || ...
         isa(component, 'matlab.ui.control.NumericEditField') || ...
-        isa(component, 'matlab.ui.control.TextArea') || ...
+        (isa(component, 'matlab.ui.control.TextArea') && logical(component.Editable)) || ...
         isa(component, 'matlab.ui.control.Spinner') || ...
         (isa(component, 'matlab.ui.control.DropDown') && logical(component.Editable));
+end
+
+function tf = isReadOnlyText(component)
+    % A text area shown read-only (a script): the window's keys work in it,
+    % but Ctrl+C copies its selection.
+    tf = ~isempty(component) && isvalid(component) && ...
+        isa(component, 'matlab.ui.control.TextArea') && ~logical(component.Editable);
 end
 
 function tf = movesItself(component)

@@ -246,6 +246,27 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(double(received.Count), 2);
         end
 
+        function aRefusedHandOffStaysNotHandedBack(testCase)
+            % A listener that cannot take the result (the Workbench)
+            % calls rejectHandOff: the window keeps its changes as not
+            % handed back and says why.
+            w = testCase.launch();
+            w.setCount(3);
+            refuse = event.listener(w, 'Committed', @(source, ~) rejectHandOff(source, "no room"));
+            testCase.addTeardown(@() delete(refuse));
+            testCase.verifyEqual(w.commit(), 3);
+            testCase.verifyTrue(w.IsDirty);
+            testCase.verifyEqual(w.Status, "Not handed back: no room");
+            undo(w);
+            testCase.verifyEqual(w.count(), 0);
+            testCase.verifyFalse(w.IsDirty, 'The state at opening is still the committed one.');
+            redo(w);
+            delete(refuse);
+            w.commit();
+            testCase.verifyFalse(w.IsDirty);
+            testCase.verifySubstring(w.Status, "Handed back");
+        end
+
         function pickReturnsTheCommittedResult(testCase)
             % The hook runs before the window would wait, so nothing blocks.
             previous = patworks.app.internal.AppWindow.pickHook(@(w) commitAfterChange(w, 4));

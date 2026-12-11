@@ -71,8 +71,11 @@ classdef Workbench < patworks.app.internal.AppWindow
     %   Properties:
     %       Workflow   - the patworks.app.WorkflowState
     %       Proposal   - the curation proposal "Review flags in Data" uses:
-    %                    the one given to reviewFlags, else that of the
-    %                    Diagnostics stage when it flagged scans ([] none)
+    %                    the one last given to reviewFlags until Data hands
+    %                    back, else the scans the Diagnostics stage flagged,
+    %                    with their reasons, while that stage is not stale
+    %                    ([] none). Only the flags: the exclusions the
+    %                    curation had when Diagnostics opened are not in it
     %       OpenStages - the stages with an open window, in workflow order
     %       Script     - the script shown (generateCode, or why it cannot
     %                    be written)
@@ -84,14 +87,22 @@ classdef Workbench < patworks.app.internal.AppWindow
     %
     %   Notes:
     %       eval(generateCode(WB)) with D in the workspace makes every
-    %       current stage again (isequal; see WorkflowState/generateCode).
-    %       A model chosen after its predictions of the test rows were
-    %       seen is marked in the script; nothing is blocked. Diagnostics
-    %       opens on the original data with Curation= (its flags keyed
-    %       over the original data) and Validation on the curated data with
-    %       TestSeen= from the workflow; their results are kept in the
-    %       workflow and noted in the script as comments (their own Copy as
-    %       code writes their tables). Guide: docs/APPS.md.
+    %       current stage from Data to Model / Classification again
+    %       (curated, cal, y, pca, ..., splits, recipe, selector, model,
+    %       fitted, cv, each isequal to the stage; see
+    %       WorkflowState/generateCode). The Diagnostics and Validation
+    %       stages are recorded in the workflow but not rebuilt by the
+    %       script: it notes them as comments (their own Copy as code
+    %       writes their tables). A model chosen after its predictions of
+    %       the test rows were seen is marked in the script; nothing is
+    %       blocked. Diagnostics opens on the original data with
+    %       Curation= (its flags keyed over the original data) and
+    %       Model=, the workflow's unfitted model, which its
+    %       cross-validation refits; Validation on the curated data with
+    %       TestSeen= from the workflow and Curation= (its scan labels
+    %       counted over the original data). A hand-off the workflow
+    %       cannot store (an error in the status bar) leaves the window
+    %       with its changes not handed back. Guide: docs/APPS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -99,7 +110,7 @@ classdef Workbench < patworks.app.internal.AppWindow
     %       app = open(wb, "recipe");
     %       addStep(app, "SNV");
     %       commit(app);                 % the recipe is in the workflow
-    %       disp(generateCode(wb))
+    %       disp(generateCode(wb))       % eval makes recipe (isequal to wb.Workflow.Recipe)
     %       close(wb)                    % closes the Preprocessing window too
     %
     %   See also patworks.app.WorkflowState, patworks.app.Data,
@@ -210,13 +221,11 @@ classdef Workbench < patworks.app.internal.AppWindow
         end
 
         function value = get.Proposal(obj)
-            % Given to reviewFlags, else the proposal of the Diagnostics
-            % stage when it flagged scans.
+            % Given to reviewFlags (until Data hands back), else the flags
+            % of the Diagnostics stage while that stage is current.
             value = obj.State.Proposal;
-            diagnosed = obj.State.Workflow.Diagnostics;
-            if isempty(value) && isstruct(diagnosed) && isfield(diagnosed, 'Flags') && ...
-                    istable(diagnosed.Flags) && height(diagnosed.Flags) > 0 && isfield(diagnosed, 'Curation')
-                value = diagnosed.Curation;
+            if isempty(value)
+                value = flagsProposal(obj.State.Workflow);
             end
         end
 
@@ -317,10 +326,13 @@ classdef Workbench < patworks.app.internal.AppWindow
             %   rows; a scan excluded already keeps its reason. Every
             %   proposed scan is shown excluded
             %   with its reason, for you to keep or take back. The workflow
-            %   changes only when Data hands back. reviewFlags(WB) uses
-            %   WB.Proposal (patworks:app:NoProposal without one). A
-            %   proposal for other data raises patworks:app:Proposal. When
-            %   Data is open already it is brought to the front instead.
+            %   changes only when Data hands back. C is kept as WB.Proposal
+            %   until Data hands back. reviewFlags(WB) uses WB.Proposal
+            %   (patworks:app:NoProposal without one, and
+            %   patworks:app:StaleProposal when the Diagnostics flags were
+            %   made on inputs that have changed since). A proposal for
+            %   other data raises patworks:app:Proposal. When Data is open
+            %   already it is brought to the front instead.
             %
             %   See also patworks.Curation/excludeRows, open
             arguments
@@ -328,8 +340,13 @@ classdef Workbench < patworks.app.internal.AppWindow
                 proposal = []
             end
             obj.requireWindow();
-            if isempty(proposal)
+            given = ~isempty(proposal);
+            if ~given
                 proposal = obj.Proposal;
+                if isempty(proposal) && hasFlags(obj.Workflow) && obj.Workflow.isStale("diagnostics")
+                    error('patworks:app:StaleProposal', ['The Diagnostics flags were made on inputs ' ...
+                        'that have changed since: reopen Diagnostics to flag the current data.']);
+                end
             end
             if isempty(proposal)
                 error('patworks:app:NoProposal', 'There is no curation proposal to review.');
@@ -348,8 +365,16 @@ classdef Workbench < patworks.app.internal.AppWindow
             ws = obj.Workflow;
             merged = mergeProposal(ws, proposal);
             app = obj.launch(k, "Data", ws.setCuration(merged));
+            if given
+                % Kept until Data hands back, so the button reopens it (not
+                % a change of the workflow: nothing to undo). The flags of
+                % Diagnostics are not kept: they are offered only while
+                % that stage is current.
+                obj.State.Proposal = proposal;
+                obj.draw();
+            end
             obj.setStatus("Review the flags in Data: " + height(proposal.ExcludedSamples) + ...
-                " proposed scan(s) shown excluded with their reasons.");
+                " flagged scan(s) shown excluded with their reasons.");
         end
 
         function value = overview(obj)
@@ -425,8 +450,9 @@ classdef Workbench < patworks.app.internal.AppWindow
             %generateCode - The assembled script (WorkflowState/generateCode)
             %   CODE = generateCode(WB) reads the original data from the
             %   variable named WB.Workflow.DataName and makes every current
-            %   stage again with public API calls; stale stages are
-            %   comments.
+            %   stage from Data to Model / Classification again with public
+            %   API calls; stale stages are comments, and the Diagnostics
+            %   and Validation stages are noted as comments only.
             %
             %   See also patworks.app.WorkflowState/generateCode
             code = generateCode(obj.State.Workflow);
@@ -502,11 +528,15 @@ classdef Workbench < patworks.app.internal.AppWindow
                 set(ui.Block, 'BackgroundColor', background);
             end
             obj.phase("stages");
-            hasProposal = ~isempty(obj.Proposal);
+            proposal = obj.Proposal;
+            hasProposal = ~isempty(proposal);
             obj.UI.Review.Enable = matlab.lang.OnOffSwitchState(hasProposal);
             if hasProposal
-                obj.UI.Review.Tooltip = sprintf('Open Data with the %d proposed exclusion(s) shown for review', ...
-                    height(obj.Proposal.ExcludedSamples));
+                obj.UI.Review.Tooltip = sprintf('Open Data with the %d flagged scan(s) shown excluded for review', ...
+                    height(proposal.ExcludedSamples));
+            elseif hasFlags(ws) && ws.isStale("diagnostics")
+                obj.UI.Review.Tooltip = ['The Diagnostics flags were made on inputs that have ' ...
+                    'changed since: reopen Diagnostics'];
             else
                 obj.UI.Review.Tooltip = 'No proposal yet: Diagnostics proposes flags';
             end
@@ -575,6 +605,32 @@ classdef Workbench < patworks.app.internal.AppWindow
 
         function text = describeResult(~, value)
             text = "the workflow (" + numel(value.staleStages()) + " stale stage(s))";
+        end
+
+        function tf = sameResult(~, a, b)
+            % The workflow is the result; the proposal kept for review is not.
+            tf = isequal(a.Workflow, b.Workflow);
+        end
+    end
+
+    methods (Hidden)
+        function onCascadeAnswer(obj, choice)
+            % The answer to the close prompt about stage windows that hold
+            % changes not handed back. "Close all" (1) closes them, then
+            % asks about the workbench's own changes as its close button
+            % does when no stage window holds any (the base close).
+            if ~(choice == 1 && isvalid(obj))
+                return
+            end
+            obj.closeChildren();
+            if obj.hasWindow()
+                obj.draw();
+            end
+            if isa(obj.WindowCloseFcn, 'function_handle') && obj.hasWindow()
+                obj.WindowCloseFcn(obj.Figure, []);
+            else
+                obj.close();
+            end
         end
     end
 
@@ -719,7 +775,18 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~isvalid(obj) || obj.IsClosed
                 return
             end
-            obj.guarded(@() obj.acceptFrom(key, event.Result));
+            try
+                obj.acceptFrom(key, event.Result);
+            catch problem
+                % Not stored: the window keeps its changes (still not
+                % handed back) and says why; the workbench says it too.
+                index = obj.childIndex(key);
+                if index > 0 && isvalid(obj.Children(index).App)
+                    rejectHandOff(obj.Children(index).App, ...
+                        "the workbench did not take it: " + string(problem.message));
+                end
+                obj.guarded(@() rethrow(problem));
+            end
         end
 
         function acceptFrom(obj, key, result)
@@ -731,8 +798,15 @@ classdef Workbench < patworks.app.internal.AppWindow
             k = find([obj.Registry.Key] == key, 1);
             entry = obj.Registry(k);
             candidate = obj.State;
-            candidate.Workflow = entry.Accept(candidate.Workflow, child.Window, result, child.Stamps);
+            [candidate.Workflow, stamps] = entry.Accept(candidate.Workflow, child.Window, result, child.Stamps);
+            if key == "data"
+                candidate.Proposal = [];   % reviewed: Data handed back
+            end
             obj.transact("Accepted " + child.Window, candidate);
+            % The window's ticket from now on: a stage it set for its own
+            % hand-off (the splits it used) is one of its inputs, so a
+            % second hand-off from the same window is current.
+            obj.Children(index).Stamps = stamps;
             if candidate.Workflow.isStale(entry.Stage)
                 obj.setStatus("Accepted " + child.Window + ", stale: its inputs changed while it was open. " + ...
                     "Reopen " + entry.Label + " to make it current.");
@@ -788,12 +862,6 @@ classdef Workbench < patworks.app.internal.AppWindow
             if isa(obj.WindowCloseFcn, 'function_handle')
                 obj.WindowCloseFcn(obj.Figure, []);
             else
-                obj.close();
-            end
-        end
-
-        function onCascadeAnswer(obj, choice)
-            if choice == 1 && isvalid(obj)
                 obj.close();
             end
         end
@@ -895,9 +963,10 @@ function registry = stageRegistry()
     % in with one entry: Key, Label, Stage (the WorkflowState stage),
     % Windows (window class names in patworks.app), Buttons (one label per
     % window), Launch(WS, WINDOW, RESTORE, COMMON) -> the window opened on
-    % the workflow WS, Accept(WS, WINDOW, RESULT, STAMPS) -> the workflow
-    % with the result stored, Summary(WS) -> one line, Available and
-    % Reason (why it is not available yet).
+    % the workflow WS, [WS, STAMPS] = Accept(WS, WINDOW, RESULT, STAMPS) ->
+    % the workflow with the result stored, Summary(WS) -> one line, Available and
+    % Reason (why it is not available yet). Accept also returns the
+    % window's stamps for its next hand-off.
     registry = [ ...
         stageEntry("data", "Data", "data", "Data", "Open", @launchData, @acceptData, @dataSummary)
         stageEntry("explore", "Explore", "explore", "Explore", "Open", @launchExplore, @acceptResult, @exploreSummary)
@@ -981,10 +1050,19 @@ end
 
 function app = launchDiagnostics(ws, ~, restore, common)
     % The fitted model on the original data with the curation, so its
-    % flags are keyed over the original data (its proposal adds to the
-    % curation; Data applies it).
+    % flags are keyed over the original data (the workbench proposes the
+    % flags alone; Data applies them). Model= is the workflow's unfitted
+    % model, so its cross-validation refits that very model (any
+    % estimator, every setting), and Recipe= is that model's own steps
+    % before the estimator: the steps Fitted was fitted with, also when
+    % the model stage is stale.
     fitted = requireFitted(ws, "Diagnostics");
-    args = [{'Recipe', ws.modelRecipe(), 'Splits', currentSplits(ws)}, responseArgs(ws)];
+    model = ws.Model;
+    recipe = [];
+    if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
+        recipe = patworks.Pipeline(model.Steps(1:end-1));
+    end
+    args = [{'Recipe', recipe, 'Splits', currentSplits(ws), 'Model', model}, responseArgs(ws)];
     app = patworks.app.Diagnostics(fitted, ws.Original, args{:}, common{:}, Curation=ws.Curation, ...
         VariableName=ws.DataName, FittedName="fitted", Restore=restore);
 end
@@ -1008,8 +1086,9 @@ function app = launchValidation(ws, ~, restore, common)
             seen = reshape(cohorts, 1, []);
         end
     end
+    % Curation= only names the scans (counted over the original data).
     app = patworks.app.Validation(fitted, ws.Data, args{:}, common{:}, TestSeen=seen, ...
-        VariableName="curated", FittedName="fitted", Restore=restore);
+        Curation=ws.Curation, VariableName="curated", FittedName="fitted", Restore=restore);
 end
 
 function fitted = requireFitted(ws, windowName)
@@ -1047,20 +1126,21 @@ end
 
 % ---- accepting: the hand-off of each stage ------------------------------------
 
-function ws = acceptData(ws, ~, result, ~)
+function [ws, stamps] = acceptData(ws, ~, result, stamps)
     ws = ws.accept("Data", result);
 end
 
-function ws = acceptResult(ws, windowName, result, stamps)
+function [ws, stamps] = acceptResult(ws, windowName, result, stamps)
     ws = ws.accept(windowName, result, InputStamps=stamps);
 end
 
-function ws = acceptWithSplits(ws, windowName, result, stamps)
+function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
     % Variable selection, Model and Classification cross-validate. With no
     % splits stage yet, the splits the window showed and used become the
     % splits stage (as the default design when they are that design), so
     % the script can make them; the window's stamps then take the new
-    % splits when nothing else changed while it was open.
+    % splits when nothing else changed while it was open, and STAMPS (the
+    % window's ticket from then on) keeps them.
     undecided = windowName == "VariableSelection" && isstruct(result) && isfield(result, 'Decision') && ...
         string(result.Decision) == "none";   % no stage is set: nothing to adopt
     if ~undecided && isempty(ws.Splits) && isstruct(result) && isfield(result, 'Splits') && ~isempty(result.Splits)
@@ -1068,7 +1148,10 @@ function ws = acceptWithSplits(ws, windowName, result, stamps)
         if windowName ~= "VariableSelection"
             stage = "model";
         end
-        unchanged = isequal(stamps, ws.inputStamps(stage));
+        % The splits become the ones the window used, so only its other
+        % inputs need to be those it was opened on (a splits stage set,
+        % cleared or undone meanwhile does not matter).
+        unchanged = isequal(withoutSplits(stamps), withoutSplits(ws.inputStamps(stage)));
         task = ws.Task;
         if windowName == "Classification"
             task = "classification";
@@ -1091,6 +1174,35 @@ function ws = acceptWithSplits(ws, windowName, result, stamps)
         end
     end
     ws = ws.accept(windowName, result, InputStamps=stamps);
+end
+
+function stamps = withoutSplits(stamps)
+    if isstruct(stamps) && isfield(stamps, 'splits')
+        stamps = rmfield(stamps, 'splits');
+    end
+end
+
+function tf = hasFlags(ws)
+    % The Diagnostics stage holds flagged scans.
+    value = ws.Diagnostics;
+    tf = isstruct(value) && isscalar(value) && isfield(value, 'Flags') && istable(value.Flags) && ...
+        height(value.Flags) > 0;
+end
+
+function proposal = flagsProposal(ws)
+    % The scans the Diagnostics stage flagged, with their reasons, as a
+    % patworks.Curation keyed over the original data (SampleID and
+    % Occurrence, as Diagnostics names them when opened with Curation=);
+    % [] when there are none or the stage is stale. Only the flags: the
+    % curation Diagnostics was opened with is not in it, so a scan taken
+    % back in Data since is never proposed again.
+    proposal = [];
+    if ~hasFlags(ws) || ws.isStale("diagnostics")
+        return
+    end
+    flags = ws.Diagnostics.Flags;
+    proposal = patworks.Curation().excludeSamples(string(flags.SampleID), ...
+        Occurrence=double(flags.Occurrence), Reason=string(flags.Reason));
 end
 
 function merged = mergeProposal(ws, proposal)

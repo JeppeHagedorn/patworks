@@ -829,13 +829,23 @@ model, and everything after a stale stage is stale.
 Nothing is recomputed; set the stage again. With several windows open at
 once, take `t = inputStamps(ws, "model")` when a window opens and pass
 `InputStamps=t` when its result is accepted: if an input changed in the
-meantime, the stage is stale at once.
+meantime, the stage is stale at once. A stamp is never handed out twice in
+a MATLAB session (they only increase, start from the clock and stay above
+those of a loaded state), so going back to an older state, as the
+Workbench's undo does, and changing a stage after it gives that stage a
+stamp no window took before: a window opened on the undone branch hands
+back a stale result.
 
 `generateCode(ws)` is one script with fixed names (`curated`, `cal`, `y`,
 `pca`, `pcaFitted`, `t2`, `q`, `exploreSamples`, `splits`, `recipe`,
-`selector`, `model`, `fitted`, `cv`) that makes every current stage again
-(`isequal`; an Explore map from UMAP or t-SNE is not written), seeds and the
-`crossValidate` options written out; stale stages are comments. The model
+`selector`, `model`, `fitted`, `cv`) that makes every current stage from
+Data to the model again, each `isequal` to its property of `ws` (an
+Explore map from UMAP or t-SNE is not written), seeds and the
+`crossValidate` options written out; stale stages are comments. The
+Diagnostics and Validation stages are recorded in `ws` but not rebuilt:
+the script notes them as comments (their windows' **Copy as code** makes
+their tables). Stamps, `Restores` and `TestSeenAt` are bookkeeping of the
+state, not part of what the script makes. The model
 is `Pipeline([recipe.Steps, {selector}, {...}])`, so the recipe the model
 windows got is `Pipeline([recipe.Steps, {selector}])`
 (`modelRecipe(ws)`). `save(ws, file)` and `patworks.app.WorkflowState.load(file)` keep
@@ -940,6 +950,11 @@ close(app)
   in coral), and the window and the generated code say that their
   statistics are not an independent estimate, whichever cohort is
   selected; cohorts not named are not marked. Nothing is blocked.
+- **Scan names.** Given the curated data, pass the curation that made it as
+  `Curation=` (as for Model and Classification): the sample labels then
+  count replicate scans over the original data ("S1 · row 1 · scan 2"), as
+  `patworks.Curation` does. It only names the scans; the result and the
+  code are the same.
 - **Opening** predicts every row and computes the statistics, nothing
   more: the baseline is predicted and compared when the Compare view is
   first shown, and the method performance is assessed in its own view.
@@ -1112,8 +1127,15 @@ result handed back after an upstream stage changed (Data cut a range while
 Preprocessing was open) is stored and shown stale at once. The windows open
 beside the sidebar, over the script, so the stages stay in reach with a
 trackpad or keyboard (↑ ↓ or 1-8 choose a stage, Enter opens it, Delete
-clears it). Closing the workbench closes its windows, and asks first when
-one holds changes that were not handed back.
+clears it), also while the read-only script has focus (Ctrl+C there copies
+the selected text). A second hand-off from the same window is accepted as
+current: the splits it set for its first one count as its input. A
+hand-off the workflow cannot store (for example a model made on other
+splits than the splits stage) is shown in the status bar of both windows,
+and the window keeps its changes as not handed back. Closing the workbench
+closes its windows, and asks first when one holds changes that were not
+handed back; after **Close all** it asks about the workbench's own changes
+(**Use workflow and close**) as when no window holds any.
 
 The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage
@@ -1121,20 +1143,35 @@ nothing, never opens the next stage by itself and never reruns a stale stage
 was chosen, the splits that window showed and used become the splits stage.
 **Review flags in Data** (`reviewFlags(wb, c)`) opens Data with the current
 curation merged with a proposal `c`, a `patworks.Curation` of scans with
-their reasons (Diagnostics will make one), keyed like every `Curation` by
-SampleID and Occurrence counted over the original data, also after rows were
-removed (a scan excluded already keeps its reason): every proposed
-scan is shown excluded, and nothing changes until Data hands back, so Data
-stays the only place that curates. A model chosen after its predictions of
+their reasons, keyed like every `Curation` by SampleID and Occurrence
+counted over the original data, also after rows were removed (a scan
+excluded already keeps its reason): every proposed scan is shown excluded,
+and nothing changes until Data hands back, so Data stays the only place
+that curates. `c` stays `wb.Proposal` until Data hands back. Without one,
+`wb.Proposal` is the scans the Diagnostics stage flagged, with their
+reasons, and nothing else: not the exclusions the curation already had
+when Diagnostics opened, so a scan you have taken back since is never
+proposed again. The status line and the button count them ("2 flagged
+scan(s)", as the Diagnostics stage summary). When the Diagnostics stage is
+stale (the data or the model changed after it flagged, also by applying
+its flags), its flags are not offered: the button is off and
+`reviewFlags(wb)` raises `patworks:app:StaleProposal`; reopen Diagnostics. A model chosen after its predictions of
 the test rows were seen gets a comment in the script; nothing is blocked.
 Diagnostics and Validation open on the fitted model of the Model /
 Classification stage: Diagnostics on the original data with `Curation=`,
-`Recipe=` and `Splits=` (its flags keyed over the original data; its
-`Curation` proposal becomes `wb.Proposal`, applied only through **Review
-flags in Data**), Validation on the curated data with `CV=` and `TestSeen=`
-(the cohorts seen before the model was chosen) from the workflow (accepting it records that the test rows were seen). Their
-results are kept in the workflow and noted in the script as comments; their
-own **Copy as code** writes their tables.
+`Splits=`, `Model=` (the workflow's unfitted model, so its
+cross-validation refits that model, whatever its estimator and settings)
+and `Recipe=` (that model's steps before the estimator; its flags keyed
+over the original data, proposed only through **Review flags in Data**),
+Validation on the curated data with `CV=`, `TestSeen=` (the cohorts seen
+before the model was chosen) and `Curation=` (its scan labels counted over
+the original data, as in every other window) from the workflow (accepting
+it records that the test rows were seen). Undoing that hand-off takes the
+record back too; this loses nothing, because the Model and Classification
+windows show their predictions of the same test rows, so any model handed
+back after it is marked as chosen after the test rows were seen. Their
+results are kept in the workflow and noted in the script as comments, not
+rebuilt by it; their own **Copy as code** writes their tables.
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -1143,7 +1180,7 @@ app = open(wb, "recipe");          % Preprocessing on the current state
 addStep(app, "SNV");
 commit(app);                       % the recipe stage is set (undo(wb) takes it back)
 overview(wb)                       % the sidebar as a table
-code = generateCode(wb);           % eval(code) makes the stored stages again
+code = generateCode(wb);           % eval(code) makes recipe again (isequal); Diagnostics and Validation are comments
 close(wb)                          % closes the Preprocessing window too
 ```
 
