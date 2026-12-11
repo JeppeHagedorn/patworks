@@ -1072,6 +1072,27 @@ classdef Classification < patworks.app.internal.AppWindow
             end
             patworks.app.internal.checkRecipe(recipe);   % the check every window shares
             obj.Recipe = recipe;
+            % The default grids are capped by the variables the model gets:
+            % after the recipe (a selector narrows them), fitted on the
+            % calibration rows only, once, to count them.
+            obj.DataContext.ModelVariables = obj.recipeWidth();
+        end
+
+        function width = recipeWidth(obj)
+            % Variables after the recipe fitted on the calibration rows
+            % (the data's width when the recipe cannot be fitted here).
+            width = obj.DataContext.NumVariables;
+            try
+                fitted = fit(obj.Recipe, obj.CalInput, obj.YCal, obj.MetaArgs{:});
+                out = transform(fitted, obj.CalInput, obj.MetaArgs{:});
+                if isa(out, 'patworks.SpectralData')
+                    width = out.NumVariables;
+                else
+                    width = size(out, 2);
+                end
+            catch
+                % The CV reports the problem with the recipe when it runs.
+            end
         end
 
         function readSplits(obj, splits)

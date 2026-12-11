@@ -595,9 +595,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             %                     Step   - the unfitted step: the run's
             %                              selector, or a
             %                              patworks.preprocessing.RangeSelector
-            %                              of the ranges ([] for "none")
+            %                              of the ranges ([] for "none");
+            %                              for a matrix without Axis= an
+            %                              IndexSelector of those columns
             %                     Ranges - the accepted ranges [From To]
-            %                              in axis units (zeros(0, 2)
+            %                              in axis units, column numbers
+            %                              without an axis (zeros(0, 2)
             %                              unless "ranges")
             %       Recipe    - the output recipe: the recipe you passed
             %                   with Selection.Step appended; the recipe you
@@ -631,7 +634,16 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     regions = obj.regionsOf(accepted.Run, accepted.Threshold);
                     selection.Kind = "ranges";
                     selection.Ranges = [regions.From, regions.To];
-                    selection.Step = patworks.preprocessing.RangeSelector(Ranges=selection.Ranges);
+                    if obj.hasAxis()
+                        selection.Step = patworks.preprocessing.RangeSelector(Ranges=selection.Ranges);
+                    else
+                        % No axis (a matrix without Axis=): the ranges are
+                        % column numbers, and so is the step.
+                        columns = runs(accepted.Run).Stability.XAxis;
+                        keep = any(columns(:) >= selection.Ranges(:, 1).' & ...
+                            columns(:) <= selection.Ranges(:, 2).', 2).';
+                        selection.Step = patworks.preprocessing.IndexSelector(Features=keep);
+                    end
             end
             selectedRecipe = obj.RecipeInput;
             if ~isempty(selection.Step)
@@ -740,9 +752,18 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                         "% calibration sample, so a cross-validation of a model on these fixed ranges is", ...
                         "% optimistic. Judge it on independent test data, or accept the selector as a", ...
                         "% recipe step instead, which is refitted inside every fold.", ...
-                        "% The ranges are axis values: they keep the same variables wherever the axis is.", ...
-                        "ranges = " + matrixLiteral([chosen.From, chosen.To]) + ";", ...
-                        "selectionStep = patworks.preprocessing.RangeSelector(Ranges=ranges);"];
+                        "ranges = " + matrixLiteral([chosen.From, chosen.To]) + ";"];
+                    if obj.hasAxis()
+                        lines = [lines, ...
+                            "% Axis values: they keep the same variables wherever the axis is.", ...
+                            "selectionStep = patworks.preprocessing.RangeSelector(Ranges=ranges);"];
+                    else
+                        lines = [lines, ...
+                            "% The data has no axis: the ranges are column numbers of the data.", ...
+                            "columns = stability" + accepted.Run + ".XAxis;", ...
+                            "keep = any(columns(:) >= ranges(:, 1).' & columns(:) <= ranges(:, 2).', 2).';", ...
+                            "selectionStep = patworks.preprocessing.IndexSelector(Features=keep);"];
+                    end
                 case "dismissed"
                     lines = [lines, "% The proposal was dismissed: no selection is handed back.", ...
                         "ranges = zeros(0, 2);", "selectionStep = [];"];
@@ -1213,6 +1234,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             else
                 model = pls;
             end
+        end
+
+        function tf = hasAxis(obj)
+            % The data has an axis of its own (a matrix only with Axis=).
+            tf = obj.InputKind ~= "matrix" || obj.HasAxis;
         end
 
         function key = runKey(obj, spec)
