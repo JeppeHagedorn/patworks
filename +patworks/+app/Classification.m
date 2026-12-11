@@ -146,6 +146,7 @@ classdef Classification < patworks.app.internal.AppWindow
     properties (SetAccess = private, Hidden)
         Axes = struct('Curve', [], 'Confusion', [], 'ModelView', [])   % The three plots
         Views = struct('ModelView', [])   % ScatterView of the model plot
+        Headers = struct('Curve', [], 'Confusion', [])   % TileHeader (title and info line) of the other plots
         Graphics = struct()      % Lines, cells and marks of the plots
     end
 
@@ -1602,6 +1603,8 @@ classdef Classification < patworks.app.internal.AppWindow
             % CV curve: fold range, CV error, fit error, the chosen and suggested values.
             ax = nexttile(layout, 1, [1 2]);
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
+            obj.Headers.Curve = patworks.app.internal.TileHeader(ax, Title="Cross-validation", Tag="CurvePlot");
+            obj.own(obj.Headers.Curve);
             ax.Interactions = zoomInteraction('Dimensions', 'y');
             g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
                 'Tag', 'FoldRange', common{:});
@@ -1624,6 +1627,9 @@ classdef Classification < patworks.app.internal.AppWindow
             % Confusion matrix: one cell per true and assigned class.
             ax = nexttile(layout, 3);
             obj.Axes.Confusion = styledAxes(ax, "ConfusionPlot", "Confusion matrix");
+            obj.Headers.Confusion = patworks.app.internal.TileHeader(ax, Title="Confusion matrix", ...
+                Tag="ConfusionPlot");
+            obj.own(obj.Headers.Confusion);
             set(ax, 'YDir', 'reverse', 'Box', 'on', 'XGrid', 'off', 'YGrid', 'off');
             g.Cells = image(ax, 'CData', zeros(1, 1, 3), 'Tag', 'ConfusionCells', ...
                 'ButtonDownFcn', @(~, ~) obj.onConfusionPress());
@@ -1632,7 +1638,7 @@ classdef Classification < patworks.app.internal.AppWindow
 
             % The model plot: rebuilt when the model, value or classes change.
             view = patworks.app.internal.ScatterView(nexttile(layout, 4), Title="Model", ...
-                Tag="ModelPlot", MaxLabels=1);
+                Tag="ModelPlot", MaxLabels=1, FixedHeader=true);
             obj.Views.ModelView = view;
             obj.Axes.ModelView = view.Axes;
             obj.own(view);
@@ -1791,7 +1797,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     shortNumber(1 - curve.(column)(curve{:, 1} == view.Value)) + " at " + ...
                     tuning.Name + " = " + shortNumber(view.Value);
             end
-            ax.Subtitle.String = subtitle;
+            obj.Headers.Curve.setInfo(subtitle);
         end
 
         function drawConfusion(obj)
@@ -1854,13 +1860,13 @@ classdef Classification < patworks.app.internal.AppWindow
             ax.YLabel.String = "True class";
             source = obj.View.Reports.CalibrationSource;
             if obj.ReportCohort == "test" && ~isempty(obj.View.Reports.Test)
-                ax.Title.String = "Confusion · test rows";
-                ax.Subtitle.String = "Predicted by the calibration model";
+                obj.Headers.Confusion.setTitle("Confusion · test rows");
+                obj.Headers.Confusion.setInfo("Predicted by the calibration model");
             else
-                ax.Title.String = "Confusion · calibration (" + source + ")";
-                ax.Subtitle.String = "Cross-validated predictions";
+                obj.Headers.Confusion.setTitle("Confusion · calibration (" + source + ")");
+                obj.Headers.Confusion.setInfo("Cross-validated predictions");
                 if source == "fit"
-                    ax.Subtitle.String = "Fitted, not cross-validated: run cross-validation";
+                    obj.Headers.Confusion.setInfo("Fitted, not cross-validated: run cross-validation");
                 end
             end
             obj.Graphics = g;

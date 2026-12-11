@@ -47,6 +47,34 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(inside.Axes.Legend.Orientation), "vertical");
         end
 
+        function aFixedHeaderNeverChangesTheAxesTitle(testCase)
+            % FixedHeader: the title and info line are text objects; the
+            % axes' own title and subtitle keep one blank line each, so a
+            % tiled layout never measures new text.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, Title="Map", Tag="V", FixedHeader=true);
+            testCase.addTeardown(@() delete(view));
+            view.setPoints([1; 2], [1; 2], ["Calibration"; "Test"]);
+            view.setTitle("Predicted vs reference · NumComponents = 4");
+            view.setInfo("Calibration: cross-validated");
+            testCase.verifyEqual(view.TitleString, "Predicted vs reference · NumComponents = 4");
+            testCase.verifyEqual(view.InfoString, "Calibration: cross-validated");
+            testCase.verifyEqual(string(ax.Title.String), " ");
+            testCase.verifyEqual(string(ax.Subtitle.String), " ");
+            title = findall(ax, 'Tag', 'VTitle');
+            info = findall(ax, 'Tag', 'VInfo');
+            testCase.verifyEqual(string(title.String{1}), "Predicted vs reference · NumComponents = 4");
+            testCase.verifyEqual(string(info.String), "Calibration: cross-validated");
+            header = patworks.app.internal.TileHeader(axes(fig), Title="Curve", Tag="C");
+            header.setInfo("PLS");
+            header.setInfo("PLS");
+            testCase.verifyEqual([header.Title, header.Info], ["Curve", "PLS"]);
+            delete(header);
+            testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
+        end
+
         function logAxesAndFixedLimits(testCase)
             [view, ax] = testCase.openView();
             view.setAxisScale("log");

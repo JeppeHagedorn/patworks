@@ -49,7 +49,9 @@ classdef Workbench < patworks.app.internal.AppWindow
     %   Methods (every control calls one of them):
     %       open(WB, STAGE, Window=W) - open the window of STAGE ("data",
     %                         "explore", "splits", "recipe", "selection",
-    %                         "model"; W "Model" or "Classification" for
+    %                         "model", "diagnostics", "validation"; the
+    %                         last two need a fitted model; W "Model" or
+    %                         "Classification" for
     %                         the model stage, default by the task) and
     %                         return it; an open one is brought to the front
     %       clearStage(WB, STAGE)  - forget a stage (undoable)
@@ -68,8 +70,9 @@ classdef Workbench < patworks.app.internal.AppWindow
     %
     %   Properties:
     %       Workflow   - the patworks.app.WorkflowState
-    %       Proposal   - the curation proposal "Review flags in Data" uses
-    %                    ([] for none)
+    %       Proposal   - the curation proposal "Review flags in Data" uses:
+    %                    the one given to reviewFlags, else that of the
+    %                    Diagnostics stage when it flagged scans ([] none)
     %       OpenStages - the stages with an open window, in workflow order
     %       Script     - the script shown (generateCode, or why it cannot
     %                    be written)
@@ -84,8 +87,11 @@ classdef Workbench < patworks.app.internal.AppWindow
     %       current stage again (isequal; see WorkflowState/generateCode).
     %       A model chosen after its predictions of the test rows were
     %       seen is marked in the script; nothing is blocked. Diagnostics
-    %       and Validation are listed as not available yet. Guide:
-    %       docs/APPS.md.
+    %       opens on the original data with Curation= (its flags keyed
+    %       over the original data) and Validation on the curated data with
+    %       TestSeen= from the workflow; their results are kept in the
+    %       workflow and noted in the script as comments (their own Copy as
+    %       code writes their tables). Guide: docs/APPS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -204,7 +210,14 @@ classdef Workbench < patworks.app.internal.AppWindow
         end
 
         function value = get.Proposal(obj)
+            % Given to reviewFlags, else the proposal of the Diagnostics
+            % stage when it flagged scans.
             value = obj.State.Proposal;
+            diagnosed = obj.State.Workflow.Diagnostics;
+            if isempty(value) && isstruct(diagnosed) && isfield(diagnosed, 'Flags') && ...
+                    istable(diagnosed.Flags) && height(diagnosed.Flags) > 0 && isfield(diagnosed, 'Curation')
+                value = diagnosed.Curation;
+            end
         end
 
         function value = get.OpenStages(obj)
@@ -894,10 +907,10 @@ function registry = stageRegistry()
             @launchVariableSelection, @acceptWithSplits, @selectionSummary)
         stageEntry("model", "Model / Classification", "model", ["Model" "Classification"], ["Model" "Classify"], ...
             @launchModel, @acceptWithSplits, @modelSummary)
-        unavailableEntry("diagnostics", "Diagnostics", ...
-            "the Diagnostics window (one fitted model: influence, residuals, flags) is not in this version.")
-        unavailableEntry("validation", "Validation", ...
-            "the Validation window (test statistics, comparison, method performance) is not in this version.")];
+        stageEntry("diagnostics", "Diagnostics", "diagnostics", "Diagnostics", "Open", ...
+            @launchDiagnostics, @acceptResult, @diagnosticsSummary)
+        stageEntry("validation", "Validation", "validation", "Validation", "Open", ...
+            @launchValidation, @acceptResult, @validationSummary)];
 end
 
 function entry = stageEntry(key, label, stage, windows, buttons, launch, accept, summary)
@@ -961,6 +974,37 @@ function app = launchModel(ws, windowName, restore, common)
     else
         args = [args, responseArgs(ws)];
         app = patworks.app.Model(ws.Data, args{:}, common{:}, VariableName="curated", Restore=restore);
+    end
+end
+
+function app = launchDiagnostics(ws, ~, restore, common)
+    % The fitted model on the original data with the curation, so its
+    % flags are keyed over the original data (its proposal adds to the
+    % curation; Data applies it).
+    fitted = requireFitted(ws, "Diagnostics");
+    args = [{'Recipe', ws.modelRecipe(), 'Splits', currentSplits(ws)}, responseArgs(ws)];
+    app = patworks.app.Diagnostics(fitted, ws.Original, args{:}, common{:}, Curation=ws.Curation, ...
+        VariableName=ws.DataName, FittedName="fitted", Restore=restore);
+end
+
+function app = launchValidation(ws, ~, restore, common)
+    % The fitted model on the curated rows; TestSeen says whether the test
+    % rows were seen before the model was chosen.
+    fitted = requireFitted(ws, "Validation");
+    args = responseArgs(ws);
+    if ~isempty(ws.CV)
+        args = [args, {'CV', ws.CV}];
+    end
+    seen = ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt;
+    app = patworks.app.Validation(fitted, ws.Data, args{:}, common{:}, TestSeen=seen, ...
+        VariableName="curated", FittedName="fitted", Restore=restore);
+end
+
+function fitted = requireFitted(ws, windowName)
+    fitted = ws.Fitted;
+    if isempty(fitted)
+        error('patworks:app:NoModel', '%s looks at a fitted model: set the Model / Classification stage first.', ...
+            windowName);
     end
 end
 
@@ -1155,6 +1199,27 @@ function text = modelSummary(ws)
     end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         text = text + " · chosen after the test rows were seen";
+    end
+end
+
+function text = diagnosticsSummary(ws)
+    value = ws.Diagnostics;
+    count = 0;
+    if isstruct(value) && isfield(value, 'Flags') && istable(value.Flags)
+        count = height(value.Flags);
+    end
+    text = count + " scan(s) flagged";
+    if count > 0
+        text = text + " · Review flags in Data to decide";
+    end
+end
+
+function text = validationSummary(ws)
+    value = ws.Validation;
+    text = "statistics";
+    if isstruct(value) && isfield(value, 'Statistics') && istable(value.Statistics) && ...
+            ismember('Cohort', value.Statistics.Properties.VariableNames)
+        text = "statistics: " + strjoin(string(value.Statistics.Cohort).', ", ");
     end
 end
 

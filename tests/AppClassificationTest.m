@@ -58,7 +58,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
             % Before a run the confusion and the report are of the fit, and say so.
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (fit)");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · calibration (fit)");
             report = patworks.metrics.classificationReport(y, predict(r.Fitted, d));
             table = control(app, 'ReportTable');
             testCase.verifyEqual(size(table.Data), [3 7]);
@@ -145,7 +145,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.CV, cv));
             testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), cal=d));
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · calibration (CV)");
             testCase.verifyEqual(control(app, 'ErrorCV').YData(:), 1 - curve.BalancedAccuracyCV);
             testCase.verifyEqual(control(app, 'Chosen').Value, 3);
             [~, best] = max(curve.BalancedAccuracyCV);
@@ -216,7 +216,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testY = string(test.classLabels());
             app = testCase.launch(d, Estimator="SIMCA");
             testCase.verifyEqual(app.Grid, 1:3);
-            testCase.verifyEqual(string(app.Axes.ModelView.Title.String), "Coomans plot · setosa vs versicolor");
+            testCase.verifyEqual(app.Views.ModelView.TitleString, "Coomans plot · setosa vs versicolor");
             testCase.verifyEqual(string(cohortPoints(app.Axes.ModelView, "Test").Marker), "square");
             app.runCrossValidation();
             r = app.result();
@@ -276,7 +276,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
 
             % The test rows' confusion and report; the Coomans plot of another pair.
             app.showReport("test");
-            testCase.verifyEqual(string(app.Axes.Confusion.Title.String), "Confusion · test rows");
+            testCase.verifyEqual(app.Headers.Confusion.Title, "Confusion · test rows");
             app.setClassPair("versicolor", "virginica");
             h = patworks.plot.classScores(r.Fitted, d, Classes=["versicolor" "virginica"], Visible="off");
             testCase.addTeardown(@() close(h.Figure));
@@ -290,7 +290,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 1) >= ax.XLim(1) & xy(:, 1) <= ax.XLim(2)), limits);
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
             testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
-            testCase.verifySubstring(string(ax.Subtitle.String), "neither");
+            testCase.verifySubstring(app.Views.ModelView.InfoString, "neither");
             % The class limits at 1, coral, in the scatter view.
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitX').Value, 1);
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitY').Value, 1);
@@ -416,7 +416,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(code, "makeSplits"));
             testCase.verifyFalse(contains(code, "ReturnModels"));
             testCase.verifyEqual(decisions(r), runScript(code, spectra=X(calRows, :), labels=labels(calRows), splits=splits));
-            testCase.verifyEqual(string(simca.Axes.Confusion.Title.String), "Confusion · calibration (CV)");
+            testCase.verifyEqual(simca.Headers.Confusion.Title, "Confusion · calibration (CV)");
             simca.highlightSample(1);
             testCase.verifySubstring(simca.Status, "(fit)");
 
@@ -593,7 +593,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.ErrorMetric, "accuracy");
             testCase.change(app, 'ReportCohort', 'test');
             testCase.verifyEqual(app.ReportCohort, "test");
-            testCase.verifyEqual(string(app.Axes.Confusion.Subtitle.String), "Predicted by the calibration model");
+            testCase.verifyEqual(app.Headers.Confusion.Info, "Predicted by the calibration model");
             press(control(app, 'ResetView'));
 
             key(app, 'f1');

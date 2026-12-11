@@ -107,7 +107,8 @@ each profile has its own folder.
 ## Hosted matrix
 
 The workflow runs **R2026b on Windows 2022 and Ubuntu 24.04** with the
-base-path profile on every push and pull request. Manual dispatch
+base-path profile on every push and pull request; a test job may run for
+150 minutes (Windows needs 85-100). Manual dispatch
 (`workflow_dispatch`) can add the latest stable release and the optional
 products:
 

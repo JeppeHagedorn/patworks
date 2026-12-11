@@ -517,7 +517,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
             testCase.verifySubstring(app.Suggestions.Note, "partition");
             testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
-            testCase.verifySubstring(string(app.Axes.Predicted.Subtitle.String), "fitted (not cross-validated)");
+            testCase.verifySubstring(app.Views.Predicted.InfoString, "fitted (not cross-validated)");
         end
 
         function useModelFiresCommittedAndPickWaits(testCase)
@@ -600,7 +600,8 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(entry.Kind, "values", entry.Name);
                 testCase.verifyTrue(ismember("residuals", entry.Diagnostics), entry.Name);
                 testCase.verifyTrue(all(ismember(entry.Diagnostics, ["residuals" "misclassified" ...
-                    "leverage" "qresiduals" "cooks" "contributions" "lvPath"])), entry.Name);
+                    "leverage" "qresiduals" "cooks" "contributions" "lvPath" "innerRelations" ...
+                    "scores" "loadings" "coefficients" "alphas" "neighbors" "importance" "shapley"])), entry.Name);
             end
             % One catalogue for both windows: the same descriptor fields,
             % and a name may exist in both tasks (KNN).

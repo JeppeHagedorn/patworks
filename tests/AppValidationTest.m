@@ -1,0 +1,736 @@
+classdef AppValidationTest < matlab.unittest.TestCase
+    %AppValidationTest - The validation window reports what the public API computes and fits nothing
+    %   The window is driven through its methods, its controls' callbacks
+    %   and its key handler with a hidden window. Every number is compared
+    %   with the public API called directly on independently built inputs
+    %   (predict, rmse, regressionStatistics, pairedModelComparison,
+    %   assessMethodPerformance), and result() with eval(generateCode())
+    %   (isequal; the reports are written again into a fresh folder).
+
+    properties
+        Folder
+    end
+
+    methods (TestClassSetup)
+        function addPaths(testCase)
+            root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function makeFolder(testCase)
+            testCase.Folder = string(testCase.applyFixture( ...
+                matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function statisticsComeFromThePublicApi(testCase)
+            [d, cal, test, fitted, cv] = beer();
+            app = testCase.launch(fitted, d, CV=cv);
+            testCase.verifyInstanceOf(app, 'patworks.app.internal.AppWindow');
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Validation");
+            testCase.verifyEqual(string(control(app, 'Primary').Text), "Use results");
+            testCase.verifyEqual(app.Cohort, "Test");
+            testCase.verifyEqual(app.Cohorts, "Test");
+            testCase.verifyEqual(app.ViewName, "prediction");
+
+            r = app.result();
+            y = cal.Y(:, 1);
+            yTest = test.Y(:, 1);
+            calPredicted = predict(fitted, cal);
+            testPredicted = predict(fitted, test);
+            testCase.verifyEqual(r.TestPredicted, testPredicted, AbsTol=1e-12);
+            stats = r.Statistics;
+            testCase.verifyEqual(string(stats.Cohort), ["Calibration (fit)"; "Calibration (CV)"; "Test"]);
+            testCase.verifyEqual(stats.Properties.VariableNames, ...
+                {'Cohort', 'N', 'RMSE', 'Bias', 'SEP', 'R2', 'Slope', 'Intercept', 'Syx'});
+            testCase.verifyEqual(stats.N, [40; 40; 20]);
+            testCase.verifyEqual(stats.RMSE(1), patworks.metrics.rmse(y, calPredicted), RelTol=1e-12);
+            testCase.verifyEqual(stats.RMSE(2), cv.Score, RelTol=1e-10);
+            testCase.verifyEqual(stats.RMSE(3), patworks.metrics.rmse(yTest, testPredicted), RelTol=1e-12);
+            testCase.verifyEqual(stats.Bias(3), mean(testPredicted - yTest), AbsTol=1e-12);
+            % The test row is regressionStatistics of the test rows alone.
+            summaryAlone = patworks.metrics.regressionStatistics(yTest, testPredicted);
+            alone = summaryAlone.Summary;
+            for name = ["RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx"]
+                testCase.verifyEqual(stats.(name)(3), alone.(name), name, AbsTol=1e-10);
+            end
+
+            % Predictions: every row of the data, in data order.
+            p = r.Predictions;
+            testCase.verifyEqual(height(p), d.NumSamples);
+            testCase.verifyEqual(p.Properties.VariableNames, ...
+                {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Residual'});
+            isTest = string(d.Samples.Role) == "test";
+            testCase.verifyEqual(p.Predicted(isTest), testPredicted, AbsTol=1e-12);
+            testCase.verifyEqual(p.Residual, p.Predicted - p.Reference);
+            testCase.verifyEqual(unique(p.Cohort(isTest)), "Test");
+            testCase.verifyEmpty(r.Comparison);
+            testCase.verifyEmpty(r.Reports);
+            % The statistics table in the window: RMSEC, RMSECV, RMSEP.
+            shown = control(app, 'Statistics');
+            testCase.verifyEqual(string(shown.Data(:, 2)), ["RMSEC"; "RMSECV"; "RMSEP"]);
+            % CV predictions in the predicted plot for the calibration rows.
+            points = cohortPoints(app.Axes.Predicted, "Calibration");
+            testCase.verifyEqual(points.YData(:), cv.OutOfFoldPredictions, AbsTol=1e-12);
+            legendText = string(app.Axes.Predicted.Legend.String);
+            testCase.verifyTrue(any(legendText == "Calibration (CV) · 40"), strjoin(legendText, " | "));
+            testCase.verifyTrue(any(legendText == "Test · 20"), strjoin(legendText, " | "));
+            testCase.verifyEqual(app.Axes.Predicted.XLim, app.Axes.Predicted.YLim);
+        end
+
+        function resultIsIdenticalToTheGeneratedCode(testCase)
+            [data, fitted, baseline, cv] = study();
+            app = testCase.launch(fitted, data, CV=cv, Baseline=baseline, ...
+                StudyColumns=struct('Day', "Day"), NumSimulations=0, BiasLimit=0.5, Units="g/L");
+            app.showView("methodPerformance");
+            app.setStudyOption("IndependentUnit", "ReportID");
+            first = fullfile(testCase.Folder, "first");
+            for kind = ["validation", "model", "comparison", "methodPerformance"]
+                written = app.writeReport(kind, fullfile(first, kind));
+                testCase.verifyTrue(isfolder(written), kind);
+            end
+            r = app.result();
+            testCase.verifyEqual(r.Reports.Kind, ["validation"; "model"; "comparison"; "methodPerformance"]);
+            testCase.verifyTrue(isfile(fullfile(first, "comparison", "comparison.html")));
+            testCase.verifyTrue(isfile(fullfile(first, "methodPerformance", "index.html")));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "outputRoot = """ + first + """;");
+            testCase.verifySubstring(code, "study.Day = data.Samples.Day(studyRows);");
+            testCase.verifySubstring(code, "IndependentUnit=""ReportID""");
+            testCase.verifySubstring(code, "BiasLimit=0.5");
+            testCase.verifyFalse(contains(code, "% Note: the"));
+            % The script writes the same reports into a fresh folder.
+            second = fullfile(testCase.Folder, "second");
+            out = runScript(rebase(code, second), data=data, fitted=fitted, cv=cv, baseline=baseline);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyEqual(out.Reports.Kind, r.Reports.Kind);
+            testCase.verifyEqual(out.Reports.Folder, replace(r.Reports.Folder, first, second));
+            testCase.verifyTrue(isfile(fullfile(second, "model", "report.html")));
+
+            % A matrix with an axis, test rows and their reference values.
+            [X, axisValues, y] = spectra(20);
+            Xcal = X(1:14, :);
+            ycal = y(1:14);
+            Xtest = X(15:20, :);
+            ytest = y(15:20);
+            model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2)}), Xcal, ycal, Metadata=struct('XAxis', axisValues));
+            matrixApp = patworks.app.Validation(model, Xcal, ycal, Axis=axisValues, Test=Xtest, TestY=ytest, ...
+                Visible="off");
+            testCase.addTeardown(@() closeApp(matrixApp));
+            code = matrixApp.generateCode();
+            testCase.verifySubstring(code, "testPredicted = predict(model, Xtest, Metadata=context);");
+            testCase.verifySubstring(code, "y = [ycal(:); ytest(:)];");
+            r = matrixApp.result();
+            testCase.verifyEqual(r.TestPredicted, predict(model, Xtest, Metadata=struct('XAxis', axisValues)));
+            out = runScript(code, fitted=[], model=model, Xcal=Xcal, ycal=ycal, Xtest=Xtest, ytest=ytest, ...
+                axisValues=axisValues);
+            testCase.verifyEqual(out, decisions(r));
+
+            % A SpectralData without roles: the calibration fit only.
+            plain = patworks.SpectralData(Xcal, Axis=axisValues, Y=ycal);
+            fittedPlain = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=2)}), plain);
+            plainApp = testCase.launch(fittedPlain, plain, VariableName="spectra");
+            testCase.verifyEqual(plainApp.Cohort, "");
+            r = plainApp.result();
+            testCase.verifyEmpty(r.TestPredicted);
+            testCase.verifyEmpty(r.Assessment);
+            testCase.verifyEqual(string(r.Statistics.Cohort), "Calibration (fit)");
+            code = plainApp.generateCode();
+            testCase.verifySubstring(code, "isCal = true(spectra.NumSamples, 1);");
+            testCase.verifyEqual(runScript(code, spectra=plain, fitted=fittedPlain), decisions(r));
+        end
+
+        function methodPerformanceIsAssessMethodPerformance(testCase)
+            [data, fitted] = study();
+            app = testCase.launch(fitted, data, StudyColumns=struct('Day', "Day"), NumSimulations=0);
+            % Nothing is assessed until the view is shown (or the result asked for).
+            app.showView("methodPerformance");
+            testCase.verifyEqual(app.ViewName, "methodPerformance");
+            testCase.verifyEqual(string(control(app, 'PerformanceView').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'PredictionView').Visible), "off");
+
+            rows = find(string(data.Samples.Role) == "test");
+            reference = data.Y(rows, 1);
+            everyRow = predict(fitted, data);
+            result = everyRow(rows);
+            expectedStudy = table(reference, result, string(data.Samples.SampleID(rows)), ...
+                data.Samples.Day(rows), 'VariableNames', {'Reference', 'Result', 'ReportID', 'Day'});
+            expected = patworks.validation.assessMethodPerformance(expectedStudy, NumSimulations=0);
+            a = app.result().Assessment;
+            testCase.verifyEqual(a.Conclusion, expected.Conclusion);
+            testCase.verifyEqual(a.Levels, expected.Levels);
+            testCase.verifyEqual(a.Precision, expected.Precision);
+            testCase.verifySubstring(string(control(app, 'Conclusion').Text), expected.Conclusion);
+
+            % A criterion is a change: assessed again, undone, redone.
+            app.setStudyOption("BiasLimit", 0.3);
+            testCase.verifyEqual(app.Study.BiasLimit, 0.3);
+            withLimit = patworks.validation.assessMethodPerformance(expectedStudy, NumSimulations=0, BiasLimit=0.3);
+            testCase.verifyEqual(app.result().Assessment.Criteria, withLimit.Criteria);
+            testCase.verifyEqual(app.Timings.Action(end), "BiasLimit → 0.3");
+            testCase.verifyTrue(app.IsDirty);
+            app.undo();
+            testCase.verifyTrue(isnan(app.Study.BiasLimit));
+            testCase.verifyFalse(app.IsDirty);
+            app.redo();
+            testCase.verifyEqual(app.Study.BiasLimit, 0.3);
+            app.setStudyOption("BiasLimit", []);
+            testCase.verifyTrue(isnan(app.Study.BiasLimit));
+
+            % The criteria table and the settings form call the same method.
+            criteria = control(app, 'Criteria');
+            row = find(string(criteria.Data(:, 1)) == "SlopeLimits");
+            criteria.CellEditCallback(criteria, struct('Indices', [row 2], 'NewData', '0.9, 1.1'));
+            testCase.verifyEqual(app.Study.SlopeLimits, [0.9 1.1]);
+            criteria.CellEditCallback(criteria, struct('Indices', [row 2], 'NewData', 'abc'));
+            testCase.verifyEqual(app.Study.SlopeLimits, [0.9 1.1]);
+            testCase.verifySubstring(app.Status, "Not applied");
+            testCase.change(app, 'option:Scope', 'intermediate');
+            testCase.verifyEqual(app.Study.Scope, "intermediate");
+            testCase.change(app, 'option:IndependentUnit', 'Day');
+            testCase.verifyEqual(app.Study.IndependentUnit, "Day");
+
+            % Rejected values never become the state.
+            testCase.verifyError(@() app.setStudyOption("BiasLimit", -1), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setStudyOption("NumSimulations", 1), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setStudyOption("IndependentUnit", "Analyst"), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setStudyOption("SlopeLimits", [1.1 0.9]), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setStudyOption("Nope", 1), 'patworks:app:UnknownOption');
+            testCase.verifyEqual(app.Study.Scope, "intermediate");
+
+            % The evidence table follows its drop-down.
+            app.showEvidence("Precision");
+            testCase.verifyEqual(height(control(app, 'EvidenceTable').Data), height(app.result().Assessment.Precision));
+            testCase.verifyError(@() app.showCondition("nope"), 'patworks:app:Condition');
+        end
+
+        function compareIsPairedModelComparison(testCase)
+            [data, fitted, baseline] = study();
+            app = testCase.launch(fitted, data, Baseline=baseline);
+            app.showView("compare");
+            rows = find(string(data.Samples.Role) == "test");
+            y = data.Y(rows, 1);
+            ids = string(data.Samples.SampleID(rows));
+            baselineAll = predict(baseline, data);
+            fittedAll = predict(fitted, data);
+            a = table("row " + rows, ids, y, baselineAll(rows), ...
+                'VariableNames', {'SampleID', 'SpecimenID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = fittedAll(rows);
+            expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
+            c = app.result().Comparison;
+            testCase.verifyEqual(c.Summary, expected.Summary);
+            testCase.verifyEqual(c.Summary.RMSE_A, patworks.metrics.rmse(y, a.Predicted), RelTol=1e-12);
+            testCase.verifyEqual(c.Summary.RMSE_B, patworks.metrics.rmse(y, b.Predicted), RelTol=1e-12);
+            points = cohortPoints(app.Axes.Compare, "Test");
+            testCase.verifyEqual(points.XData(:), abs(a.Predicted - y), AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), abs(b.Predicted - y), AbsTol=1e-12);
+            testCase.verifyEqual(control(app, 'ComparisonTable').Data{1, 1}, numel(rows));
+
+            % Without a baseline the view says what to pass.
+            alone = testCase.launch(fitted, data);
+            alone.showView("compare");
+            testCase.verifySubstring(string(control(alone, 'ComparePlotPrompt').String), "Baseline=");
+            testCase.verifyEmpty(alone.result().Comparison);
+            testCase.verifyError(@() alone.writeReport("comparison", fullfile(testCase.Folder, "c")), ...
+                'patworks:app:ReportUnavailable');
+        end
+
+        function reportsAreWrittenOnRequestOnly(testCase)
+            [d, ~, ~, fitted] = beer();
+            pcr = fit(patworks.Pipeline({patworks.regression.PCR(NumComponents=3)}), d.role("calibration"));
+            app = testCase.launch(pcr, d);
+            % Model report: PLS only; the button says why it is off.
+            button = control(app, 'ReportModel');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(button.Tooltip), "PLS");
+            testCase.verifyError(@() app.writeReport("model", fullfile(testCase.Folder, "m")), ...
+                'patworks:app:ReportUnavailable');
+            testCase.verifyFalse(isfolder(fullfile(testCase.Folder, "m")));
+            testCase.verifyEqual(string(control(app, 'ReportValidation').Enable), "off");
+
+            % A button asks for the folder (here ReportFolderFcn instead of a dialog).
+            pls = testCase.launch(fitted, d);
+            target = fullfile(testCase.Folder, "pressed");
+            pls.ReportFolderFcn = @(kind) fullfile(target, kind);
+            press(control(pls, 'ReportModel'));
+            testCase.verifyTrue(isfile(fullfile(target, "model", "report.html")));
+            testCase.verifyEqual(pls.Reports.Folder, string(fullfile(target, "model")));
+            testCase.verifySubstring(pls.Status, "Wrote the model report");
+            testCase.verifySubstring(string(control(pls, 'ReportList').Text), "model: ");
+            % Cancelled: nothing written, nothing listed.
+            pls.ReportFolderFcn = @(kind) "";
+            press(control(pls, 'ReportModel'));
+            testCase.verifyEqual(height(pls.Reports), 1);
+            % A folder that is not empty is never overwritten.
+            pls.ReportFolderFcn = @(kind) fullfile(target, "model");
+            press(control(pls, 'ReportModel'));
+            testCase.verifyEqual(height(pls.Reports), 1);
+            testCase.verifySubstring(pls.Status, "Not applied");
+        end
+
+        function seenTestRowsAreNamed(testCase)
+            [d, ~, ~, fitted] = beer();
+            app = testCase.launch(fitted, d, TestSeen=true);
+            testCase.verifySubstring(string(control(app, 'SeenNote').Text), "not an independent estimate");
+            testCase.verifySubstring(app.generateCode(), "% Note: the test rows were seen before this model was chosen");
+            fresh = testCase.launch(fitted, d);
+            testCase.verifyEqual(string(control(fresh, 'SeenNote').Text), "");
+        end
+
+        function reopensAsItWas(testCase)
+            [data, fitted, baseline] = study();
+            app = testCase.launch(fitted, data, Baseline=baseline, NumSimulations=0);
+            app.showView("methodPerformance");
+            app.setStudyOption("ErrorLimit", 0.4);
+            app.showEvidence("Levels");
+            app.residualsAgainst("sample");
+            app.highlightSample(30);
+            r = app.result();
+            testCase.verifyEqual(r.Restore.Window, "patworks.app.Validation");
+            file = fullfile(testCase.Folder, "restore.mat");
+            restore = r.Restore;
+            save(file, "restore");
+            loaded = load(file, "restore");
+            again = testCase.launch(fitted, data, Baseline=baseline, NumSimulations=0, Restore=loaded.restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.ViewName, "methodPerformance");
+            testCase.verifyEqual(again.Study.ErrorLimit, 0.4);
+            testCase.verifyEqual(again.Evidence, "Levels");
+            testCase.verifyEqual(again.ResidualAxis, "sample");
+            testCase.verifyEqual(again.Highlighted, 30);
+            testCase.verifyFalse(again.IsDirty);
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
+            % Other inputs (no baseline): the decisions, not the results.
+            other = testCase.launch(fitted, data, NumSimulations=0, Restore=loaded.restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Study.ErrorLimit, 0.4);
+            testCase.verifyError(@() patworks.app.Model(Restore=loaded.restore, Visible="off"), ...
+                'patworks:app:RestoreWindow');
+        end
+
+        function keysClicksAndClosing(testCase)
+            [data, fitted, baseline] = study();
+            app = testCase.launch(fitted, data, Baseline=baseline, NumSimulations=0);
+            key(app, '3');
+            testCase.verifyEqual(app.ViewName, "methodPerformance");
+            key(app, '2');
+            testCase.verifyEqual(app.ViewName, "compare");
+            press(control(app, 'ViewPrediction'));
+            testCase.verifyEqual(app.ViewName, "prediction");
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Highlighted, 1);
+            key(app, 'downarrow');
+            testCase.verifyEqual(app.Highlighted, 2);
+            key(app, 'escape');
+            testCase.verifyEqual(app.Highlighted, 0);
+
+            % A click on a test point names it in the status bar and rings it.
+            view = app.Views.Predicted;
+            row = find(string(data.Samples.Role) == "test", 1);
+            view.clickAt(view.X(row), view.Y(row));
+            testCase.verifyEqual(app.Highlighted, row);
+            testCase.verifySubstring(app.Status, "Test · reference");
+            testCase.verifyNotEmpty(findall(app.Axes.Predicted, 'Tag', 'PATworksSelection'));
+            % The same row in the comparison plot.
+            app.showView("compare");
+            compare = app.Views.Compare;
+            testCase.verifyEqual(compare.Highlighted, 1);
+
+            % Cohort and residual axis from their controls.
+            testCase.change(app, 'ResidualAxis', 'sample');
+            testCase.verifyEqual(app.ResidualAxis, "sample");
+            testCase.verifyError(@() app.setCohort("validation"), 'patworks:app:Cohort');
+
+            expected = app.result();
+            code = app.generateCode();
+            close(app);
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
+            testCase.verifyEqual(app.generateCode(), code);
+            testCase.verifyError(@() app.setStudyOption("BiasLimit", 1), 'patworks:app:Closed');
+            testCase.verifyError(@() app.showView("compare"), 'patworks:app:Closed');
+            testCase.verifyError(@() app.writeReport("methodPerformance", fullfile(testCase.Folder, "x")), ...
+                'patworks:app:Closed');
+        end
+
+        function cohortChoosesTheRowsAssessed(testCase)
+            [original, fitted] = study();
+            roles = string(original.Samples.Role);
+            last = find(roles == "test", 4, 'last');
+            roles(last) = "validation";
+            data = patworks.SpectralData(original.X, Axis=original.Axis, Y=original.Y, ...
+                SampleIDs=original.SampleID, Samples=table(roles, original.Samples.Day, ...
+                'VariableNames', {'Role', 'Day'}));
+            app = testCase.launch(fitted, data, NumSimulations=0, Cohort="validation");
+            app.showView("methodPerformance");
+            testCase.verifyEqual(app.Cohort, "Validation");
+            testCase.verifyEqual(string(app.Statistics.Cohort), ["Calibration (fit)"; "Test"; "Validation"]);
+            testCase.verifyEqual(height(app.result().Assessment.Reports), 2);
+            app.setCohort("test");
+            testCase.verifyEqual(app.Cohort, "Test");
+            testCase.verifyEqual(app.Timings.Action(end), "Cohort → Test");
+            app.undo();
+            testCase.verifyEqual(app.Cohort, "Validation");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "studyRows = find(cohort == ""Validation"");");
+            testCase.verifyEqual(runScript(code, data=data, fitted=fitted), decisions(app.result()));
+        end
+
+        function openComputesOnlyTheStatistics(testCase)
+            % Opening predicts the rows and computes the statistics; the
+            % comparison, the baseline's predictions and the assessment wait
+            % for their view. The first frame within the open budget (3 s),
+            % scaled for the shared CI machines as the gallery numbers show.
+            [data, fitted, baseline, cv] = study();
+            app = testCase.launch(fitted, data, CV=cv, Baseline=baseline);
+            testCase.verifyEqual(app.Computed, struct('Comparisons', 0, 'Assessments', 0, ...
+                'BaselinePredictions', 0, 'ModelScores', 0));
+            factor = 2;
+            if ~isempty(getenv('PATWORKS_CI_PROFILE')) || ~isempty(getenv('GITHUB_ACTIONS'))
+                factor = 4;
+            end
+            testCase.verifyLessThan(app.StartupSeconds, factor * app.OpenBudgetMs / 1000, ...
+                sprintf('Opened in %.2f s', app.StartupSeconds));
+            testCase.verifyEqual(app.Timings.Action(1), "opened");
+            % The method performance view with simulations waits for Assess.
+            app.showView("methodPerformance");
+            testCase.verifyEqual(app.Computed.Assessments, 0);
+            testCase.verifyEmpty(app.result().Assessment);
+            testCase.verifySubstring(string(control(app, 'Conclusion').Text), "press Assess");
+            testCase.verifyEqual(string(control(app, 'ReportMethodPerformance').Enable), "off");
+            app.showView("compare");
+            testCase.verifyEqual(app.Computed.Comparisons, 1);
+            testCase.verifyEqual(app.Computed.BaselinePredictions, 1);
+        end
+
+        function assessRunsTheSimulationsOnRequest(testCase)
+            [data, fitted] = study();
+            app = testCase.launch(fitted, data, StudyColumns=struct('Day', "Day"), NumSimulations=20);
+            app.showView("methodPerformance");
+            testCase.verifyEqual(string(control(app, 'Assess').Enable), "on");
+            key(app, 'a');
+            testCase.verifyEqual(app.Computed.Assessments, 1);
+            testCase.verifyFalse(app.IsAssessing);
+            testCase.verifyEqual(string(control(app, 'Assess').Enable), "off");
+            testCase.verifySubstring(app.Status, "Assessed in");
+            rows = find(string(data.Samples.Role) == "test");
+            everyRow = predict(fitted, data);
+            expectedStudy = table(data.Y(rows, 1), everyRow(rows), string(data.Samples.SampleID(rows)), ...
+                data.Samples.Day(rows), 'VariableNames', {'Reference', 'Result', 'ReportID', 'Day'});
+            expected = patworks.validation.assessMethodPerformance(expectedStudy, NumSimulations=20);
+            testCase.verifyEqual(app.result().Assessment.Precision, expected.Precision);
+            % An edit needs another Assess; going back finds the one made.
+            app.setStudyOption("Scope", "intermediate");
+            testCase.verifyEmpty(app.result().Assessment);
+            app.undo();
+            testCase.verifyEqual(app.result().Assessment.Precision, expected.Precision);
+            testCase.verifyEqual(app.Computed.Assessments, 1);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "NumSimulations=20");
+            testCase.verifyEqual(runScript(code, data=data, fitted=fitted), decisions(app.result()));
+        end
+
+        function classifierStatisticsMatchThePublicApi(testCase)
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            baseline = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)}), cal);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1);
+            app = testCase.launch(fitted, d, CV=cv, Baseline=baseline);
+            testCase.verifyEqual(app.Task, "classification");
+            testCase.verifyEqual(app.Computed.Comparisons, 0);
+            r = app.result();
+            testCase.verifyEqual(string(r.Statistics.Cohort), ["Calibration (fit)"; "Calibration (CV)"; "Test"]);
+            testCase.verifyEqual(r.Statistics.Properties.VariableNames, ...
+                {'Cohort', 'N', 'Accuracy', 'BalancedAccuracy', 'MacroF1', 'NotAssigned'});
+            truthTest = string(test.classLabels());
+            predictedTest = predict(fitted, test);
+            testReport = patworks.metrics.classificationReport(truthTest, predictedTest);
+            testCase.verifyEqual(r.Statistics.N(3), test.NumSamples);
+            testCase.verifyEqual(r.Statistics.Accuracy(3), patworks.metrics.accuracy(truthTest, predictedTest), ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.BalancedAccuracy(3), testReport.BalancedAccuracy, AbsTol=1e-12);
+            testCase.verifyEqual(r.ClassReports.Report{3}.PerClass.Sensitivity, testReport.PerClass.Sensitivity, ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.BalancedAccuracy(2), cv.Score, AbsTol=1e-12);
+            testCase.verifyEqual(string(r.TestPredicted), string(predictedTest));
+            testCase.verifyEqual(r.Predictions.Properties.VariableNames, ...
+                {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Correct'});
+            % The confusion and per-class report of the test rows; LV scores by class.
+            testCase.verifyEqual(app.ReportCohort, "Test");
+            testCase.verifyEqual(numel(findall(app.Axes.Confusion, 'Tag', 'ConfusionText')), ...
+                numel(testReport.Counts(:, 1:end - ~any(testReport.Counts(:, end)))));
+            testCase.verifyEqual(height(control(app, 'ClassReport').Data), numel(testReport.PerClass.Class));
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Scores by true class");
+            app.showReport("Calibration (CV)");
+            testCase.verifySubstring(string(app.Axes.Confusion.Title.String), "Calibration (CV)");
+            % Reports: only the CV report takes a classifier.
+            testCase.verifyEqual(string(control(app, 'ReportValidation').Enable), "on");
+            testCase.verifySubstring(string(control(app, 'ReportModel').Tooltip), "regression");
+            testCase.verifySubstring(string(control(app, 'ReportComparison').Tooltip), "confusion");
+            testCase.verifyEqual(string(control(app, 'ViewMethodPerformance').Enable), "off");
+            % Compare: both confusion matrices on the test rows, no test.
+            app.showView("compare");
+            c = app.result().Comparison;
+            testCase.verifyEqual(c.Test, "none");
+            testCase.verifyEqual(c.Candidate.Accuracy, testReport.Accuracy, AbsTol=1e-12);
+            testCase.verifyEqual(c.Baseline.Accuracy, patworks.metrics.accuracy(truthTest, ...
+                predict(baseline, test)), AbsTol=1e-12);
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), "No statistical test");
+            % result() is the generated code, the CV report written again.
+            app.writeReport("validation", fullfile(testCase.Folder, "first", "cv"));
+            r = app.result();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "% Validation of a fitted classifier");
+            out = runScript(rebase(code, fullfile(testCase.Folder, "second")), data=d, fitted=fitted, ...
+                cv=cv, baseline=baseline);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyTrue(isfolder(fullfile(testCase.Folder, "second", "cv")));
+            % Restore: the class pair, the confusion shown, the comparison.
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            again = testCase.launch(fitted, d, CV=cv, Baseline=baseline, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.ReportCohort, "Calibration (CV)");
+            testCase.verifyEqual(again.ViewName, "compare");
+            testCase.verifyEqual(again.Highlighted, 5);
+            testCase.verifyEqual(rmfield(decisions(again.result()), 'Reports'), rmfield(decisions(r), 'Reports'));
+            % Seen test rows: named in the window and the code.
+            seen = testCase.launch(fitted, d, TestSeen=true);
+            testCase.verifySubstring(string(control(seen, 'SeenNote').Text), "not an independent estimate");
+            testCase.verifySubstring(seen.generateCode(), "% Note: the test rows were seen");
+        end
+
+        function simcaIsJudgedPerClassModel(testCase)
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            simca = fit(patworks.Pipeline({patworks.classification.SIMCA(NumComponents=2, NJobs=1)}), cal);
+            app = testCase.launch(simca, d);
+            testCase.verifyEqual(string(app.Statistics.Cohort), ["Calibration (fit)"; "Test"]);
+            details = diagnostics(simca, test);
+            expected = patworks.metrics.classificationReport(string(test.classLabels()), details.Membership, ...
+                Classes=simca.Steps{end}.Classes);
+            r = app.result();
+            testCase.verifyEqual(r.ClassReports.Report{2}.Mode, "membership");
+            testCase.verifyEqual(r.ClassReports.Report{2}.PerClass.Sensitivity, expected.PerClass.Sensitivity, ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.Accuracy(2), expected.Accuracy, AbsTol=1e-12);
+            % The Coomans plot of the Classification window, its class pair from the drop-downs.
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Coomans plot");
+            classes = string(simca.Steps{end}.Classes);
+            testCase.change(app, 'ClassB', char(classes(3)));
+            testCase.verifyEqual(app.ClassPair, reshape(classes([1 3]), 1, []));
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), classes(3));
+            app.highlightSample(5);
+            testCase.verifySubstring(app.Status, "accepted by");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "membership = details.Membership;");
+            testCase.verifySubstring(code, "Classes=classes");
+            testCase.verifyEqual(runScript(code, data=d, fitted=simca), decisions(app.result()));
+        end
+
+        function invalidRequestsHaveIdentifiers(testCase)
+            [d, cal, ~, fitted] = beer();
+            testCase.verifyError(@() patworks.app.Validation(42, d, Visible="off"), 'patworks:app:FittedModel');
+            testCase.verifyError(@() patworks.app.Validation(patworks.Pipeline({patworks.regression.PLS()}), d, ...
+                Visible="off"), 'patworks:app:NotFitted');
+            iris = patworks.datasets.load("iris");
+            plsda = fit(patworks.classification.PLSDA(NumComponents=2), iris.X, iris.Samples.Class);
+            classifier = testCase.launch(plsda, iris);
+            testCase.verifyEqual(classifier.Task, "classification");
+            testCase.verifyError(@() classifier.assess(), 'patworks:app:NotForClassifier');
+            testCase.verifyError(@() classifier.setClassPair("setosa", "setosa"), 'patworks:app:ClassPair');
+            testCase.verifyError(@() classifier.showReport("Test"), 'patworks:app:Cohort');
+            testCase.verifyError(@() patworks.app.Validation(plsda, d, Visible="off"), 'patworks:app:NoClassLabels');
+            testCase.verifyError(@() patworks.app.Validation(fitted, Visible="off"), 'patworks:app:DataType');
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, Cohort="validation", Visible="off"), ...
+                'patworks:app:Cohort');
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, CV=struct('a', 1), Visible="off"), ...
+                'patworks:app:CV');
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, StudyColumns=struct('Day', "Nope"), ...
+                Visible="off"), 'patworks:app:StudyColumns');
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, StudyColumns=struct('Mood', "Role"), ...
+                Visible="off"), 'patworks:app:StudyColumns');
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, BiasLimit=-2, Visible="off"), ...
+                'patworks:app:OptionValue');
+            testCase.verifyError(@() patworks.app.Validation(fitted, cal.X, Visible="off"), 'patworks:app:TargetSize');
+            app = testCase.launch(fitted, d);
+            testCase.verifyError(@() app.highlightSample(1000), 'patworks:app:SampleIndex');
+        end
+
+        function useResultsFiresCommittedAndPickWaits(testCase)
+            [d, ~, ~, fitted] = beer();
+            app = testCase.launch(fitted, d);
+            received = containers.Map({'r'}, {[]});
+            listener = addlistener(app, 'Committed', @(~, e) store(received, e.Result));
+            testCase.addTeardown(@() delete(listener));
+            press(control(app, 'Primary'));
+            testCase.verifyEqual(decisions(received('r')), decisions(app.result()));
+
+            previous = patworks.app.internal.AppWindow.pickHook(@(w) w.commit());
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
+            r = patworks.app.Validation.pick(fitted, d, Visible="off");
+            testCase.verifyEqual(r.Statistics, app.result().Statistics);
+            testCase.verifyEqual(r.Restore.State, app.result().Restore.State);
+        end
+    end
+
+    methods (Access = private)
+        function app = launch(testCase, varargin)
+            app = patworks.app.Validation(varargin{:}, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+        end
+
+        function change(testCase, app, tag, value)
+            target = control(app, tag);
+            testCase.assertNumElements(target, 1, "No control tagged " + tag);
+            target.Value = value;
+            target.ValueChangedFcn(target, []);
+        end
+    end
+end
+
+function [d, cal, test, fitted, cv] = beer()
+    d = patworks.datasets.load("beer");
+    cal = d.role("calibration");
+    test = d.role("test");
+    model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4)});
+    fitted = fit(model, cal);
+    splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+    cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+end
+
+function data = irisWithTest()
+    % Iris with every fifth sample a test row (as the Classification gallery state).
+    data = patworks.datasets.load("iris");
+    samples = data.Samples;
+    samples.Role = repmat("calibration", data.NumSamples, 1);
+    samples.Role(5:5:end) = "test";
+    data = patworks.SpectralData(data.X, Axis=data.Axis, Samples=samples, Name="iris");
+end
+
+function [X, axisValues, y] = spectra(count)
+    % Smooth spectra whose band heights follow y; no random numbers.
+    axisValues = linspace(1100, 2300, 61);
+    sample = (1:count).';
+    y = 1 + 0.2 * sample + 0.1 * sin(sample);
+    X = y .* exp(-((axisValues - 1500) / 120) .^ 2) + ...
+        (0.5 + 0.3 * cos(sample)) .* exp(-((axisValues - 1900) / 80) .^ 2) + ...
+        0.02 * sample + 1e-3 * sin(3 * sample) .* (axisValues - 1100) / 1200;
+end
+
+function [data, fitted, baseline, cv] = study()
+    % 24 calibration spectra; 16 test scans: 4 levels x 2 specimens x 2 scans, on two days.
+    axisValues = linspace(1100, 2300, 61);
+    yCal = linspace(1, 5, 24).';
+    yTest = repelem([1.5; 2.5; 3.5; 4.5], 4);
+    y = [yCal; yTest];
+    k = (1:40).';
+    X = y .* exp(-((axisValues - 1500) / 120) .^ 2) + 0.3 * exp(-((axisValues - 1900) / 80) .^ 2) + ...
+        0.01 * sin(1.7 * k + axisValues / 100) + 0.005 * cos(0.9 * k);
+    ids = ["C" + (1:24).'; "T" + repelem((1:8).', 2)];
+    roles = [repmat("calibration", 24, 1); repmat("test", 16, 1)];
+    day = [repmat("D0", 24, 1); repmat(["D1"; "D1"; "D2"; "D2"], 4, 1)];
+    samples = table(roles, day, 'VariableNames', {'Role', 'Day'});
+    data = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids, Samples=samples);
+    cal = data.role("calibration");
+    fitted = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=2)}), cal);
+    baseline = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=1)}), cal);
+    splits = patworks.modelSelection.makeSplits(24, Method="venetian", NumFolds=4);
+    cv = patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS(NumComponents=2)}), ...
+        cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+end
+
+function code = rebase(code, folder)
+    % The script with outputRoot set to FOLDER.
+    lines = splitlines(string(code));
+    first = find(startsWith(lines, "outputRoot = "), 1);
+    lines(first) = "outputRoot = """ + folder + """;";
+    code = strjoin(lines, newline);
+end
+
+function out = runScript(code, inputs)
+    % Run generated code on the named inputs; return what it makes in the shape of result().
+    arguments
+        code
+        inputs.data = []
+        inputs.spectra = []
+        inputs.fitted = []
+        inputs.model = []
+        inputs.cv = []
+        inputs.baseline = []
+        inputs.Xcal = []
+        inputs.ycal = []
+        inputs.Xtest = []
+        inputs.ytest = []
+        inputs.axisValues = []
+    end
+    data = inputs.data; %#ok<NASGU>
+    spectra = inputs.spectra; %#ok<NASGU>
+    fitted = inputs.fitted; %#ok<NASGU>
+    model = inputs.model; %#ok<NASGU>
+    cv = inputs.cv; %#ok<NASGU>
+    baseline = inputs.baseline; %#ok<NASGU>
+    Xcal = inputs.Xcal; %#ok<NASGU>
+    ycal = inputs.ycal; %#ok<NASGU>
+    Xtest = inputs.Xtest; %#ok<NASGU>
+    ytest = inputs.ytest; %#ok<NASGU>
+    axisValues = inputs.axisValues; %#ok<NASGU>
+    testPredicted = [];
+    comparison = [];
+    assessment = [];
+    statistics = [];
+    predictions = [];
+    reports = [];
+    classReports = [];
+    eval(code);
+    out = struct('Statistics', statistics, 'ClassReports', [], 'Predictions', predictions, ...
+        'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], 'Reports', reports);
+    out.ClassReports = classReports;
+    out.Comparison = comparison;
+    out.Assessment = assessment;
+end
+
+function value = decisions(r)
+    value = rmfield(r, 'Restore');
+end
+
+function closeApp(app)
+    if isvalid(app)
+        delete(app);
+    end
+end
+
+function target = control(app, tag)
+    target = findall(app.Figure, 'Tag', tag);
+end
+
+function points = cohortPoints(ax, cohort)
+    points = findall(ax, 'Tag', 'PATworksPoints');
+    points = points(arrayfun(@(p) isequal(string(p.UserData), string(cohort)), points));
+end
+
+function press(button)
+    button.ButtonPushedFcn(button, []);
+end
+
+function key(app, name, modifiers)
+    if nargin < 3
+        modifiers = {};
+    end
+    app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function store(map, value)
+    map('r') = value;
+end

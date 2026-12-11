@@ -7,8 +7,8 @@ All notable changes to **PATworks** are documented in this file.
 ### Added
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
-  Preprocessing, Variable selection, Model / Classification, and Diagnostics
-  and Validation as not available yet) with their status (not started, done,
+  Preprocessing, Variable selection, Model / Classification, Diagnostics
+  and Validation) with their status (not started, done,
   stale in coral, skipped), a one-line summary, Open and Clear; the main
   area is the assembled script (`generateCode(wb)`, read-only). Each window
   opens on the current state (`Curation=`, `Recipe=`, `Splits=`,
@@ -20,7 +20,12 @@ All notable changes to **PATworks** are documented in this file.
   data, as `patworks.Curation` keys them). Closing the workbench closes its
   windows (asking about changes not handed back). The workbench fits and
   decides nothing. `WorkflowState/generateCode` now also writes Explore's
-  `t2`, `q` and `exploreSamples` (scans keyed over the original data). See `docs/APPS.md`.
+  `t2`, `q` and `exploreSamples` (scans keyed over the original data), and
+  `WorkflowState` gains the stages `diagnostics` and `validation`
+  (`accept(ws, "Diagnostics", r)`, `accept(ws, "Validation", r)`; noted in
+  the script as comments; Validation's test predictions record that the
+  test rows were seen); Diagnostics' proposal feeds Review flags in Data,
+  and Validation gets `TestSeen=` from the workflow. See `docs/APPS.md`.
 - `patworks.app.WorkflowState` (experimental): the graphics-free record of
   an app workflow for the coming Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their
@@ -31,6 +36,26 @@ All notable changes to **PATworks** are documented in this file.
   nothing. `generateCode` writes one script that reproduces every current
   stage (`isequal`), with seeds written out; `save` and `load` use a MAT
   file. See `docs/APPS.md`.
+- `patworks.app.Diagnostics` (experimental): a window on one fitted model
+  and its data that shows what the model can show and says why a view is
+  missing. Any model: predicted vs reference and residuals (classifiers: the
+  score of one class), cross-validation on request (`Model=`, or `Recipe=`
+  plus the catalogue estimator; `Splits=`), and on Compute only
+  `permutationImportance` and grouped `permutationShapley` over contiguous
+  axis intervals named in axis units (background: at most 64 calibration
+  rows drawn with a seed). PLS regression: the `sampleDiagnostics` triage
+  (Williams plot, T² vs Q, Cook's distance), Q and T² contributions, the
+  LV path and inner relations; other latent models: scores and loadings
+  of the fitted object; parameter views read from the fitted object
+  (coefficients, dual coefficients and support vectors, k-NN neighbours,
+  robust weights, tree importance, boosting loss, ARD length scales, SIMCA
+  class distances). Flags with a reason give a `patworks.Curation`
+  proposal that is never applied. `Curation=`, `Estimator=`, `Restore=`;
+  `result(app)` equals `eval(generateCode(app))`. See `docs/APPS.md`.
+- App catalogue: the `Diagnostics` field of an estimator descriptor also
+  takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
+  `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four
+  regressors list them where they apply.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
@@ -457,8 +482,38 @@ All notable changes to **PATworks** are documented in this file.
 - A `Transformer` subclass can declare that it treats each row on its own
   (Hidden method `isRowWise` returning true); `screenPLS` then applies it once
   to all rows instead of per fold.
+- `patworks.app.Validation` (experimental): a window on a fitted
+  regression model (`result(...).Fitted` of the Model window, or any fitted
+  regressor or `Pipeline`) and its data with roles. It fits nothing. Three
+  views: **Prediction** (predicted vs reference per cohort with the 1:1 line,
+  residuals, and the statistics table of `regressionStatistics` with one row
+  each for the calibration fit, the cross-validation of `CV=`, the test and
+  the validation rows: N, RMSE, bias, SEP, R², slope, intercept, Syx);
+  **Compare** (`pairedModelComparison` with `Baseline=` on the rows of the
+  cohort chosen with `Cohort=`); **Method performance**
+  (`assessMethodPerformance` of the cohort's predictions, ReportID =
+  SampleID, extra precision factors from `StudyColumns=`; settings and
+  criteria edited in the window, undoable; point estimates assessed with
+  each edit, the simulated intervals on **Assess**). Classifiers (PLS-DA,
+  SIMCA, SVM-DA, k-NN) get the class-score plot of the Classification
+  window, the confusion matrix and `classificationReport` per cohort
+  (calibration fit, CV, test, validation; SIMCA per class model), and the
+  two models' confusion matrices side by side in Compare (no statistical
+  test is run). Opening computes only the predictions and statistics. `writeReport(app, kind, folder)`
+  writes the CV, model (PLS only; the button is off with a tooltip
+  otherwise), comparison or method performance report on request and lists
+  it in `result(app).Reports`; the generated code writes the same reports
+  under `outputRoot`. `TestSeen=true` says in the window and the code that
+  the cohort's statistics are not independent. `result` is `isequal` to
+  `eval(generateCode)`; `Restore=` reopens it as it was. Gallery states
+  `validation-prediction`, `validation-compare` and
+  `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- `patworks.validation.methodPerformanceApp`: its help and the guides point
+  PATworks models to the Method performance view of `patworks.app.Validation`;
+  `methodPerformanceApp` remains supported for study tables from any method
+  (`docs/APPS.md`, "Moving from `methodPerformanceApp` to Validation").
 - Apps (experimental): one hand-off contract across the windows, so the
   result of one is the input of the next (`docs/APPS.md`, "Handing results
   from one window to the next"). Breaking for scripts that read the old
@@ -631,10 +686,19 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- CI: a test job may run for 150 minutes instead of 100. Windows needs
+  85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
-  sometimes showed a gap between the CV curve's title and its subtitle
-  that resizing removed: the curve legends no longer fix their number of
-  columns, and the plot subtitles start as a blank line rather than empty.
+  sometimes showed a band of about 30 px under a plot title that resizing
+  removed (the intermittent app gallery resize failure, about one open in
+  four). A hidden window's plot panel starts at a placeholder size, and a
+  tile title or subtitle that changed while the window received its real
+  size left the tiled layout with a stale measurement. Titles and info
+  lines that change are now drawn by `patworks.app.internal.TileHeader`
+  (text the layout does not measure; the axes keep one blank title and
+  subtitle line), so changing them never changes the layout.
+  `tools/probeAppLayout` reproduces the check in a loop and
+  `AppLayoutStabilityTest` runs it.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says

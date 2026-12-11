@@ -39,8 +39,8 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             wb = testCase.openWorkbench(d);
             testCase.verifyEqual(wb.Workflow.DataName, "d");
             status = overview(wb).Status;
-            testCase.verifyEqual(status(1:6).', repmat("not started", 1, 6));
-            testCase.verifyEqual(status(7:8).', repmat("not available yet", 1, 2));
+            testCase.verifyEqual(status.', repmat("not started", 1, 8));
+            testCase.verifyError(@() open(wb, "diagnostics"), 'patworks:app:NoModel');
 
             app = open(wb, "data");
             app.cutRange(1880, 2250);
@@ -79,14 +79,40 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             commit(app);
             rModel = result(app);
 
+            % Diagnostics and Validation look at the fitted model.
+            app = open(wb, "diagnostics");
+            testCase.verifyClass(app, 'patworks.app.Diagnostics');
+            flag(app, 3, "check the cuvette");
+            commit(app);
+            rDiagnostics = result(app);
+            testCase.verifyEqual(height(rDiagnostics.Flags), 1);
+            testCase.verifyEqual(wb.Proposal, rDiagnostics.Curation, 'The flags become the proposal.');
+            testCase.verifyEqual(wb.Workflow.Curation, rData.Curation, 'Nothing is applied.');
+            app = open(wb, "validation");
+            testCase.verifyClass(app, 'patworks.app.Validation');
+            commit(app);
+            rValidation = result(app);
+
             ws = wb.Workflow;
             testCase.verifyTrue(isequaln(ws, result(wb)), 'result is the workflow');
             testCase.verifyEmpty(staleStages(ws));
+            testCase.verifyTrue(isequaln(ws.Diagnostics, rmfield(rDiagnostics, 'Restore')));
+            testCase.verifyTrue(isequaln(ws.Validation, rmfield(rValidation, 'Restore')));
             table_ = overview(wb);
-            testCase.verifyEqual(table_.Status(1:6).', repmat("done", 1, 6));
-            testCase.verifyEqual(table_.Window(1:6).', ["Data" "Explore" "CVScheme" "Preprocessing" ...
-                "VariableSelection" "Model"], 'Every window stays open: several at once.');
-            testCase.verifyEqual(wb.OpenStages, ["data" "explore" "splits" "recipe" "selection" "model"]);
+            testCase.verifyEqual(table_.Status.', repmat("done", 1, 8));
+            testCase.verifyEqual(table_.Window.', ["Data" "Explore" "CVScheme" "Preprocessing" ...
+                "VariableSelection" "Model" "Diagnostics" "Validation"], 'Every window stays open: several at once.');
+            testCase.verifyEqual(wb.OpenStages, ["data" "explore" "splits" "recipe" "selection" "model" ...
+                "diagnostics" "validation"]);
+            testCase.verifySubstring(wb.Script, "% Diagnostics (patworks.app.Diagnostics)");
+            testCase.verifySubstring(wb.Script, "% Validation (patworks.app.Validation)");
+
+            % Review flags: Data opens with the proposal merged, keyed on the original.
+            close(window(wb, "data"));
+            review = reviewFlags(wb);
+            testCase.verifyEqual(review.Curation.keepRows(d), rDiagnostics.Curation.keepRows(d));
+            testCase.verifyEqual(nnz(~review.Curation.keepRows(d)), 2, 'The air spectrum and the flagged scan.');
+            close(review);
             testCase.verifySubstring(table_.Summary(4), "SNV");
             % Beer has test rows and the Model window predicted them.
             testCase.verifySubstring(wb.Script, "after results on the test rows were seen");
@@ -139,12 +165,19 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             commit(app);
             rModel = result(app);
 
+            app = open(wb, "diagnostics");
+            commit(app);
+            app = open(wb, "validation");
+            commit(app);
+            rValidation = result(app);
+            testCase.verifyTrue(istable(rValidation.ClassReports), 'A classifier: per-class reports.');
+
             ws = wb.Workflow;
             testCase.verifyEqual(ws.Task, "classification");
             testCase.verifyEmpty(staleStages(ws));
             status = overview(wb).Status;
             testCase.verifyEqual(status([2 5]).', ["skipped" "skipped"]);
-            testCase.verifyEqual(status([1 3 4 6]).', repmat("done", 1, 4));
+            testCase.verifyEqual(status([1 3 4 6 7 8]).', repmat("done", 1, 6));
 
             got = runScript(generateCode(wb), d);
             testCase.verifyEqual(got.curated, ws.Data);
@@ -221,7 +254,6 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             undo(wb);
             testCase.verifyEqual(wb.Workflow.Splits, splits);
             testCase.verifyEqual(overview(wb).Status(3), "done");
-            testCase.verifyError(@() clearStage(wb, "validation"), 'patworks:app:NotAvailable');
         end
 
         function aStageIsNeverOpenedTwice(testCase)
@@ -237,7 +269,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(wb.OpenStages, ["recipe" "model"]);
             testCase.verifySameHandle(window(wb, "recipe"), first);
             testCase.verifyEmpty(window(wb, "data"));
-            testCase.verifyError(@() open(wb, "diagnostics"), 'patworks:app:NotAvailable');
+            testCase.verifyError(@() open(wb, "diagnostics"), 'patworks:app:NoModel');
             testCase.verifyError(@() open(wb, "tuning"), 'patworks:app:UnknownStage');
             testCase.verifyError(@() open(wb, "recipe", Window="Model"), 'patworks:app:UnknownWindow');
             % A window closed by itself is forgotten.
