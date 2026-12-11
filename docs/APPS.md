@@ -7,12 +7,12 @@ they are released.
 
 | App | Job | Returns |
 | --- | --- | --- |
-| `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record, the original data and an optional first recipe step |
+| `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record and an optional first recipe step |
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra | the unfitted `Pipeline`, the fitted one and the processed data |
-| `patworks.app.CVScheme` | Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes | the `makeSplits` split struct and the `makeSplits` call |
-| `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, and the recipe with a selector step or fixed ranges |
+| `patworks.app.CVScheme` | Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes | the `makeSplits` split struct, its checks and the `makeSplits` options that make it |
+| `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, the accepted selection step and the recipe ending in it |
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
-| `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the fitted PCA model, its T² and Q limits, the map and the selected samples |
+| `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 
 Every window follows the same rules below.
@@ -112,6 +112,62 @@ close(app)
   asks first when changes were not handed back with the primary button.
   `delete(app)` also deletes the object.
 
+## Reopening a window as it was
+
+Every window hands back a `Restore` field in `result(app)` and takes it back
+as `Restore=`. Opened again on the same inputs with it, the window shows the
+same decisions and view (model, grid, chosen value, the sample named, the
+residual axis, the classes plotted; the recipe and preview; the scheme and the
+one held for comparison; the components, colours and selection) and keeps
+what it computed: every fit and cross-validation run (Model,
+Classification), every selection run (VariableSelection), every PCA fit and
+UMAP or t-SNE map (Explore), every scheme (CVScheme), the fitted steps
+(Preprocessing, while their spectra are below a million numbers) and the
+atypical order (Data). So `result` is identical and nothing runs again. On
+other inputs (another recipe, other rows or folds) only the decisions are
+taken back; a Restore that no longer fits opens the window as usual and the
+status bar says why. In Data a `Curation=` given with the Restore replaces
+its curation (the view stays), so proposed exclusions can be reviewed in the
+window as it was. `Restore` is a plain struct (no graphics), so it can be saved in a MAT
+file. It is the one field of `result(app)` that the generated code does not
+make: compare the other fields with `rmfield(r, "Restore")`.
+
+```matlab
+beer = patworks.datasets.load("beer");
+first = patworks.app.Model(beer, Visible="off");
+runCrossValidation(first);
+setValue(first, 4);
+m = result(first);
+close(first)
+again = patworks.app.Model(beer, Restore=m.Restore, Visible="off");   % no CV runs
+isequal(rmfield(result(again), "Restore"), rmfield(m, "Restore"))     % true
+close(again)
+```
+
+## Handing results from one window to the next
+
+The windows take and return the same names, so the result of one is the
+input of the next:
+
+| Option | Takes |
+| --- | --- |
+| `Curation=` | a `patworks.Curation` (Data, CVScheme, Explore) |
+| `Recipe=` | an unfitted preprocessing `Pipeline`, refitted on calibration rows |
+| `Splits=` | a `makeSplits` struct over the calibration rows |
+| `Estimator=` | the catalogue name of the model or classifier to start with (Model, Classification) |
+| `Restore=` | the `Restore` field of the window's earlier result |
+
+| Result field | Holds |
+| --- | --- |
+| `Data` | the data the window worked on (Data: curated; VariableSelection: calibration rows) |
+| `Recipe` | the output recipe (Preprocessing; VariableSelection: with the accepted step) |
+| `Splits` | the split struct (CVScheme; VariableSelection: the folds used) |
+| `Model`, `PCA` | the unfitted model `Pipeline` (Model, Classification); the unfitted PCA (Explore) |
+| `Fitted` | the fitted counterpart of the window's main output |
+| `TestProcessed`, `TestPredicted` | test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification) |
+| `Samples` | selected scans: `Row`, `SampleID`, `Occurrence` (Explore) |
+| `Restore` | every window: reopen it as it was |
+
 ## The GUI is optional
 
 A window only calls the public API, the same functions a script would. Its
@@ -183,6 +239,14 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Double-click | Reset the view (the **Reset view** button does the same) |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
 
+Every window names a sample the same way: its SampleID and row (*S017 ·
+row 17*), plus the scan (*· scan 2*) when replicate scans share the
+SampleID, the same Occurrence that `patworks.Curation` uses; a window then
+adds what it knows (cohort, reference, prediction). In the scatter plots of
+Explore, Model and Classification a click acts on release and only when
+the pointer moved at most 3 pixels, so a drag pans and never selects; a
+click on empty space clears the selection.
+
 ## Every spectrum stays visible
 
 Speed never hides a spectrum, because an outlier or an odd shape is what you
@@ -230,7 +294,8 @@ Axis=wl)` a matrix; with no input the bundled beer data) to look at the
 spectra before modelling and record what to leave out. Nothing is deleted:
 the window builds a [`patworks.Curation`](DATA.md#record-curation-decisions)
 and `result(app)` returns a struct with `Data` (the curated data), `Curation`,
-`Original` (the data as opened) and `SuggestedFirstStep`.
+`SuggestedFirstStep` and `Restore`. The data as opened is not repeated in it:
+it stays `app.Original`.
 
 - **Cut ranges.** Type a range and press **Cut**, drag with the right mouse
   button, or turn on **Brush to cut** and drag. Cut ranges are shaded on the
@@ -291,7 +356,7 @@ still fitted on the calibration rows only: a `SpectralData` with other roles
 (`Samples.Role` test, validation, ...) is split into `d.role("calibration")`
 and the rest, and a matrix takes `Test=` (and `TestY=` to colour it). The
 other rows are drawn transformed by the calibration-fitted recipe, as cohorts
-of their own, and `result(app).Test` holds them, transformed by
+of their own, and `result(app).TestProcessed` holds them, transformed by
 `result(app).Fitted`. Nothing is fitted on them, so the window shows what the
 recipe does to new data. **Colour by** (`colorBy(app, "cohort")` or
 `"value"`) starts with the cohort colours (calibration blue, test orange,
@@ -303,7 +368,7 @@ dash-dot).
 d = patworks.datasets.load("beer");                 % 40 calibration, 20 test
 app = patworks.app.Preprocessing(d, Steps=["SNV" "SavGol"], Visible="off");
 r = result(app);
-isequal(r.Test, transform(r.Fitted, d.role("test")))   % true
+isequal(r.TestProcessed, transform(r.Fitted, d.role("test")))   % true
 close(app)
 ```
 
@@ -395,9 +460,13 @@ scans are in no split: the splits index the rows of `apply(curation, d)`.
 - **Hold for compare** keeps the table of this scheme in a second column
   while you try another (`holdForCompare(app)`, `clearCompare(app)`).
 
-`result(app)` is the split struct exactly as `makeSplits` makes it (pass it
-as `Splits=` to `crossValidate` and the searches), and `generateCode(app)`
-writes the call:
+`result(app).Splits` is the split struct exactly as `makeSplits` makes it
+(pass it as `Splits=` to `crossValidate`, the searches and the other
+windows), and `generateCode(app)` writes the call. `result(app)` also holds
+`Checks` (what the integrity panel says), `Scheme` (the `makeSplits` options
+as a struct: `makeSplits(n, Name, Value, ...)` of its fields makes the splits
+again; supplied splits in fold order are `Method="predefined"` with
+`FoldIDs`, other supplied splits `[]`) and `Restore`:
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -405,7 +474,8 @@ app = patworks.app.CVScheme(d, Method="venetian", NumFolds=5, Visible="off");
 s = result(app);
 code = generateCode(app);   % cal = d.role("calibration"); splits = ...makeSplits(cal.NumSamples, ...)
 eval(code);
-isequal(splits, s)          % true
+isequal(splits, s.Splits)   % true
+s.Scheme                    % Method "venetian", NumFolds 5
 close(app)
 ```
 
@@ -445,10 +515,19 @@ subsampled for speed.
   never applied by themselves. **Accept as step** appends the selector to
   the recipe (`result(app).Recipe`): it is refitted wherever the recipe is
   fitted, so cross-validation stays leak-free. **Accept as ranges** appends
-  an `IndexSelector` of the regions instead and returns them in
-  `result(app).Ranges`; they were chosen with every calibration sample, so a
-  cross-validation of a model on them is optimistic, and the generated code
-  says so. **Dismiss** hands back no selection.
+  a `patworks.preprocessing.RangeSelector(Ranges=[a b; c d])` of the regions
+  instead (axis values, so the same variables are kept wherever the axis
+  is, also after a cut); they were chosen with every calibration sample, so
+  a cross-validation of a model on them is optimistic, and the generated
+  code says so. **Dismiss** hands back no selection.
+
+`result(app).Selection` names what was accepted plainly: `Kind`
+(`"selector"`, `"ranges"` or `"none"`), `Step` (the unfitted selector or
+`RangeSelector`, `[]` for none) and `Ranges` (`[From To]` in axis units).
+`result(app).Recipe` is the output recipe: the recipe you passed with `Step`
+appended, or the recipe you passed (`[]` without one) when nothing was
+accepted. The result also holds `Data`, `Splits`, `Runs`, `Threshold`,
+`Selected`, `Regions`, `Decision` and `Restore`.
 
 The folds default to the [shared design](#default-cross-validation) (5
 venetian blinds, replicate scans of a `SampleID` kept together); pass `Splits=` (a `makeSplits` result) and
@@ -462,7 +541,7 @@ app = patworks.app.VariableSelection(cal, Visible="off");
 setOption(app, "NumComponents", 3);   % VIP of a 3-LV PLS model per fold
 run(app);
 acceptAsSelector(app);
-r = result(app);                      % r.Recipe ends in the fold-refitted selector
+r = result(app);                      % r.Recipe ends in r.Selection.Step, the fold-refitted selector
 close(app)
 ```
 
@@ -510,7 +589,8 @@ validation rows are predicted by that calibration model.
   rows predicted by the calibration model, with a 1:1 line; the residuals
   are drawn against the reference value or the sample row. Statistics
   (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`. Click a
-  point to name the sample (Esc clears it).
+  point to name the sample and ring it in both plots (Esc, or a click on
+  empty space, clears it); drag pans, scroll zooms, double-click resets.
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -519,14 +599,16 @@ app = patworks.app.Model(d, Recipe=recipe, Visible="off");
 setGrid(app, 1, 6);
 runCrossValidation(app);
 setValue(app, 4);
-r = result(app);          % Model, Fitted, CV, Curve, Test
+r = result(app);          % Model, Fitted, CV, Curve, TestPredicted
 code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted
 close(app)
 ```
 
 **Adding a model.** The window has no code for any particular model: each
-regressor is one descriptor in `patworks.app.internal.ModelCatalogue.entries()`
-(see its help). A descriptor names the class (`patworks.regression.X`), the
+regressor is one descriptor in
+`patworks.app.internal.EstimatorCatalogue.entries("regression")` (see its
+help; the classifiers of the Classification window are the
+`"classification"` entries of the same catalogue, with the same fields). A descriptor names the class (`patworks.regression.X`), the
 main tuning parameter (constructor option, axis label, `"integer"` or
 `"log"` scale, start value, limits and a default grid computed from the
 number of training rows and variables), the other settings the window shows
@@ -534,7 +616,10 @@ number of training rows and variables), the other settings the window shows
 aids that apply (`"vanDerVoet"` only where smaller values are simpler
 models). The window builds the estimator, its `Pipeline`, the CV runs and the
 generated constructor call from these fields alone, so adding a regressor is
-one `entry(...)` line; the test suite cross-validates every descriptor and
+one `regressor(...)` line. A descriptor also says what a diagnostics view
+can show for a fitted model of that kind (`Diagnostics`: residuals for
+every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
+contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks `result(app)` against `eval(generateCode(app))`.
 
 ## Explore
@@ -543,7 +628,7 @@ checks `result(app)` against `eval(generateCode(app))`.
 ```matlab
 d = patworks.datasets.load("beer");
 r = patworks.app.Explore.pick(d);   % waits until you press Use
-r.Selection                         % SampleIDs of the samples you selected
+r.Samples                           % Row, SampleID and Occurrence of the samples you selected
 ```
 
 `patworks.app.Explore(d)` opens a `SpectralData` (or `patworks.app.Explore(X,
@@ -599,10 +684,12 @@ the time in the status bar; every map is kept, keyed by its method, settings
 and recipe, so switching back, undo and redo are instant. No sample is ever
 left out of a view.
 
-`result(app)` returns `Model` (the fitted PCA, or `Pipeline` with the
-recipe), `T2` and `Q` (fitted `HotellingT2` and `QResiduals`), `Map` (the
-fitted UMAP or TSNE, `[]` for the PCA scores), `Selection` (SampleIDs) and
-`SelectedRows`; `generateCode(app)` writes the same with the public API
+`result(app)` returns `PCA` (the unfitted PCA, or `Pipeline` with the
+recipe), `Fitted` (it fitted on the calibration rows), `T2` and `Q` (fitted
+`HotellingT2` and `QResiduals`), `Map` (the fitted UMAP or TSNE, `[]` for the
+PCA scores), `Samples` (a table of `Row`, `SampleID` and `Occurrence`, the
+scan of that SampleID, so replicate scans are named apart) and `Restore`;
+`generateCode(app)` writes the same with the public API
 (and, commented out, the `patworks.plot` calls that draw the views as
 figures). `patworks.app.Explore.maps()` lists the maps and the settings the
 window edits.
@@ -613,9 +700,9 @@ app = patworks.app.Explore(d, NumComponents=3, Visible="off");
 showComponents(app, [1 3]);
 selectSamples(app, [5 41]);
 r = result(app);
-t2 = fit(patworks.outliers.HotellingT2(r.Model), d.role("calibration"));
+t2 = fit(patworks.outliers.HotellingT2(r.Fitted), d.role("calibration"));
 isequal(r.T2, t2)                   % true: the window calls the same API
-disp(r.Selection)
+disp(r.Samples)
 close(app)
 ```
 ## Classification
@@ -636,9 +723,9 @@ replicate scans), and the code says so.
 
 ```matlab
 d = patworks.datasets.load("iris");
-app = patworks.app.Classification(d, Model="SIMCA", Visible="off");
+app = patworks.app.Classification(d, Estimator="SIMCA", Visible="off");
 runCrossValidation(app);
-r = result(app);          % Model, Fitted, CV, Curve, Report, Test, TestReport
+r = result(app);          % Model, Fitted, CV, Curve, Report, TestPredicted, TestReport
 disp(r.Report.PerClass(:, ["Class" "Sensitivity" "Specificity"]))
 close(app)
 ```
@@ -683,8 +770,8 @@ close(app)
   two classes (`patworks.plot.classScores`: reduced distances with the class
   limits at 1); PLS-DA the scores of the first two components; SVM-DA the
   votes and k-NN the vote shares of two classes (**Classes … vs …**,
-  `setClassPair(app, a, b)`). Points are coloured by true class; test rows
-  are hollow (framed in the Coomans plot). The plot shows the calibration
+  `setClassPair(app, a, b)`). Points are coloured by true class and drawn
+  with their cohort's marker (test rows squares). The plot shows the calibration
   model on every row: calibration rows there are fitted, not
   cross-validated. Click a point to name the sample, its true class and its
   predicted class, or the classes that accept it (`highlightSample(app, k)`).

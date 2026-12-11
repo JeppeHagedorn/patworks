@@ -42,6 +42,20 @@ classdef (Abstract) AppWindow < handle
     %   back to the committed one clears IsDirty) and describeResult(W, R)
     %   (the status line after a commit).
     %
+    %   Reopening a window as it was (Restore). restorePoint(W) is a plain
+    %   struct (no handles, no function handles) that reopens W as it is:
+    %   a window's result() carries it as its Restore field, and the
+    %   window's constructor takes it back as Restore=. It holds the
+    %   window class, FormatVersion, the state, InputStamp (a fingerprint
+    %   of the inputs, inputStamp(W)) and Fields, the view settings and
+    %   computed results a window adds in restoreFields(W). The
+    %   constructor calls useRestore(W, R): when the stamp matches the
+    %   inputs the window was opened with now, restoreState(W, R, true)
+    %   may reuse the computed results (a cross-validation is not run
+    %   again); otherwise only the decisions and view settings are used
+    %   and the rest is computed as usual. A Restore that no longer fits
+    %   the data opens the window as usual and says so in the status bar.
+    %
     %   A subclass constructor calls buildWindow, fills W.Layout.Sidebar,
     %   puts its plots into one tiled chart layout from plotStack(W, N)
     %   (N stacked tiles whose x axes MATLAB lines up), registers its
@@ -59,6 +73,7 @@ classdef (Abstract) AppWindow < handle
     %                            stays usable for result(W), generateCode(W)
     %                            and its read-only properties
     %       delete(W)          - close the window and delete W
+    %       restorePoint(W)    - what reopens W as it is now (Restore=)
     %
     %   Properties:
     %       Figure          - the uifigure
@@ -117,6 +132,7 @@ classdef (Abstract) AppWindow < handle
 
     properties (SetAccess = private, Hidden)
         NumLogged (1,1) double = 0           % Timings rows logged since opening (not capped)
+        Restored (1,1) string = "no"         % How Restore= was used: "no", "state" or "state+cache"
     end
 
     properties (Dependent, SetAccess = private)
@@ -137,6 +153,7 @@ classdef (Abstract) AppWindow < handle
         OpenBudgetMs = 3000    % The first frame drawn within this is on budget
         WorstFactor = 2        % Budget x WorstFactor: the worst case (amber up to it, coral above)
         MaxLogRows = 500       % Rows kept in Timings and in Phases
+        RestoreFormat = 1      % FormatVersion of restorePoint
     end
 
     properties (Access = protected)
@@ -167,6 +184,7 @@ classdef (Abstract) AppWindow < handle
         PendingPhases = cell(0, 2)
         TimingRows = cell(0, 5)   % Timings rows (cells); trimmed to MaxLogRows, so appends stay cheap
         PhaseRows = cell(0, 3)    % Phases rows (cells), likewise
+        RestoreNote (1,1) string = ""   % Why a Restore was not used (status bar after opening)
     end
 
     methods (Abstract)
@@ -339,6 +357,20 @@ classdef (Abstract) AppWindow < handle
                 obj.Chrome.HelpPanel.Visible = matlab.lang.OnOffSwitchState(shown);
             end
         end
+
+        function value = restorePoint(obj)
+            %restorePoint - What reopens the window as it is now (its result's Restore)
+            %   R = restorePoint(W) is a struct with Window (the class
+            %   name), FormatVersion, InputStamp (fingerprint of the
+            %   inputs), State (the decisions) and Fields (view settings
+            %   and computed results, restoreFields). Pass it as Restore=
+            %   to the window's constructor, with the same inputs, to open
+            %   the window as it was. It holds no graphics handles.
+            %
+            %   See also useRestore
+            value = struct('Window', string(class(obj)), 'FormatVersion', obj.RestoreFormat, ...
+                'InputStamp', obj.inputStamp(), 'State', obj.State, 'Fields', obj.restoreFields());
+        end
     end
 
     methods (Static, Hidden)
@@ -351,6 +383,17 @@ classdef (Abstract) AppWindow < handle
                     all(isfinite(value)) && all(value(3:4) > 0))
                 error('patworks:app:Position', ...
                     'Position must be [left bottom width height] in pixels, with a positive width and height.');
+            end
+        end
+
+        function mustBeRestore(value)
+            %mustBeRestore - Empty, or a scalar struct (a window's Restore)
+            if isempty(value) && isnumeric(value)
+                return
+            end
+            if ~(isstruct(value) && isscalar(value))
+                error('patworks:app:RestoreFormat', ...
+                    'Restore must be the Restore field of a window''s result, or [].');
             end
         end
 
@@ -385,6 +428,33 @@ classdef (Abstract) AppWindow < handle
     end
 
     methods (Static, Access = protected)
+        function stamp = fingerprint(varargin)
+            %fingerprint - A short text that changes when any input value changes
+            %   S = AppWindow.fingerprint(A, B, ...) serializes the values
+            %   and sums the bytes with position weights (base MATLAB, no
+            %   Java). Equal values give equal stamps; a changed value
+            %   gives another stamp except by a very unlikely coincidence.
+            %   "" when a value cannot be serialized.
+            try
+                bytes = getByteStreamFromArray(varargin);
+            catch
+                stamp = "";
+                return
+            end
+            n = numel(bytes);
+            sums = zeros(1, 3);
+            chunk = 2^20;   % a megabyte at a time: little memory for large data
+            for first = 1:chunk:n
+                last = min(n, first + chunk - 1);
+                b = double(bytes(first:last));
+                b = b(:);
+                position = (first:last).';
+                sums = sums + [sum(b), (mod(position, 65521) + 1).' * b, ...
+                    (mod(position * 7919, 65519) + 1).' * b];
+            end
+            stamp = string(sprintf('%d-%.0f-%.0f-%.0f', n, sums));
+        end
+
         function args = pickArguments(args, name, secondKey, secondName)
             %pickArguments - The inputs of a static pick, with the data's name
             %   ARGS = AppWindow.pickArguments(ARGS, NAME) adds
@@ -521,6 +591,9 @@ classdef (Abstract) AppWindow < handle
             end
             obj.StartupSeconds = toc(started);
             obj.setStatus(sprintf('Opened in %.1f s. Press F1 for shortcuts.', obj.StartupSeconds));
+            if obj.RestoreNote ~= ""
+                obj.setStatus(obj.RestoreNote);
+            end
         end
 
         function transact(obj, action, candidate, options)
@@ -688,6 +761,85 @@ classdef (Abstract) AppWindow < handle
                 end
                 delete(obj);
             end
+        end
+
+        function restored = useRestore(obj, restore)
+            %useRestore - Open with the state of a Restore (constructor, before buildWindow)
+            %   TF = useRestore(W, R) does nothing and returns false when R
+            %   is empty. Otherwise it checks that R comes from this kind of
+            %   window (patworks:app:RestoreWindow) in a format it reads
+            %   (patworks:app:RestoreFormat), compares R.InputStamp with
+            %   inputStamp(W), asks restoreState(W, R, SAME) for the state,
+            %   applies it and makes it the opening state. When the state
+            %   no longer fits the inputs (apply throws), the window keeps
+            %   its current state, the status bar says why and TF is false.
+            arguments
+                obj
+                restore = []
+            end
+            restored = false;
+            if isempty(restore)
+                return
+            end
+            required = ["Window", "FormatVersion", "InputStamp", "State", "Fields"];
+            if ~isstruct(restore) || ~isscalar(restore) || ~all(isfield(restore, cellstr(required)))
+                error('patworks:app:RestoreFormat', ...
+                    'Restore must be the Restore field of a window''s result (fields %s).', ...
+                    strjoin(required, ", "));
+            end
+            if string(restore.Window) ~= string(class(obj))
+                error('patworks:app:RestoreWindow', 'This Restore is from %s, not %s.', ...
+                    string(restore.Window), string(class(obj)));
+            end
+            if ~(isnumeric(restore.FormatVersion) && isscalar(restore.FormatVersion) && ...
+                    restore.FormatVersion <= obj.RestoreFormat)
+                error('patworks:app:RestoreFormat', ...
+                    'This Restore needs a newer PATworks (format %g; this one reads up to %d).', ...
+                    double(restore.FormatVersion), obj.RestoreFormat);
+            end
+            same = isequal(string(restore.InputStamp), string(obj.inputStamp())) && ...
+                strlength(string(restore.InputStamp)) > 0;
+            try
+                candidate = obj.restoreState(restore, same);
+                obj.apply(candidate);
+            catch problem
+                obj.RestoreNote = "Not reopened as it was (" + string(problem.message) + ...
+                    "): opened with the usual start.";
+                obj.Restored = "no";
+                return
+            end
+            obj.State = candidate;
+            obj.Restored = "state";
+            if same
+                obj.Restored = "state+cache";
+            end
+            restored = true;
+        end
+
+        function state = restoreState(~, restore, sameInput) %#ok<INUSD>
+            %restoreState - The state to open with from RESTORE (hook)
+            %   STATE = restoreState(W, R, SAME) returns R.State. A window
+            %   overrides it to take back its view settings from R.Fields
+            %   and, when SAME (the inputs have the stamp they had), the
+            %   computed results it keeps there, then calls this base
+            %   method. It runs before apply(W, STATE).
+            state = restore.State;
+        end
+
+        function fields = restoreFields(~)
+            %restoreFields - View settings and computed results a Restore keeps (hook)
+            %   F = restoreFields(W) is a struct of plain values (no
+            %   handles): struct() here. A window adds what it needs to
+            %   reopen as it was without computing again.
+            fields = struct();
+        end
+
+        function stamp = inputStamp(~)
+            %inputStamp - Fingerprint of the window's inputs (hook)
+            %   A window returns AppWindow.fingerprint of what it read
+            %   (data, recipe, splits). "" means never the same, so a
+            %   Restore's computed results are never reused.
+            stamp = "";
         end
 
         function tf = sameResult(~, a, b)

@@ -174,8 +174,9 @@ only reported (`unsettled`).
 
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept
-14 days) and then the job fails. A new window or state is one entry in
-`appGalleryStates.m`; `tests/AppGalleryTest.m` covers the tool in the normal
+14 days) and then the job fails. A new state is one `appGallery.entry` line in
+its window's file under `tools/+appGallery/` (one file per window; a new
+window adds its file to `appGalleryStates.m`); `tests/AppGalleryTest.m` covers the tool in the normal
 suite.
 
 To fetch the gallery of a run (`gh` with read access to the repository):

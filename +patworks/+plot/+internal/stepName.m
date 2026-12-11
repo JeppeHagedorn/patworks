@@ -122,6 +122,18 @@ end
 function name = selectorName(step, short, axisValues, units)
     % "Range 1100–1700 nm" for one contiguous block, else "Select N var · R regions".
     mask = [];
+    if short == "RangeSelector" && ~step.IsFitted && isprop(step, 'Ranges') && ~isempty(step.Ranges)
+        % "Ranges 1100–1300, 1500–1700 nm" before fit (axis values).
+        parts = strings(1, size(step.Ranges, 1));
+        for k = 1:size(step.Ranges, 1)
+            parts(k) = axisText(min(step.Ranges(k, :))) + char(8211) + axisText(max(step.Ranges(k, :)));
+        end
+        name = "Ranges " + strjoin(parts, ", ") + unitText(units);
+        if isscalar(parts)
+            name = "Range " + parts + unitText(units);
+        end
+        return
+    end
     if step.IsFitted
         mask = reshape(logical(step.SupportMask), 1, []);
     elseif short == "IndexSelector" && (isnumeric(step.Features) || islogical(step.Features))

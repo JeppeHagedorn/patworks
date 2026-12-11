@@ -54,60 +54,11 @@ function h = classScores(model, data, options)
     end
     options.Visible = patworks.internal.onOff(options.Visible);
     d = patworks.plot.internal.asData(data);
-    [estimator, Xp, modelText, truth] = patworks.plot.internal.cClassifierInput(model, d, options.Truth);
-    classes = reshape(string(estimator.Classes), 1, []);
-    if isempty(options.Classes)
-        if numel(classes) < 2
-            error('patworks:plot:Classes', 'The model has fewer than two classes.');
-        end
-        pair = [1 2];
-    else
-        if numel(options.Classes) ~= 2
-            error('patworks:plot:Classes', 'Name exactly two classes.');
-        end
-        [found, pair] = ismember(options.Classes, classes);
-        if ~all(found)
-            error('patworks:plot:Classes', 'Classes must be among the model classes (%s).', ...
-                strjoin(classes, ", "));
-        end
-    end
-    names = classes(pair);
-
-    hasTruth = ~isempty(truth);
-    if ~hasTruth
-        truth = strings(d.NumSamples, 1);
-    end
-
-    if isa(estimator, 'patworks.classification.SIMCA')
-        kind = "SIMCA";
-        diagnostics = estimator.diagnostics(Xp);
-        distances = zeros(d.NumSamples, 2);
-        for k = 1:2
-            rq = diagnostics.ReducedQ(:, pair(k));
-            rt = diagnostics.ReducedT2(:, pair(k));
-            switch string(estimator.Rule)
-                case "q"
-                    distances(:, k) = rq;
-                case "t2"
-                    distances(:, k) = rt;
-                case "combined"
-                    distances(:, k) = hypot(rq, rt) / sqrt(2);
-                otherwise
-                    distances(:, k) = max(rq, rt);
-            end
-        end
-        inside = diagnostics.Membership(:, pair);
-        axisText = "Reduced distance to " + names;
-    elseif isa(estimator, 'patworks.classification.PLSDA')
-        kind = "PLSDA";
-        T = estimator.transform(Xp);
-        centroids = estimator.Centroids(pair, :);
-        distances = [sqrt(sum((T - centroids(1, :)).^2, 2)), sqrt(sum((T - centroids(2, :)).^2, 2))];
-        axisText = "Score distance to " + names + " centroid";
-    else
-        error('patworks:plot:ClassScoresModel', ...
-            'classScores supports SIMCA and PLSDA models (or pipelines ending in one).');
-    end
+    c = patworks.plot.internal.coomansData(model, d, options.Classes, options.Truth, options.LogScale);
+    [kind, estimator, modelText, truth, hasTruth, names] = deal(c.Kind, c.Estimator, c.ModelText, ...
+        c.Truth, c.HasTruth, c.Classes);
+    [distances, inside, axisText, limits, plotted, offScale] = deal(c.Distances, c.Inside, ...
+        c.AxisText, c.AxisLimits, c.Plotted, c.OffScale);
 
     spec = patworks.plot.internal.colorSpec(d, []);
     if hasTruth
@@ -117,35 +68,9 @@ function h = classScores(model, data, options)
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
     S = patworks.plotting.Style;
     graphics = struct('Limits', [], 'Boundary', []);
-    % Limits from the finite distances and the class limits at 1; a row whose
-    % distance is infinite (overflow) is drawn on the upper edge, never left out.
-    finite = isfinite(distances);
-    top = 1.05 * max([distances(finite); 0]);
-    if kind == "SIMCA"
-        top = max(top, 1.25);
-    end
-    top = max(top, eps);
-    offScale = isinf(distances);
-    useLog = options.LogScale == "all" || (options.LogScale == "auto" && top > 20);
-    if useLog
-        positive = distances(distances > 0 & finite);
-        low = 0.5;
-        if ~isempty(positive)
-            low = min(0.5, min(positive) / 1.5);
-        end
-        limits = [low, 1.5 * top];
-        edge = 1.25 * top;
+    if c.Scale == "log"
         set(ax, 'XScale', 'log', 'YScale', 'log');
-    else
-        limits = [0, top];
-        edge = top;
-        if any(offScale(:))
-            limits = [0, 1.1 * top];
-            edge = 1.05 * top;
-        end
     end
-    plotted = distances;
-    plotted(offScale) = edge;
     if kind == "SIMCA"
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
         graphics.Limits = [ ...

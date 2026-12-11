@@ -54,7 +54,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | Known instrument or site offsets | Group centering | The group is known when the spectrum is measured | `GroupCenter(Mode="within")` |
 | Variation unrelated to the response | OSC, OPLS filter, DO | Remove the largest Y-orthogonal variation | `OSC(NumComponents=1)`, `OPLSFilter(NumComponents=1)` |
 | | EPO, GLSW | Remove a measured nuisance (temperature, instrument) | `EPO(NumComponents=2)`, `GLSW(Alpha=0.02)` |
-| An uninformative region | Range or index selection | Drop opaque, saturated or empty regions | `RangeSelector(Start=a, End=b)`, `d.window(a, b)` |
+| An uninformative region | Range or index selection | Drop opaque, saturated or empty regions | `RangeSelector(Start=a, End=b)`, `RangeSelector(Ranges=[a b; c d])`, `d.window(a, b)` |
 | Peaks shift between spectra | Piecewise registration | Known reference peaks move by a few channels | `adaptation.PiecewiseSpectralRegistration(AnchorWindows=W)` |
 | You want a few interpretable numbers | Band features | Area, height or position of named bands | `preprocessing.SpectralBandFeatures(Bands=B)` |
 | Spectra in transmittance or reflectance | Unit conversion | Bring the signal to a scale linear in concentration (absorbance, Kubelka-Munk) | `IntensityConverter(InputUnit="reflectance", OutputUnit="kubelka_munk")` |
@@ -535,6 +535,22 @@ VisuShrink (`Threshold="visu"`) smooths more.
   positive area. `RangeSelector()` without `End` keeps the full spectrum
   (earlier versions dropped the last variable; pass `End=-1` with index
   positions for the old result).
+- **Several ranges.** `RangeSelector(Ranges=[a b; c d])` keeps every
+  variable whose axis value lies in any of the closed intervals (one per
+  row, ends included, in either order; rows may overlap). `Ranges` are
+  always axis values: without an axis the fit raises
+  `patworks:preprocessing:NoAxis`, and a range that holds no variable raises
+  `patworks:preprocessing:EmptyRange`. A range may reach past the ends of the
+  axis. `Ranges` cannot be combined with `Start`/`End` or
+  `PositionUnits="index"`.
+
+```matlab
+d = patworks.datasets.load("beer");
+step = patworks.preprocessing.RangeSelector(Ranges=[1100 1300; 1500 1700]);
+kept = transform(fit(step, d.role("calibration")), d);
+fprintf("%d of %d variables kept\n", kept.NumVariables, d.NumVariables);
+```
+
 - `PeakNormalizer` and `BandNormalizer` leave a spectrum unscaled (with a
   warning, `patworks:preprocessing:ZeroPeakFactor` / `ZeroBandFactor`) only when its
   divisor is zero up to round-off relative to that spectrum,

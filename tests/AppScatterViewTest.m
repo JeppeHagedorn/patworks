@@ -1,0 +1,108 @@
+classdef AppScatterViewTest < matlab.unittest.TestCase
+    %AppScatterViewTest - The shared sample scatter view: 1:1 line, zero line, log axes, cohort labels, click rule
+    %   The drawing basics (cohorts, keys, limits, prompts) are covered in
+    %   AppExploreTest; this class covers what Model and Classification
+    %   use the view for.
+
+    methods (Test, TestTags = {'Graphics'})
+        function diagonalGivesBothAxesOneRange(testCase)
+            [view, ax] = testCase.openView();
+            view.setDiagonal(true);
+            view.setPoints([1; 2; 3], [1.5; 4; 2], repmat("Calibration", 3, 1));
+            testCase.verifyEqual(ax.XLim, ax.YLim);
+            testCase.verifyLessThan(ax.XLim(1), 1);
+            testCase.verifyGreaterThan(ax.XLim(2), 4);
+            diagonal = findall(ax, 'Tag', 'PATworksDiagonal');
+            testCase.verifyEqual(diagonal.XData, ax.XLim);
+            testCase.verifyEqual(diagonal.YData, ax.XLim);
+            testCase.verifyEqual(string(ax.Legend.String(end)), "1:1");
+            % A zoom, then resetView: one range again.
+            ax.XLim = [2 3];
+            view.resetView();
+            testCase.verifyEqual(ax.XLim, ax.YLim);
+            view.setDiagonal(false);
+            testCase.verifyTrue(all(isnan(diagonal.XData)));
+            testCase.verifyFalse(any(string(ax.Legend.String) == "1:1"));
+        end
+
+        function zeroLineAloneAndCohortLabels(testCase)
+            [view, ax] = testCase.openView();
+            view.setPoints([1; 2; 3], [-1; 0; 1], ["Calibration"; "Calibration"; "Test"]);
+            view.setZeroLines(true, "y");
+            testCase.verifyEqual(zeroLines(ax), "y");
+            view.setPrompt("Wait");
+            testCase.verifyEmpty(zeroLines(ax));
+            view.setPrompt("");
+            testCase.verifyEqual(zeroLines(ax), "y", 'The prompt keeps the choice of line.');
+            view.setZeroLines(true, "both");
+            testCase.verifyEqual(sort(zeroLines(ax)), ["x", "y"]);
+            view.setCohortLabel("Calibration", "Calibration (CV)");
+            testCase.verifyEqual(string(ax.Legend.String(1:2)), ["Calibration (CV) · 2", "Test · 1"]);
+            view.setCohortLabel("Calibration", "");
+            testCase.verifyEqual(string(ax.Legend.String(1)), "Calibration · 2");
+            inside = patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), LegendLocation="northwest");
+            testCase.addTeardown(@() delete(inside));
+            inside.setPoints([1; 2], [1; 2], ["Calibration"; "Test"]);
+            testCase.verifyEqual(string(inside.Axes.Legend.Location), "northwest");
+            testCase.verifyEqual(string(inside.Axes.Legend.Orientation), "vertical");
+        end
+
+        function logAxesAndFixedLimits(testCase)
+            [view, ax] = testCase.openView();
+            view.setAxisScale("log");
+            view.setAxisLimits([0.1 1000], [0.1 1000]);
+            view.setPoints([1; 10; 100], [1; 10; 100], repmat("Calibration", 3, 1));
+            testCase.verifyEqual(string(ax.XScale), "log");
+            testCase.verifyEqual(ax.XLim, [0.1 1000]);
+            % Distance on the log scale: 12 is near 10, not near nothing.
+            testCase.verifyEqual(view.clickAt(12, 11), 2);
+            testCase.verifyEqual(view.clickAt(1.1, 0.9), 1);
+            ax.XLim = [1 2];
+            view.resetView();
+            testCase.verifyEqual(ax.XLim, [0.1 1000]);
+            view.setAxisScale("linear");
+            view.setAxisLimits();
+            testCase.verifyEqual(string(ax.XLimMode), "auto");
+        end
+
+        function aClickActsOnReleaseWithoutMoving(testCase)
+            [view, ax] = testCase.openView();
+            view.setPoints([1; 2; 3], [1; 2; 3], repmat("Calibration", 3, 1));
+            ax.XLim = [0 4];
+            ax.YLim = [0 4];
+            picked = {};
+            handle = addlistener(view, 'PointsClicked', @(~, data) record(data));
+            testCase.addTeardown(@() delete(handle));
+            view.simulateGesture("normal", [2 2], Moved=true);
+            testCase.verifyEmpty(picked, 'A drag pans; it picks nothing.');
+            view.simulateGesture("normal", [2 2]);
+            testCase.verifyEqual(picked{end}.Indices, 2);
+            view.simulateGesture("normal", [2 2], Release=false);
+            testCase.verifyNumElements(picked, 1, 'Nothing happens on the press.');
+
+            function record(data)
+                picked{end+1} = data;
+            end
+        end
+    end
+
+    methods (Access = private)
+        function [view, ax] = openView(testCase)
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, Title="Map", Tag="V");
+            testCase.addTeardown(@() delete(view));
+        end
+    end
+end
+
+function axesShown = zeroLines(ax)
+    % The intercept axes of the visible zero lines ("x": the line x = 0).
+    lines = findall(ax, 'Tag', 'PATworksZeroLine');
+    lines = lines(arrayfun(@(l) l.Visible == "on", lines));
+    axesShown = strings(1, 0);
+    for k = 1:numel(lines)
+        axesShown(end+1) = string(lines(k).InterceptAxis); %#ok<AGROW>
+    end
+end

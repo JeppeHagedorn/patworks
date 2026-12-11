@@ -29,6 +29,7 @@ the reason.</p>
 <tr><td>How do T² and Q change with the LV count?</td><td>Cumulative Q/T² paths</td><td><code>patworks.diagnostics.latentDiagnostics(model, Xcal)</code></td></tr>
 <tr><td>Which samples predict badly whichever subset trains the model?</td><td>Monte Carlo CV outlier map</td><td><code>patworks.outliers.mccvOutlierMap(template, X, y)</code></td></tr>
 <tr><td>Flag new samples in code</td><td>Detector objects</td><td><code>patworks.outliers.QResiduals(model).fit(Xcal)</code></td></tr>
+<tr><td>Every per-sample statistic of a PLS model in one table</td><td>Sample diagnostics</td><td><code>patworks.diagnostics.sampleDiagnostics(model, d)</code></td></tr>
 <tr><td>Explore linked views by clicking</td><td>Inspector</td><td><code>patworks.inspect(model, d)</code></td></tr>
 <tr><td>Plot any two diagnostics against each other</td><td>Diagnostic scatter</td><td><code>showDiagnostic(patworks.inspect(model, d))</code></td></tr>
 </tbody>
@@ -162,12 +163,37 @@ and reports, and give the same values as the interactive views:</p>
 <tr><td><code>modelContributions(model, X)</code></td><td>Q and T² contributions of every sample and variable</td></tr>
 <tr><td><code>plsInnerRelations(model, X, Y)</code></td><td>X scores t and response scores u for each PLS LV</td></tr>
 <tr><td><code>regressionInfluence(model, Xcal, Ycal)</code></td><td>Cook's distance, leverage and residuals for every LV count</td></tr>
+<tr><td><code>sampleDiagnostics(model, d)</code></td><td>One table row per sample: reference, prediction, leverage, studentized residual, T², Q, Cook's distance, the same scaled by their limits, and the triage archetype</td></tr>
 <tr><td><code>summarizeWorkflow(model, Xcal, Ycal)</code></td><td>A struct and JSON summary: steps, metrics, outlier triage, warnings</td></tr>
 </tbody>
 </table>
 <p>They used to be in <code>patworks.inspector</code>; the old names
 (<code>patworks.inspector.latentDiagnostics</code>, ...) still work and return the same
 result.</p>
+<h3 id="one-table-per-sample">One table per sample</h3>
+<p><code>sampleDiagnostics</code> takes a fitted PLS model (alone or at the end of a
+<code>Pipeline</code>) and the whole data set, and returns one row per row of the data,
+in its order, with <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (which scan with that ID,
+as <code>patworks.Curation</code> counts it) and <code>Cohort</code> first, so a row can be
+excluded with <code>Curation.excludeSamples(..., Occurrence=...)</code>. The training
+rows (by default those with <code>Role</code> "calibration") are the samples the model
+was fitted on: they alone set the T² and Q limits, the centring and the
+residual variance. Every other row is projected into the fitted model as a
+new sample; its leverage and Cook's distance are screening values, not
+deletion statistics.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+model = fit(patworks.regression.PLS(NumComponents=4), d.role(&quot;calibration&quot;));
+[T, limits] = patworks.diagnostics.sampleDiagnostics(model, d);
+T = sortrows(T, &quot;ReducedQ&quot;, &quot;descend&quot;);
+disp(T(1:5, [&quot;Row&quot; &quot;SampleID&quot; &quot;Cohort&quot; &quot;Leverage&quot; &quot;StudentizedResidual&quot; &quot;ReducedT2&quot; &quot;ReducedQ&quot; &quot;NormalizedCooksD&quot;]))</code></pre>
+<p>The numbers are those of the outlier triage plot
+(<code>patworks.plotting.OutlierTriagePlot</code>) and of <code>summarizeWorkflow</code>. Cook's
+distance uses <code>Method=&quot;conditional&quot;</code> (the fitted LVs held fixed) unless you
+ask for <code>Method=&quot;refit&quot;</code>. Only continuous PLS is supported; any other model
+raises <code>patworks:diagnostics:UnsupportedModel</code>. For PCR and MLR use
+<code>regressionInfluence</code> (leverage and Cook's distance), for PCA the
+<code>HotellingT2</code> and <code>QResiduals</code> detectors; non-latent models (LS-SVM, k-NN,
+...) have residuals only.</p>
 <h2 id="flag-samples-in-code">Flag samples in code</h2>
 <p>The detectors in <code>patworks.outliers</code> wrap a fitted model, set their limit on
 calibration data and return <code>1</code> (inlier) or <code>-1</code> (outlier) from <code>predict</code>:</p>

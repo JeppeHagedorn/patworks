@@ -18,7 +18,7 @@ export the fold-level evidence behind a validation run.
 | Evidence | Call |
 | --- | --- |
 | A completed cross-validation, nested validation or search | `validation.writeValidationReport(cv, OutputFolder=...)` |
-| A fitted PLS model with calibration and external test predictions (optionally its CV) | `validation.writeModelReport(model, X, y, XTest=..., YTest=...)`: the older PLS-only writer; prefer `report.calibration` ([Reports](REPORTS.md)) |
+| A fitted PLS model with calibration and external test predictions (optionally its CV) | `validation.writeModelReport(model, X, y, XTest=..., YTest=...)`: the older PLS-only writer (any other model raises `patworks:validation:InvalidModel` before anything is written); prefer `report.calibration` ([Reports](REPORTS.md)) |
 | Two models compared on the same samples | `metrics.pairedModelComparison` then `validation.writePairedModelReport` ([Paired comparison](PAIRED_MODEL_COMPARISON.md)) |
 
 ## Worked example
