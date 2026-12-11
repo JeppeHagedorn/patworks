@@ -252,6 +252,7 @@ function direction = resolveSearchDirection(scoring, requested)
         end
         definition = patworks.metrics.definition(scoring);
         direction = string(definition.Direction);
+        patworks.modelSelection.internal.requireRankingDirection(direction, definition.Name);
     elseif ~isa(scoring, 'function_handle') && ~strcmpi(scoring, 'model')
         patworks.metrics.definition(scoring);
     end

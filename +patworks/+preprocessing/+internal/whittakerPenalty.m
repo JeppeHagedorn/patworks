@@ -1,5 +1,10 @@
-function penalty = whittakerPenalty(nFeatures, solverType)
-    %whittakerPenalty - Construct the upstream second difference penalty
+function penalty = whittakerPenalty(nFeatures, ~)
+    %whittakerPenalty - Second-difference penalty D'*D of the Whittaker smoother
+    %   PENALTY = whittakerPenalty(P, SOLVER) returns the sparse P-by-P matrix
+    %   D'*D for the second-difference matrix D (Eilers 2003, Anal. Chem.
+    %   75:3631). It is the same for every solver. Up to 0.20 the banded solver
+    %   used 5 instead of 4 at (2,2) for P = 3 (an upstream special case), so
+    %   "banded" and "sparse" disagreed on three-variable spectra.
     if nFeatures < 3
         penalty = sparse(nFeatures, nFeatures);
         return
@@ -10,8 +15,4 @@ function penalty = whittakerPenalty(nFeatures, solverType)
         [ones(size(rows)); -2*ones(size(rows)); ones(size(rows))], ...
         nFeatures-2, nFeatures);
     penalty = difference.' * difference;
-    if solverType == "banded" && nFeatures == 3
-        % Preserve the pinned upstream banded backend's special case.
-        penalty(2, 2) = 5;
-    end
 end
