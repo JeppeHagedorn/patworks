@@ -1147,6 +1147,32 @@ code = generateCode(wb);           % eval(code) makes the stored stages again
 close(wb)                          % closes the Preprocessing window too
 ```
 
+## Checking the windows on a tablet
+
+`examples/ipadCheck.m` is a manual check of every window with a trackpad
+and keyboard, for example in MATLAB Online on an iPad. It opens Data,
+Preprocessing, CV scheme, Variable selection, Model, Explore,
+Classification, Diagnostics, Validation and the Workbench in turn on the
+bundled beer data (iris for Classification), times the call to the first
+drawn window with `tic`/`toc` against the 3 s open budget, and prints a
+checklist of the keys and gestures above for that window. Work through
+it, type a note if something is off and press Return for the next window.
+At the end it prints a table (`Window`, `OpenSeconds`, `StartupSeconds`,
+`OpenedMs`, `Budget`, `WithinBudget`, `Note`) to paste back. Every window
+is closed again.
+
+<!-- not run -->
+```matlab
+patworks.setup
+addpath('examples')
+report = ipadCheck;                                  % one window at a time
+report = ipadCheck(Windows=["Diagnostics" "Model"]); % only these
+```
+
+With `PATWORKS_DEMO_STEPS=echo` (or `PauseBetweenSteps="echo"`) it prints
+the checklists and the table without waiting. It is a development check
+and is not part of the packaged toolbox.
+
 ## See also
 
 - [Preprocessing](PREPROCESSING.md), [Plotting](PLOTTING.md),

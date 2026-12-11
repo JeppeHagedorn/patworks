@@ -1041,6 +1041,25 @@ commit(app);                       % the recipe stage is set (undo(wb) takes it 
 overview(wb)                       % the sidebar as a table
 code = generateCode(wb);           % eval(code) makes the stored stages again
 close(wb)                          % closes the Preprocessing window too</code></pre>
+<h2 id="checking-the-windows-on-a-tablet">Checking the windows on a tablet</h2>
+<p><code>examples/ipadCheck.m</code> is a manual check of every window with a trackpad
+and keyboard, for example in MATLAB Online on an iPad. It opens Data,
+Preprocessing, CV scheme, Variable selection, Model, Explore,
+Classification, Diagnostics, Validation and the Workbench in turn on the
+bundled beer data (iris for Classification), times the call to the first
+drawn window with <code>tic</code>/<code>toc</code> against the 3 s open budget, and prints a
+checklist of the keys and gestures above for that window. Work through
+it, type a note if something is off and press Return for the next window.
+At the end it prints a table (<code>Window</code>, <code>OpenSeconds</code>, <code>StartupSeconds</code>,
+<code>OpenedMs</code>, <code>Budget</code>, <code>WithinBudget</code>, <code>Note</code>) to paste back. Every window
+is closed again.</p>
+<pre><code class="language-matlab">patworks.setup
+addpath(&#x27;examples&#x27;)
+report = ipadCheck;                                  % one window at a time
+report = ipadCheck(Windows=[&quot;Diagnostics&quot; &quot;Model&quot;]); % only these</code></pre>
+<p>With <code>PATWORKS_DEMO_STEPS=echo</code> (or <code>PauseBetweenSteps=&quot;echo&quot;</code>) it prints
+the checklists and the table without waiting. It is a development check
+and is not part of the packaged toolbox.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,
