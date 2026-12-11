@@ -148,6 +148,19 @@ function intervene(fig, variant)
             for lgd = reshape(findall(fig, 'Type', 'legend'), 1, [])
                 lgd.Location = lgd.Location;
             end
+        case "query"
+            % Read every axes' layout: MATLAB brings it up to date first.
+            for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
+                [~] = ax.TightInset;
+                [~] = ax.InnerPosition;
+            end
+        case "units"
+            for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
+                units = ax.Units;
+                ax.Units = 'pixels';
+                [~] = ax.TightInset;
+                ax.Units = units;
+            end
     end
     drawnow;
 end
