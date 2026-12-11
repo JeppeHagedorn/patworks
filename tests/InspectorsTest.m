@@ -197,6 +197,32 @@ classdef InspectorsTest < matlab.unittest.TestCase
             testCase.verifyEqual(statistics.Studentized,e./(s*sqrt(1-diag(hat))),AbsTol=1e-11);
         end
 
+        function trainSubsetIsTreatedAsNewRows(testCase)
+            % When the "train" split is only part of the model's calibration
+            % set, its h and s are not those of the fit, so the calibration
+            % form e/(s*sqrt(1-h)) does not apply: every row takes the
+            % prediction form e/(s*sqrt(1+h)).
+            [X,y] = InspectorsTest.regressionExample();
+            model = fit(patworks.regression.PLS(NumComponents=2),X,y);
+            subset = 1:12;
+            inspector = patworks.inspector.PLSInspector(model,X(subset,:),y(subset));
+            statistics = inspector.getRegressionStats('train');
+            detector = inspector.StudentizedDetector;
+            testCase.verifyEqual(statistics.Studentized, ...
+                detector.predictResiduals(X(subset,:),y(subset)),AbsTol=1e-12);
+            T = transform(model,X(subset,:));
+            n = numel(subset); centre = mean(T,1); C = T-centre;
+            h = 1/n + sum(((T-centre)/(C.'*C)).*(T-centre),2);
+            e = y(subset)-predict(model,X(subset,:));
+            expected = e./sqrt(sum(e.^2)/(n-3)*(1+h));
+            testCase.verifyEqual(statistics.Studentized,expected,RelTol=1e-10);
+            % The full calibration set keeps the calibration form.
+            full = patworks.inspector.PLSInspector(model,X,y).getRegressionStats('train');
+            Tf = transform(model,X); hf = 1/18 + sum((Tf/(Tf.'*Tf)).*Tf,2);
+            ef = y-predict(model,X);
+            testCase.verifyEqual(full.Studentized,ef./sqrt(sum(ef.^2)/(18-3)*(1-hf)),RelTol=1e-10);
+        end
+
         function farNewSampleIsFlaggedNotNaN(testCase)
             % A new sample far outside the calibration space: its leverage
             % uses the calibration T'T (h = 1/n + t*inv(Tcal'Tcal)*t') and

@@ -9,12 +9,13 @@ function R = plsdaStatistics(model, XTrain, labelsTrain, XTest, labelsTest, opti
     %   limits; they must be the samples MODEL was fitted on.
     %
     %   PLS-DA is PLS2 on 0/1 class indicators (Barker & Rayens 2003), so:
-    %       T2, Q     - HotellingT2 and QResiduals of the fitted model (the
-    %                   same definitions and limits as for PLS).
+    %       T2, Q     - HotellingT2 and QResiduals of the fitted model, T²
+    %                   with N-1 score variances and the exact calibration
+    %                   and new-row limits (as for PLS).
     %       Leverage  - training: 1/N + t*inv(T'T)*t' (hat value of the
     %                   scores with the intercept, Hoaglin & Welsch 1978);
-    %                   other rows: 1/N + T² times the calibration leverage
-    %                   per unit T², at most 0.95, as for PLS.
+    %                   other rows: 1/N + (t-tbar)*inv(Tc'Tc)*(t-tbar)'
+    %                   against the calibration scores (not bounded by 1).
     %       Reference, Predicted, Residual - the indicator of class K (1 if
     %                   the label is class K, 0 for another class of the
     %                   model, NaN when missing or unknown), its fitted value
@@ -72,7 +73,8 @@ function R = plsdaStatistics(model, XTrain, labelsTrain, XTest, labelsTest, opti
         XTrain, [], Metadata=options.Metadata);
     qDet = patworks.outliers.QResiduals(model, Confidence=options.Confidence).fit( ...
         XTrain, [], Metadata=options.Metadata);
-    t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata));
+    divisor = (n - 1) / n; % HotellingT2 uses N-divisor score variances for PLS
+    t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata)) * divisor;
     qCal = double(qDet.predictResiduals(XTrain, Metadata=options.Metadata));
 
     % Hat values of the centred scores plus the intercept.
@@ -92,17 +94,10 @@ function R = plsdaStatistics(model, XTrain, labelsTrain, XTest, labelsTest, opti
     predictedClass = predClassCal;
     if ~isempty(XTest)
         Xt = patworks.outliers.internal.applyPrefix(XTest, prefix, options.Metadata);
-        t2Te = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata));
+        t2Te = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata)) * divisor;
         qTe = double(qDet.predictResiduals(XTest, Metadata=options.Metadata));
-        % Leverage per unit of T², read from the calibration rows (as PLS).
-        levPerT2 = 1 / max(1, n - 1);
-        if any(t2Cal > 0)
-            fitted = t2Cal(:) \ max(levCal - 1/n, 0);
-            if isfinite(fitted) && fitted > 0
-                levPerT2 = fitted;
-            end
-        end
-        levTe = min(0.95, 1/n + t2Te(:) * levPerT2);
+        levTe = patworks.diagnostics.internal.newRowLeverage(fittedScores, ...
+            double(estimator.transform(Xt)));
         [refTe, predTe, classTe, predClassTe] = indicator(estimator, Xt, labelsTest, classes, options.Response);
         t2 = [t2; t2Te(:)];
         q = [q; qTe(:)];
@@ -117,7 +112,8 @@ function R = plsdaStatistics(model, XTrain, labelsTrain, XTest, labelsTest, opti
         t2, q, NaN(total, 1), 'VariableNames', {'Reference', 'Predicted', 'Residual', ...
         'Leverage', 'StudentizedResidual', 'T2', 'Q', 'CooksDistance'});
     R.Extra = table(trueClass, predictedClass, 'VariableNames', {'Class', 'PredictedClass'});
-    R.Limits = struct('T2Critical', max(t2Det.CriticalValue, realmin), ...
+    R.Limits = struct('T2CalibrationLimit', t2Det.CalibrationLimit * divisor, ...
+        'T2PredictionLimit', t2Det.PredictionLimit * divisor, ...
         'QCritical', max(qDet.CriticalValue, realmin), 'CooksDCutoff', NaN, ...
         'Confidence', options.Confidence, 'StudentizedCutoff', NaN, ...
         'NumComponents', estimator.NumComponents, 'Classes', classes.', ...

@@ -23,12 +23,15 @@ function S = sampleDiagnosticsSupport(model)
     %       Available   - the columns that hold numbers for MODEL
     %       Unavailable - table (Column, Reason): columns that are NaN (or
     %                     "not-assessed") for every row, with the reason
+    %       TrainingOnly - table (Column, Reason): columns that hold numbers
+    %                     for the training rows only (NaN for other rows)
     %       Limits      - names of the fields of the LIMITS output
     %       References  - the papers behind the statistics (text)
     %
     %   Per model (details in docs/DIAGNOSTICS.md):
     %       PLS       - everything (T², Q, leverage, studentized residual,
-    %                   Cook's distance).
+    %                   Cook's distance; Cook's for training rows only, see
+    %                   TrainingOnly).
     %       PCR       - everything; T² and Q of the principal-component
     %                   (PCA) part, residuals and Cook's distance of the
     %                   regression on the scores. FitIntercept=false is not
@@ -40,10 +43,17 @@ function S = sampleDiagnosticsSupport(model)
     %       RobustPLS - robust score and orthogonal distances with the
     %                   cutoffs of Hubert & Vanden Branden (2003), also as
     %                   T2 (squared score distance) and Q (squared orthogonal
-    %                   distance); standardized residual. No leverage,
+    %                   distance); standardized residual; archetypes from
+    %                   the robust outlier maps. No leverage,
     %                   studentized residual or Cook's distance.
     %       KernelPLS - exact feature-space leverage and the studentized
     %                   residual. No T², Q or Cook's distance.
+    %
+    %   The answer is about the model; the data can still be refused:
+    %   spectra with NaN or Inf (patworks:diagnostics:MissingValues, also
+    %   for a model fitted with MissingX="em") and training rows that are
+    %   not the model's calibration samples
+    %   (patworks:diagnostics:InfluenceCalibrationOnly).
     %
     %   Example:
     %       S = patworks.diagnostics.sampleDiagnosticsSupport(patworks.classification.PLSDA());
@@ -59,12 +69,13 @@ function S = sampleDiagnosticsSupport(model)
         "Predicted" "Residual" "Leverage" "StudentizedResidual" "T2" "Q" ...
         "CooksDistance" "ReducedT2" "ReducedQ" "NormalizedCooksD" ...
         "AbsStudentizedY" "Archetype"];
-    commonLimits = ["T2Critical" "QCritical" "CooksDCutoff" "Confidence" ...
-        "StudentizedCutoff" "Response" "Method" "NumTraining" "NumComponents" ...
-        "ModelKind" "Unavailable" "References"];
+    commonLimits = ["T2CalibrationLimit" "T2PredictionLimit" "QCritical" "CooksDCutoff" ...
+        "Confidence" "StudentizedCutoff" "Response" "Method" "NumTraining" "NumComponents" ...
+        "ModelKind" "Unavailable" "TrainingOnly" "References"];
     S = struct('Supported', false, 'ModelKind', "", 'Estimator', "", 'Reason', "", ...
         'Columns', common, 'Available', strings(1, 0), ...
         'Unavailable', table(strings(0, 1), strings(0, 1), 'VariableNames', {'Column', 'Reason'}), ...
+        'TrainingOnly', table(strings(0, 1), strings(0, 1), 'VariableNames', {'Column', 'Reason'}), ...
         'Limits', commonLimits, 'References', strings(1, 0));
 
     [estimator, prefix] = splitModel(model);
@@ -74,7 +85,8 @@ function S = sampleDiagnosticsSupport(model)
     end
     S.Estimator = string(class(estimator));
     cook = "Cook (1977), Technometrics 19(1), 15-18, DOI 10.1080/00401706.1977.10489493";
-    hotelling = "Jackson (1991), A User's Guide to Principal Components, Wiley (Hotelling T² and its F limit)";
+    hotelling = "Jackson (1991), A User's Guide to Principal Components, Wiley (Hotelling T²); " + ...
+        "Tracy, Young & Mason (1992), J. Quality Technology 24(2), 88-95 (exact T² limits of calibration and new rows)";
     jackson = "Jackson & Mudholkar (1979), Technometrics 21(3), 341-349 (Q limit)";
     hat = "Hoaglin & Welsch (1978), The American Statistician 32(1), 17-22 (hat values)";
     switch S.Estimator
@@ -134,6 +146,11 @@ function S = sampleDiagnosticsSupport(model)
     if prefixReason ~= ""
         S.Reason = prefixReason;
         return
+    end
+    if kind == "pls" || kind == "pcr"
+        S.TrainingOnly = unavailable( ...
+            "CooksDistance", "Cook's distance is a deletion statistic (Cook 1977): a row outside the fit has no deletion influence, so it is NaN for non-training rows.", ...
+            "NormalizedCooksD", "Cook's distance is defined for training rows only.");
     end
     S.Supported = true;
     S.ModelKind = kind;

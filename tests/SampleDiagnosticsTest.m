@@ -31,9 +31,19 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.Reference, reshape(ref.y(source), [], 1), AbsTol=1e-15);
             testCase.verifyEqual(T.Residual, T.Reference - T.Predicted, AbsTol=1e-14);
             testCase.verifyEqual(T.AbsStudentizedY, abs(T.StudentizedResidual), AbsTol=1e-14);
-            testCase.verifyEqual(T.ReducedT2, T.T2 / limits.T2Critical, RelTol=1e-14);
+            % ReducedT2: calibration rows over the calibration limit, test
+            % rows over the new-row limit, both pinned to scipy values.
+            testCase.verifyEqual(limits.T2CalibrationLimit, ref.T2CalibrationLimit, RelTol=1e-10);
+            testCase.verifyEqual(limits.T2PredictionLimit, ref.T2PredictionLimit, RelTol=1e-10);
+            testCase.verifyEqual(limits.QCritical, ref.QCritical, RelTol=1e-8);
+            testCase.verifyEqual(T.ReducedT2(T.Training), T.T2(T.Training) / limits.T2CalibrationLimit, RelTol=1e-14);
+            testCase.verifyEqual(T.ReducedT2(~T.Training), T.T2(~T.Training) / limits.T2PredictionLimit, RelTol=1e-14);
             testCase.verifyEqual(T.ReducedQ, T.Q / limits.QCritical, RelTol=1e-14);
             testCase.verifyEqual(T.NormalizedCooksD, T.CooksDistance / limits.CooksDCutoff, RelTol=1e-14);
+            % Cook's distance is a deletion statistic: NaN for test rows.
+            testCase.verifyTrue(all(isnan(T.CooksDistance(~T.Training))));
+            testCase.verifyTrue(all(isfinite(T.CooksDistance(T.Training))));
+            testCase.verifyEqual(limits.TrainingOnly.Column, ["CooksDistance"; "NormalizedCooksD"]);
             testCase.verifyEqual(limits.CooksDCutoff, 4/14);
             testCase.verifyEqual(limits.NumTraining, 14);
             testCase.verifyEqual(limits.NumComponents, 2);
@@ -48,10 +58,14 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             [T, limits] = patworks.diagnostics.sampleDiagnostics(model, d, Confidence=0.99);
             t2 = fit(patworks.outliers.HotellingT2(model, Confidence=0.99), cal.X, cal.Y);
             q = fit(patworks.outliers.QResiduals(model, Confidence=0.99), cal.X, cal.Y);
-            testCase.verifyEqual(limits.T2Critical, t2.CriticalValue, RelTol=1e-14);
+            % HotellingT2 divides PLS scores by N-divisor variances;
+            % sampleDiagnostics uses N-1 for every model.
+            divisor = 13/14;
+            testCase.verifyEqual(limits.T2CalibrationLimit, t2.CalibrationLimit * divisor, RelTol=1e-14);
+            testCase.verifyEqual(limits.T2PredictionLimit, t2.PredictionLimit * divisor, RelTol=1e-14);
             testCase.verifyEqual(limits.QCritical, q.CriticalValue, RelTol=1e-14);
             testCase.verifyEqual(limits.Confidence, 0.99);
-            testCase.verifyEqual(T.T2, predictResiduals(t2, d.X), RelTol=1e-12);
+            testCase.verifyEqual(T.T2, predictResiduals(t2, d.X) * divisor, RelTol=1e-12);
             testCase.verifyEqual(T.Q, predictResiduals(q, d.X), RelTol=1e-12);
             influence = patworks.diagnostics.regressionInfluence(model, cal.X, cal.Y);
             testCase.verifyEqual(T.CooksDistance(T.Training), influence.CooksDistance(:, 1, end), RelTol=1e-12);
@@ -179,7 +193,7 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             [d, ~] = SampleDiagnosticsTest.fixtureData();
             cal = d.role("calibration");
             model = fit(patworks.regression.PLS(NumComponents=2), cal);
-            far = cal.X(1, :) + 6 * (cal.X(1, :) - mean(cal.X, 1));
+            far = cal.X(1, :) + 10 * (cal.X(1, :) - mean(cal.X, 1));
             X = [cal.X; far];
             yFar = predict(model, far) + 5 * std(cal.Y);
             y = [cal.Y; yFar];
@@ -194,7 +208,13 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.StudentizedResidual(end), (yFar - predict(model, far)) / sqrt(s2 * (1 + h)), ...
                 RelTol=1e-9);
             testCase.verifyGreaterThan(T.AbsStudentizedY(end), 2);
-            testCase.verifyLessThanOrEqual(T.Leverage(end), 0.95);
+            % The Leverage column is the h of the studentized residual.
+            testCase.verifyGreaterThan(h, 0.95);
+            testCase.verifyEqual(T.Leverage(end), h, RelTol=1e-9);
+            testCase.verifyEqual(T.StudentizedResidual(end), T.Residual(end) / sqrt(s2 * (1 + T.Leverage(end))), ...
+                RelTol=1e-9);
+            testCase.verifyTrue(isnan(T.CooksDistance(end)));
+            testCase.verifyEqual(T.Archetype(end), "influential-assay-suspect");
         end
 
         function studentizedResidualIsTheDetectors(testCase)
@@ -235,13 +255,17 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             pca = fit(patworks.decomposition.PCA(NumComponents=2), cal.X);
             t2 = fit(patworks.outliers.HotellingT2(pca), cal.X);
             q = fit(patworks.outliers.QResiduals(pca), cal.X);
-            testCase.verifyEqual(limits.T2Critical, t2.CriticalValue, RelTol=1e-12);
+            testCase.verifyEqual(limits.T2CalibrationLimit, ref.PCR.T2CalibrationLimit, RelTol=1e-10);
+            testCase.verifyEqual(limits.T2PredictionLimit, ref.PCR.T2PredictionLimit, RelTol=1e-10);
+            testCase.verifyEqual(limits.T2CalibrationLimit, t2.CalibrationLimit, RelTol=1e-12);
+            testCase.verifyEqual(limits.T2PredictionLimit, t2.PredictionLimit, RelTol=1e-12);
             testCase.verifyEqual(limits.QCritical, q.CriticalValue, RelTol=1e-8);
             testCase.verifyEqual(T.T2, predictResiduals(t2, d.X), RelTol=1e-8);
             testCase.verifyEqual(T.Q, predictResiduals(q, d.X), RelTol=1e-8, AbsTol=1e-14);
             influence = patworks.diagnostics.regressionInfluence(model, cal.X, cal.Y);
             testCase.verifyEqual(T.CooksDistance(T.Training), influence.CooksDistance(:, 1, end), RelTol=1e-12);
-            testCase.verifyEqual(T.ReducedT2, T.T2 / limits.T2Critical, RelTol=1e-14);
+            testCase.verifyEqual(T.ReducedT2(~T.Training), T.T2(~T.Training) / limits.T2PredictionLimit, RelTol=1e-14);
+            testCase.verifyTrue(all(isnan(T.CooksDistance(~T.Training))));
         end
 
         function pcrPipelineAndTriagePlotAgree(testCase)
@@ -277,8 +301,10 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(limits.CooksDCutoff));
             testCase.verifyEqual(sort(limits.Unavailable.Column).', ...
                 sort(["StudentizedResidual" "CooksDistance" "NormalizedCooksD" "AbsStudentizedY"]));
-            t2 = fit(patworks.outliers.HotellingT2(model), d.role("calibration").X);
-            testCase.verifyEqual(limits.T2Critical, t2.CriticalValue, RelTol=1e-14);
+            testCase.verifyEqual(limits.T2CalibrationLimit, ref.PLSDA.T2CalibrationLimit, RelTol=1e-10);
+            testCase.verifyEqual(limits.T2PredictionLimit, ref.PLSDA.T2PredictionLimit, RelTol=1e-10);
+            testCase.verifyEqual(T.ReducedT2(T.Training), T.T2(T.Training) / limits.T2CalibrationLimit, RelTol=1e-14);
+            testCase.verifyEqual(T.ReducedT2(~T.Training), T.T2(~T.Training) / limits.T2PredictionLimit, RelTol=1e-14);
         end
 
         function plsdaLabelsOfAMatrix(testCase)
@@ -325,7 +351,11 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.OrthogonalDistance, od, RelTol=1e-9, AbsTol=1e-14);
             testCase.verifyEqual(T.T2, T.ScoreDistance.^2, RelTol=1e-14);
             testCase.verifyEqual(T.Q, T.OrthogonalDistance.^2, RelTol=1e-14);
-            testCase.verifyEqual(limits.T2Critical, limits.ScoreCutoff^2, RelTol=1e-14);
+            testCase.verifyEqual(limits.T2CalibrationLimit, limits.ScoreCutoff^2, RelTol=1e-14);
+            testCase.verifyEqual(limits.T2PredictionLimit, limits.ScoreCutoff^2, RelTol=1e-14);
+            testCase.verifyEqual(T.Archetype, patworks.diagnostics.internal.robustArchetypes(T.ScoreDistance, ...
+                T.OrthogonalDistance, T.StandardizedResidual, limits.ScoreCutoff, limits.OrthogonalCutoff, ...
+                limits.StandardizedResidualCutoff));
             testCase.verifyEqual(T.ReducedQ > 1, T.OrthogonalDistance > limits.OrthogonalCutoff);
             predicted = d.X * model.Coef.' + model.Intercept;
             testCase.verifyEqual(T.Predicted, predicted, RelTol=1e-10);
@@ -335,6 +365,33 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(other.Confidence, 0.95);
             testCase.verifyLessThan(other.ScoreCutoff, limits.ScoreCutoff);
             testCase.verifyLessThanOrEqual(other.OrthogonalCutoff, limits.OrthogonalCutoff);
+        end
+
+        function robustArchetypesFollowTheOutlierMaps(testCase)
+            % Hubert & Vanden Branden (2003, sec. 5): regions of the
+            % regression outlier map (standardized residual against score
+            % distance) and of the orthogonal distance.
+            sd = [1; 1; 5; 5; 1; 5; 1];
+            od = [1; 1; 1; 1; 9; 9; NaN];
+            r = [0.5; -4; 0.5; 4; 0.5; 0.5; NaN];
+            arch = patworks.diagnostics.internal.robustArchetypes(sd, od, r, 3, 2, 2.5);
+            testCase.verifyEqual(arch, ["inlier"; "vertical-outlier"; "good-leverage"; ...
+                "bad-leverage"; "spectral-residual"; "spectral-residual"; "inlier"]);
+            % End to end: rows built in the model plane (orthogonal distance
+            % zero) with chosen score distance and residual.
+            [d, ~] = SampleDiagnosticsTest.fixtureData();
+            cal = d.role("calibration");
+            model = fit(patworks.regression.RobustPLS(NumComponents=2), cal);
+            sigma = sqrt(model.ResidualCovariance);
+            typical = median(model.XScores, 1);
+            extreme = model.ScoreCenter + 8 * (typical - model.ScoreCenter) + 8 * sqrt(diag(model.ScoreCovariance)).';
+            scores = [typical; typical; extreme; extreme];
+            X = scores * model.XLoadings.' + model.XMean;
+            fitted = X * model.Coef.' + model.Intercept;
+            y = fitted + [0; 12; 0; 12] * sigma;
+            T = patworks.diagnostics.sampleDiagnostics(model, [cal.X; X], Y=[cal.Y; y], ...
+                TrainingRows=1:14);
+            testCase.verifyEqual(T.Archetype(15:18), ["inlier"; "vertical-outlier"; "good-leverage"; "bad-leverage"]);
         end
 
         function kernelPLSLeverageIsExact(testCase)
@@ -389,6 +446,10 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(T.Properties.VariableNames), S.Columns, kinds(k));
                 testCase.verifyEqual(sort(string(fieldnames(limits))).', sort(S.Limits), kinds(k));
                 testCase.verifyEqual(limits.Unavailable, S.Unavailable);
+                testCase.verifyEqual(limits.TrainingOnly, S.TrainingOnly);
+                for name = S.TrainingOnly.Column.'
+                    testCase.verifyTrue(all(isnan(T.(name)(~T.Training))), kinds(k) + " " + name);
+                end
                 testCase.verifyEqual(sort([S.Available S.Unavailable.Column.']), sort(S.Columns));
                 for name = S.Unavailable.Column.'
                     if name ~= "Archetype"
@@ -466,6 +527,15 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
                 'patworks:diagnostics:InvalidTrainingRows');
             testCase.verifyError(@() patworks.diagnostics.sampleDiagnostics(model, d, TrainingRows=[0.5 2]), ...
                 'patworks:diagnostics:InvalidTrainingRows');
+            Xgap = d.X;
+            Xgap(SampleDiagnosticsTest.TestPositions(1), 3) = NaN;
+            testCase.verifyError(@() patworks.diagnostics.sampleDiagnostics(model, Xgap, Y=d.Y, ...
+                TrainingRows=d.Samples.Role == "calibration"), 'patworks:diagnostics:MissingValues');
+            em = fit(patworks.regression.PLS(NumComponents=2, MissingX="em"), d.role("calibration"));
+            testCase.verifyTrue(patworks.diagnostics.sampleDiagnosticsSupport(em).Supported);
+            testCase.verifyNotEmpty(patworks.diagnostics.sampleDiagnostics(em, d));
+            testCase.verifyError(@() patworks.diagnostics.sampleDiagnostics(em, Xgap, Y=d.Y, ...
+                TrainingRows=d.Samples.Role == "calibration"), 'patworks:diagnostics:MissingValues');
             testCase.verifyError(@() patworks.diagnostics.sampleDiagnostics(model, {1}), ...
                 'patworks:diagnostics:InvalidData');
             noCal = patworks.SpectralData(d.X, Axis=d.Axis, Y=d.Y, Samples=table(repmat("test", 18, 1), ...

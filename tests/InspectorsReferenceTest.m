@@ -184,7 +184,12 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 tbar = mean(Tcal,1);
                 Tc = Tcal-tbar;
                 h = 1/n + sum(((t-tbar)/(Tc.'*Tc)).*(t-tbar),2);
-                if string(dataset.name) == "train"
+                % The calibration form applies only when the train split is
+                % the model's own calibration set; a subset is treated as new.
+                fittedScores = double(inspector.Estimator.XScores);
+                isCalibration = isequal(size(fittedScores),size(Tcal)) && ...
+                    max(abs(fittedScores-Tcal),[],'all') <= 1e-9*max(abs(fittedScores),[],'all');
+                if string(dataset.name) == "train" && isCalibration
                     studentized = residual./sqrt(s2*(1-h));
                 else
                     studentized = residual./sqrt(s2*(1+h));

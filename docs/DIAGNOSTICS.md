@@ -212,8 +212,9 @@ excluded with `Curation.excludeSamples(..., Occurrence=...)`. The training
 rows (by default those with `Role` "calibration") are the samples the model
 was fitted on: they alone set the T² and Q limits, the centring and the
 residual variance. Every other row is projected into the fitted model as a
-new sample; its leverage and Cook's distance are screening values, not
-deletion statistics.
+new sample: its leverage is the hat value against the calibration scores,
+its studentized residual has the prediction form, and it has no Cook's
+distance (`NaN`: a row outside the fit has no deletion influence).
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -227,6 +228,21 @@ The numbers are those of the outlier triage plot
 (`patworks.plotting.OutlierTriagePlot`) and of `summarizeWorkflow`. Cook's
 distance uses `Method="conditional"` (the fitted LVs held fixed) unless you
 ask for `Method="refit"`.
+
+**T²** divides each score by its variance on an N−1 divisor, for every
+model. Training rows are compared with the exact limit of a calibration row,
+(N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2), and other rows with the limit of a new
+row, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) (Tracy, Young & Mason 1992); the
+second output holds both (`T2CalibrationLimit`, `T2PredictionLimit`) and
+`ReducedT2` divides each row by the limit of its cohort, so it is comparable
+across models. These are `HotellingT2`'s `CalibrationLimit` and
+`PredictionLimit` (rescaled for its N divisor of PLS scores).
+
+**The triage archetype** of a training row flags a reference value as
+"influential-assay-suspect" when Cook's distance is above 4/N and the
+studentized residual above 2; a new row has no Cook's distance, so its
+prediction-form studentized residual above 2 is the signal (leverage enters
+through √(1+h)).
 
 **The studentized residual** counts the intercept as a parameter: with the
 residual variance of the training rows, s² = SSE/(N−A−1), and the leverage
@@ -248,17 +264,23 @@ S = patworks.diagnostics.sampleDiagnosticsSupport(patworks.classification.PLSDA(
 S.Supported      % true
 S.Available      % columns with numbers
 S.Unavailable    % table: Column, Reason
+S.TrainingOnly   % table: columns with numbers for training rows only
 ```
 
 It returns `Supported`, `ModelKind`, `Estimator`, `Reason` (the message of
 `patworks:diagnostics:UnsupportedModel` when not supported), `Columns`,
-`Available`, `Unavailable`, `Limits` (the fields of the second output) and
-`References`. It needs no fitted model and never raises an error.
+`Available`, `Unavailable`, `TrainingOnly` (for PLS and PCR, Cook's
+distance), `Limits` (the fields of the second output) and `References`. It
+needs no fitted model and never raises an error. The data can still be
+refused: spectra with `NaN` or `Inf` raise `patworks:diagnostics:MissingValues`
+(also for a model fitted with `MissingX="em"`), and training rows that are
+not the model's calibration samples
+`patworks:diagnostics:InfluenceCalibrationOnly`.
 
 | Model | T², Q | Leverage | Residual | Studentized | Cook's distance | Extra columns |
 | --- | --- | --- | --- | --- | --- | --- |
-| `PLS` | Hotelling T² (score variances, N divisor) with its F limit; Q with the Jackson–Mudholkar limit | hat value of [1 T] | y | yes | Cook (1977) | |
-| `PCR` (`FitIntercept=true`) | those of its PCA part: score variances with an N−1 divisor, as `HotellingT2` and `QResiduals` on a PCA | hat value of [1 T] | y | yes | Cook (1977) | |
+| `PLS` | Hotelling T² with the calibration and new-row limits; Q with the Jackson–Mudholkar limit | hat value of [1 T] | y | yes | Cook (1977), training rows | |
+| `PCR` (`FitIntercept=true`) | those of its PCA part, as `HotellingT2` and `QResiduals` on a PCA | hat value of [1 T] | y | yes | Cook (1977), training rows | |
 | `PLSDA` | as PLS (PLS2 on class indicators) | hat value of [1 T] | class indicator of class `Response` (0/1) minus its fitted value | — | — | `Class`, `PredictedClass` |
 | `RobustPLS` | squared robust score and orthogonal distances, limits their squared cutoffs | — | y | — (see `StandardizedResidual`) | — | `ScoreDistance`, `OrthogonalDistance`, `StandardizedResidual` |
 | `KernelPLS` | — | exact, in feature space | y | yes | — | |
@@ -282,7 +304,11 @@ It returns `Supported`, `ModelKind`, `Estimator`, `Reason` (the message of
   of OD^(2/3) of the training rows, and the residual over the robust
   residual SD with cutoff √χ²(C; 1). `T2` and `Q` hold the squared distances,
   so `ReducedT2` and `ReducedQ` exceed 1 exactly where the distances exceed
-  their cutoffs. `Confidence` (0.95 by default) sets the cutoffs; at the
+  their cutoffs. `Archetype` follows the robust outlier maps: "vertical-outlier"
+  (large standardized residual, regular score distance), "bad-leverage"
+  (both large), "good-leverage" (large score distance, regular residual),
+  "spectral-residual" (large orthogonal distance, regular residual) or
+  "inlier". `Confidence` (0.95 by default) sets the cutoffs; at the
   model's own `Confidence` they equal its `ScoreCutoff` and
   `OrthogonalCutoff`. Leverage, the studentized residual and Cook's
   distance are least-squares statistics and are left out.
@@ -560,6 +586,9 @@ calibration set and the same line is applied to test sets.
   Research* 2, 97–123.
 - Hoaglin, D.C., Welsch, R.E. (1978). The hat matrix in regression and
   ANOVA. *The American Statistician* 32, 17–22.
+- Tracy, N.D., Young, J.C., Mason, R.L. (1992). Multivariate control
+  charts for individual observations. *Journal of Quality Technology* 24,
+  88–95.
 - Cook, R.D., Weisberg, S. (1982). *Residuals and Influence in Regression*.
   Chapman & Hall. (Internally studentized residuals.)
 - Hubert, M., Rousseeuw, P.J., Vanden Branden, K. (2005). ROBPCA: a new
