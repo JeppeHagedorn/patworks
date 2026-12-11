@@ -12,7 +12,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`modelContributions`](../../+patworks/+diagnostics/modelContributions.m) | function | Split each sample's Q and T² over the model's input variables | `Axis`, `Metadata`, `Convention` |
 | [`plsInnerRelations`](../../+patworks/+diagnostics/plsInnerRelations.m) | function | X scores against response scores for each PLS latent variable | `Components`, `YScoreMode`, `Metadata` |
 | [`regressionInfluence`](../../+patworks/+diagnostics/regressionInfluence.m) | function | Cook's distance and leverage of each calibration sample | `Method`, `Components`, `NJobs`, `Metadata`, `SampleMetadata` |
-| [`sampleDiagnostics`](../../+patworks/+diagnostics/sampleDiagnostics.m) | function | Leverage, residuals, Q, T² and Cook's distance of every sample | `Y`, `TrainingRows`, `Response`, `Confidence`, `Method`, `NJobs`, `Metadata` |
+| [`sampleDiagnostics`](../../+patworks/+diagnostics/sampleDiagnostics.m) | function | Leverage, residuals, Q, T² and Cook's distance of every sample | `Y`, `TrainingRows`, `Response`, `Confidence`, `Method`, `NJobs`, `Metadata`, `Row`, and 9 more |
 | [`summarizeWorkflow`](../../+patworks/+diagnostics/summarizeWorkflow.m) | function | One struct (and JSON) summarizing a fitted model and its checks | `CrossValidation`, `Groups`, `ResponseUnits`, `Confidence`, `Metadata`, `PrettyJSON` |
 
 ---

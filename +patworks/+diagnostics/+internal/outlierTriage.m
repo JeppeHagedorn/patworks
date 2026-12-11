@@ -179,7 +179,10 @@ function Y = testResponses(Y, rows, targets)
     if isvector(Y) && numel(Y) == rows
         Y = Y(:);
     end
-    Y = double(patworks.internal.matrix(Y));
+    if ~ismatrix(Y)
+        error('patworks:diagnostics:ResponseSize', 'YTest must be a matrix.');
+    end
+    Y = full(double(Y));
     if size(Y, 1) ~= rows || size(Y, 2) ~= targets
         error('patworks:diagnostics:ResponseSize', ...
             'YTest must have %d rows and %d response columns.', rows, targets);
