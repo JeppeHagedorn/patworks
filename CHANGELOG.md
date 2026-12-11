@@ -638,19 +638,19 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.
-- Studentized residuals have one definition across the library:
-  s² = SSE_cal/(N−A−1) (PLS spends a degree of freedom on the intercept
-  through centring) and h = 1/N + t(T'T)⁻¹t' from the calibration scores;
-  calibration rows e/(s√(1−h)), new rows e/(s√(1+h)).
-  `PLSInspector.getRegressionStats` (and the inspector's
-  studentized-versus-leverage view, its diagnostics table and their limit)
-  used N−A, no 1/N and, for test and validation splits, that split's own
-  SSE and T'T, which gave values too large by about √((N−A)/(N−A−1)) and
-  NaN for a far new sample (h > 1). `sampleDiagnostics`, `OutlierTriagePlot`
-  and `summarizeWorkflow` already used N−A−1 and 1/N; their new-row value
-  now uses the uncapped calibration leverage (the `Leverage` column and
-  Cook's distance still cap it at 0.95 for screening), which changes only
-  rows with h > 0.95. `patworks.outliers.internal.leverage` is unchanged.
+- Studentized residuals have one definition across the library, that of
+  `patworks.outliers.StudentizedResiduals`: s² = SSE_cal/(N−A−1) and
+  h = 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the calibration scores; calibration
+  rows e/(s√(1−h)), new rows e/(s√(1+h)). `PLSInspector.getRegressionStats`
+  (and the inspector's studentized-versus-leverage view, its diagnostics
+  table and their limit) now returns the detector's values; it used N−A,
+  no 1/N and, for test and validation splits, that split's own SSE and
+  T'T, which gave values too large by about √((N−A)/(N−A−1)) and NaN for a
+  far new sample (h > 1). `sampleDiagnostics`, `OutlierTriagePlot` and
+  `summarizeWorkflow` also take the values from the detector for PLS (they
+  already used N−A−1 and 1/N, so only rows whose leverage was capped at
+  0.95 change; the `Leverage` column and Cook's distance keep the cap).
+  `patworks.outliers.internal.leverage` is unchanged.
 - `preprocessing.OSC(Method="wold")` (the default) follows Wold et al.
   (1998): from the first principal component score t it iterates t* = t
   orthogonalised to y, w from a generalised inverse of X (X*w = t*) and
@@ -735,6 +735,85 @@ Each of these changes numbers a careful user would call wrong before.
   slower, `MaxIterationsAfterWarmStart` is accepted but has no effect, and
   `InitialWeights_` is empty. The chemotools reference cases for these
   steps now check that each row depends only on itself.
+
+### Fixed: numerical results change (second pre-1.0 audit)
+- `monitoring.replayReferenceRun(SpectralMethod="centered-gradient")`: the
+  library and the scans go through one operator on the library channels
+  only. The measured difference is taken at `LibraryVariables`, then both
+  are centred, LOESS-smoothed (`SpectralWindow`, in channels),
+  differentiated with respect to the channel positions (true spacing),
+  smoothed again and re-centred. Up to 0.20 the library was differentiated
+  along its own columns and never smoothed while the scans were processed
+  on the full grid and then cropped: with non-contiguous `LibraryVariables`
+  (e.g. every second channel) every component score was half the true
+  value, with `SpectralWindow > 1` a pure component leaked into the other
+  scores, and bands with slope at a crop edge biased the scores. A scan that
+  is c times a library row on the library channels now scores exactly c.
+  Channels outside `LibraryVariables` are no longer read, so an invalid
+  value there no longer marks a scan invalid. Component scores, raw
+  predictions and refitted calibrations of this method change; `"direct"`
+  is unchanged.
+- `monitoring.BatchMonitor`: the Q and T² limits are, by default
+  (`LimitMethod="crossvalidated"`), order statistics of cross-validated
+  distances: each calibration row is scored by a standardisation and PCA
+  fitted without it (leave-one-out up to 200 rows, else 20 interleaved
+  folds), and the limit is the ceil(Confidence·(n+1))-th smallest: an
+  empirical rank with approximate coverage that depends on the PCA being
+  stable across the held-out fits, not a conformal guarantee (the
+  jackknife/CV scheme has none; Barber et al. 2021). Rows of a held-out fit
+  with a degenerate component are left out of the T² limit, with a warning
+  and a note in `ThresholdMethod`. Up to 0.20 the limits were order statistics of the
+  in-sample distances, which are smaller than a new spectrum's: in a
+  simulation (n = 40, 60 variables, 3 PCs, Confidence 0.95) 27% (Q) and 11%
+  (T²) of new in-control spectra exceeded them, against about 4% now. The
+  old rule is `LimitMethod="resubstitution"`. New properties `LimitMethod`,
+  `LimitQ`, `LimitT2`; `ThresholdMethod` is `"empirical-crossvalidated"`.
+  `QLimit`, `T2Limit`, `QExceeded` and `T2Exceeded` change (limits are
+  higher). With fewer than NumComponents + 2 rows the monitor falls back to
+  resubstitution with the warning `patworks:monitoring:LimitFallback`.
+- `outliers.StudentizedResiduals`: values use the calibration statistics
+  from `fit`: s² = SSE/(n − A − 1) (PLS spends one degree of freedom on the
+  intercept) and h = 1/n + (t − t̄)(Tc'Tc)⁻¹(t − t̄)' with the centred
+  calibration scores Tc. Calibration rows (`fitPredict`,
+  `fitPredictResiduals`, or the new option `Workset=true`) get the
+  internally studentized residual e/(s·√(1 − h)) (Cook & Weisberg 1982);
+  new samples (the default for `predictResiduals` and `predict`) get the
+  prediction form e/(s·√(1 + h)), as in the OLS prediction interval, which
+  stays finite however far a sample lies. Up to 0.20 every batch used its
+  own SD (n − A) and its own uncentred T'T without 1/n, so values depended on
+  which samples were scored together. `CriticalValue` and all values change.
+  `Leverage` and the PLS inspector's own studentized residuals
+  (`getRegressionStats`, `sampleDiagnostics`) are unchanged.
+- `metrics.limitOfDetection`: the default spectral noise variance (from the
+  calibration residuals) divides the residual sum of squares by
+  (n − 1 − A)·(p − A), the degrees of freedom left after the mean and the A
+  latent variables (Wold 1978), instead of n·p. It was too small (about
+  0.68 of the noise variance for n = 20, A = 5, p = 200), so `LODMin`,
+  `LODMax`, `LOQMin`, `LOQMax` were too low and `AnalyticalSensitivity` too
+  high. Values from `BlankSpectra` or `SpectralVariance` are unchanged.
+- `outliers.DModX`: rows used to fit get the SIMCA workset correction
+  sqrt(N/(N − A − A0)), so a typical calibration sample has DModX about 1.
+  `fitPredict` and `fitPredictResiduals` apply it (they score the rows of
+  XCAL); `predictResiduals`, `predict` and `scoreSamples` apply it only with
+  the new option `Workset=true` and score new samples otherwise (unchanged).
+- `doe.designSpaceMC`: the responses of one `ResponseSurfaceModel` are drawn
+  jointly with their residual covariance (Peterson 2004): Σ from an inverse
+  Wishart on the residual SSCP with DFE degrees of freedom, the coefficients
+  from a matrix normal and, in predictive mode, a new run's error from
+  N(0, Σ). Up to 0.20 each response was drawn independently, which made
+  `JointProbability` about the product of the marginals for correlated
+  responses (too low for positively correlated two-sided specs).
+  `JointProbability`, `MarginalProbability` (multivariate t with
+  DFE − q + 1 degrees of freedom), `InDesignSpace` and the summary change
+  for models with several response columns; single-response models give
+  identical draws. Responses in different models of a cell input are still
+  independent; a singular residual covariance or DFE < q falls back to
+  independent draws with the warning `patworks:doe:IndependentResponses`.
+- `adaptation.XAxisInterpolator`: a fitted step (also first in a
+  `Pipeline`) resamples spectra with any number of points, the width being
+  checked against `Metadata.XAxis`; it used to raise
+  `patworks:estimator:FeatureMismatch` for spectra from an instrument with
+  a different grid, the case it exists for. No numbers change.
 
 ### Fixed: errors instead of silent wrong results
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval

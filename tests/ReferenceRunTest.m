@@ -147,14 +147,51 @@ classdef ReferenceRunTest < matlab.unittest.TestCase
             X=10.^(-z);
             r=patworks.monitoring.replayReferenceRun(X,s,S,i,table(), ...
                 LibraryVariables=3:9,SpectralMethod="centered-gradient",SpectralWindow=3);
-            sig=libraryDerivative(S);
+            % Both library and scan are processed on the library channels
+            % 3:9 only: centre, LOESS(3), gradient, LOESS(3), re-centre.
+            sig=centeredGradient(S,3);
             change=-log10(X(7,:)./X(1,:));
-            diff=gradient(smoothdata(change-mean(change),'loess',3));
-            diff=smoothdata(diff,'loess',3); diff=diff(3:9);
-            expected=sig.'\(diff-mean(diff)).';
+            diff=centeredGradient(change(3:9),3);
+            expected=sig.'\diff.';
             t.verifyEqual(r.ComponentScores(7,:),expected.',AbsTol=1e-12);
         end
+        function scoresAreExactWhenBandsSlopeBeyondTheCrop(t)
+            % Gaussian bands centred outside or near both crop edges, so the
+            % scans keep rising or falling beyond LibraryVariables. A scan
+            % whose differential absorbance is c1*s1 + c2*s2 must score
+            % [c1 c2], contiguous or not, with or without smoothing. Up to
+            % 0.20 LibraryVariables=1:2:p halved the scores; the first fix
+            % (library extended with flat ends) was 4-14 % off here.
+            p=60; grid=1:p;
+            full=[exp(-((grid-12)/6).^2); exp(-((grid-35)/8).^2)+.3*exp(-((grid-58)/5).^2)];
+            c=[0 0;.5 0;1 0;2 0;0 1;.7 -.3];
+            X=10.^(-c*full);
+            scans=table("s"+(1:6).',(0:5).',VariableNames=["ScanID","ScanTime"]);
+            initial=table(["A";"B"],[1;2],[1;1],[0;0],VariableNames=["Analyte","Component","Slope","Intercept"]);
+            for vars={15:50, 15:2:59, [14 15 17 20 24 29 33 38 41 44 50 51]}
+                for window=[1 3 9]
+                    r=patworks.monitoring.replayReferenceRun(X,scans,full(:,vars{1}),initial,table(), ...
+                        LibraryVariables=vars{1},SpectralMethod="centered-gradient",SpectralWindow=window);
+                    t.verifyEqual(r.ComponentScores,c,AbsTol=1e-10);
+                end
+            end
+            % An invalid channel outside LibraryVariables does not stop a scan.
+            X(4,3)=NaN;
+            r=patworks.monitoring.replayReferenceRun(X,scans,full(:,15:50),initial,table(), ...
+                LibraryVariables=15:50,SpectralMethod="centered-gradient");
+            t.verifyEqual(r.Scans.Status(4),"scored");
+            t.verifyEqual(r.ComponentScores(4,:),c(4,:),AbsTol=1e-10);
+        end
     end
+end
+
+function d = centeredGradient(d,window)
+    % Reference operator on contiguous channels (unit spacing).
+    d=d-mean(d,2);
+    if window>1, d=smoothdata(d,2,'loess',window); end
+    d=gradient(d);
+    if window>1, d=smoothdata(d,2,'loess',window); end
+    d=d-mean(d,2);
 end
 
 function [X,s,S,i,a] = fixture()
@@ -165,8 +202,4 @@ function [X,s,S,i,a] = fixture()
     a=table(["a";"b";"eval"],["G";"G";"G"],[1;2;6],[1;3;6],[4;8;99], ...
         ["calibration";"calibration";"evaluation"],["s1";"s3";"s6"], ...
         VariableNames=["AssayID","Analyte","SampleTime","AvailableTime","Value","Role","AnchorScanID"]);
-end
-
-function d = libraryDerivative(S)
-    d=gradient(S-mean(S,2)); d=d-mean(d,2);
 end

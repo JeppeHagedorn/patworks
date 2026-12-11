@@ -171,6 +171,10 @@ classdef InspectorsTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(statistics.Studentized,expected,AbsTol=1e-12);
             testCase.verifyEqual(statistics.Leverages,h-1/n,AbsTol=1e-12);
+            % One definition: the inspector gives the detector's values.
+            student = inspector.StudentizedDetector.predictResiduals(X,responses,Workset=true);
+            allTargets = reshape(student,2,[]).';
+            testCase.verifyEqual(statistics.Studentized,allTargets(:,2),AbsTol=1e-12);
             testCase.verifyEqual(statistics.YTrue,responses(:,2));
             testCase.verifySize(statistics.Leverages,[size(X,1) 1]);
         end
@@ -215,7 +219,9 @@ classdef InspectorsTest < matlab.unittest.TestCase
             s2 = sum(calResidual.^2)/(n-3);
             h = 1/n + sum((t/(T.'*T)).*t,2);
             e = yTest-predict(model,XTest);
-            testCase.verifyEqual(statistics.Studentized,e./sqrt(s2*(1+h)),AbsTol=1e-12);
+            testCase.verifyEqual(statistics.Studentized,e./sqrt(s2*(1+h)),RelTol=1e-10);
+            testCase.verifyEqual(statistics.Studentized, ...
+                inspector.StudentizedDetector.predictResiduals(XTest,yTest),RelTol=1e-12);
         end
 
         function preservesFiniteConstantResponseR2Conventions(testCase)

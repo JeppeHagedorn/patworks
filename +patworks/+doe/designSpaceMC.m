@@ -36,8 +36,19 @@ function ds = designSpaceMC(models, specs, options)
     %       MeanPredictions, PredictionSD, SummaryTable, Specs, Mode, Seed
     %
     %   Notes:
-    %       Draws assume independent Gaussian errors with constant variance
-    %       (fiducial draws of the coefficients and residual variance).
+    %       Draws assume Gaussian errors with constant (co)variance, independent
+    %       across runs: Bayesian draws under the noninformative prior of the
+    %       coefficients and the residual (co)variance. The responses of one
+    %       ResponseSurfaceModel, measured on the same runs, are drawn jointly
+    %       with their residual covariance (Peterson 2004, J. Qual. Technol.
+    %       36, 139-153): Sigma ~ inverse Wishart(residual SSCP, DFE), so a
+    %       predicted run follows a multivariate t with DFE - q + 1 degrees
+    %       of freedom. Up to 0.20 each response was drawn independently,
+    %       which misstates JointProbability when responses are correlated.
+    %       Responses in different models (cell input) are still drawn
+    %       independently: give correlated CQAs measured on the same runs to
+    %       one model. A singular residual covariance or DFE < q falls back
+    %       to independent draws with a warning.
     %       Mixtures: in each group the factors that are neither plotted nor in
     %       FixedValues share 1 - (sum of the others) in proportion to the
     %       middle of their bounds, so every grid point sums to one. Points
@@ -224,25 +235,59 @@ function ds = designSpaceMC(models, specs, options)
         yHatBase = Xdes * mdl.Coefficients; % nGrid x q
         dof = mdl.DFE;
 
-        for r = 1:q
-            cqaCursor = cqaCursor + 1;
-            s2 = mdl.ResidualVariance(r);
-            % Exact Inv-Chi2 draws for sigma^2: dof * s2 / chi2(dof)
-            chi2Draws = sum(randn(stream, dof, B).^2, 1); % 1 x B
-            sigmaDraws = sqrt((dof * s2) ./ max(chi2Draws, realmin)); % 1 x B
-            % Parameter uncertainty draws: (projGrid * Z_beta) .* sigmaDraws
-            Zbeta = randn(stream, pTerms, B);
-            drawsGrid = yHatBase(:, r) + (projGrid * Zbeta) .* sigmaDraws; % nGrid x B
-            if includeNoise
-                drawsGrid = drawsGrid + randn(stream, nGrid, B) .* sigmaDraws;
+        Ls = [];
+        if q > 1
+            Ls = residualFactor(mdl, dof);
+            if isempty(Ls)
+                warning('patworks:doe:IndependentResponses', ...
+                    ['Model %d: the residual covariance of its %d responses is singular or ' ...
+                     'DFE < %d; its responses are drawn independently.'], mIdx, q, q);
             end
-            lsl = specs(cqaCursor, 1);
-            usl = specs(cqaCursor, 2);
-            inSpec = (drawsGrid >= lsl) & (drawsGrid <= usl);
-            marginalProb(:, cqaCursor) = mean(inSpec, 2);
-            jointMask = jointMask & inSpec;
-            meanPred(:, cqaCursor) = mean(drawsGrid, 2);
-            sdPred(:, cqaCursor) = std(drawsGrid, 0, 2);
+        end
+
+        if isempty(Ls)
+            for r = 1:q
+                cqaCursor = cqaCursor + 1;
+                s2 = mdl.ResidualVariance(r);
+                % Exact Inv-Chi2 draws for sigma^2: dof * s2 / chi2(dof)
+                chi2Draws = sum(randn(stream, dof, B).^2, 1); % 1 x B
+                sigmaDraws = sqrt((dof * s2) ./ max(chi2Draws, realmin)); % 1 x B
+                % Parameter uncertainty draws: (projGrid * Z_beta) .* sigmaDraws
+                Zbeta = randn(stream, pTerms, B);
+                drawsGrid = yHatBase(:, r) + (projGrid * Zbeta) .* sigmaDraws; % nGrid x B
+                if includeNoise
+                    drawsGrid = drawsGrid + randn(stream, nGrid, B) .* sigmaDraws;
+                end
+                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor), inSpec] = ...
+                    summarizeDraws(drawsGrid, specs(cqaCursor, :));
+                jointMask = jointMask & inSpec;
+            end
+        else
+            % Responses of one model share its runs: draw them jointly
+            % (Peterson 2004). Sigma ~ inverse Wishart(S, DFE) with S the
+            % residual SSCP matrix, B ~ matrix normal(Bhat, inv(X'X), Sigma)
+            % and, in predictive mode, a new run's error ~ N(0, Sigma). With
+            % one response this is the scaled inverse chi-square draw above.
+            factors = inverseWishartFactors(stream, Ls, dof, B); % q x q x B
+            draws = cell(1, q);
+            for r = 1:q
+                draws{r} = repmat(yHatBase(:, r), 1, B);
+            end
+            for k = 1:q
+                common = projGrid * randn(stream, pTerms, B);
+                if includeNoise
+                    common = common + randn(stream, nGrid, B);
+                end
+                for r = 1:q
+                    draws{r} = draws{r} + common .* reshape(factors(r, k, :), 1, B);
+                end
+            end
+            for r = 1:q
+                cqaCursor = cqaCursor + 1;
+                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor), inSpec] = ...
+                    summarizeDraws(draws{r}, specs(cqaCursor, :));
+                jointMask = jointMask & inSpec;
+            end
         end
     end
 
@@ -295,6 +340,62 @@ function ds = designSpaceMC(models, specs, options)
         'Specs', specs, ...
         'SummaryTable', summaryTbl, ...
         'Seed', options.Seed);
+end
+
+function [probability, center, spread, inSpec] = summarizeDraws(drawsGrid, spec)
+    inSpec = (drawsGrid >= spec(1)) & (drawsGrid <= spec(2));
+    probability = mean(inSpec, 2);
+    center = mean(drawsGrid, 2);
+    spread = std(drawsGrid, 0, 2);
+end
+
+function Ls = residualFactor(mdl, dof)
+    % Lower Cholesky factor of the residual SSCP matrix S, scaled so that
+    % diag(S) = DFE * ResidualVariance; empty when S is singular or the
+    % inverse Wishart needs more degrees of freedom (DFE < q).
+    q = size(mdl.Coefficients, 2);
+    Ls = [];
+    if dof < q || isempty(mdl.Residuals) || size(mdl.Residuals, 2) ~= q
+        return
+    end
+    S = mdl.Residuals.' * mdl.Residuals;
+    scale = sqrt(diag(S));
+    if any(~isfinite(scale)) || any(scale <= 0)
+        return
+    end
+    correlation = S ./ (scale * scale.');
+    correlation = (correlation + correlation.') / 2;
+    correlation(1:q+1:end) = 1;
+    target = sqrt(dof * reshape(mdl.ResidualVariance, [], 1));
+    S = correlation .* (target * target.');
+    [Ls, flag] = chol(S, 'lower');
+    if flag ~= 0 || rcond(correlation) < 1e-12
+        Ls = [];
+    end
+end
+
+function K = inverseWishartFactors(stream, Ls, dof, B)
+    % Draws Sigma_b ~ inverse Wishart(S = Ls*Ls', dof) as K_b*K_b' with
+    % K_b = Ls / A_b', where A_b is the Bartlett factor of a standard
+    % Wishart(I, dof): A_ii^2 ~ chi2(dof - i + 1), A_ij ~ N(0,1) for i > j
+    % (Bartlett 1933). Then inv(Sigma_b) = Ls'\(A_b*A_b')/Ls ~ Wishart(inv(S), dof).
+    q = size(Ls, 1);
+    A = zeros(q, q, B);
+    for i = 1:q
+        A(i, i, :) = reshape(sqrt(max(sum(randn(stream, dof - i + 1, B).^2, 1), realmin)), 1, 1, B);
+    end
+    below = find(tril(true(q), -1));
+    if ~isempty(below)
+        values = randn(stream, numel(below), B);
+        for index = 1:numel(below)
+            [i, j] = ind2sub([q q], below(index));
+            A(i, j, :) = reshape(values(index, :), 1, 1, B);
+        end
+    end
+    K = zeros(q, q, B);
+    for b = 1:B
+        K(:, :, b) = Ls / A(:, :, b).';
+    end
 end
 
 function [cols, feasible] = closeMixtures(schema, cols, plotIdx, fixedValues, nGrid)

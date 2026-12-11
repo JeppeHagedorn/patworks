@@ -744,16 +744,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   S = getRegressionStats(OBJ,DATASET,Response=I) returns
             %   raw X, selected YTrue/YPred, signed batch-local Studentized
             %   residuals, and current-batch score leverage.
-            %   Studentized residuals of the centred regression on the
-            %   scores, with the calibration ("train") rows as reference:
-            %   s^2 = SSE_cal/(n-A-1) and h = 1/n + t*inv(Tcal'*Tcal)*t',
-            %   n the calibration rows and Tcal their scores. Calibration
-            %   rows: e/sqrt(s^2*(1-h)) (internally studentized, Cook &
-            %   Weisberg 1982); test and validation rows: e/sqrt(s^2*(1+h))
-            %   (prediction-error form, finite for any new sample). Up to
-            %   0.20 the 1/n term and the -1 were missing and every split
-            %   used its own SSE and T'T. Leverages is still the
-            %   batch-local score leverage of LeverageDetector (no 1/n).
+            %   Studentized is that of StudentizedDetector
+            %   (patworks.outliers.StudentizedResiduals fitted on the
+            %   calibration rows): s^2 = SSE_cal/(n-A-1) and h = 1/n +
+            %   (t-tbar)*inv(Tc'*Tc)*(t-tbar)'; calibration rows
+            %   e/(s*sqrt(1-h)), test and validation rows e/(s*sqrt(1+h)).
+            %   Up to 0.20 the inspector used n-A, no 1/n and each split's
+            %   own SSE and T'T. Leverages is still the batch-local score
+            %   leverage of LeverageDetector (no 1/n).
             %
             %   See also StudentizedDetector, LeverageDetector, getPredictions
             arguments
@@ -764,9 +762,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             data = obj.getDataset(dataset);
             predictions = obj.getPredictions(dataset);
             index = obj.targetIndex(options.Response,size(data.Y,2));
-            residual = data.Y(:,index)-predictions(:,index);
             leverage = obj.LeverageDetector.predictResiduals(data.X,Metadata=obj.Metadata);
-            studentized = obj.studentizedResiduals(dataset,index,residual);
+            studentized = obj.studentizedResiduals(dataset,index);
             pm = patworks.regression.internal.predictionMetrics(data.Y(:,index),predictions(:,index));
             statistics = struct('X',data.X,'YTrue',data.Y(:,index), ...
                 'YPred',predictions(:,index),'Studentized',studentized, ...
@@ -1078,35 +1075,21 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     end
 
     methods (Access = private)
-        function studentized = studentizedResiduals(obj, dataset, index, residual)
-            %studentizedResiduals - Studentized residuals against the calibration fit
-            %   R = studentizedResiduals(OBJ,DATASET,I,E): PLS centres X and
-            %   y, so the intercept is a parameter: s^2 = SSE_cal/(n-A-1)
-            %   and h = 1/n + t*inv(Tcal'*Tcal)*t' from the calibration
-            %   scores (new scores are centred with the calibration means).
-            %   Calibration rows use sqrt(1-h), other rows sqrt(1+h).
+        function studentized = studentizedResiduals(obj, dataset, index)
+            %studentizedResiduals - Studentized residuals of StudentizedDetector
+            %   R = studentizedResiduals(OBJ,DATASET,I) returns response I of
+            %   patworks.outliers.StudentizedResiduals fitted on the
+            %   calibration ("train") rows, so the inspector and the detector
+            %   share one definition: calibration rows with Workset=true
+            %   (e/(s*sqrt(1-h))), other splits as new samples
+            %   (e/(s*sqrt(1+h))).
             %
-            %   See also getRegressionStats
-            calibration = obj.getDataset("train");
-            calibrationPredictions = obj.getPredictions("train");
-            calibrationResidual = calibration.Y(:,index)-calibrationPredictions(:,index);
-            calibrationScores = double(obj.getLatentScores("train"));
-            n = size(calibrationScores,1);
-            spread = patworks.outliers.internal.realSqrt( ...
-                sum(calibrationResidual.^2)/(n-obj.NumComponents-1));
-            gram = calibrationScores.'*calibrationScores;
-            if isempty(gram) || rcond(gram) <= 1e-12
-                error('patworks:outliers:SingularScores', ...
-                    'The calibration score Gram matrix is singular.');
-            end
-            scores = double(obj.getLatentScores(dataset));
-            h = 1/n + sum((scores/gram).*scores,2);
-            if string(dataset) == "train"
-                scale = patworks.outliers.internal.realSqrt(1-h);
-            else
-                scale = sqrt(1+h);
-            end
-            studentized = residual./(spread*scale);
+            %   See also getRegressionStats, StudentizedDetector
+            data = obj.getDataset(dataset);
+            values = obj.StudentizedDetector.predictResiduals(data.X,data.Y, ...
+                Metadata=obj.Metadata,Workset=string(dataset)=="train");
+            values = reshape(values,size(data.Y,2),[]).';
+            studentized = values(:,index);
         end
 
         function influence = calibrationInfluence(obj)

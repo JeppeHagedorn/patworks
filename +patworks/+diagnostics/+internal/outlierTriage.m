@@ -79,8 +79,21 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     levCal = reshape(double(infData.Leverage(:, end)), nCal, 1);
     pEff = double(infData.ComponentCounts(end)) + 1;
     mseCal = max(sum(resCal.^2) / max(1, nCal - pEff), realmin);
-    studCal = abs(resCal) ./ sqrt(mseCal * max(1 - levCal, eps));
-    signedCal = resCal ./ sqrt(mseCal * max(1 - levCal, eps));
+    % Studentized residuals: for PLS those of
+    % patworks.outliers.StudentizedResiduals fitted on the calibration rows
+    % (one definition across the library); for PCR the same formula,
+    % s^2 = SSE/(N-A-1), calibration rows e/(s*sqrt(1-h)), new rows
+    % e/(s*sqrt(1+h)) with h = 1/N + t*inv(Tc'Tc)*t'.
+    studDet = [];
+    if strcmp(class(finalStep(model)), 'patworks.regression.PLS')
+        studDet = patworks.outliers.StudentizedResiduals(model).fit( ...
+            XTrain, YTrain, Metadata=options.Metadata);
+        signedCal = responseColumn(studDet.predictResiduals(XTrain, YTrain, ...
+            Metadata=options.Metadata, Workset=true), size(YTrain, 2), options.Response);
+    else
+        signedCal = resCal ./ sqrt(mseCal * max(1 - levCal, eps));
+    end
+    studCal = abs(signedCal);
     predCal = double(model.predict(XTrain, Metadata=options.Metadata));
     refCal = YTrain(:, options.Response);
     predCal = predCal(:, options.Response);
@@ -143,10 +156,19 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         % distance (a screening value with (1-h)^2) cap it at 0.95.
         hNew = 1/nCal + (t2Te(:) * t2Lim) * levPerT2;
         hTe = min(0.95, hNew);
-        studTe = abs(eTe) ./ sqrt(mseCal * (1 + hNew));
+        if isempty(studDet)
+            signedTe = eTe ./ sqrt(mseCal * (1 + hNew));
+        else
+            % A missing reference gives NaN; other responses do not matter.
+            filled = YTest;
+            filled(~isfinite(filled)) = 0;
+            signedTe = responseColumn(studDet.predictResiduals(XTest, filled, ...
+                Metadata=options.Metadata), size(YTest, 2), options.Response);
+            signedTe(~isfinite(eTe)) = NaN;
+        end
+        studTe = abs(signedTe);
         cookTeRaw = (eTe.^2 ./ (max(1, nLV + 1) * mseCal)) .* (hTe ./ ((1 - hTe).^2));
         cookTe = cookTeRaw / cookLim;
-        signedTe = eTe ./ sqrt(mseCal * (1 + hNew));
 
         teIDs = resolveIDs(options.TestSampleIDs, nTe, "Test");
         teOrig = resolveOrigRows(options.TestOriginalRows, nTe);
@@ -182,6 +204,12 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         'Leverage','StudentizedResidual','T2','Q','CooksDistance'});
     result.Limits = struct('T2Critical', t2Lim, 'QCritical', qLim, 'CooksDCutoff', cookLim, ...
         'Confidence', options.Confidence);
+end
+
+function values = responseColumn(values, responses, response)
+    % StudentizedResiduals orders its values sample by sample.
+    values = reshape(values, responses, []).';
+    values = values(:, response);
 end
 
 function estimator = finalStep(model)

@@ -443,6 +443,17 @@ Align the variable axes of the two instruments before any of these methods:
 they assume column *j* is the same wavelength on both. Use
 `patworks.adaptation.XAxisInterpolator` to resample to a common grid and
 `patworks.adaptation.SpectralRegistration` for a constant shift per spectrum.
+A fitted `XAxisInterpolator` (also as the first step of a `Pipeline`)
+accepts spectra with any number of points, so a model built on instrument
+1 can predict instrument 2 spectra read on their own grid; pass that grid
+as `Metadata.XAxis`, one value per column.
+
+<!-- not run: template for your own data -->
+```matlab
+step = fit(patworks.adaptation.XAxisInterpolator(CommonXAxis=1000:2:2000), X1, ...
+    Metadata=struct('XAxis', axis1));                     % 501 grid points
+X2common = transform(step, X2, Metadata=struct('XAxis', axis2));  % any width
+```
 
 ## Details
 

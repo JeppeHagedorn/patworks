@@ -197,6 +197,27 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(T.Leverage(end), 0.95);
         end
 
+        function studentizedResidualIsTheDetectors(testCase)
+            % One definition: sampleDiagnostics, PLSInspector and
+            % patworks.outliers.StudentizedResiduals agree on the same model
+            % (calibration rows as the workset, other rows as new samples).
+            [d, ~] = SampleDiagnosticsTest.fixtureData();
+            cal = d.role("calibration");
+            test = d.role("test");
+            model = fit(patworks.regression.PLS(NumComponents=2), cal.X, cal.Y);
+            T = patworks.diagnostics.sampleDiagnostics(model, d);
+            detector = fit(patworks.outliers.StudentizedResiduals(model), cal.X, cal.Y);
+            testCase.verifyEqual(T.StudentizedResidual(T.Training), ...
+                predictResiduals(detector, cal.X, cal.Y, Workset=true), AbsTol=1e-12);
+            testCase.verifyEqual(T.StudentizedResidual(~T.Training), ...
+                predictResiduals(detector, test.X, test.Y), AbsTol=1e-12);
+            inspector = patworks.inspector.PLSInspector(model, cal.X, cal.Y, XTest=test.X, YTest=test.Y);
+            train = inspector.getRegressionStats("train");
+            other = inspector.getRegressionStats("test");
+            testCase.verifyEqual(train.Studentized, T.StudentizedResidual(T.Training), AbsTol=1e-12);
+            testCase.verifyEqual(other.Studentized, T.StudentizedResidual(~T.Training), AbsTol=1e-12);
+        end
+
         function pcrMatchesIndependentReference(testCase)
             [d, ref, source] = SampleDiagnosticsTest.fixtureData();
             cal = d.role("calibration");

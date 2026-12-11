@@ -71,11 +71,84 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             testCase.verifyEqual(monitor.Preprocessing.Steps{2}.Mean,mean(X(:,[1 3]),1),AbsTol=1e-12);
         end
         function calibrationThresholdIsStatedOrderStatistic(testCase)
-            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=1,Confidence=.75),data());
+            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=1,Confidence=.75, ...
+                LimitMethod="resubstitution"),data());
             q=sort(monitor.CalibrationQ); t2=sort(monitor.CalibrationT2);
             testCase.verifyEqual(monitor.QLimit,q(ceil(.75*numel(q))));
             testCase.verifyEqual(monitor.T2Limit,t2(ceil(.75*numel(t2))));
             testCase.verifyEqual(monitor.ThresholdMethod,"empirical-calibration");
+        end
+        function crossValidatedLimitsMatchIndependentLeaveOneOut(testCase)
+            % Each row's Q and T2 come from a standardisation and PCA (SVD)
+            % fitted without it; the limit is the ceil(c*(n+1))-th of them.
+            X=data(); n=size(X,1); A=2;
+            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=A,Confidence=.8),X);
+            q=zeros(n,1); t2=zeros(n,1);
+            for row=1:n
+                train=X([1:row-1 row+1:n],:);
+                center=mean(train,1); scale=std(train,0,1);
+                Z=(train-center)./scale; [~,S,V]=svd(Z-mean(Z,1),'econ');
+                V=V(:,1:A); variance=diag(S(1:A,1:A)).^2/(n-2);
+                z=(X(row,:)-center)./scale-mean(Z,1); t=z*V;
+                q(row)=sum((z-t*V.').^2); t2(row)=sum(t.^2./variance.');
+            end
+            testCase.verifyEqual(monitor.LimitQ,q,AbsTol=1e-10);
+            testCase.verifyEqual(monitor.LimitT2,t2,AbsTol=1e-10);
+            q=sort(q); t2=sort(t2); position=ceil(.8*(n+1));
+            testCase.verifyEqual(monitor.QLimit,q(position),AbsTol=1e-10);
+            testCase.verifyEqual(monitor.T2Limit,t2(position),AbsTol=1e-10);
+            testCase.verifyEqual(monitor.ThresholdMethod,"empirical-crossvalidated");
+            testCase.verifyEqual(monitor.LimitMethod,"crossvalidated");
+        end
+        function crossValidatedLimitsHoldNominalFalseAlarmRate(testCase)
+            % Simulation (fixed seed): 40 calibration rows of a 3-factor
+            % model in 60 variables, Confidence 0.95, 30 calibrations x 500
+            % new in-control spectra. Resubstitution limits flag about 27%
+            % (Q) and 11% (T2) of new spectra; cross-validated limits about
+            % 4% each (python simulation of the same design: 3.2-4.7%).
+            stream=RandStream("mrg32k3a",Seed=11);
+            n=40; p=60; reps=30;
+            loadings=randn(stream,p,3).*[3 2 1.5];
+            draw=@(m) randn(stream,m,3)*loadings.'+randn(stream,m,p);
+            rates=zeros(reps,4);
+            for rep=1:reps
+                X=draw(n); future=draw(500);
+                cv=fit(patworks.monitoring.BatchMonitor(NumComponents=3,Confidence=.95),X);
+                resub=fit(patworks.monitoring.BatchMonitor(NumComponents=3,Confidence=.95, ...
+                    LimitMethod="resubstitution"),X);
+                a=cv.compare(future); b=resub.compare(future);
+                rates(rep,:)=[mean(a.QExceeded) mean(a.T2Exceeded) mean(b.QExceeded) mean(b.T2Exceeded)];
+            end
+            rate=mean(rates,1);
+            testCase.verifyGreaterThan(rate(1:2),[.015 .015]);
+            testCase.verifyLessThan(rate(1:2),[.08 .08]);
+            testCase.verifyGreaterThan(rate(3),.15);
+            testCase.verifyGreaterThan(rate(4),.07);
+        end
+        function degenerateHeldOutFitDoesNotSwitchOffT2(testCase)
+            % Variable 2 varies only in row 1, so the fit without row 1 has
+            % a zero-variance second component and no T2 for that row. The
+            % T2 limit must come from the other 9 held-out rows (finite),
+            % not become Inf (which switched the T2 chart off).
+            X=[(1:10).'/3 [1; zeros(9,1)]];
+            monitor=testCase.verifyWarning(@() fit(patworks.monitoring.BatchMonitor( ...
+                NumComponents=2,Confidence=.99),X),'patworks:monitoring:LimitFallback');
+            testCase.verifyTrue(monitor.DefinedT2);
+            testCase.verifyTrue(isnan(monitor.LimitT2(1)));
+            testCase.verifyTrue(all(isfinite(monitor.LimitT2(2:end))));
+            testCase.verifyEqual(monitor.T2Limit,max(monitor.LimitT2(2:end)));
+            testCase.verifyTrue(contains(monitor.ThresholdMethod,"9 of 10"));
+            report=monitor.compare([0 0;100 5]);
+            testCase.verifyTrue(report.T2Exceeded(2));
+        end
+
+        function tooFewRowsFallBackToResubstitution(testCase)
+            X=[0 0;1 1;2 1];
+            monitor=testCase.verifyWarning(@() fit(patworks.monitoring.BatchMonitor( ...
+                NumComponents=2),X),'patworks:monitoring:LimitFallback');
+            testCase.verifyEqual(monitor.ThresholdMethod, ...
+                "empirical-calibration (cross-validation fallback)");
+            testCase.verifyEqual(monitor.LimitQ,monitor.CalibrationQ);
         end
         function stochasticPrefixesAndUnfittedUseAreRejected(testCase)
             monitor=patworks.monitoring.BatchMonitor();

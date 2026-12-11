@@ -260,6 +260,37 @@ classdef AdaptationTest < matlab.unittest.TestCase
                 'patworks:adaptation:InvalidAxis');
         end
 
+        function interpolationResamplesAnotherInstrumentsGrid(testCase)
+            % Fitted on 500-point spectra, the step resamples a 700-point
+            % spectrum from another instrument onto its 700-point target
+            % grid; the result must equal the closed-form function there.
+            % Up to 0.20 transform rejected any width but the fit width.
+            f = @(x) 0.5 + 0.3*x;      % reproduced exactly by every method
+            source1 = linspace(0, 10, 500);
+            source2 = linspace(-1, 11, 700);
+            target = linspace(0, 10, 700);
+            for method = ["linear" "cubic" "pchip"]
+                template = patworks.adaptation.XAxisInterpolator( ...
+                    CommonXAxis=target, Method=method, NJobs=1);
+                fitted = template.fit(f(source1), Metadata=struct('XAxis', source1));
+                X2 = [f(source2); 2*f(source2)];
+                actual = fitted.transform(X2, Metadata=struct('XAxis', source2));
+                testCase.verifySize(actual, [2 700]);
+                testCase.verifyEqual(actual, [f(target); 2*f(target)], AbsTol=1e-12);
+                testCase.verifyEqual(fitted.NumFeaturesIn, 500);
+            end
+            % Also inside a fitted Pipeline that starts with the step.
+            pipeline = fit(patworks.Pipeline({ ...
+                patworks.adaptation.XAxisInterpolator(CommonXAxis=target, NJobs=1), ...
+                patworks.preprocessing.StandardScaler(WithStd=false)}), ...
+                [f(source1); 3*f(source1)], Metadata=struct('XAxis', source1));
+            out = pipeline.transform(X2, Metadata=struct('XAxis', source2));
+            testCase.verifySize(out, [2 700]);
+            % The width is still checked against the axis.
+            testCase.verifyError(@() fitted.transform(X2(:, 1:699), ...
+                Metadata=struct('XAxis', source2)), 'patworks:adaptation:AxisSize');
+        end
+
         function interpolationRejectsZeroScheduling(testCase)
             testCase.verifyError(@() patworks.adaptation.XAxisInterpolator( ...
                 CommonXAxis=[1 2], NJobs=0), 'patworks:parallel:InvalidNJobs');

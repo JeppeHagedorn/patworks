@@ -202,10 +202,33 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 inspector.R2Test,inspector.R2Val),entry.optionalR2);
             testCase.verifySummaryLeaves(inspector.regressionSummary(),entry.regressionSummary);
             testCase.compare(inspector.LeverageDetector.CriticalValue,entry.leverageCritical);
-            testCase.compare(inspector.StudentizedDetector.CriticalValue,entry.studentizedCritical);
+            % Since 0.21 StudentizedResiduals uses the calibration statistics:
+            % on its own (training) rows with Workset=true the values are
+            % e/(s*sqrt(1-h)), s^2 = SSE/(n-A-1), h = 1/n + centred score
+            % leverage. Recomputed here; the upstream values still pin the
+            % residuals (upstream.*sqrt(1-hs) is proportional to e).
             training = inspector.getDataset();
-            testCase.compare(inspector.StudentizedDetector.predictResiduals( ...
-                training.X,training.Y),entry.studentizedCalibrationStats);
+            detector = inspector.StudentizedDetector;
+            Z = patworks.outliers.internal.applyPrefix(training.X,detector.Preprocessing,inspector.Metadata);
+            T = double(detector.Estimator.transform(Z));
+            e = double(training.Y) - double(detector.Estimator.predict(Z));
+            n = size(T,1); A = size(T,2);
+            C = T-mean(T,1); h = 1/n + sum((C/(C.'*C)).*C,2);
+            s = sqrt(sum(e.^2,1)/(n-A-1));
+            expected = reshape((e./(s.*sqrt(1-h))).',[],1);
+            actual = detector.predictResiduals(training.X,training.Y, ...
+                Metadata=inspector.Metadata,Workset=true);
+            testCase.verifyEqual(actual,expected,AbsTol=2e-9,RelTol=5e-9);
+            testCase.verifyEqual(detector.CriticalValue, ...
+                patworks.outliers.internal.linearPercentile(expected,inspector.Confidence), ...
+                AbsTol=2e-9,RelTol=5e-9);
+            upstream = InspectorsReferenceTest.unpack(entry.studentizedCalibrationStats);
+            hs = patworks.outliers.internal.leverage(Z,detector.Estimator);
+            ratio = reshape(upstream,size(e,2),[]).'.*sqrt(1-hs)./e;
+            for column = 1:size(e,2)
+                r = ratio(abs(e(:,column)) > 1e-8*max(abs(e(:))) & isfinite(ratio(:,column)),column);
+                testCase.verifyEqual(r,repmat(r(1),size(r)),RelTol=1e-6);
+            end
         end
 
         function verifySummaryLeaves(testCase, actual, leaves)

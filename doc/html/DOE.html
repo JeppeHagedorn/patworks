@@ -232,6 +232,20 @@ the probability that all responses fall inside their <code>[LSL USL]</code> limi
 points above <code>MinProbability</code> form the design space in the ICH Q8 sense. The
 probability covers only the uncertainty of the fitted model, not effects the
 model leaves out.</p>
+<p>The responses of one <code>ResponseSurfaceModel</code> were measured on the same runs,
+so their errors are usually correlated. They are drawn jointly (Peterson
+2004, <em>J. Qual. Technol.</em> 36, 139-153): the residual covariance Σ from an
+inverse Wishart on the residual SSCP matrix with DFE degrees of freedom,
+the coefficients from a matrix normal around the fit with covariance
+inv(X'X) ⊗ Σ and, with <code>Mode=&quot;predictive&quot;</code>, a new run's error from
+N(0, Σ). A predicted run then follows a multivariate t with DFE − q + 1
+degrees of freedom. Fit correlated CQAs as columns of one model: responses
+in separate models of a cell input are drawn independently, and a singular
+residual covariance (or DFE below the number of responses) falls back to
+independent draws with the warning <code>patworks:doe:IndependentResponses</code>.
+Up to 0.20 every response was drawn independently, which gave about the
+product of the marginal probabilities: too low for positively correlated
+responses with two-sided specifications.</p>
 <h2 id="export-and-associate-spectral-measurements">Export and associate spectral measurements</h2>
 <pre><code class="language-matlab">patworks.doe.exportPlan(plan,&quot;new_run_sheet.csv&quot;);
 patworks.doe.exportPlan(plan,&quot;new_plan.json&quot;);
