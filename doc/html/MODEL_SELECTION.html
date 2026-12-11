@@ -477,8 +477,9 @@ depend on the number of workers. See
 <a href="PARALLEL_EXECUTION.html">PARALLEL_EXECUTION.md</a>.</li>
 <li><strong>Batched PLS1.</strong> For one response and a plain PLS (<code>Algorithm=1</code>,
 double), <code>plsPathSearch</code> solves all folds of a recipe at once when the
-recipe is empty or row-wise stateless (SNV, Savitzky–Golay, baselines,
-range selection: applied once to all rows) and <code>MCUVESelector</code> batches
+recipe is empty or row-wise stateless (SNV, Savitzky–Golay along the
+spectrum, baselines, range selection: applied once to all rows; filters
+with <code>Dimension=1</code> are fitted per fold) and <code>MCUVESelector</code> batches
 its subsets; results agree with the per-fold fits to about 1e-12
 relative. <code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code> and the round
 RMSECV of <code>CARSSelector</code> can share per-fold Gram matrices, but do so only

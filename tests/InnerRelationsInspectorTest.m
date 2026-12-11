@@ -20,7 +20,13 @@ classdef InnerRelationsInspectorTest < matlab.unittest.TestCase
             inspector = patworks.inspector.PLSInspector(model,X,y);
             before = inspector.getYScores();
             projection = inspector.getInnerRelations(YScoreMode='projection');
-            testCase.verifyEqual(projection.YScores,before,AbsTol=1e-12);
+            % Y is fitted exactly by two components here: the third is
+            % rounding error (||X'Y|| about 6e-16 of its start), unstable
+            % since 0.21, and has no projection score.
+            valid = projection.ValidComponents;
+            testCase.verifyEqual(valid,[true true false]);
+            testCase.verifyEqual(projection.YScores(:,valid),before(:,valid),AbsTol=1e-12);
+            testCase.verifyTrue(all(isnan(projection.YScores(:,~valid)),'all'));
             testCase.verifyEqual(inspector.getYScores(),before);
         end
         function missingSplitHasExplicitDiagnostic(testCase)

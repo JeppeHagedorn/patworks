@@ -117,6 +117,27 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(D.ResponseDistance,abs(D.ResponseResiduals)/sqrt(fitted.ResidualCovariance),AbsTol=1e-10);
             testCase.verifyEqual(score(fitted,X,Y),patworks.metrics.r2(Y,predict(fitted,X)),AbsTol=1e-12);
         end
+        function plsResidualCovarianceCountsTheFittedCoefficients(testCase)
+            % Alpha=1 is least squares of Y on [1 T]: the residual
+            % variance divides by n - A - 1. Up to 0.20 it divided by n - 1.
+            a=(0:19)'*2*pi/20;X=[cos(a),sin(a),cos(2*a)+.1*sin(3*a)];
+            Y=1+X*[2;-1;.5]+.2*sin(5*a+1);
+            fitted=fit(patworks.regression.RobustPLS(NumComponents=2,Alpha=1),X,Y);
+            residual=Y-predict(fitted,X);
+            testCase.verifyEqual(fitted.ResidualCovariance,sum(residual.^2)/(20-2-1),RelTol=1e-10);
+        end
+        function plsResponseLimitHoldsItsLevelOnCleanData(testCase)
+            % Clean Gaussian data: about 1 - Confidence = 2.5% of the
+            % samples exceed the response cutoff. Without the 0.975
+            % trimming consistency factor about 3.9% did.
+            stream=RandStream('mt19937ar','Seed',2027);
+            n=3000;X=randn(stream,n,4);Y=X*[1;-.5;.3;0]+randn(stream,n,1);
+            fitted=fit(patworks.regression.RobustPLS(NumComponents=2,NumTrials=50,Seed=1),X,Y);
+            D=diagnostics(fitted,X,Y);
+            rate=mean(D.ResponseDistance>fitted.ResponseCutoff);
+            testCase.verifyGreaterThan(rate,.016);
+            testCase.verifyLessThan(rate,.034);
+        end
         function plsMissingResponsesAndRankReject(testCase)
             X=[(1:30)',sin((1:30)'),cos((1:30)')];
             testCase.verifyError(@() fit(patworks.regression.RobustPLS(),X),'patworks:regression:MissingResponses');
