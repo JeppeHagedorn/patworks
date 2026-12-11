@@ -1,0 +1,129 @@
+function report = probeAppLayout(stateName, options)
+    %probeAppLayout - Open a gallery state many times and compare its layout with a resized one
+    %   REPORT = probeAppLayout(STATE) opens the app gallery state STATE
+    %   (appGalleryStates) hidden at 1024x768, as renderAppGallery does,
+    %   lets it settle and captures it; then resizes it to 1280x800 and
+    %   back to 1024x768 and captures it again. A window whose layout
+    %   depends on how it was opened differs between the two captures.
+    %   REPORT has one row per open: Changed (share of the plot pixels
+    %   that differ) and the layout of every axes with a title (pixel
+    %   positions of the axes, its title, subtitle and legend) before and
+    %   after the resize, so a failure says what moved.
+    %
+    %   Options:
+    %       Count  - number of opens (default 10)
+    %       Size   - [width height] of the open (default [1024 768])
+    %       Detour - [width height] of the resize detour (default [1280 800])
+    %
+    %   Example:
+    %       r = probeAppLayout("model-pls-cv", Count=3);
+    %       r(:, ["Open" "Changed"])
+    %
+    %   See also renderAppGallery, appGalleryStates
+    arguments
+        stateName (1,1) string
+        options.Count (1,1) double {mustBePositive, mustBeInteger} = 10
+        options.Size (1,2) double = [1024 768]
+        options.Detour (1,2) double = [1280 800]
+    end
+    states = appGalleryStates();
+    state = states([states.Name] == stateName);
+    if ~isscalar(state)
+        error('patworks:tools:ProbeState', 'No gallery state named "%s".', stateName);
+    end
+    folder = tempname;
+    mkdir(folder);
+    cleanup = onCleanup(@() rmdir(folder, 's'));
+    file = fullfile(folder, "capture.png");
+    rows = cell(options.Count, 5);
+    data = state.Data();
+    for k = 1:options.Count
+        app = state.Build(data, [80 60 options.Size]);
+        fig = app.Figure;
+        settle(fig, file);
+        before = layoutOf(fig);
+        opened = imread(file);
+        fig.Position = [80 60 options.Detour];
+        settle(fig, file);
+        fig.Position = [80 60 options.Size];
+        settle(fig, file);
+        after = layoutOf(fig);
+        resized = imread(file);
+        changed = changedShare(opened, resized);
+        rows(k, :) = {k, changed, before, after, describeMoves(before, after)};
+        fprintf("%s open %d: %.2f %% changed%s\n", stateName, k, 100 * changed, rows{k, 5});
+        delete(app);
+    end
+    report = cell2table(rows, 'VariableNames', {'Open', 'Changed', 'Before', 'After', 'Moves'});
+end
+
+function settle(fig, file)
+    % As renderAppGallery: drawnow, a short pause, then captures until
+    % three in a row match and 1.5 s have passed (at most about 4 s).
+    drawnow;
+    pause(0.3);
+    drawnow;
+    started = tic;
+    exportapp(fig, file);
+    previous = imread(file);
+    matches = 0;
+    while toc(started) < 4
+        drawnow;
+        pause(0.2);
+        exportapp(fig, file);
+        image = imread(file);
+        matches = (changedShare(previous, image) <= 0.005) * (matches + 1);
+        previous = image;
+        if matches >= 2 && toc(started) >= 1.5
+            return
+        end
+    end
+end
+
+function share = changedShare(a, b)
+    share = 1;
+    if isequal(size(a), size(b))
+        rows = 1:size(a, 1) - 40;   % not the status bar (times)
+        changed = any(abs(double(a(rows, :, :)) - double(b(rows, :, :))) > 24, 3);
+        share = nnz(changed) / numel(changed);
+    end
+end
+
+function layout = layoutOf(fig)
+    % Pixel boxes of every titled axes and its decorations.
+    layout = struct('Tag', {}, 'Axes', {}, 'Inner', {}, 'Title', {}, 'Subtitle', {}, ...
+        'TitleExtent', {}, 'SubtitleExtent', {}, 'Legend', {}, 'Tight', {});
+    for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
+        if strlength(string(ax.Title.String)) == 0
+            continue
+        end
+        legendBox = NaN(1, 4);
+        if ~isempty(ax.Legend) && isvalid(ax.Legend)
+            legendBox = round(getpixelposition(ax.Legend, true));
+        end
+        units = ax.Units;
+        ax.Units = 'pixels';
+        inner = round(ax.InnerPosition);
+        outer = round(ax.OuterPosition);
+        tight = round(ax.TightInset);
+        ax.Units = units;
+        layout(end+1) = struct('Tag', string(ax.Tag), 'Axes', outer, 'Inner', inner, ... %#ok<AGROW>
+            'Title', round(double(ax.Title.Position)), 'Subtitle', round(double(ax.Subtitle.Position)), ...
+            'TitleExtent', round(double(ax.Title.Extent), 3), ...
+            'SubtitleExtent', round(double(ax.Subtitle.Extent), 3), 'Legend', legendBox, 'Tight', tight);
+    end
+end
+
+function text = describeMoves(before, after)
+    text = "";
+    for k = 1:min(numel(before), numel(after))
+        for name = ["Axes", "Inner", "Title", "Subtitle", "TitleExtent", "SubtitleExtent", "Legend", "Tight"]
+            a = before(k).(name);
+            b = after(k).(name);
+            if ~isequaln(a, b)
+                text = text + newline + sprintf("    %s %s: %s -> %s", before(k).Tag, name, ...
+                    mat2str(a), mat2str(b));
+            end
+        end
+    end
+end
