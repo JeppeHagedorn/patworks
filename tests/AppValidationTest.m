@@ -367,6 +367,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 SampleIDs=original.SampleID, Samples=table(roles, original.Samples.Day, ...
                 'VariableNames', {'Role', 'Day'}));
             app = testCase.launch(fitted, data, NumSimulations=0, Cohort="validation");
+            app.showView("methodPerformance");
             testCase.verifyEqual(app.Cohort, "Validation");
             testCase.verifyEqual(string(app.Statistics.Cohort), ["Calibration (fit)"; "Test"; "Validation"]);
             testCase.verifyEqual(height(app.result().Assessment.Reports), 2);
@@ -380,6 +381,164 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScript(code, data=data, fitted=fitted), decisions(app.result()));
         end
 
+        function openComputesOnlyTheStatistics(testCase)
+            % Opening predicts the rows and computes the statistics; the
+            % comparison, the baseline's predictions and the assessment wait
+            % for their view. The first frame within the open budget (3 s),
+            % scaled for the shared CI machines as the gallery numbers show.
+            [data, fitted, baseline, cv] = study();
+            app = testCase.launch(fitted, data, CV=cv, Baseline=baseline);
+            testCase.verifyEqual(app.Computed, struct('Comparisons', 0, 'Assessments', 0, ...
+                'BaselinePredictions', 0, 'ModelScores', 0));
+            factor = 2;
+            if ~isempty(getenv('PATWORKS_CI_PROFILE')) || ~isempty(getenv('GITHUB_ACTIONS'))
+                factor = 4;
+            end
+            testCase.verifyLessThan(app.StartupSeconds, factor * app.OpenBudgetMs / 1000, ...
+                sprintf('Opened in %.2f s', app.StartupSeconds));
+            testCase.verifyEqual(app.Timings.Action(1), "opened");
+            % The method performance view with simulations waits for Assess.
+            app.showView("methodPerformance");
+            testCase.verifyEqual(app.Computed.Assessments, 0);
+            testCase.verifyEmpty(app.result().Assessment);
+            testCase.verifySubstring(string(control(app, 'Conclusion').Text), "press Assess");
+            testCase.verifyEqual(string(control(app, 'ReportMethodPerformance').Enable), "off");
+            app.showView("compare");
+            testCase.verifyEqual(app.Computed.Comparisons, 1);
+            testCase.verifyEqual(app.Computed.BaselinePredictions, 1);
+        end
+
+        function assessRunsTheSimulationsOnRequest(testCase)
+            [data, fitted] = study();
+            app = testCase.launch(fitted, data, StudyColumns=struct('Day', "Day"), NumSimulations=20);
+            app.showView("methodPerformance");
+            testCase.verifyEqual(string(control(app, 'Assess').Enable), "on");
+            key(app, 'a');
+            testCase.verifyEqual(app.Computed.Assessments, 1);
+            testCase.verifyFalse(app.IsAssessing);
+            testCase.verifyEqual(string(control(app, 'Assess').Enable), "off");
+            testCase.verifySubstring(app.Status, "Assessed in");
+            rows = find(string(data.Samples.Role) == "test");
+            everyRow = predict(fitted, data);
+            expectedStudy = table(data.Y(rows, 1), everyRow(rows), string(data.Samples.SampleID(rows)), ...
+                data.Samples.Day(rows), 'VariableNames', {'Reference', 'Result', 'ReportID', 'Day'});
+            expected = patworks.validation.assessMethodPerformance(expectedStudy, NumSimulations=20);
+            testCase.verifyEqual(app.result().Assessment.Precision, expected.Precision);
+            % An edit needs another Assess; going back finds the one made.
+            app.setStudyOption("Scope", "intermediate");
+            testCase.verifyEmpty(app.result().Assessment);
+            app.undo();
+            testCase.verifyEqual(app.result().Assessment.Precision, expected.Precision);
+            testCase.verifyEqual(app.Computed.Assessments, 1);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "NumSimulations=20");
+            testCase.verifyEqual(runScript(code, data=data, fitted=fitted), decisions(app.result()));
+        end
+
+        function classifierStatisticsMatchThePublicApi(testCase)
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            baseline = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)}), cal);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1);
+            app = testCase.launch(fitted, d, CV=cv, Baseline=baseline);
+            testCase.verifyEqual(app.Task, "classification");
+            testCase.verifyEqual(app.Computed.Comparisons, 0);
+            r = app.result();
+            testCase.verifyEqual(string(r.Statistics.Cohort), ["Calibration (fit)"; "Calibration (CV)"; "Test"]);
+            testCase.verifyEqual(r.Statistics.Properties.VariableNames, ...
+                {'Cohort', 'N', 'Accuracy', 'BalancedAccuracy', 'MacroF1', 'NotAssigned'});
+            truthTest = string(test.classLabels());
+            predictedTest = predict(fitted, test);
+            testReport = patworks.metrics.classificationReport(truthTest, predictedTest);
+            testCase.verifyEqual(r.Statistics.N(3), test.NumSamples);
+            testCase.verifyEqual(r.Statistics.Accuracy(3), patworks.metrics.accuracy(truthTest, predictedTest), ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.BalancedAccuracy(3), testReport.BalancedAccuracy, AbsTol=1e-12);
+            testCase.verifyEqual(r.ClassReports.Report{3}.PerClass.Sensitivity, testReport.PerClass.Sensitivity, ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.BalancedAccuracy(2), cv.Score, AbsTol=1e-12);
+            testCase.verifyEqual(string(r.TestPredicted), string(predictedTest));
+            testCase.verifyEqual(r.Predictions.Properties.VariableNames, ...
+                {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Correct'});
+            % The confusion and per-class report of the test rows; LV scores by class.
+            testCase.verifyEqual(app.ReportCohort, "Test");
+            testCase.verifyEqual(numel(findall(app.Axes.Confusion, 'Tag', 'ConfusionText')), ...
+                numel(testReport.Counts(:, 1:end - ~any(testReport.Counts(:, end)))));
+            testCase.verifyEqual(height(control(app, 'ClassReport').Data), numel(testReport.PerClass.Class));
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Scores by true class");
+            app.showReport("Calibration (CV)");
+            testCase.verifySubstring(string(app.Axes.Confusion.Title.String), "Calibration (CV)");
+            % Reports: only the CV report takes a classifier.
+            testCase.verifyEqual(string(control(app, 'ReportValidation').Enable), "on");
+            testCase.verifySubstring(string(control(app, 'ReportModel').Tooltip), "regression");
+            testCase.verifySubstring(string(control(app, 'ReportComparison').Tooltip), "confusion");
+            testCase.verifyEqual(string(control(app, 'ViewMethodPerformance').Enable), "off");
+            % Compare: both confusion matrices on the test rows, no test.
+            app.showView("compare");
+            c = app.result().Comparison;
+            testCase.verifyEqual(c.Test, "none");
+            testCase.verifyEqual(c.Candidate.Accuracy, testReport.Accuracy, AbsTol=1e-12);
+            testCase.verifyEqual(c.Baseline.Accuracy, patworks.metrics.accuracy(truthTest, ...
+                predict(baseline, test)), AbsTol=1e-12);
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), "No statistical test");
+            % result() is the generated code, the CV report written again.
+            app.writeReport("validation", fullfile(testCase.Folder, "first", "cv"));
+            r = app.result();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "% Validation of a fitted classifier");
+            out = runScript(rebase(code, fullfile(testCase.Folder, "second")), data=d, fitted=fitted, ...
+                cv=cv, baseline=baseline);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyTrue(isfolder(fullfile(testCase.Folder, "second", "cv")));
+            % Restore: the class pair, the confusion shown, the comparison.
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            again = testCase.launch(fitted, d, CV=cv, Baseline=baseline, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.ReportCohort, "Calibration (CV)");
+            testCase.verifyEqual(again.ViewName, "compare");
+            testCase.verifyEqual(again.Highlighted, 5);
+            testCase.verifyEqual(rmfield(decisions(again.result()), 'Reports'), rmfield(decisions(r), 'Reports'));
+            % Seen test rows: named in the window and the code.
+            seen = testCase.launch(fitted, d, TestSeen=true);
+            testCase.verifySubstring(string(control(seen, 'SeenNote').Text), "not an independent estimate");
+            testCase.verifySubstring(seen.generateCode(), "% Note: the test rows were seen");
+        end
+
+        function simcaIsJudgedPerClassModel(testCase)
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            simca = fit(patworks.Pipeline({patworks.classification.SIMCA(NumComponents=2, NJobs=1)}), cal);
+            app = testCase.launch(simca, d);
+            testCase.verifyEqual(string(app.Statistics.Cohort), ["Calibration (fit)"; "Test"]);
+            details = diagnostics(simca, test);
+            expected = patworks.metrics.classificationReport(string(test.classLabels()), details.Membership, ...
+                Classes=simca.Steps{end}.Classes);
+            r = app.result();
+            testCase.verifyEqual(r.ClassReports.Report{2}.Mode, "membership");
+            testCase.verifyEqual(r.ClassReports.Report{2}.PerClass.Sensitivity, expected.PerClass.Sensitivity, ...
+                AbsTol=1e-12);
+            testCase.verifyEqual(r.Statistics.Accuracy(2), expected.Accuracy, AbsTol=1e-12);
+            % The Coomans plot of the Classification window, its class pair from the drop-downs.
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Coomans plot");
+            classes = string(simca.Steps{end}.Classes);
+            testCase.change(app, 'ClassB', char(classes(3)));
+            testCase.verifyEqual(app.ClassPair, reshape(classes([1 3]), 1, []));
+            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), classes(3));
+            app.highlightSample(5);
+            testCase.verifySubstring(app.Status, "accepted by");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "membership = details.Membership;");
+            testCase.verifySubstring(code, "Classes=classes");
+            testCase.verifyEqual(runScript(code, data=d, fitted=simca), decisions(app.result()));
+        end
+
         function invalidRequestsHaveIdentifiers(testCase)
             [d, cal, ~, fitted] = beer();
             testCase.verifyError(@() patworks.app.Validation(42, d, Visible="off"), 'patworks:app:FittedModel');
@@ -387,7 +546,12 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 Visible="off"), 'patworks:app:NotFitted');
             iris = patworks.datasets.load("iris");
             plsda = fit(patworks.classification.PLSDA(NumComponents=2), iris.X, iris.Samples.Class);
-            testCase.verifyError(@() patworks.app.Validation(plsda, iris, Visible="off"), 'patworks:app:Task');
+            classifier = testCase.launch(plsda, iris);
+            testCase.verifyEqual(classifier.Task, "classification");
+            testCase.verifyError(@() classifier.assess(), 'patworks:app:NotForClassifier');
+            testCase.verifyError(@() classifier.setClassPair("setosa", "setosa"), 'patworks:app:ClassPair');
+            testCase.verifyError(@() classifier.showReport("Test"), 'patworks:app:Cohort');
+            testCase.verifyError(@() patworks.app.Validation(plsda, d, Visible="off"), 'patworks:app:NoClassLabels');
             testCase.verifyError(@() patworks.app.Validation(fitted, Visible="off"), 'patworks:app:DataType');
             testCase.verifyError(@() patworks.app.Validation(fitted, d, Cohort="validation", Visible="off"), ...
                 'patworks:app:Cohort');
@@ -444,6 +608,15 @@ function [d, cal, test, fitted, cv] = beer()
     fitted = fit(model, cal);
     splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+end
+
+function data = irisWithTest()
+    % Iris with every fifth sample a test row (as the Classification gallery state).
+    data = patworks.datasets.load("iris");
+    samples = data.Samples;
+    samples.Role = repmat("calibration", data.NumSamples, 1);
+    samples.Role(5:5:end) = "test";
+    data = patworks.SpectralData(data.X, Axis=data.Axis, Samples=samples, Name="iris");
 end
 
 function [X, axisValues, y] = spectra(count)
@@ -519,9 +692,11 @@ function out = runScript(code, inputs)
     statistics = [];
     predictions = [];
     reports = [];
+    classReports = [];
     eval(code);
-    out = struct('Statistics', statistics, 'Predictions', predictions, 'TestPredicted', testPredicted, ...
-        'Comparison', [], 'Assessment', [], 'Reports', reports);
+    out = struct('Statistics', statistics, 'ClassReports', [], 'Predictions', predictions, ...
+        'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], 'Reports', reports);
+    out.ClassReports = classReports;
     out.Comparison = comparison;
     out.Assessment = assessment;
 end

@@ -442,7 +442,13 @@ All notable changes to **PATworks** are documented in this file.
   cohort chosen with `Cohort=`); **Method performance**
   (`assessMethodPerformance` of the cohort's predictions, ReportID =
   SampleID, extra precision factors from `StudyColumns=`; settings and
-  criteria edited in the window, undoable). `writeReport(app, kind, folder)`
+  criteria edited in the window, undoable; point estimates assessed with
+  each edit, the simulated intervals on **Assess**). Classifiers (PLS-DA,
+  SIMCA, SVM-DA, k-NN) get the class-score plot of the Classification
+  window, the confusion matrix and `classificationReport` per cohort
+  (calibration fit, CV, test, validation; SIMCA per class model), and the
+  two models' confusion matrices side by side in Compare (no statistical
+  test is run). Opening computes only the predictions and statistics. `writeReport(app, kind, folder)`
   writes the CV, model (PLS only; the button is off with a tooltip
   otherwise), comparison or method performance report on request and lists
   it in `result(app).Reports`; the generated code writes the same reports

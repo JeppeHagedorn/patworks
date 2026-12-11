@@ -1,9 +1,10 @@
 classdef Validation < patworks.app.internal.AppWindow
-    %Validation - Statistics, comparison and method performance of a fitted regression model
+    %Validation - Statistics per cohort, comparison and method performance of a fitted model
     %   APP = patworks.app.Validation(FITTED, D) opens a window on a fitted
-    %   regression model FITTED (a fitted patworks.Pipeline, e.g.
-    %   result(...).Fitted of patworks.app.Model, or a fitted regressor) and
-    %   the patworks.SpectralData D it belongs to. Nothing is fitted here:
+    %   regression model or classifier FITTED (a fitted patworks.Pipeline,
+    %   e.g. result(...).Fitted of patworks.app.Model or
+    %   patworks.app.Classification, or a fitted estimator) and the
+    %   patworks.SpectralData D it belongs to. Nothing is fitted here:
     %   every number comes from predict(FITTED, ...) and patworks.metrics or
     %   patworks.validation. Three views:
     %
@@ -24,6 +25,23 @@ classdef Validation < patworks.app.internal.AppWindow
     %                           StudyColumns=); its criteria are edited in
     %                           the window. It supersedes
     %                           patworks.validation.methodPerformanceApp.
+    %                           Point estimates (NumSimulations=0) are
+    %                           assessed with each edit; the simulated
+    %                           intervals when you press Assess (A).
+    %
+    %   A classifier (PLS-DA, SIMCA, SVM-DA, k-NN, ...) gets the same views
+    %   for classes: Prediction shows the class-score plot of the
+    %   Classification window (LV scores, the Coomans plot for SIMCA,
+    %   votes), the confusion matrix and the per-class report
+    %   (patworks.metrics.classificationReport: sensitivity, specificity,
+    %   precision, F1) of the cohort chosen, and Statistics has one row per
+    %   cohort (calibration fit, CV from its pooled held-out predictions,
+    %   test, validation) with N, accuracy, balanced accuracy, macro F1 and
+    %   the rows given no class. SIMCA is judged per class model (its
+    %   membership). Compare shows the two models' confusion matrices on
+    %   the same rows; no statistical test is run. Method performance is for
+    %   continuous results only; the CV report is the one report for
+    %   classifiers.
     %
     %   Experimental: names and layout may change until the apps are
     %   released (docs/APPS.md).
@@ -35,8 +53,9 @@ classdef Validation < patworks.app.internal.AppWindow
     %   cannot exclude a row.
     %
     %   APP = patworks.app.Validation(FITTED, X, Y, Name=Value) takes the
-    %   calibration spectra X and reference values Y as matrices; Test= and
-    %   TestY= add test rows (the code reads them as Xtest and ytest).
+    %   calibration spectra X and reference values (or classes) Y as
+    %   matrices; Test= and TestY= add test rows (the code reads them as
+    %   Xtest and ytest).
     %
     %   R = patworks.app.Validation.pick(FITTED, D, ...) opens the window and
     %   waits: R is result(APP) when you press "Use results", [] when you
@@ -98,15 +117,22 @@ classdef Validation < patworks.app.internal.AppWindow
     %                                         "comparison" or
     %                                         "methodPerformance" into the
     %                                         new or empty FOLDER
+    %       assess(APP)                     - assess the method performance
+    %                                         with the settings shown (A)
+    %       setClassPair(APP, A, B)         - classifier: the two classes of
+    %                                         the class-score plot
+    %       showReport(APP, NAME)           - classifier: the Statistics
+    %                                         cohort whose confusion is shown
     %       highlightSample(APP, K)         - mark row K in the plots (0 = none)
     %       residualsAgainst(APP, WHAT)     - "reference" or "sample"
     %       resetView(APP)                  - every point visible again
     %       result(APP), generateCode(APP), commit(APP), undo, redo, close
     %
     %   Properties:
-    %       Cohort, Cohorts, Study, ViewName, Statistics, Highlighted,
-    %       ResidualAxis, Condition, Evidence, Reports, TestSeen, Status,
-    %       IsDirty, Timings
+    %       Task ("regression" or "classification"), Cohort, Cohorts, Study,
+    %       ViewName, Statistics, Highlighted, ResidualAxis, Condition,
+    %       Evidence, ClassPair, ReportCohort, IsAssessing, Reports,
+    %       TestSeen, Status, IsDirty, Timings
     %
     %   Notes:
     %       Each report is written when you ask for it and listed in
@@ -125,13 +151,14 @@ classdef Validation < patworks.app.internal.AppWindow
     %       close(app)
     %
     %   See also patworks.metrics.regressionStatistics,
+    %       patworks.metrics.classificationReport,
     %       patworks.metrics.pairedModelComparison,
     %       patworks.validation.assessMethodPerformance, patworks.app.Model
 
     properties (Dependent, SetAccess = private)
         Cohort       % The cohort compared and assessed ("Test"; "" = none)
         Study        % Struct: the settings and criteria of assessMethodPerformance
-        Statistics   % Table of regressionStatistics: one row per cohort
+        Statistics   % One row per cohort: regressionStatistics, or for a classifier the classificationReport summary
         Evidence     % Name of the assessment table shown
     end
 
@@ -143,6 +170,10 @@ classdef Validation < patworks.app.internal.AppWindow
         Condition (1,1) string = ""              % Condition drawn in the method performance ("" = first)
         Reports = table(strings(0, 1), strings(0, 1), 'VariableNames', {'Kind', 'Folder'})   % Reports written
         TestSeen (1,1) logical = false           % The cohort's rows were seen before the model was chosen
+        Task (1,1) string = "regression"         % "regression" or "classification" (from the fitted model)
+        ClassPair = strings(1, 0)                % Classifier: the two classes of the class-score plot
+        ReportCohort (1,1) string = ""           % Classifier: the Statistics cohort whose confusion is shown
+        IsAssessing (1,1) logical = false        % An assessment is running
     end
 
     properties (Constant)
@@ -155,8 +186,11 @@ classdef Validation < patworks.app.internal.AppWindow
     end
 
     properties (SetAccess = private, Hidden)
-        Axes = struct('Predicted', [], 'Residuals', [], 'Compare', [], 'Error', [], 'Precision', [])
-        Views = struct('Predicted', [], 'Residuals', [], 'Compare', [])
+        Axes = struct('Predicted', [], 'Residuals', [], 'Compare', [], 'Error', [], 'Precision', [], ...
+            'ModelView', [], 'Confusion', [], 'CompareBaseline', [], 'CompareCandidate', [])
+        Views = struct('Predicted', [], 'Residuals', [], 'Compare', [], 'ModelView', [])
+        % What was computed beyond the statistics (tests: nothing at open)
+        Computed = struct('Comparisons', 0, 'Assessments', 0, 'BaselinePredictions', 0, 'ModelScores', 0)
     end
 
     properties (Hidden)
@@ -197,7 +231,20 @@ classdef Validation < patworks.app.internal.AppWindow
         EvidenceName (1,1) string = "TestedLevels"
         UI = struct()
         Form = []
-        Drawn = struct('Prediction', "", 'Compare', "", 'Performance', "")
+        Drawn = struct('Prediction', "", 'Compare', "", 'Performance', "", 'ModelView', "", 'Confusion', "")
+        Truth (:,1) string = strings(0, 1)        % Classifier: the true class of every row (missing: unknown)
+        Known (:,1) logical = false(0, 1)         % Classifier: the row's class is known
+        Membership = []                           % SIMCA: diagnostics(...).Membership of every row
+        ClassesRaw = []                           % The classifier's Classes as it holds them
+        Classes (:,1) string = strings(0, 1)
+        IsMembership (1,1) logical = false        % SIMCA: one model per class accepts or rejects
+        ViewSpec = struct('Kind', "", 'Method', "", 'Label', "")   % Class-score plot (catalogue View)
+        EstimatorName (1,1) string = ""
+        FullData = []                             % Every row as a SpectralData (Coomans plot)
+        ClassReportTable = []                     % Classifier: Cohort, Report (classificationReport)
+        BaselineReady (1,1) logical = false
+        BaselineProblem (1,1) string = ""
+        ModelScores = []                          % Class-score plot values of every row
     end
 
     methods
@@ -230,7 +277,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 options.TestSeen (1,1) logical = false
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
-                options.TestY {mustBeNumeric, mustBeReal} = []
+                options.TestY = []
                 options.VariableName {mustBeTextScalar} = ""
                 options.FittedName {mustBeTextScalar} = ""
                 options.CVName {mustBeTextScalar} = "cv"
@@ -270,10 +317,22 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.readBaseline(options.Baseline);
             obj.readStudyColumns(options.StudyColumns);
             obj.Units = string(options.Units);
-            if strlength(obj.Units) == 0 && obj.InputKind == "data"
+            if strlength(obj.Units) == 0 && obj.InputKind == "data" && obj.Task == "regression"
                 obj.Units = obj.Data.ResponseUnits(obj.ResponseIndex);
             end
-            obj.StatisticsTable = obj.computeStatistics();
+            if obj.Task == "classification"
+                [obj.StatisticsTable, obj.ClassReportTable] = obj.computeClassStatistics();
+                % The confusion shown first: the first other cohort, else the CV, else the fit.
+                names = string(obj.StatisticsTable.Cohort);
+                others = names(~startsWith(names, "Calibration"));
+                if ~isempty(others)
+                    obj.ReportCohort = others(1);
+                else
+                    obj.ReportCohort = names(end);
+                end
+            else
+                obj.StatisticsTable = obj.computeStatistics();
+            end
 
             candidate = struct('Cohort', obj.startCohort(string(options.Cohort)), ...
                 'Study', obj.startStudy(options));
@@ -374,8 +433,10 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.requireWindow();
             obj.ViewName = string(name);
             stopwatch = tic;
-            if obj.ViewName == "methodPerformance"
-                obj.assessmentFor(obj.State);   % computed when first shown, then kept
+            if obj.ViewName == "compare"
+                obj.comparisonFor(obj.State.Cohort);   % computed when first shown, then kept
+            elseif obj.assessesOnEdit(obj.State)
+                obj.assessmentFor(obj.State);   % point estimates: quick
             end
             obj.refreshView("View → " + viewTitle(obj.ViewName), toc(stopwatch), obj.SelectBudgetMs);
         end
@@ -387,7 +448,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
             end
             obj.requireWindow();
-            entry = obj.assessmentFor(obj.State);
+            entry = obj.assessmentFor(obj.State, false);
             if isempty(entry.Value) || ~ismember(string(name), entry.Value.Agreement.Condition)
                 error('patworks:app:Condition', 'The assessment has no condition "%s".', string(name));
             end
@@ -405,6 +466,97 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.requireWindow();
             obj.EvidenceName = string(name);
             obj.refreshView("Evidence → " + obj.EvidenceName, 0, obj.SelectBudgetMs);
+        end
+
+        function assess(obj)
+            %assess - Assess the method performance with the current settings (A)
+            %   assess(APP) runs patworks.validation.assessMethodPerformance
+            %   of the cohort with the settings and criteria shown, and
+            %   shows it. With NumSimulations 0 (point estimates) an edit
+            %   assesses at once; the simulated precision intervals
+            %   (NumSimulations 200 by default) run only when you ask, with
+            %   the window busy meanwhile. Each assessment is kept: going
+            %   back to settings that were assessed is instant.
+            arguments
+                obj (1,1) patworks.app.Validation
+            end
+            obj.requireWindow();
+            if obj.Task == "classification"
+                error('patworks:app:NotForClassifier', ...
+                    'Method performance assesses continuous results; a classifier has none.');
+            end
+            if obj.IsAssessing
+                return
+            end
+            if isKey(obj.AssessmentCache, obj.assessmentKey(obj.State))
+                obj.ViewName = "methodPerformance";
+                obj.refreshView("Already assessed with these settings", 0, obj.SelectBudgetMs);
+                return
+            end
+            obj.IsAssessing = true;
+            busy = onCleanup(@() obj.endAssessing());
+            pointer = '';
+            if obj.hasWindow()
+                pointer = obj.Figure.Pointer;
+                obj.Figure.Pointer = 'watch';
+                obj.syncAssessButton();
+            end
+            obj.setStatus(sprintf('Assessing the %s rows (%d simulations) …', lower(obj.State.Cohort), ...
+                obj.State.Study.NumSimulations));
+            drawnow limitrate;
+            stopwatch = tic;
+            entry = obj.assessmentFor(obj.State);
+            seconds = toc(stopwatch);
+            if obj.hasWindow() && ~isempty(pointer)
+                obj.Figure.Pointer = pointer;
+            end
+            obj.IsAssessing = false;
+            clear busy
+            if obj.IsClosed
+                return
+            end
+            obj.ViewName = "methodPerformance";
+            action = sprintf('Assessed in %.1f s', seconds);
+            if isempty(entry.Value)
+                action = char(entry.Message);
+            end
+            obj.refreshView(string(action), seconds, Inf);
+        end
+
+        function setClassPair(obj, a, b)
+            %setClassPair - The two classes of the class-score plot (Coomans, votes)
+            arguments
+                obj (1,1) patworks.app.Validation
+                a {mustBeTextScalar}
+                b {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            pair = [string(a), string(b)];
+            if obj.Task ~= "classification" || ~all(ismember(pair, obj.Classes)) || pair(1) == pair(2)
+                error('patworks:app:ClassPair', 'Name two different classes of the classifier (%s).', ...
+                    strjoin(obj.Classes, ", "));
+            end
+            obj.ClassPair = pair;
+            obj.refreshView("Classes → " + pair(1) + " vs " + pair(2), 0, obj.SelectBudgetMs);
+        end
+
+        function showReport(obj, cohort)
+            %showReport - The cohort whose confusion matrix and per-class report are shown
+            %   showReport(APP, NAME) shows a row of Statistics: "Calibration
+            %   (fit)", "Calibration (CV)", "Test", ... (a classifier).
+            arguments
+                obj (1,1) patworks.app.Validation
+                cohort {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            names = string(obj.StatisticsTable.Cohort);
+            match = find(lower(names) == lower(string(cohort)), 1);
+            if obj.Task ~= "classification" || isempty(match)
+                error('patworks:app:Cohort', 'No report for "%s" (the reports are %s).', string(cohort), ...
+                    strjoin(names, ", "));
+            end
+            obj.ReportCohort = names(match);
+            obj.refreshView("Confusion of " + obj.ReportCohort, 0, obj.SelectBudgetMs);
         end
 
         function highlightSample(obj, index)
@@ -446,9 +598,11 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             if obj.hasWindow()
-                obj.Views.Predicted.resetView();
-                obj.Views.Residuals.resetView();
-                obj.Views.Compare.resetView();
+                for name = ["Predicted", "Residuals", "Compare", "ModelView"]
+                    if ~isempty(obj.Views.(name))
+                        obj.Views.(name).resetView();
+                    end
+                end
             end
         end
 
@@ -505,16 +659,25 @@ classdef Validation < patworks.app.internal.AppWindow
             %       Statistics    - regressionStatistics(...).Summary: Cohort,
             %                       N, RMSE, Bias, SEP, R2, Slope, Intercept,
             %                       Syx; one row for the calibration fit,
-            %                       the CV (with CV=) and each other cohort
+            %                       the CV (with CV=) and each other cohort.
+            %                       A classifier: Cohort, N, Accuracy,
+            %                       BalancedAccuracy, MacroF1, NotAssigned
+            %       ClassReports  - a classifier: table Cohort, Report (the
+            %                       classificationReport of each row of
+            %                       Statistics); [] for a regression model
             %       Predictions   - table: Row, SampleID, Cohort, Reference,
-            %                       Predicted, Residual (every row)
+            %                       Predicted, Residual (a classifier:
+            %                       Correct) for every row
             %       TestPredicted - predict(FITTED, ...) of the rows that are
             %                       not calibration ([] when there are none)
             %       Comparison    - pairedModelComparison with Baseline on
-            %                       the cohort ([] without one)
+            %                       the cohort; a classifier: struct of the
+            %                       two classificationReports (Baseline,
+            %                       Candidate; Test "none": no test is run).
+            %                       [] until the Compare view has shown it
             %       Assessment    - assessMethodPerformance of the cohort
-            %                       ([] when there is no cohort or it cannot
-            %                       be assessed)
+            %                       ([] until assessed, when there is no
+            %                       cohort, or for a classifier)
             %       Reports       - table Kind, Folder of the reports written
             %       Restore       - reopens the window as it is (Restore=)
             %   All but Restore are identical (isequal) to what
@@ -533,11 +696,13 @@ classdef Validation < patworks.app.internal.AppWindow
                     testPredicted = obj.Predicted(numel(obj.YRef) - size(obj.TestInput, 1) + 1:end, :);
                 end
             end
-            compared = obj.comparisonFor(state.Cohort);
-            assessed = obj.assessmentFor(state);
-            value = struct('Statistics', obj.StatisticsTable, 'Predictions', obj.predictionTable(), ...
+            compared = obj.comparisonFor(state.Cohort, false);
+            assessed = obj.assessmentFor(state, false);
+            value = struct('Statistics', obj.StatisticsTable, 'ClassReports', [], ...
+                'Predictions', obj.predictionTable(), ...
                 'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], ...
                 'Reports', obj.Reports);
+            value.ClassReports = obj.ClassReportTable;
             value.Comparison = compared.Value;
             value.Assessment = assessed.Value;
             value.Restore = obj.restorePoint();
@@ -558,7 +723,9 @@ classdef Validation < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Validation
             end
             state = obj.State;
-            lines = "% Validation of a fitted model in patworks.app.Validation";
+            lines = "% Validation of a fitted " + replace(obj.Task, "classification", "classifier") + ...
+                " in patworks.app.Validation";
+            lines = replace(lines, "fitted regression", "fitted regression model");
             if obj.TestSeen && state.Cohort ~= ""
                 lines(end+1) = "% Note: the " + lower(state.Cohort) + " rows were seen before this " + ...
                     "model was chosen: their statistics are not an independent estimate.";
@@ -575,67 +742,66 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             % Data, cohorts and predictions.
             lines = [lines, obj.dataLines(n, meta)];
-            % Statistics.
-            cvTruth = "";
-            if ~isempty(obj.CV)
-                k = obj.CVColumn;
-                cvTruth = n.CV + ".PooledTruth(:, " + k + ")";
-                lines = [lines, "", "% Statistics: calibration fit, cross-validation, then the other rows", ...
-                    "reference = [y(isCal); " + cvTruth + "; y(~isCal)];", ...
-                    "estimate = [predicted(isCal, " + c + "); " + n.CV + ".PooledPredictions(:, " + k + ...
-                        "); predicted(~isCal, " + c + ")];", ...
-                    "labels = [repmat(""Calibration (fit)"", nnz(isCal), 1); repmat(""Calibration (CV)"", size(" + ...
-                        cvTruth + ", 1), 1); cohort(~isCal)];"];
+            if obj.Task == "classification"
+                lines = [lines, obj.classStatisticsLines(n, meta)];
             else
-                lines = [lines, "", "% Statistics: calibration fit, then the other rows", ...
-                    "reference = [y(isCal); y(~isCal)];", ...
-                    "estimate = [predicted(isCal, " + c + "); predicted(~isCal, " + c + ")];", ...
-                    "labels = [repmat(""Calibration (fit)"", nnz(isCal), 1); cohort(~isCal)];"];
-            end
-            lines = [lines, "known = isfinite(reference);", ...
-                "summary = patworks.metrics.regressionStatistics(reference(known), estimate(known), Cohorts=labels(known));", ...
-                "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx""]);", ...
-                "predictions = table((1:numel(y)).', ids, cohort, y, predicted(:, " + c + "), predicted(:, " + c + ...
-                    ") - y, DimensionNames=[""Sample"" ""Variables""], ...", ...
-                "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
-            % Comparison with the baseline.
-            cohortText = textLiteral(state.Cohort);
-            compared = obj.comparisonFor(state.Cohort);
-            if ~isempty(compared.Value)
-                lines = [lines, "", "% Paired comparison with the baseline on the " + lower(state.Cohort) + " rows"];
-                if obj.InputKind == "data"
-                    lines(end+1) = "baselinePredicted = predict(" + n.Baseline + ", " + n.Data + ");";
+                % Statistics.
+                cvTruth = "";
+                if ~isempty(obj.CV)
+                    k = obj.CVColumn;
+                    cvTruth = n.CV + ".PooledTruth(:, " + k + ")";
+                    lines = [lines, "", "% Statistics: calibration fit, cross-validation, then the other rows", ...
+                        "reference = [y(isCal); " + cvTruth + "; y(~isCal)];", ...
+                        "estimate = [predicted(isCal, " + c + "); " + n.CV + ".PooledPredictions(:, " + k + ...
+                            "); predicted(~isCal, " + c + ")];", ...
+                        "labels = [repmat(""Calibration (fit)"", nnz(isCal), 1); repmat(""Calibration (CV)"", size(" + ...
+                            cvTruth + ", 1), 1); cohort(~isCal)];"];
                 else
-                    lines(end+1) = "baselinePredicted = [predict(" + n.Baseline + ", " + n.Data + meta + ...
-                        "); predict(" + n.Baseline + ", Xtest" + meta + ")];";
+                    lines = [lines, "", "% Statistics: calibration fit, then the other rows", ...
+                        "reference = [y(isCal); y(~isCal)];", ...
+                        "estimate = [predicted(isCal, " + c + "); predicted(~isCal, " + c + ")];", ...
+                        "labels = [repmat(""Calibration (fit)"", nnz(isCal), 1); cohort(~isCal)];"];
                 end
-                lines = [lines, "pairRows = find(cohort == " + cohortText + " & isfinite(y));", ...
-                    "evidence = table(""row "" + pairRows, ids(pairRows), y(pairRows), " + ...
-                        "VariableNames=[""SampleID"" ""SpecimenID"" ""Observed""]);", ...
-                    "baselineRows = evidence;", ...
-                    "baselineRows.Predicted = baselinePredicted(pairRows, " + obj.BaselineColumn + ");", ...
-                    "candidateRows = evidence;", ...
-                    "candidateRows.Predicted = predicted(pairRows, " + c + ");", ...
-                    "comparison = patworks.metrics.pairedModelComparison(baselineRows, candidateRows, " + ...
-                        "ModelNames=[""Baseline"" ""This model""]);"];
-            end
-            % Method performance.
-            assessed = obj.assessmentFor(state);
-            if ~isempty(assessed.Value)
-                lines = [lines, "", "% Method performance of the " + lower(state.Cohort) + " rows", ...
-                    "studyRows = find(cohort == " + cohortText + ");", ...
-                    "study = table(y(studyRows), predicted(studyRows, " + c + "), ids(studyRows), " + ...
-                        "VariableNames=[""Reference"" ""Result"" ""ReportID""]);"];
-                for field = string(fieldnames(obj.StudyColumns)).'
-                    lines(end+1) = "study." + field + " = " + n.Data + ".Samples." + ...
-                        columnText(obj.StudyColumns.(field)) + "(studyRows);"; %#ok<AGROW>
+                lines = [lines, "known = isfinite(reference);", ...
+                    "summary = patworks.metrics.regressionStatistics(reference(known), estimate(known), Cohorts=labels(known));", ...
+                    "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx""]);", ...
+                    "predictions = table((1:numel(y)).', ids, cohort, y, predicted(:, " + c + "), predicted(:, " + c + ...
+                        ") - y, DimensionNames=[""Sample"" ""Variables""], ...", ...
+                    "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
+                % Comparison with the baseline.
+                cohortText = textLiteral(state.Cohort);
+                compared = obj.comparisonFor(state.Cohort, false);
+                if ~isempty(compared.Value)
+                    lines = [lines, "", "% Paired comparison with the baseline on the " + lower(state.Cohort) + " rows"];
+                    lines(end+1) = obj.baselineLine(n, meta);
+                    lines = [lines, "pairRows = find(cohort == " + cohortText + " & isfinite(y));", ...
+                        "evidence = table(""row "" + pairRows, ids(pairRows), y(pairRows), " + ...
+                            "VariableNames=[""SampleID"" ""SpecimenID"" ""Observed""]);", ...
+                        "baselineRows = evidence;", ...
+                        "baselineRows.Predicted = baselinePredicted(pairRows, " + obj.BaselineColumn + ");", ...
+                        "candidateRows = evidence;", ...
+                        "candidateRows.Predicted = predicted(pairRows, " + c + ");", ...
+                        "comparison = patworks.metrics.pairedModelComparison(baselineRows, candidateRows, " + ...
+                            "ModelNames=[""Baseline"" ""This model""]);"];
                 end
-                args = obj.assessArguments(state.Study);
-                text = "assessment = patworks.validation.assessMethodPerformance(study";
-                for k = 1:2:numel(args)
-                    text = text + ", " + args{k} + "=" + valueLiteral(args{k + 1});
+                % Method performance.
+                assessed = obj.assessmentFor(state, false);
+                if ~isempty(assessed.Value)
+                    lines = [lines, "", "% Method performance of the " + lower(state.Cohort) + " rows", ...
+                        "studyRows = find(cohort == " + cohortText + ");", ...
+                        "study = table(y(studyRows), predicted(studyRows, " + c + "), ids(studyRows), " + ...
+                            "VariableNames=[""Reference"" ""Result"" ""ReportID""]);"];
+                    for field = string(fieldnames(obj.StudyColumns)).'
+                        lines(end+1) = "study." + field + " = " + n.Data + ".Samples." + ...
+                            columnText(obj.StudyColumns.(field)) + "(studyRows);"; %#ok<AGROW>
+                    end
+                    args = obj.assessArguments(state.Study);
+                    text = "assessment = patworks.validation.assessMethodPerformance(study";
+                    for k = 1:2:numel(args)
+                        text = text + ", " + args{k} + "=" + valueLiteral(args{k + 1});
+                    end
+                    lines(end+1) = text + ");";
                 end
-                lines(end+1) = text + ");";
             end
             % Reports.
             lines = [lines, "", "reports = table(strings(0, 1), strings(0, 1), VariableNames=[""Kind"" ""Folder""]);"];
@@ -689,8 +855,9 @@ classdef Validation < patworks.app.internal.AppWindow
                 error('patworks:app:Cohort', 'The data has no %s rows.', lower(candidate.Cohort));
             end
             checkStudy(candidate.Study, obj.unitChoices());
-            obj.comparisonFor(candidate.Cohort);
-            if obj.ViewName == "methodPerformance"
+            if obj.ViewName == "compare"
+                obj.comparisonFor(candidate.Cohort);
+            elseif obj.assessesOnEdit(candidate)
                 obj.assessmentFor(candidate);
             end
         end
@@ -699,7 +866,7 @@ classdef Validation < patworks.app.internal.AppWindow
             % The view settings and the comparisons and assessments made so far.
             fields = struct('ViewName', obj.ViewName, 'ResidualAxis', obj.ResidualAxis, ...
                 'Highlighted', obj.Highlighted, 'Condition', obj.Condition, ...
-                'Evidence', obj.EvidenceName, ...
+                'Evidence', obj.EvidenceName, 'ClassPair', obj.ClassPair, 'ReportCohort', obj.ReportCohort, ...
                 'AssessmentKeys', {keys(obj.AssessmentCache)}, ...
                 'Assessments', {values(obj.AssessmentCache)}, ...
                 'ComparisonKeys', {keys(obj.ComparisonCache)}, ...
@@ -726,6 +893,14 @@ classdef Validation < patworks.app.internal.AppWindow
             if isfield(fields, 'Evidence') && ismember(string(fields.Evidence), obj.EvidenceTables)
                 obj.EvidenceName = string(fields.Evidence);
             end
+            if isfield(fields, 'ClassPair') && numel(string(fields.ClassPair)) == 2 && ...
+                    all(ismember(string(fields.ClassPair), obj.Classes))
+                obj.ClassPair = reshape(string(fields.ClassPair), 1, []);
+            end
+            if isfield(fields, 'ReportCohort') && ~isempty(obj.StatisticsTable) && ...
+                    ismember(string(fields.ReportCohort), string(obj.StatisticsTable.Cohort))
+                obj.ReportCohort = string(fields.ReportCohort);
+            end
             if sameInput
                 refill(obj.AssessmentCache, fields, 'AssessmentKeys', 'Assessments');
                 refill(obj.ComparisonCache, fields, 'ComparisonKeys', 'Comparisons');
@@ -737,7 +912,7 @@ classdef Validation < patworks.app.internal.AppWindow
             % Model, data, references, CV, baseline and study columns: what every result depends on.
             if obj.StampCache == ""
                 obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Fitted, obj.Data, ...
-                    obj.TestInput, obj.YRef, obj.CV, obj.Baseline, obj.MetaArgs, obj.ResponseIndex, ...
+                    obj.TestInput, obj.YRef, obj.Truth, obj.CV, obj.Baseline, obj.MetaArgs, obj.ResponseIndex, ...
                     obj.StudyColumns, obj.Units);
             end
             stamp = obj.StampCache;
@@ -808,6 +983,11 @@ classdef Validation < patworks.app.internal.AppWindow
                 case {"3", "numpad3"}
                     handled = true;
                     obj.showView("methodPerformance");
+                case "a"
+                    handled = obj.Task == "regression";
+                    if handled
+                        obj.assess();
+                    end
                 case "escape"
                     handled = obj.Highlighted > 0;
                     if handled
@@ -821,6 +1001,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
                 "1 2 3", "Prediction, Compare, Method performance"; ...
+                "A", "Assess the method performance with these settings"; ...
                 "↑ ↓", "Mark the previous or next row"; ...
                 "Ctrl+C", "Copy the results as code"; ...
                 "F1", "Show or hide this help"; ...
@@ -847,16 +1028,37 @@ classdef Validation < patworks.app.internal.AppWindow
             if isprop(fitted, 'IsFitted') && ~fitted.IsFitted
                 error('patworks:app:NotFitted', 'The model is not fitted: pass fit(model, cal, y).');
             end
-            if patworks.internal.isClassifier(fitted)
-                error('patworks:app:Task', ...
-                    'The Validation window takes a regression model; classifiers have their reports in patworks.app.Classification.');
-            end
             obj.Fitted = fitted;
             final = fitted;
             while isa(final, 'patworks.Pipeline') && ~isempty(final.Steps)
                 final = final.Steps{end};
             end
             obj.IsPLS = isa(final, 'patworks.regression.PLS');
+            if ~patworks.internal.isClassifier(fitted)
+                return
+            end
+            % A classifier: its classes, its kind (labels, or one model per
+            % class for SIMCA) and the class-score plot of its catalogue entry.
+            obj.Task = "classification";
+            holder = fitted;
+            if isa(fitted, 'patworks.Pipeline')
+                holder = fitted.Steps{end};
+            end
+            if ~(isobject(holder) && isprop(holder, 'Classes'))
+                error('patworks:app:Task', ...
+                    'The classifier must end in a model with Classes (PLSDA, SIMCA, SVMDA, KNN, ...).');
+            end
+            obj.ClassesRaw = holder.Classes;
+            obj.Classes = reshape(string(holder.Classes), [], 1);
+            obj.IsMembership = isa(final, 'patworks.classification.SIMCA');
+            obj.EstimatorName = string(regexprep(class(final), '^.*\.', ''));
+            list = patworks.app.internal.EstimatorCatalogue.entries("classification");
+            match = find([list.Class] == string(class(final)), 1);
+            if ~isempty(match)
+                obj.ViewSpec = list(match).View;
+                obj.EstimatorName = list(match).Name;
+            end
+            obj.ClassPair = reshape(obj.Classes(1:min(2, end)), 1, []);
         end
 
         function readData(obj, data, y, options)
@@ -869,12 +1071,20 @@ classdef Validation < patworks.app.internal.AppWindow
                     'Pass the data as a patworks.SpectralData (with roles) or a numeric matrix X with Y.');
             end
             obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            if nnz(obj.IsCal) < 2
+                error('patworks:app:TooFewSamples', 'The window needs at least two calibration rows.');
+            end
+            obj.Cohorts = reshape(unique(obj.CohortLabel(~obj.IsCal), 'stable'), 1, []);
+            if obj.Task == "classification"
+                obj.Known = ~ismissing(obj.Truth) & strlength(obj.Truth) > 0;
+                if ~all(obj.Known(obj.IsCal))
+                    error('patworks:app:ClassLabels', 'Every calibration row needs a class.');
+                end
+                return
+            end
             calY = obj.YRef(obj.IsCal);
             if any(~isfinite(calY))
                 error('patworks:app:ResponseValues', 'Every calibration row needs a finite reference value.');
-            end
-            if numel(calY) < 2
-                error('patworks:app:TooFewSamples', 'The window needs at least two calibration rows.');
             end
             columns = size(obj.Predicted, 2);
             if columns == 1
@@ -885,22 +1095,55 @@ classdef Validation < patworks.app.internal.AppWindow
                 error('patworks:app:Response', 'The model predicts %d responses; Response %d is not one of them.', ...
                     columns, obj.ResponseIndex);
             end
-            obj.Cohorts = reshape(unique(obj.CohortLabel(~obj.IsCal), 'stable'), 1, []);
         end
 
         function readSpectralData(obj, data, y, options)
             if ~isempty(y)
                 error('patworks:app:YWithData', ...
-                    'A SpectralData carries its responses; choose one with Response=.');
+                    'A SpectralData carries its responses and classes; choose a response with Response=.');
             end
             if ~isempty(options.Axis) || ~isempty(options.Test) || ~isempty(options.TestY)
                 error('patworks:app:OptionWithData', ...
                     'A SpectralData carries its axis and test rows (Role); pass Axis, Test and TestY only with a matrix.');
             end
+            if obj.Task == "classification"
+                if ~data.hasClassLabels()
+                    error('patworks:app:NoClassLabels', ...
+                        'The data has no class column: add a Samples column named "Class", or set ClassColumn.');
+                end
+                obj.Truth = reshape(string(data.classLabels()), [], 1);
+                obj.ResponseLabel = "class";
+            else
+                obj.readResponse(data, options.Response);
+            end
+            obj.DataName = data.Name;
+            obj.InputKind = "data";
+            W = patworks.app.internal.WindowInput;
+            [isCal, ~, cohort] = W.roles(data, "the model was fitted on those rows");
+            obj.IsCal = isCal;
+            obj.HasRoles = any(~isCal);
+            if obj.HasRoles
+                obj.CohortLabel = cohort;
+            else
+                obj.CohortLabel = repmat("Calibration", data.NumSamples, 1);
+            end
+            obj.SampleIDs = W.sampleIDs(data);
+            obj.Data = data;
+            obj.FullData = data;
+            obj.Predicted = predict(obj.Fitted, data);
+            if obj.Task == "classification"
+                obj.YRef = nan(data.NumSamples, 1);
+                if obj.IsMembership
+                    details = diagnostics(obj.Fitted, data);
+                    obj.Membership = details.Membership;
+                end
+            end
+        end
+
+        function readResponse(obj, data, response)
             if data.NumResponses == 0
                 error('patworks:app:NoResponse', 'The data has no response (Y) to validate against.');
             end
-            response = options.Response;
             if isstring(response) || ischar(response)
                 index = find(data.ResponseNames == string(response), 1);
                 if isempty(index)
@@ -916,21 +1159,7 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             obj.ResponseIndex = double(response);
             obj.ResponseLabel = data.responseLabel(obj.ResponseIndex);
-            obj.DataName = data.Name;
-            obj.InputKind = "data";
-            W = patworks.app.internal.WindowInput;
-            [isCal, ~, cohort] = W.roles(data, "the model was fitted on those rows");
-            obj.IsCal = isCal;
-            obj.HasRoles = any(~isCal);
-            if obj.HasRoles
-                obj.CohortLabel = cohort;
-            else
-                obj.CohortLabel = repmat("Calibration", data.NumSamples, 1);
-            end
-            obj.SampleIDs = W.sampleIDs(data);
-            obj.Data = data;
             obj.YRef = data.Y(:, obj.ResponseIndex);
-            obj.Predicted = predict(obj.Fitted, data);
         end
 
         function readMatrix(obj, X, y, options)
@@ -938,7 +1167,13 @@ classdef Validation < patworks.app.internal.AppWindow
                 error('patworks:app:DataType', 'Pass a patworks.SpectralData or a numeric matrix X.');
             end
             [count, width] = size(X);
-            if isempty(y) || ~(isnumeric(y) && isreal(y) && isvector(y) && numel(y) == count)
+            classifier = obj.Task == "classification";
+            if classifier
+                if isempty(y) || ~isvector(y) || numel(y) ~= count || ...
+                        ~(isnumeric(y) || islogical(y) || isstring(y) || iscellstr(y) || iscategorical(y))
+                    error('patworks:app:LabelSize', 'Y must hold one class per row of X (%d).', count);
+                end
+            elseif isempty(y) || ~(isnumeric(y) && isreal(y) && isvector(y) && numel(y) == count)
                 error('patworks:app:TargetSize', 'Y must hold one reference value per row of X (%d).', count);
             end
             if ~(isnumeric(options.Response) && isequal(options.Response, 1))
@@ -948,12 +1183,14 @@ classdef Validation < patworks.app.internal.AppWindow
                 error('patworks:app:OptionWithData', 'StudyColumns= names Samples columns of a SpectralData.');
             end
             obj.InputKind = "matrix";
+            axisValues = 1:width;
             if ~isempty(options.Axis)
                 if ~isvector(options.Axis) || numel(options.Axis) ~= width
                     error('patworks:app:AxisSize', 'Axis must contain one coordinate per variable.');
                 end
                 obj.InputKind = "matrix+axis";
-                obj.MetaArgs = {'Metadata', struct('XAxis', reshape(double(options.Axis), 1, []))};
+                axisValues = reshape(double(options.Axis), 1, []);
+                obj.MetaArgs = {'Metadata', struct('XAxis', axisValues)};
             end
             if ~isempty(options.TestY) && isempty(options.Test)
                 error('patworks:app:TestSize', 'TestY needs Test, the test spectra it belongs to.');
@@ -962,32 +1199,63 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.IsCal = true(count, 1);
             obj.CohortLabel = repmat("Calibration", count, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
-            if isempty(options.Test)
-                obj.YRef = y(:);
-                obj.Predicted = obj.predictWith(obj.Fitted, X);
-                return
-            end
-            test = options.Test;
-            if ~ismatrix(test) || size(test, 2) ~= width
-                error('patworks:app:TestSize', 'Test must have one column per variable of X (%d).', width);
-            end
-            tests = size(test, 1);
-            if ~isempty(options.TestY)
-                if ~isvector(options.TestY) || numel(options.TestY) ~= tests
-                    error('patworks:app:TestSize', 'TestY must hold one value per test spectrum.');
-                end
-                obj.TestYGiven = true;
-                obj.YRef = [y(:); options.TestY(:)];
+            if classifier
+                obj.ResponseLabel = "class";
+                obj.Truth = string(y(:));
             else
-                obj.YRef = [y(:); nan(tests, 1)];
+                obj.YRef = y(:);
             end
-            obj.TestInput = test;
-            obj.HasRoles = true;
-            obj.IsCal = [true(count, 1); false(tests, 1)];
-            obj.CohortLabel = [repmat("Calibration", count, 1); repmat("Test", tests, 1)];
-            obj.SampleIDs = ["Sample " + string((1:count).'); "Test " + string((1:tests).')];
-            testPredicted = obj.predictWith(obj.Fitted, test);
-            obj.Predicted = [obj.predictWith(obj.Fitted, X); testPredicted];
+            allX = X;
+            if isempty(options.Test)
+                obj.Predicted = obj.predictWith(obj.Fitted, X);
+                if obj.IsMembership
+                    calDetails = obj.callRows('diagnostics', obj.Fitted, X);
+                    obj.Membership = calDetails.Membership;
+                end
+            else
+                test = options.Test;
+                if ~(isnumeric(test) && isreal(test) && ismatrix(test)) || size(test, 2) ~= width
+                    error('patworks:app:TestSize', 'Test must have one column per variable of X (%d).', width);
+                end
+                tests = size(test, 1);
+                testY = options.TestY;
+                if ~isempty(testY)
+                    if ~isvector(testY) || numel(testY) ~= tests || ...
+                            (~classifier && ~(isnumeric(testY) && isreal(testY))) || (classifier && ...
+                            ~(isnumeric(testY) || islogical(testY) || isstring(testY) || iscellstr(testY) || iscategorical(testY)))
+                        error('patworks:app:TestSize', 'TestY must hold one value (class) per test spectrum.');
+                    end
+                    obj.TestYGiven = true;
+                end
+                if classifier
+                    if obj.TestYGiven
+                        obj.Truth = [string(y(:)); string(testY(:))];
+                    else
+                        obj.Truth = [string(y(:)); repmat(string(missing), tests, 1)];
+                    end
+                elseif obj.TestYGiven
+                    obj.YRef = [y(:); testY(:)];
+                else
+                    obj.YRef = [y(:); nan(tests, 1)];
+                end
+                obj.TestInput = test;
+                obj.HasRoles = true;
+                obj.IsCal = [true(count, 1); false(tests, 1)];
+                obj.CohortLabel = [repmat("Calibration", count, 1); repmat("Test", tests, 1)];
+                obj.SampleIDs = ["Sample " + string((1:count).'); "Test " + string((1:tests).')];
+                testPredicted = obj.predictWith(obj.Fitted, test);
+                obj.Predicted = [obj.predictWith(obj.Fitted, X); testPredicted];
+                if obj.IsMembership
+                    calDetails = obj.callRows('diagnostics', obj.Fitted, X);
+                    testDetails = obj.callRows('diagnostics', obj.Fitted, test);
+                    obj.Membership = [calDetails.Membership; testDetails.Membership];
+                end
+                allX = [X; test];
+            end
+            if classifier
+                obj.YRef = nan(numel(obj.IsCal), 1);
+                obj.FullData = patworks.SpectralData(allX, Axis=axisValues, SampleIDs=obj.SampleIDs);
+            end
         end
 
         function readCV(obj, cv)
@@ -998,22 +1266,28 @@ classdef Validation < patworks.app.internal.AppWindow
                 error('patworks:app:CV', ...
                     'CV must be a crossValidate result (with PooledTruth and PooledPredictions), e.g. result(...).CV of patworks.app.Model.');
             end
-            columns = size(cv.PooledTruth, 2);
-            if columns == 1
-                obj.CVColumn = 1;
-            elseif obj.ResponseIndex <= columns
-                obj.CVColumn = obj.ResponseIndex;
-            else
-                error('patworks:app:CV', 'CV has %d responses; Response %d is not one of them.', ...
-                    columns, obj.ResponseIndex);
-            end
-            if isempty(cv.PooledTruth) || ~isequal(size(cv.PooledTruth), size(cv.PooledPredictions))
+            if isempty(cv.PooledTruth) || size(cv.PooledTruth, 1) ~= size(cv.PooledPredictions, 1)
                 error('patworks:app:CV', 'CV holds no held-out predictions.');
+            end
+            if obj.Task == "regression"
+                columns = size(cv.PooledTruth, 2);
+                if columns == 1
+                    obj.CVColumn = 1;
+                elseif obj.ResponseIndex <= columns
+                    obj.CVColumn = obj.ResponseIndex;
+                else
+                    error('patworks:app:CV', 'CV has %d responses; Response %d is not one of them.', ...
+                        columns, obj.ResponseIndex);
+                end
+                if ~isequal(size(cv.PooledTruth), size(cv.PooledPredictions))
+                    error('patworks:app:CV', 'CV holds no held-out predictions.');
+                end
             end
             obj.CV = cv;
         end
 
         function readBaseline(obj, baseline)
+            % Checked now; predicted only when a comparison needs it.
             if isempty(baseline)
                 return
             end
@@ -1023,24 +1297,53 @@ classdef Validation < patworks.app.internal.AppWindow
             if isprop(baseline, 'IsFitted') && ~baseline.IsFitted
                 error('patworks:app:NotFitted', 'The baseline model is not fitted.');
             end
-            obj.Baseline = baseline;
-            if obj.InputKind == "data"
-                predicted = predict(baseline, obj.Data);
-            elseif isempty(obj.TestInput)
-                predicted = obj.predictWith(baseline, obj.Data);
-            else
-                predicted = [obj.predictWith(baseline, obj.Data); obj.predictWith(baseline, obj.TestInput)];
+            if patworks.internal.isClassifier(baseline) ~= (obj.Task == "classification")
+                error('patworks:app:FittedModel', 'Baseline must be a %s model, as the model validated.', obj.Task);
             end
+            obj.Baseline = baseline;
+        end
+
+        function ready = ensureBaseline(obj)
+            % The baseline's predictions of every row, made once, as the code makes them.
+            ready = obj.BaselineReady;
+            if ready || isempty(obj.Baseline) || obj.BaselineProblem ~= ""
+                return
+            end
+            try
+                baseline = obj.Baseline;
+                if obj.InputKind == "data"
+                    predicted = predict(baseline, obj.Data);
+                elseif isempty(obj.TestInput)
+                    predicted = obj.predictWith(baseline, obj.Data);
+                else
+                    predicted = [obj.predictWith(baseline, obj.Data); obj.predictWith(baseline, obj.TestInput)];
+                end
+            catch problem
+                obj.BaselineProblem = "The baseline does not predict these rows: " + string(problem.message);
+                return
+            end
+            obj.Computed.BaselinePredictions = obj.Computed.BaselinePredictions + 1;
             columns = size(predicted, 2);
-            if columns == 1
-                obj.BaselineColumn = 1;
-            elseif obj.ResponseIndex <= columns
+            if obj.Task == "regression" && columns > 1
+                if obj.ResponseIndex > columns
+                    obj.BaselineProblem = sprintf('The baseline predicts %d responses; Response %d is not one of them.', ...
+                        columns, obj.ResponseIndex);
+                    return
+                end
                 obj.BaselineColumn = obj.ResponseIndex;
-            else
-                error('patworks:app:Response', 'The baseline predicts %d responses; Response %d is not one of them.', ...
-                    columns, obj.ResponseIndex);
             end
             obj.BaselinePredicted = predicted;
+            obj.BaselineReady = true;
+            ready = true;
+        end
+
+        function out = callRows(obj, method, model, rows)
+            % transform, diagnostics, ... as the code calls them (Metadata=context with an axis).
+            if isempty(obj.MetaArgs)
+                out = feval(method, model, rows);
+            else
+                out = feval(method, model, rows, Metadata=obj.MetaArgs{2});
+            end
         end
 
         function readStudyColumns(obj, columns)
@@ -1113,6 +1416,45 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
+        function [statistics, reports] = computeClassStatistics(obj)
+            % classificationReport per cohort, as the generated code computes it:
+            % the calibration fit, the CV (its pooled held-out predictions)
+            % and every other cohort's rows with a known class.
+            statistics = table(strings(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), ...
+                'VariableNames', {'Cohort', 'N', 'Accuracy', 'BalancedAccuracy', 'MacroF1', 'NotAssigned'});
+            reports = table(strings(0, 1), cell(0, 1), 'VariableNames', {'Cohort', 'Report'});
+            report = obj.classReport(obj.IsCal);
+            [statistics, reports] = addClassReport(statistics, reports, "Calibration (fit)", report);
+            if ~isempty(obj.CV)
+                report = patworks.metrics.classificationReport(obj.CV.PooledTruth, obj.CV.PooledPredictions);
+                [statistics, reports] = addClassReport(statistics, reports, "Calibration (CV)", report);
+            end
+            for name = obj.knownCohorts()
+                report = obj.classReport(obj.CohortLabel == name & obj.Known);
+                [statistics, reports] = addClassReport(statistics, reports, name, report);
+            end
+        end
+
+        function report = classReport(obj, rows)
+            % Labels; SIMCA: each class model's acceptance (Membership).
+            if obj.IsMembership
+                report = patworks.metrics.classificationReport(obj.Truth(rows), obj.Membership(rows, :), ...
+                    Classes=obj.ClassesRaw);
+            else
+                report = patworks.metrics.classificationReport(obj.Truth(rows), obj.Predicted(rows));
+            end
+        end
+
+        function names = knownCohorts(obj)
+            % The other cohorts with at least one row of known class.
+            names = strings(1, 0);
+            for name = obj.Cohorts
+                if any(obj.CohortLabel == name & obj.Known)
+                    names(end+1) = name; %#ok<AGROW>
+                end
+            end
+        end
+
         function statistics = computeStatistics(obj)
             % The statistics table, as the generated code computes it.
             y = obj.YRef;
@@ -1138,6 +1480,14 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function value = predictionTable(obj)
+            if obj.Task == "classification"
+                truth = obj.Truth;
+                assigned = string(obj.Predicted);
+                value = table((1:numel(truth)).', obj.SampleIDs, obj.CohortLabel, truth, assigned, ...
+                    assigned == truth & obj.Known, 'DimensionNames', {'Sample', 'Variables'}, ...
+                    'VariableNames', {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Correct'});
+                return
+            end
             y = obj.YRef;
             c = obj.PredColumn;
             value = table((1:numel(y)).', obj.SampleIDs, obj.CohortLabel, y, obj.Predicted(:, c), ...
@@ -1145,8 +1495,23 @@ classdef Validation < patworks.app.internal.AppWindow
                 'VariableNames', {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Residual'});
         end
 
-        function entry = comparisonFor(obj, cohort)
-            % pairedModelComparison on the COHORT rows, computed once per cohort.
+        function rows = pairRows(obj, cohort)
+            % The COHORT rows with a reference value (a known class).
+            if obj.Task == "classification"
+                rows = find(obj.CohortLabel == cohort & obj.Known);
+            else
+                rows = find(obj.CohortLabel == cohort & isfinite(obj.YRef));
+            end
+        end
+
+        function entry = comparisonFor(obj, cohort, compute)
+            % The comparison with the baseline on the COHORT rows, computed
+            % once per cohort (COMPUTE false: only when it was computed).
+            arguments
+                obj
+                cohort (1,1) string
+                compute (1,1) logical = true
+            end
             entry = struct('Value', [], 'Message', "");
             if isempty(obj.Baseline)
                 entry.Message = "Pass Baseline= (another fitted model) to compare it with this one on the same rows.";
@@ -1161,11 +1526,35 @@ classdef Validation < patworks.app.internal.AppWindow
                 entry = obj.ComparisonCache(key);
                 return
             end
-            y = obj.YRef;
-            pairRows = find(obj.CohortLabel == cohort & isfinite(y));
-            if numel(pairRows) < 2
+            if ~compute
+                entry.Message = "Not compared yet: show the Compare view.";
+                return
+            end
+            if ~obj.ensureBaseline()
+                entry.Message = obj.BaselineProblem;
+                obj.ComparisonCache(key) = entry;
+                return
+            end
+            pairRows = obj.pairRows(cohort);
+            obj.Computed.Comparisons = obj.Computed.Comparisons + 1;
+            if obj.Task == "classification"
+                if isempty(pairRows)
+                    entry.Message = "The " + lower(cohort) + " rows need a known class to compare the models.";
+                else
+                    truth = obj.Truth;
+                    try
+                        entry.Value = struct('Baseline', patworks.metrics.classificationReport(truth(pairRows), ...
+                            obj.BaselinePredicted(pairRows)), 'Candidate', ...
+                            patworks.metrics.classificationReport(truth(pairRows), obj.Predicted(pairRows)), ...
+                            'Test', "none");
+                    catch problem
+                        entry.Message = "Not compared: " + string(problem.message);
+                    end
+                end
+            elseif numel(pairRows) < 2
                 entry.Message = "The " + lower(cohort) + " rows need at least two reference values to compare the models.";
             else
+                y = obj.YRef;
                 ids = obj.SampleIDs;
                 evidence = table("row " + pairRows, ids(pairRows), y(pairRows), ...
                     'VariableNames', {'SampleID', 'SpecimenID', 'Observed'});
@@ -1183,18 +1572,35 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.ComparisonCache(key) = entry;
         end
 
-        function entry = assessmentFor(obj, state)
-            % assessMethodPerformance of the cohort with the state's settings, computed once.
+        function entry = assessmentFor(obj, state, compute)
+            % assessMethodPerformance of the cohort with the state's
+            % settings, computed once (COMPUTE false: only when it was).
+            arguments
+                obj
+                state
+                compute (1,1) logical = true
+            end
             entry = struct('Value', [], 'Message', "");
+            if obj.Task == "classification"
+                entry.Message = "Method performance assesses continuous results (assessMethodPerformance); " + ...
+                    "a classifier has none. Its statistics are in the Prediction view.";
+                return
+            end
             if state.Cohort == ""
                 entry.Message = "The data has no test or validation rows to assess.";
                 return
             end
-            key = char(patworks.app.internal.AppWindow.fingerprint(state.Cohort, state.Study));
+            key = obj.assessmentKey(state);
             if isKey(obj.AssessmentCache, key)
                 entry = obj.AssessmentCache(key);
                 return
             end
+            if ~compute
+                entry.Message = sprintf("Not assessed yet for these settings: press Assess (A) " + ...
+                    "(%d simulations for the precision intervals).", state.Study.NumSimulations);
+                return
+            end
+            obj.Computed.Assessments = obj.Computed.Assessments + 1;
             studyRows = find(obj.CohortLabel == state.Cohort);
             study = table(obj.YRef(studyRows), obj.Predicted(studyRows, obj.PredColumn), ...
                 obj.SampleIDs(studyRows), 'VariableNames', {'Reference', 'Result', 'ReportID'});
@@ -1209,6 +1615,17 @@ classdef Validation < patworks.app.internal.AppWindow
                 entry.Message = "Not assessed: " + string(problem.message);
             end
             obj.AssessmentCache(key) = entry;
+        end
+
+        function key = assessmentKey(~, state)
+            key = char(patworks.app.internal.AppWindow.fingerprint(state.Cohort, state.Study));
+        end
+
+        function tf = assessesOnEdit(obj, state)
+            % Point estimates (NumSimulations 0) are quick: computed with the
+            % edit. Simulated intervals run when you press Assess.
+            tf = obj.Task == "regression" && obj.ViewName == "methodPerformance" && ...
+                state.Study.NumSimulations == 0;
         end
 
         function args = assessArguments(obj, study)
@@ -1228,9 +1645,14 @@ classdef Validation < patworks.app.internal.AppWindow
 
         % ---- reports ------------------------------------------------------
 
-        function [available, why] = reportAvailable(obj, kind)
+        function [available, why] = reportAvailable(obj, kind, compute)
+            % COMPUTE false: a comparison or assessment not made yet counts as possible.
+            if nargin < 3
+                compute = true;
+            end
             available = true;
             why = "";
+            classifier = obj.Task == "classification";
             switch kind
                 case "validation"
                     if isempty(obj.CV)
@@ -1239,15 +1661,20 @@ classdef Validation < patworks.app.internal.AppWindow
                 case "model"
                     if ~obj.IsPLS
                         [available, why] = deal(false, ...
-                            "writeModelReport documents a PLS model (or a Pipeline ending in PLS) only.");
+                            "writeModelReport documents a PLS regression model (or a Pipeline ending in PLS) only.");
                     end
                 case "comparison"
-                    entry = obj.comparisonFor(obj.State.Cohort);
-                    if isempty(entry.Value)
+                    if classifier
+                        [available, why] = deal(false, "writePairedModelReport compares regression " + ...
+                            "models; for classifiers the Compare view shows both confusion matrices.");
+                        return
+                    end
+                    entry = obj.comparisonFor(obj.State.Cohort, compute);
+                    if isempty(entry.Value) && (compute || isempty(obj.Baseline) || obj.State.Cohort == "")
                         [available, why] = deal(false, lowerFirst(entry.Message));
                     end
                 otherwise
-                    entry = obj.assessmentFor(obj.State);
+                    entry = obj.assessmentFor(obj.State, false);
                     if isempty(entry.Value)
                         [available, why] = deal(false, lowerFirst(entry.Message));
                     end
@@ -1367,7 +1794,9 @@ classdef Validation < patworks.app.internal.AppWindow
             assigned = ["role", "isCal", "cohort", "y", "ids", "predicted", "testPredicted", "reference", ...
                 "estimate", "labels", "known", "summary", "statistics", "predictions", "baselinePredicted", ...
                 "pairRows", "evidence", "baselineRows", "candidateRows", "comparison", "studyRows", "study", ...
-                "assessment", "outputRoot", "reports", "folder", "reportRows", "context", "Xtest", "ytest"];
+                "assessment", "outputRoot", "reports", "folder", "reportRows", "context", "Xtest", "ytest", ...
+                "truth", "known", "details", "calDetails", "testDetails", "membership", "classes", ...
+                "classReports", "report", "inCohort", "assigned"];
             n = struct();
             fallback = "data";
             if obj.InputKind ~= "data"
@@ -1391,8 +1820,9 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function lines = dataLines(obj, n, meta)
-            % Rows, cohorts, references and predictions of the script.
+            % Rows, cohorts, references (classes) and predictions of the script.
             D = n.Data;
+            classifier = obj.Task == "classification";
             if obj.InputKind == "data"
                 if obj.HasRoles
                     lines = ["role = string(" + D + ".Samples.Role);", ...
@@ -1402,12 +1832,21 @@ classdef Validation < patworks.app.internal.AppWindow
                     lines = ["isCal = true(" + D + ".NumSamples, 1);", ...
                         "cohort = repmat(""Calibration"", " + D + ".NumSamples, 1);"];
                 end
-                lines = [lines, "y = " + D + ".Y(:, " + obj.ResponseIndex + ");   % " + obj.ResponseLabel, ...
-                    "ids = string(" + D + ".SampleID);", ...
+                if classifier
+                    lines(end+1) = "truth = reshape(string(" + D + ".classLabels()), [], 1);";
+                else
+                    lines(end+1) = "y = " + D + ".Y(:, " + obj.ResponseIndex + ");   % " + obj.ResponseLabel;
+                end
+                lines = [lines, "ids = string(" + D + ".SampleID);", ...
                     "predicted = predict(" + n.Fitted + ", " + D + ");"];
+                if obj.IsMembership
+                    lines = [lines, "details = diagnostics(" + n.Fitted + ", " + D + ");", ...
+                        "membership = details.Membership;"];
+                end
                 if obj.HasRoles
                     lines(end+1) = "testPredicted = predicted(~isCal, :);";
                 end
+                lines = [lines, obj.classLines(n)];
                 return
             end
             lines = strings(1, 0);
@@ -1416,23 +1855,119 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             rows = "size(" + D + ", 1)";
             if isempty(obj.TestInput)
-                lines = [lines, "y = " + n.Y + "(:);", ...
-                    "isCal = true(" + rows + ", 1);", ...
+                if classifier
+                    lines(end+1) = "truth = string(" + n.Y + "(:));";
+                else
+                    lines(end+1) = "y = " + n.Y + "(:);";
+                end
+                lines = [lines, "isCal = true(" + rows + ", 1);", ...
                     "cohort = repmat(""Calibration"", " + rows + ", 1);", ...
                     "ids = ""Sample "" + (1:" + rows + ").';", ...
                     "predicted = predict(" + n.Fitted + ", " + D + meta + ");"];
+                if obj.IsMembership
+                    lines = [lines, "calDetails = diagnostics(" + n.Fitted + ", " + D + meta + ");", ...
+                        "membership = calDetails.Membership;"];
+                end
+                lines = [lines, obj.classLines(n)];
                 return
             end
-            testY = "ytest(:)";
-            if ~obj.TestYGiven
+            if classifier
+                testY = "repmat(string(missing), size(Xtest, 1), 1)";
+                if obj.TestYGiven
+                    testY = "string(ytest(:))";
+                end
+                reference = "truth = [string(" + n.Y + "(:)); " + testY + "];";
+            else
                 testY = "nan(size(Xtest, 1), 1)";
+                if obj.TestYGiven
+                    testY = "ytest(:)";
+                end
+                reference = "y = [" + n.Y + "(:); " + testY + "];";
             end
             lines = [lines, "testPredicted = predict(" + n.Fitted + ", Xtest" + meta + ");", ...
                 "predicted = [predict(" + n.Fitted + ", " + D + meta + "); testPredicted];", ...
-                "y = [" + n.Y + "(:); " + testY + "];", ...
+                reference, ...
                 "isCal = [true(" + rows + ", 1); false(size(Xtest, 1), 1)];", ...
                 "cohort = [repmat(""Calibration"", " + rows + ", 1); repmat(""Test"", size(Xtest, 1), 1)];", ...
                 "ids = [""Sample "" + (1:" + rows + ").'; ""Test "" + (1:size(Xtest, 1)).'];"];
+            if obj.IsMembership
+                lines = [lines, "calDetails = diagnostics(" + n.Fitted + ", " + D + meta + ");", ...
+                    "testDetails = diagnostics(" + n.Fitted + ", Xtest" + meta + ");", ...
+                    "membership = [calDetails.Membership; testDetails.Membership];"];
+            end
+            lines = [lines, obj.classLines(n)];
+        end
+
+        function lines = classLines(obj, n)
+            % A classifier: the class order of its membership and which rows have a known class.
+            lines = strings(1, 0);
+            if obj.Task ~= "classification"
+                return
+            end
+            if obj.IsMembership
+                if isa(obj.Fitted, 'patworks.Pipeline')
+                    lines(end+1) = "classes = " + n.Fitted + ".Steps{end}.Classes;";
+                else
+                    lines(end+1) = "classes = " + n.Fitted + ".Classes;";
+                end
+            end
+            lines(end+1) = "known = ~ismissing(truth) & strlength(truth) > 0;";
+        end
+
+        function lines = classStatisticsLines(obj, n, meta)
+            % The classifier's statistics, predictions and comparison as code.
+            add = @(name) ["statistics(end+1, :) = {" + textLiteral(name) + ", report.NumSamples, " + ...
+                "report.Accuracy, report.BalancedAccuracy, report.MacroF1, report.NumNotAssigned};", ...
+                "classReports(end+1, :) = {" + textLiteral(name) + ", {report}};"];
+            lines = ["", "% Statistics: classificationReport of the calibration fit, the CV and the other rows", ...
+                "statistics = table(strings(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), zeros(0, 1), ...", ...
+                "    VariableNames=[""Cohort"" ""N"" ""Accuracy"" ""BalancedAccuracy"" ""MacroF1"" ""NotAssigned""]);", ...
+                "classReports = table(strings(0, 1), cell(0, 1), VariableNames=[""Cohort"" ""Report""]);", ...
+                "report = " + obj.reportCall("isCal") + ";", add("Calibration (fit)")];
+            if ~isempty(obj.CV)
+                lines = [lines, "report = patworks.metrics.classificationReport(" + n.CV + ".PooledTruth, " + ...
+                    n.CV + ".PooledPredictions);", add("Calibration (CV)")];
+            end
+            for name = obj.knownCohorts()
+                lines = [lines, "inCohort = cohort == " + textLiteral(name) + " & known;", ...
+                    "report = " + obj.reportCall("inCohort") + ";", add(name)]; %#ok<AGROW>
+            end
+            lines = [lines, "assigned = string(predicted);", ...
+                "predictions = table((1:numel(truth)).', ids, cohort, truth, assigned, assigned == truth & known, " + ...
+                    "DimensionNames=[""Sample"" ""Variables""], ...", ...
+                "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Correct""]);"];
+            state = obj.State;
+            compared = obj.comparisonFor(state.Cohort, false);
+            if isempty(compared.Value)
+                return
+            end
+            lines = [lines, "", "% The baseline's and this model's confusion on the " + lower(state.Cohort) + ...
+                " rows (no statistical test is run)", obj.baselineLine(n, meta), ...
+                "pairRows = find(cohort == " + textLiteral(state.Cohort) + " & known);", ...
+                "comparison = struct(""Baseline"", patworks.metrics.classificationReport(truth(pairRows), " + ...
+                    "baselinePredicted(pairRows)), ...", ...
+                "    ""Candidate"", patworks.metrics.classificationReport(truth(pairRows), predicted(pairRows)), " + ...
+                    """Test"", ""none"");"];
+        end
+
+        function text = reportCall(obj, rows)
+            if obj.IsMembership
+                text = "patworks.metrics.classificationReport(truth(" + rows + "), membership(" + rows + ...
+                    ", :), Classes=classes)";
+            else
+                text = "patworks.metrics.classificationReport(truth(" + rows + "), predicted(" + rows + "))";
+            end
+        end
+
+        function line = baselineLine(obj, n, meta)
+            if obj.InputKind == "data"
+                line = "baselinePredicted = predict(" + n.Baseline + ", " + n.Data + ");";
+            elseif isempty(obj.TestInput)
+                line = "baselinePredicted = predict(" + n.Baseline + ", " + n.Data + meta + ");";
+            else
+                line = "baselinePredicted = [predict(" + n.Baseline + ", " + n.Data + meta + ...
+                    "); predict(" + n.Baseline + ", Xtest" + meta + ")];";
+            end
         end
 
         % ---- window -------------------------------------------------------
@@ -1448,6 +1983,7 @@ classdef Validation < patworks.app.internal.AppWindow
             side.RowSpacing = T.Spacing / 2;
             side.Scrollable = 'on';
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
+            classifier = obj.Task == "classification";
 
             summary = obj.dataSummary();
             obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
@@ -1468,6 +2004,10 @@ classdef Validation < patworks.app.internal.AppWindow
                     'Tooltip', sprintf('%s view (%d)', labels(k), k), ...
                     'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.showView(name)));
             end
+            if classifier
+                set(obj.UI.ViewMethodPerformance, 'Enable', 'off', 'Tooltip', ...
+                    'Method performance assesses continuous results; a classifier has none');
+            end
 
             T.heading(side, 'Cohort (compared and assessed)');
             items = cellstr(obj.Cohorts);
@@ -1482,19 +2022,42 @@ classdef Validation < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setCohort(source.Value)));
 
             T.heading(side, 'Prediction plots');
-            plotRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', '1x', 'fit'}, plain{:});
-            uilabel(plotRow, 'Text', 'Residuals vs', 'FontColor', T.Text);
-            obj.UI.ResidualAxis = uidropdown(plotRow, 'Tag', 'ResidualAxis', ...
-                'Items', {'Reference value', 'Sample (row)'}, 'ItemsData', {'reference', 'sample'}, ...
-                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.residualsAgainst(source.Value)));
+            if classifier
+                plotRow = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', 'fit', '1x', 'fit'}, plain{:});
+                classes = cellstr(obj.Classes);
+                shown = obj.Classes;
+                if numel(shown) < 2
+                    shown = [shown; shown];
+                end
+                obj.UI.ClassA = uidropdown(plotRow, 'Tag', 'ClassA', 'Items', classes, 'Value', char(shown(1)), ...
+                    'Tooltip', 'First class of the class-score plot', ...
+                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setClassPair(source.Value, obj.ClassPair(2))));
+                uilabel(plotRow, 'Text', 'vs', 'FontColor', T.Text);
+                obj.UI.ClassB = uidropdown(plotRow, 'Tag', 'ClassB', 'Items', classes, 'Value', char(shown(2)), ...
+                    'Tooltip', 'Second class of the class-score plot', ...
+                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setClassPair(obj.ClassPair(1), source.Value)));
+                set([obj.UI.ClassA, obj.UI.ClassB], 'Enable', ...
+                    matlab.lang.OnOffSwitchState(any(obj.ViewSpec.Kind == ["coomans", "classScores"])));
+            else
+                plotRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', '1x', 'fit'}, plain{:});
+                uilabel(plotRow, 'Text', 'Residuals vs', 'FontColor', T.Text);
+                obj.UI.ResidualAxis = uidropdown(plotRow, 'Tag', 'ResidualAxis', ...
+                    'Items', {'Reference value', 'Sample (row)'}, 'ItemsData', {'reference', 'sample'}, ...
+                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.residualsAgainst(source.Value)));
+            end
             uibutton(plotRow, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Show every point again (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
 
             T.heading(side, 'Method performance (assessMethodPerformance)');
-            obj.Form = patworks.app.internal.SettingsForm(side, ...
-                Callback=@(name, value) obj.guarded(@() obj.onStudyEdited(name, value)), EmptyText="");
-            obj.own(obj.Form);
+            if classifier
+                uilabel(side, 'Text', 'For regression models: a classifier has no continuous results.', ...
+                    'WordWrap', 'on', 'FontColor', T.MutedText, 'Tag', 'StudyNote');
+            else
+                obj.Form = patworks.app.internal.SettingsForm(side, ...
+                    Callback=@(name, value) obj.guarded(@() obj.onStudyEdited(name, value)), EmptyText="");
+                obj.own(obj.Form);
+            end
 
             T.heading(side, 'Reports');
             reportGrid = uigridlayout(side, [2 2], 'RowHeight', {row, row}, 'RowSpacing', T.Spacing / 2, plain{:});
@@ -1516,7 +2079,63 @@ classdef Validation < patworks.app.internal.AppWindow
             area = obj.Layout.Plots;
             common = {'Padding', [0 0 0 0], 'RowSpacing', T.Spacing / 2, 'ColumnSpacing', T.Spacing, ...
                 'BackgroundColor', T.Background};
+            if obj.Task == "classification"
+                obj.buildClassPanels(area, common);
+            else
+                obj.buildRegressionPanels(area, common);
+            end
 
+            % Method performance: conclusion, error and precision plots, criteria and evidence.
+            panel = uigridlayout(area, [3 1], 'RowHeight', {'fit', '1x', 170}, common{:}, ...
+                'Tag', 'PerformanceView', 'Visible', 'off');
+            panel.Layout.Row = 1;
+            panel.Layout.Column = 1;
+            obj.UI.PerformancePanel = panel;
+            top = uigridlayout(panel, [1 3], 'ColumnWidth', {'1x', 110, 220}, common{:});
+            obj.UI.Conclusion = uilabel(top, 'Text', '', 'Tag', 'Conclusion', 'WordWrap', 'on', ...
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text);
+            obj.UI.Assess = uibutton(top, 'Text', 'Assess', 'Tag', 'Assess', ...
+                'Tooltip', 'Assess with these settings (A); the simulations run only now', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.assess()));
+            obj.UI.Condition = uidropdown(top, 'Tag', 'Condition', 'Items', {'all'}, ...
+                'Tooltip', 'Acquisition condition drawn', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showCondition(source.Value)));
+            holder = uipanel(panel, 'BorderType', 'none', 'BackgroundColor', T.Background);
+            layout = tiledlayout(holder, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+            obj.Axes.Error = nexttile(layout, 1);
+            obj.Axes.Precision = nexttile(layout, 2);
+            set(obj.Axes.Error, 'Tag', 'ErrorPlot');
+            set(obj.Axes.Precision, 'Tag', 'PrecisionPlot');
+            bottom = uigridlayout(panel, [2 2], 'RowHeight', {T.RowHeight, '1x'}, ...
+                'ColumnWidth', {250, '1x'}, common{:});
+            uilabel(bottom, 'Text', 'Criteria (blank = none)', 'FontName', T.FontName, ...
+                'FontWeight', 'bold', 'FontColor', T.Text);
+            obj.UI.Evidence = uidropdown(bottom, 'Tag', 'Evidence', 'Items', cellstr(obj.EvidenceTables), ...
+                'Tooltip', 'Assessment table shown', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showEvidence(source.Value)));
+            obj.UI.Criteria = uitable(bottom, 'Tag', 'Criteria', 'RowName', {}, ...
+                'ColumnName', {'Criterion', 'Limit'}, 'ColumnEditable', [false true], ...
+                'ColumnWidth', {140, 'auto'}, 'FontSize', T.HeaderFontSize, ...
+                'CellEditCallback', @(~, event) obj.guarded(@() obj.onCriterionEdited(event)));
+            obj.UI.EvidenceTable = uitable(bottom, 'Tag', 'EvidenceTable', 'RowName', {}, ...
+                'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
+
+            for name = ["Predicted", "Residuals", "Compare", "ModelView"]
+                view = obj.Views.(name);
+                if isempty(view)
+                    continue
+                end
+                obj.Axes.(name) = view.Axes;
+                obj.own(view);
+                view.ResetFcn = @() obj.guarded(@() obj.resetView());
+                obj.own(listener(view, 'PointsClicked', @(source, data) ...
+                    obj.guarded(@() obj.onPointsClicked(source, data))));
+            end
+            obj.showStatistics();
+        end
+
+        function buildRegressionPanels(obj, area, common)
+            T = patworks.app.internal.AppTheme;
             % Prediction: predicted vs reference, residuals, the statistics table.
             panel = uigridlayout(area, [3 1], 'RowHeight', {'1x', T.RowHeight, 150}, common{:}, ...
                 'Tag', 'PredictionView');
@@ -1556,55 +2175,66 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Views.Compare.setDiagonal(true, "Equal error");
             obj.UI.Comparison = uitable(panel, 'Tag', 'ComparisonTable', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
+        end
 
-            % Method performance: conclusion, error and precision plots, criteria and evidence.
-            panel = uigridlayout(area, [3 1], 'RowHeight', {'fit', '1x', 170}, common{:}, ...
-                'Tag', 'PerformanceView', 'Visible', 'off');
+        function buildClassPanels(obj, area, common)
+            % A classifier: the class-score plot and the confusion matrix, the
+            % statistics per cohort and the per-class report; Compare: the two
+            % models' confusion matrices side by side.
+            T = patworks.app.internal.AppTheme;
+            panel = uigridlayout(area, [3 1], 'RowHeight', {'1x', T.RowHeight, 150}, common{:}, ...
+                'Tag', 'PredictionView');
             panel.Layout.Row = 1;
             panel.Layout.Column = 1;
-            obj.UI.PerformancePanel = panel;
-            top = uigridlayout(panel, [1 2], 'ColumnWidth', {'1x', 220}, common{:});
-            obj.UI.Conclusion = uilabel(top, 'Text', '', 'Tag', 'Conclusion', 'WordWrap', 'on', ...
-                'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text);
-            obj.UI.Condition = uidropdown(top, 'Tag', 'Condition', 'Items', {'all'}, ...
-                'Tooltip', 'Acquisition condition drawn', ...
-                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showCondition(source.Value)));
-            holder = uipanel(panel, 'BorderType', 'none', 'BackgroundColor', T.Background);
+            obj.UI.PredictionPanel = panel;
+            holder = uipanel(panel, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
             layout = tiledlayout(holder, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-            obj.Axes.Error = nexttile(layout, 1);
-            obj.Axes.Precision = nexttile(layout, 2);
-            set(obj.Axes.Error, 'Tag', 'ErrorPlot');
-            set(obj.Axes.Precision, 'Tag', 'PrecisionPlot');
-            bottom = uigridlayout(panel, [2 2], 'RowHeight', {T.RowHeight, '1x'}, ...
-                'ColumnWidth', {250, '1x'}, common{:});
-            uilabel(bottom, 'Text', 'Criteria (blank = none)', 'FontName', T.FontName, ...
-                'FontWeight', 'bold', 'FontColor', T.Text);
-            obj.UI.Evidence = uidropdown(bottom, 'Tag', 'Evidence', 'Items', cellstr(obj.EvidenceTables), ...
-                'Tooltip', 'Assessment table shown', ...
-                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showEvidence(source.Value)));
-            obj.UI.Criteria = uitable(bottom, 'Tag', 'Criteria', 'RowName', {}, ...
-                'ColumnName', {'Criterion', 'Limit'}, 'ColumnEditable', [false true], ...
-                'ColumnWidth', {140, 'auto'}, 'FontSize', T.HeaderFontSize, ...
-                'CellEditCallback', @(~, event) obj.guarded(@() obj.onCriterionEdited(event)));
-            obj.UI.EvidenceTable = uitable(bottom, 'Tag', 'EvidenceTable', 'RowName', {}, ...
+            obj.Layout.Stack = layout;
+            obj.Views.ModelView = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
+                Title="Class scores", Tag="ModelPlot", MaxLabels=1);
+            obj.Axes.Confusion = confusionAxes(nexttile(layout, 2), "ConfusionPlot");
+            middle = uigridlayout(panel, [1 3], 'ColumnWidth', {'1x', 'fit', 200}, common{:});
+            obj.UI.StatisticsTitle = uilabel(middle, 'Text', ...
+                'Statistics per cohort (patworks.metrics.classificationReport)', 'Tag', 'StatisticsTitle', ...
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text);
+            uilabel(middle, 'Text', 'Confusion of', 'FontColor', T.Text);
+            names = cellstr(string(obj.StatisticsTable.Cohort));
+            obj.UI.ReportCohort = uidropdown(middle, 'Tag', 'ReportCohort', 'Items', names, ...
+                'Tooltip', 'The cohort whose confusion matrix and per-class report are shown', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showReport(source.Value)));
+            bottom = uigridlayout(panel, [1 2], 'ColumnWidth', {'1x', '1.3x'}, common{:});
+            obj.UI.Statistics = uitable(bottom, 'Tag', 'Statistics', 'RowName', {}, ...
+                'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
+            obj.UI.ClassReport = uitable(bottom, 'Tag', 'ClassReport', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
 
-            obj.Axes.Predicted = obj.Views.Predicted.Axes;
-            obj.Axes.Residuals = obj.Views.Residuals.Axes;
-            obj.Axes.Compare = obj.Views.Compare.Axes;
-            for view = [obj.Views.Predicted, obj.Views.Residuals, obj.Views.Compare]
-                obj.own(view);
-                view.ResetFcn = @() obj.guarded(@() obj.resetView());
-                obj.own(listener(view, 'PointsClicked', @(source, data) ...
-                    obj.guarded(@() obj.onPointsClicked(source, data))));
-            end
-            obj.showStatistics();
+            panel = uigridlayout(area, [3 1], 'RowHeight', {'1x', 'fit', 70}, common{:}, 'Tag', 'CompareView', ...
+                'Visible', 'off');
+            panel.Layout.Row = 1;
+            panel.Layout.Column = 1;
+            obj.UI.ComparePanel = panel;
+            holder = uipanel(panel, 'BorderType', 'none', 'BackgroundColor', T.Background);
+            layout = tiledlayout(holder, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+            obj.Axes.CompareBaseline = confusionAxes(nexttile(layout, 1), "CompareBaseline");
+            obj.Axes.CompareCandidate = confusionAxes(nexttile(layout, 2), "CompareCandidate");
+            obj.UI.CompareNote = uilabel(panel, 'Text', '', 'Tag', 'CompareNote', 'WordWrap', 'on', ...
+                'FontName', T.FontName, 'FontColor', T.MutedText);
+            obj.UI.Comparison = uitable(panel, 'Tag', 'ComparisonTable', 'RowName', {}, ...
+                'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
         end
 
         function showStatistics(obj)
             % The statistics never change: one table, filled once.
             stats = obj.StatisticsTable;
             names = string(stats.Cohort);
+            if obj.Task == "classification"
+                cells = [cellstr(names), num2cell(stats.N), ...
+                    cellstr(replace(compose("%.3f", [stats.Accuracy, stats.BalancedAccuracy, stats.MacroF1]), ...
+                    "NaN", "–")), num2cell(stats.NotAssigned)];
+                set(obj.UI.Statistics, 'Data', cells, 'ColumnName', ...
+                    {'Cohort', 'N', 'Accuracy', 'Balanced', 'Macro F1', 'No class'});
+                return
+            end
             measure = repmat("RMSEP", numel(names), 1);
             measure(names == "Calibration (fit)") = "RMSEC";
             measure(names == "Calibration (CV)") = "RMSECV";
@@ -1630,14 +2260,25 @@ classdef Validation < patworks.app.internal.AppWindow
             if state.Cohort ~= "" && ~strcmp(obj.UI.Cohort.Value, state.Cohort)
                 obj.UI.Cohort.Value = char(state.Cohort);
             end
-            if ~strcmp(obj.UI.ResidualAxis.Value, obj.ResidualAxis)
-                obj.UI.ResidualAxis.Value = char(obj.ResidualAxis);
+            if obj.Task == "classification"
+                if numel(obj.ClassPair) == 2
+                    obj.UI.ClassA.Value = char(obj.ClassPair(1));
+                    obj.UI.ClassB.Value = char(obj.ClassPair(2));
+                end
+                if ~strcmp(obj.UI.ReportCohort.Value, obj.ReportCohort)
+                    obj.UI.ReportCohort.Value = char(obj.ReportCohort);
+                end
+            else
+                if ~strcmp(obj.UI.ResidualAxis.Value, obj.ResidualAxis)
+                    obj.UI.ResidualAxis.Value = char(obj.ResidualAxis);
+                end
+                shown = state.Study;
+                if shown.IndependentUnit == ""
+                    shown.IndependentUnit = "none";
+                end
+                obj.Form.show("Study", obj.studySpecs(), shown);
             end
-            shown = state.Study;
-            if shown.IndependentUnit == ""
-                shown.IndependentUnit = "none";
-            end
-            obj.Form.show("Study", obj.studySpecs(), shown);
+            obj.syncAssessButton();
             seen = "";
             if obj.TestSeen && state.Cohort ~= ""
                 seen = "The " + lower(state.Cohort) + " rows were seen before this model was chosen: " + ...
@@ -1649,7 +2290,6 @@ classdef Validation < patworks.app.internal.AppWindow
             for k = 1:4
                 tag = ["ReportValidation", "ReportModel", "ReportComparison", "ReportMethodPerformance"];
                 kind = obj.ReportKinds(k);
-                % The comparison and assessment are only checked once they are computed.
                 [available, why] = obj.reportAvailableShown(kind);
                 tip = "Write the " + kind + " report into a new folder";
                 if ~available
@@ -1667,16 +2307,32 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
-        function [available, why] = reportAvailableShown(obj, kind)
-            % Like reportAvailable, without computing an assessment the window has not shown.
-            if kind == "methodPerformance" && obj.State.Cohort ~= "" && ...
-                    ~isKey(obj.AssessmentCache, char(patworks.app.internal.AppWindow.fingerprint( ...
-                    obj.State.Cohort, obj.State.Study)))
-                available = true;
-                why = "";
+        function syncAssessButton(obj)
+            if ~obj.hasWindow() || ~isfield(obj.UI, 'Assess')
                 return
             end
-            [available, why] = obj.reportAvailable(kind);
+            if obj.IsAssessing
+                set(obj.UI.Assess, 'Text', 'Assessing…', 'Enable', 'off');
+                return
+            end
+            done = obj.Task == "regression" && obj.State.Cohort ~= "" && ...
+                isKey(obj.AssessmentCache, obj.assessmentKey(obj.State));
+            set(obj.UI.Assess, 'Text', 'Assess', 'Enable', matlab.lang.OnOffSwitchState( ...
+                obj.Task == "regression" && obj.State.Cohort ~= "" && ~done));
+        end
+
+        function endAssessing(obj)
+            if isvalid(obj)
+                obj.IsAssessing = false;
+                if obj.hasWindow()
+                    obj.syncAssessButton();
+                end
+            end
+        end
+
+        function [available, why] = reportAvailableShown(obj, kind)
+            % Like reportAvailable, without computing anything the window has not shown.
+            [available, why] = obj.reportAvailable(kind, false);
         end
 
         function specs = studySpecs(obj)
@@ -1692,7 +2348,202 @@ classdef Validation < patworks.app.internal.AppWindow
                 spec("Coverage", "number", [0.5 0.999], 0.01, none)];
         end
 
+        function drawClassPrediction(obj)
+            % The class-score plot (what Classification draws for this kind
+            % of model), the confusion matrix and the per-class report.
+            target = obj.Views.ModelView;
+            key = strjoin(obj.ClassPair, "|");
+            if key ~= obj.Drawn.ModelView
+                obj.Drawn.ModelView = key;
+                target.holdLegend(true);
+                target.setLimitLines(NaN, NaN, "");
+                target.setDiagonal(false);
+                target.setAxisScale("linear");
+                target.setAxisLimits([], []);
+                switch obj.ViewSpec.Kind
+                    case "coomans"
+                        target.setPrompt("");
+                        obj.drawCoomans(target);
+                    case "latent"
+                        target.setPrompt("");
+                        obj.drawLatent(target);
+                    case "classScores"
+                        target.setPrompt("");
+                        obj.drawVotes(target);
+                    otherwise
+                        target.setPrompt("No class-score plot for " + obj.EstimatorName + ...
+                            ": the confusion matrix and the reports show its results.");
+                end
+                target.holdLegend(false);
+            end
+            rows = zeros(1, 0);
+            if obj.Highlighted > 0
+                rows = obj.Highlighted;
+            end
+            target.highlight(rows);
+            match = find(string(obj.ClassReportTable.Cohort) == obj.ReportCohort, 1);
+            report = obj.ClassReportTable.Report{match};
+            if obj.ReportCohort ~= obj.Drawn.Confusion
+                obj.Drawn.Confusion = obj.ReportCohort;
+                subtitle = "Cross-validated predictions";
+                if obj.ReportCohort == "Calibration (fit)"
+                    subtitle = "Fitted calibration rows (not cross-validated)";
+                elseif ~startsWith(obj.ReportCohort, "Calibration")
+                    subtitle = "Predicted by the fitted model";
+                end
+                drawConfusion(obj.Axes.Confusion, report, "Confusion · " + obj.ReportCohort, subtitle);
+                obj.UI.ClassReport.Data = reportCells(report);
+                obj.UI.ClassReport.ColumnName = reportColumns(report);
+            end
+        end
+
+        function scores = modelScores(obj)
+            % The values of the class-score plot for every row, computed once.
+            if ~isempty(obj.ModelScores)
+                scores = obj.ModelScores;
+                return
+            end
+            method = char(obj.ViewSpec.Method);
+            if obj.InputKind == "data"
+                scores = asMatrix(feval(method, obj.Fitted, obj.Data));
+            elseif isempty(obj.TestInput)
+                scores = asMatrix(obj.callRows(method, obj.Fitted, obj.Data));
+            else
+                scores = [asMatrix(obj.callRows(method, obj.Fitted, obj.Data)); ...
+                    asMatrix(obj.callRows(method, obj.Fitted, obj.TestInput))];
+            end
+            obj.ModelScores = scores;
+            obj.Computed.ModelScores = obj.Computed.ModelScores + 1;
+        end
+
+        function drawCoomans(obj, target)
+            % The distances of patworks.plot.classScores of the fitted model on every row.
+            c = patworks.plot.internal.coomansData(obj.Fitted, obj.FullData, obj.ClassPair, obj.Truth);
+            target.setAxisScale(c.Scale);
+            target.setAxisLimits(c.AxisLimits, c.AxisLimits);
+            if c.Kind == "SIMCA"
+                target.setLimitLines(1, 1, "Class limits");
+            else
+                target.setDiagonal(true, "Class boundary");
+            end
+            obj.scatterByClass(target, c.Plotted, c.AxisText);
+            target.setTitle("Coomans plot · " + obj.ClassPair(1) + " vs " + obj.ClassPair(2));
+            target.setInfo(obj.modelViewNote());
+        end
+
+        function drawLatent(obj, target)
+            % Scores of the first two components, coloured by true class.
+            scores = obj.modelScores();
+            label = obj.ViewSpec.Label;
+            if size(scores, 2) >= 2
+                xy = scores(:, 1:2);
+                labels = label + [" 1", " 2"];
+            else
+                xy = [(1:size(scores, 1)).', scores(:, 1)];
+                labels = ["Sample (row of the data)", label + " 1"];
+            end
+            obj.scatterByClass(target, xy, labels);
+            target.setTitle("Scores by true class · " + obj.EstimatorName);
+            target.setInfo(obj.modelViewNote());
+        end
+
+        function drawVotes(obj, target)
+            % Two columns of the classifier's class scores (votes, vote shares).
+            scores = obj.modelScores();
+            label = obj.ViewSpec.Label;
+            [~, pair] = ismember(obj.ClassPair, obj.Classes);
+            if size(scores, 2) == numel(obj.Classes) && all(pair > 0)
+                xy = scores(:, pair);
+                labels = label + " · " + obj.ClassPair;
+            else
+                xy = [(1:size(scores, 1)).', scores(:, 1)];
+                labels = ["Sample (row of the data)", label];
+            end
+            obj.scatterByClass(target, xy, labels);
+            target.setTitle(obj.EstimatorName + " " + lower(label) + " · " + obj.ClassPair(1) + ...
+                " vs " + obj.ClassPair(2));
+            target.setInfo(obj.modelViewNote());
+        end
+
+        function scatterByClass(obj, target, xy, labels)
+            % Every row: its cohort's marker, its true class's colour (grey
+            % when unknown), one legend key per class.
+            S = patworks.plotting.Style;
+            truth = obj.Truth;
+            classes = unique([obj.Classes; truth(obj.Known)], 'stable');
+            colors = zeros(numel(truth), 3);
+            names = strings(0, 1);
+            keys = zeros(0, 3);
+            for k = 1:numel(classes)
+                rows = truth == classes(k) & obj.Known;
+                if ~any(rows)
+                    continue
+                end
+                color = patworks.plot.internal.roleStyle(classes(k), k, classes);
+                colors(rows, :) = repmat(color, nnz(rows), 1);
+                names(end+1, 1) = classes(k); %#ok<AGROW>
+                keys(end+1, :) = color; %#ok<AGROW>
+            end
+            unknown = ~obj.Known;
+            if any(unknown)
+                grey = validatecolor(S.ReferenceColor);
+                colors(unknown, :) = repmat(grey, nnz(unknown), 1);
+                names(end+1, 1) = "Class unknown";
+                keys(end+1, :) = grey;
+            end
+            target.setPoints(double(xy(:, 1)), double(xy(:, 2)), obj.CohortLabel, obj.SampleIDs);
+            target.setColors(colors);
+            target.setKeys(names, keys);
+            target.Axes.XLabel.String = labels(1);
+            target.Axes.YLabel.String = labels(2);
+        end
+
+        function text = modelViewNote(obj)
+            text = "Fitted model on every row (calibration rows fitted, not cross-validated)";
+            if any(~obj.IsCal)
+                text = "Fitted model on every row · " + strjoin(lower(obj.Cohorts), "/") + ...
+                    " rows by their own marker";
+            end
+        end
+
+        function drawClassComparison(obj)
+            state = obj.State;
+            entry = obj.comparisonFor(state.Cohort, false);
+            key = state.Cohort + "|" + ~isempty(entry.Value);
+            if key == obj.Drawn.Compare
+                return
+            end
+            obj.Drawn.Compare = key;
+            if isempty(entry.Value)
+                cla(obj.Axes.CompareBaseline);
+                cla(obj.Axes.CompareCandidate);
+                obj.Axes.CompareBaseline.Title.String = '';
+                obj.Axes.CompareCandidate.Title.String = '';
+                obj.UI.CompareNote.Text = char(entry.Message);
+                set(obj.UI.Comparison, 'Data', {}, 'ColumnName', {});
+                return
+            end
+            c = entry.Value;
+            rows = numel(obj.pairRows(state.Cohort));
+            drawConfusion(obj.Axes.CompareBaseline, c.Baseline, "Baseline · " + state.Cohort, ...
+                rows + " rows with a known class");
+            drawConfusion(obj.Axes.CompareCandidate, c.Candidate, "This model · " + state.Cohort, ...
+                rows + " rows with a known class");
+            obj.UI.CompareNote.Text = char("No statistical test is run: PATworks has no paired test " + ...
+                "for classes, so compare the two confusion matrices of the same rows (predicted labels).");
+            ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
+            reports = [c.Baseline; c.Candidate];
+            cells = [{'Baseline'; 'This model'}, ratio([reports.Accuracy].'), ratio([reports.BalancedAccuracy].'), ...
+                ratio([reports.MacroF1].'), num2cell([reports.NumNotAssigned].')];
+            set(obj.UI.Comparison, 'Data', cells, 'ColumnName', ...
+                {'Model', 'Accuracy', 'Balanced', 'Macro F1', 'No class'});
+        end
+
         function drawPrediction(obj)
+            if obj.Task == "classification"
+                obj.drawClassPrediction();
+                return
+            end
             y = obj.YRef;
             predicted = obj.Predicted(:, obj.PredColumn);
             calLabel = "Calibration (fit)";
@@ -1737,8 +2588,12 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function drawComparison(obj)
+            if obj.Task == "classification"
+                obj.drawClassComparison();
+                return
+            end
             state = obj.State;
-            entry = obj.comparisonFor(state.Cohort);
+            entry = obj.comparisonFor(state.Cohort, false);
             view = obj.Views.Compare;
             key = state.Cohort + "|" + ~isempty(entry.Value);
             if key ~= obj.Drawn.Compare
@@ -1778,7 +2633,7 @@ classdef Validation < patworks.app.internal.AppWindow
 
         function drawPerformance(obj)
             state = obj.State;
-            entry = obj.assessmentFor(state);
+            entry = obj.assessmentFor(state, false);
             obj.syncCriteria(state.Study);
             if isempty(entry.Value)
                 obj.UI.Conclusion.Text = char(entry.Message);
@@ -1843,10 +2698,6 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
-        function rows = pairRows(obj, cohort)
-            rows = find(obj.CohortLabel == cohort & isfinite(obj.YRef));
-        end
-
         function onPointsClicked(obj, source, data)
             % A click on a point names it in every plot; on empty space clears the mark.
             if isempty(data.Indices)
@@ -1856,7 +2707,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             index = data.Indices(1);
-            if source == obj.Views.Compare
+            if ~isempty(obj.Views.Compare) && source == obj.Views.Compare
                 rows = obj.pairRows(obj.State.Cohort);
                 index = rows(index);
             end
@@ -1892,6 +2743,26 @@ classdef Validation < patworks.app.internal.AppWindow
 
         function text = sampleText(obj, index)
             % "S017 · row 17 · Test · reference 12.3 · predicted 12.9"
+            if obj.Task == "classification"
+                truth = obj.Truth(index);
+                if ~obj.Known(index)
+                    truth = "unknown";
+                end
+                assigned = string(obj.Predicted(index));
+                if ismissing(assigned) || assigned == ""
+                    assigned = "no class";
+                end
+                text = obj.Keys.label(index) + " · " + obj.CohortLabel(index) + " · class " + truth + ...
+                    " · predicted " + assigned;
+                if obj.IsMembership
+                    accepted = reshape(obj.Classes(obj.Membership(index, :)), 1, []);
+                    if isempty(accepted)
+                        accepted = "none";
+                    end
+                    text = text + " · accepted by " + strjoin(accepted, ", ");
+                end
+                return
+            end
             text = obj.Keys.label(index) + " · " + obj.CohortLabel(index) + " · reference " + ...
                 shortNumber(obj.YRef(index)) + " · predicted " + ...
                 shortNumber(obj.Predicted(index, obj.PredColumn));
@@ -1921,13 +2792,120 @@ classdef Validation < patworks.app.internal.AppWindow
             if ~isempty(obj.Baseline)
                 baseline = "Baseline: " + class(obj.Baseline);
             end
-            text = "Model (fitted, not refitted): " + model + newline + "y: " + obj.ResponseLabel + ...
+            target = "y: " + obj.ResponseLabel;
+            if obj.Task == "classification"
+                target = "Classes: " + strjoin(obj.Classes, ", ");
+                if ~isempty(obj.CV)
+                    cv = "CV: " + size(obj.CV.PooledTruth, 1) + " held-out predictions";
+                else
+                    cv = "CV: none (no CV row)";
+                end
+            end
+            text = "Model (fitted, not refitted): " + model + newline + target + ...
                 newline + cv + newline + baseline;
         end
     end
 end
 
 % ---- local functions -----------------------------------------------------
+
+function [statistics, reports] = addClassReport(statistics, reports, name, report)
+    % One row of the classifier's statistics and its report, as the code adds them.
+    statistics(end+1, :) = {name, report.NumSamples, report.Accuracy, report.BalancedAccuracy, ...
+        report.MacroF1, report.NumNotAssigned};
+    reports(end+1, :) = {name, {report}};
+end
+
+function ax = confusionAxes(ax, tag)
+    T = patworks.app.internal.AppTheme;
+    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+    set(ax, 'Tag', char(tag), 'YDir', 'reverse', 'XGrid', 'off', 'YGrid', 'off', 'Box', 'on');
+    ax.TitleHorizontalAlignment = 'left';
+    set(ax.Title, 'String', '', 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
+    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'Color', T.MutedText);
+    try
+        ax.Toolbar.Visible = 'off';
+    catch
+        % An axes without a toolbar.
+    end
+    disableDefaultInteractivity(ax);
+end
+
+function drawConfusion(ax, report, heading, subtitle)
+    % Cells coloured by row share (viridis), with the count and the share,
+    % as the Classification window draws them.
+    T = patworks.app.internal.AppTheme;
+    delete(findobj(ax, 'Tag', 'ConfusionCells'));
+    delete(findobj(ax, 'Tag', 'ConfusionText'));
+    counts = report.Counts;
+    support = sum(counts, 2);
+    if report.Mode == "membership" && numel(report.PerClass.Support) == size(counts, 1)
+        support = report.PerClass.Support;   % a row may count in several columns
+    end
+    columns = string(report.ColumnClasses);
+    keep = true(1, numel(columns));
+    if ~any(counts(:, end)) && report.Mode ~= "membership"
+        keep(end) = false;   % no "Not assigned" column for a model that always assigns
+    end
+    counts = counts(:, keep);
+    columns = columns(keep);
+    share = counts ./ max(support(:), 1);
+    map = patworks.plotting.internal.colorMap('viridis');
+    index = 1 + round(min(max(share, 0), 1) * (size(map, 1) - 1));
+    rgb = reshape(map(index, :), [size(share), 3]);
+    image(ax, 'XData', [1 size(counts, 2)], 'YData', [1 size(counts, 1)], 'CData', rgb, ...
+        'Tag', 'ConfusionCells', 'HitTest', 'off', 'PickableParts', 'none');
+    for i = 1:size(counts, 1)
+        for j = 1:size(counts, 2)
+            color = [1 1 1];
+            if share(i, j) > 0.6
+                color = T.Text;
+            end
+            text(ax, j, i, sprintf('%d\n%.0f %%', counts(i, j), 100 * share(i, j)), ...
+                'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
+                'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
+                'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
+        end
+    end
+    set(ax, 'XLim', [0.5, size(counts, 2) + 0.5], 'YLim', [0.5, size(counts, 1) + 0.5], ...
+        'XTick', 1:size(counts, 2), 'YTick', 1:size(counts, 1), ...
+        'XTickLabel', cellstr(replace(columns, "Not assigned", "None")), ...
+        'YTickLabel', cellstr(string(report.RowClasses)), 'TickLabelInterpreter', 'none', ...
+        'XTickLabelRotation', 0);
+    ax.XLabel.String = "Assigned class";
+    if report.Mode == "membership"
+        ax.XLabel.String = "Accepted by class model (a row may count in several)";
+    end
+    ax.YLabel.String = "True class";
+    ax.Title.String = heading;
+    ax.Subtitle.String = subtitle;
+end
+
+function cells = reportCells(report)
+    perClass = report.PerClass;
+    ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
+    cells = [cellstr(string(perClass.Class)), num2cell(perClass.Support), ratio(perClass.Sensitivity), ...
+        ratio(perClass.Specificity), ratio(perClass.Precision), ratio(perClass.F1), ...
+        num2cell(perClass.NotAssigned)];
+    if report.Mode == "membership"
+        cells = [cells, num2cell(perClass.Multiple)];
+    end
+end
+
+function names = reportColumns(report)
+    names = {'Class', 'N', 'Sensitivity', 'Specificity', 'Precision', 'F1', 'No class'};
+    if report.Mode == "membership"
+        names{end+1} = 'Several';
+    end
+end
+
+function values = asMatrix(values)
+    % Scores as a numeric matrix (transform of a SpectralData gives one).
+    if isa(values, 'patworks.SpectralData')
+        values = values.X;
+    end
+    values = double(values);
+end
 
 function study = defaultStudy()
     % The defaults of patworks.validation.assessMethodPerformance.

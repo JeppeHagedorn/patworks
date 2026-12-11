@@ -784,8 +784,9 @@ close(app)
 ## Validation
 
 `patworks.app.Validation(fitted, d)` reports on a model you have already
-fitted, for example `result(...).Fitted` of the Model window, and the
-`SpectralData` it belongs to. It fits nothing: every number comes from
+fitted, a regression model or a classifier (for example `result(...).Fitted`
+of the Model or Classification window), and the `SpectralData` it belongs
+to. It fits nothing: every number comes from
 `predict(fitted, ...)` and `patworks.metrics` or `patworks.validation`, and it
 has no tuning control and cannot exclude a row. The rows with `Role`
 "calibration" are the rows the model was fitted on; every other role (test,
@@ -803,6 +804,7 @@ cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=split
 app = patworks.app.Validation(fitted, d, CV=cv, ErrorLimit=1, NumSimulations=0, Visible="off");
 r = result(app);            % Statistics, Predictions, TestPredicted, Comparison, Assessment, Reports
 disp(r.Statistics)          % calibration fit, CV and test rows
+showView(app, "methodPerformance");   % point estimates (NumSimulations=0): assessed at once
 writeReport(app, "methodPerformance", fullfile(tempname, "performance"));
 code = generateCode(app);   % statistics, predictions, testPredicted, assessment, reports
 close(app)
@@ -833,9 +835,14 @@ close(app)
   sidebar and its criteria (bias, error, precision and linearity limits,
   slope and intercept ranges; blank for none) in the table under the plots;
   each edit is a change you can undo (`setStudyOption(app, name, value)`).
-  The assessment is computed when the view is first shown and kept for
-  every setting tried; `NumSimulations=0` gives point estimates only and
-  the quickest edits. This view replaces
+  With `NumSimulations=0` (point estimates) the view assesses when shown
+  and with each edit. The simulated precision intervals (`NumSimulations`,
+  200 by default, as `assessMethodPerformance` has it) run only when you
+  press **Assess** (A, `assess(app)`): the window shows it is busy until
+  they finish, and an edit never starts them. Every assessment is kept, so
+  going back (undo) to settings that were assessed is instant; `result` and
+  the code hold the assessment of the settings shown once it was made
+  (`[]` before). This view replaces
   `patworks.validation.methodPerformanceApp`.
 - **Reports** are written only when you ask: **CV report**
   (`writeValidationReport` of `CV=`), **Model report** (`writeModelReport`
@@ -852,10 +859,48 @@ close(app)
   model was chosen, pass `TestSeen=true`: the window says in coral that
   their statistics are not an independent estimate, and the generated code
   carries the same note. Nothing is blocked.
+- **Opening** predicts every row and computes the statistics, nothing
+  more: the baseline is predicted and compared when the Compare view is
+  first shown, and the method performance is assessed in its own view.
 - **Use results** hands back `result(app)`; **Copy as code** gives the
   script that reproduces every field but `Restore` exactly (`isequal`).
-  Classifiers are not taken yet (`patworks:app:Task`); their reports are in
-  the Classification window.
+
+**Classifiers.** For a fitted classifier (PLS-DA, SIMCA, SVM-DA, k-NN, or
+a `Pipeline` ending in one) the class column of the data (`d.classLabels()`)
+is the reference, and the views are for classes:
+
+- **Prediction** draws the class-score plot the Classification window draws
+  for that kind of model (LV scores of PLS-DA, the Coomans plot of SIMCA
+  with the class limits, the votes or vote shares of SVM-DA and k-NN; the
+  two classes from the drop-downs, `setClassPair(app, a, b)`), coloured by
+  true class with each cohort's marker, and the confusion matrix and
+  per-class report (`patworks.metrics.classificationReport`: support,
+  sensitivity, specificity, precision, F1, no class) of the cohort chosen
+  (**Confusion of**, `showReport(app, "Test")`). `Statistics` has one row
+  per cohort: the calibration fit, the CV (the pooled held-out predictions
+  of `CV=`), test and validation rows with a known class, with N, accuracy,
+  balanced accuracy, macro F1 and the rows given no class;
+  `result(app).ClassReports` holds each row's full report. SIMCA is judged
+  per class model, from its membership (`diagnostics(...).Membership`), as
+  in the Classification window; its CV row comes from the pooled strict
+  labels.
+- **Compare** shows the baseline's and this model's confusion matrices on
+  the same cohort rows, side by side, with the accuracy, balanced accuracy
+  and macro F1 of both. No statistical test is run (PATworks has no paired
+  test for classes, such as McNemar's, and the window does not invent one);
+  `Comparison` is the two reports, with `Test` "none".
+- **Method performance** is for continuous results and is off. Of the
+  reports, the CV report takes a classifier; the model, comparison and
+  method reports are off, with a tooltip that says why.
+
+**Known limitations.** The window compares with a `Baseline=` passed when it
+opens; holding the current model for a later comparison (as CVScheme holds a
+scheme) is not offered yet. The generated code writes each listed report
+from the results as the script computes them, with the settings of the code;
+a report written before a later settings change is not tied to the settings
+it was written with. A running `assessMethodPerformance` call cannot be
+interrupted (it is one call); that is why the simulations run only on
+**Assess**.
 
 **Replacing `methodPerformanceApp`.** `patworks.validation.methodPerformanceApp`
 is deprecated and will warn from v1.x. It still works, unchanged. To move:
