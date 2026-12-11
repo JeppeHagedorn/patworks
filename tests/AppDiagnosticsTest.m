@@ -374,7 +374,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app.showDrill("t2contrib");
             main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
             testCase.verifyEqual(main.YData, C.T2Amplitude(7, :), AbsTol=1e-12);
-            testCase.verifySubstring(string(app.Axes.Drill.Subtitle.String), "versicolor");
+            testCase.verifySubstring(app.Graphics.Header.Info, "versicolor");
             % The class score is the negative reduced distance (PredictionGateway).
             info = simca.diagnostics(d.X);
             c = find(string(simca.Classes) == "versicolor");

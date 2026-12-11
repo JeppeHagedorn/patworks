@@ -2731,9 +2731,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             layout = tiledlayout(holder, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
             obj.Layout.Stack = layout;
             obj.Views.Map = patworks.app.internal.ScatterView(nexttile(layout, 1), Title="Sample map", ...
-                Tag="MapPlot", MaxLabels=1);
+                Tag="MapPlot", MaxLabels=1, FixedHeader=true);
             obj.Views.Predictions = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
-                Title="Predictions", Tag="PredictionPlot", MaxLabels=1);
+                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true);
             obj.Axes.Map = obj.Views.Map.Axes;
             obj.Axes.Predictions = obj.Views.Predictions.Axes;
             for view = [obj.Views.Map, obj.Views.Predictions]
@@ -3253,7 +3253,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Drawn.Drill = key;
             clearDrill(g);
             ax = g.Axes;
-            ax.Title.String = obj.DrillLabels(obj.DrillKinds == kind);
+            g.Header.setTitle(obj.DrillLabels(obj.DrillKinds == kind));
+            g.Header.setInfo(" ");
             if reason == ""
                 try
                     reason = obj.fillDrill(kind, row);
@@ -3265,7 +3266,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 clearDrill(g);
                 g.Prompt.String = reason;
                 g.Prompt.Visible = 'on';
-                ax.Subtitle.String = ' ';
+                g.Header.setInfo(' ');
             end
             visible = [g.Band, g.Mean, g.Main, g.Second, g.Points, g.Ring, g.Limit];
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
@@ -3326,8 +3327,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = name + " amplitude (squared and summed: " + name + ")";
-                    ax.Subtitle.String = label + " · " + name + " contributions of " + obj.rowLabel(row) + ...
-                        " (patworks.diagnostics.modelContributions)";
+                    g.Header.setInfo(label + " · " + name + " contributions of " + obj.rowLabel(row) + ...
+                        " (patworks.diagnostics.modelContributions)");
                 case "lvpath"
                     path = obj.cached('LVPath', @() obj.latentPath());
                     [q, t2] = pathOf(path, obj.IsCal, row);
@@ -3339,8 +3340,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'DisplayName', sprintf('%g %% calibration percentile', 100 * obj.Confidence));
                     ax.XLabel.String = "Number of components";
                     ax.YLabel.String = "Value / limit";
-                    ax.Subtitle.String = obj.rowLabel(row) + " with 1 to " + path.Components(end) + ...
-                        " components (patworks.diagnostics.latentDiagnostics)";
+                    g.Header.setInfo(obj.rowLabel(row) + " with 1 to " + path.Components(end) + ...
+                        " components (patworks.diagnostics.latentDiagnostics)");
                 case "inner"
                     inner = obj.cached('Inner', @() obj.innerRelations());
                     a = min(obj.Component, size(inner.XScores, 2));
@@ -3354,8 +3355,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     ax.XLabel.String = "t" + a + " (X score)";
                     ax.YLabel.String = "u" + a + " (y score)";
-                    ax.Subtitle.String = "Inner relation of component " + a + ...
-                        " (patworks.diagnostics.plsInnerRelations); calibration rows only";
+                    g.Header.setInfo("Inner relation of component " + a + ...
+                        " (patworks.diagnostics.plsInnerRelations); calibration rows only");
                 case "spectrum"
                     input = obj.modelInput();
                     X = input.X;
@@ -3370,7 +3371,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Model input";
-                    ax.Subtitle.String = "The spectra as the model sees them (after its preprocessing)";
+                    g.Header.setInfo("The spectra as the model sees them (after its preprocessing)");
                 case "loadings"
                     loadings = obj.Final.XLoadings;
                     a = min(obj.Component, size(loadings, 2));
@@ -3380,7 +3381,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "X loading";
-                    ax.Subtitle.String = label + " · X loadings of component " + a + " (fitted object)";
+                    g.Header.setInfo(label + " · X loadings of component " + a + " (fitted object)");
                 case "coefficients"
                     coefficients = obj.Final.Coef;
                     k = 1;
@@ -3396,7 +3397,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Regression coefficient";
-                    ax.Subtitle.String = label + " · coefficients over the model input (Coef)";
+                    g.Header.setInfo(label + " · coefficients over the model input (Coef)");
                 case "lengthscales"
                     scales = reshape(obj.Final.LengthScale, 1, []);
                     set(g.Main, 'XData', obj.modelAxis(numel(scales)), 'YData', scales, ...
@@ -3404,7 +3405,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ax.YScale = 'log';
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Length scale (short: the variable matters)";
-                    ax.Subtitle.String = "Gaussian process: fitted ARD length scales";
+                    g.Header.setInfo("Gaussian process: fitted ARD length scales");
                 case "treeimportance"
                     values = reshape(obj.Final.ImpurityImportance, 1, []);
                     axisValues = obj.modelAxis(numel(values));
@@ -3417,7 +3418,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Importance";
-                    ax.Subtitle.String = "Built-in importance of the fitted trees";
+                    g.Header.setInfo("Built-in importance of the fitted trees");
                 case "loss"
                     train = reshape(obj.Final.TrainLoss, 1, []);
                     set(g.Main, 'XData', 1:numel(train), 'YData', train, 'DisplayName', 'Training loss');
@@ -3427,7 +3428,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     ax.XLabel.String = "Boosting stage";
                     ax.YLabel.String = "Loss";
-                    ax.Subtitle.String = "Loss per stage of the fitted boosting model";
+                    g.Header.setInfo("Loss per stage of the fitted boosting model");
                 case "importance"
                     if ~obj.State.Importance
                         reason = "Press Importance (I): permutation importance of the axis groups " + ...
@@ -3442,9 +3443,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
                     ax.YLabel.String = "Score change (" + result.Scoring + ", positive = worse)";
-                    ax.Subtitle.String = sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %d rows', ...
+                    g.Header.setInfo(sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %d rows', ...
                         numel(result.VariableGroups), obj.State.Explain.Repeats, obj.State.Explain.Seed, ...
-                        numel(obj.importanceRows()));
+                        numel(obj.importanceRows())));
                 case {"pdp", "ale"}
                     if ~obj.State.Effects
                         reason = "Press Effects (E): partial dependence and ALE of the middle column " + ...
@@ -3468,16 +3469,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         set(g.Main, 'XData', pd.Grid, 'YData', pd.PartialDependence, 'Marker', 'o', ...
                             'DisplayName', 'Partial dependence (mean)');
                         ax.YLabel.String = target;
-                        ax.Subtitle.String = "Partial dependence of " + where + ...
-                            " (patworks.explain.partialDependence)";
+                        g.Header.setInfo("Partial dependence of " + where + ...
+                            " (patworks.explain.partialDependence)");
                     else
                         al = effects.ALE;
                         set(g.Main, 'XData', al.BinCenters, 'YData', al.Effects, 'Marker', 'o', ...
                             'DisplayName', 'Accumulated local effect');
                         g.Zero.Visible = 'on';
                         ax.YLabel.String = target + " (centred effect)";
-                        ax.Subtitle.String = "ALE of " + where + ", " + numel(al.BinCounts) + ...
-                            " bins (patworks.explain.accumulatedLocalEffects)";
+                        g.Header.setInfo("ALE of " + where + ", " + numel(al.BinCounts) + ...
+                            " bins (patworks.explain.accumulatedLocalEffects)");
                     end
                 otherwise   % shapley
                     rows = obj.State.ShapleyRows;
@@ -3499,14 +3500,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         target = "the score of " + obj.Classes(obj.State.ClassIndex);
                     end
                     if isempty(at)
-                        ax.Subtitle.String = "Mean |SHAP| over the explained rows; select one of them " + ...
-                            "(or press Shapley on a sample) for its values";
+                        g.Header.setInfo("Mean |SHAP| over the explained rows; select one of them " + ...
+                            "(or press Shapley on a sample) for its values");
                     else
                         r = results{at};
                         [xs, ys] = obj.groupSteps(groups, r.Values);
                         set(g.Main, 'XData', xs, 'YData', ys, 'LineWidth', 3, 'DisplayName', char(obj.Keys.label(row)));
-                        ax.Subtitle.String = sprintf('%s: base %.4g + sum %.4g = %s %.4g', obj.Keys.label(row), ...
-                            r.BaseValue, sum(r.Values), target, r.Prediction);
+                        g.Header.setInfo(sprintf('%s: base %.4g + sum %.4g = %s %.4g', obj.Keys.label(row), ...
+                            r.BaseValue, sum(r.Values), target, r.Prediction));
                     end
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
@@ -3735,10 +3736,9 @@ function g = buildDrill(ax, resetFcn)
     hold(ax, 'on');
     patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
     ax.Tag = 'DrillPlot';
-    ax.TitleHorizontalAlignment = 'left';
-    set(ax.Title, 'String', 'Lower plot', 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
-        'Color', T.MutedText, 'Interpreter', 'none');
+    % Title and info line as text the tiled layout does not measure
+    % (TileHeader), so changing them never changes the layout.
+    g.Header = patworks.app.internal.TileHeader(ax, Title="Lower plot", Tag="DrillPlot");
     try
         ax.Toolbar.Visible = 'off';
     catch
