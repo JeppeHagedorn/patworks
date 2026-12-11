@@ -40,6 +40,8 @@ Status as of 2026-12-11, `main` at `b4bc428`.
 | CI | Gallery resize flake fixed at the cause (`TileHeader`, see 7.1); Windows harness sizes; test jobs get 150 minutes |
 | Pre-v1.0 audit 1 | OSC Wold as published (Wold 1998, Fearn 2000), AsLS/ArPLS/AirPLS without warm start (row-wise), SavGol/MSF `Dimension=1` leakage, relative PLS stopping (also in the batched Lanczos engine), bayesianCLS nonnegative sampling and conjugate prior, DModX pooling, RobustPLS residual covariance, AddNoise Poisson, Whittaker 3-variable penalty |
 | Pre-v1.0 audit 2 | BatchMonitor cross-validated limits (`LimitMethod`), reference-run replay on the library support, StudentizedResiduals (calibration vs prediction form, `Workset=`), DModX workset factor, LOD noise dof, designSpaceMC joint draws, XAxisInterpolator other widths |
+| Inspectors | `ScreeningInspector.recipeOf(ID)`, `docs/design/INSPECTOR_PARITY.md`, inspector section in `docs/DIAGNOSTICS.md` (`ea43e6f`) |
+| Phase 3 review fixes | WorkflowState (7: scheme columns as `cal.Samples.<name>`, selection depends on the task, class-column check, undecided VariableSelection sets no stage, `y` only when needed, recipe/splits checks on hand-back, setters clear `Restores`); Validation (3: reports record their cohort and settings, `TestSeen=` names cohorts, CV point status text) |
 
 Every numerical change is listed in `CHANGELOG.md` under "Fixed: numerical
 results change".
@@ -48,11 +50,8 @@ results change".
 
 | Branch | Purpose | State at handover | Next action |
 | --- | --- | --- | --- |
-| `claude/gui-phase3-inspectors` | `ScreeningInspector.recipeOf(ID)`, `docs/design/INSPECTOR_PARITY.md`, inspector section in `docs/DIAGNOSTICS.md` | `ea43e6f` contains `main`; its first run (48815909068) was cancelled by a GitHub internal error and was being re-run | Land when every job is green |
 | `claude/diagnostics-numerics2` | `sampleDiagnostics` for PCR, PLS-DA, RobustPLS, KernelPLS; `sampleDiagnosticsSupport(model)`; one studentized-residual definition (inspector, triage and detector agree) | Fixing confirmed review findings (below) | Finish, full CI, land; tell the owner the changed numbers |
 | `claude/gui-phase3-diagnostics2` | Diagnostics gaps: triage for the new models, SIMCA per-class contributions, class scores for SIMCA/k-NN via `PredictionGateway`, PDP/ALE on Compute, Esc for refit Cook's and importance (chunked, must equal the single call), plus 4 review fixes | In progress | Merge `diagnostics-numerics2` when it lands, full CI, review, land |
-| `claude/gui-phase3-validation-fixes` | 3 review fixes in Validation | In progress | Full CI, land |
-| `claude/gui-phase3-state-fixes` | 7 review fixes in WorkflowState | In progress | Full CI, land |
 | `claude/gui-phase3-workbench` | `patworks.app.Workbench` | In progress | Merge main and the fix branches, plug in Diagnostics and Validation, full CI, review, land |
 
 Superseded branches (already in `main`, safe to ignore): `gui-phase3-base`,
@@ -140,10 +139,9 @@ Open (ask before v1.0; none blocks building):
 
 ## 5. Remaining work, in order
 
-1. Land `gui-phase3-inspectors`.
-2. Land `diagnostics-numerics2`, then `gui-phase3-diagnostics2`,
-   `gui-phase3-validation-fixes` and `gui-phase3-state-fixes`. Prefer one
-   integration branch for all of them (section 6.5) to save CI cycles.
+1. (Done: inspectors, Validation fixes, WorkflowState fixes.)
+2. Land `diagnostics-numerics2`, then `gui-phase3-diagnostics2`. Prefer one
+   integration branch for both (section 6.5) to save CI cycles.
 3. Merge those into `gui-phase3-workbench`; finish and land it.
 4. Final Phase 3 review workflow over the Workbench and the Diagnostics
    follow-up (section 6.4); fix; land.
