@@ -75,9 +75,9 @@ jobs:
     if: needs.licence.outputs.available == 'true'
     name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}${{ needs.licence.outputs.fast == 'true' && ' / fast lane (app tests)' || '' }}
     runs-on: ${{ matrix.os }}
-    # Windows runners need 47-100 min for the suite (runs of December 2026
-    # took 98 and 100 min; one was cut at 100 with no failures).
-    timeout-minutes: 130
+    # Windows runners need 85-100 min for the suite (December 2026; one run
+    # was cut at 100 min seconds after all 11,184 tests had passed).
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:

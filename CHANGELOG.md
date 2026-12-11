@@ -559,6 +559,8 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- CI: a test job may run for 150 minutes instead of 100. Windows needs
+  85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
   sometimes showed a gap between the CV curve's title and its subtitle
   that resizing removed: the curve legends no longer fix their number of
