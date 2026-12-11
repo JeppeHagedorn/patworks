@@ -10,15 +10,48 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function iterativeMethodsLearnFirstSpectrumOnly(testCase, iterativeCase)
+        function iterativeResultDoesNotDependOnTheFittedSpectra(testCase, iterativeCase)
+            % Since 0.21 every spectrum starts from unit weights. Up to 0.20
+            % transform warm-started from the first fitted spectrum, so the
+            % same spectrum was corrected differently after another fit.
             X = positiveSpectra();
             template = makeIterative(iterativeCase);
 
-            firstOnly = template.fit(X(1, :));
-            fullBatch = template.fit(X);
+            fromFirst = transform(template.fit(X(1, :)), X(2, :));
+            fromLast = transform(template.fit(X([3 1], :)), X(2, :));
+            alone = fitTransform(template, X(2, :));
 
-            testCase.verifyEqual(fullBatch.InitialWeights_, ...
-                firstOnly.InitialWeights_, AbsTol=1e-12);
+            testCase.verifyEqual(fromLast, fromFirst, AbsTol=1e-12);
+            testCase.verifyEqual(alone, fromFirst, AbsTol=1e-12);
+        end
+
+        function aslsMatchesThePublishedIteration(testCase)
+            % Eilers and Boelens (2005): z = (W + lambda*D'*D) \ (W*y), weight
+            % p above z and 1 - p below, from unit weights until the
+            % weights repeat. Dense reference, independent of the solver.
+            X = positiveSpectra();
+            lambda = 9;
+            p = 0.05;
+            P = size(X, 2);
+            D = diff(eye(P), 2);
+            expected = zeros(size(X));
+            for row = 1:size(X, 1)
+                y = X(row, :).';
+                w = ones(P, 1);
+                for iteration = 1:50
+                    z = (diag(w) + lambda*(D.'*D)) \ (w .* y);
+                    next = p*ones(P, 1);
+                    next(y - z < 0) = 1 - p;
+                    if isequal(next, w)
+                        break
+                    end
+                    w = next;
+                end
+                expected(row, :) = (y - z).';
+            end
+            actual = fitTransform(patworks.preprocessing.AsLS(Lambda=lambda, ...
+                Asymmetry=p, MaxIterations=50, NJobs=1), X);
+            testCase.verifyEqual(actual, expected, AbsTol=1e-10);
         end
 
         function iterativePredictionIsRowIndependent(testCase, iterativeCase)
@@ -40,12 +73,15 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, zeros(2, 9), AbsTol=1e-12);
         end
 
-        function aslsBandedPreservesThreeVariableConvention(testCase)
+        function aslsBandedMatchesSparseOnThreeVariables(testCase)
+            % Both solvers use D'*D (Eilers 2003). Up to 0.20 the banded
+            % one used 5 at its centre (an upstream special case) and
+            % returned [-4 18 -4]/23.
             template = patworks.preprocessing.AsLS(Lambda=1, Asymmetry=0.5);
 
             Y = template.fitTransform([0 1 0]);
 
-            testCase.verifyEqual(Y, [-4 18 -4]/23, AbsTol=1e-12);
+            testCase.verifyEqual(Y, [-4 8 -4]/13, AbsTol=1e-12);
         end
 
         function aslsSparsePreservesThreeVariableConvention(testCase)

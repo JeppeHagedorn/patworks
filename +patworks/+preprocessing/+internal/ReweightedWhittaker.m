@@ -1,18 +1,24 @@
 classdef (Abstract) ReweightedWhittaker < patworks.Transformer
-    %ReweightedWhittaker - Shared warm-start Whittaker baseline engine
+    %ReweightedWhittaker - Shared reweighted Whittaker baseline engine
+    %   Every spectrum is corrected on its own, starting from unit weights
+    %   and reweighting up to MaxIterations times (Eilers and Boelens 2005;
+    %   Zhang et al. 2010; Baek et al. 2015), so a transformed spectrum
+    %   depends only on itself. Up to 0.20 transform started every spectrum
+    %   from the weights fitted on the first calibration spectrum and
+    %   stopped after MaxIterationsAfterWarmStart iterations (as chemotools),
+    %   so results depended on which spectrum came first in the fit.
 
     properties (SetAccess = protected)
         Lambda = 1e4
         MaxIterations = 100
-        MaxIterationsAfterWarmStart = 20
+        MaxIterationsAfterWarmStart = 20   % no effect since 0.21 (no warm start)
         Solver = "banded"
         NJobs = "auto"
-        InitialWeights_ = []
+        InitialWeights_ = []               % empty since 0.21 (no warm start)
     end
 
     properties (Access = private)
         ScaledPenalty_ = []
-        InitialFactors_ = struct()
     end
 
     methods (Access = protected)
@@ -20,37 +26,29 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
             nFeatures = size(X, 2);
             obj.ScaledPenalty_ = obj.Lambda * ...
                 patworks.preprocessing.internal.whittakerPenalty(nFeatures, obj.Solver);
-            [~, obj.InitialWeights_] = runReweightedWhittaker( ...
-                X(1, :), ones(1, nFeatures), obj.MaxIterations, [], ...
-                obj.Lambda, obj.ScaledPenalty_, obj.Solver, obj.weightUpdater());
-            obj.InitialFactors_ = patworks.preprocessing.internal.factorWhittaker( ...
-                obj.ScaledPenalty_, obj.InitialWeights_, obj.Solver);
+            obj.InitialWeights_ = [];
         end
 
         function Y = transformCore(obj, X)
-            initialBaselines = patworks.preprocessing.internal.applyWhittakerFactors( ...
-                obj.InitialFactors_, X);
-            maxIterations = min(obj.MaxIterations, obj.MaxIterationsAfterWarmStart);
             if isempty(obj.NJobs) || (isnumeric(obj.NJobs) && obj.NJobs == 1)
-                Y = obj.correctRows(X, initialBaselines, maxIterations);
+                Y = obj.correctRows(X);
             else
                 Y = patworks.internal.parallelRows(size(X, 1), obj.NJobs, ...
-                    @(first, last) obj.correctRows( ...
-                        X(first:last, :), initialBaselines(first:last, :), maxIterations));
+                    @(first, last) obj.correctRows(X(first:last, :)));
             end
         end
 
-        function Y = correctRows(obj, X, initialBaselines, maxIterations)
+        function Y = correctRows(obj, X)
             lambda = obj.Lambda;
             scaledPenalty = obj.ScaledPenalty_;
             solverType = obj.Solver;
-            initialWeights = obj.InitialWeights_;
+            maxIterations = obj.MaxIterations;
             updater = obj.weightUpdater();
+            startWeights = ones(1, size(X, 2));
             Y = zeros(size(X));
             for rowIndex = 1:size(X, 1)
-                baseline = runReweightedWhittaker( ...
-                    X(rowIndex, :), initialWeights, maxIterations, ...
-                    initialBaselines(rowIndex, :), lambda, scaledPenalty, solverType, updater);
+                baseline = runReweightedWhittaker(X(rowIndex, :), startWeights, ...
+                    maxIterations, lambda, scaledPenalty, solverType, updater);
                 Y(rowIndex, :) = X(rowIndex, :) - baseline;
             end
         end
@@ -61,15 +59,11 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
     end
 end
 
-function [baseline, weights] = runReweightedWhittaker( ...
-        spectrum, weights, maxIterations, firstBaseline, lambda, scaledPenalty, solverType, updater)
+function baseline = runReweightedWhittaker( ...
+        spectrum, weights, maxIterations, lambda, scaledPenalty, solverType, updater)
     for iteration = 0:maxIterations-1
-        if iteration == 0 && ~isempty(firstBaseline)
-            baseline = firstBaseline;
-        else
-            baseline = patworks.preprocessing.internal.solveWhittaker( ...
-                spectrum, weights, lambda, scaledPenalty, solverType, true);
-        end
+        baseline = patworks.preprocessing.internal.solveWhittaker( ...
+            spectrum, weights, lambda, scaledPenalty, solverType, true);
         [weights, converged] = updater(spectrum, baseline, weights, iteration);
         if converged
             break

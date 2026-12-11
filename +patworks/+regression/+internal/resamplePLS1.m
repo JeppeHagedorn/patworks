@@ -61,8 +61,11 @@ function out = resamplePLS1(X, Y, A, Wt, spec)
     end
     k = size(Z, 2);
     Z2 = [];
-    if spec.Scale
+    rowSquares = [];
+    if perColumn
         Z2 = Z.^2;
+    else
+        rowSquares = sum(Z.^2, 2);
     end
     Zq = [];
     if ~isempty(spec.QueryX)
@@ -104,16 +107,12 @@ function out = resamplePLS1(X, Y, A, Wt, spec)
         zb = (Z.' * w) ./ nw;                      % k-by-m resample means
         yb = sum(w .* yc, 1) ./ nw;                % 1-by-m
         S = Z.' * (w .* yc) - zb .* (nw .* yb);    % centred X'y
-        sy = ones(1, m);
         cs = [];
         if perColumn
             cs = ones(k, m);
             if spec.Scale
                 sd = weightedSD(X, Z2, w, zb, nw);
                 cs = 1 ./ sd;
-                vy = sum(w .* (yc - yb).^2, 1) ./ (nw - 1);
-                sy = sqrt(max(vy, 0));
-                sy(sy <= eps) = 1;
             end
             if ~isempty(spec.Mask)
                 cs = cs .* spec.Mask(:, cols);
@@ -125,7 +124,16 @@ function out = resamplePLS1(X, Y, A, Wt, spec)
             matvec = @(V) Z.' * (w .* (Z * V)) - zb .* (nw .* sum(zb .* V, 1));
         end
 
-        [Bs, info] = patworks.regression.internal.lanczosPLS1(matvec, S, A, sy, spec.Latent);
+        % fitIKPLS's constant-response floor 4*sqrt(n)*||Xs||_F*|mean(y)|
+        % for the replicated rows (the response SD cancels).
+        if perColumn
+            frob2 = sum(cs.^2 .* (Z2.' * w - nw .* zb.^2), 1);
+        else
+            frob2 = rowSquares.' * w - nw .* sum(zb.^2, 1);
+        end
+        responseFloor = 4 * sqrt(nw) .* sqrt(max(frob2, 0)) .* abs(yb);
+        [Bs, info] = patworks.regression.internal.lanczosPLS1(matvec, S, A, ...
+            responseFloor, spec.Latent);
         out.Stable(cols) = info.Stable;
         out.Doubtful(cols) = info.Doubtful;
 

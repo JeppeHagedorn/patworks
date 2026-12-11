@@ -140,7 +140,9 @@ spectrum many times with the instrument errors you specify (detector noise,
 axis shift, baseline offset and tilt, gain), predicts every copy and reports
 the spread of the predictions. With <code>DecomposeVariance=true</code> (default) it also
 simulates each error alone, which shows the one to improve first. It covers
-the instrument only; <code>bootstrapPLS</code> covers the choice of calibration samples.</p>
+the instrument only; <code>bootstrapPLS</code> covers the choice of calibration samples.
+Per-row <code>Metadata</code> (one value per spectrum, such as a temperature or a
+dilution factor) goes with every perturbed copy of its spectrum.</p>
 <h2 id="test-whether-the-model-beats-chance">Test whether the model beats chance</h2>
 <pre><code class="language-matlab">folds = mod((0:cal.NumSamples-1).&#x27;, 5) + 1;
 workflow = @(X, y) patworks.modelSelection.crossValidate( ...
