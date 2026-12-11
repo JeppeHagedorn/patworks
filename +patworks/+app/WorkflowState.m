@@ -26,7 +26,9 @@ classdef WorkflowState
     %       explore   - the rows and columns of Data
     %       splits    - the rows of Data
     %       recipe    - the columns of Data (the axis)
-    %       selection - the rows and columns of Data, splits, recipe
+    %       selection - the rows and columns of Data, the task (and
+    %                   response: a selection is chosen for one y),
+    %                   splits, recipe
     %       model     - the rows and columns of Data, the task (and
     %                   response), splits, recipe, selection
     %   A curation that only excludes scans keeps the recipe current; one
@@ -62,10 +64,12 @@ classdef WorkflowState
     %                             calibration rows and its crossValidate
     %       CVOptions           - the crossValidate options of CV besides
     %                             Splits (Scoring, NJobs, Seed, ...)
-    %       Restores            - the Restore field of every accepted window
-    %                             result, one field per stage: reopen the
-    %                             window with Restore= (never compared, not
-    %                             in the script)
+    %       Restores            - the Restore field of the window result
+    %                             that set each stage, one field per stage:
+    %                             reopen the window with Restore= (never
+    %                             compared, not in the script). A setter
+    %                             call empties it: the window no longer
+    %                             shows the stage's value
     %       TestSeenAt          - revision at which test-row results were
     %                             first accepted (0: never)
     %       Revision, Stamps    - the counter and the stamp of every aspect
@@ -335,13 +339,21 @@ classdef WorkflowState
             %       "CVScheme"          - R.Splits and R.Scheme (a bare split
             %                             struct is taken as R.Splits)
             %       "Preprocessing"     - R.Recipe
-            %       "VariableSelection" - R.Selection (Kind, Step, Ranges)
+            %       "VariableSelection" - R.Selection (Kind, Step, Ranges);
+            %                             with current inputs R.Splits must
+            %                             be WS.Splits and R.Recipe the
+            %                             recipe with the step. R.Decision
+            %                             "none" (nothing accepted or
+            %                             dismissed) changes no stage
             %       "Model"             - R.Model, R.Fitted, R.CV,
             %                             R.CVOptions, R.Splits (the CV
             %                             splits: with current inputs they
-            %                             must be WS.Splits) and R.Response;
-            %                             task "regression"
-            %       "Classification"    - the same; task "classification"
+            %                             must be WS.Splits, and R.Model
+            %                             must start with modelRecipe(WS))
+            %                             and R.Response; task "regression"
+            %       "Classification"    - the same; task "classification";
+            %                             R.Response (the class column)
+            %                             must be that of WS.Original
             %   A model result with test results (TestPredicted or
             %   TestReport) records that the test rows were seen. R.Restore
             %   is kept in WS.Restores. WS = accept(..., InputStamps=T)
@@ -404,9 +416,19 @@ classdef WorkflowState
                     needFields(result, "Selection", window);
                     selection = result.Selection;
                     needFields(selection, ["Kind" "Step" "Ranges"], window + " Selection");
+                    stage = "selection";
+                    if isfield(result, 'Decision') && string(result.Decision) == "none"
+                        % Nothing accepted or dismissed: no decision to
+                        % record. The stage stays as it was; the window can
+                        % be reopened where it was left.
+                        obj.Restores.(stage) = restore;
+                        return
+                    end
+                    if obj.isCurrent(stage, ticket)
+                        obj.checkSelectionInputs(result, selection);
+                    end
                     obj = obj.setSelection(selection.Kind, selection.Step, ...
                         Ranges=selection.Ranges, InputStamps=ticket);
-                    stage = "selection";
                 otherwise   % Model, Classification
                     needFields(result, ["Model" "Fitted" "CV"], window);
                     task = "regression";
@@ -424,9 +446,17 @@ classdef WorkflowState
                     if isfield(result, 'Splits')
                         extra = [extra, {'Splits', result.Splits}];
                     end
-                    if task == "regression" && isfield(result, 'Response') && ...
-                            isnumeric(result.Response) && isscalar(result.Response)
+                    if isfield(result, 'Response') && ~isempty(result.Response)
                         extra = [extra, {'Response', result.Response}];
+                    end
+                    if obj.isCurrent("model", ticket) && isa(result.Model, 'patworks.Pipeline')
+                        % The model windows put the workflow's recipe and
+                        % selection in front of the estimator.
+                        steps = result.Model.Steps;
+                        if ~isequaln(steps(1:end-1), obj.inputSteps())
+                            error('patworks:app:OtherRecipe', ['The model was made with another ' ...
+                                'recipe than modelRecipe(WS): open the window with Recipe=modelRecipe(WS).']);
+                        end
                     end
                     args = [{'Fitted', result.Fitted, 'CV', result.CV, 'Task', task, ...
                         'TestSeen', seen, 'InputStamps', ticket}, extra];
@@ -454,6 +484,7 @@ classdef WorkflowState
             rowsChanged = ~isequal(old.keepRows(data), curation.keepRows(data));
             columnsChanged = ~isequal(old.keepColumns(data.Axis), curation.keepColumns(data.Axis));
             obj.Curation = curation;
+            obj.Restores.data = [];   % accept sets it again for a window result
             if rowsChanged
                 obj = obj.bump("rows");
             end
@@ -497,6 +528,7 @@ classdef WorkflowState
             changed = ~isequaln(obj.Explore, result);
             obj.Explore = result;
             obj = obj.record("explore", changed, options.InputStamps);
+            obj.Restores.explore = [];   % accept sets it again for a window result
         end
 
         function obj = setSplits(obj, splits, options)
@@ -550,6 +582,7 @@ classdef WorkflowState
             obj.Splits = splits;
             obj.SplitsScheme = scheme;
             obj = obj.record("splits", changed, options.InputStamps);
+            obj.Restores.splits = [];   % accept sets it again for a window result
         end
 
         function obj = useDefaultSplits(obj)
@@ -603,6 +636,7 @@ classdef WorkflowState
             changed = ~isequaln(obj.Recipe, recipe);
             obj.Recipe = recipe;
             obj = obj.record("recipe", changed, options.InputStamps);
+            obj.Restores.recipe = [];   % accept sets it again for a window result
         end
 
         function obj = setSelection(obj, kind, step, options)
@@ -634,6 +668,7 @@ classdef WorkflowState
             changed = ~isequaln(obj.Selection, value);
             obj.Selection = value;
             obj = obj.record("selection", changed, options.InputStamps);
+            obj.Restores.selection = [];   % accept sets it again for a window result
         end
 
         function obj = setModel(obj, model, options)
@@ -644,7 +679,10 @@ classdef WorkflowState
             %   O{:}) ([] when not run); O is a struct of the other
             %   crossValidate options (Scoring, NJobs, Seed, ...; [] to
             %   read them from CV). Task=TASK and Response=K set the task
-            %   and the response (default: the current ones). Splits=S
+            %   and the response (default: the current ones); for
+            %   classification K is the class column the classifier was
+            %   fitted on, which must be that of WS.Original with current
+            %   inputs (patworks:app:Response). Splits=S
             %   names the splits the CV used. With current inputs a CV
             %   needs the splits and must use them (patworks:app:NoSplits,
             %   patworks:app:CVSplits). TestSeen=true records that results
@@ -682,13 +720,23 @@ classdef WorkflowState
                 task = obj.Task;
             end
             response = obj.Response;
+            classColumn = [];
             if ~isempty(options.Response)
-                if ~(isnumeric(options.Response) && isreal(options.Response) && ...
-                        isfinite(options.Response) && options.Response == fix(options.Response) && ...
-                        options.Response >= 1)
-                    error('patworks:app:Response', 'Response must be a column number of Y.');
+                if task == "classification"
+                    if ~((isstring(options.Response) || ischar(options.Response)) && ...
+                            isscalar(string(options.Response)))
+                        error('patworks:app:Response', ...
+                            'For classification Response is the class column of the data (text).');
+                    end
+                    classColumn = string(options.Response);
+                else
+                    if ~(isnumeric(options.Response) && isreal(options.Response) && ...
+                            isfinite(options.Response) && options.Response == fix(options.Response) && ...
+                            options.Response >= 1)
+                        error('patworks:app:Response', 'Response must be a column number of Y.');
+                    end
+                    response = double(options.Response);
                 end
-                response = double(options.Response);
             end
             obj = obj.setTask(task, Response=response);
             ticket = options.InputStamps;
@@ -696,6 +744,11 @@ classdef WorkflowState
                 ticket.task = obj.Stamps.task;   % the model decides the task
             end
             current = obj.isCurrent("model", ticket);
+            if current && ~isempty(classColumn) && classColumn ~= string(obj.Original.ClassColumn)
+                error('patworks:app:Response', ...
+                    'The classifier was fitted on the classes of "%s", not on the class column of WS.Original ("%s").', ...
+                    classColumn, string(obj.Original.ClassColumn));
+            end
             if current && ~isempty(options.Splits)
                 if isempty(obj.Splits)
                     error('patworks:app:NoSplits', ...
@@ -725,6 +778,7 @@ classdef WorkflowState
             obj.CV = cv;
             obj.CVOptions = cvOptions;
             obj = obj.record("model", changed, ticket);
+            obj.Restores.model = [];   % accept sets it again for a window result
             obj.ModelAcceptedAt = obj.Revision;
             if options.TestSeen && obj.TestSeenAt == 0
                 obj.TestSeenAt = obj.Revision;
@@ -832,8 +886,20 @@ classdef WorkflowState
             end
             hasModel = ~isempty(obj.Inputs.model);
             scheme = obj.SplitsScheme;
-            usesY = hasModel || (isstruct(scheme) && isfield(scheme, 'Labels'));
             y = [];
+            usesY = hasModel;
+            if ~hasModel && isstruct(scheme) && ~isempty(obj.Inputs.splits) && ...
+                    any(isfield(scheme, {'Labels', 'Classes'}))
+                % The splits read y only when they are stratified by it.
+                known = obj.knownResponses();
+                labels = [];
+                for field = ["Labels" "Classes"]
+                    if isfield(scheme, field)
+                        labels = scheme.(field);
+                    end
+                end
+                usesY = ~isempty(known) && isequaln(labels, known);
+            end
             if usesY
                 y = obj.responses();
                 if obj.Task == "classification"
@@ -935,6 +1001,14 @@ classdef WorkflowState
             tf = isempty(ticket) || isequal(ticket, obj.inputStamps(stage));
         end
 
+        function steps = inputStepsOf(~, recipe)
+            % The steps of a recipe (none for []).
+            steps = cell(1, 0);
+            if ~isempty(recipe)
+                steps = recipe.Steps;
+            end
+        end
+
         function steps = inputSteps(obj)
             % Recipe steps, then the selection step.
             steps = cell(1, 0);
@@ -972,7 +1046,10 @@ classdef WorkflowState
                 elseif ismember(names(k), ["Labels" "Classes"]) && ~isempty(y) && isequal(value, y)
                     text = "y";
                 else
-                    text = codeFor(value);
+                    text = samplesColumnCode(cal, value);
+                    if strlength(text) == 0
+                        text = codeFor(value);
+                    end
                 end
                 parts(k) = names(k) + "=" + text;
             end
@@ -986,6 +1063,39 @@ classdef WorkflowState
             end
             lines = ["% CV splits over the calibration rows", ...
                 "splits = patworks.modelSelection.makeSplits(cal.NumSamples, " + strjoin(parts, ", ") + ");"];
+        end
+
+        function y = knownResponses(obj)
+            % responses(WS), or [] when the data has none to read.
+            try
+                y = obj.responses();
+            catch
+                y = [];
+            end
+        end
+
+        function checkSelectionInputs(obj, result, selection)
+            % A VariableSelection result made on WS.Splits and WS.Recipe.
+            if isfield(result, 'Splits') && ~isempty(result.Splits)
+                if isempty(obj.Splits)
+                    error('patworks:app:NoSplits', ...
+                        'Set the splits first and open VariableSelection with Splits=WS.Splits.');
+                end
+                if ~isequaln(result.Splits, obj.Splits)
+                    error('patworks:app:CVSplits', ...
+                        'The selection was made on other splits than WS.Splits.');
+                end
+            end
+            if isfield(result, 'Recipe')
+                expected = obj.Recipe;
+                if ~isempty(selection.Step)
+                    expected = patworks.Pipeline([obj.inputStepsOf(obj.Recipe), {selection.Step}]);
+                end
+                if ~isequaln(result.Recipe, expected)
+                    error('patworks:app:OtherRecipe', ['The selection was made with another ' ...
+                        'recipe than WS.Recipe: open VariableSelection with Recipe=WS.Recipe.']);
+                end
+            end
         end
 
         function lines = exploreLines(obj)
@@ -1109,7 +1219,7 @@ function names = inputsOf(stage)
         case "recipe"
             names = "columns";
         case "selection"
-            names = ["rows" "columns" "splits" "recipe"];
+            names = ["rows" "columns" "task" "splits" "recipe"];
         case "model"
             names = ["rows" "columns" "task" "splits" "recipe" "selection"];
         otherwise
@@ -1166,6 +1276,19 @@ function text = codeFor(value)
                 'An anonymous function cannot be written as code: %s.', text);
         end
         text = "@" + text;
+    elseif iscategorical(value) && ismatrix(value)
+        % The labels and the categories (in order), so isequal holds.
+        text = "categorical(" + codeFor(string(value)) + ", " + ...
+            codeFor(reshape(string(categories(value)), 1, [])) + ")";
+        if isordinal(value)
+            text = extractBefore(text, strlength(text)) + ", Ordinal=true)";
+        end
+    elseif isdatetime(value) && ismatrix(value)
+        text = "datetime(" + codeFor(posixtime(value)) + ", ConvertFrom=""posixtime""";
+        if strlength(string(value.TimeZone)) > 0
+            text = text + ", TimeZone=" + codeFor(string(value.TimeZone));
+        end
+        text = text + ")";
     elseif isobject(value) && ~isstring(value)
         text = objectCode(value);
     elseif ~ismatrix(value) || issparse(value)
@@ -1423,5 +1546,24 @@ function value = curatedOrEmpty(curation, data)
         value = curation.apply(data);
     catch
         value = [];
+    end
+end
+
+function text = samplesColumnCode(cal, value)
+    % cal.Samples.NAME when VALUE is a Samples column of cal ("" otherwise),
+    % so a scheme grouped or stratified by a column (categorical, datetime,
+    % ...) is written as the column it reads.
+    text = "";
+    samples = cal.Samples;
+    names = string(samples.Properties.VariableNames);
+    for k = 1:numel(names)
+        if isequaln(samples.(names(k)), value)
+            if isvarname(names(k))
+                text = "cal.Samples." + names(k);
+            else
+                text = "cal.Samples.(""" + names(k) + """)";
+            end
+            return
+        end
     end
 end
