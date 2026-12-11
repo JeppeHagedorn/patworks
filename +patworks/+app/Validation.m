@@ -2819,7 +2819,8 @@ end
 function ax = confusionAxes(ax, tag)
     T = patworks.app.internal.AppTheme;
     patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
-    set(ax, 'Tag', char(tag), 'YDir', 'reverse', 'XGrid', 'off', 'YGrid', 'off', 'Box', 'on');
+    set(ax, 'Tag', char(tag), 'YDir', 'reverse', 'XGrid', 'off', 'YGrid', 'off', 'Box', 'on', ...
+        'NextPlot', 'add');
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', '', 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
     set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'Color', T.MutedText);
