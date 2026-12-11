@@ -137,6 +137,12 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
 4. **Copy as code**: `generateCode()` returns a script using only public API;
    running it on the same inputs reproduces `result()` exactly (§4), every
    field except `Restore`. A button copies it to the clipboard.
+3b. **Stable layout**: text in a tiled layout's tile decorations (title,
+   subtitle) is set once. Titles and info lines that change with the state
+   are drawn by `patworks.app.internal.TileHeader` (or ScatterView with
+   `FixedHeader=true`): a tile title that changed while a hidden window was
+   receiving its first size could leave the layout with a stale
+   measurement (`tools/probeAppLayout`, `AppLayoutStabilityTest`).
 4a. **Restore**: every window takes `Restore=`, the plain struct of
    `restorePoint()` (AppWindow: Window, FormatVersion, InputStamp, State,
    Fields), and reopens with the same decisions and view. A window's
