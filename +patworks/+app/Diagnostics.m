@@ -2062,7 +2062,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             T.CooksDistance(calRows) = cook;
             T.NormalizedCooksD(calRows) = cook / L.CooksDCutoff;
             T.Archetype = patworks.diagnostics.internal.triageArchetypes(T.ReducedT2, T.ReducedQ, ...
-                T.NormalizedCooksD, T.AbsStudentizedY);
+                T.NormalizedCooksD, T.AbsStudentizedY, T.Training);
             L.Method = "refit";
             obj.Triage(key) = struct('Table', T, 'Limits', L);
         end
@@ -2930,11 +2930,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 case "t2q"
                     x = T.T2;
                     y = T.Q;
-                    % Each row's T² limit is T2 / ReducedT2: the calibration
-                    % limit for the training rows and, where the model has
-                    % one, the prediction limit for new rows. Both are drawn
-                    % (the second as the curve) and named.
-                    [calLimit, newLimit] = t2Limits(T, L.T2Critical);
+                    % Each cohort against its own T² limit (as ReducedT2): the
+                    % exact calibration limit for the training rows and the
+                    % prediction limit for new rows (Tracy, Young & Mason
+                    % 1992). Both are drawn (the second as the curve) and named.
+                    calLimit = L.T2CalibrationLimit;
+                    newLimit = NaN;
+                    if any(~T.Training)
+                        newLimit = L.T2PredictionLimit;
+                    end
                     aids.X = calLimit;
                     aids.Y = L.QCritical;
                     aids.Name = sprintf('%g %% limits (T² of the calibration rows, Q)', 100 * L.Confidence);
@@ -3069,13 +3073,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 0.8824 0.3412 0.3490; 0.3490 0.6314 0.3098; 0.6902 0.4784 0.6314];
             colors = palette(mod((1:numel(names)) - 1, size(palette, 1)) + 1, :);
             aids.Colors = colors(code, :);
+            % The region names of the outlier maps (the orthogonal outlier is
+            % the "spectral-residual" archetype of sampleDiagnostics).
+            known = ["inlier", "vertical-outlier", "good-leverage", "bad-leverage", "spectral-residual"];
+            shown = ["Regular", "Vertical outlier", "Good leverage point", "Bad leverage point", ...
+                "Orthogonal outlier"];
             aids.KeyNames = upper(extractBefore(replace(names, "-", " "), 2)) + ...
                 extractAfter(replace(names, "-", " "), 1);
+            [isKnown, at] = ismember(names, known);
+            aids.KeyNames(isKnown) = shown(at(isKnown));
             aids.KeyColors = colors;
             labels = [obj.modelLabel() + " robust score distance", "Standardized residual", ...
                 "Robust outlier map (Hubert & Vanden Branden 2003): regular · vertical outliers " + ...
                 "(|residual| above, score distance below) · good leverage (score distance above, " + ...
-                "residual below) · bad leverage (both above)"];
+                "residual and orthogonal distance below) · bad leverage (both above) · orthogonal " + ...
+                "outliers (orthogonal distance above, residual below)"];
         end
 
         function [values, support, text] = dualCoefficients(obj)
@@ -3792,23 +3804,6 @@ function [q, t2] = pathOf(path, isCal, row)
         index = nnz(~isCal(1:row));
         q = path.Test.Q(index, :);
         t2 = path.Test.T2(index, :);
-    end
-end
-
-function [calibration, newRows] = t2Limits(T, fallback)
-    % The T² limit of the calibration rows and of the new rows: each row's
-    % T2 / ReducedT2 (NaN for new rows when there are none).
-    perRow = T.T2 ./ T.ReducedT2;
-    usable = isfinite(perRow) & perRow > 0;
-    calibration = fallback;
-    at = find(usable & T.Training, 1);
-    if ~isempty(at)
-        calibration = perRow(at);
-    end
-    newRows = NaN;
-    at = find(usable & ~T.Training, 1);
-    if ~isempty(at)
-        newRows = perRow(at);
     end
 end
 
