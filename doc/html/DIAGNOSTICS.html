@@ -239,6 +239,11 @@ refused: spectra with <code>NaN</code> or <code>Inf</code> raise <code>patworks:
 (also for a model fitted with <code>MissingX=&quot;em&quot;</code>), and training rows that are
 not the model's calibration samples
 <code>patworks:diagnostics:InfluenceCalibrationOnly</code>.</p>
+<p>A PLS that extracted fewer stable components than <code>NumComponents</code> (a
+rank-deficient X, for example SNV on three variables with three
+components) is still diagnosed: its studentized residual uses the closed
+form on the informative components only, and <code>limits.StableComponents</code>
+gives their number (equal to <code>NumComponents</code> otherwise).</p>
 <table>
 <thead><tr><th>Model</th><th>T², Q</th><th>Leverage</th><th>Residual</th><th>Studentized</th><th>Cook's distance</th><th>Extra columns</th></tr></thead>
 <tbody>

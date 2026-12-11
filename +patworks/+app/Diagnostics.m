@@ -331,6 +331,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.OpenSeconds.Controls = toc(started) - obj.OpenSeconds.Inputs - obj.OpenSeconds.Table;
             obj.showWindow(visible, started);
+            if obj.RefitDropped
+                obj.setStatus("Reopened with Cook's distance ""conditional"": the refit is not computed " + ...
+                    "on opening; choose Refit (slow, Esc stops) to compute it.");
+            end
         end
 
         % ---- properties ----------------------------------------------------
@@ -608,6 +612,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.TemplateReason ~= ""
                 error('patworks:app:NoCV', '%s', obj.TemplateReason);
             end
+            if obj.IsRunning
+                return   % R or CV during a refit or importance run: ignored
+            end
             stopwatch = tic;
             if isempty(obj.CVResult)
                 obj.setStatus("Cross-validating …");
@@ -617,8 +624,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             compute = toc(stopwatch);
             candidate = obj.State;
             candidate.CV = true;
+            previous = obj.UseCV;
             obj.UseCV = obj.TaskName == "regression";   % a classifier's plot shows class scores
-            obj.transact(sprintf('Cross-validated (%d splits, %.1f s)', numel(obj.Splits), compute), candidate);
+            try
+                obj.transact(sprintf('Cross-validated (%d splits, %.1f s)', numel(obj.Splits), compute), candidate);
+            catch problem
+                obj.UseCV = previous;   % the view follows the state, which did not change
+                rethrow(problem);
+            end
         end
 
         function computeImportance(obj)
@@ -1017,7 +1030,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % The order changes with the table only (a selection keeps it).
             if ~(isfield(obj.View, 'Table') && isequaln(obj.View.Table, view.Table) && ...
                     numel(obj.Order) == height(view.Table))
-                obj.Order = obj.tableOrder(view.Table);
+                obj.Order = obj.tableOrder(view.Table, view.Limits);
             end
             obj.View = view;
         end
@@ -1047,6 +1060,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if sameInput
                 refill(obj.Triage, fields, 'TriageKeys', 'TriageValues');
+                % Keys of an older Restore ("refit", without the response)
+                % are not this window's: dropped, so nothing reads them.
+                old = keys(obj.Triage);
+                old = old(~contains(old, '|'));
+                if ~isempty(old)
+                    remove(obj.Triage, old);
+                end
                 refill(obj.ExplainCache, fields, 'ExplainKeys', 'ExplainValues');
                 if isfield(fields, 'CVResult')
                     obj.CVResult = fields.CVResult;
@@ -1066,6 +1086,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         state.Explain.(name) = defaults.(name);
                     end
                 end
+            end
+            % A refit Cook's distance is computed on Refit only (Esc stops
+            % it), never on opening: without its table the method goes
+            % back to "conditional" and the status bar says so.
+            if isstruct(state) && isfield(state, 'Method') && state.Method == "refit" && ...
+                    obj.TriageReason == "" && ~isKey(obj.Triage, obj.triageKey(state))
+                state.Method = "conditional";
+                obj.RefitDropped = true;
             end
             if ~sameInput && isstruct(state)
                 state.CV = false;
@@ -1216,6 +1244,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
     properties (Access = private)
         restoredViews (1,1) logical = false
+        RefitDropped (1,1) logical = false   % a Restore asked for refit Cook's, not computed on opening
     end
 
     methods (Access = private)
@@ -1264,7 +1293,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.InputKind = "matrix";
                 args = {};
                 if obj.TaskName == "classification"
-                    args = {'Samples', table(reshape(y, [], 1), 'VariableNames', {'Class'})};
+                    % ClassColumn: numeric labels are labels too (SpectralData
+                    % finds a Class column by itself only for text labels).
+                    args = {'Samples', table(reshape(y, [], 1), 'VariableNames', {'Class'}), ...
+                        'ClassColumn', "Class"};
                 else
                     if ~isnumeric(y)
                         error('patworks:app:TargetSize', 'A regression model needs numeric reference values Y.');
@@ -1390,14 +1422,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 elseif obj.NumOutputs == count
                     obj.ModelColumns = 1:count;
                 else
-                    obj.ModelColumns = [];
-                    reason = "The model predicts " + obj.NumOutputs + " responses and the data has " + ...
-                        count + ": pass the data with the model's responses only (D.response(...)).";
-                    if obj.TriageReason == ""
-                        obj.TriageReason = reason;
-                        obj.Cache.Predicted = predict(obj.Fitted, obj.Data);   % the plain table
-                    end
-                    obj.TemplateReason = reason;
+                    % Which data response is which output is not known (a
+                    % model keeps no response names): never pair them by
+                    % position, refuse.
+                    error('patworks:app:ResponseMismatch', ['The model predicts %d responses and ' ...
+                        'the data has %d: pass the data with the model''s responses only, in the ' ...
+                        'order it was fitted on (D.response(...)).'], obj.NumOutputs, count);
                 end
             end
         end
@@ -1773,20 +1803,33 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Cache.Generic = T;
         end
 
-        function order = tableOrder(obj, T)
+        function order = tableOrder(obj, T, limits)
             % Most atypical first: the largest scaled statistic, the largest
             % |residual|, or the misclassified rows.
+            if nargin < 3
+                limits = [];
+            end
             n = numel(obj.IsCal);
             order = (1:n).';
             if isempty(T)
                 return
             end
             if obj.TriageReason == ""
-                % NaN (a statistic the model does not define) is skipped;
-                % KernelPLS (no T², Q or Cook's) by |studentized| / 2.
-                key = max([T.ReducedT2, T.ReducedQ, T.NormalizedCooksD], [], 2);
-                none = isnan(key);
-                key(none) = T.AbsStudentizedY(none) / 2;
+                % The largest of T² and Q over their limits and Cook's over
+                % 4/N. A row without Cook's distance (a new row, or a model
+                % without it: KernelPLS) counts its |studentized| residual
+                % over 2 instead (the prediction form for new rows, as the
+                % triage archetype does), RobustPLS its |standardized|
+                % residual over its cutoff. NaN (not defined) is skipped.
+                influence = T.NormalizedCooksD;
+                none = isnan(influence);
+                influence(none) = T.AbsStudentizedY(none) / 2;
+                parts = [T.ReducedT2, T.ReducedQ, influence];
+                if ismember('StandardizedResidual', T.Properties.VariableNames) && ...
+                        isstruct(limits) && isfield(limits, 'StandardizedResidualCutoff')
+                    parts(:, end+1) = abs(T.StandardizedResidual) / limits.StandardizedResidualCutoff;
+                end
+                key = max(parts, [], 2);
                 key(isnan(key)) = -Inf;
             elseif obj.TaskName == "classification"
                 key = double(~T.Correct);
@@ -1925,6 +1968,45 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
         end
 
+        function name = predictedLabelClass(obj)
+            % The class of the labels predict returns (once).
+            name = obj.cached('PredictedLabelClass', @() ...
+                string(class(predict(obj.Fitted, obj.Data.X(1, :), Metadata=obj.Meta))));
+        end
+
+        function text = labelConversion(obj)
+            % The expression that turns LABELS into the type predict returns.
+            switch obj.predictedLabelClass()
+                case "logical"
+                    text = "string(LABELS) == ""true""";
+                case "categorical"
+                    text = "categorical(string(LABELS))";
+                case "cell"
+                    text = "cellstr(string(LABELS))";
+                case "string"
+                    text = "string(LABELS)";
+                otherwise   % numeric
+                    text = "double(string(LABELS))";
+            end
+        end
+
+        function truth = labelsAsPredicted(obj)
+            % The class labels of the data in the type predict returns.
+            labels = obj.Data.classLabels();
+            switch obj.predictedLabelClass()
+                case "logical"
+                    truth = string(labels) == "true";
+                case "categorical"
+                    truth = categorical(string(labels));
+                case "cell"
+                    truth = cellstr(string(labels));
+                case "string"
+                    truth = string(labels);
+                otherwise
+                    truth = double(string(labels));
+            end
+        end
+
         function text = importanceOn(obj)
             % Which rows the importance is computed on, said plainly.
             [rows, optimistic] = obj.importanceRows();
@@ -1964,7 +2046,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             [groups, names] = obj.explainGroups(explain);
             rows = obj.importanceRows();
             X = obj.Data.X(rows, :);
-            reference = obj.View.Table.(obj.labelColumn())(rows);
+            if obj.TaskName == "classification"
+                % The true labels in the type the model predicts (numeric,
+                % categorical or text), so that accuracy compares like with like.
+                truth = obj.labelsAsPredicted();
+                reference = truth(rows);
+            else
+                reference = obj.View.Table.Reference(rows);
+            end
             if obj.TaskName == "classification"
                 target = {'PredictionType', "labels"};
             else
@@ -2293,7 +2382,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             W = patworks.app.internal.WindowInput;
             assigned = ["diagnostics", "limits", "predicted", "ids", "scan", "cohort", "truth", ...
                 "cal", "y", "splits", "cv", "meta", "groups", "groupNames", "background", "calRows", ...
-                "pick", "importanceRows", "importance", "importanceOn", "shapleyRows", "shapley", "k", "flags", "pdp", "ale", ...
+                "pick", "importanceRows", "importance", "importanceOn", "trueLabels", "shapleyRows", "shapley", "k", "flags", "pdp", "ale", ...
                 "kept", "proposal", "calibration", "originalIDs", "originalScan"];
             if obj.TemplateText ~= ""
                 assigned(end+1) = "model";
@@ -2312,7 +2401,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 yName = W.codeName(obj.YName, "y");
                 call = "patworks.SpectralData(" + source;
                 if obj.TaskName == "classification"
-                    call = call + ", Samples=table(reshape(" + yName + ", [], 1), VariableNames=""Class"")";
+                    call = call + ", Samples=table(reshape(" + yName + ", [], 1), VariableNames=""Class""), ClassColumn=""Class""";
                 else
                     call = call + ", Y=double(" + yName + "(:))";
                 end
@@ -2422,6 +2511,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 target = ", Response=" + obj.OutputColumn;
             end
             if state.Importance
+                referenceText = "diagnostics.Reference(importanceRows)";
+                if obj.TaskName == "classification"
+                    % The true labels in the type the model predicts.
+                    lines(end+1) = "trueLabels = " + replace(obj.labelConversion(), "LABELS", ...
+                        D + ".classLabels()") + ";   % as " + obj.predictedLabelClass() + ", the type predict returns";
+                    referenceText = "trueLabels(importanceRows)";
+                end
                 [~, optimistic] = obj.importanceRows();
                 if optimistic
                     % No held-out rows: the rows the model was fitted on, so
@@ -2443,7 +2539,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     common = common + target;
                 end
                 lines = [lines, "importance = patworks.explain.permutationImportance(" + fittedName + ...
-                    ", " + D + ".X(importanceRows, :), diagnostics." + obj.labelColumn() + "(importanceRows), ...", ...
+                    ", " + D + ".X(importanceRows, :), " + referenceText + ", ...", ...
                     "    " + common + ");", ...
                     "importanceOn = " + quoted(obj.importanceOn()) + ";   % the rows it is computed on"];
             end
@@ -2866,7 +2962,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.TemplateReason ~= ""
                 cvTip = obj.TemplateReason;
             end
-            set(obj.UI.CV, 'Enable', matlab.lang.OnOffSwitchState(obj.TemplateReason == ""), 'Tooltip', char(cvTip));
+            set(obj.UI.CV, 'Enable', matlab.lang.OnOffSwitchState(obj.TemplateReason == "" && ~obj.IsRunning), ...
+                'Tooltip', char(cvTip));
             for name = ["importance", "shapley", "pdp"]
                 button = obj.UI.(upper(extractBefore(name, 2)) + extractAfter(name, 1));
                 button.Enable = matlab.lang.OnOffSwitchState(obj.Available.(name) == "");
@@ -3414,6 +3511,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     else
                         values = contributions.T2Amplitude;
                         name = "T²";
+                        if ~obj.isSimca()
+                            % modelContributions splits the T² of N-divisor
+                            % score variances; the table and the T² map use
+                            % N-1 variances (one T² definition): scaled so
+                            % the squares sum to the T² shown.
+                            n = size(obj.Final.XScores, 1);
+                            values = values * sqrt((n - 1) / n);
+                        end
                     end
                     calibration = values(reference, :);
                     band = max(abs(calibration), [], 1);
@@ -3423,7 +3528,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'DisplayName', char(obj.Keys.label(row)));
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(true);
-                    ax.YLabel.String = name + " amplitude (squared and summed: " + name + ")";
+                    ax.YLabel.String = name + " amplitude (squared and summed: the " + name + " of the table)";
                     g.Header.setInfo(label + " · " + name + " contributions of " + obj.rowLabel(row) + ...
                         " (patworks.diagnostics.modelContributions)");
                 case "lvpath"

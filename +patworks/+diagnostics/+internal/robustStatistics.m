@@ -70,18 +70,29 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     residualCutoff = sqrt(patworks.internal.robust.chi2Quantile(options.Confidence, 1));
     sigma = sqrt(max(double(estimator.ResidualCovariance(options.Response, options.Response)), 0));
 
+    % Q is divided by the squared cutoff; a zero cutoff (every training OD
+    % at rounding level) is floored at the rounding level of the
+    % training rows, not at realmin, so ReducedQ stays a readable ratio.
+    qCritical = max(odCutoff^2, max(tolerance)^2);
+    qCritical = max(qCritical, realmin);
     sd = sdCal;
     od = odCal;
     X = Xp;
     Y = YTrain;
     if ~isempty(XTest)
         Xt = double(patworks.outliers.internal.applyPrefix(XTest, prefix, options.Metadata));
-        [sdTe, odTe] = distances(estimator, Xt);
+        [sdTe, odTe, deviationsTe] = distances(estimator, Xt);
         sd = [sd; sdTe];
         od = [od; odTe];
         X = [X; Xt];
         Y = [Y; YTest];
+        tolerance = [tolerance; 64 * eps(max(abs(deviationsTe), [], 2)) * sqrt(p)];
     end
+    % An orthogonal distance at rounding level is 0, as RobustPLS counts
+    % it (od <= OrthogonalCutoff + tolerance, RobustPLS.diagnostics and
+    % rsimpls): with X of rank A every OD is rounding noise and the cutoff
+    % is 0, and such rows are inliers with Q = 0, not orthogonal outliers.
+    od(od <= tolerance) = 0;
     predicted = double(estimator.predict(X));
     predicted = predicted(:, options.Response);
     reference = Y(:, options.Response);
@@ -97,7 +108,7 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     R.Extra = table(sd, od, standardized, 'VariableNames', ...
         {'ScoreDistance', 'OrthogonalDistance', 'StandardizedResidual'});
     R.Limits = struct('T2CalibrationLimit', max(sdCutoff^2, realmin), ...
-        'T2PredictionLimit', max(sdCutoff^2, realmin), 'QCritical', max(odCutoff^2, realmin), ...
+        'T2PredictionLimit', max(sdCutoff^2, realmin), 'QCritical', qCritical, ...
         'CooksDCutoff', NaN, 'Confidence', options.Confidence, 'StudentizedCutoff', NaN, ...
         'NumComponents', A, 'ScoreCutoff', sdCutoff, 'OrthogonalCutoff', odCutoff, ...
         'StandardizedResidualCutoff', residualCutoff);

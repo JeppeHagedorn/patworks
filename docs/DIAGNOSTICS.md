@@ -277,6 +277,12 @@ refused: spectra with `NaN` or `Inf` raise `patworks:diagnostics:MissingValues`
 not the model's calibration samples
 `patworks:diagnostics:InfluenceCalibrationOnly`.
 
+A PLS that extracted fewer stable components than `NumComponents` (a
+rank-deficient X, for example SNV on three variables with three
+components) is still diagnosed: its studentized residual uses the closed
+form on the informative components only, and `limits.StableComponents`
+gives their number (equal to `NumComponents` otherwise).
+
 | Model | T², Q | Leverage | Residual | Studentized | Cook's distance | Extra columns |
 | --- | --- | --- | --- | --- | --- | --- |
 | `PLS` | Hotelling T² with the calibration and new-row limits; Q with the Jackson–Mudholkar limit | hat value of [1 T] | y | yes | Cook (1977), training rows | |

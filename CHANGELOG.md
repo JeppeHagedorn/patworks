@@ -111,6 +111,21 @@ All notable changes to **PATworks** are documented in this file.
   out-of-fold class scores); permutation importance says which rows it
   uses (`result(app).ImportanceOn`, *training data: optimistic* without
   held-out rows) and leaves out held-out rows without a class label.
+  Second review: a model whose outputs do not match the data's responses
+  is refused (`patworks:app:ResponseMismatch`) instead of pairing them by
+  position; the table order counts the prediction-form |studentized| / 2
+  of rows without Cook's distance and RobustPLS's standardized residual;
+  a Restore with a refit Cook's distance it cannot reuse opens with
+  "conditional" (nothing computed on opening); R is ignored during a run;
+  importance of classifiers with numeric or categorical labels compares
+  the labels in the type `predict` returns; the T² contributions sum to
+  the table's (N−1) T²; a matrix with numeric class labels opens.
+- `patworks.diagnostics.sampleDiagnostics`: a rank-deficient PLS (fewer
+  stable components than `NumComponents`) is diagnosed with the closed-form
+  studentized residual on its stable components (`limits.StableComponents`)
+  instead of raising `patworks:outliers:SingularScores`; RobustPLS
+  orthogonal distances at rounding level are 0 (as RobustPLS counts them),
+  so a rank-A X has no orthogonal outliers and a readable `ReducedQ`.
 - `patworks.diagnostics.modelContributions(simca, X, Class=label)`: the Q
   and T² contributions of one class model of a fitted SIMCA (its PCA in
   class-centred, or autoscaled, units); new errors

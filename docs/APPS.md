@@ -1101,7 +1101,15 @@ decides.
 
 A model fitted on one response of data with several is diagnosed on that
 response only (`sampleDiagnostics(fitted, d.response(k), ...)` in the
-code), so a PLS1 on corn opens like one on beer.
+code), so a PLS1 on corn opens like one on beer. A model with another
+number of outputs than the data has responses is refused
+(`patworks:app:ResponseMismatch`): give the data with the model's
+responses only (`d.response(...)`), never paired by position. The table
+lists the most atypical rows first: T² and Q over their limits, Cook's
+distance over 4/N, and for a row without Cook's distance (a new row) its
+prediction-form |studentized residual| / 2 (RobustPLS: its |standardized
+residual| over the cutoff). With a matrix `X`, class labels `Y` may be
+numbers.
 
 `result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `ImportanceOn`, `Shapley` (one
 result per row of `ShapleyRows`), `PartialDependence`, `ALE`, `Flags`,

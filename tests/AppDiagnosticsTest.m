@@ -623,6 +623,172 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(other.generateCode(), fitted=knn, data=iris));
         end
 
+        function rankDeficientPLSIsDiagnosedOnItsStableComponents(testCase)
+            % Review num-1: SNV on three kept variables has rank 2; a PLS
+            % with 3 components keeps 2 stable ones. The triage must open,
+            % with the studentized residual on those, and say how many.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                'patworks:regression:UnstableComponents'));
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            window = [d.Axis(10) d.Axis(12)];
+            fitted = fit(patworks.Pipeline({patworks.preprocessing.RangeSelector(Ranges=window), ...
+                patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)}), cal, cal.Y(:, 1));
+            testCase.assumeLessThan(fitted.Steps{end}.MaxStableComponents, 3, 'The X must be rank-deficient.');
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            testCase.verifyEqual(limits.StableComponents, double(fitted.Steps{end}.MaxStableComponents));
+            testCase.verifyEqual(limits.NumComponents, 3);
+            testCase.verifyTrue(all(isfinite(T.StudentizedResidual)));
+            app = testCase.launch(fitted, d);
+            testCase.verifyTrue(isequaln(app.Table, T));
+        end
+
+        function robustRowsAtRoundingLevelAreInliers(testCase)
+            % Review num-2: with X of rank A every orthogonal distance is
+            % rounding noise and the cutoff 0; those rows are inliers with
+            % Q = 0, as RobustPLS counts them, never orthogonal outliers.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            window = [d.Axis(10) d.Axis(11)];   % two variables, two components
+            robust = fit(patworks.Pipeline({patworks.preprocessing.RangeSelector(Ranges=window), ...
+                patworks.regression.RobustPLS(NumComponents=2)}), cal, cal.Y(:, 1));
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
+            testCase.verifyEqual(T.Q, zeros(height(T), 1));
+            testCase.verifyEqual(T.ReducedQ, zeros(height(T), 1));
+            testCase.verifyFalse(any(T.Archetype == "spectral-residual"));
+            testCase.verifyGreaterThan(limits.QCritical, 0);
+        end
+
+        function newRowsAndRobustResidualsCountInTheOrder(testCase)
+            % Review: the table order (and so the default Shapley rows)
+            % counts the prediction-form |studentized| / 2 of a row without
+            % Cook's distance, and RobustPLS's |standardized residual| over
+            % its cutoff.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            T = app.Table;
+            influence = T.NormalizedCooksD;
+            influence(isnan(influence)) = T.AbsStudentizedY(isnan(influence)) / 2;
+            key = max([T.ReducedT2, T.ReducedQ, influence], [], 2);
+            key(isnan(key)) = -Inf;
+            [~, expected] = sort(key, 'descend');
+            testCase.verifyEqual(app.Order, expected);
+            testCase.verifyTrue(all(isfinite(key(~T.Training))), 'New rows count with their residual.');
+
+            cal = d.role("calibration");
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y(:, 1));
+            other = testCase.launch(robust, d);
+            T = other.Table;
+            L = other.Limits;
+            key = max([T.ReducedT2, T.ReducedQ, abs(T.StandardizedResidual) / L.StandardizedResidualCutoff], [], 2);
+            key(isnan(key)) = -Inf;
+            [~, expected] = sort(key, 'descend');
+            testCase.verifyEqual(other.Order, expected);
+        end
+
+        function aRestoredRefitIsNotComputedOnOpening(testCase)
+            % Review: a Restore with Method "refit" whose table is not in
+            % its cache (other inputs, or keys of an older Restore) opens
+            % with "conditional" and says so; nothing is computed.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.setMethod("refit");
+            restore = app.result().Restore;
+            same = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(same.Method, "refit", 'Same inputs: the cached refit comes back.');
+            cal = d.role("calibration");
+            other = fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1));
+            changed = testCase.launch(other, d, Restore=restore);
+            testCase.verifyEqual(changed.Method, "conditional");
+            testCase.verifySubstring(string(changed.Status), "not computed on opening");
+            older = restore;
+            older.Fields.TriageKeys = regexprep(older.Fields.TriageKeys, '\|.*$', '');
+            old = testCase.launch(fitted, d, Restore=older);
+            testCase.verifyEqual(old.Method, "conditional", 'Keys of an older Restore are not used.');
+        end
+
+        function mismatchedResponsesAreRefused(testCase)
+            % Review: a model with 2 outputs on data with 3 responses has
+            % no known pairing; the window refuses instead of pairing by position.
+            [d, ~] = beerPLS();
+            d3 = patworks.SpectralData(d.X, Axis=d.Axis, Y=[d.Y(:, 1), 2 * d.Y(:, 1) + 1, ...
+                d.Y(:, 1).^2], Samples=d.Samples);
+            cal = d3.role("calibration");
+            two = fit(patworks.regression.PLS(NumComponents=3), cal, cal.Y(:, 2:3));
+            testCase.verifyError(@() patworks.app.Diagnostics(two, d3, Visible="off"), ...
+                'patworks:app:ResponseMismatch');
+        end
+
+        function cvIsIgnoredDuringARun(testCase)
+            % Review: R during a refit run starts nothing and leaves the CV
+            % view as it was.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.ProgressFcn = @(a, k, ~) pressAt(a, k, 2, 'r');
+            app.setMethod("refit");
+            testCase.verifyEmpty(app.result().CV);
+            testCase.verifyFalse(app.UseCV);
+            testCase.verifyEqual(app.Method, "refit");
+        end
+
+        function classifiersWithNumericAndCategoricalLabelsExplain(testCase)
+            % Review cls-1: permutation importance of every catalogue
+            % classifier with numeric and with categorical class labels,
+            % in the window and in the generated code.
+            base = irisWithTest();
+            samples = base.Samples;
+            samples.Code = double(categorical(string(samples.Class)));
+            numeric = patworks.SpectralData(base.X, Axis=base.Axis, Samples=samples, ClassColumn="Code");
+            samples.Class = categorical(string(samples.Class));
+            named = patworks.SpectralData(base.X, Axis=base.Axis, Samples=samples, ClassColumn="Class");
+            models = {patworks.classification.PLSDA(NumComponents=2), ...
+                patworks.classification.SIMCA(NumComponents=2), ...
+                patworks.classification.SVMDA(Kernel="rbf", NJobs=1), ...
+                patworks.classification.KNN(NumNeighbors=5)};
+            for data = {numeric, named}
+                d = data{1};
+                cal = d.role("calibration");
+                for k = 1:numel(models)
+                    fitted = fit(models{k}, cal, cal.classLabels());
+                    app = testCase.launch(fitted, d);
+                    app.setExplain("Intervals", 2);
+                    app.setExplain("Repeats", 1);
+                    app.computeImportance();
+                    r = app.result();
+                    testCase.verifyNotEmpty(r.Importance, class(models{k}));
+                    testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d), ...
+                        class(models{k}));
+                end
+            end
+        end
+
+        function tSquaredContributionsSumToTheTableT2(testCase)
+            % Review cls-2: the squared T² amplitudes sum to the T² of the
+            % table (N-1 score variances), as the axis label says.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            for row = [3 testRow(d, 2)]
+                app.selectSample(row);
+                app.showDrill("t2contrib");
+                main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+                testCase.verifyEqual(sum(main.YData .^ 2), app.Table.T2(row), RelTol=1e-10);
+            end
+        end
+
+        function aMatrixWithNumericClassLabelsOpens(testCase)
+            % Review cls-3: numeric X with numeric class labels Y.
+            d = irisWithTest();
+            X = d.X;
+            y = double(categorical(string(d.classLabels())));
+            knn = fit(patworks.classification.KNN(NumNeighbors=5), X, y);
+            app = testCase.launch(knn, X, y);
+            testCase.verifyEqual(app.Task, "classification");
+            app.setExplain("Intervals", 2);
+            app.setExplain("Repeats", 1);
+            app.computeImportance();
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=knn, X=X, y=y));
+        end
+
         function reopensAsItWasWithoutComputingAgain(testCase)
             [d, fitted] = beerPLS();
             app = testCase.launch(fitted, d);
@@ -956,6 +1122,13 @@ function escapeAt(app, k, at)
     % Press Esc during a run, after step AT.
     if k == at
         key(app, 'escape');
+    end
+end
+
+function pressAt(app, k, at, name)
+    % Press a key during a run, after step AT.
+    if k == at
+        key(app, name);
     end
 end
 

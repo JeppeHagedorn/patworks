@@ -115,8 +115,11 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %   (4/N, a screening line), StudentizedCutoff (2), Confidence,
     %   Response, Method, NumTraining, NumComponents, ModelKind, Unavailable
     %   (table of the columns that are NaN and why), TrainingOnly (table of
-    %   the columns that are NaN for non-training rows and why) and
-    %   References; PLSDA adds
+    %   the columns that are NaN for non-training rows and why),
+    %   StableComponents (the components the statistics use: fewer than
+    %   NumComponents when a PLS extracted fewer stable ones, e.g. on a
+    %   rank-deficient X; its studentized residual then uses the closed
+    %   form on those) and References; PLSDA adds
     %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2(C;A))),
     %   OrthogonalCutoff ((m + s*z_C)^(3/2), univariate MCD of OD^(2/3) of
     %   the training rows) and StandardizedResidualCutoff (sqrt(chi2(C;1))).
@@ -287,6 +290,13 @@ function [T, limits] = sampleDiagnostics(model, data, options)
         'NumComponents', double(componentCount(model)), 'ModelKind', kind, ...
         'Unavailable', support.Unavailable, 'TrainingOnly', support.TrainingOnly, ...
         'References', support.References);
+    % The components the statistics use: fewer than NumComponents when a
+    % PLS extracted fewer stable ones (its studentized residual then uses
+    % those only).
+    limits.StableComponents = limits.NumComponents;
+    if isfield(estimatorLimits, 'StableComponents')
+        limits.StableComponents = double(estimatorLimits.StableComponents);
+    end
     for name = setdiff(support.Limits, string(fieldnames(limits)).', 'stable')
         limits.(name) = estimatorLimits.(name);
     end

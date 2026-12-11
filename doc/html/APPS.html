@@ -1006,7 +1006,15 @@ never applies. Hand it to the <a href="#data">Data</a> window (<code>Curation=</
 decides.</p>
 <p>A model fitted on one response of data with several is diagnosed on that
 response only (<code>sampleDiagnostics(fitted, d.response(k), ...)</code> in the
-code), so a PLS1 on corn opens like one on beer.</p>
+code), so a PLS1 on corn opens like one on beer. A model with another
+number of outputs than the data has responses is refused
+(<code>patworks:app:ResponseMismatch</code>): give the data with the model's
+responses only (<code>d.response(...)</code>), never paired by position. The table
+lists the most atypical rows first: T² and Q over their limits, Cook's
+distance over 4/N, and for a row without Cook's distance (a new row) its
+prediction-form |studentized residual| / 2 (RobustPLS: its |standardized
+residual| over the cutoff). With a matrix <code>X</code>, class labels <code>Y</code> may be
+numbers.</p>
 <p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>ImportanceOn</code>, <code>Shapley</code> (one
 result per row of <code>ShapleyRows</code>), <code>PartialDependence</code>, <code>ALE</code>, <code>Flags</code>,
 <code>Curation</code> and <code>Restore</code>;

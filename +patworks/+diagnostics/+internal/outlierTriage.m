@@ -91,14 +91,41 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     % (one definition across the library); for PCR the same formula,
     % s^2 = SSE/(N-A-1), calibration rows e/(s*sqrt(1-h)), new rows
     % e/(s*sqrt(1+h)) with h = 1/N + (t-tbar)*inv(Tc'Tc)*(t-tbar)'.
+    % A PLS that extracted fewer stable components than asked (a
+    % rank-deficient X: the later scores are exactly zero) has a singular
+    % score Gram matrix: its studentized residual then uses the closed form
+    % on the informative components only (the design rank of
+    % regressionInfluence, as HotellingT2 skips null components), and
+    % Limits.StableComponents says how many were used.
     studDet = [];
-    if strcmp(class(finalStep(model)), 'patworks.regression.PLS')
-        studDet = patworks.outliers.StudentizedResiduals(model).fit( ...
-            XTrain, YTrain, Metadata=options.Metadata);
+    final = finalStep(model);
+    stable = double(infData.ComponentCounts(end));
+    if strcmp(class(final), 'patworks.regression.PLS')
+        if isprop(final, 'MaxStableComponents') && final.MaxStableComponents > 0
+            stable = min(stable, double(final.MaxStableComponents));
+        end
+        if stable == double(infData.ComponentCounts(end))
+            try
+                studDet = patworks.outliers.StudentizedResiduals(model).fit( ...
+                    XTrain, YTrain, Metadata=options.Metadata);
+            catch problem
+                if problem.identifier ~= "patworks:outliers:SingularScores"
+                    rethrow(problem);
+                end
+                studDet = [];
+                stable = double(infData.DesignRank(end)) - 1;
+            end
+        end
+        if isempty(studDet)
+            pEff = double(infData.DesignRank(end));   % informative components + intercept
+            mseCal = max(sum(resCal.^2) / max(1, nCal - pEff), realmin);
+        end
+    end
+    if isempty(studDet)
+        signedCal = resCal ./ sqrt(mseCal * max(1 - levCal, eps));
+    else
         signedCal = responseColumn(studDet.predictResiduals(XTrain, YTrain, ...
             Metadata=options.Metadata, Workset=true), size(YTrain, 2), options.Response);
-    else
-        signedCal = resCal ./ sqrt(mseCal * max(1 - levCal, eps));
     end
     studCal = abs(signedCal);
     predCal = double(model.predict(XTrain, Metadata=options.Metadata));
@@ -200,7 +227,8 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         rawT2, rawQ, rawCook, 'VariableNames', {'Reference','Predicted','Residual', ...
         'Leverage','StudentizedResidual','T2','Q','CooksDistance'});
     result.Limits = struct('T2CalibrationLimit', t2CalLimit, 'T2PredictionLimit', t2PredLimit, ...
-        'QCritical', qLim, 'CooksDCutoff', cookLim, 'Confidence', options.Confidence);
+        'QCritical', qLim, 'CooksDCutoff', cookLim, 'Confidence', options.Confidence, ...
+        'StableComponents', stable);
 end
 
 function scores = latentScores(model, X, metadata)
