@@ -5,6 +5,37 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.diagnostics.sampleDiagnostics` now also takes PCR, PLS-DA,
+  RobustPLS and KernelPLS (alone or ending a `Pipeline`), with only the
+  statistics that are defined for each: PCR has every column (T² and Q of
+  its PCA part, N−1 score variances; residuals, leverage and Cook's distance
+  of the regression on the scores; `FitIntercept=false` is refused);
+  PLS-DA has T², Q, leverage and the residual of the 0/1 indicator of class
+  `Response` plus `Class` and `PredictedClass` (no studentized residual, no
+  Cook's distance: no published definition applies); RobustPLS has the
+  robust score and orthogonal distances, their cutoffs (Hubert & Vanden
+  Branden 2003; recomputed at `Confidence` from the training rows) and a
+  standardized residual, also as `T2`/`Q` (squared distances); KernelPLS has
+  the exact feature-space leverage and studentized residual. Unavailable
+  columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
+  reason), `TrainingOnly` (columns defined for training rows only) and
+  `References`, and `T2CalibrationLimit` and `T2PredictionLimit` (see the
+  numerical changes; `T2Critical` is kept and equals `T2CalibrationLimit`). RobustPLS archetypes
+  follow the robust outlier maps ("vertical-outlier", "bad-leverage",
+  "good-leverage", "spectral-residual", "inlier"). Spectra with `NaN` or
+  `Inf` raise `patworks:diagnostics:MissingValues` (also for a PLS fitted
+  with `MissingX="em"`, which is supported on complete data). New `Labels=` gives the class labels of a
+  numeric matrix for PLS-DA. A Pipeline whose prefix is not deterministic
+  and row-preserving now raises `patworks:diagnostics:UnsupportedModel`
+  (was `patworks:diagnostics:InfluencePrefix`). PCR and PLS-DA are pinned
+  to independent NumPy references in
+  `tests/fixtures/sample_diagnostics_reference.json` (the PLS numbers are
+  unchanged). `OutlierTriagePlot` accepts PCR through the same kernel.
+- `patworks.diagnostics.sampleDiagnosticsSupport(model)`: whether
+  `sampleDiagnostics` accepts a model (fitted or not), which columns it
+  fills, and the reason for each column it leaves empty, without computing
+  anything or raising an error; for the Diagnostics window. See
+  `docs/DIAGNOSTICS.md`.
 - `patworks.app.WorkflowState` (experimental): the graphics-free record of
   an app workflow for the coming Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their
@@ -68,37 +99,6 @@ All notable changes to **PATworks** are documented in this file.
   takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
   `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four
   regressors list them where they apply.
-- `patworks.diagnostics.sampleDiagnostics` now also takes PCR, PLS-DA,
-  RobustPLS and KernelPLS (alone or ending a `Pipeline`), with only the
-  statistics that are defined for each: PCR has every column (T² and Q of
-  its PCA part, N−1 score variances; residuals, leverage and Cook's distance
-  of the regression on the scores; `FitIntercept=false` is refused);
-  PLS-DA has T², Q, leverage and the residual of the 0/1 indicator of class
-  `Response` plus `Class` and `PredictedClass` (no studentized residual, no
-  Cook's distance: no published definition applies); RobustPLS has the
-  robust score and orthogonal distances, their cutoffs (Hubert & Vanden
-  Branden 2003; recomputed at `Confidence` from the training rows) and a
-  standardized residual, also as `T2`/`Q` (squared distances); KernelPLS has
-  the exact feature-space leverage and studentized residual. Unavailable
-  columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
-  reason), `TrainingOnly` (columns defined for training rows only) and
-  `References`, and `T2Critical` is replaced by `T2CalibrationLimit` and
-  `T2PredictionLimit` (see the numerical changes). RobustPLS archetypes
-  follow the robust outlier maps ("vertical-outlier", "bad-leverage",
-  "good-leverage", "spectral-residual", "inlier"). Spectra with `NaN` or
-  `Inf` raise `patworks:diagnostics:MissingValues` (also for a PLS fitted
-  with `MissingX="em"`, which is supported on complete data). New `Labels=` gives the class labels of a
-  numeric matrix for PLS-DA. A Pipeline whose prefix is not deterministic
-  and row-preserving now raises `patworks:diagnostics:UnsupportedModel`
-  (was `patworks:diagnostics:InfluencePrefix`). PCR and PLS-DA are pinned
-  to independent NumPy references in
-  `tests/fixtures/sample_diagnostics_reference.json` (the PLS numbers are
-  unchanged). `OutlierTriagePlot` accepts PCR through the same kernel.
-- `patworks.diagnostics.sampleDiagnosticsSupport(model)`: whether
-  `sampleDiagnostics` accepts a model (fitted or not), which columns it
-  fills, and the reason for each column it leaves empty, without computing
-  anything or raising an error; for the Diagnostics window. See
-  `docs/DIAGNOSTICS.md`.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
@@ -799,8 +799,9 @@ Each of these changes numbers a careful user would call wrong before.
   - `T2`: score variances on an N−1 divisor, as for PCA and PCR (was N
     for PLS): every PLS T² value is multiplied by (N−1)/N (13/14 = 0.929 in
     the fixture).
-  - `ReducedT2` and the T² limit: `T2Critical`, the single
-    A(N−1)/(N−A)·F limit for every row, is replaced by `T2CalibrationLimit`
+  - `ReducedT2` and the T² limit: the single A(N−1)/(N−A)·F limit for every
+    row (`T2Critical`, which now equals `T2CalibrationLimit`) is replaced by
+    `T2CalibrationLimit`
     = (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) for training rows and
     `T2PredictionLimit` = A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) for new rows
     (Tracy, Young & Mason 1992); `ReducedT2` divides each row by the limit

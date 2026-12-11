@@ -110,7 +110,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                   (residual over the robust residual SD)
     %
     %   Result LIMITS (struct): T2CalibrationLimit and T2PredictionLimit
-    %   (the T² limits of training and other rows), QCritical, CooksDCutoff
+    %   (the T² limits of training and other rows; T2Critical, kept for
+    %   callers of 0.20, equals T2CalibrationLimit), QCritical, CooksDCutoff
     %   (4/N, a screening line), StudentizedCutoff (2), Confidence,
     %   Response, Method, NumTraining, NumComponents, ModelKind, Unavailable
     %   (table of the columns that are NaN and why), TrainingOnly (table of
@@ -277,7 +278,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     T = addvars(T, (1:n).', 'Before', 1, 'NewVariableNames', 'Row');
 
     estimatorLimits = limits;
-    limits = struct('T2CalibrationLimit', estimatorLimits.T2CalibrationLimit, ...
+    limits = struct('T2Critical', estimatorLimits.T2CalibrationLimit, ...
+        'T2CalibrationLimit', estimatorLimits.T2CalibrationLimit, ...
         'T2PredictionLimit', estimatorLimits.T2PredictionLimit, 'QCritical', estimatorLimits.QCritical, ...
         'CooksDCutoff', estimatorLimits.CooksDCutoff, 'Confidence', double(options.Confidence), ...
         'StudentizedCutoff', estimatorLimits.StudentizedCutoff, 'Response', double(options.Response), ...

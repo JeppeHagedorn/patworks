@@ -36,6 +36,7 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(limits.T2CalibrationLimit, ref.T2CalibrationLimit, RelTol=1e-10);
             testCase.verifyEqual(limits.T2PredictionLimit, ref.T2PredictionLimit, RelTol=1e-10);
             testCase.verifyEqual(limits.QCritical, ref.QCritical, RelTol=1e-8);
+            testCase.verifyEqual(limits.T2Critical, limits.T2CalibrationLimit);
             testCase.verifyEqual(T.ReducedT2(T.Training), T.T2(T.Training) / limits.T2CalibrationLimit, RelTol=1e-14);
             testCase.verifyEqual(T.ReducedT2(~T.Training), T.T2(~T.Training) / limits.T2PredictionLimit, RelTol=1e-14);
             testCase.verifyEqual(T.ReducedQ, T.Q / limits.QCritical, RelTol=1e-14);
