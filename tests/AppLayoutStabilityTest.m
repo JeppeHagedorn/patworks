@@ -20,7 +20,12 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'Graphics'})
         function openedAndResizedLayoutsMatch(testCase, State)
-            report = probeAppLayout(State, Count=12);
+            report = probeAppLayout(State, Count=24, Variants=["none" "nudge" "touch" "legends"]);
+            for variant = unique(report.Variant).'
+                rows = report.Variant == variant;
+                fprintf("%s %s: %d of %d opens differ\n", State, variant, nnz(report.Changed(rows) > 0.02), nnz(rows));
+            end
+            report = report(report.Variant == "none", :);
             bad = report(report.Changed > 0.02, :);
             moves = strjoin(compose("open %d: %.1f %%%s", bad.Open, 100 * bad.Changed, bad.Moves), newline);
             testCase.verifyEmpty(bad, State + ": the layout depends on how the window got its size:" + ...

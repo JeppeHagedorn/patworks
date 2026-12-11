@@ -14,6 +14,11 @@ function report = probeAppLayout(stateName, options)
     %       Count  - number of opens (default 10)
     %       Size   - [width height] of the open (default [1024 768])
     %       Detour - [width height] of the resize detour (default [1280 800])
+    %       Variants - what is done right after the state is built, in
+    %                turn over the opens (default "none"): "nudge" (the
+    %                figure one pixel wider and back), "touch" (every
+    %                tiled layout's TileSpacing set again), "legends" (every
+    %                legend's Location set again)
     %
     %   Example:
     %       r = probeAppLayout("model-pls-cv", Count=3);
@@ -25,6 +30,7 @@ function report = probeAppLayout(stateName, options)
         options.Count (1,1) double {mustBePositive, mustBeInteger} = 10
         options.Size (1,2) double = [1024 768]
         options.Detour (1,2) double = [1280 800]
+        options.Variants (1,:) string = "none"
     end
     states = appGalleryStates();
     state = states([states.Name] == stateName);
@@ -35,11 +41,13 @@ function report = probeAppLayout(stateName, options)
     mkdir(folder);
     cleanup = onCleanup(@() rmdir(folder, 's'));
     file = fullfile(folder, "capture.png");
-    rows = cell(options.Count, 5);
+    rows = cell(options.Count, 6);
     data = state.Data();
     for k = 1:options.Count
         app = state.Build(data, [80 60 options.Size]);
         fig = app.Figure;
+        variant = options.Variants(1 + mod(k - 1, numel(options.Variants)));
+        intervene(fig, variant);
         settle(fig, file);
         before = layoutOf(fig);
         opened = imread(file);
@@ -50,11 +58,34 @@ function report = probeAppLayout(stateName, options)
         after = layoutOf(fig);
         resized = imread(file);
         changed = changedShare(opened, resized);
-        rows(k, :) = {k, changed, before, after, describeMoves(before, after)};
-        fprintf("%s open %d: %.2f %% changed%s\n", stateName, k, 100 * changed, rows{k, 5});
+        rows(k, :) = {k, variant, changed, before, after, describeMoves(before, after)};
+        fprintf("%s open %d (%s): %.2f %% changed%s\n", stateName, k, variant, 100 * changed, rows{k, 6});
         delete(app);
     end
-    report = cell2table(rows, 'VariableNames', {'Open', 'Changed', 'Before', 'After', 'Moves'});
+    report = cell2table(rows, 'VariableNames', {'Open', 'Variant', 'Changed', 'Before', 'After', 'Moves'});
+end
+
+function intervene(fig, variant)
+    drawnow;
+    switch variant
+        case "nudge"
+            box = fig.Position;
+            fig.Position = box + [0 0 1 0];
+            drawnow;
+            fig.Position = box;
+        case "touch"
+            for layout = reshape(findall(fig, 'Type', 'tiledlayout'), 1, [])
+                spacing = layout.TileSpacing;
+                layout.TileSpacing = 'tight';
+                drawnow;
+                layout.TileSpacing = spacing;
+            end
+        case "legends"
+            for lgd = reshape(findall(fig, 'Type', 'legend'), 1, [])
+                lgd.Location = lgd.Location;
+            end
+    end
+    drawnow;
 end
 
 function settle(fig, file)
