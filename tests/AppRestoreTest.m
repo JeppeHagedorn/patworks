@@ -124,7 +124,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
                 again = testCase.open(make, inputs{:}, Restore=point);
                 name = func2str(make);
                 testCase.verifyEqual(again.Restored, "state", name);
-                testCase.verifyTrue(isequal(again.restorePoint().State, point.State), name);
+                testCase.verifyTrue(isequaln(again.restorePoint().State, point.State), name);   % NaN: no guide
             end
         end
     end

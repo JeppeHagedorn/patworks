@@ -158,7 +158,9 @@ classdef SampleSelection
             end
             rows = reshape(double(rows), [], 1);
             obj.check(rows);
+            % "Row" is the table's default name for its row dimension: rename that first.
             value = table(rows, obj.SampleIDs(rows), obj.Occurrence(rows), ...
+                'DimensionNames', {'Sample', 'Variables'}, ...
                 'VariableNames', {'Row', 'SampleID', 'Occurrence'});
         end
 

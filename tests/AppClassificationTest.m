@@ -659,7 +659,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(listener));
             press(control(app, 'Primary'));
             testCase.verifyEqual(counted(received), 1);
-            testCase.verifyTrue(isequal(received('last'), app.result()));
+            testCase.verifyTrue(isequaln(received('last'), app.result()));   % Restore keeps NaN scores
             testCase.verifyFalse(app.IsDirty);
             testCase.verifyEqual(app.Status, ...
                 "Handed back the PLSDA classifier with NumComponents = 3. result(app) returns it.");
