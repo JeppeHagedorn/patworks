@@ -5,6 +5,31 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.diagnostics.sampleDiagnostics` now also takes PCR, PLS-DA,
+  RobustPLS and KernelPLS (alone or ending a `Pipeline`), with only the
+  statistics that are defined for each: PCR has every column (T² and Q of
+  its PCA part, N−1 score variances; residuals, leverage and Cook's distance
+  of the regression on the scores; `FitIntercept=false` is refused);
+  PLS-DA has T², Q, leverage and the residual of the 0/1 indicator of class
+  `Response` plus `Class` and `PredictedClass` (no studentized residual, no
+  Cook's distance: no published definition applies); RobustPLS has the
+  robust score and orthogonal distances, their cutoffs (Hubert & Vanden
+  Branden 2003; recomputed at `Confidence` from the training rows) and a
+  standardized residual, also as `T2`/`Q` (squared distances); KernelPLS has
+  the exact feature-space leverage and studentized residual. Unavailable
+  columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
+  reason) and `References`. New `Labels=` gives the class labels of a
+  numeric matrix for PLS-DA. A Pipeline whose prefix is not deterministic
+  and row-preserving now raises `patworks:diagnostics:UnsupportedModel`
+  (was `patworks:diagnostics:InfluencePrefix`). PCR and PLS-DA are pinned
+  to independent NumPy references in
+  `tests/fixtures/sample_diagnostics_reference.json` (the PLS numbers are
+  unchanged). `OutlierTriagePlot` accepts PCR through the same kernel.
+- `patworks.diagnostics.sampleDiagnosticsSupport(model)`: whether
+  `sampleDiagnostics` accepts a model (fitted or not), which columns it
+  fills, and the reason for each column it leaves empty, without computing
+  anything or raising an error; for the Diagnostics window. See
+  `docs/DIAGNOSTICS.md`.
 - `patworks.diagnostics.sampleDiagnostics(model, data)`: one table row per
   sample of a fitted PLS model (alone or ending a `Pipeline`), in data order:
   `Row`, `SampleID`, `Occurrence`, `Cohort`, `Training`, reference,
@@ -613,6 +638,19 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.
+- Studentized residuals have one definition across the library:
+  s² = SSE_cal/(N−A−1) (PLS spends a degree of freedom on the intercept
+  through centring) and h = 1/N + t(T'T)⁻¹t' from the calibration scores;
+  calibration rows e/(s√(1−h)), new rows e/(s√(1+h)).
+  `PLSInspector.getRegressionStats` (and the inspector's
+  studentized-versus-leverage view, its diagnostics table and their limit)
+  used N−A, no 1/N and, for test and validation splits, that split's own
+  SSE and T'T, which gave values too large by about √((N−A)/(N−A−1)) and
+  NaN for a far new sample (h > 1). `sampleDiagnostics`, `OutlierTriagePlot`
+  and `summarizeWorkflow` already used N−A−1 and 1/N; their new-row value
+  now uses the uncapped calibration leverage (the `Leverage` column and
+  Cook's distance still cap it at 0.95 for screening), which changes only
+  rows with h > 0.95. `patworks.outliers.internal.leverage` is unchanged.
 - `preprocessing.OSC(Method="wold")` (the default) follows Wold et al.
   (1998): from the first principal component score t it iterates t* = t
   orthogonalised to y, w from a generalised inverse of X (X*w = t*) and

@@ -163,7 +163,31 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 testCase.compare(actual.X,expected.X);
                 testCase.compare(actual.YTrue,expected.YTrue);
                 testCase.compare(actual.YPred,expected.YPred);
-                testCase.compare(actual.Studentized,expected.Studentized);
+                % Since 0.21 the studentized residual counts the intercept
+                % and uses the calibration fit for every split (upstream
+                % used n-A and each split's own SSE and T'T). Closed form
+                % from the reference residuals and the calibration scores:
+                % s^2 = SSE_cal/(n-A-1), h = 1/n + t*inv(Tcal'Tcal)*t',
+                % e/sqrt(s^2(1-h)) for calibration rows, e/sqrt(s^2(1+h))
+                % for the others.
+                residual = InspectorsReferenceTest.unpack(expected.YTrue) - ...
+                    InspectorsReferenceTest.unpack(expected.YPred);
+                calibration = inspector.getDataset("train");
+                calPredictions = inspector.getPredictions("train");
+                calResidual = calibration.Y(:,expected.targetIndex)-calPredictions(:,expected.targetIndex);
+                Tcal = inspector.getXScores("train");
+                t = inspector.getXScores(dataset.name);
+                n = size(Tcal,1);
+                s2 = sum(calResidual.^2)/(n-inspector.NumComponents-1);
+                h = 1/n + sum((t/(Tcal.'*Tcal)).*t,2);
+                if string(dataset.name) == "train"
+                    studentized = residual./sqrt(s2*(1-h));
+                else
+                    studentized = residual./sqrt(s2*(1+h));
+                end
+                testCase.verifyEqual(size(actual.Studentized),size(studentized));
+                testCase.verifyEqual(double(actual.Studentized),studentized, ...
+                    AbsTol=2e-9,RelTol=5e-9);
                 testCase.compare(actual.Leverages,expected.Leverages);
             end
         end

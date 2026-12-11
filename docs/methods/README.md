@@ -1,6 +1,6 @@
 # Method catalogue
 
-Every public class and function of PATworks (384 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (385 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
@@ -42,7 +42,7 @@ Every public class and function of PATworks (384 in all), by namespace. Each nam
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
 | [Outliers](outliers.md) (`patworks.outliers`) | 9 | Flag unusual samples: T², Q, DModX, leverage, residuals, Cook's distance and novelty detection. |
-| [Diagnostics](diagnostics.md) (`patworks.diagnostics`) | 6 | Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, per-sample tables, workflow summary. |
+| [Diagnostics](diagnostics.md) (`patworks.diagnostics`) | 7 | Diagnostic numbers without a GUI: Q/T² paths and contributions, inner relations, Cook's distance, per-sample tables, workflow summary. |
 | [Inspectors](inspector.md) (`patworks.inspector`) | 10 | Explore fitted models and screens in linked, interactive figures. |
 | [Apps](app.md) (`patworks.app`) | 7 | Windows that do one job visually and hand back PATworks objects (experimental). |
 | [Explanations](explain.md) (`patworks.explain`) | 8 | Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE. |
