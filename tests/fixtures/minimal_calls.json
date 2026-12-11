@@ -184,6 +184,42 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.WorkflowState",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.WorkflowState.accept",
+      "args": [
+        "patworks.app.WorkflowState(ctx.cal)",
+        "\"Explore\"",
+        "struct('PCA', [], 'Fitted', [])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.WorkflowState.setModel",
+      "args": [
+        "patworks.app.WorkflowState(ctx.cal)",
+        "patworks.Pipeline({patworks.regression.PLS()})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.WorkflowState.setTask",
+      "args": [
+        "patworks.app.WorkflowState(ctx.cal)",
+        "\"regression\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Classification",
       "args": [
         "ctx.iris"
@@ -201,6 +237,18 @@
         "ctx.irisClasses"
       ],
       "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Diagnostics",
+      "args": [
+        "ctx.pls",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
       "dummy": false
     },
     {
@@ -291,6 +339,20 @@
       "extra": [
         "Visible",
         "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Validation",
+      "args": [
+        "ctx.plsPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\"",
+        "NumSimulations",
+        "0"
       ],
       "dummy": false
     },

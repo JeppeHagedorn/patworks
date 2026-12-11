@@ -54,7 +54,8 @@ classdef Classification < patworks.app.internal.AppWindow
     %                      Method="venetian", NumFolds=K, Labels=y), K = 5
     %                      or the size of the smallest class; Groups=
     %                      SampleID added when SampleIDs repeat)
-    %       Model        - the classifier to start with (default "PLSDA"; see
+    %       Estimator    - the classifier to start with, by catalogue name
+    %                      (default "PLSDA"; see
     %                      patworks.app.Classification.catalogue())
     %       Axis, Test, TestLabels - with a matrix X only: one coordinate per
     %                      variable, test spectra and their classes
@@ -111,9 +112,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       app = patworks.app.Classification(d, Model="SIMCA", Visible="off");
+    %       app = patworks.app.Classification(d, Estimator="SIMCA", Visible="off");
     %       runCrossValidation(app);
-    %       r = result(app);       % Model, Fitted, CV, Curve, Report, Test, TestReport
+    %       r = result(app);       % Model, Fitted, CV, Curve, Report, TestPredicted, TestReport
     %       disp(r.Report.PerClass(:, ["Class" "Sensitivity" "Specificity"]))
     %       disp(generateCode(app))
     %       close(app)
@@ -195,7 +196,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 labels = []
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
-                options.Model {mustBeTextScalar} = "PLSDA"
+                options.Estimator {mustBeTextScalar} = "PLSDA"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestLabels = []
@@ -228,7 +229,7 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.readData(data, labels, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "classification");
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Estimator, "classification");
             candidate = obj.startState(entry);
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
@@ -593,11 +594,25 @@ classdef Classification < patworks.app.internal.AppWindow
             %       Report     - classificationReport of the CV predictions
             %                    (SIMCA: of the folds' memberships); [] before
             %                    a run
-            %       Test       - predict(Fitted, TEST) of the rows that are
-            %                    not calibration ([] when there are none)
+            %       TestPredicted - predict(Fitted, TEST) of the rows that
+            %                    are not calibration ([] when there are none)
             %       TestReport - classificationReport of the test rows when
             %                    every one has a class, else []
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Response   - where the classes come from: the class
+            %                    column of a SpectralData (its ClassColumn,
+            %                    "" for the default Samples.Class), or
+            %                    "labels" for a label vector
+            %       Splits     - the CV splits over the calibration rows
+            %       CVOptions  - the crossValidate options of every CV run:
+            %                    Scoring "balancedAccuracy", NJobs 1, Seed
+            %                    2300 (its default), and ReturnModels true
+            %                    when the held-out memberships are read from
+            %                    the folds' models (SIMCA), besides
+            %                    Splits=Splits
+            %       Restore    - reopens the window as it is (Restore=)
+            %   All but Restore are identical (isequal) to model, fitted,
+            %   cv, curve, report, testPredicted, testReport, response,
+            %   splits and cvOptions of generateCode(APP).
             arguments
                 obj (1,1) patworks.app.Classification
             end
@@ -605,8 +620,10 @@ classdef Classification < patworks.app.internal.AppWindow
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
-                'Test', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'TestPredicted', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'Response', obj.responseSource(), 'Splits', [], 'CVOptions', obj.cvOptions(point), ...
                 'Restore', obj.restorePoint());
+            value.Splits = obj.Splits;
         end
 
         function code = generateCode(obj)
@@ -704,6 +721,14 @@ classdef Classification < patworks.app.internal.AppWindow
                     end
                 end
             end
+            options = "cvOptions = struct('Scoring', ""balancedAccuracy"", 'NJobs', 1, 'Seed', 2300);";
+            if ~isempty(point.CVMembership)
+                options = [options, "cvOptions.ReturnModels = true;"];
+            end
+            lines = [lines, "", ...
+                "% Handed back with the classifier: where the classes come from, and the CV options", ...
+                "% above (Seed: the default)", ...
+                "response = """ + obj.responseSource() + """;", options];
             code = strjoin(lines, newline);
         end
     end
@@ -1072,6 +1097,27 @@ classdef Classification < patworks.app.internal.AppWindow
             end
             patworks.app.internal.checkRecipe(recipe);   % the check every window shares
             obj.Recipe = recipe;
+            % The default grids are capped by the variables the model gets:
+            % after the recipe (a selector narrows them), fitted on the
+            % calibration rows only, once, to count them.
+            obj.DataContext.ModelVariables = obj.recipeWidth();
+        end
+
+        function width = recipeWidth(obj)
+            % Variables after the recipe fitted on the calibration rows
+            % (the data's width when the recipe cannot be fitted here).
+            width = obj.DataContext.NumVariables;
+            try
+                fitted = fit(obj.Recipe, obj.CalInput, obj.YCal, obj.MetaArgs{:});
+                out = transform(fitted, obj.CalInput, obj.MetaArgs{:});
+                if isa(out, 'patworks.SpectralData')
+                    width = out.NumVariables;
+                else
+                    width = size(out, 2);
+                end
+            catch
+                % The CV reports the problem with the recipe when it runs.
+            end
         end
 
         function readSplits(obj, splits)
@@ -1368,6 +1414,24 @@ classdef Classification < patworks.app.internal.AppWindow
 
         % ---- code ---------------------------------------------------------
 
+        function value = responseSource(obj)
+            % The class column of a SpectralData, or "labels" for a label vector.
+            value = "labels";
+            if obj.InputKind == "data"
+                value = string(obj.CalInput.ClassColumn);
+            end
+        end
+
+        function value = cvOptions(~, point)
+            % The crossValidate options of crossValidatePoint (Seed: its
+            % default); ReturnModels when the folds' models give the CV
+            % memberships (SIMCA on a partition).
+            value = struct('Scoring', "balancedAccuracy", 'NJobs', 1, 'Seed', 2300);
+            if ~isempty(point.CVMembership)
+                value.ReturnModels = true;
+            end
+        end
+
         function [calName, testName, lines] = codeInputs(obj)
             % The data lines of the script and the names of the calibration and other rows.
             lines = "% Classifier chosen in patworks.app.Classification";
@@ -1387,7 +1451,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     "splits", "makeModel", "grid", "curve", "k", "f", "candidate", "cvk", "calFit", ...
                     "calPredicted", "foldDetails", "rows", "model", "fitted", "cv", "classes", ...
                     "membership", "report", "testPredicted", "testReport", "testDetails", "test", ...
-                    "context", "nans"]);
+                    "context", "nans", "response", "cvOptions"]);
             end
             calName = name;
             if obj.Bundled

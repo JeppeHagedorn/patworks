@@ -377,7 +377,14 @@ rmsep = [patworks.metrics.rmse(test1.Y, predict(primaryModel, test1)), ...
 <p>Align the variable axes of the two instruments before any of these methods:
 they assume column <em>j</em> is the same wavelength on both. Use
 <code>patworks.adaptation.XAxisInterpolator</code> to resample to a common grid and
-<code>patworks.adaptation.SpectralRegistration</code> for a constant shift per spectrum.</p>
+<code>patworks.adaptation.SpectralRegistration</code> for a constant shift per spectrum.
+A fitted <code>XAxisInterpolator</code> (also as the first step of a <code>Pipeline</code>)
+accepts spectra with any number of points, so a model built on instrument
+1 can predict instrument 2 spectra read on their own grid; pass that grid
+as <code>Metadata.XAxis</code>, one value per column.</p>
+<pre><code class="language-matlab">step = fit(patworks.adaptation.XAxisInterpolator(CommonXAxis=1000:2:2000), X1, ...
+    Metadata=struct(&#x27;XAxis&#x27;, axis1));                     % 501 grid points
+X2common = transform(step, X2, Metadata=struct(&#x27;XAxis&#x27;, axis2));  % any width</code></pre>
 <h2 id="details">Details</h2>
 <ul>
 <li>All transfer classes are value classes: <code>fitted = template.fit(...)</code>.

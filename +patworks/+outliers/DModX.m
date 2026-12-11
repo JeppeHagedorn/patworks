@@ -29,6 +29,13 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %
     %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
     %   (DModX values), fitPredict, fitPredictResiduals.
+    %   predictResiduals(FITTED,X,Workset=true) and predict(...,Workset=true)
+    %   treat the rows of X as calibration (workset) rows: their values are
+    %   multiplied by sqrt(N/(N-A-A0)), the SIMCA correction for a residual
+    %   that the model fit has shrunk, so a typical calibration sample has
+    %   DModX about 1. fitPredict and fitPredictResiduals always do this,
+    %   because the rows they score are the rows of XCAL. The default
+    %   (Workset=false) is for new samples.
     %
     %   Notes:
     %       P is the number of variables the model sees (after a pipeline
@@ -38,7 +45,13 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %       of XCAL, the spectra whose residuals make TrainSSE; up to 0.20
     %       it was the model's calibration count NumSamples, so an XCAL with
     %       more or fewer rows than the model's calibration set gave a
-    %       pooled SD too large or too small. Guide: docs/DIAGNOSTICS.md.
+    %       pooled SD too large or too small. Up to 0.20 calibration rows
+    %       had no workset correction, so their DModX was about
+    %       sqrt((N-A-A0)/N) (0.89 for N = 20, A = 3). The correction
+    %       assumes XCAL is the set the model was fitted on (Eriksson et al.,
+    %       Multi- and Megavariate Data Analysis, Umetrics 2006). Rows are
+    %       not recognised by content: pass Workset=true for them.
+    %       Guide: docs/DIAGNOSTICS.md.
     %       Limit is the same as CriticalValue.
     %
     %   Example:
@@ -74,7 +87,88 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
         end
     end
 
+    methods
+        function values = predictResiduals(obj, X, y, options)
+            %predictResiduals - DModX values without changing the fit
+            %   V = predictResiduals(OBJ,X) scores new samples;
+            %   V = predictResiduals(OBJ,X,Workset=true) scores calibration
+            %   rows with the SIMCA correction sqrt(N/(N-A-A0)). Validate
+            %   (check the width, true) and Metadata (for the pipeline
+            %   prefix) are as in the other detectors.
+            arguments
+                obj (1,1) patworks.outliers.DModX
+                X
+                y = []
+                options.Validate (1,1) {mustBeA(options.Validate, 'logical')} = true
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+                options.Workset (1,1) {mustBeA(options.Workset, 'logical')} = false
+            end
+            values = predictResiduals@patworks.outliers.internal.ModelResiduals( ...
+                obj, X, y, Validate=options.Validate, Metadata=options.Metadata);
+            if options.Workset
+                values = values*obj.worksetFactor();
+            end
+        end
+
+        function labels = predict(obj, X, y, options)
+            %PREDICT - Return -1 above the limit and 1 otherwise
+            %   LABELS = predict(OBJ,X,Workset=true) labels calibration rows
+            %   with the workset correction (see predictResiduals).
+            arguments
+                obj (1,1) patworks.outliers.DModX
+                X
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+                options.Workset (1,1) {mustBeA(options.Workset, 'logical')} = false
+            end
+            values = obj.predictResiduals(X, y, Metadata=options.Metadata, ...
+                Workset=options.Workset);
+            labels = ones(size(values));
+            labels(values > obj.CriticalValue) = -1;
+        end
+
+        function [values, obj] = fitPredictResiduals(obj, X, y, options)
+            %fitPredictResiduals - Fit on XCAL and return its workset DModX
+            arguments
+                obj (1,1) patworks.outliers.DModX
+                X
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            obj = obj.fit(X, y, Metadata=options.Metadata);
+            values = obj.predictResiduals(X, y, Metadata=options.Metadata, Workset=true);
+        end
+
+        function [labels, obj] = fitPredict(obj, X, y, options)
+            %fitPredict - Fit on XCAL and label its rows as the workset
+            arguments
+                obj (1,1) patworks.outliers.DModX
+                X
+                y = []
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
+            end
+            obj = obj.fit(X, y, Metadata=options.Metadata);
+            labels = obj.predict(X, y, Metadata=options.Metadata, Workset=true);
+        end
+    end
+
     methods (Access = protected)
+        function factor = worksetFactor(obj)
+            % SIMCA correction for rows the model was fitted on:
+            % sqrt(N/(N-A-A0)), N the calibration rows.
+            obj.requireFitted();
+            rows = obj.CalibrationRows;
+            if isempty(rows)
+                rows = obj.NumSamples;
+            end
+            degrees = obj.sampleDegrees();
+            if degrees > 0
+                factor = sqrt(rows/degrees);
+            else
+                factor = NaN;
+            end
+        end
+
         function obj = fitResidualsCore(obj, X, ~)
             residual = patworks.outliers.internal.residualSpectrum(X,obj.Estimator);
             obj.TrainSSE = sum(residual.^2,'all');

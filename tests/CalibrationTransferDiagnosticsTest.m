@@ -66,6 +66,30 @@ classdef CalibrationTransferDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual.ResponseVariance,12/7,AbsTol=1e-14);
             testCase.verifyEqual(actual.ResponseVarianceSource,"cv");
         end
+        function lodDefaultNoiseVarianceIsUnbiased(testCase)
+            % Simulation (fixed seed): rank-5 spectra plus white noise of
+            % variance 0.01, n = 20, p = 200, a 5-component PLS. The default
+            % noise variance divides the calibration residual sum of squares
+            % by (n-1-A)*(p-A) and recovers 0.01; up to 0.20 it divided by
+            % n*p and returned about 0.68 times that.
+            stream=RandStream("mrg32k3a",Seed=5);
+            n=20; p=200; A=5; sigma2=0.01;
+            T=randn(stream,n,A).*[5 4 3 2 1.5];
+            P=randn(stream,p,A);
+            estimates=zeros(10,1);
+            for rep=1:10
+                X=T*P.'+sqrt(sigma2)*randn(stream,n,p);
+                y=T*[1;-.5;.3;.2;.1]+.05*randn(stream,n,1);
+                model=fit(patworks.regression.PLS(NumComponents=A,Scale=false),X,y);
+                r=patworks.metrics.limitOfDetection(model,X,y,ResponseVariance=.0025);
+                testCase.verifyEqual(r.SpectralVarianceSource,"calibration-residual");
+                E=X-model.inverseTransform(model.transform(X));
+                testCase.verifyEqual(r.SpectralVariance,sum(E(:).^2)/((n-1-A)*(p-A)),RelTol=1e-12);
+                estimates(rep)=r.SpectralVariance;
+            end
+            testCase.verifyEqual(mean(estimates),sigma2,RelTol=0.06);
+        end
+
         function lodMlrRequiresAnInstrumentVariance(testCase)
             [X,Y]=calibrationData();model=patworks.regression.MLR().fit(X,Y);
             testCase.verifyError(@()patworks.metrics.limitOfDetection(model,X,Y), ...

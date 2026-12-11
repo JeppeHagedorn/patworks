@@ -1,9 +1,10 @@
 classdef AppRestoreTest < matlab.unittest.TestCase
     %AppRestoreTest - Reopening a window with Restore= gives the view and result it had
-    %   Model and Classification keep their settings, view and every CV
-    %   run in result().Restore: reopened on the same inputs, the result is
-    %   identical and no cross-validation runs again. On other inputs only
-    %   the decisions are kept. Every window accepts Restore=.
+    %   Every window hands back result().Restore with its decisions, view
+    %   settings and computed results (CV runs, selection runs, PCA fits
+    %   and maps, schemes, fitted steps): reopened on the same inputs, the
+    %   result is identical and nothing is computed again. On other inputs
+    %   only the decisions are kept.
 
     properties
         Folder
@@ -43,7 +44,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             % The curve and the CV of the chosen value are there without a run.
             testCase.verifyTrue(isequal(again.Curve, curve));
             testCase.verifyEqual(counter('runs'), 0);
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
             testCase.verifyNotEmpty(again.result().CV);
             testCase.verifyFalse(again.IsDirty);
             % Running again finds every value cross-validated: nothing runs.
@@ -80,7 +81,7 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.ClassPair, ["versicolor" "virginica"]);
             testCase.verifyEqual(again.Highlighted, 7);
             testCase.verifyTrue(isequal(again.Curve, curve));
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
         end
 
         function aRestoreMustComeFromTheSameWindow(testCase)
@@ -104,10 +105,9 @@ classdef AppRestoreTest < matlab.unittest.TestCase
             testCase.verifySubstring(fallback.Status, "Not reopened as it was");
         end
 
-        function everyWindowTakesItsRestorePoint(testCase)
-            % Every window accepts Restore= and reopens with the decisions
-            % of restorePoint (the windows that do not hand it back in
-            % result() yet).
+        function everyWindowHandsBackItsRestore(testCase)
+            % Every window's result() carries Restore, and reopening with it
+            % on the same inputs reuses what it computed (state+cache).
             beer = patworks.datasets.load("beer");
             cal = beer.role("calibration");
             windows = { ...
@@ -120,12 +120,189 @@ classdef AppRestoreTest < matlab.unittest.TestCase
                 [make, inputs, change] = windows{k, :};
                 app = testCase.open(make, inputs{:});
                 change(app);
-                point = app.restorePoint();
-                again = testCase.open(make, inputs{:}, Restore=point);
+                r = app.result();
                 name = func2str(make);
-                testCase.verifyEqual(again.Restored, "state", name);
-                testCase.verifyTrue(isequaln(again.restorePoint().State, point.State), name);   % NaN: no guide
+                testCase.verifyTrue(isfield(r, 'Restore'), name);
+                testCase.verifyEqual(r.Restore.Window, string(func2str(make)), name);
+                restore = testCase.roundTrip(r.Restore);
+                again = testCase.open(make, inputs{:}, Restore=restore);
+                testCase.verifyEqual(again.Restored, "state+cache", name);
+                testCase.verifyTrue(isequaln(again.restorePoint().State, r.Restore.State), name);   % NaN: no guide
+                testCase.verifyEqual(decisions(again.result()), decisions(r), name);
+                testCase.verifyFalse(again.IsDirty, name);
             end
+        end
+
+        function dataReopensItsViewAndTakesANewCuration(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.Data, d);
+            app.cutRange(1880, 2250);
+            app.selectSpectra(3);
+            app.excludeSelected("failed scan");
+            app.setView("snv");
+            app.sortSamples("atypical");
+            app.setGuide(0.5);
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+
+            again = testCase.open(@patworks.app.Data, d, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.View, "snv");
+            testCase.verifyEqual(again.SortOrder, "atypical");
+            testCase.verifyEqual(again.Guide, 0.5);
+            testCase.verifyEqual(again.Curation, r.Curation);
+            testCase.verifyEqual(again.result().Data, r.Data);
+
+            % A Curation given with the Restore (the Workbench's review of
+            % flags) replaces its curation; the view stays.
+            proposal = r.Curation.excludeRows(d, 7, Reason="flagged");
+            reviewed = testCase.open(@patworks.app.Data, d, Curation=proposal, Restore=restore);
+            testCase.verifyEqual(reviewed.Curation, proposal);
+            testCase.verifyEqual(reviewed.View, "snv");
+            testCase.verifyEmpty(reviewed.Selected);
+        end
+
+        function dataTakesAnEmptyCurationAndRanksAgainUnderAnother(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.Data, d);
+            app.selectSpectra(3);
+            app.excludeSelected("failed scan");
+            app.sortSamples("atypical");
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+            testCase.verifyNotEmpty(restore.Fields.Order);
+
+            % An explicit empty Curation replaces the Restore's exclusions.
+            clean = testCase.open(@patworks.app.Data, d, Curation=patworks.Curation(), Restore=restore);
+            testCase.verifyEqual(clean.Curation, patworks.Curation());
+            testCase.verifyEqual(clean.SortOrder, "atypical");
+            % Ranked again under the curation now (not the restored order).
+            fresh = testCase.open(@patworks.app.Data, d);
+            fresh.sortSamples("atypical");
+            testCase.verifyEqual(listOrder(clean), listOrder(fresh));
+
+            % The same curation: the restored order is used.
+            same = testCase.open(@patworks.app.Data, d, Restore=restore);
+            testCase.verifyEqual(listOrder(same), listOrder(app));
+        end
+
+        function cvSchemeKeepsTheHeldSchemeOnlyForTheSameInputs(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.CVScheme, d);
+            app.holdForCompare();
+            restore = testCase.roundTrip(app.result().Restore);
+            other = testCase.open(@patworks.app.CVScheme, d.role("calibration").rows(1:30), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEmpty(other.Held);
+            same = testCase.open(@patworks.app.CVScheme, d, Restore=restore);
+            testCase.verifyEqual(same.Held, app.Held);
+        end
+
+        function preprocessingReopensWithItsFittedSteps(testCase)
+            cal = patworks.datasets.load("beer").role("calibration");
+            app = testCase.open(@patworks.app.Preprocessing, cal, Steps=["SNV" "SavGol"]);
+            app.setOption(2, "Window", 21);
+            app.colorBy("value");
+            app.selectStep(1);
+            app.previewSelected(true);
+            app.highlightSpectrum(4);
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+            testCase.verifyNotEmpty(restore.Fields.Cache);   % small: the fitted steps are kept
+
+            again = testCase.open(@patworks.app.Preprocessing, cal, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual([again.Steps.Name], ["SNV" "SavGol"]);
+            testCase.verifyEqual(again.ColorBy, "value");
+            testCase.verifyTrue(again.PreviewSelected);
+            testCase.verifyEqual(again.Highlighted, 4);
+            testCase.verifyEqual(again.processed(), app.processed());
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
+            % Other data: the recipe, fitted again on it.
+            other = testCase.open(@patworks.app.Preprocessing, cal.rows(1:30), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual([other.Steps.Name], ["SNV" "SavGol"]);
+            testCase.verifySize(other.processed(), [30, cal.NumVariables]);
+        end
+
+        function cvSchemeReopensWithTheHeldScheme(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.CVScheme, d);
+            app.holdForCompare();
+            app.setMethod("kfold");
+            app.setOption("NumFolds", 4);
+            app.sortRows("y");
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+
+            again = testCase.open(@patworks.app.CVScheme, d, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.Method, "kfold");
+            testCase.verifyEqual(again.Settings.NumFolds, 4);
+            testCase.verifyEqual(again.SortBy, "y");
+            testCase.verifyEqual(again.Held, app.Held);
+            testCase.verifyEqual(again.result().Splits, r.Splits);
+            testCase.verifyEqual(again.result().Scheme, r.Scheme);
+        end
+
+        function variableSelectionReopensWithoutRunningAgain(testCase)
+            cal = patworks.datasets.load("beer").role("calibration");
+            app = testCase.open(@patworks.app.VariableSelection, cal, Selector="CovSel");
+            app.run();
+            app.setThreshold(0.4);
+            app.acceptAsSelector();
+            r = app.result();
+            runs = app.Runs;
+            restore = testCase.roundTrip(r.Restore);
+
+            again = testCase.open(@patworks.app.VariableSelection, cal, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyTrue(again.ShowAll);   % CovSel is under "More"
+            % The run is the one kept (its duration too): it did not run again.
+            testCase.verifyEqual(again.Runs, runs);
+            testCase.verifyEqual(again.Decision, "selector");
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
+            again.CancelAtFold = 1;   % a run now would be cancelled
+            again.run();
+            testCase.verifySubstring(again.Status, "already has these settings");
+
+            % Other folds: the decisions, run again on them.
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="contiguous", NumFolds=4);
+            other = testCase.open(@patworks.app.VariableSelection, cal, Splits=splits, Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(height(other.Runs), 1);
+            testCase.verifyNotEqual(other.Runs.Seconds, runs.Seconds);
+        end
+
+        function exploreReopensWithItsMapAndView(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.open(@patworks.app.Explore, d, Method="umap");
+            app.setOption("MaxIterations", 30);
+            app.compute();
+            app.showComponents([1 3]);
+            app.colorBy("y");
+            app.showLower("variance");
+            app.selectSamples([4 45]);
+            r = app.result();
+            restore = testCase.roundTrip(r.Restore);
+
+            again = testCase.open(@patworks.app.Explore, d, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.Method, "umap");
+            testCase.verifyEqual(again.Components, [1 3]);
+            testCase.verifyEqual(again.ColorBy, app.ColorBy);
+            testCase.verifyEqual(again.LowerView, "variance");
+            testCase.verifyEqual(again.Selection, [4; 45]);
+            % The map is there without Compute.
+            testCase.verifyEqual(again.Plots.Map.Prompt, "");
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
+
+            % Another curation: the decisions; the map waits for Compute.
+            curation = excludeRange(patworks.Curation(), 1880, 2250);
+            other = testCase.open(@patworks.app.Explore, d, Curation=curation, Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Method, "umap");
+            testCase.verifyNotEqual(other.Plots.Map.Prompt, "");
         end
     end
 
@@ -146,6 +323,12 @@ end
 
 function value = decisions(r)
     value = rmfield(r, 'Restore');
+end
+
+function order = listOrder(app)
+    % The sample list's order (the rows of the list items).
+    list = findall(app.Figure, 'Tag', 'SampleList');
+    order = list.ItemsData;
 end
 
 function deleteIfValid(app)

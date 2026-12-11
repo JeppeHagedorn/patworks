@@ -9,8 +9,8 @@ other modules.
 
 | Window | Use it to | `result(app)` holds |
 | --- | --- | --- |
-| `patworks.app.Data(data)` | look at raw spectra, cut axis ranges, exclude scans with a reason | `Data` (curated), `Curation` (what was left out and why), `Original`, `SuggestedFirstStep` |
-| `patworks.app.Preprocessing(data)` | build a preprocessing recipe on live spectra | `Recipe` (unfitted `Pipeline`), `Fitted`, `Processed`, `Test` |
+| `patworks.app.Data(data)` | look at raw spectra, cut axis ranges, exclude scans with a reason | `Data` (curated), `Curation` (what was left out and why), `SuggestedFirstStep`; the input stays `app.Original` |
+| `patworks.app.Preprocessing(data)` | build a preprocessing recipe on live spectra | `Recipe` (unfitted `Pipeline`), `Fitted`, `Processed`, `TestProcessed` |
 
 Open Data first, then Preprocessing on the curated data; it fits each step
 on calibration rows only and draws test rows transformed by that fit.
@@ -74,7 +74,7 @@ isequal(fitted, s.Fitted)   % true
 ```
 
 Excluded SampleIDs and their reasons appear as comments in the code;
-nothing is deleted from `r.Original`. In a hand-over, keep the generated
+nothing is deleted from the original (`app.Original`). In a hand-over, keep the generated
 lines (or `r.Curation`) so a reader sees what was left out.
 
 ## Carry on in the script

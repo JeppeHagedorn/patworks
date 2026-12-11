@@ -42,5 +42,7 @@ function states = appGalleryStates()
         appGallery.cvSchemeStates()
         appGallery.variableSelectionStates()
         appGallery.exploreStates()
-        appGallery.classificationStates()];
+        appGallery.classificationStates()
+        appGallery.validationStates()
+        appGallery.diagnosticsStates()];
 end

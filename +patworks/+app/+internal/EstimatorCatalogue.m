@@ -29,7 +29,11 @@ classdef EstimatorCatalogue
     %                       Grid    - @(C) default grid struct(Scale, From,
     %                                 To, Count) for the data context C:
     %                                 NumTrain (rows of the smallest
-    %                                 training fold), NumVariables and, for
+    %                                 training fold), NumVariables,
+    %                                 optionally ModelVariables (the
+    %                                 variables after the window's recipe,
+    %                                 which caps components instead of
+    %                                 NumVariables) and, for
     %                                 classification, NumClasses and
     %                                 MinClassTrain (members of the smallest
     %                                 class in the smallest training fold)
@@ -74,6 +78,22 @@ classdef EstimatorCatalogue
     %                                          variable
     %                       "lvPath"         - Q and T² against the number
     %                                          of components
+    %                       "innerRelations" - X scores against y scores
+    %                                          per component (PLS)
+    %                       "scores"         - the fitted model's latent
+    %                                          scores of every sample
+    %                       "loadings"       - its X loadings over the axis
+    %                       "coefficients"   - its regression coefficients
+    %                                          over the axis
+    %                       "alphas"         - dual coefficients per
+    %                                          calibration sample (kernel
+    %                                          models)
+    %                       "neighbors"      - the calibration neighbours of
+    %                                          a sample (k-NN)
+    %                       "importance"     - permutation importance
+    %                                          (patworks.explain, any model)
+    %                       "shapley"        - Shapley values of a sample
+    %                                          (patworks.explain, any model)
     %                     A view the model cannot show says so; nothing is
     %                     hidden.
     %
@@ -204,21 +224,23 @@ classdef EstimatorCatalogue
         function list = regressors()
             C = patworks.app.internal.EstimatorCatalogue;
             components = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([10, c.NumTrain - 1, c.NumVariables])), 'Count', 0);
+                'To', max(1, min([10, c.NumTrain - 1, modelWidth(c)])), 'Count', 0);
             scale = C.option("Scale", "flag", false);
             latent = ["residuals", "leverage", "qresiduals", "cooks"];
+            explain = ["importance", "shapley"];   % model-agnostic: every regressor
             list = [ ...
                 C.regressor("PLS", "patworks.regression.PLS", "Partial least squares", ...
                     C.tuning("NumComponents", "Number of components", "integer", 2, [1 100], components), ...
-                    scale, "vanDerVoet", [latent, "contributions", "lvPath"]), ...
+                    scale, "vanDerVoet", [latent, "contributions", "lvPath", "innerRelations", ...
+                    "scores", "loadings", "coefficients", explain]), ...
                 C.regressor("PCR", "patworks.regression.PCR", "Principal component regression", ...
                     C.tuning("NumComponents", "Number of components", "integer", 2, [1 100], components), ...
-                    scale, "vanDerVoet", latent), ...
+                    scale, "vanDerVoet", [latent, "scores", "loadings", "coefficients", explain]), ...
                 C.regressor("LSSVM", "patworks.regression.LSSVM", "Least-squares SVM (kernel ridge)", ...
                     C.tuning("Gamma", "Gamma (regularisation)", "log", 10, [-6 8], ...
                         @(~) struct('Scale', "log", 'From', -2, 'To', 4, 'Count', 13)), ...
                     [C.option("Kernel", "choice", "rbf", Choices=["rbf", "linear"]), ...
-                    C.option("Scale", "flag", true)], strings(1, 0), "residuals"), ...
+                    C.option("Scale", "flag", true)], strings(1, 0), ["residuals", "alphas", explain]), ...
                 C.regressor("KNN", "patworks.regression.KNN", "k nearest neighbours", ...
                     C.tuning("NumNeighbors", "Number of neighbours", "integer", 5, [1 200], ...
                         @(c) struct('Scale', "integer", 'From', 1, ...
@@ -226,15 +248,15 @@ classdef EstimatorCatalogue
                     [C.option("Distance", "choice", "euclidean", Choices=["euclidean", "cosine"]), ...
                     C.option("DistanceWeight", "choice", "equal", ...
                         Choices=["equal", "inverse", "squaredinverse"]), ...
-                    C.option("Scale", "flag", false)], strings(1, 0), "residuals")];
+                    C.option("Scale", "flag", false)], strings(1, 0), ["residuals", "neighbors", explain])];
         end
 
         function list = classifiers()
             C = patworks.app.internal.EstimatorCatalogue;
             components = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([10, c.NumTrain - 1, c.NumVariables])), 'Count', 0);
+                'To', max(1, min([10, c.NumTrain - 1, modelWidth(c)])), 'Count', 0);
             classComponents = @(c) struct('Scale', "integer", 'From', 1, ...
-                'To', max(1, min([6, c.MinClassTrain - 2, c.NumVariables - 1])), 'Count', 0);
+                'To', max(1, min([6, c.MinClassTrain - 2, modelWidth(c) - 1])), 'Count', 0);
             serial = struct('NJobs', 1);
             list = [ ...
                 C.classifier("PLSDA", "patworks.classification.PLSDA", "PLS discriminant analysis", ...
@@ -308,5 +330,14 @@ classdef EstimatorCatalogue
             value = struct('Name', name, 'Kind', kind, 'Default', {default}, ...
                 'Limits', shape.Limits, 'Step', shape.Step, 'Choices', {shape.Choices});
         end
+    end
+end
+
+function width = modelWidth(context)
+    % Variables the model gets: after the recipe (ModelVariables) when the
+    % window knows it, else the data's NumVariables.
+    width = context.NumVariables;
+    if isfield(context, 'ModelVariables') && context.ModelVariables > 0
+        width = context.ModelVariables;
     end
 end

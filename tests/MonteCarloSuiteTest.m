@@ -31,6 +31,48 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(res.Diagnostics.ESS(:) > 50));
         end
 
+        function designSpaceJointProbabilityUsesResidualCovariance(testCase)
+            % Two responses of one model with residual correlation about 0.9
+            % and upper specs only. The predictive law of a new run is a
+            % bivariate t with n-p-q+1 = 27 degrees of freedom, location
+            % yhat and scale (1+h)*S/27, S the residual SSCP (Peterson
+            % 2004). P(both below USL) is computed by quadrature and
+            % compared with the Monte Carlo value; drawing the responses
+            % independently (up to 0.20) gives about the product of the
+            % marginals, more than 0.05 lower.
+            stream = RandStream('mrg32k3a', 'Seed', 3);
+            schema = patworks.doe.FactorSchema("Temperature", Bounds=[0 10]);
+            runs = table(linspace(0, 10, 30).', 'VariableNames', {'Temperature'});
+            z = randn(stream, 30, 2);
+            noise = 0.2*[z(:,1), 0.9*z(:,1) + sqrt(1 - 0.81)*z(:,2)];
+            y = [1 + 0.5*runs.Temperature, 2 - 0.3*runs.Temperature] + noise;
+            model = patworks.doe.ResponseSurfaceModel(schema, runs, y);
+            point = 3;
+            probe = patworks.doe.designSpaceMC(model, [-Inf Inf; -Inf Inf], GridSize=5, ...
+                NumSimulations=100);
+            [yhat, ~, ~, details] = model.predict(probe.GridTable(point, :), Interval="prediction");
+            S = model.Residuals.'*model.Residuals;
+            nu = 30 - 2 - 2 + 1;
+            scale = sqrt((1 + details.Leverage)*diag(S).'/nu);
+            usl = yhat + 1.1*scale;
+            rho = S(1,2)/sqrt(S(1,1)*S(2,2));
+            a = (usl - yhat)./scale;
+            Phi = @(x) 0.5*erfc(-x/sqrt(2));
+            phi = @(x) exp(-x.^2/2)/sqrt(2*pi);
+            bivariateNormal = @(x1, x2) integral(@(t) phi(t).*Phi((x2 - rho*t)/sqrt(1 - rho^2)), -Inf, x1);
+            chiDensity = @(w) exp((nu/2 - 1)*log(w) - w/2 - (nu/2)*log(2) - gammaln(nu/2));
+            joint = integral(@(w) arrayfun(@(v) bivariateNormal(a(1)*sqrt(v/nu), a(2)*sqrt(v/nu)), w) ...
+                .*chiDensity(w), 0, Inf, RelTol=1e-8);
+            marginal = 1 - 0.5*betainc(nu./(nu + a.^2), nu/2, 0.5);
+
+            ds = patworks.doe.designSpaceMC(model, [-Inf usl(1); -Inf usl(2)], GridSize=5, ...
+                NumSimulations=40000, Seed=11);
+
+            testCase.verifyEqual(ds.JointProbability(point), joint, AbsTol=0.008);
+            testCase.verifyEqual(squeeze(ds.MarginalProbability(point, :)), marginal, AbsTol=0.008);
+            testCase.verifyGreaterThan(joint - prod(marginal), 0.05);
+        end
+
         function designSpaceMCAndPlotCaptureJointMultiCQACompliance(testCase)
             stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3102));
             schema = patworks.doe.FactorSchema(["Temperature","Speed"], ...

@@ -40,7 +40,8 @@ classdef Model < patworks.app.internal.AppWindow
     %                      calibration rows (default: venetian blinds, 5
     %                      splits, the scans of a repeated SampleID kept
     %                      together; the makeSplits call is in the code)
-    %       Model        - the model to start with (default "PLS"; see
+    %       Estimator    - the model to start with, by catalogue name
+    %                      (default "PLS"; see
     %                      patworks.app.Model.catalogue())
     %       Axis, Test, TestY - with a matrix X only: one coordinate per
     %                      variable, test spectra and their reference values
@@ -183,7 +184,7 @@ classdef Model < patworks.app.internal.AppWindow
                 options.Response {mustBeScalarOrEmpty} = 1
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
-                options.Model {mustBeTextScalar} = "PLS"
+                options.Estimator {mustBeTextScalar} = "PLS"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestY {mustBeNumeric, mustBeReal} = []
@@ -217,7 +218,7 @@ classdef Model < patworks.app.internal.AppWindow
             obj.readData(data, y, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "regression");
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Estimator, "regression");
             candidate = obj.startState(entry);
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
@@ -548,9 +549,17 @@ classdef Model < patworks.app.internal.AppWindow
             %       Curve     - table over the grid: the tuning value,
             %                   RMSECV, RMSEC and FoldRMSE (one column per
             %                   fold); [] until every grid value is run
-            %       Test      - predict(Fitted, TEST) of the rows that are
+            %       TestPredicted - predict(Fitted, TEST) of the rows that are
             %                   not calibration ([] when there are none)
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Response  - the column of Y modelled (1 for a vector Y)
+            %       Splits    - the CV splits over the calibration rows
+            %       CVOptions - the crossValidate options of every CV run:
+            %                   Scoring "rmse", NJobs 1, Seed 2300 (its
+            %                   default), besides Splits=Splits
+            %       Restore   - reopens the window as it is (Restore=)
+            %   All but Restore are identical (isequal) to model, fitted,
+            %   cv, curve, testPredicted, response, splits and cvOptions of
+            %   generateCode(APP).
             %
             %   See also generateCode, commit
             arguments
@@ -559,10 +568,13 @@ classdef Model < patworks.app.internal.AppWindow
             state = obj.State;
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
-                'CV', point.CV, 'Curve', obj.curveFor(state), 'Test', []);
+                'CV', point.CV, 'Curve', obj.curveFor(state), 'TestPredicted', []);
             if ~isempty(obj.OtherInput)
-                value.Test = obj.predictRows(point.Fitted, obj.OtherInput);
+                value.TestPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
             end
+            value.Response = obj.ResponseIndex;
+            value.Splits = obj.Splits;
+            value.CVOptions = struct('Scoring', "rmse", 'NJobs', 1, 'Seed', 2300);
             value.Restore = obj.restorePoint();
         end
 
@@ -628,6 +640,10 @@ classdef Model < patworks.app.internal.AppWindow
             if strlength(testName) > 0
                 lines(end+1) = "testPredicted = predict(fitted, " + testName + meta + ");";
             end
+            lines = [lines, "", ...
+                "% Handed back with the model: the response, and the CV options above (Seed: the default)", ...
+                "response = " + obj.ResponseIndex + ";", ...
+                "cvOptions = struct('Scoring', ""rmse"", 'NJobs', 1, 'Seed', 2300);"];
             code = strjoin(lines, newline);
         end
     end
@@ -938,6 +954,27 @@ classdef Model < patworks.app.internal.AppWindow
             end
             patworks.app.internal.checkRecipe(recipe);   % the check every window shares
             obj.Recipe = recipe;
+            % The default grids are capped by the variables the model gets:
+            % after the recipe (a selector narrows them), fitted on the
+            % calibration rows only, once, to count them.
+            obj.DataContext.ModelVariables = obj.recipeWidth();
+        end
+
+        function width = recipeWidth(obj)
+            % Variables after the recipe fitted on the calibration rows
+            % (the data's width when the recipe cannot be fitted here).
+            width = obj.DataContext.NumVariables;
+            try
+                fitted = fit(obj.Recipe, obj.CalInput, obj.YCal, obj.MetaArgs{:});
+                out = transform(fitted, obj.CalInput, obj.MetaArgs{:});
+                if isa(out, 'patworks.SpectralData')
+                    width = out.NumVariables;
+                else
+                    width = size(out, 2);
+                end
+            catch
+                % The CV reports the problem with the recipe when it runs.
+            end
         end
 
         function readSplits(obj, splits)
@@ -1171,7 +1208,7 @@ classdef Model < patworks.app.internal.AppWindow
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "splits", ...
                     "makeModel", "grid", "curve", "k", "candidate", "cvk", "calFit", "model", ...
-                    "fitted", "cv", "testPredicted", "test", "context"]);
+                    "fitted", "cv", "testPredicted", "test", "context", "response", "cvOptions"]);
             end
             calName = name;
             if obj.Bundled

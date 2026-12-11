@@ -44,6 +44,6 @@ function app = modelTestCohortState(data, position)
 end
 
 function app = modelLSSVMState(data, position)
-    app = openModel(position, data, Model="LSSVM");
+    app = openModel(position, data, Estimator="LSSVM");
     runCrossValidation(app);
 end

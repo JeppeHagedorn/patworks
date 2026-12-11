@@ -35,7 +35,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.Fitted, fit(expected, cal, cal.Y(:, 1))));
             testCase.verifyEmpty(r.CV);
             testCase.verifyEmpty(r.Curve);
-            testCase.verifyEqual(r.Test, predict(r.Fitted, d.role("test")));
+            testCase.verifyEqual(r.TestPredicted, predict(r.Fitted, d.role("test")));
             code = app.generateCode();
             testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=""venetian"", NumFolds=5);");
             testCase.verifySubstring(code, "test = data.role(""test"");");
@@ -45,7 +45,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             points = cohortPoints(app.Axes.Predicted, "Test");
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(string(points.Marker), "square");
-            testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), r.TestPredicted, AbsTol=1e-12);
             legendText = string(app.Axes.Predicted.Legend.String);
             testCase.verifyTrue(any(legendText == "Test · 20"), strjoin(legendText, " | "));
             testCase.verifyTrue(any(legendText == "Calibration (fit) · 40"), strjoin(legendText, " | "));
@@ -261,7 +261,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
                 Xtest=X(17:20, :), recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1:2), recipe.Steps);
-            testCase.verifyEqual(size(r.Test), [4 1]);
+            testCase.verifyEqual(size(r.TestPredicted), [4 1]);
 
             % A SpectralData of calibration rows only, given splits, named VariableName.
             cal = patworks.SpectralData(X, Axis=axisValues, Y=[y, 2 * y], ResponseNames=["a" "b"]);
@@ -274,7 +274,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(code, "makeSplits"));
             r = named.result();
             testCase.verifyEqual(decisions(r), runScript(code, [], spectra=cal, splits=splits));
-            testCase.verifyEmpty(r.Test);
+            testCase.verifyEmpty(r.TestPredicted);
 
             % Before a run: no curve and no CV in the code or the result.
             fresh = testCase.launch(X, y);
@@ -481,7 +481,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyError(@() open(X, y, Splits=struct('a', 1)), 'patworks:app:Splits');
             testCase.verifyError(@() open(X, y, Splits=struct('TrainIndices', 1:30, 'TestIndices', 31)), ...
                 'patworks:app:Splits');
-            testCase.verifyError(@() open(X, y, Model="Ridge"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() open(X, y, Estimator="Ridge"), 'patworks:app:UnknownModel');
             roles = repmat("calibration", 20, 1);
             roles(2) = "";
             testCase.verifyError(@() open(patworks.SpectralData(X, Y=y, ...
@@ -566,6 +566,23 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(decisions(app.result()), runNamedModelScript(code, model, yRef)));
         end
 
+        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
+            % A selection recipe that keeps 4 variables caps the components
+            % at 4, not at the 10 the raw width allows.
+            d = patworks.datasets.load("beer");
+            keep = false(1, d.NumVariables);
+            keep(200:203) = true;
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=keep)});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifyEqual(app.Grid, 1:4);
+            plain = testCase.launch(d);
+            testCase.verifyEqual(plain.Grid, 1:10);
+            % The catalogue reads the width after the recipe when it is given.
+            context = struct('NumTrain', 30, 'NumVariables', 100, 'ModelVariables', 3);
+            grid = patworks.app.internal.EstimatorCatalogue.lookup("PLS", "regression").Tuning.Grid(context);
+            testCase.verifyEqual(grid.To, 3);
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
@@ -583,7 +600,8 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(entry.Kind, "values", entry.Name);
                 testCase.verifyTrue(ismember("residuals", entry.Diagnostics), entry.Name);
                 testCase.verifyTrue(all(ismember(entry.Diagnostics, ["residuals" "misclassified" ...
-                    "leverage" "qresiduals" "cooks" "contributions" "lvPath"])), entry.Name);
+                    "leverage" "qresiduals" "cooks" "contributions" "lvPath" "innerRelations" ...
+                    "scores" "loadings" "coefficients" "alphas" "neighbors" "importance" "shapley"])), entry.Name);
             end
             % One catalogue for both windows: the same descriptor fields,
             % and a name may exist in both tasks (KNN).
@@ -723,16 +741,17 @@ function out = runScript(code, data, inputs)
     axisValues = inputs.axisValues; %#ok<NASGU>
     Xtest = inputs.Xtest; %#ok<NASGU>
     recipe = inputs.recipe; %#ok<NASGU>
-    if ~isempty(inputs.splits)
-        splits = inputs.splits; %#ok<NASGU>
-    end
+    splits = inputs.splits;
+    response = [];
+    cvOptions = [];
     model = [];
     fitted = [];
     cv = [];
     curve = [];
     testPredicted = [];
     eval(code);
-    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function storeCodeAndClose(app, store)
@@ -741,12 +760,14 @@ function storeCodeAndClose(app, store)
 end
 
 function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read by the code
+    [splits, response, cvOptions] = deal([]);
     fitted = [];
     cv = [];
     curve = [];
     testPredicted = [];
     eval(code);
-    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted, ...
+        'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
 function value = decisions(r)
