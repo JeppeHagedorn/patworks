@@ -596,7 +596,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 "summary = patworks.metrics.regressionStatistics(reference(known), estimate(known), Cohorts=labels(known));", ...
                 "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx""]);", ...
                 "predictions = table((1:numel(y)).', ids, cohort, y, predicted(:, " + c + "), predicted(:, " + c + ...
-                    ") - y, VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
+                    ") - y, DimensionNames=[""Sample"" ""Variables""], ...", ...
+                "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
             % Comparison with the baseline.
             cohortText = textLiteral(state.Cohort);
             compared = obj.comparisonFor(state.Cohort);
@@ -1135,7 +1136,7 @@ classdef Validation < patworks.app.internal.AppWindow
             y = obj.YRef;
             c = obj.PredColumn;
             value = table((1:numel(y)).', obj.SampleIDs, obj.CohortLabel, y, obj.Predicted(:, c), ...
-                obj.Predicted(:, c) - y, ...
+                obj.Predicted(:, c) - y, 'DimensionNames', {'Sample', 'Variables'}, ...
                 'VariableNames', {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Residual'});
         end
 
@@ -1802,6 +1803,13 @@ classdef Validation < patworks.app.internal.AppWindow
             if key ~= obj.Drawn.Performance
                 obj.Drawn.Performance = key;
                 patworks.validation.internal.drawPerformance(a, condition, obj.Axes.Error, obj.Axes.Precision);
+                for ax = [obj.Axes.Error, obj.Axes.Precision]
+                    try
+                        ax.Toolbar.Visible = 'off';   % it floats over the data
+                    catch
+                        % An axes without a toolbar.
+                    end
+                end
             end
             evidence = a.(obj.EvidenceName);
             if ismember('Condition', evidence.Properties.VariableNames)
