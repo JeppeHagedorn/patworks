@@ -132,6 +132,7 @@ classdef Model < patworks.app.internal.AppWindow
     properties (SetAccess = private, Hidden)
         Axes = struct('Curve', [], 'Predicted', [], 'Residuals', [])   % The three plots
         Views = struct('Predicted', [], 'Residuals', [])   % ScatterView of the two sample plots
+        Headers = struct('Curve', [])      % TileHeader of the CV curve (title and info line)
         Graphics = struct()      % Lines and marks of the CV curve
     end
 
@@ -1302,6 +1303,8 @@ classdef Model < patworks.app.internal.AppWindow
             % CV curve: fold range, RMSECV, RMSEC, the chosen and suggested values.
             ax = nexttile(layout, 1, [1 2]);
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
+            obj.Headers.Curve = patworks.app.internal.TileHeader(ax, Title="Cross-validation", Tag="CurvePlot");
+            obj.own(obj.Headers.Curve);
             ax.Interactions = zoomInteraction('Dimensions', 'y');
             ax.ButtonDownFcn = @(~, ~) obj.onCurvePress(ax);
             g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
@@ -1329,11 +1332,11 @@ classdef Model < patworks.app.internal.AppWindow
             % one marker per cohort, the 1:1 line and the zero line.
             obj.Views.Predicted = patworks.app.internal.ScatterView(nexttile(layout, 3), ...
                 Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
-                YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, ...
+                YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, FixedHeader=true, ...
                 LegendLocation="northwest");   % inside, as before: two rows of outside legends upset the layout
             obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 4), ...
                 Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.ResponseUnits), ...
-                Tag="ResidualPlot", MaxLabels=1);
+                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true);
             obj.Views.Predicted.setDiagonal(true);
             obj.Views.Residuals.setZeroLines(true, "y");
             obj.Axes.Predicted = obj.Views.Predicted.Axes;
@@ -1497,7 +1500,7 @@ classdef Model < patworks.app.internal.AppWindow
                     shortNumber(curve.RMSECV(curve{:, 1} == view.Value)) + " at " + ...
                     tuning.Name + " = " + shortNumber(view.Value);
             end
-            ax.Subtitle.String = subtitle;
+            obj.Headers.Curve.setInfo(subtitle);
         end
 
         function drawCurveAxis(obj, entry, grid)
