@@ -221,7 +221,7 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.readData(data, labels, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(options.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "classification");
             candidate = obj.startState(entry);
             obj.apply(candidate);
             obj.State = candidate;
@@ -248,7 +248,7 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function values = get.Grid(obj)
-            values = patworks.app.internal.ClassifierCatalogue.gridValues(obj.State.Grid);
+            values = patworks.app.internal.EstimatorCatalogue.gridValues(obj.State.Grid);
         end
 
         function value = get.Value(obj)
@@ -285,7 +285,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
             end
             obj.requireWindow();
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(name);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(name, "classification");
             if entry.Name == obj.State.Model
                 return
             end
@@ -314,7 +314,7 @@ classdef Classification < patworks.app.internal.AppWindow
             candidate = obj.State;
             candidate.Settings.(name) = value;
             obj.transact(entry.Name + " " + name + " → " + ...
-                erase(patworks.app.internal.ClassifierCatalogue.literal(value), """"), candidate);
+                erase(patworks.app.internal.EstimatorCatalogue.literal(value), """"), candidate);
         end
 
         function setGrid(obj, from, to, count)
@@ -331,7 +331,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 count (1,1) double = NaN
             end
             obj.requireWindow();
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             tuning = obj.entry().Tuning;
             limits = tuning.Limits;
             if tuning.Scale == "log"
@@ -375,7 +375,7 @@ classdef Classification < patworks.app.internal.AppWindow
             if isempty(index)
                 error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', ...
                     obj.TuningName, value, ...
-                    patworks.app.internal.ClassifierCatalogue.gridText(obj.State.Grid));
+                    patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid));
             end
             obj.chooseIndex(index);
         end
@@ -610,7 +610,7 @@ classdef Classification < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Classification
             end
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             state = obj.State;
             entry = obj.entry();
             tuning = entry.Tuning.Name;
@@ -729,7 +729,7 @@ classdef Classification < patworks.app.internal.AppWindow
             %   parameter on the CV curve), Settings (the other options
             %   shown), Kind ("labels" or "membership") and View (the model
             %   plot).
-            list = patworks.app.internal.ClassifierCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("classification");
             count = numel(list);
             [tuning, settings, views] = deal(strings(count, 1));
             for k = 1:count
@@ -749,8 +749,8 @@ classdef Classification < patworks.app.internal.AppWindow
             if obj.IsRunning
                 error('patworks:app:Running', 'Wait for the cross-validation run, or cancel it.');
             end
-            C = patworks.app.internal.ClassifierCatalogue;
-            entry = C.lookup(candidate.Model);
+            C = patworks.app.internal.EstimatorCatalogue;
+            entry = C.lookup(candidate.Model, "classification");
             grid = C.gridValues(candidate.Grid);
             value = grid(candidate.Index);
             point = obj.computePoint(candidate, value, false);
@@ -1112,7 +1112,7 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function state = startState(obj, entry)
             % A classifier with its default settings and grid, at its usual start value.
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             grid = entry.Tuning.Grid(obj.DataContext);
             values = C.gridValues(grid);
             state = struct('Model', entry.Name, 'Settings', C.defaults(entry), ...
@@ -1122,7 +1122,7 @@ classdef Classification < patworks.app.internal.AppWindow
         % ---- computation (public API only) ------------------------------
 
         function value = entry(obj)
-            value = patworks.app.internal.ClassifierCatalogue.lookup(obj.State.Model);
+            value = patworks.app.internal.EstimatorCatalogue.lookup(obj.State.Model, "classification");
         end
 
         function tf = isMembership(~, entry)
@@ -1131,8 +1131,8 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function model = makeModel(obj, state, value)
             % The Pipeline makeModel(value) of the generated code builds.
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(state.Model);
-            estimator = patworks.app.internal.ClassifierCatalogue.build(entry, value, state.Settings);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
+            estimator = patworks.app.internal.EstimatorCatalogue.build(entry, value, state.Settings);
             if isempty(obj.Recipe)
                 model = patworks.Pipeline({estimator});
             else
@@ -1144,7 +1144,7 @@ classdef Classification < patworks.app.internal.AppWindow
             settings = "";
             for name = string(fieldnames(state.Settings)).'
                 settings = settings + name + "=" + ...
-                    patworks.app.internal.ClassifierCatalogue.literal(state.Settings.(name)) + ";";
+                    patworks.app.internal.EstimatorCatalogue.literal(state.Settings.(name)) + ";";
             end
             key = char(state.Model + "|" + settings + "|" + sprintf('%.17g', value));
         end
@@ -1171,7 +1171,7 @@ classdef Classification < patworks.app.internal.AppWindow
             % The fit on all calibration rows (and with WITHCV the CV), as
             % the generated code computes them; each is computed once.
             key = obj.pointKey(state, value);
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(state.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
             membership = obj.isMembership(entry);
             if isKey(obj.Points, key)
                 point = obj.Points(key);
@@ -1270,7 +1270,7 @@ classdef Classification < patworks.app.internal.AppWindow
         function curve = curveFor(obj, state)
             % The curve table of the generated code, when every grid value has its CV.
             curve = [];
-            grid = patworks.app.internal.ClassifierCatalogue.gridValues(state.Grid);
+            grid = patworks.app.internal.EstimatorCatalogue.gridValues(state.Grid);
             count = numel(grid);
             [balancedCV, accuracyCV, balancedFit, accuracyFit] = deal(nan(count, 1));
             foldScores = nan(count, numel(obj.Splits));
@@ -1286,7 +1286,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 balancedFit(k) = point.BalancedFit;
                 accuracyFit(k) = point.AccuracyFit;
             end
-            name = patworks.app.internal.ClassifierCatalogue.lookup(state.Model).Tuning.Name;
+            name = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification").Tuning.Name;
             curve = table(grid(:), balancedCV, accuracyCV, balancedFit, accuracyFit, foldScores, ...
                 'VariableNames', [name, "BalancedAccuracyCV", "AccuracyCV", "BalancedAccuracyFit", ...
                 "AccuracyFit", "FoldBalancedAccuracy"]);
@@ -1446,7 +1446,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
 
             T.heading(side, 'Classifier');
-            list = patworks.app.internal.ClassifierCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("classification");
             modelRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
             uilabel(modelRow, 'Text', 'Model', 'FontColor', T.Text);
             obj.UI.Model = uidropdown(modelRow, 'Tag', 'Model', ...
@@ -1684,7 +1684,7 @@ classdef Classification < patworks.app.internal.AppWindow
             s = view.Suggestions;
             g.Chosen.Value = view.Value;
             key = string(obj.pointKey(obj.State, NaN)) + "|" + ...
-                patworks.app.internal.ClassifierCatalogue.gridText(obj.State.Grid) + "|" + ...
+                patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid) + "|" + ...
                 ~isempty(curve) + "|" + obj.ErrorMetric;
             if key ~= obj.DrawnCurve
                 obj.DrawnCurve = key;

@@ -525,8 +525,10 @@ close(app)
 ```
 
 **Adding a model.** The window has no code for any particular model: each
-regressor is one descriptor in `patworks.app.internal.ModelCatalogue.entries()`
-(see its help). A descriptor names the class (`patworks.regression.X`), the
+regressor is one descriptor in
+`patworks.app.internal.EstimatorCatalogue.entries("regression")` (see its
+help; the classifiers of the Classification window are the
+`"classification"` entries of the same catalogue, with the same fields). A descriptor names the class (`patworks.regression.X`), the
 main tuning parameter (constructor option, axis label, `"integer"` or
 `"log"` scale, start value, limits and a default grid computed from the
 number of training rows and variables), the other settings the window shows
@@ -534,7 +536,10 @@ number of training rows and variables), the other settings the window shows
 aids that apply (`"vanDerVoet"` only where smaller values are simpler
 models). The window builds the estimator, its `Pipeline`, the CV runs and the
 generated constructor call from these fields alone, so adding a regressor is
-one `entry(...)` line; the test suite cross-validates every descriptor and
+one `regressor(...)` line. A descriptor also says what a diagnostics view
+can show for a fitted model of that kind (`Diagnostics`: residuals for
+every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
+contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks `result(app)` against `eval(generateCode(app))`.
 
 ## Explore

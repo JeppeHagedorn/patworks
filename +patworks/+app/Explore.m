@@ -1623,7 +1623,7 @@ function text = optionText(entry, values)
     parts = strings(1, 0);
     for option = reshape(entry.Options, 1, [])
         parts(end+1) = option.Name + "=" + ...
-            patworks.app.internal.ModelCatalogue.literal(values.(option.Name)); %#ok<AGROW>
+            patworks.app.internal.EstimatorCatalogue.literal(values.(option.Name)); %#ok<AGROW>
     end
     text = strjoin(parts, ", ");
 end

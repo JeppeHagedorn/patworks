@@ -221,7 +221,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             app = testCase.launch(data);
             for name = catalogue.Name.'
                 app.setModel(name);
-                if patworks.app.internal.ModelCatalogue.lookup(name).Tuning.Scale == "log"
+                if patworks.app.internal.EstimatorCatalogue.lookup(name, "regression").Tuning.Scale == "log"
                     app.setGrid(-1, 2, 4);
                 else
                     app.setGrid(1, 3);
@@ -540,9 +540,9 @@ classdef AppModelTest < matlab.unittest.TestCase
         end
 
         function catalogueDescriptorsAreComplete(testCase)
-            C = patworks.app.internal.ModelCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
-            for entry = C.entries()
+            for entry = C.entries("regression")
                 grid = entry.Tuning.Grid(context);
                 values = C.gridValues(grid);
                 testCase.verifyGreaterThan(numel(values), 1, entry.Name);
@@ -552,8 +552,20 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyClass(model, entry.Class);
                 code = C.constructorText(entry, C.literal(values(1)), settings);
                 testCase.verifyEqual(eval(code), model, entry.Name);
+                testCase.verifyEqual(entry.Task, "regression", entry.Name);
+                testCase.verifyEqual(entry.Kind, "values", entry.Name);
+                testCase.verifyTrue(ismember("residuals", entry.Diagnostics), entry.Name);
+                testCase.verifyTrue(all(ismember(entry.Diagnostics, ["residuals" "misclassified" ...
+                    "leverage" "qresiduals" "cooks" "contributions" "lvPath"])), entry.Name);
             end
-            testCase.verifyError(@() C.lookup("nope"), 'patworks:app:UnknownModel');
+            % One catalogue for both windows: the same descriptor fields,
+            % and a name may exist in both tasks (KNN).
+            testCase.verifyEqual(fieldnames(C.entries("regression")), fieldnames(C.entries("classification")));
+            testCase.verifyEqual(C.lookup("KNN", "regression").Class, "patworks.regression.KNN");
+            testCase.verifyEqual(C.lookup("KNN", "classification").Class, "patworks.classification.KNN");
+            testCase.verifyTrue(ismember("contributions", C.lookup("PLS", "regression").Diagnostics));
+            testCase.verifyFalse(ismember("leverage", C.lookup("LSSVM", "regression").Diagnostics));
+            testCase.verifyError(@() C.lookup("nope", "regression"), 'patworks:app:UnknownModel');
             testCase.verifyEqual(C.literal(0.1), "0.1");
             testCase.verifyEqual(C.literal(1/3), "0.33333333333333331");
             testCase.verifyEqual(C.literal(true), "true");

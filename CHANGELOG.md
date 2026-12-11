@@ -48,8 +48,8 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.app.Model` (experimental): choose a regressor and the value of
   its main tuning parameter by cross-validation. Any catalogue model (PLS,
   PCR, LS-SVM and k-NN to start; one descriptor each in
-  `patworks.app.internal.ModelCatalogue`) is cross-validated with
-  `crossValidate` over its grid, the recipe refitted in every fold; the CV
+  `patworks.app.internal.EstimatorCatalogue`, shared with Classification)
+  is cross-validated with `crossValidate` over its grid, the recipe refitted in every fold; the CV
   curve (RMSECV, RMSEC, fold range) marks the lowest RMSECV and, for
   component counts, van der Voet's randomisation-test value, and nothing is
   applied until you press Use. Predicted vs reference with cohorts (test
@@ -81,7 +81,9 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.app.Classification` (experimental): choose a classifier and
   the value of its main tuning parameter by cross-validation. PLS-DA,
   SIMCA, SVM-DA and k-NN to start, one descriptor each in
-  `patworks.app.internal.ClassifierCatalogue`; `crossValidate` with
+  `patworks.app.internal.EstimatorCatalogue` (the same descriptor fields as
+  the regressors, including `Diagnostics`: what a diagnostics view can show
+  for that kind of model); `crossValidate` with
   `Scoring="balancedAccuracy"` over the grid (default folds: venetian
   blinds within each class), the recipe refitted in every fold; CV error curve (1 − balanced
   accuracy or 1 − accuracy, fold range, fit error) with the lowest CV error

@@ -209,7 +209,7 @@ classdef Model < patworks.app.internal.AppWindow
             obj.readData(data, y, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.ModelCatalogue.lookup(options.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "regression");
             candidate = obj.startState(entry);
             obj.apply(candidate);
             obj.State = candidate;
@@ -236,7 +236,7 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function values = get.Grid(obj)
-            values = patworks.app.internal.ModelCatalogue.gridValues(obj.State.Grid);
+            values = patworks.app.internal.EstimatorCatalogue.gridValues(obj.State.Grid);
         end
 
         function value = get.Value(obj)
@@ -271,7 +271,7 @@ classdef Model < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
             end
             obj.requireWindow();
-            entry = patworks.app.internal.ModelCatalogue.lookup(name);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(name, "regression");
             if entry.Name == obj.State.Model
                 return
             end
@@ -301,7 +301,7 @@ classdef Model < patworks.app.internal.AppWindow
             candidate = obj.State;
             candidate.Settings.(name) = value;
             obj.transact(entry.Name + " " + name + " → " + ...
-                erase(patworks.app.internal.ModelCatalogue.literal(value), """"), candidate);
+                erase(patworks.app.internal.EstimatorCatalogue.literal(value), """"), candidate);
         end
 
         function setGrid(obj, from, to, count)
@@ -344,9 +344,9 @@ classdef Model < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.Grid = struct('Scale', tuning.Scale, 'From', from, 'To', to, 'Count', count);
-            candidate.Index = nearestIndex(patworks.app.internal.ModelCatalogue.gridValues(candidate.Grid), ...
+            candidate.Index = nearestIndex(patworks.app.internal.EstimatorCatalogue.gridValues(candidate.Grid), ...
                 obj.Value, tuning.Scale);
-            obj.transact("Grid → " + patworks.app.internal.ModelCatalogue.gridText(candidate.Grid), candidate);
+            obj.transact("Grid → " + patworks.app.internal.EstimatorCatalogue.gridText(candidate.Grid), candidate);
         end
 
         function setValue(obj, value)
@@ -365,7 +365,7 @@ classdef Model < patworks.app.internal.AppWindow
             if isempty(index)
                 error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', ...
                     obj.TuningName, value, ...
-                    patworks.app.internal.ModelCatalogue.gridText(obj.State.Grid));
+                    patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid));
             end
             obj.chooseIndex(index);
         end
@@ -569,7 +569,7 @@ classdef Model < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Model
             end
-            C = patworks.app.internal.ModelCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             state = obj.State;
             entry = obj.entry();
             tuning = entry.Tuning.Name;
@@ -652,7 +652,7 @@ classdef Model < patworks.app.internal.AppWindow
             %   T = patworks.app.Model.catalogue() returns one row per
             %   model: Name, Class, Description, Tuning (the parameter on
             %   the CV curve) and Settings (the other options shown).
-            list = patworks.app.internal.ModelCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("regression");
             count = numel(list);
             [tuning, settings] = deal(strings(count, 1));
             for k = 1:count
@@ -672,8 +672,8 @@ classdef Model < patworks.app.internal.AppWindow
             if obj.IsRunning
                 error('patworks:app:Running', 'Wait for the cross-validation run, or cancel it.');
             end
-            entry = patworks.app.internal.ModelCatalogue.lookup(candidate.Model);
-            grid = patworks.app.internal.ModelCatalogue.gridValues(candidate.Grid);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(candidate.Model, "regression");
+            grid = patworks.app.internal.EstimatorCatalogue.gridValues(candidate.Grid);
             value = grid(candidate.Index);
             point = obj.computePoint(candidate, value, false);
             view = struct('Entry', entry, 'Grid', grid, 'Value', value, 'Point', point);
@@ -963,22 +963,22 @@ classdef Model < patworks.app.internal.AppWindow
         function state = startState(obj, entry)
             % A model with its default settings and grid, at its usual start value.
             grid = entry.Tuning.Grid(obj.DataContext);
-            values = patworks.app.internal.ModelCatalogue.gridValues(grid);
+            values = patworks.app.internal.EstimatorCatalogue.gridValues(grid);
             state = struct('Model', entry.Name, ...
-                'Settings', patworks.app.internal.ModelCatalogue.defaults(entry), ...
+                'Settings', patworks.app.internal.EstimatorCatalogue.defaults(entry), ...
                 'Grid', grid, 'Index', nearestIndex(values, entry.Tuning.Start, entry.Tuning.Scale));
         end
 
         % ---- computation (public API only) ------------------------------
 
         function value = entry(obj)
-            value = patworks.app.internal.ModelCatalogue.lookup(obj.State.Model);
+            value = patworks.app.internal.EstimatorCatalogue.lookup(obj.State.Model, "regression");
         end
 
         function model = makeModel(obj, state, value)
             % The Pipeline makeModel(value) of the generated code builds.
-            entry = patworks.app.internal.ModelCatalogue.lookup(state.Model);
-            estimator = patworks.app.internal.ModelCatalogue.build(entry, value, state.Settings);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "regression");
+            estimator = patworks.app.internal.EstimatorCatalogue.build(entry, value, state.Settings);
             if isempty(obj.Recipe)
                 model = patworks.Pipeline({estimator});
             else
@@ -990,7 +990,7 @@ classdef Model < patworks.app.internal.AppWindow
             settings = "";
             for name = string(fieldnames(state.Settings)).'
                 settings = settings + name + "=" + ...
-                    patworks.app.internal.ModelCatalogue.literal(state.Settings.(name)) + ";";
+                    patworks.app.internal.EstimatorCatalogue.literal(state.Settings.(name)) + ";";
             end
             key = char(state.Model + "|" + settings + "|" + sprintf('%.17g', value));
         end
@@ -1037,7 +1037,7 @@ classdef Model < patworks.app.internal.AppWindow
         function curve = curveFor(obj, state)
             % The curve table of the generated code, when every grid value has its CV.
             curve = [];
-            grid = patworks.app.internal.ModelCatalogue.gridValues(state.Grid);
+            grid = patworks.app.internal.EstimatorCatalogue.gridValues(state.Grid);
             count = numel(grid);
             folds = numel(obj.Splits);
             [rmsecv, rmsec] = deal(nan(count, 1));
@@ -1052,7 +1052,7 @@ classdef Model < patworks.app.internal.AppWindow
                 foldRMSE(k, :) = point.CV.FoldScores.';
                 rmsec(k) = point.RMSEC;
             end
-            name = patworks.app.internal.ModelCatalogue.lookup(state.Model).Tuning.Name;
+            name = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "regression").Tuning.Name;
             curve = table(grid(:), rmsecv, rmsec, foldRMSE, ...
                 'VariableNames', [name, "RMSECV", "RMSEC", "FoldRMSE"]);
         end
@@ -1065,7 +1065,7 @@ classdef Model < patworks.app.internal.AppWindow
                 return
             end
             key = [obj.pointKey(state, NaN), '|', ...
-                char(patworks.app.internal.ModelCatalogue.gridText(state.Grid))];
+                char(patworks.app.internal.EstimatorCatalogue.gridText(state.Grid))];
             if isKey(obj.SuggestionCache, key)
                 value = obj.SuggestionCache(key);
                 return
@@ -1073,7 +1073,7 @@ classdef Model < patworks.app.internal.AppWindow
             grid = curve{:, 1};
             [~, best] = min(curve.RMSECV);
             value.Lowest = grid(best);
-            entry = patworks.app.internal.ModelCatalogue.lookup(state.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "regression");
             if any(entry.Suggest == "vanDerVoet")
                 bestCV = obj.pointAt(state, grid(best)).CV;
                 if isempty(bestCV.OutOfFoldPredictions)
@@ -1225,7 +1225,7 @@ classdef Model < patworks.app.internal.AppWindow
                 'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
 
             T.heading(side, 'Model');
-            list = patworks.app.internal.ModelCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("regression");
             modelRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
             uilabel(modelRow, 'Text', 'Model', 'FontColor', T.Text);
             obj.UI.Model = uidropdown(modelRow, 'Tag', 'Model', ...
@@ -1483,7 +1483,7 @@ classdef Model < patworks.app.internal.AppWindow
             s = view.Suggestions;
             g.Chosen.Value = view.Value;
             key = string(obj.pointKey(obj.State, NaN)) + "|" + ...
-                patworks.app.internal.ModelCatalogue.gridText(obj.State.Grid) + "|" + ~isempty(curve);
+                patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid) + "|" + ~isempty(curve);
             if key ~= obj.DrawnCurve
                 obj.DrawnCurve = key;
                 obj.drawCurveAxis(view.Entry, grid);

@@ -470,8 +470,10 @@ r = result(app);          % Model, Fitted, CV, Curve, Test
 code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted
 close(app)</code></pre>
 <p><strong>Adding a model.</strong> The window has no code for any particular model: each
-regressor is one descriptor in <code>patworks.app.internal.ModelCatalogue.entries()</code>
-(see its help). A descriptor names the class (<code>patworks.regression.X</code>), the
+regressor is one descriptor in
+<code>patworks.app.internal.EstimatorCatalogue.entries(&quot;regression&quot;)</code> (see its
+help; the classifiers of the Classification window are the
+<code>&quot;classification&quot;</code> entries of the same catalogue, with the same fields). A descriptor names the class (<code>patworks.regression.X</code>), the
 main tuning parameter (constructor option, axis label, <code>&quot;integer&quot;</code> or
 <code>&quot;log&quot;</code> scale, start value, limits and a default grid computed from the
 number of training rows and variables), the other settings the window shows
@@ -479,7 +481,10 @@ number of training rows and variables), the other settings the window shows
 aids that apply (<code>&quot;vanDerVoet&quot;</code> only where smaller values are simpler
 models). The window builds the estimator, its <code>Pipeline</code>, the CV runs and the
 generated constructor call from these fields alone, so adding a regressor is
-one <code>entry(...)</code> line; the test suite cross-validates every descriptor and
+one <code>regressor(...)</code> line. A descriptor also says what a diagnostics view
+can show for a fitted model of that kind (<code>Diagnostics</code>: residuals for
+every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
+contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks <code>result(app)</code> against <code>eval(generateCode(app))</code>.</p>
 <h2 id="explore">Explore</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);

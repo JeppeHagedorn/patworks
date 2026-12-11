@@ -340,7 +340,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app = testCase.launch(d);
             for name = catalogue.Name.'
                 app.setModel(name);
-                if patworks.app.internal.ClassifierCatalogue.lookup(name).Tuning.Scale == "log"
+                if patworks.app.internal.EstimatorCatalogue.lookup(name, "classification").Tuning.Scale == "log"
                     app.setGrid(-1, 1, 3);
                 else
                     app.setGrid(1, 2);
@@ -668,9 +668,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
         end
 
         function catalogueDescriptorsAreComplete(testCase)
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100, 'NumClasses', 3, 'MinClassTrain', 10);
-            for entry = C.entries()
+            for entry = C.entries("classification")
                 grid = entry.Tuning.Grid(context);
                 values = C.gridValues(grid);
                 testCase.verifyGreaterThan(numel(values), 1, entry.Name);
@@ -682,13 +682,15 @@ classdef AppClassificationTest < matlab.unittest.TestCase
                 testCase.verifyEqual(eval(code), model, entry.Name);
                 testCase.verifyTrue(ismember(entry.Kind, ["labels" "membership"]), entry.Name);
                 testCase.verifyTrue(ismember(entry.View.Kind, ["coomans" "latent" "classScores"]), entry.Name);
+                testCase.verifyEqual(entry.Task, "classification", entry.Name);
+                testCase.verifyTrue(ismember("misclassified", entry.Diagnostics), entry.Name);
             end
-            testCase.verifyError(@() C.lookup("nope"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() C.lookup("nope", "classification"), 'patworks:app:UnknownModel');
             testCase.verifyEqual(C.literal(0.1), "0.1");
             testCase.verifyEqual(C.literal(1/3), "0.33333333333333331");
             testCase.verifyEqual(C.literal(true), "true");
             testCase.verifyEqual(C.literal('a'), """a""");
-            testCase.verifySubstring(C.constructorText(C.lookup("SIMCA"), "2", C.defaults(C.lookup("SIMCA"))), ...
+            testCase.verifySubstring(C.constructorText(C.lookup("SIMCA", "classification"), "2", C.defaults(C.lookup("SIMCA", "classification"))), ...
                 "NJobs=1");
         end
     end
