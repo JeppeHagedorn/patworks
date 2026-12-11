@@ -40,12 +40,15 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, zeros(2, 9), AbsTol=1e-12);
         end
 
-        function aslsBandedPreservesThreeVariableConvention(testCase)
+        function aslsBandedMatchesSparseOnThreeVariables(testCase)
+            % Both solvers use D'*D (Eilers 2003). Up to 0.20 the banded
+            % one used 5 at its centre (an upstream special case) and
+            % returned [-4 18 -4]/23.
             template = patworks.preprocessing.AsLS(Lambda=1, Asymmetry=0.5);
 
             Y = template.fitTransform([0 1 0]);
 
-            testCase.verifyEqual(Y, [-4 18 -4]/23, AbsTol=1e-12);
+            testCase.verifyEqual(Y, [-4 8 -4]/13, AbsTol=1e-12);
         end
 
         function aslsSparsePreservesThreeVariableConvention(testCase)
