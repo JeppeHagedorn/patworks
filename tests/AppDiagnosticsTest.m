@@ -1,11 +1,14 @@
 classdef AppDiagnosticsTest < matlab.unittest.TestCase
     %AppDiagnosticsTest - The diagnostics window shows what each model can show and hands back what a script gives
-    %   One model per tier, for regression and classification: PLS (the
-    %   sampleDiagnostics triage), PCR and PLS-DA (latent views read from
-    %   the fitted object, the triage disabled with its reason), LS-SVM,
-    %   SVM-DA, SIMCA and a random forest (parameter views), every model's
-    %   permutation importance and Shapley values. result() is compared
-    %   with eval(generateCode()) (isequal) and with the public API called
+    %   One model per tier, for regression and classification: PLS, PCR,
+    %   PLS-DA, RobustPLS and KernelPLS (the sampleDiagnostics triage with
+    %   the views each model defines, the others disabled with their
+    %   reason), LS-SVM, SVM-DA, SIMCA, k-NN and a random forest (parameter
+    %   views), every model's permutation importance and Shapley values,
+    %   partial dependence and ALE; SIMCA contributions per class model; Esc
+    %   stopping importance and a refit Cook's distance, whose chunked
+    %   results equal the single calls. result() is compared with
+    %   eval(generateCode()) (isequal) and with the public API called
     %   directly; the flag proposal is a Curation that is never applied;
     %   Restore reopens the window without computing again.
 
@@ -142,23 +145,32 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 curation=curation));
         end
 
-        function latentModelsWithoutTheTriageSayWhy(testCase)
-            % Tier 2 for PCR: scores and loadings of the fitted object; the
-            % triage maps are empty and give the reason.
+        function pcrHasTheTriageOfItsPCAPart(testCase)
+            % Tier 2 for PCR: the sampleDiagnostics triage (T² and Q of its
+            % PCA part), labelled with the model; contributions and inner
+            % relations say why not; scores and loadings of the fitted object.
             [d, ~] = beerPLS();
             cal = d.role("calibration");
             recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
             fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
                 patworks.regression.PCR(NumComponents=3)}), cal, cal.Y(:, 1));
             app = testCase.launch(fitted, d, Recipe=recipe);
-            testCase.verifyEqual(app.MapKind, "scores");
-            testCase.verifySubstring(app.Available.williams, "sampleDiagnostics");
-            testCase.verifyEqual(app.Available.loadings, "");
-            testCase.verifyEqual(app.Available.coefficients, "");
-            app.showMap("williams");
-            prompt = control(app, 'MapPlotPrompt');
-            testCase.verifyEqual(string(prompt.Visible), "on");
-            testCase.verifySubstring(string(prompt.String), "PLS regression only");
+            testCase.verifyEqual(app.ModelLabel, "PCR · 3 PC");
+            testCase.verifyEqual(app.MapKind, "williams");
+            for view = ["williams", "t2q", "cooks", "lvpath"]
+                testCase.verifyEqual(app.Available.(view), "", view);
+            end
+            testCase.verifySubstring(app.Available.qcontrib, "modelContributions");
+            testCase.verifySubstring(app.Available.inner, "PLS regression");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Table, T));
+            testCase.verifyTrue(isequal(r.Limits, limits));
+            app.showMap("t2q");
+            testCase.verifyEqual(string(app.Axes.Map.XLabel.String), "PCR · 3 PC T²");
+            testCase.verifyEqual(app.Views.Map.X, T.T2, AbsTol=1e-12);
+            app.showDrill("qcontrib");
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "modelContributions");
             app.showMap("scores");
             scores = transform(fitted.Steps{2}, transform(fitted.Steps{1}, d.X, Metadata=struct('XAxis', d.Axis)));
             testCase.verifyEqual(app.Views.Map.X, scores(:, 1), AbsTol=1e-10);
@@ -173,6 +185,46 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, ...
                 cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1)));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, recipe=recipe));
+        end
+
+        function robustAndKernelPLSShowWhatTheyDefine(testCase)
+            % RobustPLS: T² vs Q of its robust distances, no Williams plot
+            % or Cook's distance; KernelPLS: the Williams plot only. Each
+            % missing view gives the reason of sampleDiagnosticsSupport.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y(:, 1));
+            app = testCase.launch(robust, d);
+            testCase.verifyEqual(app.MapKind, "t2q");
+            testCase.verifySubstring(app.Available.williams, "RobustPLS");
+            testCase.verifySubstring(app.Available.cooks, "Cook");
+            testCase.verifyEqual(app.Available.t2q, "");
+            testCase.verifyEqual(string(app.Axes.Map.XLabel.String), ...
+                app.ModelLabel + " T² (squared robust score distance)");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Table, T));
+            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyError(@() app.setMethod("refit"), 'patworks:app:NotAvailable');
+            app.flag(3);
+            testCase.verifySubstring(app.Flags.Reason, "standardized");
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=robust, data=d));
+
+            kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), cal, cal.Y(:, 1));
+            other = testCase.launch(kernel, d);
+            testCase.verifyEqual(other.ModelLabel, "KernelPLS · 2 LV");
+            testCase.verifyEqual(other.MapKind, "williams");
+            testCase.verifySubstring(other.Available.t2q, "KernelPLS");
+            testCase.verifySubstring(other.Available.cooks, "kernel PLS");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(kernel, d, NJobs=1);
+            r = other.result();
+            testCase.verifyTrue(isequal(r.Table, T));
+            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyEqual(other.Views.Map.X, T.Leverage, AbsTol=1e-12);
+            % No T², Q or Cook's: the table is ordered by |studentized|, never NaN first.
+            [~, worst] = max(T.AbsStudentizedY);
+            testCase.verifyEqual(other.Order(1), worst);
+            testCase.verifyEqual(decisions(r), runScript(other.generateCode(), fitted=kernel, data=d));
         end
 
         function rangesOfTheRecipeAreShapleyGroups(testCase)
@@ -236,12 +288,22 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             fitted = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)}), cal, y);
             app = testCase.launch(fitted, d);
             testCase.verifyEqual(app.Task, "classification");
-            testCase.verifyEqual(app.MapKind, "scores");
+            % The PLS-DA triage: T² vs Q of its latent space; no studentized
+            % residual and no Cook's distance, each with its reason.
+            testCase.verifyEqual(app.MapKind, "t2q");
             testCase.verifySubstring(app.Available.williams, "PLSDA");
+            testCase.verifySubstring(app.Available.cooks, "PLS-DA");
+            testCase.verifyEqual(app.Available.qcontrib, "");
             testCase.verifyEqual(app.Available.shapley, "");
             testCase.verifyEqual(app.PredictionKind, "score");
             app.setClass("virginica");
             testCase.verifyEqual(app.ClassLabel, "virginica");
+            % The triage of the class indicator of virginica (Response = its index).
+            index = find(string(fitted.Steps{end}.Classes) == "virginica");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Response=index, NJobs=1);
+            testCase.verifyTrue(isequal(app.Table, T));
+            testCase.verifyTrue(isequal(app.Limits, limits));
+            testCase.verifyEqual(app.Views.Map.X, T.T2, AbsTol=1e-12);
             gateway = patworks.explain.PredictionGateway(fitted, ClassLabel="virginica", ...
                 Metadata=struct("XAxis", d.Axis));
             testCase.verifyEqual(app.Views.Predictions.Y, predict(gateway, d.X), AbsTol=1e-12);
@@ -249,8 +311,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app.computeShapley();
             app.computeImportance();
             r = app.result();
-            testCase.verifyEqual(r.Table.Predicted, string(predict(fitted, d)));
-            testCase.verifyEqual(r.Table.Correct, r.Table.Reference == r.Table.Predicted);
+            testCase.verifyEqual(r.Table.PredictedClass, string(predict(fitted, d)));
+            testCase.verifyEqual(r.Table.Class, string(d.classLabels()));
             testCase.verifyEqual(r.Shapley{1}.Provenance.ClassLabel, "virginica");
             testCase.verifySubstring(lower(string(r.Importance.Scoring)), "accuracy");
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
@@ -269,9 +331,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             info = simca.diagnostics(d.X);
             testCase.verifyEqual(app.Views.Map.X, info.ReducedT2(:, 1), AbsTol=1e-12);
             testCase.verifyEqual(app.Views.Map.Y, info.ReducedQ(:, 1), AbsTol=1e-12);
-            % SIMCA has no continuous class score: no Shapley, and it says why.
-            testCase.verifySubstring(app.Available.shapley, "no continuous class score");
-            testCase.verifyError(@() app.computeShapley(), 'patworks:app:NotAvailable');
+            testCase.verifySubstring(app.Available.williams, "SIMCA");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=simca, data=d));
 
             svm = fit(patworks.classification.SVMDA(Kernel="rbf", NJobs=1), cal, y);
@@ -283,6 +343,154 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             used = sum(cellfun(@(m) numel(m.SupportIndices), svm.BinaryModels));
             testCase.verifyEqual(sum(counts), used);
             testCase.verifySubstring(string(control(machines, 'ModelText').Text), "binary machines");
+        end
+
+        function simcaShowsTheContributionsOfOneClassModel(testCase)
+            % Item: SIMCA per-class contributions and its class score.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            y = string(cal.classLabels());
+            simca = fit(patworks.classification.SIMCA(NumComponents=2), cal, y);
+            app = testCase.launch(simca, d);
+            testCase.verifyEqual(app.Available.qcontrib, "");
+            testCase.verifyEqual(app.Available.shapley, "");
+            app.setClass("versicolor");
+            app.selectSample(7);
+            app.showDrill("qcontrib");
+            C = patworks.diagnostics.modelContributions(simca, d.X, Class="versicolor", ...
+                Metadata=struct('XAxis', d.Axis));
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            testCase.verifyEqual(main.YData, C.QAmplitude(7, :), AbsTol=1e-12);
+            app.showDrill("t2contrib");
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            testCase.verifyEqual(main.YData, C.T2Amplitude(7, :), AbsTol=1e-12);
+            testCase.verifySubstring(string(app.Axes.Drill.Subtitle.String), "versicolor");
+            % The class score is the negative reduced distance (PredictionGateway).
+            info = simca.diagnostics(d.X);
+            c = find(string(simca.Classes) == "versicolor");
+            testCase.verifyEqual(app.Views.Predictions.Y, -hypot(info.ReducedQ(:, c), info.ReducedT2(:, c)), ...
+                AbsTol=1e-12);
+            app.setExplain("Permutations", 2);
+            app.computeShapley();
+            r = app.result();
+            testCase.verifyEqual(r.Shapley{1}.BaseValue + sum(r.Shapley{1}.Values), ...
+                -hypot(info.ReducedQ(7, c), info.ReducedT2(7, c)), AbsTol=1e-8);
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=simca, data=d));
+        end
+
+        function knnExplainsItsVoteShare(testCase)
+            % Item: the k-NN class score is the vote share, so Tier 1 runs on it.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            knn = fit(patworks.classification.KNN(NumNeighbors=5), cal, string(cal.classLabels()));
+            app = testCase.launch(knn, d);
+            testCase.verifyEqual(app.Available.shapley, "");
+            testCase.verifyEqual(app.Available.pdp, "");
+            app.setClass("virginica");
+            shares = predictProba(knn, d.X);
+            c = find(string(knn.Classes) == "virginica");
+            testCase.verifyEqual(app.Views.Predictions.Y, shares(:, c), AbsTol=1e-12);
+            app.setExplain("Intervals", 2);
+            app.setExplain("Interval", 2);
+            app.setExplain("GridPoints", 4);
+            app.setExplain("Bins", 3);
+            app.computeEffects();
+            r = app.result();
+            testCase.verifyEqual(r.PartialDependence.Provenance.ClassLabel, "virginica");
+            testCase.verifyTrue(all(r.PartialDependence.ICE >= 0 & r.PartialDependence.ICE <= 1, 'all'));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=knn, data=d));
+        end
+
+        function effectsOfAPickedIntervalOnCalibrationRows(testCase)
+            % Item: partial dependence and ALE of one interval, on Compute only,
+            % with the calibration rows; equal to the public calls.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            testCase.verifyEmpty(app.result().PartialDependence, 'Nothing before Compute.');
+            app.showDrill("pdp");
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Press Effects");
+            app.setExplain("Intervals", 6);
+            app.setExplain("Interval", 3);
+            app.setExplain("GridPoints", 5);
+            app.setExplain("Bins", 4);
+            testCase.verifyEmpty(app.result().ALE, 'Settings compute nothing.');
+            key(app, 'e');
+            r = app.result();
+            edges = round(linspace(1, d.NumVariables + 1, 7));
+            columns = edges(3):edges(4) - 1;
+            column = columns(ceil(numel(columns) / 2));
+            cal = d.role("calibration");
+            meta = struct("XAxis", d.Axis);
+            testCase.verifyTrue(isequal(r.PartialDependence, patworks.explain.partialDependence(fitted, ...
+                cal.X, Feature=column, NumGridPoints=5, Metadata=meta, MaxEvaluations=200000)));
+            testCase.verifyTrue(isequal(r.ALE, patworks.explain.accumulatedLocalEffects(fitted, ...
+                cal.X, Feature=column, NumBins=4, Metadata=meta, MaxEvaluations=200000)));
+            testCase.verifyEqual(r.PartialDependence.ReferenceCount, cal.NumSamples);
+            testCase.verifyEqual(app.DrillKind, "pdp");
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            testCase.verifyEqual(main.YData(:), r.PartialDependence.PartialDependence, AbsTol=1e-12);
+            app.showDrill("ale");
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            testCase.verifyEqual(main.YData(:), r.ALE.Effects, AbsTol=1e-12);
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            % Another interval: the effects go until computed again; undo brings them back.
+            app.setExplain("Interval", 4);
+            testCase.verifyEmpty(app.result().PartialDependence);
+            app.undo();
+            testCase.verifyTrue(isequal(app.result().PartialDependence, r.PartialDependence));
+        end
+
+        function escStopsImportanceAndTheGroupsEqualTheSingleCall(testCase)
+            % Item: permutation importance runs one group at a time; Esc
+            % stops between groups, a second press resumes, and the result
+            % is identical to one permutationImportance call.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.setExplain("Intervals", 5);
+            app.setExplain("Repeats", 3);
+            app.ProgressFcn = @(a, k, ~) escapeAt(a, k, 2);
+            app.computeImportance();
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyEmpty(app.result().Importance, 'Stopped: nothing shown.');
+            testCase.verifySubstring(string(app.Status), "Stopped");
+            seen = containers.Map('KeyType', 'double', 'ValueType', 'logical');
+            app.ProgressFcn = @(~, k, ~) remember(seen, k);
+            app.computeImportance();
+            testCase.verifyEqual(sort(cell2mat(keys(seen))), 3:5, 'Resumed: groups 1 and 2 are not run again.');
+            r = app.result();
+            rows = find(~r.Table.Training & isfinite(r.Table.Reference));   % the held-out rows
+            [groups, names] = intervals(d, 5);
+            expected = patworks.explain.permutationImportance(fitted, d.X(rows, :), r.Table.Reference(rows), ...
+                VariableGroups=groups, VariableGroupNames=names, NumRepeats=3, Seed=2300, ...
+                Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
+            testCase.verifyTrue(isequal(r.Importance, expected));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            % The budget of the whole call is checked before any group.
+            app.setExplain("Repeats", 100);
+            app.setExplain("MaxEvaluations", 1000);
+            testCase.verifyError(@() app.computeImportance(), 'patworks:explain:Budget');
+        end
+
+        function escStopsARefitCooksDistanceThatEqualsTheSingleCall(testCase)
+            % Item: Cook's distance "refit" one deleted row at a time; Esc
+            % stops between rows, choosing Refit again resumes, and the
+            % table is identical to sampleDiagnostics(Method="refit").
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.ProgressFcn = @(a, k, ~) escapeAt(a, k, 3);
+            app.setMethod("refit");
+            testCase.verifyEqual(app.Method, "conditional", 'Stopped: the method is unchanged.');
+            testCase.verifyFalse(app.IsRunning);
+            app.ProgressFcn = [];
+            app.setMethod("refit");
+            testCase.verifyEqual(app.Method, "refit");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Table, T));
+            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            app.showMap("cooks");
+            testCase.verifyEqual(app.Views.Map.Y, T.CooksDistance, AbsTol=1e-12);
         end
 
         function reopensAsItWasWithoutComputingAgain(testCase)
@@ -413,6 +621,109 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function simcaClassContributionsAreThoseOfItsPCA(testCase)
+            % modelContributions(SIMCA, X, Class=c) against a direct PCA of
+            % the class's calibration rows (centred, autoscaled when Scale).
+            d = patworks.datasets.load("iris");
+            y = string(d.classLabels());
+            for scale = [false true]
+                simca = fit(patworks.classification.SIMCA(NumComponents=2, Scale=scale), d.X, y);
+                info = simca.diagnostics(d.X);
+                for c = 1:numel(simca.Classes)
+                    label = string(simca.Classes(c));
+                    members = d.X(y == label, :);
+                    centre = mean(members, 1);
+                    spread = ones(1, size(members, 2));
+                    if scale
+                        spread = std(members, 0, 1);
+                    end
+                    Z = (members - centre) ./ spread;
+                    [~, S, V] = svd(Z, 'econ');
+                    P = V(:, 1:2);
+                    variances = diag(S(1:2, 1:2)).'.^2 / (size(Z, 1) - 1);
+                    Znew = (d.X - centre) ./ spread;
+                    scores = Znew * P;
+                    C = patworks.diagnostics.modelContributions(simca, d.X, Class=label);
+                    testCase.verifyEqual(C.QAmplitude, Znew - scores * P.', AbsTol=1e-10);
+                    testCase.verifyEqual(C.T2Amplitude, (scores ./ sqrt(variances)) * P.', AbsTol=1e-10);
+                    testCase.verifyEqual(C.QResiduals, info.QResiduals(:, c), RelTol=1e-10, AbsTol=1e-12);
+                    testCase.verifyEqual(C.HotellingT2, info.HotellingT2(:, c), RelTol=1e-10, AbsTol=1e-12);
+                    testCase.verifyEqual(C.Class, simca.Classes(c));
+                end
+            end
+            % In a Pipeline, the prefix is applied first.
+            piped = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.classification.SIMCA(NumComponents=2)}), d.X, y);
+            C = patworks.diagnostics.modelContributions(piped, d.X, Class="setosa");
+            direct = patworks.diagnostics.modelContributions(piped.Steps{2}, ...
+                transform(piped.Steps{1}, d.X), Class="setosa");
+            testCase.verifyEqual(C.QAmplitude, direct.QAmplitude, AbsTol=1e-12);
+            simca = fit(patworks.classification.SIMCA(NumComponents=2), d.X, y);
+            testCase.verifyError(@() patworks.diagnostics.modelContributions(simca, d.X), ...
+                'patworks:diagnostics:ClassRequired');
+            testCase.verifyError(@() patworks.diagnostics.modelContributions(simca, d.X, Class="rose"), ...
+                'patworks:diagnostics:UnknownClass');
+            pls = fit(patworks.regression.PLS(NumComponents=2), d.X, double(y == "setosa"));
+            testCase.verifyError(@() patworks.diagnostics.modelContributions(pls, d.X, Class="setosa"), ...
+                'patworks:diagnostics:ClassOption');
+        end
+
+        function gatewayScoresSimcaAndKnnClasses(testCase)
+            % SIMCA: the negative reduced distance; k-NN: the vote share.
+            % Other classifiers are as before.
+            d = patworks.datasets.load("iris");
+            y = string(d.classLabels());
+            simca = fit(patworks.classification.SIMCA(NumComponents=2), d.X, y);
+            gateway = patworks.explain.PredictionGateway(simca, ClassLabel="versicolor");
+            info = simca.diagnostics(d.X);
+            testCase.verifyEqual(gateway.predict(d.X), -hypot(info.ReducedQ(:, 2), info.ReducedT2(:, 2)), ...
+                AbsTol=1e-12);
+            testCase.verifySubstring(gateway.ScoreDefinition, "negative reduced distance");
+            testCase.verifyEqual(gateway.Provenance.OutputKind, "class-score");
+            knn = fit(patworks.classification.KNN(NumNeighbors=7, DistanceWeight="inverse"), d.X, y);
+            gateway = patworks.explain.PredictionGateway(knn, ClassLabel="virginica");
+            shares = predictProba(knn, d.X);
+            testCase.verifyEqual(gateway.predict(d.X), shares(:, 3), AbsTol=1e-12);
+            testCase.verifySubstring(gateway.ScoreDefinition, "vote share");
+            % A Pipeline prefix is applied, and Shapley values add up to the score.
+            piped = fit(patworks.Pipeline({patworks.preprocessing.StandardScaler(), ...
+                patworks.classification.KNN(NumNeighbors=5)}), d.X, y);
+            values = patworks.explain.permutationShapley(piped, d.X(60, :), d.X(1:10:end, :), ...
+                ClassLabel="versicolor", NumPermutations=4);
+            shares = predictProba(piped.Steps{2}, transform(piped.Steps{1}, d.X(60, :)));
+            testCase.verifyEqual(values.BaseValue + sum(values.Values), shares(2), AbsTol=1e-10);
+            % Label mode and the class-required rule are unchanged.
+            testCase.verifyError(@() patworks.explain.PredictionGateway(knn), 'patworks:explain:ClassRequired');
+            labels = patworks.explain.PredictionGateway(simca, PredictionType="labels");
+            testCase.verifyEqual(labels.predict(d.X), predict(simca, d.X));
+        end
+
+        function refitRowsEqualTheRefitOfEveryRow(testCase)
+            % regressionInfluence(RefitRows=): each row's deleted refit is the
+            % one of the full run; the others are NaN and "not-requested".
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            for model = {fit(patworks.regression.PLS(NumComponents=3), cal, cal.Y(:, 1)), ...
+                    fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                    patworks.regression.PCR(NumComponents=3)}), cal, cal.Y(:, 1))}
+                full = patworks.diagnostics.regressionInfluence(model{1}, cal.X, cal.Y(:, 1), ...
+                    Method="refit", NJobs=1);
+                some = patworks.diagnostics.regressionInfluence(model{1}, cal.X, cal.Y(:, 1), ...
+                    Method="refit", NJobs=1, RefitRows=[7 2]);
+                testCase.verifyEqual(some.CooksDistance([2 7], :, :), full.CooksDistance([2 7], :, :));
+                others = setdiff(1:cal.NumSamples, [2 7]);
+                testCase.verifyTrue(all(isnan(some.CooksDistance(others, :, :)), 'all'));
+                testCase.verifyTrue(all(some.RefitStatus(others, :) == "not-requested", 'all'));
+                testCase.verifyEqual(some.PlannedDeletedFits, 2);
+            end
+            testCase.verifyError(@() patworks.diagnostics.regressionInfluence(model{1}, cal.X, ...
+                cal.Y(:, 1), RefitRows=2), 'patworks:diagnostics:InfluenceRows');
+            testCase.verifyError(@() patworks.diagnostics.regressionInfluence(model{1}, cal.X, ...
+                cal.Y(:, 1), Method="refit", RefitRows=999), 'patworks:diagnostics:InfluenceRows');
+        end
+    end
+
     methods (Access = private)
         function app = launch(testCase, varargin)
             app = patworks.app.Diagnostics(varargin{:}, Visible="off");
@@ -491,15 +802,29 @@ function out = runScript(code, inputs)
     importance = [];
     shapley = [];
     shapleyRows = [];
+    pdp = [];
+    ale = [];
     flags = [];
     proposal = [];
     eval(code);
     out = struct('Table', diagnostics, 'Limits', limits, 'CV', cv, 'Importance', importance, ...
-        'Shapley', {shapley}, 'ShapleyRows', shapleyRows, 'Flags', flags, 'Curation', proposal);
+        'Shapley', {shapley}, 'ShapleyRows', shapleyRows, 'PartialDependence', pdp, 'ALE', ale, ...
+        'Flags', flags, 'Curation', proposal);
 end
 
 function value = decisions(r)
     value = rmfield(r, 'Restore');
+end
+
+function escapeAt(app, k, at)
+    % Press Esc during a run, after step AT.
+    if k == at
+        key(app, 'escape');
+    end
+end
+
+function remember(map, k)
+    map(k) = true;
 end
 
 function closeApp(app)

@@ -902,7 +902,8 @@ calibration rows (<code>Role</code> "calibration", or every row without a <code>
 the other rows projected. With no input it opens the bundled beer data with
 a PLS model of 4 components. Explore is the unsupervised look <em>before</em>
 modelling (PCA); Diagnostics is <em>one supervised model</em>, so its latent space
-is labelled with the model (<em>PLS · 4 LV T²</em>), never as a PCA.</p>
+is labelled with the model (<em>PLS · 4 LV T²</em>, <em>PCR · 5 PC T²</em>), never as a
+PCA.</p>
 <p>The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (<code>app.Available</code>),
 nothing is hidden:</p>
@@ -910,8 +911,9 @@ nothing is hidden:</p>
 <li><strong>Any model.</strong> Predicted against reference and residuals (against the
 reference, the row or a numeric sample column), or for a classifier the
 score of one class (<strong>Class</strong>, <code>setClass(app, &quot;virginica&quot;)</code>; the
-<code>PredictionGateway</code> score, the k-NN vote share or the SIMCA reduced
-distance). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
+<code>PredictionGateway</code> score: the PLS-DA margin or centroid distance, the
+k-NN vote share, the negative SIMCA reduced distance
+−√((Q/Q_lim)² + (T²/T²_lim)²)). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
 unfitted model on the calibration rows: <code>Model=</code>, or <code>Recipe=</code> plus the
 catalogue estimator with the fitted settings, on <code>Splits=</code> (default: the
 <a href="#default-cross-validation">shared design</a>); its predictions can then be
@@ -925,17 +927,33 @@ axis intervals named in axis units (<em>1100–1150 nm</em>): <strong>Intervals<
 default, at most 32), or <strong>GroupBy</strong> "ranges" when the model has a
 <code>RangeSelector</code>. The Shapley background is at most <strong>Background</strong> (32,
 at most 64) calibration rows drawn with <strong>Seed</strong>; <strong>Permutations</strong>,
-<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form. Nothing of this
-runs before you press it; Esc stops Shapley between samples.</li>
-<li><strong>Latent-variable models.</strong> For PLS regression the sample triage of
-<a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>: the Williams plot (leverage against
-studentized residual, |2| lines), T² against Q with their limits and
-Cook's distance (<code>&quot;conditional&quot;</code>, or <code>setMethod(app, &quot;refit&quot;)</code>); for a
-selected sample its Q and T² contributions over the axis against the
-calibration range, its Q and T² for 1 to A components and the inner
-relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
-...) show the scores and loadings of the fitted object; the triage views
-say that <code>sampleDiagnostics</code> supports PLS regression only.</li>
+<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form. <strong>Effects</strong> (E,
+<code>computeEffects(app)</code>) runs <code>patworks.explain.partialDependence</code> (with
+the ICE curves) and <code>accumulatedLocalEffects</code> of one column, the middle
+column of the group <strong>Interval</strong> of the form, over the calibration rows
+only, with <strong>GridPoints</strong> and <strong>Bins</strong> (a classifier: the score of its
+class); <code>result(app)</code> holds them as <code>PartialDependence</code> and <code>ALE</code>.
+Nothing of this runs before you press it. Esc stops Shapley between
+samples and importance between groups (one <code>permutationImportance</code> call
+per group; the shuffles come from the seed before any group, so the
+groups together equal the one call the code writes, and pressing I again
+resumes).</li>
+<li><strong>Latent-variable models.</strong> For PLS, PCR, PLS-DA, RobustPLS and
+KernelPLS the sample triage of <a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>,
+with the views each model defines
+(<code>patworks.diagnostics.sampleDiagnosticsSupport</code>): the Williams plot
+(leverage against studentized residual, |2| lines; PLS, PCR, KernelPLS),
+T² against Q with their limits (PLS, PCR, PLS-DA, and the squared robust
+distances of RobustPLS) and Cook's distance (PLS, PCR; <code>&quot;conditional&quot;</code>,
+or <code>setMethod(app, &quot;refit&quot;)</code>, one deleted row at a time so that Esc stops
+it, with a table identical to <code>sampleDiagnostics(..., Method=&quot;refit&quot;)</code>).
+A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+the class indicator of the selected <strong>Class</strong>. For a selected sample: its
+Q and T² contributions over the axis against the calibration range (PLS,
+PLS-DA; for SIMCA those of the selected class model,
+<code>modelContributions(..., Class=)</code>), its Q and T² for 1 to A components
+(PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
+latent model shows the scores and loadings of the fitted object.</li>
 <li><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
 over the axis (MLR, PCR, PLS), dual coefficients with the support
 vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -956,7 +974,8 @@ rows, also when the curation removed an earlier scan): a <strong>proposal</stron
 never applies. Hand it to the <a href="#data">Data</a> window (<code>Curation=</code>), which
 decides.</p>
 <p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>Shapley</code> (one
-result per row of <code>ShapleyRows</code>), <code>Flags</code>, <code>Curation</code> and <code>Restore</code>;
+result per row of <code>ShapleyRows</code>), <code>PartialDependence</code>, <code>ALE</code>, <code>Flags</code>,
+<code>Curation</code> and <code>Restore</code>;
 <code>generateCode(app)</code> writes the same calls (<code>sampleDiagnostics</code>, or <code>predict</code>
 and the table; the groups and the background explicitly) and reproduces
 them exactly (<code>isequal</code>). On 500 × 2000 spectra a PLS model opens within the

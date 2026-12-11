@@ -31,6 +31,32 @@ All notable changes to **PATworks** are documented in this file.
   class distances). Flags with a reason give a `patworks.Curation`
   proposal that is never applied. `Curation=`, `Estimator=`, `Restore=`;
   `result(app)` equals `eval(generateCode(app))`. See `docs/APPS.md`.
+- `patworks.app.Diagnostics` closes its gaps: the sample triage for PCR,
+  PLS-DA, RobustPLS and KernelPLS with the views each model defines
+  (`sampleDiagnosticsSupport`; Williams plot, T² vs Q, Cook's distance) and
+  the one-line reason for the others, the latent space labelled by model
+  (*PCR · 5 PC T²*), PLS-DA diagnosed for the selected class; SIMCA Q and
+  T² contributions of the selected class model; a real class score for
+  SIMCA and k-NN, so importance and Shapley values run on it; partial
+  dependence and ALE of a picked axis interval on the calibration rows
+  (Effects, E; `computeEffects`, `result(app).PartialDependence` and
+  `.ALE`, settings Interval, GridPoints, Bins); Esc stops permutation
+  importance between groups and a refit Cook's distance between deleted
+  rows, and pressing again resumes. Both run in chunks whose combined
+  result is identical to the single call the generated code makes.
+- `patworks.diagnostics.modelContributions(simca, X, Class=label)`: the Q
+  and T² contributions of one class model of a fitted SIMCA (its PCA in
+  class-centred, or autoscaled, units); new errors
+  `patworks:diagnostics:ClassRequired`, `UnknownClass`, `ClassOption`.
+- `patworks.diagnostics.regressionInfluence(..., Method="refit",
+  RefitRows=rows)`: refit only those calibration rows (others NaN, status
+  `"not-requested"`), each value equal to the one of a full refit.
+- `patworks.explain.PredictionGateway` scores SIMCA (the negative reduced
+  distance −√((Q/Q_lim)² + (T²/T²_lim)²) to the class model, the distance
+  of its `Rule="combined"` and `NearestClass`) and k-NN classifiers (the
+  weighted vote share, `predictProba`) with `ClassLabel=`; both raised
+  `patworks:explain:Prediction` or `ClassScoresUnavailable` before. Other
+  models are unchanged.
 - App catalogue: the `Diagnostics` field of an estimator descriptor also
   takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
   `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four

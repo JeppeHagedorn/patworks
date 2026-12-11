@@ -21,6 +21,12 @@ function data=regressionInfluence(model,X,Y,options)
     %       Components     - LV counts to evaluate ([] = 1..A for PCR/PLS; MLR
     %                        has one full-design path, Components=1)
     %       NJobs          - parallel workers for Method="refit" ("auto")
+    %       RefitRows      - Method="refit": the calibration rows to delete
+    %                        and refit, as row indices ([] = every row); the
+    %                        other rows get NaN and RefitStatus
+    %                        "not-requested". Each row's value equals the
+    %                        one of a run over every row, so a long refit
+    %                        can be run a few rows at a time (and stopped)
     %       Metadata       - pipeline metadata for the prefix (struct())
     %       SampleMetadata - row-aligned metadata, one row per calibration
     %                        sample, removed with the sample in "refit" (struct())
@@ -63,6 +69,7 @@ function data=regressionInfluence(model,X,Y,options)
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata,'struct')}=struct()
         options.Method {mustBeTextScalar,mustBeMember(options.Method,["conditional","refit"])}="conditional"
         options.NJobs {patworks.internal.mustBeParallelJobs}="auto"
+        options.RefitRows {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive}=[]
     end
     stream=RandStream.getGlobalStream();state=stream.State;
     randomCleanup=onCleanup(@()restoreRandom(stream,state)); %#ok<NASGU>
@@ -71,7 +78,16 @@ function data=regressionInfluence(model,X,Y,options)
     [data,context]=calibration(model,X,Y,options);
     clear serialCleanup
     if string(options.Method)=="refit"
-        data=patworks.diagnostics.internal.influenceRefit(data,context,options.NJobs);
+        rows=reshape(double(options.RefitRows),[],1);
+        if isempty(rows)
+            rows=(1:size(context.RawX,1)).';
+        elseif any(rows>size(context.RawX,1)) || numel(unique(rows))~=numel(rows)
+            error('patworks:diagnostics:InfluenceRows', ...
+                'RefitRows must be distinct calibration row indices from 1 to %d.',size(context.RawX,1));
+        end
+        data=patworks.diagnostics.internal.influenceRefit(data,context,options.NJobs,rows);
+    elseif ~isempty(options.RefitRows)
+        error('patworks:diagnostics:InfluenceRows','RefitRows applies to Method="refit" only.');
     end
 end
 

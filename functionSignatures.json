@@ -848,7 +848,7 @@
   "patworks.app.Diagnostics.showDrill": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
-      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley'}"]}
+      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale'}"]}
     ]
   },
   "patworks.app.Diagnostics.setMethod": {
@@ -1229,7 +1229,8 @@
       {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
       {"name": "Convention", "kind": "namevalue", "type": [["choices={'native','vendor'}"]]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
-      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Class", "kind": "namevalue"}
     ]
   },
   "patworks.diagnostics.regressionInfluence": {
@@ -1241,7 +1242,8 @@
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "Method", "kind": "namevalue", "type": [["choices={'conditional','refit'}"]]},
-      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
+      {"name": "RefitRows", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]}
     ]
   },
   "patworks.diagnostics.sampleDiagnostics": {

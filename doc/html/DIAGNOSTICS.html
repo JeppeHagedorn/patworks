@@ -124,6 +124,12 @@ amplitudes (<code>QAmplitude</code>, <code>T2Amplitude</code>) and their squares
 amplitudes before summing. The T² split across variables uses the
 orthonormal polar factor of the loadings: it is one well-defined allocation,
 not a unique physical attribution.</p>
+<p>A fitted <code>SIMCA</code> has one PCA per class: `modelContributions(simca, X,
+Class="versicolor")` splits Q and T² of that class model (in its centred,
+and with <code>Scale=true</code> autoscaled, units), so the row sums are the
+<code>QResiduals</code> and <code>HotellingT2</code> columns of that class in
+<code>diagnostics(simca, X)</code>. <code>Class=</code> is required for SIMCA and refused for
+other models.</p>
 <h2 id="check-the-inner-relations">Check the inner relations</h2>
 <pre><code class="language-matlab">for a = 1:4
     patworks.plot.innerRelation(model, cal, Component=a);
@@ -440,7 +446,11 @@ residual e_iq, leverage h_ii and residual variance s²_q of response q:</p>
 responses × component count), <code>Leverage</code> (samples × component count),
 <code>Residuals</code> and <code>Predictions</code>; MLR has a single full-design path. With
 <code>Method=&quot;refit&quot;</code> read <code>Definition</code>, <code>ExactClassicalCook</code>, <code>Normalizer</code> and
-<code>RefitStatus</code> before interpreting failed deletions.</p>
+<code>RefitStatus</code> before interpreting failed deletions. <code>RefitRows=</code> refits only
+the listed calibration rows (the others are NaN with status
+<code>&quot;not-requested&quot;</code>); each deleted fit is independent, so running the rows a
+few at a time gives exactly the values of one run over every row (the
+Diagnostics window does this so that Esc can stop a refit).</p>
 <h3 id="inner-relation-scores">Inner-relation scores</h3>
 <p>Let T be the X scores, Q the effective response regression loadings and F₀
 the observed responses in the model's centered (and scaled) units. For

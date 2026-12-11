@@ -72,7 +72,13 @@ The supplied score remains a model score; it is not relabeled a calibrated
 probability. Native `PLSDA` uses `decisionFunction`: its binary class-2
 margin is multiplied by -1 for the first actual class and +1 for the
 second, while multiclass negative centroid-distance columns map directly
-to `Classes`. `ScoreDefinition` and provenance retain these conventions.
+to `Classes`. `SIMCA` uses the negative reduced distance to the class
+model, −√((Q/Q_lim)² + (T²/T²_lim)²) with Q and T² of that class's PCA over
+their limits: the distance of its `Rule="combined"` and of `NearestClass`
+(0 at the class centre, at least −√2 inside the combined limit). k-NN
+(`patworks.classification.KNN`) uses its weighted vote share of the class
+among the nearest calibration rows (`predictProba`). `ScoreDefinition` and
+provenance retain these conventions.
 An explicit function can instead return a chosen documented score for a
 model with another prediction interface. Unsupported label-only score
 interfaces raise `patworks:explain:ClassScoresUnavailable`.

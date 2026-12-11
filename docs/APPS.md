@@ -995,7 +995,8 @@ calibration rows (`Role` "calibration", or every row without a `Role`), and
 the other rows projected. With no input it opens the bundled beer data with
 a PLS model of 4 components. Explore is the unsupervised look *before*
 modelling (PCA); Diagnostics is *one supervised model*, so its latent space
-is labelled with the model (*PLS · 4 LV T²*), never as a PCA.
+is labelled with the model (*PLS · 4 LV T²*, *PCR · 5 PC T²*), never as a
+PCA.
 
 The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (`app.Available`),
@@ -1004,8 +1005,9 @@ nothing is hidden:
 - **Any model.** Predicted against reference and residuals (against the
   reference, the row or a numeric sample column), or for a classifier the
   score of one class (**Class**, `setClass(app, "virginica")`; the
-  `PredictionGateway` score, the k-NN vote share or the SIMCA reduced
-  distance). **CV** (R, `runCrossValidation(app)`) cross-validates the
+  `PredictionGateway` score: the PLS-DA margin or centroid distance, the
+  k-NN vote share, the negative SIMCA reduced distance
+  −√((Q/Q_lim)² + (T²/T²_lim)²)). **CV** (R, `runCrossValidation(app)`) cross-validates the
   unfitted model on the calibration rows: `Model=`, or `Recipe=` plus the
   catalogue estimator with the fitted settings, on `Splits=` (default: the
   [shared design](#default-cross-validation)); its predictions can then be
@@ -1019,17 +1021,33 @@ nothing is hidden:
   default, at most 32), or **GroupBy** "ranges" when the model has a
   `RangeSelector`. The Shapley background is at most **Background** (32,
   at most 64) calibration rows drawn with **Seed**; **Permutations**,
-  **Repeats** and **MaxEvaluations** are in the form. Nothing of this
-  runs before you press it; Esc stops Shapley between samples.
-- **Latent-variable models.** For PLS regression the sample triage of
-  [`sampleDiagnostics`](DIAGNOSTICS.md): the Williams plot (leverage against
-  studentized residual, |2| lines), T² against Q with their limits and
-  Cook's distance (`"conditional"`, or `setMethod(app, "refit")`); for a
-  selected sample its Q and T² contributions over the axis against the
-  calibration range, its Q and T² for 1 to A components and the inner
-  relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
-  ...) show the scores and loadings of the fitted object; the triage views
-  say that `sampleDiagnostics` supports PLS regression only.
+  **Repeats** and **MaxEvaluations** are in the form. **Effects** (E,
+  `computeEffects(app)`) runs `patworks.explain.partialDependence` (with
+  the ICE curves) and `accumulatedLocalEffects` of one column, the middle
+  column of the group **Interval** of the form, over the calibration rows
+  only, with **GridPoints** and **Bins** (a classifier: the score of its
+  class); `result(app)` holds them as `PartialDependence` and `ALE`.
+  Nothing of this runs before you press it. Esc stops Shapley between
+  samples and importance between groups (one `permutationImportance` call
+  per group; the shuffles come from the seed before any group, so the
+  groups together equal the one call the code writes, and pressing I again
+  resumes).
+- **Latent-variable models.** For PLS, PCR, PLS-DA, RobustPLS and
+  KernelPLS the sample triage of [`sampleDiagnostics`](DIAGNOSTICS.md),
+  with the views each model defines
+  (`patworks.diagnostics.sampleDiagnosticsSupport`): the Williams plot
+  (leverage against studentized residual, |2| lines; PLS, PCR, KernelPLS),
+  T² against Q with their limits (PLS, PCR, PLS-DA, and the squared robust
+  distances of RobustPLS) and Cook's distance (PLS, PCR; `"conditional"`,
+  or `setMethod(app, "refit")`, one deleted row at a time so that Esc stops
+  it, with a table identical to `sampleDiagnostics(..., Method="refit")`).
+  A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+  the class indicator of the selected **Class**. For a selected sample: its
+  Q and T² contributions over the axis against the calibration range (PLS,
+  PLS-DA; for SIMCA those of the selected class model,
+  `modelContributions(..., Class=)`), its Q and T² for 1 to A components
+  (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
+  latent model shows the scores and loadings of the fitted object.
 - **Parameters of the fitted object**, only where they exist: coefficients
   over the axis (MLR, PCR, PLS), dual coefficients with the support
   vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -1051,7 +1069,8 @@ never applies. Hand it to the [Data](#data) window (`Curation=`), which
 decides.
 
 `result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `Shapley` (one
-result per row of `ShapleyRows`), `Flags`, `Curation` and `Restore`;
+result per row of `ShapleyRows`), `PartialDependence`, `ALE`, `Flags`,
+`Curation` and `Restore`;
 `generateCode(app)` writes the same calls (`sampleDiagnostics`, or `predict`
 and the table; the groups and the background explicitly) and reproduces
 them exactly (`isequal`). On 500 × 2000 spectra a PLS model opens within the

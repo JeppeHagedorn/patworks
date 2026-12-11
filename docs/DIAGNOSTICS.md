@@ -134,6 +134,13 @@ amplitudes before summing. The T² split across variables uses the
 orthonormal polar factor of the loadings: it is one well-defined allocation,
 not a unique physical attribution.
 
+A fitted `SIMCA` has one PCA per class: `modelContributions(simca, X,
+Class="versicolor")` splits Q and T² of that class model (in its centred,
+and with `Scale=true` autoscaled, units), so the row sums are the
+`QResiduals` and `HotellingT2` columns of that class in
+`diagnostics(simca, X)`. `Class=` is required for SIMCA and refused for
+other models.
+
 ## Check the inner relations
 
 ```matlab
@@ -495,7 +502,11 @@ D_iq = e_iq² / (r s²_q) · h_ii / (1 − h_ii)²
 responses × component count), `Leverage` (samples × component count),
 `Residuals` and `Predictions`; MLR has a single full-design path. With
 `Method="refit"` read `Definition`, `ExactClassicalCook`, `Normalizer` and
-`RefitStatus` before interpreting failed deletions.
+`RefitStatus` before interpreting failed deletions. `RefitRows=` refits only
+the listed calibration rows (the others are NaN with status
+`"not-requested"`); each deleted fit is independent, so running the rows a
+few at a time gives exactly the values of one run over every row (the
+Diagnostics window does this so that Esc can stop a refit).
 
 ### Inner-relation scores
 

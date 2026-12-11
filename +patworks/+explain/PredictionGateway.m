@@ -29,10 +29,20 @@ classdef PredictionGateway
     %   Provenance, Metadata.
     %
     %   Notes:
-    %       Class scores keep the model's meaning and are not probabilities;
-    %       PLSDA uses its signed binary margin or the negative distance to the
-    %       class centroid (see ScoreDefinition). predict leaves the global
-    %       random stream unchanged. Guide: docs/EXPLAINABILITY.md.
+    %       Class scores keep the model's meaning and are not probabilities
+    %       (see ScoreDefinition):
+    %         PLSDA - its signed binary margin, or the negative distance to
+    %                 the class centroid
+    %         SIMCA - the negative reduced distance to the class model,
+    %                 -sqrt((Q/Qlim)^2 + (T2/T2lim)^2): Q and T² of that
+    %                 class's PCA over their limits, the distance of its
+    %                 Rule="combined" and NearestClass. 0 at the class
+    %                 centre; at least -sqrt(2) inside the combined limit.
+    %         KNN   - the weighted vote share of the class among the
+    %                 NumNeighbors nearest calibration rows (predictProba)
+    %         SVMDA - the scores of its predict
+    %       predict leaves the global random stream unchanged.
+    %       Guide: docs/EXPLAINABILITY.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -122,6 +132,13 @@ classdef PredictionGateway
                     obj.ScoreDefinition="PLSDA negative centroid distance for selected class; not a probability";
                 end
             end
+            if kind=="class-score" && isa(final,'patworks.classification.SIMCA')
+                obj.ScoreDefinition="SIMCA negative reduced distance -sqrt((Q/Qlim)^2+(T2/T2lim)^2) "+ ...
+                    "to the selected class model; at least -sqrt(2) inside the combined limit; not a probability";
+            elseif kind=="class-score" && isa(final,'patworks.classification.KNN')
+                obj.ScoreDefinition="k-NN weighted vote share of the selected class among the "+ ...
+                    "nearest calibration rows (predictProba); not a calibrated probability";
+            end
             interpretation=obj.ScoreDefinition;
             obj.Provenance=struct('ModelClass',string(class(model)), ...
                 'FullPipeline',isa(model,'patworks.Pipeline'),'OutputKind',kind, ...
@@ -145,6 +162,11 @@ classdef PredictionGateway
                 [final,processed,metadata]=finalInput(obj.Model,X,obj.Metadata);
                 if isa(final,'patworks.classification.PLSDA')
                     scores=final.decisionFunction(processed,Metadata=metadata);
+                elseif isa(final,'patworks.classification.SIMCA')
+                    info=final.diagnostics(processed);
+                    scores=-hypot(info.ReducedQ,info.ReducedT2);
+                elseif isa(final,'patworks.classification.KNN')
+                    scores=final.predictProba(processed,Metadata=metadata);
                 else
                     try
                         [~,scores]=final.predict(processed,Metadata=metadata);

@@ -11,14 +11,18 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %     1. Any model: predicted against reference and residuals (or, for a
     %        classifier, the score of one class), fitted and, with Splits=,
     %        cross-validated; permutation importance and Shapley values of
-    %        contiguous axis intervals (patworks.explain), on Compute only.
-    %     2. Latent-variable models: for PLS regression the sample triage of
-    %        patworks.diagnostics.sampleDiagnostics (leverage, studentized
-    %        residual, Hotelling T², Q, Cook's distance), the Q and T²
-    %        contributions of a sample, its Q and T² against the number of
-    %        components and the inner relations; for every latent model
-    %        (PCR, PLS-DA, RobustPLS, ...) the scores and loadings of the
-    %        fitted object.
+    %        contiguous axis intervals, partial dependence and accumulated
+    %        local effects of one picked interval (patworks.explain), on
+    %        Compute only.
+    %     2. Latent-variable models: for PLS, PCR, PLS-DA, RobustPLS and
+    %        KernelPLS the sample triage of
+    %        patworks.diagnostics.sampleDiagnostics with the views each model
+    %        defines (patworks.diagnostics.sampleDiagnosticsSupport: Williams
+    %        plot, T² vs Q, Cook's distance), the Q and T² contributions of a
+    %        sample (PLS, PLS-DA, and per class model for SIMCA), its Q and
+    %        T² against the number of components (PLS, PCR, RobustPLS) and
+    %        the inner relations (PLS); for every latent model the scores
+    %        and loadings of the fitted object.
     %     3. Parameters of the fitted object: coefficients over the axis,
     %        kernel models' dual coefficients and support vectors, k-NN
     %        neighbours, tree importance and boosting loss, Gaussian-process
@@ -29,9 +33,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %   released (docs/APPS.md).
     %
     %   Nothing is computed that you did not ask for beyond the table: the
-    %   cross-validation, the importance and the Shapley values run only on
-    %   Run cross-validation (R), Compute importance (I) and Compute Shapley
-    %   (S); Esc stops Shapley between samples. Nothing is flagged for you:
+    %   cross-validation, the importance, the Shapley values and the effects
+    %   run only on Run cross-validation (R), Compute importance (I),
+    %   Compute Shapley (S) and Compute effects (E); Esc stops Shapley
+    %   between samples, importance between groups and a refit Cook's
+    %   distance between deleted rows (each result is the same as one call
+    %   of the function the code writes). Nothing is flagged for you:
     %   the limits are aids. flag(APP, ROWS, REASON) records samples with a
     %   reason, and result(APP).Curation is a patworks.Curation that would
     %   exclude them; it is a proposal, never applied here (the Data window
@@ -90,13 +97,18 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      "spectrum", "loadings",
     %                                      "coefficients", "lengthscales",
     %                                      "treeimportance", "loss",
-    %                                      "importance", "shapley"
+    %                                      "importance", "shapley", "pdp",
+    %                                      "ale"
     %       setComponent(APP, K)         - the component of the inner
     %                                      relation, loadings and scores
     %       setClass(APP, LABEL)         - the class whose score is shown
-    %                                      and explained (classifiers)
+    %                                      and explained (classifiers; for
+    %                                      PLS-DA also the class of the
+    %                                      triage, for SIMCA of the
+    %                                      contributions)
     %       setMethod(APP, M)            - Cook's distance "conditional"
-    %                                      (default) or "refit" (slow)
+    %                                      (default) or "refit" (slow; Esc
+    %                                      stops it, pressing again resumes)
     %       setExplain(APP, NAME, VALUE) - a setting of the explanations
     %                                      (see the Explain property)
     %       runCrossValidation(APP)      - cross-validate the model (R)
@@ -104,7 +116,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       computeShapley(APP)          - Shapley values of the selected
     %                                      sample, or of the first 8 rows
     %                                      of the table when none is (S)
-    %       cancelRun(APP)               - stop Shapley after this sample
+    %       computeEffects(APP)          - partial dependence and ALE of
+    %                                      the interval Interval (E)
+    %       cancelRun(APP)               - stop a run after this step (Esc)
     %       flag(APP, ROWS, REASON)      - flag rows (REASON default: the
     %                                      statistics of the row) (F)
     %       unflag(APP, ROWS)            - take flags back (U, Delete)
@@ -122,9 +136,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       by contiguous intervals of the axis (Intervals, default 24; or
     %       the ranges of a RangeSelector in the recipe, GroupBy="ranges"),
     %       named in axis units ("1100–1150 nm"), against a background of at
-    %       most 64 calibration rows drawn with Seed. Classifiers explain the
-    %       score of one class (ClassLabel=). Copy as code gives the script
-    %       that reproduces result(APP) exactly. Guide: docs/APPS.md.
+    %       most 64 calibration rows drawn with Seed. Partial dependence and
+    %       ALE (patworks.explain.partialDependence and
+    %       accumulatedLocalEffects) vary one column, the middle column of
+    %       group Interval, over the calibration rows only (GridPoints,
+    %       Bins). Classifiers explain the score of one class (ClassLabel=;
+    %       SIMCA: the negative reduced distance, k-NN: the vote share, see
+    %       patworks.explain.PredictionGateway). Copy as code gives the
+    %       script that reproduces result(APP) exactly. Guide: docs/APPS.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -161,7 +180,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         UseCV (1,1) logical = false          % Cross-validated predictions shown
         DrillKind (1,1) string = "spectrum"  % Lower plot shown
         Component (1,1) double = 1           % Component of the inner relation and loadings
-        IsRunning (1,1) logical = false      % A Shapley run is in progress
+        IsRunning (1,1) logical = false      % A Shapley, importance or refit run is in progress
     end
 
     properties (SetAccess = private, Hidden)
@@ -172,7 +191,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     end
 
     properties (Hidden)
-        ProgressFcn = []                      % FCN(APP, K, COUNT) after each Shapley sample (tests)
+        ProgressFcn = []                      % FCN(APP, K, COUNT) after each step of a run (tests)
     end
 
     properties (SetAccess = private, Hidden)
@@ -216,7 +235,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         ClassesRaw = []                       % Fitted classes, original type
         Truth = []                            % Class labels of the rows (string), classifiers
         Meta = struct()                       % struct("XAxis", D.Axis)
-        Triage = []                           % containers.Map: method -> struct(Table, Limits)
+        Triage = []                           % containers.Map: method|response -> struct(Table, Limits)
+        Support = []                          % sampleDiagnosticsSupport of the model
         Generic = []                          % Table of a model without sampleDiagnostics
         TriageReason (1,1) string = ""
         Cache = struct()                      % Lazily computed views (model input, contributions, ...)
@@ -238,11 +258,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             "Scores (fitted model)", "SIMCA class distances", "Dual coefficients", ...
             "Robust weights", "k-NN neighbours"]
         DrillKinds = ["qcontrib", "t2contrib", "lvpath", "inner", "spectrum", "loadings", ...
-            "coefficients", "lengthscales", "treeimportance", "loss", "importance", "shapley"]
+            "coefficients", "lengthscales", "treeimportance", "loss", "importance", "shapley", ...
+            "pdp", "ale"]
         DrillLabels = ["Q contributions", "T² contributions", "Q and T² by components", ...
             "Inner relation", "Model-input spectrum", "Loadings", "Coefficients", ...
             "ARD length scales", "Tree importance", "Boosting loss", ...
-            "Permutation importance", "Shapley values"]
+            "Permutation importance", "Shapley values", "Partial dependence (PDP, ICE)", ...
+            "Accumulated local effects (ALE)"]
     end
 
     methods
@@ -482,7 +504,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.ClassIndex = index;
-            candidate.ShapleyRows = zeros(0, 1);   % they explained another class
+            % Shapley values and effects of another class come back only if
+            % they were computed for this one.
+            candidate = obj.keepComputed(candidate);
             obj.transact("Class → " + obj.Classes(index), candidate);
         end
 
@@ -493,21 +517,37 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 method {mustBeTextScalar, mustBeMember(method, ["conditional", "refit"])}
             end
             obj.requireWindow();
-            if obj.TriageReason ~= ""
-                error('patworks:app:NotAvailable', '%s', obj.TriageReason);
+            if obj.Available.cooks ~= ""
+                error('patworks:app:NotAvailable', '%s', obj.Available.cooks);
+            end
+            if obj.IsRunning
+                return
             end
             candidate = obj.State;
             candidate.Method = string(method);
-            obj.transact("Cook's distance: " + method, candidate);
+            action = "Cook's distance: " + method;
+            if candidate.Method == "refit" && ~isKey(obj.Triage, obj.triageKey(candidate))
+                % One deleted refit per calibration row, row by row: Esc
+                % stops between rows and a second press resumes.
+                [done, seconds] = obj.computeRefit(candidate);
+                if ~done
+                    return
+                end
+                action = sprintf('Cook''s distance: refit (%.1f s)', seconds);
+            end
+            obj.transact(string(action), candidate);
         end
 
         function setExplain(obj, name, value)
             %setExplain - One setting of the explanations
             %   Settings (the Explain property): GroupBy ("intervals" or
             %   "ranges"), Intervals (2-32), Background (calibration rows,
-            %   2-64), Permutations (Shapley), Repeats (importance), Seed and
-            %   MaxEvaluations (both; 200000). Results computed with other
-            %   settings are kept for when you go back to them.
+            %   2-64), Permutations (Shapley), Repeats (importance), Seed,
+            %   MaxEvaluations (every explanation; 200000), Interval (the
+            %   group whose middle column partial dependence and ALE vary),
+            %   GridPoints (PDP, 2-128) and Bins (ALE, 1-128). Results
+            %   computed with other settings are kept for when you go back
+            %   to them, and stay shown when a change does not concern them.
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 name {mustBeTextScalar}
@@ -535,8 +575,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.Explain.(name) = value;
-            candidate.Importance = false;
-            candidate.ShapleyRows = zeros(0, 1);
+            if ismember(name, ["GroupBy", "Intervals"])
+                % The picked interval stays a group of the new grouping.
+                candidate.Explain.Interval = min(candidate.Explain.Interval, ...
+                    obj.groupCount(candidate.Explain));
+            end
             candidate = obj.keepComputed(candidate);
             obj.transact("Explain " + name + " → " + string(value), candidate);
         end
@@ -585,12 +628,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if reason ~= ""
                 error('patworks:app:NotAvailable', '%s', reason);
             end
+            if obj.IsRunning
+                return
+            end
             stopwatch = tic;
             key = obj.importanceKey(obj.State);
             if ~isKey(obj.ExplainCache, key)
-                obj.setStatus("Computing permutation importance …");
-                drawnow limitrate;
-                obj.ExplainCache(key) = obj.importanceFor(obj.State);
+                % One call per group (Esc stops between groups); together
+                % they are the single call of the code.
+                value = obj.importanceFor(obj.State);
+                if isempty(value)
+                    return
+                end
+                obj.ExplainCache(key) = value;
             end
             compute = toc(stopwatch);
             candidate = obj.State;
@@ -673,14 +723,55 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.transact(string(action), candidate);
         end
 
+        function computeEffects(obj)
+            %computeEffects - Partial dependence and accumulated local effects of one interval (E)
+            %   patworks.explain.partialDependence (with the ICE curves) and
+            %   patworks.explain.accumulatedLocalEffects of one column, the
+            %   middle column of group Interval of the settings, over the
+            %   calibration rows only, with GridPoints, Bins and
+            %   MaxEvaluations. A classifier explains the score of the
+            %   selected class. result(APP) holds them as PartialDependence
+            %   and ALE.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+            end
+            obj.requireWindow();
+            reason = obj.Available.pdp;
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            if obj.IsRunning
+                return
+            end
+            stopwatch = tic;
+            key = obj.effectsKey(obj.State);
+            if ~isKey(obj.ExplainCache, key)
+                obj.setStatus("Computing partial dependence and ALE …");
+                drawnow limitrate;
+                obj.ExplainCache(key) = obj.effectsFor(obj.State);
+            end
+            compute = toc(stopwatch);
+            candidate = obj.State;
+            candidate.Effects = true;
+            if ~ismember(obj.DrillKind, ["pdp", "ale"])
+                obj.DrillKind = "pdp";
+            end
+            obj.transact(sprintf('Partial dependence and ALE of %s (%.1f s)', ...
+                obj.effectsName(candidate.Explain), compute), candidate);
+        end
+
         function cancelRun(obj)
-            %cancelRun - Stop a Shapley run after the current sample (Esc)
+            %cancelRun - Stop a run after its current step (Esc)
+            %   Shapley values stop after the current sample, permutation
+            %   importance after the current group, a refit Cook's distance
+            %   after the current deleted row. What was computed is kept:
+            %   Shapley values are shown, the other two resume from there.
             arguments
                 obj (1,1) patworks.app.Diagnostics
             end
             if obj.IsRunning
                 obj.CancelRequested = true;
-                obj.setStatus("Stopping after the current sample …");
+                obj.setStatus("Stopping after the current step …");
             end
         end
 
@@ -781,6 +872,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %       Shapley     - cell of permutationShapley results, one per
             %                     row of ShapleyRows ([] before)
             %       ShapleyRows - the rows explained ([] before)
+            %       PartialDependence, ALE - partialDependence and
+            %                     accumulatedLocalEffects results ([] before)
             %       Flags       - Row, SampleID, Occurrence, Cohort, Reason
             %       Curation    - the proposal: the Curation given (or an
             %                     empty one) with the flagged scans excluded;
@@ -793,8 +886,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             state = obj.State;
             value = struct('Table', obj.View.Table, 'Limits', obj.View.Limits, 'CV', [], ...
-                'Importance', [], 'Shapley', [], 'ShapleyRows', [], ...
-                'Flags', obj.flagTable(state), 'Curation', obj.proposalFor(state));
+                'Importance', [], 'Shapley', [], 'ShapleyRows', [], 'PartialDependence', [], ...
+                'ALE', [], 'Flags', obj.flagTable(state), 'Curation', obj.proposalFor(state));
             if state.CV
                 value.CV = obj.CVResult;
             end
@@ -806,6 +899,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 value.Shapley = arrayfun(@(row) obj.ExplainCache(obj.shapleyKey(state, row)), ...
                     state.ShapleyRows, 'UniformOutput', false);
             end
+            if state.Effects
+                effects = obj.ExplainCache(obj.effectsKey(state));
+                value.PartialDependence = effects.PartialDependence;
+                value.ALE = effects.ALE;
+            end
             value.Restore = obj.restorePoint();
         end
 
@@ -815,8 +913,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %   data you passed (see VariableName), the fitted model (see
             %   FittedName) and, when given, curation, recipe, splits and
             %   model, and defines diagnostics, limits, cv, importance,
-            %   shapley, shapleyRows, flags and proposal, identical to
-            %   result(APP).
+            %   shapley, shapleyRows, pdp, ale, flags and proposal,
+            %   identical to result(APP).
             arguments
                 obj (1,1) patworks.app.Diagnostics
             end
@@ -826,7 +924,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if state.CV
                 lines = [lines, "", obj.cvLines(D)];
             end
-            if state.Importance || ~isempty(state.ShapleyRows)
+            if state.Importance || ~isempty(state.ShapleyRows) || state.Effects
                 lines = [lines, "", obj.explainLines(state, D, fittedName)];
             end
             lines = [lines, "", obj.flagLines(state, D)];
@@ -869,7 +967,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function apply(obj, candidate)
             % The sample table of the candidate (sampleDiagnostics per Cook's method).
             if obj.IsRunning
-                error('patworks:app:Running', 'Wait for the Shapley run, or press Esc.');
+                error('patworks:app:Running', 'Wait for the run to finish, or press Esc.');
             end
             if candidate.Selected > numel(obj.IsCal)
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
@@ -883,6 +981,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if candidate.Importance && ~isKey(obj.ExplainCache, obj.importanceKey(candidate))
                 error('patworks:app:NotComputed', 'The importance of these settings is not computed.');
             end
+            if candidate.Effects && ~isKey(obj.ExplainCache, obj.effectsKey(candidate))
+                error('patworks:app:NotComputed', 'The effects of these settings are not computed.');
+            end
             for row = reshape(candidate.ShapleyRows, 1, [])
                 if ~isKey(obj.ExplainCache, obj.shapleyKey(candidate, row))
                     error('patworks:app:NotComputed', 'The Shapley values of row %d are not computed.', row);
@@ -894,14 +995,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             view = struct('Table', [], 'Limits', []);
             if obj.TriageReason == ""
-                key = char(candidate.Method);
-                if ~isKey(obj.Triage, key)
-                    [T, limits] = patworks.diagnostics.sampleDiagnostics(obj.Fitted, obj.Data, ...
-                        Response=obj.ResponseIndex, Confidence=obj.Confidence, ...
-                        Method=candidate.Method, NJobs=1);
-                    obj.Triage(key) = struct('Table', T, 'Limits', limits);
-                end
-                triage = obj.Triage(key);
+                triage = obj.triageTable(candidate);
                 view.Table = triage.Table;
                 view.Limits = triage.Limits;
             else
@@ -949,10 +1043,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if isstruct(state) && ~isfield(state, 'Effects')
+                state.Effects = false;   % a Restore from before the effects
+            end
+            if isstruct(state) && isfield(state, 'Explain')
+                defaults = obj.startState().Explain;
+                for name = string(fieldnames(defaults)).'
+                    if ~isfield(state.Explain, name)
+                        state.Explain.(name) = defaults.(name);
+                    end
+                end
+            end
             if ~sameInput && isstruct(state)
                 state.CV = false;
                 state.Importance = false;
                 state.ShapleyRows = zeros(0, 1);
+                state.Effects = false;
             end
             obj.restoredViews = true;
         end
@@ -1017,7 +1123,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function handled = onKey(obj, event)
-            % Esc stops a run, else clears the selection; F, U, R, I, S; ← → the lower plot.
+            % Esc stops a run, else clears the selection; F, U, R, I, S, E; ← → the lower plot.
             handled = false;
             plain = isempty(event.Modifier);
             switch lower(string(event.Key))
@@ -1054,6 +1160,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     if handled
                         obj.computeShapley();
                     end
+                case "e"
+                    handled = plain;
+                    if handled
+                        obj.computeEffects();
+                    end
                 case {"leftarrow", "rightarrow"}
                     handled = true;
                     step = 1 - 2 * (lower(string(event.Key)) == "leftarrow");
@@ -1074,9 +1185,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 "R", "Run cross-validation"; ...
                 "I", "Compute permutation importance"; ...
                 "S", "Compute Shapley values"; ...
+                "E", "Compute partial dependence and ALE of the interval"; ...
                 "Ctrl+C", "Copy as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Stop a Shapley run; hide this help, clear the selection"];
+                "Esc", "Stop a run (Shapley, importance, refit Cook's); hide this help, clear the selection"];
         end
 
         function rows = mouseActions(~)
@@ -1223,18 +1335,29 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.Entry = match(1);
                 obj.EntryName = match(1).Name;
             end
-            % sampleDiagnostics: exact PLS regression only.
+            % sampleDiagnostics: the models its support query accepts (PLS,
+            % PCR, PLS-DA, RobustPLS, KernelPLS), with the columns each defines.
+            obj.Support = patworks.diagnostics.sampleDiagnosticsSupport(obj.Fitted);
             obj.TriageReason = "";
-            if obj.TaskName == "classification" || ~strcmp(class(obj.Final), 'patworks.regression.PLS')
-                obj.TriageReason = "The sample triage (leverage, T², Q, Cook's distance, contributions) " + ...
-                    "comes from patworks.diagnostics.sampleDiagnostics, which supports PLS regression only; " + ...
-                    "this is " + obj.className() + ".";
+            if ~obj.Support.Supported
+                obj.TriageReason = "The sample triage (leverage, T², Q, Cook's distance) comes from " + ...
+                    "patworks.diagnostics.sampleDiagnostics, which does not take " + obj.className() + ...
+                    ": " + obj.Support.Reason;
             end
             % The prediction of every row, once, for the table of a model
-            % without the triage (sampleDiagnostics predicts for PLS).
-            if obj.TriageReason == ""
-                obj.NumOutputs = max(1, obj.Final.NumResponses);
+            % without the triage (sampleDiagnostics predicts for the others).
+            final = obj.Final;
+            if obj.TriageReason == "" && obj.TaskName == "regression"
+                if isprop(final, 'NumResponses') && final.NumResponses > 0
+                    obj.NumOutputs = final.NumResponses;
+                elseif isprop(final, 'YMean') && ~isempty(final.YMean)
+                    obj.NumOutputs = numel(final.YMean);
+                else
+                    obj.NumOutputs = size(predict(obj.Fitted, obj.Data.X(1, :), Metadata=obj.Meta), 2);
+                end
                 obj.OutputColumn = min(obj.ResponseIndex, obj.NumOutputs);
+            elseif obj.TriageReason == ""
+                % PLS-DA: the table holds the class and its prediction.
             elseif obj.TaskName == "regression"
                 predicted = predict(obj.Fitted, obj.Data);
                 obj.NumOutputs = size(predicted, 2);
@@ -1357,14 +1480,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % Every decision the window holds.
             explain = struct('GroupBy', "intervals", 'Intervals', min(24, obj.Data.NumVariables), ...
                 'Background', min(32, max(2, nnz(obj.IsCal))), 'Permutations', 16, 'Repeats', 5, ...
-                'Seed', 2300, 'MaxEvaluations', 200000);
+                'Seed', 2300, 'MaxEvaluations', 200000, 'Interval', 1, 'GridPoints', 15, 'Bins', 10);
             classIndex = 0;
             if obj.TaskName == "classification"
                 classIndex = 1;
             end
             state = struct('Method', "conditional", 'Selected', 0, 'FlagRows', zeros(0, 1), ...
                 'FlagReasons', strings(0, 1), 'ClassIndex', classIndex, 'Explain', explain, ...
-                'CV', false, 'Importance', false, 'ShapleyRows', zeros(0, 1));
+                'CV', false, 'Importance', false, 'ShapleyRows', zeros(0, 1), 'Effects', false);
         end
 
         function chooseDefaultViews(obj)
@@ -1380,7 +1503,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ismember(obj.DrillKind, obj.DrillKinds)
                 return
             end
-            for kind = ["williams", "simca", "scores", "alphas", "weights", "neighbors"]
+            for kind = ["williams", "t2q", "simca", "scores", "alphas", "weights", "neighbors"]
                 if obj.Available.(kind) == ""
                     obj.MapKind = kind;
                     break
@@ -1405,6 +1528,37 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             triage = obj.TriageReason;
             for kind = ["williams", "t2q", "cooks", "qcontrib", "t2contrib", "lvpath", "inner"]
                 a.(kind) = triage;
+            end
+            kind = obj.triageKind();
+            if triage == ""
+                % The views of the columns this model defines; the reason of
+                % sampleDiagnosticsSupport for the others.
+                a.williams = obj.columnReason(["Leverage", "StudentizedResidual"]);
+                a.t2q = obj.columnReason(["T2", "Q"]);
+                a.cooks = obj.columnReason("CooksDistance");
+                if ~ismember(kind, ["pls", "plsda"])
+                    a.qcontrib = obj.className() + ": the Q and T² contributions " + ...
+                        "(patworks.diagnostics.modelContributions) are defined for PCA, PLS, PLS-DA " + ...
+                        "and SIMCA class models, not for this latent space.";
+                    a.t2contrib = a.qcontrib;
+                else
+                    a.qcontrib = "";
+                    a.t2contrib = "";
+                end
+                a.lvpath = "";
+                if ~ismember(kind, ["pls", "pcr", "robustpls"])
+                    a.lvpath = obj.className() + ": Q and T² by number of components " + ...
+                        "(patworks.diagnostics.latentDiagnostics) are defined for PLS, PCR and RobustPLS.";
+                end
+                a.inner = "";
+                if kind ~= "pls"
+                    a.inner = obj.className() + ": the inner relations " + ...
+                        "(patworks.diagnostics.plsInnerRelations) are those of PLS regression.";
+                end
+            elseif obj.isSimca()
+                % One PCA per class: the contributions of the selected class model.
+                a.qcontrib = "";
+                a.t2contrib = "";
             end
             a.scores = "";
             if ~(ismethod(final, 'transform') && isprop(final, 'XScores'))
@@ -1463,10 +1617,51 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 a.importance = obj.className() + " has no IsFitted property, which patworks.explain needs.";
                 a.shapley = a.importance;
             end
+            % Partial dependence and ALE need a continuous output, as Shapley values do.
+            a.pdp = a.shapley;
+            a.ale = a.shapley;
             if obj.TaskName == "regression" && obj.NumOutputs > 1
                 % Explained per response: Response= is passed.
             end
             obj.Available = a;
+        end
+
+        function reason = columnReason(obj, columns)
+            % "" when sampleDiagnostics fills COLUMNS for this model, else the first reason.
+            reason = "";
+            unavailable = obj.Support.Unavailable;
+            for column = reshape(string(columns), 1, [])
+                at = find(unavailable.Column == column, 1);
+                if ~isempty(at)
+                    reason = obj.className() + ": " + unavailable.Reason(at);
+                    return
+                end
+            end
+        end
+
+        function kind = triageKind(obj)
+            % "pls", "pcr", "plsda", "robustpls", "kernelpls", or "" without the triage.
+            kind = "";
+            if ~isempty(obj.Support) && obj.Support.Supported
+                kind = obj.Support.ModelKind;
+            end
+        end
+
+        function tf = isSimca(obj)
+            tf = isa(obj.Final, 'patworks.classification.SIMCA');
+        end
+
+        function key = triageKey(obj, state)
+            % The sample table depends on Cook's method and, for PLS-DA, the class.
+            key = sprintf('%s|%d', state.Method, obj.triageResponse(state));
+        end
+
+        function response = triageResponse(obj, state)
+            % Response= of sampleDiagnostics: the class index for PLS-DA.
+            response = obj.ResponseIndex;
+            if obj.triageKind() == "plsda"
+                response = state.ClassIndex;
+            end
         end
 
         function reason = scoreReason(obj)
@@ -1526,7 +1721,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 return
             end
             if obj.TriageReason == ""
+                % NaN (a statistic the model does not define) is skipped;
+                % KernelPLS (no T², Q or Cook's) by |studentized| / 2.
                 key = max([T.ReducedT2, T.ReducedQ, T.NormalizedCooksD], [], 2);
+                none = isnan(key);
+                key(none) = T.AbsStudentizedY(none) / 2;
+                key(isnan(key)) = -Inf;
             elseif obj.TaskName == "classification"
                 key = double(~T.Correct);
             else
@@ -1659,6 +1859,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
         end
 
+        function name = labelColumn(obj)
+            % The table column of the class labels: Class in the PLS-DA triage.
+            name = "Reference";
+            if obj.TaskName == "classification" && obj.TriageReason == ""
+                name = "Class";
+            end
+        end
+
         function args = targetArgs(obj, state)
             % Response= (several outputs) or ClassLabel= (a classifier) for patworks.explain.
             args = {};
@@ -1670,23 +1878,203 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function value = importanceFor(obj, state)
+            % permutationImportance one group at a time, so that Esc stops
+            % between groups ([] when stopped; the groups done are kept and
+            % a second press resumes). The shuffles of every repeat come
+            % from the seed alone, before any group, and each group's
+            % scores depend on that group only, so the groups together are
+            % exactly the single call the code writes (Work as it counts).
             explain = state.Explain;
             [groups, names] = obj.explainGroups(explain);
             rows = obj.importanceRows();
             X = obj.Data.X(rows, :);
-            common = {'VariableGroups', groups, 'VariableGroupNames', names, ...
-                'NumRepeats', explain.Repeats, 'Seed', explain.Seed, 'Metadata', obj.Meta, ...
-                'MaxEvaluations', explain.MaxEvaluations};
-            reference = obj.View.Table.Reference(rows);
+            reference = obj.View.Table.(obj.labelColumn())(rows);
             if obj.TaskName == "classification"
-                value = patworks.explain.permutationImportance(obj.Fitted, X, reference, ...
-                    common{:}, 'PredictionType', "labels");
+                target = {'PredictionType', "labels"};
             else
                 target = obj.targetArgs(state);
-                value = patworks.explain.permutationImportance(obj.Fitted, X, reference, ...
-                    common{:}, target{:});
+            end
+            count = numel(groups);
+            n = size(X, 1);
+            required = n * (1 + count * explain.Repeats);
+            % The budget of the whole call, checked before any group as the call checks it.
+            patworks.explain.internal.Evaluator([], explain.MaxEvaluations, required);
+            key = obj.importanceKey(state);
+            parts = cell(count, 1);
+            if isfield(obj.Cache, 'ImportanceParts') && strcmp(obj.Cache.ImportanceParts.Key, key)
+                parts = obj.Cache.ImportanceParts.Parts;
+            end
+            obj.IsRunning = true;
+            obj.CancelRequested = false;
+            running = onCleanup(@() obj.endRun());
+            for g = 1:count
+                if ~isempty(parts{g})
+                    continue
+                end
+                if obj.CancelRequested || obj.IsClosed
+                    break
+                end
+                obj.setStatus(sprintf('Permutation importance: group %d of %d (%s) …', g, count, names(g)));
+                drawnow limitrate;
+                parts{g} = patworks.explain.permutationImportance(obj.Fitted, X, reference, ...
+                    'VariableGroups', groups(g), 'VariableGroupNames', names(g), ...
+                    'NumRepeats', explain.Repeats, 'Seed', explain.Seed, 'Metadata', obj.Meta, ...
+                    'MaxEvaluations', explain.MaxEvaluations, target{:});
+                obj.Cache.ImportanceParts = struct('Key', key, 'Parts', {parts});
+                if ~isempty(obj.ProgressFcn)
+                    obj.ProgressFcn(obj, g, count);
+                end
+            end
+            clear running
+            if any(cellfun(@isempty, parts))
+                value = [];
+                if ~obj.IsClosed
+                    done = nnz(~cellfun(@isempty, parts));
+                    obj.setStatus(sprintf('Stopped: importance of %d of %d groups (press I to resume)', done, count));
+                    if obj.hasWindow()
+                        obj.syncControls();
+                    end
+                end
+                return
+            end
+            if isfield(obj.Cache, 'ImportanceParts')
+                obj.Cache = rmfield(obj.Cache, 'ImportanceParts');
+            end
+            value = combineImportance(parts, groups, names, size(X, 2), required, explain.MaxEvaluations);
+        end
+
+        function value = effectsFor(obj, state)
+            % partialDependence and accumulatedLocalEffects of the middle
+            % column of the picked interval, on the calibration rows.
+            explain = state.Explain;
+            column = obj.effectsColumn(explain);
+            X = obj.Data.X(obj.View.Table.Training, :);
+            target = obj.targetArgs(state);
+            common = {'Feature', column, 'Metadata', obj.Meta, 'MaxEvaluations', explain.MaxEvaluations, target{:}};
+            value = struct('PartialDependence', patworks.explain.partialDependence(obj.Fitted, X, ...
+                'NumGridPoints', explain.GridPoints, common{:}), ...
+                'ALE', patworks.explain.accumulatedLocalEffects(obj.Fitted, X, ...
+                'NumBins', explain.Bins, common{:}));
+        end
+
+        function column = effectsColumn(obj, explain)
+            % The middle column of group Interval.
+            groups = obj.explainGroups(explain);
+            columns = groups{min(explain.Interval, numel(groups))};
+            column = columns(ceil(numel(columns) / 2));
+        end
+
+        function text = effectsName(obj, explain)
+            % "1100–1150 nm (column 12 at 1124 nm)"
+            [groups, names] = obj.explainGroups(explain);
+            k = min(explain.Interval, numel(groups));
+            column = obj.effectsColumn(explain);
+            units = obj.Data.AxisUnits;
+            text = names(k) + " (column " + column + " at " + sprintf('%.5g', obj.Data.Axis(column));
+            if strlength(units) > 0
+                text = text + " " + units;
+            end
+            text = text + ")";
+        end
+
+        function count = groupCount(obj, explain)
+            try
+                count = numel(obj.explainGroups(explain));
+            catch
+                count = 1;
             end
         end
+
+        function [done, seconds] = computeRefit(obj, candidate)
+            % Cook's distance "refit" one deleted calibration row at a time
+            % (patworks.diagnostics.regressionInfluence with RefitRows=,
+            % the call sampleDiagnostics makes for every row at once), then
+            % the table of sampleDiagnostics(..., Method="refit") from the
+            % conditional one: only CooksDistance, NormalizedCooksD and the
+            % Archetype of the training rows differ. Esc stops between rows
+            % (done false); the rows done are kept and a second press resumes.
+            stopwatch = tic;
+            conditional = candidate;
+            conditional.Method = "conditional";
+            base = obj.triageTable(conditional);
+            T = base.Table;
+            L = base.Limits;
+            calRows = find(T.Training);
+            D = obj.Data;
+            X = D.X(calRows, :);
+            Y = D.Y(calRows, :);
+            % The metadata sampleDiagnostics passes: the axis fields of D.
+            meta = struct();
+            dataMeta = D.metadata();
+            for name = setdiff(fieldnames(dataMeta), {'SampleIDs'}).'
+                meta.(name{1}) = dataMeta.(name{1});
+            end
+            response = obj.triageResponse(candidate);
+            key = obj.triageKey(candidate);
+            count = numel(calRows);
+            cook = NaN(count, 1);
+            finished = false(count, 1);
+            if isfield(obj.Cache, 'Refit') && strcmp(obj.Cache.Refit.Key, key)
+                cook = obj.Cache.Refit.Cook;
+                finished = obj.Cache.Refit.Finished;
+            end
+            obj.IsRunning = true;
+            obj.CancelRequested = false;
+            running = onCleanup(@() obj.endRun());
+            for k = 1:count
+                if finished(k)
+                    continue
+                end
+                if obj.CancelRequested || obj.IsClosed
+                    break
+                end
+                obj.setStatus(sprintf('Cook''s distance (refit): deleted row %d of %d …', k, count));
+                drawnow limitrate;
+                influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=meta, ...
+                    Method="refit", NJobs=1, RefitRows=k);
+                cook(k) = influence.CooksDistance(k, response, end);
+                finished(k) = true;
+                obj.Cache.Refit = struct('Key', key, 'Cook', cook, 'Finished', finished);
+                if ~isempty(obj.ProgressFcn)
+                    obj.ProgressFcn(obj, k, count);
+                end
+            end
+            clear running
+            seconds = toc(stopwatch);
+            done = all(finished);
+            if ~done
+                if ~obj.IsClosed
+                    obj.setStatus(sprintf('Stopped: refit Cook''s distance of %d of %d rows (choose Refit to resume)', ...
+                        nnz(finished), count));
+                    if obj.hasWindow()
+                        obj.syncControls();
+                    end
+                end
+                return
+            end
+            if isfield(obj.Cache, 'Refit')
+                obj.Cache = rmfield(obj.Cache, 'Refit');
+            end
+            T.CooksDistance(calRows) = cook;
+            T.NormalizedCooksD(calRows) = cook / L.CooksDCutoff;
+            T.Archetype = patworks.diagnostics.internal.triageArchetypes(T.ReducedT2, T.ReducedQ, ...
+                T.NormalizedCooksD, T.AbsStudentizedY);
+            L.Method = "refit";
+            obj.Triage(key) = struct('Table', T, 'Limits', L);
+        end
+
+        function triage = triageTable(obj, state)
+            % The sampleDiagnostics table and limits of STATE (computed once).
+            key = obj.triageKey(state);
+            if ~isKey(obj.Triage, key)
+                [T, limits] = patworks.diagnostics.sampleDiagnostics(obj.Fitted, obj.Data, ...
+                    Response=obj.triageResponse(state), Confidence=obj.Confidence, ...
+                    Method=state.Method, NJobs=1);
+                obj.Triage(key) = struct('Table', T, 'Limits', limits);
+            end
+            triage = obj.Triage(key);
+        end
+
 
         function background = shapleyBackground(obj, explain)
             % At most 64 calibration rows, drawn with the seed.
@@ -1707,27 +2095,40 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function key = importanceKey(obj, state)
-            key = ['importance|', obj.explainText(state.Explain)];
+            key = ['importance|', obj.explainText(state.Explain, ...
+                ["GroupBy", "Intervals", "Repeats", "Seed", "MaxEvaluations"])];
         end
 
         function key = shapleyKey(obj, state, row)
-            key = sprintf('shapley|%s|class %d|row %d', obj.explainText(state.Explain), ...
+            key = sprintf('shapley|%s|class %d|row %d', obj.explainText(state.Explain, ...
+                ["GroupBy", "Intervals", "Background", "Permutations", "Seed", "MaxEvaluations"]), ...
                 state.ClassIndex, row);
         end
 
-        function text = explainText(~, explain)
-            parts = strings(1, 0);
-            for name = string(fieldnames(explain)).'
-                parts(end+1) = name + "=" + string(explain.(name)); %#ok<AGROW>
+        function key = effectsKey(obj, state)
+            key = sprintf('effects|%s|class %d', obj.explainText(state.Explain, ...
+                ["GroupBy", "Intervals", "Interval", "GridPoints", "Bins", "MaxEvaluations"]), ...
+                state.ClassIndex);
+        end
+
+        function text = explainText(~, explain, names)
+            % The settings NAMES of one explanation (its cache key).
+            parts = strings(1, numel(names));
+            for k = 1:numel(names)
+                parts(k) = names(k) + "=" + string(explain.(names(k)));
             end
             text = char(strjoin(parts, ";"));
         end
 
         function candidate = keepComputed(obj, candidate)
-            % After a settings change: what was computed for those settings comes back.
-            if isKey(obj.ExplainCache, obj.importanceKey(candidate)) && obj.State.Importance
-                candidate.Importance = true;
-            end
+            % After a settings or class change: each result shown stays
+            % shown when it is computed for the new settings, else it goes.
+            candidate.Importance = obj.State.Importance && ...
+                isKey(obj.ExplainCache, obj.importanceKey(candidate));
+            rows = obj.State.ShapleyRows;
+            kept = arrayfun(@(row) isKey(obj.ExplainCache, obj.shapleyKey(candidate, row)), rows);
+            candidate.ShapleyRows = rows(kept);
+            candidate.Effects = obj.State.Effects && isKey(obj.ExplainCache, obj.effectsKey(candidate));
         end
 
         function input = modelInput(obj)
@@ -1816,7 +2217,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             W = patworks.app.internal.WindowInput;
             assigned = ["diagnostics", "limits", "predicted", "ids", "scan", "cohort", "truth", ...
                 "cal", "y", "splits", "cv", "meta", "groups", "groupNames", "background", "calRows", ...
-                "pick", "importanceRows", "importance", "shapleyRows", "shapley", "k", "flags", ...
+                "pick", "importanceRows", "importance", "shapleyRows", "shapley", "k", "flags", "pdp", "ale", ...
                 "kept", "proposal", "calibration", "originalIDs", "originalScan"];
             if obj.TemplateText ~= ""
                 assigned(end+1) = "model";
@@ -1859,11 +2260,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function lines = tableLines(obj, state, D, fittedName)
             if obj.TriageReason == ""
                 lines = "[diagnostics, limits] = patworks.diagnostics.sampleDiagnostics(" + fittedName + ...
-                    ", " + D + ", Response=" + obj.ResponseIndex + ", Confidence=" + ...
+                    ", " + D + ", Response=" + obj.triageResponse(state) + ", Confidence=" + ...
                     lit(obj.Confidence) + ", Method=""" + state.Method + """, NJobs=1);";
+                if obj.triageKind() == "plsda"
+                    lines = lines + "   % Response: the class " + obj.Classes(state.ClassIndex);
+                end
                 return
             end
-            lines = ["% " + obj.className() + ": no sampleDiagnostics (PLS regression only); " + ...
+            lines = ["% " + obj.className() + ": no sampleDiagnostics for this model; " + ...
                 "predictions and residuals", ...
                 "predicted = predict(" + fittedName + ", " + D + ");", ...
                 "ids = string(" + D + ".SampleID);", ...
@@ -1953,7 +2357,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     common = common + target;
                 end
                 lines = [lines, "importance = patworks.explain.permutationImportance(" + fittedName + ...
-                    ", " + D + ".X(importanceRows, :), diagnostics.Reference(importanceRows), ...", ...
+                    ", " + D + ".X(importanceRows, :), diagnostics." + obj.labelColumn() + "(importanceRows), ...", ...
                     "    " + common + ");"];
             end
             if ~isempty(state.ShapleyRows)
@@ -1972,6 +2376,24 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     "        Metadata=meta, MaxEvaluations=" + explain.MaxEvaluations + target + ");", ...
                     "end"];
             end
+            if state.Effects
+                column = obj.effectsColumn(explain);
+                common = "Feature=" + column + ", Metadata=meta, MaxEvaluations=" + explain.MaxEvaluations + target;
+                lines = [lines, ...
+                    "% Partial dependence and ALE of column " + column + ", the middle of " + ...
+                        obj.effectsIntervalName(explain) + ", over the calibration rows only", ...
+                    "calRows = find(diagnostics.Training);", ...
+                    "pdp = patworks.explain.partialDependence(" + fittedName + ", " + D + ...
+                        ".X(calRows, :), NumGridPoints=" + explain.GridPoints + ", " + common + ");", ...
+                    "ale = patworks.explain.accumulatedLocalEffects(" + fittedName + ", " + D + ...
+                        ".X(calRows, :), NumBins=" + explain.Bins + ", " + common + ");"];
+            end
+        end
+
+        function name = effectsIntervalName(obj, explain)
+            [groups, names] = obj.explainGroups(explain);
+            name = "interval " + min(explain.Interval, numel(groups)) + " (" + ...
+                names(min(explain.Interval, numel(groups))) + ")";
         end
 
         function lines = flagLines(obj, state, ~)
@@ -2060,8 +2482,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             text = name;
             final = obj.Final;
-            if isprop(final, 'XLoadings') && ~isempty(final.XLoadings)
-                text = text + " · " + size(final.XLoadings, 2) + " LV";
+            % The latent space named by its model: "PLS · 4 LV", "PCR · 5 PC".
+            unit = "LV";
+            if isa(final, 'patworks.regression.PCR')
+                unit = "PC";
+            end
+            if isprop(final, 'XLoadings') && ~isempty(final.XLoadings) && ismatrix(final.XLoadings)
+                text = text + " · " + size(final.XLoadings, 2) + " " + unit;
+            elseif obj.triageKind() ~= "" && isprop(final, 'NumComponentsFitted') && final.NumComponentsFitted > 0
+                text = text + " · " + final.NumComponentsFitted + " " + unit;
             end
         end
 
@@ -2080,9 +2509,29 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 return
             end
             if obj.TriageReason == ""
-                text = sprintf('Q/Qlim %.3g; T2/T2lim %.3g; Cook''s %.3g (4/N %.3g); studentized %.3g', ...
-                    T.ReducedQ(row), T.ReducedT2(row), T.CooksDistance(row), ...
-                    obj.View.Limits.CooksDCutoff, T.StudentizedResidual(row));
+                % The statistics this model defines (sampleDiagnosticsSupport).
+                parts = strings(1, 0);
+                has = @(column) obj.columnReason(column) == "";
+                if obj.triageKind() == "plsda"
+                    parts(end+1) = sprintf('class %s, predicted %s', T.Class(row), T.PredictedClass(row));
+                end
+                if has("Q") && has("T2")
+                    parts(end+1) = sprintf('Q/Qlim %.3g; T2/T2lim %.3g', T.ReducedQ(row), T.ReducedT2(row));
+                end
+                if has("CooksDistance")
+                    parts(end+1) = sprintf('Cook''s %.3g (4/N %.3g)', T.CooksDistance(row), ...
+                        obj.View.Limits.CooksDCutoff);
+                end
+                if has("StudentizedResidual")
+                    parts(end+1) = sprintf('studentized %.3g', T.StudentizedResidual(row));
+                end
+                if ismember('StandardizedResidual', T.Properties.VariableNames)
+                    parts(end+1) = sprintf('standardized %.3g', T.StandardizedResidual(row));
+                end
+                if obj.triageKind() == "kernelpls"
+                    parts(end+1) = sprintf('leverage %.3g', T.Leverage(row));
+                end
+                text = strjoin(parts, "; ");
             elseif obj.TaskName == "classification"
                 text = sprintf('class %s, predicted %s', T.Reference(row), T.Predicted(row));
             else
@@ -2223,7 +2672,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Form = patworks.app.internal.SettingsForm(side, ...
                 Callback=@(name, value) obj.guarded(@() obj.onExplainEdited(name, value)), EmptyText="");
             obj.own(obj.Form);
-            computeRow = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', '1x', '1x', '1x'}, plain{:});
+            computeRow = uigridlayout(side, [1 5], 'ColumnWidth', {'1x', '1x', '1x', '1x', '1x'}, plain{:});
             obj.UI.CV = uibutton(computeRow, 'Text', 'CV', 'Tag', 'RunCV', ...
                 'Tooltip', 'Run cross-validation (R)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.runCrossValidation()));
@@ -2233,6 +2682,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.UI.Shapley = uibutton(computeRow, 'Text', 'Shapley', 'Tag', 'ComputeShapley', ...
                 'Tooltip', 'Shapley values of the selected sample (S); Esc stops', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onShapleyPressed()));
+            obj.UI.Pdp = uibutton(computeRow, 'Text', 'Effects', 'Tag', 'ComputeEffects', ...
+                'Tooltip', 'Partial dependence and ALE of the interval Interval, calibration rows (E)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.computeEffects()));
             uibutton(computeRow, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Every point visible again (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
@@ -2299,7 +2751,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             else
                 setValue(obj.UI.Predictions, obj.PredictionKind);
                 setValue(obj.UI.Method, obj.State.Method);
-                obj.UI.Method.Enable = matlab.lang.OnOffSwitchState(obj.TriageReason == "");
+                obj.UI.Method.Enable = matlab.lang.OnOffSwitchState(obj.Available.cooks == "" && ~obj.IsRunning);
             end
             obj.UI.UseCV.Value = obj.UseCV;
             obj.UI.UseCV.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.CVResult));
@@ -2314,7 +2766,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 cvTip = obj.TemplateReason;
             end
             set(obj.UI.CV, 'Enable', matlab.lang.OnOffSwitchState(obj.TemplateReason == ""), 'Tooltip', char(cvTip));
-            for name = ["importance", "shapley"]
+            for name = ["importance", "shapley", "pdp"]
                 button = obj.UI.(upper(extractBefore(name, 2)) + extractAfter(name, 1));
                 button.Enable = matlab.lang.OnOffSwitchState(obj.Available.(name) == "");
                 if obj.Available.(name) ~= ""
@@ -2374,7 +2826,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 spec("Permutations", "integer", [1 512]), ...
                 spec("Repeats", "integer", [1 100]), ...
                 spec("Seed", "integer", [0 4294967295]), ...
-                spec("MaxEvaluations", "integer", [1000 1e8])];
+                spec("MaxEvaluations", "integer", [1000 1e8]), ...
+                spec("Interval", "integer", [1 max(1, obj.groupCount(obj.State.Explain))]), ...
+                spec("GridPoints", "integer", [2 128]), ...
+                spec("Bins", "integer", [1 128])];
         end
 
         % ---- drawing ------------------------------------------------------
@@ -2451,6 +2906,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     aids.Y = L.QCritical;
                     aids.Name = sprintf('%g %% limits', 100 * L.Confidence);
                     labels = [label + " T²", label + " Q", "Hotelling T² against Q of this model"];
+                    if obj.triageKind() == "robustpls"
+                        labels = [label + " T² (squared robust score distance)", ...
+                            label + " Q (squared orthogonal distance)", ...
+                            "Robust distances of RSIMPLS (Hubert & Vanden Branden 2003) and their cutoffs"];
+                    elseif obj.triageKind() == "plsda"
+                        labels(3) = "Hotelling T² against Q of the PLS-DA latent space";
+                    end
                 case "cooks"
                     x = T.Row;
                     y = T.CooksDistance;
@@ -2610,16 +3072,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 scores = obj.cached(name, @() predict(gateway, obj.Data.X));
                 label = "Score of " + obj.Classes(c);
                 info = gateway.ScoreDefinition;
-            elseif ismethod(obj.Final, 'classProbabilities')
-                shares = obj.cached('Shares', @() obj.Final.classProbabilities(obj.modelInput().X));
-                scores = shares(:, c);
-                label = "Vote share of " + obj.Classes(c);
-                info = "k-NN vote share (classProbabilities)";
-            elseif obj.Available.simca == ""
-                data = obj.cached('Simca', @() obj.Final.diagnostics(obj.modelInput().X));
-                scores = hypot(data.ReducedQ(:, c), data.ReducedT2(:, c));
-                label = "Distance to " + obj.Classes(c) + " (limit √2)";
-                info = "SIMCA reduced distance hypot(Q/Qlim, T²/T²lim)";
             else
                 scores = nan(numel(obj.IsCal), 1);
                 label = "Score of " + obj.Classes(c);
@@ -2693,7 +3145,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             row = obj.State.Selected;
             reason = obj.Available.(kind);
             key = kind + "|" + row + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
-                string(obj.importanceKey(obj.State)) + "|" + strjoin(string(obj.State.ShapleyRows.'), ",");
+                string(obj.importanceKey(obj.State)) + "|" + obj.State.Importance + "|" + ...
+                string(obj.effectsKey(obj.State)) + "|" + obj.State.Effects + "|" + ...
+                strjoin(string(obj.State.ShapleyRows.'), ",");
             if key == obj.Drawn.Drill
                 return
             end
@@ -2742,8 +3196,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             label = obj.modelLabel();
             switch kind
                 case {"qcontrib", "t2contrib"}
-                    contributions = obj.cached('Contributions', @() ...
-                        patworks.diagnostics.modelContributions(obj.Fitted, obj.Data.X, Metadata=obj.Meta));
+                    reference = obj.IsCal;
+                    bandName = 'Calibration range (|max|)';
+                    if obj.isSimca()
+                        % The PCA of the selected class (Class=), against its calibration members.
+                        c = obj.State.ClassIndex;
+                        contributions = obj.cached(sprintf('Contributions%d', c), @() ...
+                            patworks.diagnostics.modelContributions(obj.Fitted, obj.Data.X, ...
+                            Metadata=obj.Meta, Class=obj.classLiteralValue(c)));
+                        reference = obj.IsCal & obj.Truth == obj.Classes(c);
+                        bandName = char("Calibration rows of " + obj.Classes(c) + " (|max|)");
+                        label = "SIMCA class model " + obj.Classes(c);
+                    else
+                        contributions = obj.cached('Contributions', @() ...
+                            patworks.diagnostics.modelContributions(obj.Fitted, obj.Data.X, Metadata=obj.Meta));
+                    end
                     if kind == "qcontrib"
                         values = contributions.QAmplitude;
                         name = "Q";
@@ -2751,10 +3218,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         values = contributions.T2Amplitude;
                         name = "T²";
                     end
-                    calibration = values(obj.IsCal, :);
+                    calibration = values(reference, :);
                     band = max(abs(calibration), [], 1);
                     set(g.Band, 'XData', [contributions.Axis, NaN, contributions.Axis], ...
-                        'YData', [band, NaN, -band], 'DisplayName', 'Calibration range (|max|)');
+                        'YData', [band, NaN, -band], 'DisplayName', bandName);
                     set(g.Main, 'XData', contributions.Axis, 'YData', values(row, :), ...
                         'DisplayName', char(obj.Keys.label(row)));
                     g.Zero.Visible = 'on';
@@ -2879,6 +3346,40 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ax.Subtitle.String = sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %d rows', ...
                         numel(result.VariableGroups), obj.State.Explain.Repeats, obj.State.Explain.Seed, ...
                         numel(obj.importanceRows()));
+                case {"pdp", "ale"}
+                    if ~obj.State.Effects
+                        reason = "Press Effects (E): partial dependence and ALE of the middle column " + ...
+                            "of interval " + obj.State.Explain.Interval + " (Interval in the sidebar), " + ...
+                            "over the calibration rows.";
+                        return
+                    end
+                    effects = obj.ExplainCache(obj.effectsKey(obj.State));
+                    column = effects.PartialDependence.Feature;
+                    target = "Prediction";
+                    if obj.TaskName == "classification"
+                        target = "Score of " + obj.Classes(obj.State.ClassIndex);
+                    end
+                    where = obj.effectsName(obj.State.Explain);
+                    ax.XLabel.String = "Value of column " + column + " (model input before preprocessing)";
+                    if kind == "pdp"
+                        pd = effects.PartialDependence;
+                        [xs, ys] = stack(reshape(pd.Grid, 1, []), pd.ICE);
+                        set(g.Band, 'XData', xs, 'YData', ys, 'DisplayName', ...
+                            sprintf('ICE: %d calibration rows', pd.ReferenceCount));
+                        set(g.Main, 'XData', pd.Grid, 'YData', pd.PartialDependence, 'Marker', 'o', ...
+                            'DisplayName', 'Partial dependence (mean)');
+                        ax.YLabel.String = target;
+                        ax.Subtitle.String = "Partial dependence of " + where + ...
+                            " (patworks.explain.partialDependence)";
+                    else
+                        al = effects.ALE;
+                        set(g.Main, 'XData', al.BinCenters, 'YData', al.Effects, 'Marker', 'o', ...
+                            'DisplayName', 'Accumulated local effect');
+                        g.Zero.Visible = 'on';
+                        ax.YLabel.String = target + " (centred effect)";
+                        ax.Subtitle.String = "ALE of " + where + ", " + numel(al.BinCounts) + ...
+                            " bins (patworks.explain.accumulatedLocalEffects)";
+                    end
                 otherwise   % shapley
                     rows = obj.State.ShapleyRows;
                     if isempty(rows)
@@ -2969,7 +3470,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function drawTable(obj)
             T = obj.View.Table;
-            key = string(size(T, 1)) + "|" + obj.State.Method + "|" + ...
+            key = string(size(T, 1)) + "|" + obj.State.Method + "|" + obj.State.ClassIndex + "|" + ...
                 strjoin(string(obj.State.FlagRows.'), ",") + "|" + strjoin(obj.State.FlagReasons.', "|");
             if key ~= obj.Drawn.Table
                 obj.Drawn.Table = key;
@@ -3000,12 +3501,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             [isFlagged, at] = ismember(T.Row, obj.State.FlagRows);
             flags(isFlagged) = obj.State.FlagReasons(at(isFlagged));
             if obj.TriageReason == ""
+                % Every column; NaN where this model defines none (Available says why).
                 V = table(T.Row, T.SampleID, T.Cohort, round(T.Residual, 4, 'significant'), ...
                     round(T.Leverage, 3, 'significant'), round(T.StudentizedResidual, 3, 'significant'), ...
                     round(T.ReducedT2, 3, 'significant'), round(T.ReducedQ, 3, 'significant'), ...
                     round(T.NormalizedCooksD, 3, 'significant'), flags, 'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', ...
                     {'Row', 'SampleID', 'Cohort', 'Residual', 'Leverage', 'Studentized', 'T2/lim', ...
                     'Q/lim', 'Cooks/lim', 'Flag'});
+                if obj.triageKind() == "plsda"
+                    V = addvars(V, T.Class, T.PredictedClass, 'After', 'Cohort', ...
+                        'NewVariableNames', {'Class', 'Predicted'});
+                end
             elseif obj.TaskName == "classification"
                 V = table(T.Row, T.SampleID, T.Cohort, T.Reference, T.Predicted, T.Correct, flags, ...
                     'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Cohort', 'Class', 'Predicted', 'Correct', 'Flag'});
@@ -3189,6 +3695,26 @@ function [q, t2] = pathOf(path, isCal, row)
         q = path.Test.Q(index, :);
         t2 = path.Test.T2(index, :);
     end
+end
+
+function value = combineImportance(parts, groups, names, width, required, maximum)
+    % The result of one permutationImportance call over every group from
+    % the calls of one group each: the same shuffles (drawn from the seed
+    % before any group), the same baseline, each group's scores; the mean
+    % and SD per group and the work counted as the single call does.
+    value = parts{1};
+    [groups, names] = patworks.explain.internal.groups(groups, width, names, false);
+    value.Groups = groups;
+    value.GroupNames = names;
+    value.VariableGroups = groups;
+    value.VariableGroupNames = names;
+    value.PermutedScores = cell2mat(cellfun(@(part) part.PermutedScores, parts, 'UniformOutput', false));
+    value.Importance = cell2mat(cellfun(@(part) part.Importance, parts, 'UniformOutput', false));
+    value.MeanImportance = mean(value.Importance, 2);
+    value.StandardDeviation = std(value.Importance, 0, 2);
+    repeats = size(value.Importance, 2);
+    value.Work = struct('PredictionRows', required, 'PredictionCalls', 1 + numel(groups) * repeats, ...
+        'MaxEvaluations', double(maximum), 'Fits', 0);
 end
 
 function releaseLegend(view)
