@@ -801,19 +801,30 @@ always `apply(Curation, Original)`), the splits and the `makeSplits` options
 that make them, the preprocessing recipe, the variable selection (kept apart
 from the recipe), the task and the model with its fit and CV. It fits
 nothing: `accept(ws, "Model", result(app))` and the other `accept` calls
-store what a window handed back (the `Restore` of every result is kept in
-`ws.Restores`, to reopen the window as it was, and never compared), and
-`setRecipe`, `setSplits`, `setSelection`, `setModel` do the same for your
-own objects. A Data result must be `apply(Curation, ws.Original)`; a model
-result whose `Splits` are not `ws.Splits` is refused while its inputs are
-current.
+store what a window handed back (the `Restore` of the result that set a
+stage is kept in `ws.Restores`, to reopen the window as it was, and never
+compared), and `setRecipe`, `setSplits`, `setSelection`, `setModel` do the
+same for your own objects (and empty that stage's `Restore`, so the window
+does not bring back the result they replaced). A Data result must be
+`apply(Curation, ws.Original)`. While its inputs are current, a result made
+on other inputs is refused: a VariableSelection or model result whose
+`Splits` are not `ws.Splits` (`patworks:app:CVSplits`), a selection whose
+`Recipe` is not `ws.Recipe` with its step, or a model that does not start
+with `modelRecipe(ws)` (`patworks:app:OtherRecipe`), and a classifier fitted
+on another class column than that of `ws.Original` (`patworks:app:Response`).
+A VariableSelection result with `Decision` "none" (nothing accepted or
+dismissed) sets no stage; dismissing the proposal records "none".
 `useDefaultSplits(ws)` sets the [default design](#default-cross-validation)
-of the windows.
+of the windows. When you open Validation for a model accepted after
+its test rows were shown (`ws.TestSeenAt`), name the cohort that was seen in
+`TestSeen=` (`TestSeen="Test"`, or `true` for the test rows), so that only
+those rows are marked as seen.
 
 Every stage has a stamp. A stage is **stale** when one of its inputs changed
 after it was set (`isStale(ws, "model")`, `staleStages(ws)`): excluding a
 scan makes the splits stale but not the recipe, cutting an axis range the
-recipe but not the splits, and everything after a stale stage is stale.
+recipe but not the splits, another response or task the selection and the
+model, and everything after a stale stage is stale.
 Nothing is recomputed; set the stage again. With several windows open at
 once, take `t = inputStamps(ws, "model")` when a window opens and pass
 `InputStamps=t` when its result is accepted: if an input changed in the
@@ -912,13 +923,21 @@ close(app)
   (`writeMethodPerformanceReport`). A button asks for a parent folder and
   writes into a new folder in it; `writeReport(app, kind, folder)` writes
   into a new or empty `folder`, and a folder with files in it is never
-  overwritten. `result(app).Reports` lists them (Kind, Folder), and the
-  generated code writes the same reports under `outputRoot`, defined at the
-  top of the script: point it at a new folder to write them again.
-- **Seen test rows.** When the cohort's rows were looked at before the
-  model was chosen, pass `TestSeen=true`: the window says in coral that
-  their statistics are not an independent estimate, and the generated code
-  carries the same note. Nothing is blocked.
+  overwritten. `result(app).Reports` lists them with what each was written
+  from: Kind, Folder, Cohort and Settings (the `assessMethodPerformance`
+  options of a method report). The generated code writes the same reports
+  under `outputRoot`, defined at the top of the script (point it at a new
+  folder to write them again), each computed from its own cohort and
+  settings under names of its own (`report1Study`, `report1Assessment`,
+  `report2Comparison`, ...): a cohort or setting changed after a report was
+  written changes neither that report nor the script that writes it.
+- **Seen test rows.** When rows of a cohort were looked at before the
+  model was chosen, name that cohort: `TestSeen="Test"` (or several,
+  `TestSeen=["Test" "Validation"]`; `true` means the default cohort, the
+  test rows). Their rows of the statistics table are marked (*Test · seen*,
+  in coral), and the window and the generated code say that their
+  statistics are not an independent estimate, whichever cohort is
+  selected; cohorts not named are not marked. Nothing is blocked.
 - **Opening** predicts every row and computes the statistics, nothing
   more: the baseline is predicted and compared when the Compare view is
   first shown, and the method performance is assessed in its own view.
@@ -955,10 +974,7 @@ is the reference, and the views are for classes:
 
 **Known limitations.** The window compares with a `Baseline=` passed when it
 opens; holding the current model for a later comparison (as CVScheme holds a
-scheme) is not offered yet. The generated code writes each listed report
-from the results as the script computes them, with the settings of the code;
-a report written before a later settings change is not tied to the settings
-it was written with. A running `assessMethodPerformance` call cannot be
+scheme) is not offered yet. A running `assessMethodPerformance` call cannot be
 interrupted (it is one call); that is why the simulations run only on
 **Assess**.
 

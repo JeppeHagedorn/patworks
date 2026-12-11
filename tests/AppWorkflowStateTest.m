@@ -168,8 +168,9 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
                 'Scheme', scheme, 'Restore', struct('Window', "CVScheme", 'Other', 1)));
             testCase.verifyEqual(again.Stamps, wrapped.Stamps);
 
-            % VariableSelection: its Selection struct.
+            % VariableSelection: its Selection struct, made on WS.Splits and WS.Recipe.
             recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            wrapped = setRecipe(wrapped, recipe);
             selector = patworks.featureSelection.FoldPLSSelector(Method="vip", ...
                 SupportModel=patworks.regression.PLS(NumComponents=2));
             selection = struct('Kind', "selector", 'Step', selector, 'Ranges', zeros(0, 2));
@@ -179,16 +180,41 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             chosen = accept(wrapped, "VariableSelection", vs);
             testCase.verifyEqual(chosen.Selection, selection);
             ranges = [500 900; 1100 1300];
-            vs.Selection = struct('Kind', "ranges", ...
-                'Step', patworks.preprocessing.RangeSelector(Ranges=ranges), 'Ranges', ranges);
+            rangeStep = patworks.preprocessing.RangeSelector(Ranges=ranges);
+            vs.Decision = "ranges";
+            vs.Selection = struct('Kind', "ranges", 'Step', rangeStep, 'Ranges', ranges);
+            vs.Recipe = patworks.Pipeline([recipe.Steps, {rangeStep}]);
             ranged = accept(wrapped, "VariableSelection", vs);
             testCase.verifyEqual(ranged.Selection.Ranges, ranges);
             testCase.verifySubstring(generateCode(ranged), ...
                 "selector = patworks.preprocessing.RangeSelector(Ranges=[500, 900; 1100, 1300]);");
+            vs.Decision = "dismissed";
             vs.Selection = struct('Kind', "none", 'Step', [], 'Ranges', zeros(0, 2));
+            vs.Recipe = recipe;
             dismissed = accept(wrapped, "VariableSelection", vs);
             testCase.verifyEqual(dismissed.Selection.Kind, "none");
             testCase.verifyEqual(status(dismissed, "selection"), "done");
+            % Nothing decided: no stage is set, the window can be reopened.
+            vs.Decision = "none";
+            vs.Restore = 11;
+            undecided = accept(wrapped, "VariableSelection", vs);
+            testCase.verifyEqual(status(undecided, "selection"), "empty");
+            testCase.verifyEqual(undecided.Restores.selection, 11);
+            kept = accept(chosen, "VariableSelection", vs);
+            testCase.verifyEqual(kept.Selection, selection, 'An undecided result keeps the decision made.');
+            % A selection made on other folds or another recipe is refused while current.
+            vs.Decision = "selector";
+            vs.Selection = selection;
+            vs.Recipe = patworks.Pipeline({selector});
+            testCase.verifyError(@() accept(wrapped, "VariableSelection", vs), 'patworks:app:OtherRecipe');
+            vs.Recipe = patworks.Pipeline([recipe.Steps, {selector}]);
+            vs.Splits = patworks.modelSelection.makeSplits(n, Method="venetian", NumFolds=3);
+            testCase.verifyError(@() accept(wrapped, "VariableSelection", vs), 'patworks:app:CVSplits');
+            % With an old ticket it is stored, stale.
+            ticket = inputStamps(wrapped, "selection");
+            moved = setRecipe(wrapped, patworks.Pipeline({patworks.preprocessing.MSC()}));
+            late = accept(moved, "VariableSelection", vs, InputStamps=ticket);
+            testCase.verifyTrue(isStale(late, "selection"));
 
             % Explore is kept without its Restore; nothing depends on it.
             pca = patworks.decomposition.PCA(NumComponents=2);
@@ -216,6 +242,11 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             r.TestProcessed = [1; 2];
             processedOnly = accept(bare, "Model", r);
             testCase.verifyEqual(processedOnly.TestSeenAt, 0);
+            % A model made with another recipe is refused while its inputs are current.
+            otherRecipe = r;
+            otherRecipe.Model = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2)});
+            testCase.verifyError(@() accept(bare, "Model", otherRecipe), 'patworks:app:OtherRecipe');
             % A model made on other splits is refused while its inputs are current.
             r.Splits = patworks.modelSelection.makeSplits(n, Method="venetian", NumFolds=4);
             testCase.verifyError(@() accept(bare, "Model", r), 'patworks:app:CVSplits');
@@ -335,6 +366,98 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
                 ModelFactory=@() patworks.regression.PLS(NumComponents=2));
             ws = setSelection(ws, "selector", selector);
             testCase.verifyError(@() generateCode(ws), 'patworks:app:NoCode');
+        end
+
+        function selectionIsStaleWhenTheResponseChanges(testCase)
+            [ws, ~] = regressionWorkflow();
+            testCase.verifyFalse(isStale(ws, "selection"));
+            other = setTask(ws, "regression", Response=2);
+            testCase.verifyTrue(isStale(other, "selection"), 'A selection is chosen for one response.');
+            testCase.verifyTrue(isStale(other, "model"));
+        end
+
+        function classifierOnAnotherClassColumnIsRefused(testCase)
+            iris = patworks.datasets.load("iris");
+            d = iris.rows(1:3:150);
+            samples = d.Samples;
+            samples.Other = repmat(["a"; "b"], ceil(height(samples) / 2), 1);
+            samples.Other = samples.Other(1:height(samples));
+            d = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name=d.Name);
+            ws = patworks.app.WorkflowState(d, Task="classification");
+            ws = useDefaultSplits(ws);
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            r = struct('Model', model, 'Fitted', [], 'CV', [], 'TestPredicted', [], 'TestReport', [], ...
+                'Response', string(d.ClassColumn), 'Splits', ws.Splits, 'CVOptions', [], 'Restore', []);
+            ok = accept(ws, "Classification", r);
+            testCase.verifyEqual(ok.Model, model);
+            r.Response = "Other";
+            testCase.verifyError(@() accept(ws, "Classification", r), 'patworks:app:Response');
+        end
+
+        function settersForgetTheRestoreOfTheirStage(testCase)
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d);
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            ws = accept(ws, "Preprocessing", struct('Recipe', recipe, 'Restore', 5));
+            testCase.verifyEqual(ws.Restores.recipe, 5);
+            ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.MSC()}));
+            testCase.verifyEmpty(ws.Restores.recipe, 'The window would show the old recipe.');
+            ws = accept(ws, "CVScheme", struct('Splits', patworks.modelSelection.makeSplits( ...
+                ws.Calibration.NumSamples, Method="venetian", NumFolds=4), 'Scheme', [], 'Restore', 6));
+            testCase.verifyEqual(ws.Restores.splits, 6);
+            ws = useDefaultSplits(ws);
+            testCase.verifyEmpty(ws.Restores.splits);
+        end
+
+        function schemeByASamplesColumnIsWrittenAsThatColumn(testCase)
+            % CVScheme puts the column values in its Scheme: a categorical
+            % or datetime column is read from the data, not written out.
+            d = patworks.datasets.load("beer");
+            samples = d.Samples;
+            count = height(samples);
+            samples.Batch = categorical("B" + mod((1:count).', 4));
+            samples.Day = datetime(2026, 1, 1) + days(mod((1:count).', 6));
+            d = patworks.SpectralData(d.X, Axis=d.Axis, Y=d.Y, Samples=samples, Name=d.Name);
+            ws = patworks.app.WorkflowState(d);
+            cal = ws.Calibration;
+            byBatch = patworks.modelSelection.makeSplits(cal.NumSamples, Method="group", NumFolds=4, ...
+                Groups=cal.Samples.Batch);
+            grouped = setSplits(ws, byBatch, Scheme=struct('Method', "group", 'NumFolds', 4, ...
+                'Groups', cal.Samples.Batch));
+            code = generateCode(grouped);
+            testCase.verifySubstring(code, "Groups=cal.Samples.Batch");
+            got = runScript(code, d);
+            testCase.verifyEqual(got.splits, byBatch);
+            % makeSplits takes no datetime labels, so a datetime column is in
+            % a scheme only when it was accepted with an older ticket (here
+            % before a test row was excluded): the script still writes it.
+            ticket = inputStamps(ws, "splits");
+            testRow = find(d.Samples.Role ~= "calibration", 1);
+            moved = setCuration(ws, patworks.Curation().excludeSamples(d.SampleID(testRow)));
+            dated = setSplits(moved, byBatch, Scheme=struct('Method', "group", 'NumFolds', 4, ...
+                'Groups', cal.Samples.Day), ...
+                InputStamps=ticket);
+            testCase.verifyTrue(isStale(dated, "splits"));
+            testCase.verifySubstring(generateCode(dated), "Groups=cal.Samples.Day");
+        end
+
+        function stratifiedSplitsNeedNoResponses(testCase)
+            % Spectra without Y, splits stratified by a Samples column.
+            d = patworks.datasets.load("beer");
+            samples = d.Samples;
+            samples.Kind = repmat(["x"; "y"; "z"], ceil(height(samples) / 3), 1);
+            samples.Kind = samples.Kind(1:height(samples));
+            unlabelled = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name=d.Name);
+            ws = patworks.app.WorkflowState(unlabelled, DataName="d");
+            cal = ws.Calibration;
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=3, ...
+                Labels=cal.Samples.Kind);
+            ws = setSplits(ws, splits, Scheme=struct('Method', "venetian", 'NumFolds', 3, ...
+                'Labels', cal.Samples.Kind));
+            code = generateCode(ws);
+            testCase.verifyFalse(contains(code, "y = "), 'No responses to read.');
+            got = runScript(code, unlabelled);
+            testCase.verifyEqual(got.splits, splits);
         end
 
         function savesAndLoadsAsAMatFile(testCase)

@@ -1,0 +1,393 @@
+# GUI Phase 3 and pre-v1.0: status and handover
+
+This page is for an agent (or person) picking up the GUI programme and the
+pre-v1.0 work mid-flight. It records what has landed, what is open on which
+branch, what the owner has decided, what remains, and the working method
+that has proven itself: how to brief subagents, run review workflows, use CI
+and land on `main`. Read it together with `CLAUDE.md`, `CONTRIBUTING.md`,
+`docs/design/GUI_SPEC.md`, `docs/design/REVIEW_LOOP.md`, `docs/APPS.md` and
+the historical design `docs/design/PHASE3_DESIGN.md`.
+
+Status as of 2026-12-11, `main` at `b4bc428`.
+
+## 1. Resume in ten minutes
+
+1. `git fetch origin` and compare `origin/main` with the commit above.
+2. For every branch in section 3, check its head and its latest CI run:
+
+   ```bash
+   gh api "repos/JeppeHagedorn/patworks/actions/runs?branch=claude/<name>&per_page=3" \
+     --jq '.workflow_runs[]|"\(.id) \(.head_sha[0:7]) \(.status) \(.conclusion)"'
+   ```
+
+3. A branch whose latest full run passed on every job and that contains
+   `origin/main` can be landed (section 6.6). Everything else is resumed by
+   a subagent with the brief in section 3 (section 6.2).
+4. Do not redo finished work: the review results that drove each open fix
+   are summarised in section 3, and the owner's decisions in section 4 are
+   final unless the owner reopens them.
+
+## 2. Landed on `main`
+
+| Area | What |
+| --- | --- |
+| Phase 1 | `patworks.app.Data`, `patworks.app.Preprocessing` |
+| Phase 2 | `CVScheme`, `VariableSelection`, `Model`, `Explore`, `Classification`; shared `+app/+internal` (SettingsForm, SpectraView, ScatterView, defaultSplits, calibrationRows, checkRecipe, scriptName) |
+| Phase 3a | Shared base: `EstimatorCatalogue` (one catalogue with a `Diagnostics` field), ScatterView in Model and Classification, `SampleSelection` (SampleID + Occurrence keys), `WindowInput`, `Restore=` in every window, gallery states split per window (`tools/+appGallery/`) |
+| Phase 3a numerics | `patworks.diagnostics.sampleDiagnostics` (exact PLS), `RangeSelector(Ranges=[a b; c d])`, `writeModelReport` guard |
+| Phase 3 contract | Uniform hand-off (`Estimator=`, `Recipe=`, `Splits=`, typed `Curation=`, `Restore`; result fields `Splits/Scheme`, `Selection`, `PCA/Fitted/Samples`, `TestPredicted/TestProcessed`); full Restore in all windows; scan keys counted over the original data; early-review fixes |
+| Phase 3 core | `patworks.app.WorkflowState`, `patworks.app.Validation` (regression and classifiers), `patworks.app.Diagnostics` (every catalogue model, grouped Shapley, PLS triage) |
+| CI | Gallery resize flake fixed at the cause (`TileHeader`, see 7.1); Windows harness sizes; test jobs get 150 minutes |
+| Pre-v1.0 audit 1 | OSC Wold as published (Wold 1998, Fearn 2000), AsLS/ArPLS/AirPLS without warm start (row-wise), SavGol/MSF `Dimension=1` leakage, relative PLS stopping (also in the batched Lanczos engine), bayesianCLS nonnegative sampling and conjugate prior, DModX pooling, RobustPLS residual covariance, AddNoise Poisson, Whittaker 3-variable penalty |
+| Pre-v1.0 audit 2 | BatchMonitor cross-validated limits (`LimitMethod`), reference-run replay on the library support, StudentizedResiduals (calibration vs prediction form, `Workset=`), DModX workset factor, LOD noise dof, designSpaceMC joint draws, XAxisInterpolator other widths |
+| Inspectors | `ScreeningInspector.recipeOf(ID)`, `docs/design/INSPECTOR_PARITY.md`, inspector section in `docs/DIAGNOSTICS.md` (`ea43e6f`) |
+| Phase 3 review fixes | WorkflowState (7: scheme columns as `cal.Samples.<name>`, selection depends on the task, class-column check, undecided VariableSelection sets no stage, `y` only when needed, recipe/splits checks on hand-back, setters clear `Restores`); Validation (3: reports record their cohort and settings, `TestSeen=` names cohorts, CV point status text) |
+
+Every numerical change is listed in `CHANGELOG.md` under "Fixed: numerical
+results change".
+
+## 3. Open branches (resume these)
+
+| Branch | Purpose | State at handover | Next action |
+| --- | --- | --- | --- |
+| `claude/diagnostics-numerics2` | `sampleDiagnostics` for PCR, PLS-DA, RobustPLS, KernelPLS; `sampleDiagnosticsSupport(model)`; one studentized-residual definition (inspector, triage and detector agree) | Fixing confirmed review findings (below) | Finish, full CI, land; tell the owner the changed numbers |
+| `claude/gui-phase3-diagnostics2` | Diagnostics gaps: triage for the new models, SIMCA per-class contributions, class scores for SIMCA/k-NN via `PredictionGateway`, PDP/ALE on Compute, Esc for refit Cook's and importance (chunked, must equal the single call), plus 4 review fixes | In progress | Merge `diagnostics-numerics2` when it lands, full CI, review, land |
+| `claude/gui-phase3-workbench` | `patworks.app.Workbench` | In progress | Merge main and the fix branches, plug in Diagnostics and Validation, full CI, review, land |
+
+Superseded branches (already in `main`, safe to ignore): `gui-phase3-base`,
+`-contract`, `-state`, `-validation`, `-diagnostics`, `-integration`,
+`-galleryflake`, `-numerics`, `core-audit-fixes`, `core-audit2-fixes`, and
+all Phase 0-2 branches.
+
+### 3.1 Review findings being fixed
+
+**diagnostics-numerics2** (some PLS numbers change on purpose; record each):
+
+1. Cook's distance for non-calibration rows becomes NaN with a reason (the
+   deletion formula with leverage capped at 0.95 is not Cook's distance).
+2. One T² convention: N−1 score variances; calibration rows judged against
+   (N−1)²/N·Beta(A/2,(N−A−1)/2), new rows against A(N²−1)/(N(N−A))·F (Tracy,
+   Young & Mason 1992); ReducedT2 per cohort, comparable across models.
+3. Fixture independence: PLS-DA test leverage from the closed form, T²
+   limits pinned from scipy, Jackson–Mudholkar from the published formula.
+4. RobustPLS archetypes from the Hubert & Vanden Branden (2003) outlier map
+   (vertical outlier, good and bad leverage points).
+5. Test-row Leverage equals the leverage used in the studentized residual.
+6. PLSInspector on a train subset: calibration form only for the model's own
+   calibration rows.
+7. Support query: report options `sampleDiagnostics` cannot handle (e.g.
+   `MissingX="em"`) as unsupported.
+
+**Validation**: reports record their own inputs so `generateCode` always
+reproduces them; `TestSeen` per cohort; a clicked CV point reports its
+cross-validated prediction.
+
+**Diagnostics**: PLS1 on multi-response data opens; CV of a PLS2 refits the
+model inspected; classifier CV toggle works or is disabled with a reason;
+permutation importance on training rows says so.
+
+**WorkflowState**: code for categorical/datetime grouping columns; selection
+stale when the response changes; Classification keeps `Response`; undecided
+selection is not a deliberate "none"; no-Y with labelled schemes; selection
+checked against recipe and splits; setters clear stale `Restores`.
+
+**Workbench** (brief): several child windows at once (owner), launched from
+the state with `inputStamps(ws, stage)` captured at launch and
+`accept(..., InputStamps=t)` inside `transact` (undoable); one window per
+stage (focus the existing one); close cascades with a prompt; sidebar in
+workflow order with status, summary, Open and Clear; read-only assembled
+script; "Review flags in Data" merges a Diagnostics proposal on
+original-data keys; Diagnostics and Validation plug in as one registry entry
+each; `Curation=` passed to Diagnostics, Explore, Model and Classification
+(Model and Classification gain `Curation=` only for scan keys). The
+Workbench must not fit, open the next stage, rerun stale stages, choose
+hidden defaults or curate outside Data.
+
+## 4. Owner decisions
+
+Made (do not reopen):
+
+- Default CV everywhere: venetian 5; grouped by SampleID when IDs repeat;
+  stratified by class for classification; one `defaultSplits` helper.
+- Keep every classic inspector; nothing is deprecated.
+  `methodPerformanceApp` stays supported for study tables from any method;
+  Validation is the route for PATworks models.
+- Workbench: several windows at once.
+- Diagnostics works for every model (not only PLS); classification support
+  is never deferred; Shapley is grouped by contiguous axis intervals by
+  default.
+- AsLS-family warm start removed; OSC `sjoblom` unchanged with a docs note;
+  DModX pools over the rows passed to fit.
+- BatchMonitor limits cross-validated by default (resubstitution optional).
+- Diagnostics open time: 3 s budget, 6 s allowed on the Windows CI runner;
+  the real check is the owner's iPad (Phase 3c).
+- Per-scan keys count over the original data everywhere.
+
+Open (ask before v1.0; none blocks building):
+
+- van der Voet α fixed at 0.05?
+- Default tuning grids (components 1-10, LS-SVM Gamma 1e-2..1e4 in 13
+  steps, k-NN 1-15).
+- CVScheme replicate-leak wording.
+- Explore defaults (NumComponents min(5), linear scree, RotatedPCA and
+  SparsePCA in the catalogue).
+- VariableSelection stability threshold 0.8.
+- BatchMonitor: fit its `Preprocessing` per fold?
+- Which PLSInspector parity gaps go into Diagnostics before v1.0. Proposed:
+  explained variance per LV, choice of component pair with the T² ellipse,
+  multi-select, residual Q-Q plot.
+
+## 5. Remaining work, in order
+
+1. (Done: inspectors, Validation fixes, WorkflowState fixes.)
+2. Land `diagnostics-numerics2`, then `gui-phase3-diagnostics2`. Prefer one
+   integration branch for both (section 6.5) to save CI cycles.
+3. Merge those into `gui-phase3-workbench`; finish and land it.
+4. Final Phase 3 review workflow over the Workbench and the Diagnostics
+   follow-up (section 6.4); fix; land.
+5. Phase 3c:
+   - usage skill `skills/patworks-matlab` for Diagnostics, Validation,
+     WorkflowState and Workbench (budget: about 58.7k of 60k characters,
+     SKILL.md near its 6.5k limit, so trim first);
+   - packaging: every new shipped resource in `buildUtilities/tbxManifest.m`,
+     build the `.mltbx` on a run of `main`;
+   - owner check on MATLAB Online on an iPad (open times, trackpad and
+     keyboard), with a short script the owner runs.
+6. The parity gaps the owner picks (section 4).
+7. Backlog (section 8).
+8. Owner's open decisions (section 4).
+9. v1.0: version bump, consolidated CHANGELOG, full run on `main` including
+   the plot gallery and package jobs, release.
+
+Rough cost from the work so far: a builder or fixer run is 300-700k subagent
+tokens; a review workflow (3 reviewers + 3 verifiers) is 0.5-0.8M and 5-10
+minutes; a full CI run is 90-120 minutes including queueing.
+
+## 6. Working method
+
+### 6.1 Roles
+
+- **Coordinator** (the main session): decides, briefs, merges, verifies CI
+  itself and lands. Keeps its context small: delegates code, CI-log triage
+  and long reads. Never relays a subagent's claim without checking CI.
+- **Builder**: one per disjoint area, on its own `claude/gui-*` branch in an
+  isolated worktree, branched from the commit it needs (often another
+  branch, not `main`).
+- **Fixer**: resumes the original builder (it has the context) with the
+  confirmed findings; otherwise a new agent with the findings file.
+- **Integrator** (optional): merges several green branches and resolves
+  registry conflicts; the coordinator can do this itself (section 6.5).
+- **Review workflow**: read-only reviewers per dimension, each followed by
+  an adversarial verifier (section 6.4).
+- **Owner**: decisions, GitHub actions this session cannot do (re-running
+  jobs), the iPad check.
+
+Run independent builders in parallel, but mind CI capacity: GitHub gives a
+public repository about 20 concurrent jobs and a full run uses 3-4, so more
+than five or six branches on full CI at once mostly queues.
+
+### 6.2 Briefing a subagent
+
+A brief is the agent's only context. Include:
+
+- Branch name, the exact base commit, and which branches to merge when they
+  move. "Never push to main."
+- What to read first: the design section, the docs section, the closest
+  existing window to copy, the helpers to reuse.
+- The scope as a numbered list, with the owner decisions that apply.
+- The invariants (section 7) spelled out, not referenced.
+- Tests and docs expected: test class, gallery state file under
+  `tools/+appGallery/`, `Contents.m`, `functionSignatures.json`,
+  `minimal_calls.json`, `docs/APPS.md` then `python3 tools/buildDocs.py`,
+  CHANGELOG (own entries only).
+- CI: fast lane on `claude/gui-*` pushes, final push with `[full-ci]`,
+  "done" means every job of a full run succeeded; before every push
+  `git diff origin/main --name-only` must list only its area.
+- Report: head sha, run id, per item done or why not, shared-helper
+  changes, measured numbers, anything deferred, and decisions for the owner.
+
+When a review or the owner adds scope mid-flight, send it to the running
+agent (it keeps its context) rather than starting a new one.
+
+### 6.3 Branches, merges and safety
+
+- Builders merge other branches in; history is never rewritten
+  (force-push is refused anyway).
+- After a merge, run `git diff --name-only --diff-filter=U` before
+  `git add`; resolve registry files by keeping both sides, then check JSON
+  parses, gallery lists are valid MATLAB, and no `<<<<<<<` remains.
+- A plain union of conflict hunks can split a section in `docs/APPS.md`:
+  check where each `##` section lands and rebuild the file if needed.
+- Regenerate `doc/html` and `docs/methods` with `python3 tools/buildDocs.py`
+  after any guide or help change, and commit both.
+- If the coordinator pushes a merge onto a builder's branch, tell the
+  builder to `git fetch && git reset --hard origin/<branch>` before it
+  commits again. Incident: a builder committed its stale tree on top of such
+  a merge and silently reverted 51 files of audit fixes; it was caught only
+  because the commit touched 68 files for an app-only change.
+- Before landing any branch, check its scope:
+
+  ```bash
+  git diff --name-only origin/main <sha> | grep -vE \
+    '^(\+patworks/\+app/|tests/App|docs/|doc/html/|CHANGELOG|tools/|skills/|functionSignatures|\+patworks/Contents|tests/fixtures/minimal|SKILLS|README|\.github/|examples/)'
+  ```
+
+  (adapt the pattern to the branch's intended area; anything listed must be
+  explained).
+
+### 6.4 Review workflows
+
+Each phase, each numerical fix branch and each pre-release audit gets a
+review workflow before landing (owner-approved). Pattern: one reviewer per
+dimension, piped into one verifier per reviewer, structured output, no
+barrier between stages. Verifiers are told to default to "refuted" when a
+claim rests on an unverified assumption: with that instruction they refute
+20-40 % of findings; without it they refuted none. Every review so far has
+found real defects, including majors, so do not skip them.
+
+Template (pass inline as the Workflow script; adjust `BASE` and `DIMS`):
+
+```js
+export const meta = {
+  name: 'phase-review',
+  description: 'Review <scope> with adversarial verification',
+  phases: [{ title: 'Review' }, { title: 'Verify' }],
+}
+const BASE = `Repository /home/user/patworks (no MATLAB here; review by reading code and maths).
+READ-ONLY: no edits, checkouts, commits or pushes. Code: <ref and diff command>.
+Owner rules: <section 7 invariants>. Report only real defects (wrong numbers, leakage,
+broken invariant, contract mismatch, stale Restore, MATLAB errors, misleading UI text),
+with file, line and a concrete scenario. No style nits.`
+const DIMS = [ {key:'a', focus:'...'}, {key:'b', focus:'...'}, {key:'c', focus:'...'} ]
+const F = {type:'object', properties:{findings:{type:'array', items:{type:'object', properties:{
+  id:{type:'string'}, severity:{type:'string', enum:['blocker','major','minor']}, file:{type:'string'},
+  line:{type:'number'}, claim:{type:'string'}, evidence:{type:'string'}},
+  required:['id','severity','file','claim','evidence']}}}, required:['findings']}
+const V = {type:'object', properties:{verdicts:{type:'array', items:{type:'object', properties:{
+  id:{type:'string'}, verdict:{type:'string', enum:['confirmed','refuted','uncertain']},
+  reason:{type:'string'}}, required:['id','verdict','reason']}}}, required:['verdicts']}
+return await pipeline(DIMS,
+  d => agent(`${BASE}\nFocus: ${d.focus}\nPrefix ids with '${d.key}-'.`,
+             {label:`review:${d.key}`, phase:'Review', schema:F}),
+  (r, d) => (r && r.findings.length)
+    ? agent(`${BASE}\nAdversarially verify each finding by reading the code yourself; try to refute.
+Default to refuted when the claim rests on an unverified assumption. Findings: ${JSON.stringify(r.findings)}`,
+            {label:`verify:${d.key}`, phase:'Verify', schema:V})
+        .then(v => ({area:d.key, findings:r.findings, verdicts:v ? v.verdicts : null}))
+    : ({area:d.key, findings:[], verdicts:[]}))
+```
+
+Afterwards read every verdict from the run's `journal.jsonl`, save the
+findings to a file the fixer can read, and send the confirmed ones (and the
+uncertain ones that are cheap) to the fixer with a concrete fix direction.
+Tell the owner which numbers will change before a numerical fix lands.
+
+Dimensions that worked: GUI phase review (Restore and staleness;
+contract vs `docs/APPS.md`; shared helpers and leakage; one per new window);
+numerical review (one per namespace or per model family, with "cite the
+published method" in the brief).
+
+### 6.5 Integration branch
+
+When several branches are green or nearly so, build one
+`claude/gui-phase3-integration`-style branch from `origin/main` and merge
+them in order (fixes first, then dependants). One full run then lands all
+of them, instead of one run per branch each needing a fresh merge of the
+moving `main`. Push it; if a component later changes, merge again.
+
+### 6.6 Landing
+
+`main` only moves to a commit whose CI run passed on every job:
+
+```bash
+git fetch origin
+gh api repos/JeppeHagedorn/patworks/actions/runs/<run>/jobs --jq '.jobs[]|"\(.name) \(.conclusion)"'
+git merge-base --is-ancestor origin/main <sha> && git push origin <sha>:main
+```
+
+Skipped jobs (plot gallery, package, release attach) are normal on
+branches. A job cancelled by a GitHub internal error or by the timeout has
+not passed: the owner can press "Re-run failed jobs" (this session's token
+cannot), or push a new `[full-ci]` commit. A re-run attempt that passes
+makes the run pass.
+
+### 6.7 CI reference
+
+- `.github/workflows/matlab.yml` with `tools/ciValidate.m`. Pushes to
+  `claude/gui-*` use the fast lane (Ubuntu, app tests, about 8 minutes)
+  unless the head commit message contains `[full-ci]`; other branches
+  always run the full suite (Windows and Ubuntu base plus the app gallery;
+  about 90-100 minutes on Windows).
+- GitHub keeps one running and one pending run per branch; batch fixes.
+- Read failures: `gh api repos/JeppeHagedorn/patworks/actions/jobs/<id>/logs`;
+  the MATLAB test summary is between "Failure Summary:" and "Totals"; code
+  analysis errors are in the SARIF of the `matlab-*` artifacts.
+- `gh api` REST only (no GraphQL, no `gh pr`).
+- A small poll loop on `actions/runs?head_sha=<sha>` until every run is
+  `completed` is enough to wait for CI; keep it under the background time
+  limit and check by hand if it stops.
+
+## 7. Conventions established in Phase 3
+
+### 7.1 Invariants every window keeps
+
+- `result(app)` minus `Restore` is `isequal` to `eval(generateCode(app))`
+  (`isequaln` where NaN can occur); `Restore` is compared with `isequaln`.
+- Nothing automatic: no computation, opening or rerun the user did not ask
+  for; expensive views (CV, importance, Shapley, PDP/ALE, assessments) run
+  on an explicit action, with an explicit seed, and Esc stops them where
+  the work can be chunked without changing the result.
+- Anything learned from data is fitted on calibration rows only.
+- Per-scan exclusion; the original X is kept; scan keys (SampleID +
+  Occurrence) count over the original data.
+- Never hide spectra for speed (SpectraView line budget then density view).
+- Trackpad and keyboard: every action has a key, clicks act on release
+  within 3 px, every public method calls `requireWindow()`.
+- Open budget 3 s (Diagnostics: 6 s on the Windows CI runner); edits about
+  300 ms; timing tests print their breakdown.
+- Text that changes inside a tiled-layout tile goes through
+  `patworks.app.internal.TileHeader` or `ScatterView(..., FixedHeader=true)`,
+  never `ax.Title`/`ax.Subtitle`: the tiled layout sometimes keeps a stale
+  measurement when such text changes while a hidden window gets its real
+  size (the gallery resize flake). `AppLayoutStabilityTest` opens each
+  registered state several times; add new windows to it.
+- Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
+
+### 7.2 Hand-off contract
+
+See `docs/APPS.md`, "Handing results from one window to the next". The
+Workbench drives windows only through it and `WorkflowState`:
+`t = inputStamps(ws, stage)` at launch, `Restore=ws.Restores.<stage>`,
+`ws = accept(ws, window, result(app), InputStamps=t)` on Committed.
+
+### 7.3 Numerical work
+
+- Cite the published method in the help; test against an independent
+  reference (closed form, NumPy/scipy fixture computed independently, or a
+  fixed-seed simulation with a tolerance that cannot flake).
+- Leakage: preprocessing steps that learn across rows are never hoisted
+  out of CV folds.
+- One definition per statistic across the library (e.g. studentized
+  residuals: calibration rows e/(s√(1−h)), new rows e/(s√(1+h)),
+  s² = SSE/(n−A−1), h = 1/n + centred score leverage).
+- Departures from chemotools are recorded in
+  `third_party/CHEMOTOOLS_LICENSE.txt`.
+
+## 8. Backlog
+
+- 2-D tuning grids in Model and Classification.
+- Explore scatter tiles narrower than the spec at 1024 px; colour bar width.
+- VariableSelection shows the raw mean spectrum while selecting on the
+  post-recipe axis (check recipes that change the variable count).
+- Preprocessing summary text may truncate.
+- A trial-script comment in the gallery tooling names the wrong range.
+- Stricter CVScheme errors since Phase 2 (`ClassSize`; `MissingRole` with
+  `Rows="all"`): document or relax.
+- Validation: no "hold current model for comparison"; Esc cannot interrupt
+  a running `assessMethodPerformance`.
+- PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),
+  PCAInspector gaps (a window that accepts an already fitted PCA, PCA
+  contributions, Q/T² over the component count, Explore confidence fixed at
+  95 %).
+- No paired statistical test for classifiers in `patworks.validation`
+  (Validation's Compare view shows confusion matrices only).

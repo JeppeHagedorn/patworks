@@ -4,6 +4,19 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
+  split scheme grouped or stratified by a `Samples` column (categorical,
+  datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),
+  and reads `y` only when the scheme is stratified by it, so spectra
+  without responses work. The selection stage depends on the task and
+  response. `accept` keeps the class column of a Classification result and
+  refuses one fitted on another column, checks a VariableSelection result
+  and a model's recipe against `ws.Splits` and `ws.Recipe` (refused while
+  current, stale otherwise), and leaves the selection stage untouched when
+  nothing was decided. The setters empty the `Restore` of the stage they
+  replace.
+
 ### Added
 - `patworks.diagnostics.sampleDiagnostics` now also takes PCR, PLS-DA,
   RobustPLS and KernelPLS (alone or ending a `Pipeline`), with only the
@@ -745,6 +758,20 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- `patworks.app.Validation`: a report written before the cohort or the
+  method-performance settings changed made the generated script fail with
+  an undefined `comparison` or `assessment`, or write another report into
+  its folder. Each report now keeps what it was written from:
+  `result(app).Reports` has `Cohort` and `Settings`, and the script computes
+  every report from its own cohort and settings (`report1Assessment`,
+  `report2Comparison`, ...).
+- `patworks.app.Validation`: `TestSeen=` names the cohorts whose rows were
+  seen (`TestSeen="Test"`; `true` is the test rows). Their rows of the
+  statistics table and the note in the window and the code name those
+  cohorts, whichever is selected; before, the note named the selected
+  cohort.
+- `patworks.app.Validation`: with `CV=`, a clicked calibration point names
+  its cross-validated prediction, as plotted (*(CV)*), not the fit.
 - CI: a test job may run for 150 minutes instead of 100. Windows needs
   85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
