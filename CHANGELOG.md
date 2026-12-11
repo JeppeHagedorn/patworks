@@ -417,12 +417,15 @@ Each of these changes numbers a careful user would call wrong before.
   without the λ‖C‖² term. Intervals with `PriorPrecision > 0` are narrower;
   `PriorPrecision=0` (default) is unchanged.
 - `regression.PLS` (all algorithms): components stop when ‖X'Y‖ of the
-  deflated data falls below eps times its initial value (eigenvalue below
-  eps times its square for q >= p), instead of below an absolute eps. Data in
-  small units (about 1e-5 with several responses, 1e-9 with one) no longer
-  give zero stable components and `Coef = 0`; rescaling X and Y no longer
-  changes the number of components. The batched PLS1 engines use the same
-  rule.
+  deflated data falls below eps times a reference (its initial value, and
+  at least the size it has when the centred Y is only rounding, i.e. a
+  constant response), instead of below an absolute eps. Data in small units
+  (about 1e-5 with several responses, 1e-9 with one) no longer give zero
+  stable components and `Coef = 0`; rescaling X and Y no longer changes the
+  number of components. A response that earlier components already fit
+  exactly now stops the model (`MaxStableComponents` smaller, with the
+  `UnstableComponents` warning) instead of adding components made of
+  rounding error. The batched PLS1 engines use the same relative rule.
 - `outliers.DModX`: the pooled residual SD and the F limit use the number of
   rows passed to `fit` (new property `CalibrationRows`), not the model's
   calibration count. Fitting on the model's calibration set is unchanged;
