@@ -203,8 +203,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 app.ModelLabel + " T² (squared robust score distance)");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T));
-            testCase.verifyTrue(isequal(r.Limits, limits));
+            % isequaln: the columns a model does not define are NaN.
+            testCase.verifyTrue(isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifyError(@() app.setMethod("refit"), 'patworks:app:NotAvailable');
             app.flag(3);
             testCase.verifySubstring(app.Flags.Reason, "standardized");
@@ -218,8 +219,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(other.Available.cooks, "kernel PLS");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(kernel, d, NJobs=1);
             r = other.result();
-            testCase.verifyTrue(isequal(r.Table, T));
-            testCase.verifyTrue(isequal(r.Limits, limits));
+            testCase.verifyTrue(isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
             testCase.verifyEqual(other.Views.Map.X, T.Leverage, AbsTol=1e-12);
             % No T², Q or Cook's: the table is ordered by |studentized|, never NaN first.
             [~, worst] = max(T.AbsStudentizedY);
@@ -301,8 +302,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % The triage of the class indicator of virginica (Response = its index).
             index = find(string(fitted.Steps{end}.Classes) == "virginica");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Response=index, NJobs=1);
-            testCase.verifyTrue(isequal(app.Table, T));
-            testCase.verifyTrue(isequal(app.Limits, limits));
+            testCase.verifyTrue(isequaln(app.Table, T));
+            testCase.verifyTrue(isequaln(app.Limits, limits));
             testCase.verifyEqual(app.Views.Map.X, T.T2, AbsTol=1e-12);
             gateway = patworks.explain.PredictionGateway(fitted, ClassLabel="virginica", ...
                 Metadata=struct("XAxis", d.Axis));
