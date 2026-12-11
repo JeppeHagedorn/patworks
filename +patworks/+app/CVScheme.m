@@ -79,6 +79,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %       VariableName     - name of the data in the code (default: the
     %                          name of the variable you passed, else data,
     %                          or y for a vector)
+    %       Restore    - restorePoint(APP) of an earlier CVScheme window:
+    %                    reopen with its decisions
     %       Title, Position, Visible
     %
     %   Methods (every control calls one of them):
@@ -208,6 +210,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 options.SortBy {mustBeTextScalar} = "row"
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "CV scheme"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -257,6 +260,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'Rows', obj.checkRows(options.Rows), 'Sort', obj.checkSort(options.SortBy));
             obj.apply(first);   % settings makeSplits rejects are an error here
             obj.State = first;
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use splits", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -656,10 +661,10 @@ classdef CVScheme < patworks.app.internal.AppWindow
 
         function [groups, classes] = readInput(obj, data, options)
             % The data, its row subsets and the sources of groups, classes and time.
-            if isnumeric(data) && isempty(data)
+            [data, bundled] = patworks.app.internal.WindowInput.orBundled(data, "beer");
+            if bundled
                 obj.InputKind = "bundled";
                 obj.VariableName = "data";
-                data = patworks.datasets.load("beer");
             end
             groups = "";
             classes = "";
@@ -1218,7 +1223,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 return
             end
             if obj.InputKind == "bundled"
-                lines(end+1) = reference + " = patworks.datasets.load(""beer"");";
+                lines(end+1) = patworks.app.internal.WindowInput.loadLine(reference, "beer");
             end
             if ~isequal(obj.Record, patworks.Curation())
                 lines = [lines, splitlines(obj.Record.generateCode(reference, obj.Original)).'];

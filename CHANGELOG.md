@@ -38,7 +38,9 @@ All notable changes to **PATworks** are documented in this file.
 - Usage skill: a module `references/apps-modelling.md` on the CVScheme,
   VariableSelection, Model, Explore and Classification windows: what each
   returns, the shared default folds, and the `Splits=` / `Recipe=` hand-off
-  between windows, with a headless example checked against `generateCode`.
+  between windows, with a headless example checked against `generateCode`
+  (`SkillExamplesTest` runs it and asserts its `isequal(...)   % true`
+  lines).
 - `patworks.app.CVScheme` (experimental): a small window to choose and
   inspect a cross-validation scheme before it is used. It opens a
   `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
@@ -73,8 +75,8 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.app.Model` (experimental): choose a regressor and the value of
   its main tuning parameter by cross-validation. Any catalogue model (PLS,
   PCR, LS-SVM and k-NN to start; one descriptor each in
-  `patworks.app.internal.ModelCatalogue`) is cross-validated with
-  `crossValidate` over its grid, the recipe refitted in every fold; the CV
+  `patworks.app.internal.EstimatorCatalogue`, shared with Classification)
+  is cross-validated with `crossValidate` over its grid, the recipe refitted in every fold; the CV
   curve (RMSECV, RMSEC, fold range) marks the lowest RMSECV and, for
   component counts, van der Voet's randomisation-test value, and nothing is
   applied until you press Use. Predicted vs reference with cohorts (test
@@ -106,7 +108,9 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.app.Classification` (experimental): choose a classifier and
   the value of its main tuning parameter by cross-validation. PLS-DA,
   SIMCA, SVM-DA and k-NN to start, one descriptor each in
-  `patworks.app.internal.ClassifierCatalogue`; `crossValidate` with
+  `patworks.app.internal.EstimatorCatalogue` (the same descriptor fields as
+  the regressors, including `Diagnostics`: what a diagnostics view can show
+  for that kind of model); `crossValidate` with
   `Scoring="balancedAccuracy"` over the grid (default folds: venetian
   blinds within each class), the recipe refitted in every fold; CV error curve (1 − balanced
   accuracy or 1 − accuracy, fold range, fit error) with the lowest CV error
@@ -429,6 +433,39 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- `patworks.plot.classScores` puts its legend outside the axes
+  (`northeastoutside`): inside, it hid the samples far from both classes,
+  which sit in the upper right corner of a Coomans plot.
+- Apps: the predicted-vs-reference and residual plots of
+  `patworks.app.Model` and the model plot of `patworks.app.Classification`
+  are the shared sample scatter view of Explore
+  (`patworks.app.internal.ScatterView`, which gains a 1:1 line with one
+  range for both axes, a y = 0 line alone, fixed log axes and limits for
+  the Coomans plot, and cohort labels such as *Calibration (CV)*). One
+  click rule in every app plot: a click acts on release and only when the
+  pointer moved at most 3 pixels, so a pan that starts on a point no longer
+  marks it; a click on empty space clears the mark; the selected sample is
+  named beside its ring. Classification draws test rows with their
+  cohort's marker (squares) in their class colour instead of hollow or
+  framed. Numbers, results and generated code are unchanged.
+- Apps: Data, Explore, Model and Classification name a sample with one
+  text (`patworks.app.internal.SampleSelection`): *S017 · row 17*, with
+  *· scan 2* when replicate scans share the SampleID (the Occurrence of
+  `patworks.Curation`). Model and Classification name a test row of a
+  matrix input by its row of the data (*Test 3 · row 43 · Test*).
+- Apps: one input rule for the windows
+  (`patworks.app.internal.WindowInput`: the bundled data when there is no
+  input, the role split of `calibrationRows`, the names and the load and
+  `cal`/`test` lines of the generated code). Model and Classification
+  opened with no input now write the line that loads the bundled data, so
+  their script runs on its own.
+- Apps: every window takes `Restore=` to reopen as it was
+  (`restorePoint(app)`, a plain struct that can be saved in a MAT file).
+  `result(app)` of Model and Classification has a `Restore` field: their
+  settings, view and every fit and CV run, reused without running the
+  cross-validation again when the inputs are the same (`InputStamp`); on
+  other inputs only the decisions are taken back. The generated code
+  reproduces every other field of `result(app)`.
 - Error identifiers of the moved diagnostics: `latentDiagnostics`,
   `modelContributions`, `plsInnerRelations`, `regressionInfluence` and
   `summarizeWorkflow` raise `patworks:diagnostics:<Reason>` instead of
@@ -522,6 +559,10 @@ All notable changes to **PATworks** are documented in this file.
   the package job and every test job of that tag have passed.
 
 ### Fixed
+- Model and Classification opened directly at a small size (1024×768)
+  sometimes showed a gap between the CV curve's title and its subtitle
+  that resizing removed: the curve legends no longer fix their number of
+  columns, and the plot subtitles start as a blank line rather than empty.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says
@@ -551,8 +592,8 @@ All notable changes to **PATworks** are documented in this file.
     outside the axes (inside, it hid the samples far from both classes,
     such as the 50 setosa rows against versicolor and virginica), takes its
     limits from every finite distance and the class limits, and draws an
-    infinite distance on the edge (`Info.NumOffScale`); the subtitle says
-    which rows are framed; the data summary wraps; the
+    infinite distance on the edge (`Info.NumOffScale`); the data summary
+    wraps; the
     report's numbers are right-aligned and the table is as tall as its rows.
   - VariableSelection: removing an earlier run keeps the shown run shown;
     undo and redo are refused (and disabled) during a run; the colour bar

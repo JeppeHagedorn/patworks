@@ -65,6 +65,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %                    the name of the variable you passed, else cal for
     %                    a SpectralData, data for one with other roles and
     %                    Xcal for a matrix; Test is always Xtest)
+    %       Restore    - restorePoint(APP) of an earlier Preprocessing
+    %                    window: reopen with its decisions
     %       Title      - window title (default "Preprocessing")
     %       Position   - [left bottom width height] of the window in pixels,
     %                    used as given (default: 1280 x 800, centred and
@@ -235,6 +237,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Preprocessing"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -275,6 +278,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 obj.apply(candidate);
                 obj.State = candidate;
             end
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use recipe", HelpTopic="APPS", ...
                 IdleDelay=options.IdleDelay, Position=options.Position);
@@ -690,15 +695,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 testOut = "testPre";
                 if obj.hasOthers()
                     [calName, testName] = deal("cal", "test");
-                    roles = """" + obj.OtherRoles + """";
-                    if numel(roles) > 1
-                        roles = "[" + strjoin(roles, " ") + "]";
-                    end
-                    roleLines = ["cal = " + name + ".role(""calibration"");", ...
-                        "test = " + name + ".role(" + roles + ");"];
-                    if name == "cal"
-                        roleLines = roleLines([2 1]);   % the line that replaces the data comes last
-                    end
+                    roleLines = patworks.app.internal.WindowInput.splitLines(name, obj.OtherRoles);
                 end
             else
                 outName = "Xpre";

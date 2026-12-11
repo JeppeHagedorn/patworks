@@ -41,6 +41,8 @@ classdef Data < patworks.app.internal.AppWindow
     %       VariableName - name of the data in the generated code (default:
     %                    the name of the variable you passed, else data, or
     %                    X for a matrix)
+    %       Restore    - restorePoint(APP) of an earlier Data window:
+    %                    reopen with its decisions
     %       Title      - window title (default "Data")
     %       Position   - [left bottom width height] of the window in pixels
     %       Visible    - "on" (default) or "off"
@@ -167,6 +169,7 @@ classdef Data < patworks.app.internal.AppWindow
         ExcludedKey = {}
         CutKey = []
         ScanOf = zeros(0, 1)                % Occurrence of each row among the rows with its SampleID
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         ColoredBy (1,1) string = ""         % Colouring the view was last given
         Scale = []                          % ColorScale while the lines are coloured by y
         ViewButtonStyle = struct()          % Colours of an inactive view button
@@ -183,6 +186,7 @@ classdef Data < patworks.app.internal.AppWindow
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Data"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -215,6 +219,8 @@ classdef Data < patworks.app.internal.AppWindow
                 'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row", 'ColorBy', colorBy);
             obj.apply(first);   % a Curation that does not fit the data is an error here
             obj.State = first;
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use data", HelpTopic="APPS", ...
                 IdleDelay=options.IdleDelay, Position=options.Position);
@@ -627,7 +633,7 @@ classdef Data < patworks.app.internal.AppWindow
             lines = "% Decided by hand in patworks.app.Data; the original data is kept";
             switch obj.InputKind
                 case "bundled"
-                    lines(end+1) = name + " = patworks.datasets.load(""beer"");";
+                    lines(end+1) = patworks.app.internal.WindowInput.loadLine(name, "beer");
                 case "matrix"
                     call = name + " = patworks.SpectralData(" + obj.matrixName();
                     if obj.HasAxis
@@ -885,13 +891,8 @@ classdef Data < patworks.app.internal.AppWindow
                 obj.SignalLabel = string(data.Info.SignalLabel);
             end
             obj.SampleIDs = reshape(string(data.SampleID), [], 1);
-            [~, ~, group] = unique(obj.SampleIDs, 'stable');
-            obj.ScanOf = zeros(numel(group), 1);
-            counts = zeros(max([group; 0]), 1);
-            for k = 1:numel(group)
-                counts(group(k)) = counts(group(k)) + 1;
-                obj.ScanOf(k) = counts(group(k));
-            end
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            obj.ScanOf = obj.Keys.Occurrence;
             samples = data.Samples;
             if ismember('Role', samples.Properties.VariableNames)
                 roles = string(samples.Role);
@@ -985,11 +986,12 @@ classdef Data < patworks.app.internal.AppWindow
         end
 
         function text = selectionText(obj, rows)
-            % "S017 · row 17 · y = 12.3" for one spectrum, else a count.
+            % "S017 · row 17 · y = 12.3" (" · scan 2" for a replicate scan)
+            % for one spectrum, else a count.
             if isempty(rows)
                 text = "No spectrum selected";
             elseif isscalar(rows)
-                text = obj.SampleIDs(rows) + " · row " + rows;
+                text = obj.Keys.label(rows);
                 if ~isempty(obj.Responses)
                     text = text + " · " + obj.ResponseName + " = " + ...
                         string(sprintf('%.3g', obj.Responses(rows)));

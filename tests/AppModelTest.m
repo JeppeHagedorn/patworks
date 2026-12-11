@@ -42,13 +42,16 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
 
             % Test rows: an orange cohort of squares, predicted by the calibration fit.
-            points = control(app, 'Points:Test');
+            points = cohortPoints(app.Axes.Predicted, "Test");
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(string(points.Marker), "square");
             testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
-            testCase.verifyEqual(string(points.DisplayName), "Test · 20");
-            calPoints = control(app, 'Points:Calibration');
-            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (fit) · 40");
+            legendText = string(app.Axes.Predicted.Legend.String);
+            testCase.verifyTrue(any(legendText == "Test · 20"), strjoin(legendText, " | "));
+            testCase.verifyTrue(any(legendText == "Calibration (fit) · 40"), strjoin(legendText, " | "));
+            testCase.verifyTrue(any(legendText == "1:1"), strjoin(legendText, " | "));
+            % One range for both axes: the 1:1 line is the diagonal.
+            testCase.verifyEqual(app.Axes.Predicted.XLim, app.Axes.Predicted.YLim);
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
         end
 
@@ -68,7 +71,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             expected = patworks.modelSelection.makeSplits(20, Method="venetian", NumFolds=5, Groups=ids);
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(r.Model, cal, y, ...
                 Splits=expected, Scoring="rmse", NJobs=1)));
-            testCase.verifyEqual(r, runScript(app.generateCode(), [], cal=cal));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), [], cal=cal));
             % van der Voet treats the two scans of a specimen as one unit
             % (Groups=SampleID), as the folds do.
             s = app.Suggestions;
@@ -101,12 +104,12 @@ classdef AppModelTest < matlab.unittest.TestCase
             close(app);
             testCase.assertTrue(isvalid(app));
             testCase.verifyTrue(app.IsClosed);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
             testCase.verifyEqual(app.generateCode(), code);
             testCase.verifyError(@() app.setValue(2), 'patworks:app:Closed');
             testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:Closed');
             testCase.verifyError(@() app.setModel("PCR"), 'patworks:app:Closed');
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(decisions(app.result()), decisions(expected));
 
             % Closed during a run: the run stops after the current value, quietly.
             running = testCase.launch(X, y);
@@ -147,9 +150,9 @@ classdef AppModelTest < matlab.unittest.TestCase
             model = patworks.Pipeline({patworks.regression.PLS(NumComponents=4, Scale=false)});
             testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, y, ...
                 Splits=splits, Scoring="rmse", NJobs=1)));
-            calPoints = control(app, 'Points:Calibration');
+            calPoints = cohortPoints(app.Axes.Predicted, "Calibration");
             testCase.verifyEqual(calPoints.YData(:), r.CV.OutOfFoldPredictions);
-            testCase.verifyEqual(string(calPoints.DisplayName), "Calibration (CV) · 40");
+            testCase.verifyTrue(any(string(app.Axes.Predicted.Legend.String) == "Calibration (CV) · 40"));
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  ");
             % The curve: RMSECV, RMSEC, the fold range, the chosen value.
             testCase.verifyEqual(control(app, 'RMSECV').YData(:), curve.RMSECV);
@@ -221,7 +224,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             app = testCase.launch(data);
             for name = catalogue.Name.'
                 app.setModel(name);
-                if patworks.app.internal.ModelCatalogue.lookup(name).Tuning.Scale == "log"
+                if patworks.app.internal.EstimatorCatalogue.lookup(name, "regression").Tuning.Scale == "log"
                     app.setGrid(-1, 2, 4);
                 else
                     app.setGrid(1, 3);
@@ -231,7 +234,7 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyEqual(app.Curve.Properties.VariableNames{1}, char(app.TuningName), name);
                 r = app.result();
                 testCase.verifyInstanceOf(r.Model.Steps{end}, catalogue.Class(catalogue.Name == name));
-                testCase.verifyEqual(r, runScript(app.generateCode(), data), name);
+                testCase.verifyEqual(decisions(r), runScript(app.generateCode(), data), name);
             end
         end
 
@@ -255,7 +258,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "recipe.Steps");
             testCase.verifySubstring(code, "testPredicted = predict(fitted, Xtest, Metadata=context);");
             r = app.result();
-            testCase.verifyEqual(r, runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
+            testCase.verifyEqual(decisions(r), runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
                 Xtest=X(17:20, :), recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1:2), recipe.Steps);
             testCase.verifyEqual(size(r.Test), [4 1]);
@@ -270,7 +273,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "y = spectra.Y(:, 2);");
             testCase.verifyFalse(contains(code, "makeSplits"));
             r = named.result();
-            testCase.verifyEqual(r, runScript(code, [], spectra=cal, splits=splits));
+            testCase.verifyEqual(decisions(r), runScript(code, [], spectra=cal, splits=splits));
             testCase.verifyEmpty(r.Test);
 
             % Before a run: no curve and no CV in the code or the result.
@@ -278,7 +281,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             code = fresh.generateCode();
             testCase.verifyFalse(contains(code, "crossValidate"));
             testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(size(Xcal, 1), Method=""venetian"", NumFolds=5);");
-            testCase.verifyEqual(fresh.result(), runScript(code, [], Xcal=X, ycal=y));
+            testCase.verifyEqual(decisions(fresh.result()), runScript(code, [], Xcal=X, ycal=y));
 
             % Roles test and validation, the data named cal: the split lines in order.
             roles = repmat("calibration", 20, 1);
@@ -288,8 +291,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             mixed = testCase.launch(byRole, VariableName="cal");
             code = mixed.generateCode();
             testCase.verifySubstring(code, "test = cal.role([""test"" ""validation""]);");
-            testCase.verifyEqual(mixed.result(), runScript(code, [], cal=byRole));
-            testCase.verifyEqual(string(control(mixed, 'Points:Validation').Marker), "^");
+            testCase.verifyEqual(decisions(mixed.result()), runScript(code, [], cal=byRole));
+            testCase.verifyEqual(string(cohortPoints(mixed.Axes.Predicted, "Validation").Marker), "^");
         end
 
         function undoAndRedoStepThroughDecisions(testCase)
@@ -326,6 +329,18 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Value, 3);
         end
 
+        function escapeStopsARun(testCase)
+            % Esc during a run cancels it after the value being computed,
+            % as the Cancel button does; the values done are kept.
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.ProgressFcn = @(w, k, ~) pressEscapeAt(w, k, 2);
+            app.runCrossValidation();
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 10 values"), app.Status);
+            testCase.verifyEmpty(app.Curve);
+        end
+
         function cancellingKeepsWhatWasComputed(testCase)
             [data, ~] = beer();
             app = testCase.launch(data);
@@ -346,32 +361,44 @@ classdef AppModelTest < matlab.unittest.TestCase
         end
 
         function clickingAPointNamesTheSample(testCase)
+            % The sample plots are ScatterViews: a click (press and release
+            % without moving) names the nearest point in both plots.
             [data, ~] = beer();
             app = testCase.launch(data);
             ids = string(data.Samples.SampleID);
             view = app.Axes.Predicted;
-            points = control(app, 'Points:Test');
+            predicted = app.Views.Predicted;
+            points = cohortPoints(view, "Test");
             row = 45;   % the fifth test row
-            index = app.clickAt("Predicted", points.XData(5), points.YData(5));
+            index = predicted.clickAt(points.XData(5), points.YData(5));
             testCase.verifyEqual(index, row);
             testCase.verifyEqual(app.Highlighted, row);
             testCase.verifyTrue(startsWith(app.Status, ids(row) + " · row 45 · Test · reference"), app.Status);
-            testCase.verifyEqual(control(app, 'Highlight').XData, points.XData(5));
+            testCase.verifyEqual(ring(view).XData(1), points.XData(5));
             testCase.verifyFalse(app.CanUndo, 'Marking a sample is not a change.');
-            % Far from every point: nothing.
-            testCase.verifyEqual(app.clickAt("Predicted", view.XLim(1), view.YLim(2)), 0);
             % Residuals against the sample row: the ring follows.
             app.residualsAgainst("sample");
-            testCase.verifyEqual(control(app, 'ResidualHighlight').XData, row);
+            testCase.verifyEqual(ring(app.Axes.Residuals).XData(1), row);
             testCase.verifyEqual(string(app.Axes.Residuals.XLabel.String), "Sample (row of the data)");
-            testCase.verifyEqual(app.clickAt("Residuals", 3, control(app, 'Residuals:Calibration').YData(3)), 3);
+            residuals = cohortPoints(app.Axes.Residuals, "Calibration");
+            testCase.verifyEqual(app.Views.Residuals.clickAt(3, residuals.YData(3)), 3);
             testCase.verifySubstring(app.Status, "(fit)");
             key(app, 'escape');
             testCase.verifyEqual(app.Highlighted, 0);
-            testCase.verifyTrue(isnan(control(app, 'Highlight').XData));
+            testCase.verifyTrue(all(isnan(ring(view).XData)));
             testCase.verifyError(@() app.highlightSample(61), 'patworks:app:SampleIndex');
-            % A press on the plot goes through the same path.
-            view.ButtonDownFcn(view, []);
+            % The gestures: a pan (moved more than 3 pixels) never marks a
+            % sample; a click on empty space clears the mark.
+            predicted.simulateGesture("normal", [points.XData(5) points.YData(5)], Moved=true);
+            testCase.verifyEqual(app.Highlighted, 0, 'A drag pans; it does not select.');
+            predicted.simulateGesture("normal", [points.XData(5) points.YData(5)]);
+            testCase.verifyEqual(app.Highlighted, row);
+            predicted.simulateGesture("normal", [view.XLim(1) view.YLim(2)]);
+            testCase.verifyEqual(app.Highlighted, 0, 'A click on empty space clears the mark.');
+            % Double-click resets the view to one range around every point.
+            view.XLim = view.XLim / 2;
+            predicted.simulateGesture("open", [points.XData(5) points.YData(5)]);
+            testCase.verifyEqual(view.XLim, view.YLim);
             app.resetView();
         end
 
@@ -503,7 +530,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(listener));
             press(control(app, 'Primary'));
             testCase.verifyEqual(counted(received), 1);
-            testCase.verifyTrue(isequal(received('last'), app.result()));
+            testCase.verifyTrue(isequaln(received('last'), app.result()));
             testCase.verifyFalse(app.IsDirty);
             testCase.verifyEqual(app.Status, ...
                 "Handed back the PLS model with NumComponents = 3. result(app) returns it.");
@@ -536,13 +563,13 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.runCrossValidation();
             code = app.generateCode();
             testCase.verifySubstring(code, "modelData = model;");
-            testCase.verifyTrue(isequal(app.result(), runNamedModelScript(code, model, yRef)));
+            testCase.verifyTrue(isequal(decisions(app.result()), runNamedModelScript(code, model, yRef)));
         end
 
         function catalogueDescriptorsAreComplete(testCase)
-            C = patworks.app.internal.ModelCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
-            for entry = C.entries()
+            for entry = C.entries("regression")
                 grid = entry.Tuning.Grid(context);
                 values = C.gridValues(grid);
                 testCase.verifyGreaterThan(numel(values), 1, entry.Name);
@@ -552,8 +579,20 @@ classdef AppModelTest < matlab.unittest.TestCase
                 testCase.verifyClass(model, entry.Class);
                 code = C.constructorText(entry, C.literal(values(1)), settings);
                 testCase.verifyEqual(eval(code), model, entry.Name);
+                testCase.verifyEqual(entry.Task, "regression", entry.Name);
+                testCase.verifyEqual(entry.Kind, "values", entry.Name);
+                testCase.verifyTrue(ismember("residuals", entry.Diagnostics), entry.Name);
+                testCase.verifyTrue(all(ismember(entry.Diagnostics, ["residuals" "misclassified" ...
+                    "leverage" "qresiduals" "cooks" "contributions" "lvPath"])), entry.Name);
             end
-            testCase.verifyError(@() C.lookup("nope"), 'patworks:app:UnknownModel');
+            % One catalogue for both windows: the same descriptor fields,
+            % and a name may exist in both tasks (KNN).
+            testCase.verifyEqual(fieldnames(C.entries("regression")), fieldnames(C.entries("classification")));
+            testCase.verifyEqual(C.lookup("KNN", "regression").Class, "patworks.regression.KNN");
+            testCase.verifyEqual(C.lookup("KNN", "classification").Class, "patworks.classification.KNN");
+            testCase.verifyTrue(ismember("contributions", C.lookup("PLS", "regression").Diagnostics));
+            testCase.verifyFalse(ismember("leverage", C.lookup("LSSVM", "regression").Diagnostics));
+            testCase.verifyError(@() C.lookup("nope", "regression"), 'patworks:app:UnknownModel');
             testCase.verifyEqual(C.literal(0.1), "0.1");
             testCase.verifyEqual(C.literal(1/3), "0.33333333333333331");
             testCase.verifyEqual(C.literal(true), "true");
@@ -616,6 +655,17 @@ function target = control(app, tag)
     target = findall(app.Figure, 'Tag', tag);
 end
 
+function points = cohortPoints(ax, cohort)
+    % The scatter object of one cohort in a ScatterView.
+    points = findall(ax, 'Tag', 'PATworksPoints');
+    points = points(arrayfun(@(p) isequal(string(p.UserData), string(cohort)), points));
+end
+
+function marks = ring(ax)
+    % The selection rings of a ScatterView.
+    marks = findall(ax, 'Tag', 'PATworksSelection');
+end
+
 function press(button)
     button.ButtonPushedFcn(button, []);
 end
@@ -625,6 +675,13 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function pressEscapeAt(app, k, at)
+    % The Esc key as the figure delivers it, during a run.
+    if k == at
+        key(app, 'escape');
+    end
 end
 
 function cancelAfterTwo(app, k, refused)
@@ -690,4 +747,10 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
     testPredicted = [];
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+end
+
+function value = decisions(r)
+    % A window's result without Restore (how to reopen the window): the
+    % fields the generated code reproduces.
+    value = rmfield(r, 'Restore');
 end

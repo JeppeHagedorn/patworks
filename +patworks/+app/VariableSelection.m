@@ -54,6 +54,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       YName         - name of the response vector Y in the generated
     %                       code (default: the name of the variable you
     %                       passed, else y); pick passes it on
+    %       Restore    - restorePoint(APP) of an earlier VariableSelection
+    %                    window: reopen with its decisions
     %       Title, Position, Visible - as in every app window
     %
     %   Methods:
@@ -182,6 +184,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Variable selection"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -220,6 +223,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'NumComponents', double(options.NumComponents), 'Runs', emptyRuns(), ...
                 'Selected', 0, 'Threshold', double(options.Threshold), ...
                 'Accepted', struct('Kind', "none", 'Run', 0, 'Threshold', 0));
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use selection", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -910,9 +915,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         % ---- data -------------------------------------------------------
 
         function readData(obj, data, y, axisValues, response, name)
-            if isnumeric(data) && isempty(data)
-                bundled = patworks.datasets.load("beer");
-                data = bundled;
+            [data, bundled] = patworks.app.internal.WindowInput.orBundled(data, "beer");
+            if bundled
                 obj.InputKind = "bundled";
                 name = "data";
             end
@@ -1039,7 +1043,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             lines = strings(1, 0);
             switch obj.InputKind
                 case "bundled"
-                    lines(end+1) = "data = patworks.datasets.load(""beer"");";
+                    lines(end+1) = patworks.app.internal.WindowInput.loadLine("data", "beer");
                     lines(end+1) = "cal = data.role(""calibration"");";
                 case "matrix"
                     call = "cal = patworks.SpectralData(" + name + ", Y=" + obj.YName;

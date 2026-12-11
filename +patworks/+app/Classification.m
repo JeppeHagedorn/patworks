@@ -65,6 +65,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %       LabelName    - name of the LABELS variable in the generated code
     %                      (default: the name of the variable you passed,
     %                      else labels); pick passes it on
+    %       Restore      - result(APP).Restore of an earlier Classification
+    %                      window: reopen as it was (its CV runs reused
+    %                      when the inputs are the same)
     %       Title, Position, Visible - as for every app window
     %
     %   Methods:
@@ -141,6 +144,7 @@ classdef Classification < patworks.app.internal.AppWindow
 
     properties (SetAccess = private, Hidden)
         Axes = struct('Curve', [], 'Confusion', [], 'ModelView', [])   % The three plots
+        Views = struct('ModelView', [])   % ScatterView of the model plot
         Graphics = struct()      % Lines, cells and marks of the plots
     end
 
@@ -159,7 +163,9 @@ classdef Classification < patworks.app.internal.AppWindow
         IsCal (:,1) logical = false(0, 1)
         Cohort (:,1) string = strings(0, 1)
         SampleIDs (:,1) string = strings(0, 1)
-        RowLabels (:,1) string = strings(0, 1)
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
+        Bundled (1,1) logical = false     % Opened with no data: the bundled data set
+        StampCache (1,1) string = ""     % inputStamp, computed once (the inputs never change)
         InputKind (1,1) string = "matrix"     % "data", "matrix" or "matrix+axis"
         MetaArgs = {}
         AxisValues = []
@@ -179,7 +185,6 @@ classdef Classification < patworks.app.internal.AppWindow
         DrawnCurve (1,1) string = ""
         DrawnModelView (1,1) string = ""
         DrawnConfusion (1,1) string = ""
-        ModelXY = zeros(0, 2)    % Position of every row in the model plot
     end
 
     methods
@@ -196,6 +201,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.LabelName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Classification"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -221,10 +227,12 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.readData(data, labels, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(options.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "classification");
             candidate = obj.startState(entry);
-            obj.apply(candidate);
-            obj.State = candidate;
+            if ~obj.useRestore(options.Restore)
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use classifier", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -248,7 +256,7 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function values = get.Grid(obj)
-            values = patworks.app.internal.ClassifierCatalogue.gridValues(obj.State.Grid);
+            values = patworks.app.internal.EstimatorCatalogue.gridValues(obj.State.Grid);
         end
 
         function value = get.Value(obj)
@@ -285,7 +293,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 name {mustBeTextScalar}
             end
             obj.requireWindow();
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(name);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(name, "classification");
             if entry.Name == obj.State.Model
                 return
             end
@@ -314,7 +322,7 @@ classdef Classification < patworks.app.internal.AppWindow
             candidate = obj.State;
             candidate.Settings.(name) = value;
             obj.transact(entry.Name + " " + name + " → " + ...
-                erase(patworks.app.internal.ClassifierCatalogue.literal(value), """"), candidate);
+                erase(patworks.app.internal.EstimatorCatalogue.literal(value), """"), candidate);
         end
 
         function setGrid(obj, from, to, count)
@@ -331,7 +339,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 count (1,1) double = NaN
             end
             obj.requireWindow();
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             tuning = obj.entry().Tuning;
             limits = tuning.Limits;
             if tuning.Scale == "log"
@@ -375,7 +383,7 @@ classdef Classification < patworks.app.internal.AppWindow
             if isempty(index)
                 error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', ...
                     obj.TuningName, value, ...
-                    patworks.app.internal.ClassifierCatalogue.gridText(obj.State.Grid));
+                    patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid));
             end
             obj.chooseIndex(index);
         end
@@ -596,7 +604,8 @@ classdef Classification < patworks.app.internal.AppWindow
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
-                'Test', point.TestPredicted, 'TestReport', point.TestReport);
+                'Test', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'Restore', obj.restorePoint());
         end
 
         function code = generateCode(obj)
@@ -610,7 +619,7 @@ classdef Classification < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Classification
             end
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             state = obj.State;
             entry = obj.entry();
             tuning = entry.Tuning.Name;
@@ -729,7 +738,7 @@ classdef Classification < patworks.app.internal.AppWindow
             %   parameter on the CV curve), Settings (the other options
             %   shown), Kind ("labels" or "membership") and View (the model
             %   plot).
-            list = patworks.app.internal.ClassifierCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("classification");
             count = numel(list);
             [tuning, settings, views] = deal(strings(count, 1));
             for k = 1:count
@@ -749,8 +758,8 @@ classdef Classification < patworks.app.internal.AppWindow
             if obj.IsRunning
                 error('patworks:app:Running', 'Wait for the cross-validation run, or cancel it.');
             end
-            C = patworks.app.internal.ClassifierCatalogue;
-            entry = C.lookup(candidate.Model);
+            C = patworks.app.internal.EstimatorCatalogue;
+            entry = C.lookup(candidate.Model, "classification");
             grid = C.gridValues(candidate.Grid);
             value = grid(candidate.Index);
             point = obj.computePoint(candidate, value, false);
@@ -791,6 +800,46 @@ classdef Classification < patworks.app.internal.AppWindow
             if ~all(ismember(obj.ClassPair, view.Classes))
                 obj.ClassPair = view.Classes(1:2).';
             end
+        end
+
+        function fields = restoreFields(obj)
+            % The view settings and every fit and CV run so far: reopened
+            % with the same inputs, nothing is computed again.
+            fields = struct('Highlighted', obj.Highlighted, 'ErrorMetric', obj.ErrorMetric, ...
+                'ReportCohort', obj.ReportCohort, 'ClassPair', obj.ClassPair, ...
+                'PointKeys', {keys(obj.Points)}, 'Points', {values(obj.Points)});
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The view settings of RESTORE; its fits and CV runs only when
+            % the inputs have the stamp they had.
+            fields = restore.Fields;
+            if isfield(fields, 'ErrorMetric') && ismember(string(fields.ErrorMetric), ["balanced", "accuracy"])
+                obj.ErrorMetric = string(fields.ErrorMetric);
+            end
+            if isfield(fields, 'ReportCohort') && (string(fields.ReportCohort) == "calibration" || ...
+                    (string(fields.ReportCohort) == "test" && any(~obj.IsCal)))
+                obj.ReportCohort = string(fields.ReportCohort);
+            end
+            if isfield(fields, 'ClassPair') && numel(fields.ClassPair) == 2
+                obj.ClassPair = reshape(string(fields.ClassPair), 1, 2);   % apply checks it
+            end
+            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+                    isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
+                obj.Highlighted = fields.Highlighted;
+            end
+            if sameInput
+                refill(obj.Points, fields, 'PointKeys', 'Points');
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            % Data, references, recipe and CV design: what every cached result depends on.
+            if obj.StampCache == ""
+                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.CalInput, obj.YCal, obj.OtherInput, obj.YOther, obj.Recipe, obj.Splits, obj.MetaArgs);
+            end
+            stamp = obj.StampCache;
         end
 
         function draw(obj)
@@ -856,46 +905,15 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function rows = mouseActions(~)
             rows = [ ...
-                "Click a point", "Name the sample, its true and predicted class (Esc clears)"; ...
+                "Click a point", "Name the sample, its true and predicted class (Esc or a click on empty space clears)"; ...
                 "Click a cell", "List the samples of a confusion-matrix cell"; ...
+                "Drag", "Pan the model plot"; ...
                 "Scroll", "Zoom the model plot"; ...
                 "Double-click", "Show every point again (or Reset view)"];
         end
     end
 
     methods (Hidden)
-        function index = clickAt(obj, x, y)
-            %clickAt - The point of the model plot nearest (X, Y); marks it (tests and clicks)
-            %   Returns the row, or 0 when no point is within 5 % of the plot.
-            arguments
-                obj
-                x (1,1) double
-                y (1,1) double
-            end
-            ax = obj.Axes.ModelView;
-            xy = obj.ModelXY;
-            [px, py] = deal(xy(:, 1), xy(:, 2));
-            if ax.XScale == "log"
-                [px, x] = deal(log10(px), log10(x));
-                limits = log10(ax.XLim);
-            else
-                limits = ax.XLim;
-            end
-            if ax.YScale == "log"
-                [py, y] = deal(log10(py), log10(y));
-                ylimits = log10(ax.YLim);
-            else
-                ylimits = ax.YLim;
-            end
-            distance = hypot((px - x) / diff(limits), (py - y) / diff(ylimits));
-            [gap, index] = min(distance);
-            if isempty(gap) || isnan(gap) || gap > 0.05
-                index = 0;
-                return
-            end
-            obj.highlightSample(index);
-        end
-
         function rows = clickCell(obj, row, column)
             %clickCell - The samples of one confusion-matrix cell, named in the status bar
             %   ROWS = clickCell(APP, I, J) for true class I (row) and
@@ -941,14 +959,14 @@ classdef Classification < patworks.app.internal.AppWindow
         % ---- inputs -------------------------------------------------------
 
         function readData(obj, data, labels, options)
-            if isnumeric(data) && isempty(data)
-                data = patworks.datasets.load("iris");
-            end
+            W = patworks.app.internal.WindowInput;
+            [data, obj.Bundled] = W.orBundled(data, "iris");
             if isa(data, 'patworks.SpectralData')
                 obj.readSpectralData(data, labels, options);
             else
                 obj.readMatrix(data, labels, options);
             end
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
             if any(ismissing(obj.YCal) | strlength(obj.YCal) == 0)
                 error('patworks:app:ClassLabels', 'Every calibration row needs a class.');
             end
@@ -980,26 +998,15 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.DataName = data.Name;
             obj.InputKind = "data";
             obj.FullData = data;
-            count = data.NumSamples;
-            samples = data.Samples;
             % The rule every window shares (blank roles, missing calibration).
-            [isCal, roles] = patworks.app.internal.calibrationRows(data, ...
-                Purpose="the classifier is fitted on those rows");
+            W = patworks.app.internal.WindowInput;
+            [isCal, roles, obj.Cohort] = W.roles(data, "the classifier is fitted on those rows");
             obj.IsCal = isCal;
-            obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
-            obj.SampleIDs = "Sample " + string((1:count).');
-            if ismember('SampleID', samples.Properties.VariableNames)
-                obj.SampleIDs = string(samples.SampleID);
-            end
-            obj.RowLabels = "row " + string((1:count).');
+            obj.SampleIDs = W.sampleIDs(data);
             everyLabel = string(data.classLabels());
-            obj.CalInput = data;
+            [obj.CalInput, obj.OtherInput, obj.OtherRoles] = W.split(data, isCal, roles);
             if any(~isCal)
-                obj.OtherRoles = reshape(unique(roles(~isCal), 'stable'), 1, []);
-                obj.CalInput = data.role("calibration");
-                obj.OtherInput = data.role(obj.OtherRoles);
                 obj.YOther = everyLabel(~isCal);
-                obj.RowLabels(~isCal) = obj.RowLabels(~isCal) + " · " + obj.Cohort(~isCal);
             end
             obj.YCal = everyLabel(isCal);
             obj.AxisValues = data.Axis;
@@ -1019,7 +1026,6 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.IsCal = true(count, 1);
             obj.Cohort = repmat("Calibration", count, 1);
             obj.SampleIDs = "Sample " + string((1:count).');
-            obj.RowLabels = "row " + string((1:count).');
             obj.AxisValues = 1:width;
             obj.DataContext.NumVariables = width;
             if ~isempty(options.TestLabels) && isempty(options.Test)
@@ -1046,7 +1052,6 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj.IsCal = [obj.IsCal; false(tests, 1)];
                 obj.Cohort = [obj.Cohort; repmat("Test", tests, 1)];
                 obj.SampleIDs = [obj.SampleIDs; "Test " + string((1:tests).')];
-                obj.RowLabels = [obj.RowLabels; "test row " + string((1:tests).')];
                 allX = [X; test];
             end
             if ~isempty(options.Axis)
@@ -1112,7 +1117,7 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function state = startState(obj, entry)
             % A classifier with its default settings and grid, at its usual start value.
-            C = patworks.app.internal.ClassifierCatalogue;
+            C = patworks.app.internal.EstimatorCatalogue;
             grid = entry.Tuning.Grid(obj.DataContext);
             values = C.gridValues(grid);
             state = struct('Model', entry.Name, 'Settings', C.defaults(entry), ...
@@ -1122,7 +1127,7 @@ classdef Classification < patworks.app.internal.AppWindow
         % ---- computation (public API only) ------------------------------
 
         function value = entry(obj)
-            value = patworks.app.internal.ClassifierCatalogue.lookup(obj.State.Model);
+            value = patworks.app.internal.EstimatorCatalogue.lookup(obj.State.Model, "classification");
         end
 
         function tf = isMembership(~, entry)
@@ -1131,8 +1136,8 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function model = makeModel(obj, state, value)
             % The Pipeline makeModel(value) of the generated code builds.
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(state.Model);
-            estimator = patworks.app.internal.ClassifierCatalogue.build(entry, value, state.Settings);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
+            estimator = patworks.app.internal.EstimatorCatalogue.build(entry, value, state.Settings);
             if isempty(obj.Recipe)
                 model = patworks.Pipeline({estimator});
             else
@@ -1144,7 +1149,7 @@ classdef Classification < patworks.app.internal.AppWindow
             settings = "";
             for name = string(fieldnames(state.Settings)).'
                 settings = settings + name + "=" + ...
-                    patworks.app.internal.ClassifierCatalogue.literal(state.Settings.(name)) + ";";
+                    patworks.app.internal.EstimatorCatalogue.literal(state.Settings.(name)) + ";";
             end
             key = char(state.Model + "|" + settings + "|" + sprintf('%.17g', value));
         end
@@ -1171,7 +1176,7 @@ classdef Classification < patworks.app.internal.AppWindow
             % The fit on all calibration rows (and with WITHCV the CV), as
             % the generated code computes them; each is computed once.
             key = obj.pointKey(state, value);
-            entry = patworks.app.internal.ClassifierCatalogue.lookup(state.Model);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
             membership = obj.isMembership(entry);
             if isKey(obj.Points, key)
                 point = obj.Points(key);
@@ -1270,7 +1275,7 @@ classdef Classification < patworks.app.internal.AppWindow
         function curve = curveFor(obj, state)
             % The curve table of the generated code, when every grid value has its CV.
             curve = [];
-            grid = patworks.app.internal.ClassifierCatalogue.gridValues(state.Grid);
+            grid = patworks.app.internal.EstimatorCatalogue.gridValues(state.Grid);
             count = numel(grid);
             [balancedCV, accuracyCV, balancedFit, accuracyFit] = deal(nan(count, 1));
             foldScores = nan(count, numel(obj.Splits));
@@ -1286,7 +1291,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 balancedFit(k) = point.BalancedFit;
                 accuracyFit(k) = point.AccuracyFit;
             end
-            name = patworks.app.internal.ClassifierCatalogue.lookup(state.Model).Tuning.Name;
+            name = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification").Tuning.Name;
             curve = table(grid(:), balancedCV, accuracyCV, balancedFit, accuracyFit, foldScores, ...
                 'VariableNames', [name, "BalancedAccuracyCV", "AccuracyCV", "BalancedAccuracyFit", ...
                 "AccuracyFit", "FoldBalancedAccuracy"]);
@@ -1366,16 +1371,15 @@ classdef Classification < patworks.app.internal.AppWindow
             % The data lines of the script and the names of the calibration and other rows.
             lines = "% Classifier chosen in patworks.app.Classification";
             testName = "";
-            name = obj.VariableName;
-            if strlength(name) == 0 || ~isvarname(name)
-                name = "Xcal";
-                if obj.InputKind == "data"
-                    name = "cal";
-                    if ~isempty(obj.OtherInput)
-                        name = "data";
-                    end
+            W = patworks.app.internal.WindowInput;
+            fallback = "Xcal";
+            if obj.InputKind == "data"
+                fallback = "cal";
+                if ~isempty(obj.OtherInput)
+                    fallback = "data";
                 end
             end
+            name = W.codeName(obj.VariableName, fallback);
             if obj.InputKind ~= "data" || isempty(obj.OtherInput)
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "testY", ...
@@ -1385,29 +1389,20 @@ classdef Classification < patworks.app.internal.AppWindow
                     "context", "nans"]);
             end
             calName = name;
+            if obj.Bundled
+                lines(end+1) = W.loadLine(name, "iris");
+            end
             if obj.InputKind == "data"
                 if ~isempty(obj.OtherInput)
                     [calName, testName] = deal("cal", "test");
-                    roles = """" + obj.OtherRoles + """";
-                    if numel(roles) > 1
-                        roles = "[" + strjoin(roles, " ") + "]";
-                    end
-                    split = ["cal = " + name + ".role(""calibration"");", ...
-                        "test = " + name + ".role(" + roles + ");"];
-                    if name == "cal"
-                        split = split([2 1]);   % the line that replaces cal comes last
-                    end
-                    lines = [lines, split];
+                    lines = [lines, W.splitLines(name, obj.OtherRoles)];
                 end
                 lines(end+1) = "y = string(" + calName + ".classLabels());";
                 if obj.OtherKnown
                     lines(end+1) = "testY = string(test.classLabels());";
                 end
             else
-                labelName = obj.LabelName;
-                if strlength(labelName) == 0 || ~isvarname(labelName)
-                    labelName = "labels";
-                end
+                labelName = W.codeName(obj.LabelName, "labels");
                 lines(end+1) = "y = string(" + labelName + "(:));";
                 if ~isempty(obj.OtherInput)
                     testName = "Xtest";
@@ -1446,7 +1441,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
 
             T.heading(side, 'Classifier');
-            list = patworks.app.internal.ClassifierCatalogue.entries();
+            list = patworks.app.internal.EstimatorCatalogue.entries("classification");
             modelRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
             uilabel(modelRow, 'Text', 'Model', 'FontColor', T.Text);
             obj.UI.Model = uidropdown(modelRow, 'Tag', 'Model', ...
@@ -1559,7 +1554,7 @@ classdef Classification < patworks.app.internal.AppWindow
             g.CurveLegend = legend(ax, [g.ErrorCV, g.ErrorFit, g.FoldRange, g.Chosen, g.Lowest], ...
                 {'CV error', 'Fit error', 'Fold range', 'Chosen', 'Lowest CV error'}, ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'Box', 'off', ...
-                'AutoUpdate', 'off', 'NumColumns', 5);
+                'AutoUpdate', 'off');
             patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
 
             % Confusion matrix: one cell per true and assigned class.
@@ -1572,11 +1567,13 @@ classdef Classification < patworks.app.internal.AppWindow
             ax.ButtonDownFcn = @(~, ~) obj.onConfusionPress();
 
             % The model plot: rebuilt when the model, value or classes change.
-            ax = nexttile(layout, 4);
-            obj.Axes.ModelView = styledAxes(ax, "ModelPlot", "Model");
-            ax.Interactions = zoomInteraction();
-            ax.ButtonDownFcn = @(~, ~) obj.onModelPress();
-            g.Ring = gobjects(1, 1);
+            view = patworks.app.internal.ScatterView(nexttile(layout, 4), Title="Model", ...
+                Tag="ModelPlot", MaxLabels=1);
+            obj.Views.ModelView = view;
+            obj.Axes.ModelView = view.Axes;
+            obj.own(view);
+            view.ResetFcn = @() obj.guarded(@() obj.resetView());
+            obj.own(listener(view, 'PointsClicked', @(~, data) obj.guarded(@() obj.onPointsClicked(data))));
             obj.Graphics = g;
 
             % The per-class report under the plots.
@@ -1684,7 +1681,7 @@ classdef Classification < patworks.app.internal.AppWindow
             s = view.Suggestions;
             g.Chosen.Value = view.Value;
             key = string(obj.pointKey(obj.State, NaN)) + "|" + ...
-                patworks.app.internal.ClassifierCatalogue.gridText(obj.State.Grid) + "|" + ...
+                patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid) + "|" + ...
                 ~isempty(curve) + "|" + obj.ErrorMetric;
             if key ~= obj.DrawnCurve
                 obj.DrawnCurve = key;
@@ -1856,75 +1853,69 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function drawModelView(obj)
-            % The model-specific plot; rebuilt only when what it shows changes.
+            % The model-specific plot; recomputed only when what it shows changes.
             view = obj.View;
             spec = view.Entry.View;
             key = string(obj.pointKey(obj.State, view.Value)) + "|" + strjoin(obj.ClassPair, "|");
-            ax = obj.Axes.ModelView;
+            target = obj.Views.ModelView;
             if key ~= obj.DrawnModelView
                 obj.DrawnModelView = key;
-                legendHandle = ax.Legend;
-                if ~isempty(legendHandle)
-                    delete(legendHandle);
-                end
-                delete(findall(ax, 'Tag', 'Highlight'));
-                cla(ax);
-                set(ax, 'XScale', 'linear', 'YScale', 'linear', 'XLimMode', 'auto', 'YLimMode', 'auto');
+                target.holdLegend(true);
+                % What only the Coomans plot has goes first; it sets its own.
+                target.setLimitLines(NaN, NaN, "");
+                target.setDiagonal(false);
+                target.setAxisScale("linear");
+                target.setAxisLimits([], []);
                 switch spec.Kind
                     case "coomans"
-                        obj.drawCoomans(ax);
+                        obj.drawCoomans(target);
                     case "latent"
-                        obj.drawLatent(ax, view, spec);
+                        obj.drawLatent(target, view, spec);
                     otherwise
-                        obj.drawClassScores(ax, view, spec);
+                        obj.drawClassScores(target, view, spec);
                 end
-                set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none');
-                T = patworks.app.internal.AppTheme;
-                ring = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
-                    'MarkerSize', 13, 'LineWidth', 1.5, 'Color', T.Selection, 'Tag', 'Highlight', ...
-                    'HitTest', 'off', 'PickableParts', 'none');
-                ring.Annotation.LegendInformation.IconDisplayStyle = 'off';
-                obj.Graphics.Ring = ring;
+                target.holdLegend(false);
             end
-            ring = obj.Graphics.Ring;
-            if obj.Highlighted == 0
-                set(ring, 'XData', NaN, 'YData', NaN);
+            rows = zeros(1, 0);
+            if obj.Highlighted > 0
+                rows = obj.Highlighted;
+            end
+            target.highlight(rows);
+        end
+
+        function drawCoomans(obj, target)
+            % The distances of patworks.plot.classScores of the calibration
+            % model on every row, drawn in the scatter view.
+            c = patworks.plot.internal.coomansData(obj.View.Point.Fitted, obj.FullData, ...
+                obj.ClassPair, obj.View.Truth);
+            target.setAxisScale(c.Scale);
+            target.setAxisLimits(c.AxisLimits, c.AxisLimits);
+            if c.Kind == "SIMCA"
+                target.setLimitLines(1, 1, "Class limits");
             else
-                set(ring, 'XData', obj.ModelXY(obj.Highlighted, 1), 'YData', obj.ModelXY(obj.Highlighted, 2));
+                target.setDiagonal(true, "Class boundary");
             end
+            obj.scatterByClass(target, c.Plotted, c.AxisText);
+            target.setTitle("Coomans plot · " + obj.ClassPair(1) + " vs " + obj.ClassPair(2));
+            % The counts of each region in the subtitle.
+            inside = c.Inside;
+            if isempty(inside)
+                nearer = c.Distances(:, 1) < c.Distances(:, 2);
+                counts = sprintf("Nearer %s %d · nearer %s %d", obj.ClassPair(1), nnz(nearer), ...
+                    obj.ClassPair(2), nnz(~nearer));
+            else
+                counts = sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
+                    nnz(inside(:, 1) & ~inside(:, 2)), obj.ClassPair(2), nnz(~inside(:, 1) & inside(:, 2)), ...
+                    nnz(all(inside, 2)), nnz(~any(inside, 2)));
+            end
+            offScale = nnz(any(c.OffScale, 2));
+            if offScale > 0
+                counts = counts + sprintf(" · %d off scale (on the edge)", offScale);
+            end
+            target.setInfo(counts);
         end
 
-        function drawCoomans(obj, ax)
-            % patworks.plot.classScores of the calibration model on every row.
-            fitted = obj.View.Point.Fitted;
-            h = patworks.plot.classScores(fitted, obj.FullData, Classes=obj.ClassPair, ...
-                Truth=obj.View.Truth, Parent=ax, Title="Coomans plot · " + obj.ClassPair(1) + ...
-                " vs " + obj.ClassPair(2), Subtitle=obj.modelViewNote("framed"));
-            % The drawn coordinates: a row with an infinite distance sits on the edge.
-            obj.ModelXY = h.Info.Plotted;
-            obj.markOtherRows(ax);
-            % The counts of the plot's card go to the subtitle, clear of the legend.
-            if isfield(h.Graphics, 'Metrics') && all(isgraphics(h.Graphics.Metrics))
-                delete(h.Graphics.Metrics);
-            end
-            info = h.Info;
-            T = patworks.app.internal.AppTheme;
-            set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-            counts = sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
-                info.NumOnlyA, obj.ClassPair(2), info.NumOnlyB, info.NumBoth, info.NumNeither);
-            if info.NumOffScale > 0
-                counts = counts + sprintf(" · %d off scale (on the edge)", info.NumOffScale);
-            end
-            if any(~obj.IsCal)
-                % The frames have no legend entry: say what they are.
-                counts = counts + " · " + strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + ...
-                    " rows framed";
-            end
-            set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...
-                'String', counts);
-        end
-
-        function drawLatent(obj, ax, view, spec)
+        function drawLatent(obj, target, view, spec)
             % Scores of the first two components, coloured by true class.
             fitted = view.Point.Fitted;
             scores = zeros(numel(obj.IsCal), 0);
@@ -1940,12 +1931,12 @@ classdef Classification < patworks.app.internal.AppWindow
                 xy = [(1:size(scores, 1)).', scores(:, 1)];
                 labels = ["Sample (row of the data)", spec.Label + " 1"];
             end
-            obj.scatterByClass(ax, xy, labels);
-            ax.Title.String = "Scores by true class · " + view.Entry.Name;
-            ax.Subtitle.String = obj.modelViewNote("hollow");
+            obj.scatterByClass(target, xy, labels);
+            target.setTitle("Scores by true class · " + view.Entry.Name);
+            target.setInfo(obj.modelViewNote());
         end
 
-        function drawClassScores(obj, ax, view, spec)
+        function drawClassScores(obj, target, view, spec)
             % Two columns of the classifier's class scores (votes, vote shares).
             fitted = view.Point.Fitted;
             values = asMatrix(obj.callRows(char(spec.Method), fitted, obj.CalInput));
@@ -1962,84 +1953,64 @@ classdef Classification < patworks.app.internal.AppWindow
                 xy = [(1:size(scores, 1)).', scores(:, 1)];
                 labels = ["Sample (row of the data)", spec.Label];
             end
-            obj.scatterByClass(ax, xy, labels);
-            ax.Title.String = view.Entry.Name + " " + lower(spec.Label) + " · " + obj.ClassPair(1) + ...
-                " vs " + obj.ClassPair(2);
-            ax.Subtitle.String = obj.modelViewNote("hollow");
+            obj.scatterByClass(target, xy, labels);
+            target.setTitle(view.Entry.Name + " " + lower(spec.Label) + " · " + obj.ClassPair(1) + ...
+                " vs " + obj.ClassPair(2));
+            target.setInfo(obj.modelViewNote());
         end
 
-        function scatterByClass(obj, ax, xy, labels)
-            % One line per true class and cohort: class colour, cohort marker.
+        function scatterByClass(obj, target, xy, labels)
+            % Every row: its cohort's marker, its true class's colour (grey
+            % when unknown), one legend key per class.
             S = patworks.plotting.Style;
             truth = obj.View.Truth;
             classes = unique([obj.View.Classes; truth(~ismissing(truth))], 'stable');
-            cohorts = unique(obj.Cohort, 'stable');
-            handles = gobjects(0, 1);
+            colors = zeros(numel(truth), 3);
+            names = strings(0, 1);
+            keys = zeros(0, 3);
             for k = 1:numel(classes)
-                color = patworks.plot.internal.roleStyle(classes(k), k, classes);
-                for c = 1:numel(cohorts)
-                    rows = truth == classes(k) & obj.Cohort == cohorts(c);
-                    if ~any(rows)
-                        continue
-                    end
-                    [~, marker] = cohortStyle(cohorts(c));
-                    face = color;
-                    if ~startsWith(lower(cohorts(c)), "cal")
-                        face = 'none';   % other cohorts hollow: their class colour, their marker
-                    end
-                    handles(end+1, 1) = line(ax, xy(rows, 1), xy(rows, 2), 'LineStyle', 'none', ...
-                        'Marker', marker, 'MarkerSize', 6, 'MarkerFaceColor', face, ...
-                        'MarkerEdgeColor', color, 'Tag', "Class:" + classes(k) + ":" + cohorts(c), ...
-                        'DisplayName', classes(k) + cohortSuffix(cohorts, c)); %#ok<AGROW>
+                rows = truth == classes(k);
+                if ~any(rows)
+                    continue
                 end
+                color = patworks.plot.internal.roleStyle(classes(k), k, classes);
+                colors(rows, :) = repmat(color, nnz(rows), 1);
+                names(end+1, 1) = classes(k); %#ok<AGROW>
+                keys(end+1, :) = color; %#ok<AGROW>
             end
             unknown = ismissing(truth);
             if any(unknown)
-                handles(end+1, 1) = line(ax, xy(unknown, 1), xy(unknown, 2), 'LineStyle', 'none', ...
-                    'Marker', 's', 'MarkerSize', 6, 'Color', validatecolor(S.ReferenceColor), ...
-                    'Tag', 'Class:unknown', 'DisplayName', 'Class unknown');
+                grey = validatecolor(S.ReferenceColor);
+                colors(unknown, :) = repmat(grey, nnz(unknown), 1);
+                names(end+1, 1) = "Class unknown";
+                keys(end+1, :) = grey;
             end
-            obj.ModelXY = xy;
-            if ~isempty(handles)
-                lgd = legend(ax, handles, 'Location', 'best', 'AutoUpdate', 'off', 'Interpreter', 'none');
-                patworks.plotting.internal.enableInteractiveLegend(lgd);
-            end
-            ax.XLabel.String = labels(1);
-            ax.YLabel.String = labels(2);
+            target.setPoints(xy(:, 1), xy(:, 2), obj.Cohort, obj.SampleIDs);
+            target.setColors(colors);
+            target.setKeys(names, keys);
+            target.Axes.XLabel.String = labels(1);
+            target.Axes.YLabel.String = labels(2);
         end
 
-        function markOtherRows(obj, ax)
-            % Rows that are not calibration get a hollow square on top (Coomans).
-            if all(obj.IsCal)
-                return
-            end
-            S = patworks.plotting.Style;
-            other = ~obj.IsCal;
-            framed = line(ax, obj.ModelXY(other, 1), obj.ModelXY(other, 2), 'LineStyle', 'none', ...
-                'Marker', 's', 'MarkerSize', 10, 'LineWidth', 1, ...
-                'Color', validatecolor(S.DatasetColors.test), 'Tag', 'OtherRows');
-            framed.Annotation.LegendInformation.IconDisplayStyle = 'off';
-        end
-
-        function text = modelViewNote(obj, how)
-            % "Calibration model on every row · test rows framed"
+        function text = modelViewNote(obj)
+            % "Calibration model on every row · test rows as squares"
             text = "Calibration model on every row (not cross-validated)";
             if any(~obj.IsCal)
                 text = "Calibration model on every row · " + ...
-                    strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + " rows " + how;
+                    strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + ...
+                    " rows by their own marker";
             end
         end
 
-        function onModelPress(obj)
-            % Double-click resets; a click names the nearest point.
-            ax = obj.Axes.ModelView;
-            fig = ancestor(ax, 'figure');
-            kind = string(fig.SelectionType);
-            if kind == "open"
-                obj.guarded(@() obj.resetView());
-            elseif kind == "normal"
-                point = ax.CurrentPoint(1, 1:2);
-                obj.guarded(@() obj.clickAt(point(1), point(2)));
+        function onPointsClicked(obj, data)
+            % A click on a point names it; a click on empty space clears
+            % the mark. Shift+click acts as a click.
+            if isempty(data.Indices)
+                if obj.Highlighted > 0
+                    obj.highlightSample(0);
+                end
+            else
+                obj.highlightSample(data.Indices(1));
             end
         end
 
@@ -2085,6 +2056,15 @@ classdef Classification < patworks.app.internal.AppWindow
 
         % ---- text ---------------------------------------------------------
 
+        function text = rowLabel(obj, index)
+            % "S017 · row 17 · scan 2 · Test": the shared sample text, then
+            % the cohort of a row that is not a calibration row.
+            text = obj.Keys.label(index);
+            if ~obj.IsCal(index)
+                text = text + " · " + obj.Cohort(index);
+            end
+        end
+
         function text = sampleText(obj, index)
             % "S017 · row 17 · true A · predicted B (CV)", SIMCA: "accepted by A + B" or "no class".
             view = obj.View;
@@ -2106,7 +2086,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     predicted = "accepted by " + strjoin(accepted, " + ");
                 end
             end
-            text = obj.SampleIDs(index) + " · " + obj.RowLabels(index) + " · true " + truth + ...
+            text = obj.rowLabel(index) + " · true " + truth + ...
                 " · " + predicted + source;
         end
 
@@ -2148,7 +2128,12 @@ function ax = styledAxes(ax, tag, heading)
     ax.Tag = tag;
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', heading, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    set(ax.Subtitle, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+    % A blank subtitle from the start, not '', and outside legends without
+    % a fixed NumColumns: a window opened directly at 1024x768 sometimes
+    % kept a title area a line too tall (a gap between the title and the
+    % subtitle of the CV curve) that a resize removed; the other windows,
+    % whose outside legends have neither, never did.
+    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
         'Color', T.MutedText);
     try
         ax.Toolbar.Visible = 'off';
@@ -2234,28 +2219,14 @@ function text = shortNumber(value)
     end
 end
 
-function text = cohortSuffix(cohorts, index)
-    text = "";
-    if numel(cohorts) > 1
-        text = " · " + lower(cohorts(index));
+function refill(cache, fields, keyField, valueField)
+    % Put the cached results of a Restore back into the containers.Map CACHE.
+    if ~isfield(fields, keyField) || ~isfield(fields, valueField)
+        return
     end
-end
-
-function [color, marker] = cohortStyle(name)
-    % Calibration circles, test squares, validation triangles.
-    S = patworks.plotting.Style;
-    key = lower(name);
-    if contains(key, ["cal", "train"])
-        color = validatecolor(S.DatasetColors.train);
-        marker = S.DatasetMarkers.train;
-    elseif contains(key, "test")
-        color = validatecolor(S.DatasetColors.test);
-        marker = S.DatasetMarkers.test;
-    elseif contains(key, "val")
-        color = validatecolor(S.DatasetColors.val);
-        marker = S.DatasetMarkers.val;
-    else
-        color = validatecolor(S.ReferenceColor);
-        marker = 'd';
+    names = fields.(keyField);
+    values = fields.(valueField);
+    for k = 1:min(numel(names), numel(values))
+        cache(char(names{k})) = values{k};
     end
 end

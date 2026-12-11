@@ -201,7 +201,8 @@ benchmarkPreprocessingApp          % app startup and redraw; needs a visible win
 ```
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
-(one `entry(...)` line per state: name, description, kind, data loader and a
+(one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`
+line per state: name, description, kind, data loader and a
 `Build` function that opens the window hidden at the position it is given
 and drives it through its public methods) and writes PNGs at 1280×800 and
 1024×768 (a new window per size, files named by the size of the image), `timings.csv`,

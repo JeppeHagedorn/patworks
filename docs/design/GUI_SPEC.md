@@ -135,8 +135,17 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
    the result only after the primary action; on close or cancel it returns
    `[]`, like MATLAB dialogs (`uigetfile`, `inputdlg`).
 4. **Copy as code**: `generateCode()` returns a script using only public API;
-   running it on the same inputs reproduces `result()` exactly (§4). A button
-   copies it to the clipboard.
+   running it on the same inputs reproduces `result()` exactly (§4), every
+   field except `Restore`. A button copies it to the clipboard.
+4a. **Restore**: every window takes `Restore=`, the plain struct of
+   `restorePoint()` (AppWindow: Window, FormatVersion, InputStamp, State,
+   Fields), and reopens with the same decisions and view. A window's
+   `restoreFields` adds view settings and computed results to it, and its
+   `restoreState` takes them back; computed results only when the input
+   stamp matches, so reopening with the same inputs computes nothing again
+   (Model and Classification keep every CV run). `result()` carries it as
+   `Restore` (Model and Classification now; the other windows with the
+   Phase 3 contract renames).
 5. **No numerics in the window**: fits, transforms, metrics and limits call the
    public API. A window may cache intermediate results (stage cache) but must
    call the same functions a script would.

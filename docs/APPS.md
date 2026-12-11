@@ -112,6 +112,32 @@ close(app)
   asks first when changes were not handed back with the primary button.
   `delete(app)` also deletes the object.
 
+## Reopening a window as it was
+
+Every window takes `Restore=`: what `restorePoint(app)` returned, which the
+Model and Classification windows also hand back as the `Restore` field of
+`result(app)`. Opened again on the same inputs with it, the window shows the
+same decisions and view (model, grid, chosen value, the sample named, the
+residual axis, the classes plotted) and keeps every fit and cross-validation
+run, so `result` is identical and no cross-validation runs again. On other
+inputs (another recipe, other rows) only the decisions are taken back; a
+Restore that no longer fits opens the window as usual and the status bar says
+why. `Restore` is a plain struct (no graphics), so it can be saved in a MAT
+file. It is the one field of `result(app)` that the generated code does not
+make: compare the other fields with `rmfield(r, "Restore")`.
+
+```matlab
+beer = patworks.datasets.load("beer");
+first = patworks.app.Model(beer, Visible="off");
+runCrossValidation(first);
+setValue(first, 4);
+m = result(first);
+close(first)
+again = patworks.app.Model(beer, Restore=m.Restore, Visible="off");   % no CV runs
+isequal(rmfield(result(again), "Restore"), rmfield(m, "Restore"))     % true
+close(again)
+```
+
 ## The GUI is optional
 
 A window only calls the public API, the same functions a script would. Its
@@ -182,6 +208,14 @@ overlay at the top right of the plots, with a button that opens this guide.
 | Scroll | Zoom along the axis |
 | Double-click | Reset the view (the **Reset view** button does the same) |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
+
+Every window names a sample the same way: its SampleID and row (*S017 ·
+row 17*), plus the scan (*· scan 2*) when replicate scans share the
+SampleID, the same Occurrence that `patworks.Curation` uses; a window then
+adds what it knows (cohort, reference, prediction). In the scatter plots of
+Explore, Model and Classification a click acts on release and only when
+the pointer moved at most 3 pixels, so a drag pans and never selects; a
+click on empty space clears the selection.
 
 ## Every spectrum stays visible
 
@@ -510,7 +544,8 @@ validation rows are predicted by that calibration model.
   rows predicted by the calibration model, with a 1:1 line; the residuals
   are drawn against the reference value or the sample row. Statistics
   (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`. Click a
-  point to name the sample (Esc clears it).
+  point to name the sample and ring it in both plots (Esc, or a click on
+  empty space, clears it); drag pans, scroll zooms, double-click resets.
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -525,8 +560,10 @@ close(app)
 ```
 
 **Adding a model.** The window has no code for any particular model: each
-regressor is one descriptor in `patworks.app.internal.ModelCatalogue.entries()`
-(see its help). A descriptor names the class (`patworks.regression.X`), the
+regressor is one descriptor in
+`patworks.app.internal.EstimatorCatalogue.entries("regression")` (see its
+help; the classifiers of the Classification window are the
+`"classification"` entries of the same catalogue, with the same fields). A descriptor names the class (`patworks.regression.X`), the
 main tuning parameter (constructor option, axis label, `"integer"` or
 `"log"` scale, start value, limits and a default grid computed from the
 number of training rows and variables), the other settings the window shows
@@ -534,7 +571,10 @@ number of training rows and variables), the other settings the window shows
 aids that apply (`"vanDerVoet"` only where smaller values are simpler
 models). The window builds the estimator, its `Pipeline`, the CV runs and the
 generated constructor call from these fields alone, so adding a regressor is
-one `entry(...)` line; the test suite cross-validates every descriptor and
+one `regressor(...)` line. A descriptor also says what a diagnostics view
+can show for a fitted model of that kind (`Diagnostics`: residuals for
+every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
+contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks `result(app)` against `eval(generateCode(app))`.
 
 ## Explore
@@ -683,8 +723,8 @@ close(app)
   two classes (`patworks.plot.classScores`: reduced distances with the class
   limits at 1); PLS-DA the scores of the first two components; SVM-DA the
   votes and k-NN the vote shares of two classes (**Classes … vs …**,
-  `setClassPair(app, a, b)`). Points are coloured by true class; test rows
-  are hollow (framed in the Coomans plot). The plot shows the calibration
+  `setClassPair(app, a, b)`). Points are coloured by true class and drawn
+  with their cohort's marker (test rows squares). The plot shows the calibration
   model on every row: calibration rows there are fitted, not
   cross-validated. Click a point to name the sample, its true class and its
   predicted class, or the classes that accept it (`highlightSample(app, k)`).

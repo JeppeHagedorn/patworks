@@ -61,6 +61,8 @@ classdef Explore < patworks.app.internal.AppWindow
     %       VariableName  - name of the data in the generated code (default:
     %                       the name of the variable you passed, else data,
     %                       or X for a matrix)
+    %       Restore    - restorePoint(APP) of an earlier Explore window:
+    %                    reopen with its decisions
     %       Title, Position, Visible - as for every app window
     %
     %   Methods (every control calls one of them):
@@ -152,6 +154,7 @@ classdef Explore < patworks.app.internal.AppWindow
         IsCal (:,1) logical = false(0, 1)   % Row of Data is a calibration row
         Cohort (:,1) string = strings(0, 1)   % Cohort of each row ("Calibration", "Test", ...)
         SampleIDs (:,1) string = strings(0, 1)   % SampleID of each row, as text
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         InputKind (1,1) string = "data"   % "data" or "matrix"
         MatrixParts = struct()    % Which of Y, Axis, Samples a matrix came with
         VariableName (1,1) string = ""
@@ -180,6 +183,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 options.ColorBy {mustBeTextScalar} = ""
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Explore"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -218,6 +222,8 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.apply(candidate);
             obj.State = candidate;
             obj.ColorBy = obj.defaultColor(string(options.ColorBy));
+
+            obj.useRestore(options.Restore);   % Restore=: the state of an earlier result
 
             obj.buildWindow(string(options.Title), PrimaryText="Use", HelpTopic="APPS", ...
                 Position=options.Position);
@@ -716,9 +722,7 @@ classdef Explore < patworks.app.internal.AppWindow
         function readData(obj, data, y, axisValues, samples, curation)
             % The data as a SpectralData (a matrix wrapped as the code
             % wraps it), the Curation applied, the cohorts.
-            if isnumeric(data) && isempty(data)
-                data = patworks.datasets.load("beer");
-            end
+            data = patworks.app.internal.WindowInput.orBundled(data, "beer");
             if isa(data, 'patworks.SpectralData')
                 if ~isscalar(data)
                     error('patworks:app:DataType', 'Give one SpectralData.');
@@ -770,6 +774,7 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.Data = explored;
             count = explored.NumSamples;
             obj.SampleIDs = reshape(string(explored.SampleID), [], 1);
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
             % The rule every window shares (blank roles, missing calibration).
             [obj.IsCal, roles] = patworks.app.internal.calibrationRows(explored, ...
                 Purpose="the models are fitted on those rows");
@@ -1302,10 +1307,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 text = "No sample selected";
                 return
             end
-            ids = obj.SampleIDs(rows);
             if isscalar(rows)
                 pca = obj.pcaEntry(obj.State);
-                text = ids + " · row " + rows + " · " + obj.Cohort(rows) + ...
+                text = obj.Keys.label(rows) + " · " + obj.Cohort(rows) + ...
                     sprintf(" · T² %.3g · Q %.3g", pca.T2Values(rows), pca.QValues(rows));
                 d = obj.Data;
                 if d.NumResponses > 0 && isfinite(d.Y(rows, 1))
@@ -1313,11 +1317,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 end
                 return
             end
-            shown = strjoin(ids(1:min(5, end)), ", ");
-            if numel(ids) > 5
-                shown = shown + ", …";
-            end
-            text = numel(rows) + " selected: " + shown;
+            text = obj.Keys.describe(rows);
         end
 
         function syncControls(obj)
@@ -1623,7 +1623,7 @@ function text = optionText(entry, values)
     parts = strings(1, 0);
     for option = reshape(entry.Options, 1, [])
         parts(end+1) = option.Name + "=" + ...
-            patworks.app.internal.ModelCatalogue.literal(values.(option.Name)); %#ok<AGROW>
+            patworks.app.internal.EstimatorCatalogue.literal(values.(option.Name)); %#ok<AGROW>
     end
     text = strjoin(parts, ", ");
 end

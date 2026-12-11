@@ -42,7 +42,7 @@
 %   patworks.app.Data               - Curate spectra (experimental): cut axis ranges, exclude scans with a reason; returns the data and its Curation
 %   patworks.app.Preprocessing      - Build a preprocessing recipe on live spectra (experimental): test rows transformed by the calibration fit; returns the Pipeline
 %   patworks.app.CVScheme           - Choose and inspect a cross-validation scheme (experimental): sample-by-split map, group and replicate leakage check, y per test set, compare two schemes; returns the makeSplits struct and the makeSplits call
-%   patworks.app.VariableSelection - Run variable selectors inside the CV folds (experimental): selection frequency, CV error with and without; returns a selector step or fixed ranges
+%   patworks.app.VariableSelection  - Run variable selectors inside the CV folds (experimental): selection frequency, CV error with and without; returns a selector step or fixed ranges
 %   patworks.app.Model              - Cross-validate a catalogue regressor over its tuning grid (experimental): lowest RMSECV and van der Voet suggestions; returns the Pipeline, its fit and the CV
 %   patworks.app.Explore            - Explore a data set (experimental): PCA scores with the T² ellipse, UMAP or t-SNE map, loadings, T² vs Q; models fitted on calibration rows, selection linked across views and handed back
 %   patworks.app.Classification     - Cross-validate a catalogue classifier over its tuning grid (experimental): confusion matrix, per-class report, Coomans and score plots; returns the Pipeline, its fit, the CV and the reports
