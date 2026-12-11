@@ -430,6 +430,36 @@ rotated model.</li>
 <code>residual_distribution</code>, <code>raw_spectra</code> (and <code>preprocessed_spectra</code> for a
 pipeline).</li>
 </ul>
+<h2 id="classic-inspectors-and-the-app-windows">Classic inspectors and the app windows</h2>
+<p>The inspectors on this page are the <em>classic</em> inspectors. The experimental
+app windows (see <a href="APPS.html">APPS.md</a>) cover many of the same tasks.
+<strong>Nothing is deprecated.</strong> Every classic inspector keeps working unchanged,
+and none of them warns. Use whichever suits the task.</p>
+<table>
+<thead><tr><th>Task</th><th>Classic</th><th>App window</th></tr></thead>
+<tbody>
+<tr><td>Scores, loadings, explained variance and T²/Q of a PCA</td><td><code>PCAInspector</code></td><td><code>patworks.app.Explore</code> (it fits its own PCA)</td></tr>
+<tr><td>Outlier triage, Cook's distance, Q/T² contributions, Q/T² over the LV count and inner relations of a fitted model</td><td><code>PLSInspector</code></td><td><code>patworks.app.Diagnostics</code></td></tr>
+<tr><td>RMSEC, RMSECV, RMSEP, bias, SEP, R², slope and Syx per cohort; predicted against reference</td><td><code>PLSInspector</code> getters</td><td><code>patworks.app.Validation</code>, <code>patworks.metrics.regressionStatistics</code></td></tr>
+<tr><td>Method performance (bias, precision, linearity) with editable criteria and a report</td><td><code>patworks.validation.methodPerformanceApp</code></td><td>The Method performance view of <code>patworks.app.Validation</code> (for a model's predictions)</td></tr>
+<tr><td>Review a fitted pipeline of any steps without refitting</td><td><code>PreprocessingInspector</code></td><td>None: classic only</td></tr>
+<tr><td>Browse a <code>screenPLS</code> result and pick a model</td><td><code>ScreeningInspector</code></td><td>None: classic only. <code>recipeOf(inspector, ID)</code> returns the candidate's unfitted preprocessing for <code>patworks.app.Model(cal, Recipe=recipe)</code></td></tr>
+</tbody>
+</table>
+<p>Some classic views have no window counterpart yet. Examples are the
+explained-variance and X-weight figures, the residual Q-Q plot, the free
+diagnostic scatter (<code>showDiagnostic</code>), inner relations of test rows, and
+contributions of a fitted PCA. A study that is not a model's predictions is
+another. The method-by-method table and the full list of gaps are in
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/INSPECTOR_PARITY.md">design/INSPECTOR_PARITY.md</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+stages = {{[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}};
+screen = patworks.modelSelection.screenPLS(stages, 1:6, cal, NJobs=1);
+inspector = patworks.inspector.ScreeningInspector(screen, cal);
+recipe = recipeOf(inspector, screen.BestModelID);   % [] when the best model is raw
+app = patworks.app.Model(cal, Recipe=recipe, Visible=&quot;off&quot;);
+close(app);</code></pre>
 <h2 id="details">Details</h2>
 <h3 id="q-and-t²">Q and T²</h3>
 <p>For the first a components, the reconstruction residual of sample i is

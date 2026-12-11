@@ -480,6 +480,40 @@ figure has a title. For a PLS inspector:
   `residual_distribution`, `raw_spectra` (and `preprocessed_spectra` for a
   pipeline).
 
+## Classic inspectors and the app windows
+
+The inspectors on this page are the *classic* inspectors. The experimental
+app windows (see [APPS.md](APPS.md)) cover many of the same tasks.
+**Nothing is deprecated.** Every classic inspector keeps working unchanged,
+and none of them warns. Use whichever suits the task.
+
+| Task | Classic | App window |
+| --- | --- | --- |
+| Scores, loadings, explained variance and T²/Q of a PCA | `PCAInspector` | `patworks.app.Explore` (it fits its own PCA) |
+| Outlier triage, Cook's distance, Q/T² contributions, Q/T² over the LV count and inner relations of a fitted model | `PLSInspector` | `patworks.app.Diagnostics` |
+| RMSEC, RMSECV, RMSEP, bias, SEP, R², slope and Syx per cohort; predicted against reference | `PLSInspector` getters | `patworks.app.Validation`, `patworks.metrics.regressionStatistics` |
+| Method performance (bias, precision, linearity) with editable criteria and a report | `patworks.validation.methodPerformanceApp` | The Method performance view of `patworks.app.Validation` (for a model's predictions) |
+| Review a fitted pipeline of any steps without refitting | `PreprocessingInspector` | None: classic only |
+| Browse a `screenPLS` result and pick a model | `ScreeningInspector` | None: classic only. `recipeOf(inspector, ID)` returns the candidate's unfitted preprocessing for `patworks.app.Model(cal, Recipe=recipe)` |
+
+Some classic views have no window counterpart yet. Examples are the
+explained-variance and X-weight figures, the residual Q-Q plot, the free
+diagnostic scatter (`showDiagnostic`), inner relations of test rows, and
+contributions of a fitted PCA. A study that is not a model's predictions is
+another. The method-by-method table and the full list of gaps are in
+[design/INSPECTOR_PARITY.md](design/INSPECTOR_PARITY.md).
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+stages = {{[], patworks.preprocessing.SNV(), patworks.preprocessing.MSC()}};
+screen = patworks.modelSelection.screenPLS(stages, 1:6, cal, NJobs=1);
+inspector = patworks.inspector.ScreeningInspector(screen, cal);
+recipe = recipeOf(inspector, screen.BestModelID);   % [] when the best model is raw
+app = patworks.app.Model(cal, Recipe=recipe, Visible="off");
+close(app);
+```
+
 ## Details
 
 ### Q and T²

@@ -340,6 +340,52 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
                 'patworks:inspector:MissingResponse');
         end
 
+        function recipeOfReproducesTheScreenedPreprocessing(testCase)
+            % recipeOf returns the unfitted preprocessing of a screened
+            % model; refitted on the same rows it reproduces the
+            % preprocessing output of the screened candidate exactly.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            sg = patworks.preprocessing.SavGol(Window=11, PolyOrder=2, Derivative=1);
+            stages = {{[], sg}, {[], patworks.preprocessing.MSC(), patworks.preprocessing.SNV()}};
+            res = patworks.modelSelection.screenPLS(stages, 1:3, cal, NJobs=1);
+            inspector = patworks.inspector.ScreeningInspector(res, cal);
+            testCase.addTeardown(@() inspector.closeFigures());
+            X = inspector.XTrain;
+            Y = inspector.YTrain;
+            meta = inspector.Metadata;
+
+            T = res.Models;
+            withSteps = 0;
+            for id = reshape(T.ModelID(T.Status == "passed"), 1, [])
+                recipe = inspector.recipeOf(id);
+                fitted = inspector.fitModel(id);
+                nPre = numel(fitted.Steps) - 1;
+                if nPre == 0
+                    testCase.verifyEmpty(recipe, sprintf("Model %d has no preprocessing.", id));
+                    continue
+                end
+                withSteps = withSteps + 1;
+                testCase.verifyClass(recipe, 'patworks.Pipeline');
+                testCase.verifyFalse(recipe.IsFitted);
+                testCase.verifyNumElements(recipe.Steps, nPre);
+                for k = 1:nPre
+                    testCase.verifyFalse(recipe.Steps{k}.IsFitted);
+                    testCase.verifyClass(recipe.Steps{k}, class(fitted.Steps{k}));
+                    testCase.verifyFalse(ismethod(recipe.Steps{k}, 'predict'));
+                end
+                expected = fitted.transformThrough(X, nPre, Metadata=meta);
+                refit = recipe.fit(X, Y, Metadata=meta);
+                actual = refit.transform(X, Metadata=meta);
+                testCase.verifyEqual(actual, expected, sprintf("Model %d preprocessing differs.", id));
+            end
+            testCase.verifyGreaterThan(withSteps, 0);
+            % Default ID is the selected model; out-of-range IDs error.
+            testCase.verifyEqual(inspector.recipeOf(), inspector.recipeOf(inspector.SelectedModelID));
+            testCase.verifyError(@() inspector.recipeOf(height(T) + 1), ...
+                'patworks:modelSelection:InvalidModelID');
+        end
+
         % ------------------------------------------- fold-local interval PLS
         function intervalSelectorRunsIntervalPLSOnTheFittingData(testCase)
             [X, y, ~] = syntheticSpectra(36, 40, 15);
