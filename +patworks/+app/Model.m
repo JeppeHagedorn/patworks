@@ -40,7 +40,8 @@ classdef Model < patworks.app.internal.AppWindow
     %                      calibration rows (default: venetian blinds, 5
     %                      splits, the scans of a repeated SampleID kept
     %                      together; the makeSplits call is in the code)
-    %       Model        - the model to start with (default "PLS"; see
+    %       Estimator    - the model to start with, by catalogue name
+    %                      (default "PLS"; see
     %                      patworks.app.Model.catalogue())
     %       Axis, Test, TestY - with a matrix X only: one coordinate per
     %                      variable, test spectra and their reference values
@@ -182,7 +183,7 @@ classdef Model < patworks.app.internal.AppWindow
                 options.Response {mustBeScalarOrEmpty} = 1
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
-                options.Model {mustBeTextScalar} = "PLS"
+                options.Estimator {mustBeTextScalar} = "PLS"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestY {mustBeNumeric, mustBeReal} = []
@@ -216,7 +217,7 @@ classdef Model < patworks.app.internal.AppWindow
             obj.readData(data, y, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "regression");
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Estimator, "regression");
             candidate = obj.startState(entry);
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
@@ -547,7 +548,7 @@ classdef Model < patworks.app.internal.AppWindow
             %       Curve     - table over the grid: the tuning value,
             %                   RMSECV, RMSEC and FoldRMSE (one column per
             %                   fold); [] until every grid value is run
-            %       Test      - predict(Fitted, TEST) of the rows that are
+            %       TestPredicted - predict(Fitted, TEST) of the rows that are
             %                   not calibration ([] when there are none)
             %   They are identical (isequal) to what generateCode(APP) makes.
             %
@@ -558,9 +559,9 @@ classdef Model < patworks.app.internal.AppWindow
             state = obj.State;
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
-                'CV', point.CV, 'Curve', obj.curveFor(state), 'Test', []);
+                'CV', point.CV, 'Curve', obj.curveFor(state), 'TestPredicted', []);
             if ~isempty(obj.OtherInput)
-                value.Test = obj.predictRows(point.Fitted, obj.OtherInput);
+                value.TestPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
             end
             value.Restore = obj.restorePoint();
         end

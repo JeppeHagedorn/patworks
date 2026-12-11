@@ -35,7 +35,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(r.Fitted, fit(expected, cal, cal.Y(:, 1))));
             testCase.verifyEmpty(r.CV);
             testCase.verifyEmpty(r.Curve);
-            testCase.verifyEqual(r.Test, predict(r.Fitted, d.role("test")));
+            testCase.verifyEqual(r.TestPredicted, predict(r.Fitted, d.role("test")));
             code = app.generateCode();
             testCase.verifySubstring(code, "splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=""venetian"", NumFolds=5);");
             testCase.verifySubstring(code, "test = data.role(""test"");");
@@ -45,7 +45,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             points = cohortPoints(app.Axes.Predicted, "Test");
             testCase.assertNumElements(points, 1);
             testCase.verifyEqual(string(points.Marker), "square");
-            testCase.verifyEqual(points.YData(:), r.Test, AbsTol=1e-12);
+            testCase.verifyEqual(points.YData(:), r.TestPredicted, AbsTol=1e-12);
             legendText = string(app.Axes.Predicted.Legend.String);
             testCase.verifyTrue(any(legendText == "Test · 20"), strjoin(legendText, " | "));
             testCase.verifyTrue(any(legendText == "Calibration (fit) · 40"), strjoin(legendText, " | "));
@@ -261,7 +261,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(code, [], Xcal=Xcal, ycal=ycal, axisValues=axisValues, ...
                 Xtest=X(17:20, :), recipe=recipe));
             testCase.verifyEqual(r.Model.Steps(1:2), recipe.Steps);
-            testCase.verifyEqual(size(r.Test), [4 1]);
+            testCase.verifyEqual(size(r.TestPredicted), [4 1]);
 
             % A SpectralData of calibration rows only, given splits, named VariableName.
             cal = patworks.SpectralData(X, Axis=axisValues, Y=[y, 2 * y], ResponseNames=["a" "b"]);
@@ -274,7 +274,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(code, "makeSplits"));
             r = named.result();
             testCase.verifyEqual(decisions(r), runScript(code, [], spectra=cal, splits=splits));
-            testCase.verifyEmpty(r.Test);
+            testCase.verifyEmpty(r.TestPredicted);
 
             % Before a run: no curve and no CV in the code or the result.
             fresh = testCase.launch(X, y);
@@ -481,7 +481,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyError(@() open(X, y, Splits=struct('a', 1)), 'patworks:app:Splits');
             testCase.verifyError(@() open(X, y, Splits=struct('TrainIndices', 1:30, 'TestIndices', 31)), ...
                 'patworks:app:Splits');
-            testCase.verifyError(@() open(X, y, Model="Ridge"), 'patworks:app:UnknownModel');
+            testCase.verifyError(@() open(X, y, Estimator="Ridge"), 'patworks:app:UnknownModel');
             roles = repmat("calibration", 20, 1);
             roles(2) = "";
             testCase.verifyError(@() open(patworks.SpectralData(X, Y=y, ...
@@ -733,7 +733,7 @@ function out = runScript(code, data, inputs)
     curve = [];
     testPredicted = [];
     eval(code);
-    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted);
 end
 
 function storeCodeAndClose(app, store)
@@ -747,7 +747,7 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
     curve = [];
     testPredicted = [];
     eval(code);
-    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Test', testPredicted);
+    out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted);
 end
 
 function value = decisions(r)

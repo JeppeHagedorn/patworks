@@ -30,7 +30,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "cal = data.role(""calibration"");");
             testCase.verifySubstring(code, "Method=""venetian"", NumFolds=5");
             r = app.result();
-            testCase.verifyEqual(r, runScript(code));
+            testCase.verifyEqual(withoutRestore(r), runScript(code));
             testCase.verifyEqual(r.Data.NumSamples, 40);
             testCase.verifyEmpty(r.Runs);
             testCase.verifyEmpty(r.Recipe);
@@ -116,14 +116,14 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "cal = patworks.SpectralData(X, Y=y, Axis=axisValues);");
             testCase.verifySubstring(code, "SupportModel=patworks.regression.PLS(NumComponents=3)");
             testCase.verifySubstring(code, "ReturnModels=true, NJobs=1");
-            testCase.verifyEqual(r, runScript(code, X, y, axisValues));
+            testCase.verifyEqual(withoutRestore(r), runScript(code, X, y, axisValues));
 
             app.acceptAsSelector();
             testCase.verifyEqual(app.Decision, "selector");
             r = app.result();
             testCase.verifyClass(r.Recipe, 'patworks.Pipeline');
             testCase.verifyClass(r.Recipe.Steps{1}, 'patworks.featureSelection.FoldPLSSelector');
-            testCase.verifyEqual(r, runScript(app.generateCode(), X, y, axisValues));
+            testCase.verifyEqual(withoutRestore(r), runScript(app.generateCode(), X, y, axisValues));
         end
 
         function recipeSelectorAndRangesAreIdenticalToTheCode(testCase)
@@ -141,36 +141,50 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "% recipe: the unfitted preprocessing Pipeline you passed");
             testCase.verifySubstring(code, "Strategy=""forward"", Width=8, MaxIntervals=2, Components=1:3");
             testCase.verifySubstring(code, "patworks.Pipeline([recipe.Steps, {selector1, ");
-            testCase.verifyEqual(app.result(), runScript(code, [], [], [], cal, recipe));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(code, [], [], [], cal, recipe));
 
             app.setThreshold(0.2);
             testCase.verifyGreaterThan(height(app.Regions), 0);
             app.acceptAsRanges();
             testCase.verifyEqual(app.Decision, "ranges");
             r = app.result();
-            testCase.verifyEqual(r.Ranges, [r.Regions.From, r.Regions.To]);
-            index = r.Recipe.Steps{end};
-            testCase.verifyClass(index, 'patworks.preprocessing.IndexSelector');
-            testCase.verifyEqual(find(index.Features), r.Runs(1).Stability.StableIndices);
+            testCase.verifyEqual(r.Selection.Kind, "ranges");
+            testCase.verifyEqual(r.Selection.Ranges, [r.Regions.From, r.Regions.To]);
+            % The ranges step is a RangeSelector in axis units, not a column mask.
+            range = r.Recipe.Steps{end};
+            testCase.verifyClass(range, 'patworks.preprocessing.RangeSelector');
+            testCase.verifyEqual(r.Selection.Step, range);
+            testCase.verifyEqual(range.Ranges, r.Selection.Ranges);
+            kept = getSupport(fit(range, transform(fit(recipe, cal), cal)));
+            testCase.verifyEqual(reshape(find(kept), 1, []), ...
+                reshape(r.Runs(1).Stability.StableIndices, 1, []));
             code = app.generateCode();
             testCase.verifySubstring(code, "Leakage caveat");
-            testCase.verifySubstring(code, "IndexSelector(Features=keep)");
-            testCase.verifyEqual(r, runScript(code, [], [], [], cal, recipe));
+            testCase.verifySubstring(code, "selectionStep = patworks.preprocessing.RangeSelector(Ranges=ranges);")
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], cal, recipe));
             % The accepted ranges keep their threshold when it changes later.
             app.setThreshold(1);
-            testCase.verifyEqual(app.result().Ranges, r.Ranges);
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], cal, recipe));
+            testCase.verifyEqual(app.result().Selection.Ranges, r.Selection.Ranges);
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), [], [], [], cal, recipe));
 
             app.acceptAsSelector();
             r = app.result();
             testCase.verifyClass(r.Recipe.Steps{1}, 'patworks.preprocessing.SNV');
             testCase.verifyClass(r.Recipe.Steps{2}, 'patworks.featureSelection.IntervalPLSSelector');
-            testCase.verifyEqual(r, runScript(app.generateCode(), [], [], [], cal, recipe));
+            testCase.verifyEqual(r.Selection.Kind, "selector");
+            testCase.verifyEqual(r.Selection.Step, r.Runs(1).Selector);
+            testCase.verifyEqual(r.Selection.Ranges, zeros(0, 2));
+            testCase.verifyFalse(isfield(r, 'Preprocessing'));
+            testCase.verifyEqual(withoutRestore(r), runScript(app.generateCode(), [], [], [], cal, recipe));
 
             app.dismiss();
             testCase.verifyEqual(app.Decision, "dismissed");
+            % Nothing accepted: the recipe is handed on as passed.
+            testCase.verifyEqual(app.result().Recipe, recipe);
+            testCase.verifyEqual(app.result().Selection.Kind, "none");
+            testCase.verifyEmpty(app.result().Selection.Step);
             testCase.verifySubstring(app.generateCode(), "dismissed");
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], cal, recipe));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), [], [], [], cal, recipe));
             testCase.verifyEqual(string(control(app, 'DecisionLabel').Text), ...
                 "Dismissed: no selection is handed back.");
         end
@@ -191,7 +205,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyLessThan(processed.NumVariables, cal.NumVariables);
             testCase.verifyEqual(r.Runs(1).Stability.XAxis, processed.Axis);
             testCase.verifyEqual(numel(r.Runs(1).CV.FoldScores), 4);
-            testCase.verifyEqual(r, runScript(code, [], [], [], cal, recipe, splits));
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], cal, recipe, splits));
             testCase.verifyTrue(app.ShowAll);
             testCase.verifySubstring(string(control(app, 'Summary').Text), "4 folds (given)");
         end
@@ -209,7 +223,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             app.CancelAtFold = 1;
             app.redo();
             testCase.verifyEqual(height(app.Runs), 1);
-            testCase.verifyEqual(app.result(), first);
+            testCase.verifyEqual(withoutRestore(app.result()), withoutRestore(first));
             % Running the same settings again only shows that run.
             app.run();
             testCase.verifyEqual(height(app.Runs), 1);
@@ -479,7 +493,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Data.NumSamples, nnz(roles == "calibration"));
             testCase.verifyEqual(r.Data.ResponseNames, "b");
             app.run();
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), [], [], [], data));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), [], [], [], data));
             byNumber = testCase.launch(data, Response=1, Selector="CovSel");
             testCase.verifySubstring(byNumber.generateCode(), "cal = cal.response(""a"");");
         end
@@ -529,7 +543,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
                 app.run();
             end
             testCase.verifyEqual(height(app.Runs), size(settings, 1));
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, y, axisValues));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), X, y, axisValues));
             strips = control(app, 'FrequencyStrips');
             testCase.verifyEqual(size(strips.Faces, 1), size(settings, 1) * numel(axisValues));
             testCase.verifyEqual(numel(app.Plots.StripAxes.YTick), size(settings, 1));
@@ -568,6 +582,11 @@ function selection = runScript(code, X, y, axisValues, data, recipe, splits) %#o
     % Run generated code on the names it documents; return selection.
     selection = [];
     eval(code);
+end
+
+function value = withoutRestore(r)
+    % The result without its Restore (the window's own reopening record).
+    value = rmfield(r, 'Restore');
 end
 
 function undoDuring(app, fold, seen)

@@ -505,19 +505,19 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifySubstring(app.generateCode(), "import patworks.preprocessing.*");
             testCase.verifySubstring(app.generateCode(), "    ParetoScaler(P=0.3)});");
             testCase.verifySubstring(app.generateCode(), "fit(recipe, Xcal)");
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), X, [], []));
 
             withAxis = testCase.launch(X, Axis=axisValues, Steps=[steps, "RangeSelector"]);
             withAxis.setOption(5, "Start", 1500);
             testCase.verifySubstring(withAxis.generateCode(), "Metadata=context");
-            testCase.verifyEqual(withAxis.result(), runScript(withAxis.generateCode(), X, axisValues, []));
+            testCase.verifyEqual(withoutRestore(withAxis.result()), runScript(withAxis.generateCode(), X, axisValues, []));
 
             cal = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm", ...
                 Y=y, ResponseNames="API", Name="demo");
             fromData = testCase.launch(cal, Steps=steps);
             testCase.verifySubstring(fromData.generateCode(), "fit(recipe, cal)");
             r = fromData.result();
-            testCase.verifyEqual(r, runScript(fromData.generateCode(), [], [], cal));
+            testCase.verifyEqual(withoutRestore(r), runScript(fromData.generateCode(), [], [], cal));
             testCase.verifyClass(r.Processed, 'patworks.SpectralData');
 
             % The caller's variable name, or VariableName, names the data.
@@ -539,8 +539,8 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             code = withTest.generateCode();
             testCase.verifySubstring(code, "XtestPre = transform(fitted, Xtest, Metadata=context);");
             r = withTest.result();
-            testCase.verifyEqual(r, runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
-            testCase.verifyEqual(size(r.Test), [numel(testRows), nnz(axisValues <= 2000)]);
+            testCase.verifyEqual(withoutRestore(r), runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
+            testCase.verifyEqual(size(r.TestProcessed), [numel(testRows), nnz(axisValues <= 2000)]);
 
             % Bypassed steps, the last one among them: commented out in the code.
             withTest.bypassStep(2);
@@ -548,7 +548,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             code = withTest.generateCode();
             testCase.verifySubstring(code, "% Step 2 bypassed (not in the recipe): SavGol(Window=15, PolyOrder=2, Derivative=1)");
             testCase.verifySubstring(code, "% Step 5 bypassed (not in the recipe): RangeSelector(Start=");
-            testCase.verifyEqual(withTest.result(), runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
+            testCase.verifyEqual(withoutRestore(withTest.result()), runScript(code, X(calRows, :), axisValues, [], X(testRows, :)));
 
             % A SpectralData with test and validation rows, split in the code.
             roles = repmat("calibration", 12, 1);
@@ -561,11 +561,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "test = data.role([""test"" ""validation""]);");
             testCase.verifySubstring(code, "testPre = transform(fitted, test);");
             r = byRole.result();
-            testCase.verifyEqual(r, runScript(code, [], [], [], [], data));
-            testCase.verifyEqual(string(r.Test.Samples.Role), roles([3 7 10 12]));
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], [], data));
+            testCase.verifyEqual(string(r.TestProcessed.Samples.Role), roles([3 7 10 12]));
             % Named cal: the line that replaces cal comes after the one that reads it.
             named = testCase.launch(data, Steps="SNV", VariableName="cal");
-            testCase.verifyEqual(named.result(), runScript(named.generateCode(), [], [], data));
+            testCase.verifyEqual(withoutRestore(named.result()), runScript(named.generateCode(), [], [], data));
 
             % Every step bypassed: no recipe, the spectra pass unchanged.
             byRole.bypassStep(1);
@@ -576,7 +576,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "recipe = [];");
             r = byRole.result();
             testCase.verifyEmpty(r.Recipe);
-            testCase.verifyEqual(r, runScript(code, [], [], [], [], data));
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], [], data));
             testCase.verifyEqual(r.Processed, data.role("calibration"));
 
             % A recipe given as a Pipeline.
@@ -585,7 +585,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             started = testCase.launch(X, Axis=axisValues, Recipe=given);
             r = started.result();
             testCase.verifyEqual(r.Recipe, given);
-            testCase.verifyEqual(r, runScript(started.generateCode(), X, axisValues, []));
+            testCase.verifyEqual(withoutRestore(r), runScript(started.generateCode(), X, axisValues, []));
         end
 
         function testSpectraAreTransformedWithTheCalibrationFit(testCase)
@@ -597,12 +597,12 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app = testCase.launch(Xcal, Axis=axisValues, Test=Xtest, Steps="MeanCenter");
             r = app.result();
             fitted = fit(r.Recipe, Xcal, [], Metadata=struct('XAxis', axisValues));
-            testCase.verifyEqual(r.Test, transform(fitted, Xtest, Metadata=struct('XAxis', axisValues)));
+            testCase.verifyEqual(r.TestProcessed, transform(fitted, Xtest, Metadata=struct('XAxis', axisValues)));
             expected = Xtest - mean(Xcal, 1);
-            testCase.verifyEqual(r.Test, expected, AbsTol=1e-12);
+            testCase.verifyEqual(r.TestProcessed, expected, AbsTol=1e-12);
             testCase.verifyEqual(app.processed(), Xcal - mean(Xcal, 1), AbsTol=1e-12);
             % Centred on every row instead, the test rows would differ.
-            testCase.verifyGreaterThan(max(abs(r.Test - (Xtest - mean(X, 1))), [], 'all'), 1e-3);
+            testCase.verifyGreaterThan(max(abs(r.TestProcessed - (Xtest - mean(X, 1))), [], 'all'), 1e-3);
 
             % Drawn as their own cohort (orange), named in the legend with its size.
             [rawAxes, processedAxes] = plotAxes(app);
@@ -618,9 +618,9 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             % An edit refits on the calibration rows and moves the test rows with it.
             app.addStep("SNV", 1);
             r = app.result();
-            testCase.verifyEqual(r.Test, transform(fit(r.Recipe, Xcal, [], ...
+            testCase.verifyEqual(r.TestProcessed, transform(fit(r.Recipe, Xcal, [], ...
                 Metadata=struct('XAxis', axisValues)), Xtest, Metadata=struct('XAxis', axisValues)));
-            testCase.verifyEqual(finiteValues(cohortLine(processedAxes, orange)), reshape(r.Test.', 1, []), ...
+            testCase.verifyEqual(finiteValues(cohortLine(processedAxes, orange)), reshape(r.TestProcessed.', 1, []), ...
                 AbsTol=1e-12);
 
             % Colour values: with two cohorts the window starts by cohort,
@@ -647,7 +647,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(unique(string(get(spectra, 'Marker'))), "none");
             testCase.verifyEqual(sort(unique(string(get(spectra, 'LineStyle')))), ["-"; "--"]);
             testCase.verifyEqual(sort(drawnValues(processedAxes)), ...
-                sort(reshape([colored.processed(); colored.result().Test], 1, [])), AbsTol=1e-12);
+                sort(reshape([colored.processed(); colored.result().TestProcessed], 1, [])), AbsTol=1e-12);
             testCase.verifyFalse(colored.CanUndo, 'Colouring is not a change of the recipe.');
             colored.colorBy("cohort");
             testCase.verifyEqual(string(bar.Visible), "off");
@@ -663,7 +663,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             test = d.role("test");
             r = app.result();
             testCase.verifyEqual(r.Processed, transform(fit(r.Recipe, cal), cal));
-            testCase.verifyEqual(r.Test, transform(fit(r.Recipe, cal), test));
+            testCase.verifyEqual(r.TestProcessed, transform(fit(r.Recipe, cal), test));
             testCase.verifyEqual(app.processed(), r.Processed.X, AbsTol=1e-10);
             testCase.verifyEqual(size(app.processed(0)), size(cal.X));
             lgd = app.Views.Processed.Axes.Legend;
@@ -672,7 +672,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "cal = data.role(""calibration"");");
             testCase.verifySubstring(code, "test = data.role(""test"");");
-            testCase.verifyEqual(r, runScript(code, [], [], [], [], d));
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], [], d));
         end
 
         function rolesMustNameTheCalibrationRows(testCase)
@@ -692,7 +692,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             % No Role column, or none set: every row is calibration.
             app = testCase.launch(patworks.SpectralData(X, Axis=axisValues), Steps="MeanCenter");
             testCase.verifyEqual(app.processed(), X - mean(X, 1), AbsTol=1e-12);
-            testCase.verifyEmpty(app.result().Test);
+            testCase.verifyEmpty(app.result().TestProcessed);
         end
 
         function bypassedStepsAreLeftOutOfTheRecipe(testCase)
@@ -716,7 +716,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 "% Step 2 bypassed (not in the recipe): SavGol(Window=15, PolyOrder=2, Derivative=1)");
             testCase.verifyEqual(titleOf(app), "After all 3 steps (1 bypassed)");
             testCase.verifyEqual(app.Timings.Action(end), "Bypassed SavGol");
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), X, [], []));
 
             % Undoable, and the control switches it on again.
             app.undo();
@@ -736,7 +736,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app.setOption(2, "Window", 9);
             testCase.verifyEqual(app.Steps(2).Values.Window, 9);
             testCase.verifySubstring(app.generateCode(), "recipe = patworks.Pipeline({ ..." + newline + "    SNV()});");
-            testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, [], []));
+            testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), X, [], []));
 
             % Every step off: nothing to fit, the spectra pass unchanged.
             app.bypassStep(1);
@@ -745,7 +745,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEmpty(r.Recipe);
             testCase.verifyEqual(r.Processed, X);
             testCase.verifyEqual(app.processed(), X);
-            testCase.verifyEqual(r, runScript(app.generateCode(), X, [], []));
+            testCase.verifyEqual(withoutRestore(r), runScript(app.generateCode(), X, [], []));
         end
 
         function recipeOptionStartsFromAPipeline(testCase)
@@ -1088,7 +1088,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 testCase.verifyEqual(size(app.processed()), size(X), steps.Name(k));
                 testCase.verifyTrue(all(isfinite(app.processed()), 'all'), steps.Name(k));
                 testCase.verifyEqual(string(class(app.Pipeline.Steps{1})), steps.Class(k));
-                testCase.verifyEqual(app.result(), runScript(app.generateCode(), X, axisValues, []), ...
+                testCase.verifyEqual(withoutRestore(app.result()), runScript(app.generateCode(), X, axisValues, []), ...
                     steps.Name(k));
                 app.removeStep(1);
             end
@@ -1355,7 +1355,12 @@ function out = runScript(code, Xcal, axisValues, cal, Xtest, data) %#ok<INUSD>
     if ~isempty(testPre)
         testOut = testPre;
     end
-    out = struct('Recipe', recipe, 'Fitted', fitted, 'Processed', processedOut, 'Test', testOut);
+    out = struct('Recipe', recipe, 'Fitted', fitted, 'Processed', processedOut, 'TestProcessed', testOut);
+end
+
+function value = withoutRestore(r)
+    % The result without its Restore (the window's own reopening record).
+    value = rmfield(r, 'Restore');
 end
 
 function line = cohortLine(ax, color)

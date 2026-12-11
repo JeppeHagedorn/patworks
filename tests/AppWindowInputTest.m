@@ -75,7 +75,7 @@ function out = runIsolated(code)
     [model, fitted, cv, curve, report, testPredicted, testReport] = deal([]);
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'Report', report, ...
-        'Test', testPredicted, 'TestReport', testReport);
+        'TestPredicted', testPredicted, 'TestReport', testReport);
 end
 
 function value = decisions(r)
