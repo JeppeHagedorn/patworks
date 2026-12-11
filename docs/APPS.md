@@ -976,20 +976,35 @@ is the reference, and the views are for classes:
   two classes from the drop-downs, `setClassPair(app, a, b)`), coloured by
   true class with each cohort's marker, and the confusion matrix and
   per-class report (`patworks.metrics.classificationReport`: support,
-  sensitivity, specificity, precision, F1, no class) of the cohort chosen
-  (**Confusion of**, `showReport(app, "Test")`). `Statistics` has one row
-  per cohort: the calibration fit, the CV (the pooled held-out predictions
-  of `CV=`), test and validation rows with a known class, with N, accuracy,
-  balanced accuracy, macro F1 and the rows given no class;
-  `result(app).ClassReports` holds each row's full report. SIMCA is judged
+  sensitivity, specificity, precision, F1, MCC, no class) of the cohort
+  chosen (**Confusion of**, `showReport(app, "Test")`). `Statistics` has one
+  row per cohort: the calibration fit, the CV (the pooled held-out
+  predictions of `CV=`), test and validation rows with a known class, with
+  N, accuracy, balanced accuracy, macro F1, MCC (Matthews correlation: 1
+  perfect, 0 chance; "–" where it is undefined, i.e. all assignments in one
+  class, and for SIMCA's membership) and the rows given no class;
+  `result(app).ClassReports` holds each row's full report (the MCC
+  included; `result(app).Statistics` keeps its columns). SIMCA is judged
   per class model, from its membership (`diagnostics(...).Membership`), as
   in the Classification window; its CV row comes from the pooled strict
   labels.
 - **Compare** shows the baseline's and this model's confusion matrices on
-  the same cohort rows, side by side, with the accuracy, balanced accuracy
-  and macro F1 of both. No statistical test is run (PATworks has no paired
-  test for classes, such as McNemar's, and the window does not invent one);
-  `Comparison` is the two reports, with `Test` "none".
+  the same cohort rows, side by side, with the accuracy, balanced accuracy,
+  macro F1 and MCC of both, and tests them with McNemar's paired test
+  (`patworks.metrics.pairedClassifierComparison`, run when the view is
+  computed, as the comparison is): b (rows only the baseline classifies
+  correctly) and c (only this model), the exact two-sided p-value and the
+  mid-p (Fagerland et al. 2013), and the accuracy, balanced accuracy and MCC
+  of both with their differences. When replicate scans share a SampleID the
+  specimen is the unit (majority vote per specimen; the note says *unit:
+  specimen*). With `BaselineCV=` (the baseline's `crossValidate` result on
+  the same splits as `CV=`) the two cross-validations are tested as well; a
+  repeated cross-validation, in which a row is held out more than once, is
+  refused (its predictions are not independent) and the note says why.
+  `Comparison` holds the two reports, `Test` ("McNemar", or "none" when the
+  test was refused), `Paired` (the full `pairedClassifierComparison`
+  result), `Message` (why it was refused) and `CVPaired`, `CVMessage` for
+  the cross-validations; the generated code makes the same calls.
 - **Method performance** is for continuous results and is off. Of the
   reports, the CV report takes a classifier; the model, comparison and
   method reports are off, with a tooltip that says why.

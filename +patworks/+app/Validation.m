@@ -35,14 +35,17 @@ classdef Validation < patworks.app.internal.AppWindow
     %   Classification window (LV scores, the Coomans plot for SIMCA,
     %   votes), the confusion matrix and the per-class report
     %   (patworks.metrics.classificationReport: sensitivity, specificity,
-    %   precision, F1) of the cohort chosen, and Statistics has one row per
-    %   cohort (calibration fit, CV from its pooled held-out predictions,
-    %   test, validation) with N, accuracy, balanced accuracy, macro F1 and
-    %   the rows given no class. SIMCA is judged per class model (its
-    %   membership). Compare shows the two models' confusion matrices on
-    %   the same rows; no statistical test is run. Method performance is for
-    %   continuous results only; the CV report is the one report for
-    %   classifiers.
+    %   precision, F1, MCC) of the cohort chosen, and Statistics has one row
+    %   per cohort (calibration fit, CV from its pooled held-out
+    %   predictions, test, validation) with N, accuracy, balanced accuracy,
+    %   macro F1, MCC and the rows given no class. SIMCA is judged per class
+    %   model (its membership). Compare shows the two models' confusion
+    %   matrices on the same rows and McNemar's paired test of them
+    %   (patworks.metrics.pairedClassifierComparison: b and c, exact p and
+    %   mid-p, and the accuracy, balanced accuracy and MCC of both), and
+    %   with BaselineCV= the same test on the two cross-validations. Method
+    %   performance is for continuous results only; the CV report is the one
+    %   report for classifiers.
     %
     %   Experimental: names and layout may change until the apps are
     %   released (docs/APPS.md).
@@ -73,6 +76,10 @@ classdef Validation < patworks.app.internal.AppWindow
     %                      the RMSECV row and the CV report (default none)
     %       Baseline     - another fitted model to compare with (default
     %                      none)
+    %       BaselineCV   - classifier: crossValidate result of the baseline
+    %                      on the same splits as CV=; Compare then also
+    %                      tests the two cross-validations with McNemar's
+    %                      test (default none; needs CV= and Baseline=)
     %       StudyColumns - struct mapping study fields to Samples columns,
     %                      e.g. struct('Day', "Day", 'Analyst', "Operator");
     %                      fields ReportID, Preparation, Day, Analyst,
@@ -106,7 +113,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %                      the variable you passed, else data or Xcal)
     %       FittedName   - name of the fitted model (default: the variable
     %                      you passed, else fitted)
-    %       CVName, BaselineName - names of CV and Baseline (cv, baseline)
+    %       CVName, BaselineName, BaselineCVName - names of CV, Baseline
+    %                      and BaselineCV (cv, baseline, baselineCV)
     %       YName        - name of the matrix Y (default: the variable you
     %                      passed, else ycal)
     %       Restore      - result(APP).Restore of an earlier Validation
@@ -165,6 +173,7 @@ classdef Validation < patworks.app.internal.AppWindow
     %   See also patworks.metrics.regressionStatistics,
     %       patworks.metrics.classificationReport,
     %       patworks.metrics.pairedModelComparison,
+    %       patworks.metrics.pairedClassifierComparison,
     %       patworks.validation.assessMethodPerformance, patworks.app.Model
 
     properties (Dependent, SetAccess = private)
@@ -204,6 +213,8 @@ classdef Validation < patworks.app.internal.AppWindow
     properties (SetAccess = private, Hidden)
         Axes = struct('Predicted', [], 'Residuals', [], 'Compare', [], 'Error', [], 'Precision', [], ...
             'ModelView', [], 'Confusion', [], 'CompareBaseline', [], 'CompareCandidate', [])
+        % TileHeader (title and info line) of the confusion plots
+        Headers = struct('Confusion', [], 'CompareBaseline', [], 'CompareCandidate', [])
         Views = struct('Predicted', [], 'Residuals', [], 'Compare', [], 'ModelView', [])
         % What was computed beyond the statistics (tests: nothing at open)
         Computed = struct('Comparisons', 0, 'Assessments', 0, 'BaselinePredictions', 0, 'ModelScores', 0)
@@ -217,6 +228,7 @@ classdef Validation < patworks.app.internal.AppWindow
         Fitted                    % The fitted model
         Baseline = []             % The fitted model compared with, or []
         CV = []                   % The crossValidate result, or []
+        BaselineCV = []           % Classifier: crossValidate result of the baseline, or []
         InputKind (1,1) string = "data"   % "data", "matrix" or "matrix+axis"
         Data                      % SpectralData, or the calibration matrix
         TestInput = []            % Test matrix (matrix input), or []
@@ -239,7 +251,7 @@ classdef Validation < patworks.app.internal.AppWindow
         DataName (1,1) string = ""
         StudyColumns = struct()
         IsPLS (1,1) logical = false
-        Names = struct('Data', "", 'Fitted', "", 'CV', "", 'Baseline', "", 'Y', "")
+        Names = struct('Data', "", 'Fitted', "", 'CV', "", 'Baseline', "", 'BaselineCV', "", 'Y', "")
         StatisticsTable = table()
         StampCache (1,1) string = ""
         AssessmentCache           % containers.Map: settings key -> struct(Value, Message)
@@ -274,6 +286,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 options.Cohort {mustBeTextScalar} = ""
                 options.CV = []
                 options.Baseline = []
+                options.BaselineCV = []
                 options.StudyColumns (1,1) struct = struct()
                 options.Units {mustBeTextScalar} = ""
                 options.Scope {mustBeTextScalar} = "repeatability"
@@ -300,6 +313,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 options.FittedName {mustBeTextScalar} = ""
                 options.CVName {mustBeTextScalar} = "cv"
                 options.BaselineName {mustBeTextScalar} = "baseline"
+                options.BaselineCVName {mustBeTextScalar} = "baselineCV"
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Validation"
                 options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
@@ -323,6 +337,7 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             names.CV = string(options.CVName);
             names.Baseline = string(options.BaselineName);
+            names.BaselineCV = string(options.BaselineCVName);
             obj.Names = names;
             visible = patworks.internal.onOff(options.Visible);
             obj.AssessmentCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
@@ -332,6 +347,7 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.readData(data, y, options);
             obj.readCV(options.CV);
             obj.readBaseline(options.Baseline);
+            obj.readBaselineCV(options.BaselineCV);
             obj.readStudyColumns(options.StudyColumns);
             obj.Units = string(options.Units);
             if strlength(obj.Units) == 0 && obj.InputKind == "data" && obj.Task == "regression"
@@ -683,6 +699,8 @@ classdef Validation < patworks.app.internal.AppWindow
             %                       the CV (with CV=) and each other cohort.
             %                       A classifier: Cohort, N, Accuracy,
             %                       BalancedAccuracy, MacroF1, NotAssigned
+            %                       (each row's MCC is in its ClassReports
+            %                       report)
             %       ClassReports  - a classifier: table Cohort, Report (the
             %                       classificationReport of each row of
             %                       Statistics); [] for a regression model
@@ -694,7 +712,12 @@ classdef Validation < patworks.app.internal.AppWindow
             %       Comparison    - pairedModelComparison with Baseline on
             %                       the cohort; a classifier: struct of the
             %                       two classificationReports (Baseline,
-            %                       Candidate; Test "none": no test is run).
+            %                       Candidate), Test ("McNemar", or "none"
+            %                       when the test was refused), Paired (the
+            %                       pairedClassifierComparison of the cohort
+            %                       rows, or []), Message (why it was
+            %                       refused, or ""), CVPaired and CVMessage
+            %                       (the same for CV= and BaselineCV=).
             %                       [] until the Compare view has shown it
             %       Assessment    - assessMethodPerformance of the cohort
             %                       ([] until assessed, when there is no
@@ -952,9 +975,12 @@ classdef Validation < patworks.app.internal.AppWindow
         function stamp = inputStamp(obj)
             % Model, data, references, CV, baseline and study columns: what every result depends on.
             if obj.StampCache == ""
-                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Fitted, obj.Data, ...
-                    obj.TestInput, obj.YRef, obj.Truth, obj.CV, obj.Baseline, obj.MetaArgs, obj.ResponseIndex, ...
-                    obj.StudyColumns, obj.Units);
+                parts = {obj.Fitted, obj.Data, obj.TestInput, obj.YRef, obj.Truth, obj.CV, obj.Baseline, ...
+                    obj.MetaArgs, obj.ResponseIndex, obj.StudyColumns, obj.Units};
+                if ~isempty(obj.BaselineCV)
+                    parts{end+1} = obj.BaselineCV;   % only when given: earlier stamps stay valid
+                end
+                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(parts{:});
             end
             stamp = obj.StampCache;
         end
@@ -1350,6 +1376,26 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Baseline = baseline;
         end
 
+        function readBaselineCV(obj, cv)
+            % A classifier's baseline cross-validation, tested against CV= with McNemar's test.
+            if isempty(cv)
+                return
+            end
+            if obj.Task ~= "classification"
+                error('patworks:app:CV', ['BaselineCV is for classifiers (McNemar''s test of the two ' ...
+                    'cross-validations); compare regression models on a cohort with Baseline=.']);
+            end
+            if isempty(obj.CV) || isempty(obj.Baseline)
+                error('patworks:app:CV', ...
+                    'BaselineCV needs CV= (this model''s cross-validation) and Baseline= (the baseline model).');
+            end
+            if ~(isstruct(cv) && isscalar(cv) && all(isfield(cv, {'PooledTruth', 'PooledPredictions'})))
+                error('patworks:app:CV', ...
+                    'BaselineCV must be a crossValidate result of the baseline (with PooledTruth and PooledPredictions).');
+            end
+            obj.BaselineCV = cv;
+        end
+
         function ready = ensureBaseline(obj)
             % The baseline's predictions of every row, made once, as the code makes them.
             ready = obj.BaselineReady;
@@ -1619,10 +1665,11 @@ classdef Validation < patworks.app.internal.AppWindow
                 else
                     truth = obj.Truth;
                     try
-                        entry.Value = struct('Baseline', patworks.metrics.classificationReport(truth(pairRows), ...
+                        value = struct('Baseline', patworks.metrics.classificationReport(truth(pairRows), ...
                             obj.BaselinePredicted(pairRows)), 'Candidate', ...
                             patworks.metrics.classificationReport(truth(pairRows), obj.Predicted(pairRows)), ...
-                            'Test', "none");
+                            'Test', "none", 'Paired', [], 'Message', "", 'CVPaired', [], 'CVMessage', "");
+                        entry.Value = obj.pairedClasses(value, pairRows);
                     catch problem
                         entry.Message = "Not compared: " + string(problem.message);
                     end
@@ -1646,6 +1693,45 @@ classdef Validation < patworks.app.internal.AppWindow
                 end
             end
             obj.ComparisonCache(key) = entry;
+        end
+
+        function value = pairedClasses(obj, value, pairRows)
+            % McNemar's test (pairedClassifierComparison) of the baseline and
+            % this model on PAIRROWS, and of the two cross-validations with
+            % BaselineCV=, as the code runs it. A refusal is kept as its
+            % message (e.g. RepeatedAppearances for repeated CV).
+            ids = obj.SampleIDs;
+            evidence = table("row " + pairRows, obj.Truth(pairRows), 'VariableNames', {'SampleID', 'Observed'});
+            if hasReplicates(ids(pairRows))
+                evidence.SpecimenID = ids(pairRows);   % replicate scans: the specimen is the unit
+            end
+            baselineRows = evidence;
+            baselineRows.Predicted = obj.BaselinePredicted(pairRows);
+            candidateRows = evidence;
+            candidateRows.Predicted = obj.Predicted(pairRows);
+            try
+                value.Paired = patworks.metrics.pairedClassifierComparison(baselineRows, candidateRows, ...
+                    'ModelNames', ["Baseline" "This model"]);
+                value.Test = "McNemar";
+            catch problem
+                value.Message = string(problem.message);
+            end
+            if isempty(obj.BaselineCV)
+                return
+            end
+            calRows = find(obj.IsCal);
+            try
+                if hasReplicates(ids(calRows))
+                    cvInfo = table("row " + calRows, ids(calRows), 'VariableNames', {'SampleID', 'SpecimenID'});
+                    value.CVPaired = patworks.metrics.pairedClassifierComparison(obj.BaselineCV, obj.CV, ...
+                        'SampleInfo', cvInfo, 'ModelNames', ["Baseline" "This model"]);
+                else
+                    value.CVPaired = patworks.metrics.pairedClassifierComparison(obj.BaselineCV, obj.CV, ...
+                        'ModelNames', ["Baseline" "This model"]);
+                end
+            catch problem
+                value.CVMessage = string(problem.message);
+            end
         end
 
         function entry = assessmentFor(obj, state, compute)
@@ -1742,7 +1828,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 case "comparison"
                     if classifier
                         [available, why] = deal(false, "writePairedModelReport compares regression " + ...
-                            "models; for classifiers the Compare view shows both confusion matrices.");
+                            "models; for classifiers the Compare view shows both confusion matrices and McNemar's test.");
                         return
                     end
                     entry = obj.comparisonFor(obj.State.Cohort, compute);
@@ -1917,7 +2003,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 "pairRows", "evidence", "baselineRows", "candidateRows", "comparison", "studyRows", "study", ...
                 "assessment", "outputRoot", "reports", "folder", "reportRows", "context", "Xtest", "ytest", ...
                 "truth", "known", "details", "calDetails", "testDetails", "membership", "classes", ...
-                "classReports", "report", "inCohort", "assigned"];
+                "classReports", "report", "inCohort", "assigned", "calRows", "cvInfo"];
             n = struct();
             fallback = "data";
             if obj.InputKind ~= "data"
@@ -1933,6 +2019,11 @@ classdef Validation < patworks.app.internal.AppWindow
             if ~isempty(obj.Baseline)
                 [n.Baseline, lines] = patworks.app.internal.scriptName(W.codeName(obj.Names.Baseline, "baseline"), ...
                     lines, assigned);
+            end
+            n.BaselineCV = "";
+            if ~isempty(obj.BaselineCV)
+                [n.BaselineCV, lines] = patworks.app.internal.scriptName(W.codeName(obj.Names.BaselineCV, ...
+                    "baselineCV"), lines, assigned);
             end
             n.Y = "";
             if obj.InputKind ~= "data"
@@ -2062,13 +2153,48 @@ classdef Validation < patworks.app.internal.AppWindow
             if isempty(compared.Value)
                 return
             end
+            c = compared.Value;
             lines = [lines, "", "% The baseline's and this model's confusion on the " + lower(state.Cohort) + ...
-                " rows (no statistical test is run)", obj.baselineLine(n, meta), ...
+                " rows and McNemar's paired test", obj.baselineLine(n, meta), ...
                 "pairRows = find(cohort == " + textLiteral(state.Cohort) + " & known);", ...
                 "comparison = struct(""Baseline"", patworks.metrics.classificationReport(truth(pairRows), " + ...
                     "baselinePredicted(pairRows)), ...", ...
-                "    ""Candidate"", patworks.metrics.classificationReport(truth(pairRows), predicted(pairRows)), " + ...
-                    """Test"", ""none"");"];
+                "    ""Candidate"", patworks.metrics.classificationReport(truth(pairRows), predicted(pairRows)), ...", ...
+                "    ""Test"", ""none"", ""Paired"", [], ""Message"", """", ""CVPaired"", [], ""CVMessage"", """");"];
+            names = "ModelNames=[""Baseline"" ""This model""]";
+            if isempty(c.Paired)
+                lines = [lines, "% McNemar's test was refused: " + oneLine(c.Message), ...
+                    "comparison.Message = " + messageLiteral(c.Message) + ";"];
+            else
+                lines = [lines, "evidence = table(""row "" + pairRows, truth(pairRows), " + ...
+                    "VariableNames=[""SampleID"" ""Observed""]);"];
+                if c.Paired.Unit == "specimen"
+                    lines(end+1) = "evidence.SpecimenID = ids(pairRows);   % replicate scans: the specimen is the unit";
+                end
+                lines = [lines, "baselineRows = evidence;", ...
+                    "baselineRows.Predicted = baselinePredicted(pairRows);", ...
+                    "candidateRows = evidence;", ...
+                    "candidateRows.Predicted = predicted(pairRows);", ...
+                    "comparison.Paired = patworks.metrics.pairedClassifierComparison(baselineRows, " + ...
+                        "candidateRows, " + names + ");", ...
+                    "comparison.Test = ""McNemar"";"];
+            end
+            if isempty(obj.BaselineCV)
+                return
+            end
+            lines = [lines, "% McNemar's test of the two cross-validations (the same splits)"];
+            if isempty(c.CVPaired)
+                lines = [lines, "% Refused: " + oneLine(c.CVMessage), ...
+                    "comparison.CVMessage = " + messageLiteral(c.CVMessage) + ";"];
+            elseif c.CVPaired.Unit == "specimen"
+                lines = [lines, "calRows = find(isCal);", ...
+                    "cvInfo = table(""row "" + calRows, ids(calRows), VariableNames=[""SampleID"" ""SpecimenID""]);", ...
+                    "comparison.CVPaired = patworks.metrics.pairedClassifierComparison(" + n.BaselineCV + ", " + ...
+                        n.CV + ", SampleInfo=cvInfo, " + names + ");"];
+            else
+                lines(end+1) = "comparison.CVPaired = patworks.metrics.pairedClassifierComparison(" + ...
+                    n.BaselineCV + ", " + n.CV + ", " + names + ");";
+            end
         end
 
         function text = reportCall(obj, rows)
@@ -2314,10 +2440,13 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Views.ModelView = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
                 Title="Class scores", Tag="ModelPlot", MaxLabels=1);
             obj.Axes.Confusion = confusionAxes(nexttile(layout, 2), "ConfusionPlot");
+            obj.Headers.Confusion = patworks.app.internal.TileHeader(obj.Axes.Confusion, Tag="ConfusionPlot");
+            obj.own(obj.Headers.Confusion);
             middle = uigridlayout(panel, [1 3], 'ColumnWidth', {'1x', 'fit', 200}, common{:});
             obj.UI.StatisticsTitle = uilabel(middle, 'Text', ...
                 'Statistics per cohort (patworks.metrics.classificationReport)', 'Tag', 'StatisticsTitle', ...
-                'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text);
+                'FontName', T.FontName, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'FontColor', T.Text, ...
+                'Tooltip', char(mccTooltip()));
             uilabel(middle, 'Text', 'Confusion of', 'FontColor', T.Text);
             names = cellstr(string(obj.StatisticsTable.Cohort));
             obj.UI.ReportCohort = uidropdown(middle, 'Tag', 'ReportCohort', 'Items', names, ...
@@ -2338,8 +2467,13 @@ classdef Validation < patworks.app.internal.AppWindow
             layout = tiledlayout(holder, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
             obj.Axes.CompareBaseline = confusionAxes(nexttile(layout, 1), "CompareBaseline");
             obj.Axes.CompareCandidate = confusionAxes(nexttile(layout, 2), "CompareCandidate");
+            for name = ["CompareBaseline", "CompareCandidate"]
+                obj.Headers.(name) = patworks.app.internal.TileHeader(obj.Axes.(name), Tag=name);
+                obj.own(obj.Headers.(name));
+            end
+            % McNemar's test under the plots: a label, never the tiles' titles.
             obj.UI.CompareNote = uilabel(panel, 'Text', '', 'Tag', 'CompareNote', 'WordWrap', 'on', ...
-                'FontName', T.FontName, 'FontColor', T.MutedText);
+                'FontName', T.FontName, 'FontColor', T.Text, 'Tooltip', char(mcnemarTooltip()));
             obj.UI.Comparison = uitable(panel, 'Tag', 'ComparisonTable', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
         end
@@ -2357,11 +2491,14 @@ classdef Validation < patworks.app.internal.AppWindow
                 addStyle(obj.UI.Statistics, uistyle('FontColor', T.Error), 'row', seenRows);
             end
             if obj.Task == "classification"
+                % MCC from each row's report; NaN (undefined, or SIMCA's
+                % membership, where one label per row is not given) is "–".
+                mcc = cellfun(@(report) report.MCC, obj.ClassReportTable.Report);
                 cells = [cellstr(shown), num2cell(stats.N), ...
-                    cellstr(replace(compose("%.3f", [stats.Accuracy, stats.BalancedAccuracy, stats.MacroF1]), ...
-                    "NaN", "–")), num2cell(stats.NotAssigned)];
+                    cellstr(replace(compose("%.3f", [stats.Accuracy, stats.BalancedAccuracy, stats.MacroF1, ...
+                    mcc(:)]), "NaN", "–")), num2cell(stats.NotAssigned)];
                 set(obj.UI.Statistics, 'Data', cells, 'ColumnName', ...
-                    {'Cohort', 'N', 'Accuracy', 'Balanced', 'Macro F1', 'No class'});
+                    {'Cohort', 'N', 'Accuracy', 'Balanced', 'Macro F1', 'MCC', 'No class'});
                 return
             end
             measure = repmat("RMSEP", numel(names), 1);
@@ -2519,7 +2656,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 elseif ~startsWith(obj.ReportCohort, "Calibration")
                     subtitle = "Predicted by the fitted model";
                 end
-                drawConfusion(obj.Axes.Confusion, report, "Confusion · " + obj.ReportCohort, subtitle);
+                drawConfusion(obj.Axes.Confusion, obj.Headers.Confusion, report, "Confusion · " + obj.ReportCohort, ...
+                    subtitle);
                 obj.UI.ClassReport.Data = reportCells(report);
                 obj.UI.ClassReport.ColumnName = reportColumns(report);
             end
@@ -2643,28 +2781,28 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             obj.Drawn.Compare = key;
             if isempty(entry.Value)
-                cla(obj.Axes.CompareBaseline);
-                cla(obj.Axes.CompareCandidate);
-                obj.Axes.CompareBaseline.Title.String = '';
-                obj.Axes.CompareCandidate.Title.String = '';
+                for name = ["CompareBaseline", "CompareCandidate"]
+                    cla(obj.Axes.(name));
+                    obj.Headers.(name).setTitle("");
+                    obj.Headers.(name).setInfo("");
+                end
                 obj.UI.CompareNote.Text = char(entry.Message);
                 set(obj.UI.Comparison, 'Data', {}, 'ColumnName', {});
                 return
             end
             c = entry.Value;
             rows = numel(obj.pairRows(state.Cohort));
-            drawConfusion(obj.Axes.CompareBaseline, c.Baseline, "Baseline · " + state.Cohort, ...
-                rows + " rows with a known class");
-            drawConfusion(obj.Axes.CompareCandidate, c.Candidate, "This model · " + state.Cohort, ...
-                rows + " rows with a known class");
-            obj.UI.CompareNote.Text = char("No statistical test is run: PATworks has no paired test " + ...
-                "for classes, so compare the two confusion matrices of the same rows (predicted labels).");
+            drawConfusion(obj.Axes.CompareBaseline, obj.Headers.CompareBaseline, c.Baseline, ...
+                "Baseline · " + state.Cohort, rows + " rows with a known class");
+            drawConfusion(obj.Axes.CompareCandidate, obj.Headers.CompareCandidate, c.Candidate, ...
+                "This model · " + state.Cohort, rows + " rows with a known class");
+            obj.UI.CompareNote.Text = char(strjoin(mcnemarLines(c, lower(state.Cohort) + " rows"), newline));
             ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
             reports = [c.Baseline; c.Candidate];
             cells = [{'Baseline'; 'This model'}, ratio([reports.Accuracy].'), ratio([reports.BalancedAccuracy].'), ...
-                ratio([reports.MacroF1].'), num2cell([reports.NumNotAssigned].')];
+                ratio([reports.MacroF1].'), ratio([reports.MCC].'), num2cell([reports.NumNotAssigned].')];
             set(obj.UI.Comparison, 'Data', cells, 'ColumnName', ...
-                {'Model', 'Accuracy', 'Balanced', 'Macro F1', 'No class'});
+                {'Model', 'Accuracy', 'Balanced', 'Macro F1', 'MCC', 'No class'});
         end
 
         function drawPrediction(obj)
@@ -2963,6 +3101,11 @@ function [statistics, reports] = addClassReport(statistics, reports, name, repor
     reports(end+1, :) = {name, {report}};
 end
 
+function tf = hasReplicates(ids)
+    % Some SampleID given to several rows (replicate scans of one specimen).
+    tf = numel(unique(ids)) < numel(ids);
+end
+
 function ax = confusionAxes(ax, tag)
     T = patworks.app.internal.AppTheme;
     patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
@@ -2979,9 +3122,10 @@ function ax = confusionAxes(ax, tag)
     disableDefaultInteractivity(ax);
 end
 
-function drawConfusion(ax, report, heading, subtitle)
+function drawConfusion(ax, header, report, heading, subtitle)
     % Cells coloured by row share (viridis), with the count and the share,
-    % as the Classification window draws them.
+    % as the Classification window draws them; the heading in the tile's
+    % TileHeader.
     T = patworks.app.internal.AppTheme;
     delete(findobj(ax, 'Tag', 'ConfusionCells'));
     delete(findobj(ax, 'Tag', 'ConfusionText'));
@@ -3025,15 +3169,70 @@ function drawConfusion(ax, report, heading, subtitle)
         ax.XLabel.String = "Accepted by class model (a row may count in several)";
     end
     ax.YLabel.String = "True class";
-    ax.Title.String = heading;
-    ax.Subtitle.String = subtitle;
+    header.setTitle(heading);
+    header.setInfo(subtitle);
+end
+
+function text = mccTooltip()
+    text = "MCC: Matthews correlation coefficient: 1 perfect, 0 chance; – = undefined " + ...
+        "(all assignments in one class). Per class: the class against all others. " + ...
+        "SIMCA's overall MCC is – (a row may be accepted by several class models or none).";
+end
+
+function text = mcnemarTooltip()
+    text = "McNemar's test (McNemar 1947), patworks.metrics.pairedClassifierComparison: " + ...
+        "b = units only the baseline classifies correctly, c = units only this model does. " + ...
+        "Exact p: two-sided binomial test of the b + c discordant units; mid-p: its less " + ...
+        "conservative variant (Fagerland, Lydersen and Laake 2013); the continuity-corrected " + ...
+        "chi-square is in result(app).Comparison for reference. The unit is the specimen when " + ...
+        "replicate scans share a SampleID (majority vote per specimen). A row with no class " + ...
+        "counts as wrong.";
+end
+
+function lines = mcnemarLines(c, where)
+    % The test of the cohort rows (and of the CVs) as lines of text.
+    lines = pairedLines(c.Paired, c.Message, "McNemar's test on the " + where);
+    if ~isempty(c.CVPaired) || strlength(c.CVMessage) > 0
+        lines = [lines, pairedLines(c.CVPaired, c.CVMessage, "McNemar's test of the cross-validations")];
+    end
+end
+
+function lines = pairedLines(paired, message, heading)
+    if isempty(paired)
+        lines = heading + " was not run: " + message;
+        return
+    end
+    t = paired.Summary;
+    unit = "";
+    if paired.Unit == "specimen"
+        unit = " (unit: specimen)";
+    end
+    lines = [heading + unit + ": b = " + t.OnlyACorrect + " (only the baseline right), c = " + ...
+        t.OnlyBCorrect + " (only this model right); exact p = " + pText(t.PValueExact) + ...
+        ", mid-p = " + pText(t.PValueMidP), ...
+        "Accuracy " + deltaText(t.Accuracy_A, t.Accuracy_B, t.DeltaAccuracy) + ...
+        " · balanced accuracy " + deltaText(t.BalancedAccuracy_A, t.BalancedAccuracy_B, t.DeltaBalancedAccuracy) + ...
+        " · MCC " + deltaText(t.MCC_A, t.MCC_B, t.DeltaMCC)];
+end
+
+function text = deltaText(a, b, delta)
+    % "0.900 → 0.967 (+0.067)"; NaN as "–".
+    text = replace(replace(sprintf("%.3f → %.3f (%+.3f)", a, b, delta), "+NaN", "–"), "NaN", "–");
+end
+
+function text = pText(p)
+    if p < 0.001
+        text = "< 0.001";
+    else
+        text = sprintf("%.3f", p);
+    end
 end
 
 function cells = reportCells(report)
     perClass = report.PerClass;
     ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
     cells = [cellstr(string(perClass.Class)), num2cell(perClass.Support), ratio(perClass.Sensitivity), ...
-        ratio(perClass.Specificity), ratio(perClass.Precision), ratio(perClass.F1), ...
+        ratio(perClass.Specificity), ratio(perClass.Precision), ratio(perClass.F1), ratio(perClass.MCC), ...
         num2cell(perClass.NotAssigned)];
     if report.Mode == "membership"
         cells = [cells, num2cell(perClass.Multiple)];
@@ -3041,7 +3240,7 @@ function cells = reportCells(report)
 end
 
 function names = reportColumns(report)
-    names = {'Class', 'N', 'Sensitivity', 'Specificity', 'Precision', 'F1', 'No class'};
+    names = {'Class', 'N', 'Sensitivity', 'Specificity', 'Precision', 'F1', 'MCC', 'No class'};
     if report.Mode == "membership"
         names{end+1} = 'Several';
     end
@@ -3151,6 +3350,16 @@ end
 
 function text = textLiteral(value)
     text = """" + replace(string(value), """", """""") + """";
+end
+
+function text = messageLiteral(value)
+    % A string literal of a message that may span lines.
+    text = strjoin(reshape(textLiteral(splitlines(string(value))), 1, []), " + newline + ");
+end
+
+function text = oneLine(value)
+    % Text on one comment line.
+    text = strjoin(reshape(splitlines(strtrim(string(value))), 1, []), " ");
 end
 
 function text = numberLiteral(value)

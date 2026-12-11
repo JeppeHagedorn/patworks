@@ -888,20 +888,35 @@ with the class limits, the votes or vote shares of SVM-DA and k-NN; the
 two classes from the drop-downs, <code>setClassPair(app, a, b)</code>), coloured by
 true class with each cohort's marker, and the confusion matrix and
 per-class report (<code>patworks.metrics.classificationReport</code>: support,
-sensitivity, specificity, precision, F1, no class) of the cohort chosen
-(<strong>Confusion of</strong>, <code>showReport(app, &quot;Test&quot;)</code>). <code>Statistics</code> has one row
-per cohort: the calibration fit, the CV (the pooled held-out predictions
-of <code>CV=</code>), test and validation rows with a known class, with N, accuracy,
-balanced accuracy, macro F1 and the rows given no class;
-<code>result(app).ClassReports</code> holds each row's full report. SIMCA is judged
+sensitivity, specificity, precision, F1, MCC, no class) of the cohort
+chosen (<strong>Confusion of</strong>, <code>showReport(app, &quot;Test&quot;)</code>). <code>Statistics</code> has one
+row per cohort: the calibration fit, the CV (the pooled held-out
+predictions of <code>CV=</code>), test and validation rows with a known class, with
+N, accuracy, balanced accuracy, macro F1, MCC (Matthews correlation: 1
+perfect, 0 chance; "–" where it is undefined, i.e. all assignments in one
+class, and for SIMCA's membership) and the rows given no class;
+<code>result(app).ClassReports</code> holds each row's full report (the MCC
+included; <code>result(app).Statistics</code> keeps its columns). SIMCA is judged
 per class model, from its membership (<code>diagnostics(...).Membership</code>), as
 in the Classification window; its CV row comes from the pooled strict
 labels.</li>
 <li><strong>Compare</strong> shows the baseline's and this model's confusion matrices on
-the same cohort rows, side by side, with the accuracy, balanced accuracy
-and macro F1 of both. No statistical test is run (PATworks has no paired
-test for classes, such as McNemar's, and the window does not invent one);
-<code>Comparison</code> is the two reports, with <code>Test</code> "none".</li>
+the same cohort rows, side by side, with the accuracy, balanced accuracy,
+macro F1 and MCC of both, and tests them with McNemar's paired test
+(<code>patworks.metrics.pairedClassifierComparison</code>, run when the view is
+computed, as the comparison is): b (rows only the baseline classifies
+correctly) and c (only this model), the exact two-sided p-value and the
+mid-p (Fagerland et al. 2013), and the accuracy, balanced accuracy and MCC
+of both with their differences. When replicate scans share a SampleID the
+specimen is the unit (majority vote per specimen; the note says <em>unit:
+specimen</em>). With <code>BaselineCV=</code> (the baseline's <code>crossValidate</code> result on
+the same splits as <code>CV=</code>) the two cross-validations are tested as well; a
+repeated cross-validation, in which a row is held out more than once, is
+refused (its predictions are not independent) and the note says why.
+<code>Comparison</code> holds the two reports, <code>Test</code> ("McNemar", or "none" when the
+test was refused), <code>Paired</code> (the full <code>pairedClassifierComparison</code>
+result), <code>Message</code> (why it was refused) and <code>CVPaired</code>, <code>CVMessage</code> for
+the cross-validations; the generated code makes the same calls.</li>
 <li><strong>Method performance</strong> is for continuous results and is off. Of the
 reports, the CV report takes a classifier; the model, comparison and
 method reports are off, with a tooltip that says why.</li>

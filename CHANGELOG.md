@@ -65,6 +65,18 @@ All notable changes to **PATworks** are documented in this file.
   because its predictions are not independent; with `SpecimenID` the unit
   is the specimen (majority vote of its scans). See
   `docs/PAIRED_MODEL_COMPARISON.md`.
+- `patworks.app.Validation` (classifiers): the Statistics table and the
+  per-class report show the MCC ("–" where undefined, and for SIMCA's
+  membership overall). The Compare view runs McNemar's test of the
+  baseline and this model on the cohort rows with
+  `pairedClassifierComparison` when the view is computed: b and c, exact p,
+  mid-p, and the accuracy, balanced accuracy and MCC of both with their
+  differences; the unit is the specimen when replicate scans share a
+  SampleID. `BaselineCV=` (and `BaselineCVName=`) tests the two
+  cross-validations as well; a repeated cross-validation is refused with
+  its message. `result(app).Comparison` gains `Test` "McNemar", `Paired`,
+  `Message`, `CVPaired` and `CVMessage`, and the generated code makes the
+  same calls. The confusion plots' headings use `TileHeader`.
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
   Preprocessing, Variable selection, Model / Classification, Diagnostics
