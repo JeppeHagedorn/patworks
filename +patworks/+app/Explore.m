@@ -1173,9 +1173,12 @@ classdef Explore < patworks.app.internal.AppWindow
             continuous = colors.Kind == "continuous";
             if continuous
                 if isempty(scale) || ~isvalid(scale)
+                    % Horizontal, above the two scatter views: an east bar
+                    % took about 65 px of width from both of them (and the
+                    % loadings) at 1024 px, where width is what they lack.
                     scale = patworks.app.internal.ColorScale( ...
                         [obj.Plots.Map.Axes, obj.Plots.Diagnostics.Axes], colors.Limits, colors.Label, ...
-                        Tag="ColorScale");
+                        Tag="ColorScale", Tile="north");
                     obj.own(scale);
                     obj.Plots.Scale = scale;
                 else

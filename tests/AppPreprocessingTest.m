@@ -1054,6 +1054,29 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 'patworks:app:Position');
         end
 
+        function aLongSummaryWrapsAndIsNeverCut(testCase)
+            % The data summary wraps in a row tall enough for every line:
+            % a long name and the counts are both there, never cut.
+            [X, axisValues] = exampleSpectra();
+            name = strjoin(repmat("Long process batch name", 1, 6), " ");
+            data = patworks.SpectralData(X, Axis=axisValues, Name=name);
+            app = testCase.launch(data, Steps="SNV");
+            label = control(app, 'Summary');
+            testCase.verifyEqual(string(label.WordWrap), "on");
+            testCase.verifySubstring(string(label.Text), name);
+            testCase.verifySubstring(string(label.Text), "12 spectra × 61 variables");
+            % 143 characters of name at most about 50 a line (308 px of
+            % sidebar), and the counts on their own line: at least four
+            % lines of 12 pt text (about 16 px each).
+            grid = label.Parent;
+            testCase.verifyGreaterThanOrEqual(grid.RowHeight{label.Layout.Row}, 4 * 16);
+            % A short summary keeps one control row.
+            short = testCase.launch(exampleSpectra(), Steps="SNV");
+            label = control(short, 'Summary');
+            testCase.verifyEqual(label.Parent.RowHeight{label.Layout.Row}, ...
+                patworks.app.internal.AppTheme.RowHeight);
+        end
+
         function spectralDataSuppliesAxisColourAndName(testCase)
             [X, axisValues, y] = exampleSpectra();
             cal = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm", ...

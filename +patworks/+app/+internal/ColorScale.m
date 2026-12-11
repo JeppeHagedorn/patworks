@@ -10,10 +10,12 @@ classdef ColorScale < handle
     %
     %   Options:
     %       Tag  - tag of the colour bar
-    %       Tile - "east" (default: a vertical bar beside the whole stack)
-    %              or "south" (a horizontal bar under the last axes, for a
+    %       Tile - "east" (default: a vertical bar beside the whole stack),
+    %              "south" (a horizontal bar under the last axes, for a
     %              scale that only the bottom view uses; the axes keep
-    %              their common width)
+    %              their common width) or "north" (a horizontal bar above
+    %              the layout, for a scale of the top views that must not
+    %              take width from them, as Explore's two scatter views)
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -37,7 +39,7 @@ classdef ColorScale < handle
                 limits (1,2) double {mustBeFinite}
                 label (1,1) string = ""
                 options.Tag (1,1) string = ""
-                options.Tile (1,1) string {mustBeMember(options.Tile, ["east" "south"])} = "east"
+                options.Tile (1,1) string {mustBeMember(options.Tile, ["east" "south" "north"])} = "east"
             end
             S = patworks.plotting.Style;
             if limits(2) <= limits(1)

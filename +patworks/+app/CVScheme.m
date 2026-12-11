@@ -69,7 +69,11 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %                          code names them sampleIDs, a column offered
     %                          under Groups
     %       Rows             - "calibration" (default) or "all": the rows of
-    %                          a SpectralData with several roles to split
+    %                          a SpectralData with several roles to split;
+    %                          with "all", rows with a blank Role among
+    %                          others are split too (cohort "No role"),
+    %                          and "calibration" is then refused
+    %                          (patworks:app:MissingRole)
     %       Curation         - patworks.Curation of the data (from
     %                          patworks.app.Data): its excluded scans are in
     %                          no split
@@ -180,6 +184,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
         Record = []                       % patworks.Curation
         Subsets = struct()                % calibration / all: N, Y, IDs, Cohort, Samples
         HasRoles (1,1) logical = false
+        RolesIncomplete (1,1) logical = false   % Some Role blank (Rows="all" only)
         Columns = strings(1, 0)           % Samples columns offered as groups and classes
         TimeSource (1,1) string = ""      % Column (or vector name) of the time stamps
         ResponseLabel (1,1) string = "y"
@@ -737,10 +742,22 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 end
                 samples = curated.Samples;
                 % The rule every window shares: blank roles are all
-                % calibration or an error, never silently dropped.
-                isCal = patworks.app.internal.calibrationRows(curated, ...
-                    Required=lower(string(options.Rows)) == "calibration", ...
-                    Purpose="the splits index those rows (or open with Rows=""all"")");
+                % calibration or an error, never silently dropped. With
+                % Rows="all" every row is split whatever its role, so
+                % some blank roles are no guess: they are shown as "No
+                % role" and only the calibration rows are refused.
+                splitAll = lower(string(options.Rows)) == "all";
+                try
+                    isCal = patworks.app.internal.calibrationRows(curated, ...
+                        Required=~splitAll, ...
+                        Purpose="the splits index those rows (or open with Rows=""all"")");
+                catch problem
+                    if ~(splitAll && problem.identifier == "patworks:app:MissingRole")
+                        rethrow(problem);
+                    end
+                    obj.RolesIncomplete = true;
+                    isCal = true(curated.NumSamples, 1);
+                end
                 obj.HasRoles = any(isCal) && any(~isCal);
                 obj.Subsets.all = describeRows(curated);
                 obj.Subsets.calibration = obj.Subsets.all;
@@ -1247,6 +1264,15 @@ classdef CVScheme < patworks.app.internal.AppWindow
             if ~ismember(value, ["calibration", "all"])
                 error('patworks:app:Rows', 'Split the "calibration" rows or "all" rows.');
             end
+            if obj.RolesIncomplete
+                % Some rows have no Role: only every row can be split.
+                if value == "calibration"
+                    error('patworks:app:MissingRole', ...
+                        ['Some rows have no Role, so there are no calibration rows to split: ' ...
+                        'give every row a Role, or keep Rows="all".']);
+                end
+                return
+            end
             if ~obj.HasRoles
                 value = "calibration";   % one set of rows: both are the same
             end
@@ -1736,7 +1762,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
         function text = subtitle(obj, state, checks)
             rows = obj.subset(state.Rows);
             text = rows.N + " rows";
-            if obj.HasRoles
+            if obj.RolesIncomplete
+                text = rows.N + " rows (every row; some have no Role)";
+            elseif obj.HasRoles
                 if state.Rows == "calibration"
                     text = rows.N + " calibration rows";
                 else
@@ -1886,7 +1914,12 @@ function rows = describeRows(data)
     cohort = repmat("Calibration", count, 1);
     if ismember('Role', samples.Properties.VariableNames)
         roles = string(samples.Role);
-        roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
+        blank = ismissing(roles) | strlength(roles) == 0;
+        if all(blank)
+            roles(:) = "calibration";   % no roles given: every row is calibration
+        else
+            roles(blank) = "no role";   % only with Rows="all": named, never guessed
+        end
         cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
     end
     rows = struct('N', count, 'Y', y, 'IDs', string(data.SampleID), 'Cohort', cohort, ...

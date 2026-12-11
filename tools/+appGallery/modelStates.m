@@ -29,7 +29,8 @@ function app = openModel(position, varargin)
 end
 
 function app = modelCVState(data, position)
-    % The Vis-NIR range without the noisy high-absorbance end, then SNV.
+    % Beer is Vis-NIR (400-2250 nm): keep the NIR range 1100-1850 nm (no
+    % visible part, not the noisy high-absorbance end), then SNV.
     recipe = patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=1100, End=1850), ...
         patworks.preprocessing.SNV()});
     app = openModel(position, data, Recipe=recipe);
