@@ -40,6 +40,11 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.Legend.String(1:2)), ["Calibration (CV) · 2", "Test · 1"]);
             view.setCohortLabel("Calibration", "");
             testCase.verifyEqual(string(ax.Legend.String(1)), "Calibration · 2");
+            inside = patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), LegendLocation="northwest");
+            testCase.addTeardown(@() delete(inside));
+            inside.setPoints([1; 2], [1; 2], ["Calibration"; "Test"]);
+            testCase.verifyEqual(string(inside.Axes.Legend.Location), "northwest");
+            testCase.verifyEqual(string(inside.Axes.Legend.Orientation), "vertical");
         end
 
         function logAxesAndFixedLimits(testCase)

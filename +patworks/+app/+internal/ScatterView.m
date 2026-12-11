@@ -43,6 +43,8 @@ classdef ScatterView < handle
     %       Tag       - tag of the axes; the title, subtitle and prompt get
     %                   Tag+"Title", Tag+"Info" and Tag+"Prompt"
     %       MaxLabels - most selected points named on the plot (10)
+    %       LegendLocation - "northoutside" (default: one row above the
+    %                   plot) or a corner inside it ("northwest", ...)
     %
     %   Methods:
     %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
@@ -100,6 +102,7 @@ classdef ScatterView < handle
         Highlighted = zeros(1, 0)          % Selected points
         Prompt (1,1) string = ""           % Message shown instead of the points
         MaxLabels (1,1) double = 10        % Most selected points named on the plot
+        LegendLocation (1,1) string = "northoutside"   % Where the legend sits
         MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
         Diagonal (1,1) logical = false     % The 1:1 line, one range for both axes
         FixedXLim = []                     % Limits resetView returns to ([] = automatic)
@@ -148,11 +151,14 @@ classdef ScatterView < handle
                 options.YLabel (1,1) string = ""
                 options.Tag (1,1) string = ""
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
+                options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
+                    ["northoutside", "northwest", "northeast", "southwest", "southeast"])} = "northoutside"
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
             obj.Axes = ax;
             obj.MaxLabels = options.MaxLabels;
+            obj.LegendLocation = options.LegendLocation;
             ax.Tag = options.Tag;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
@@ -712,9 +718,15 @@ classdef ScatterView < handle
             end
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
                 S = patworks.plotting.Style;
-                obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', ...
-                    'Orientation', 'horizontal', 'AutoUpdate', 'off', 'Interpreter', 'none', ...
-                    'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Box', 'off');
+                outside = obj.LegendLocation == "northoutside";
+                orientation = "vertical";
+                if outside
+                    orientation = "horizontal";
+                end
+                obj.Legend = legend(obj.Axes, keys, 'Location', obj.LegendLocation, ...
+                    'Orientation', orientation, 'AutoUpdate', 'off', 'Interpreter', 'none', ...
+                    'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, ...
+                    'Box', matlab.lang.OnOffSwitchState(~outside));
                 obj.Legend.ItemTokenSize = [14 10];
                 obj.Legend.Visible = matlab.lang.OnOffSwitchState(obj.Prompt == "");
             elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
