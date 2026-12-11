@@ -23,7 +23,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Method, "venetian");
             testCase.verifyEqual(app.NumRows, 40);
             expected = patworks.modelSelection.makeSplits(40, Method="venetian", NumFolds=5);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
             code = app.generateCode();
             testCase.verifySubstring(code, "data = patworks.datasets.load(""beer"");");
             testCase.verifySubstring(code, "cal = data.role(""calibration"");");
@@ -73,7 +73,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
                 end
                 cases{k, 1}();
                 expected = patworks.modelSelection.makeSplits(cal.NumSamples, cases{k, 2}{:});
-                testCase.verifyEqual(app.result(), expected, "Case " + k);
+                testCase.verifyEqual(app.result().Splits, expected, "Case " + k);
                 testCase.verifyEqual(runScript(app.generateCode(), d), expected, "Code of case " + k);
             end
             testCase.verifySubstring(app.generateCode(), "Groups=cal.Samples.Batch");
@@ -124,7 +124,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             app.setGroups("SampleID");
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
             testCase.verifyEqual(string(control(app, 'Summary7_2').Text), "replicates kept together");
-            testCase.verifyEqual(runScript(app.generateCode(), d), app.result());
+            testCase.verifyEqual(runScript(app.generateCode(), d), app.result().Splits);
         end
 
         function replicatesAreKeptTogetherByDefault(testCase)
@@ -138,7 +138,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             cal = d.role("calibration");
             expected = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", ...
                 NumFolds=5, Groups=cal.Samples.SampleID);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
             code = app.generateCode();
             testCase.verifySubstring(code, "Groups=cal.Samples.SampleID");
@@ -162,7 +162,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             design = patworks.app.internal.defaultSplits(12, SampleIDs=d.SampleID);
             testCase.verifyEqual(app.Settings.NumFolds, 4);
             testCase.verifyEqual(app.Groups, "SampleID");
-            testCase.verifyEqual(app.result(), design.Splits);
+            testCase.verifyEqual(app.result().Splits, design.Splits);
             testCase.verifyEqual(runScript(app.generateCode(), d), design.Splits);
             % A class of three samples (no replicates): 3 splits, by class.
             single = patworks.SpectralData(X, Axis=axisValues, Y=sample, ...
@@ -172,7 +172,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
                 Classes=single.Samples.Class);
             testCase.verifyEqual(app.Settings.NumFolds, 3);
             testCase.verifyEqual(app.Groups, "");
-            testCase.verifyEqual(app.result(), design.Splits);
+            testCase.verifyEqual(app.result().Splits, design.Splits);
             % NumFolds given is kept.
             app = testCase.launch(d, NumFolds=2);
             testCase.verifyEqual(app.Settings.NumFolds, 2);
@@ -187,11 +187,11 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             design = patworks.app.internal.defaultSplits(12, SampleIDs=sampleIDs);
             testCase.verifyEqual(app.Groups, "sampleIDs");
             testCase.verifyEqual(app.Settings.NumFolds, 4);
-            testCase.verifyEqual(app.result(), design.Splits);
+            testCase.verifyEqual(app.result().Splits, design.Splits);
             testCase.verifyEmpty(app.Checks.LeakingSampleIDs);
             code = app.generateCode();
             testCase.verifySubstring(code, "Groups=sampleIDs");
-            testCase.verifyTrue(isequal(app.result(), runSampleIDScript(code, y, sampleIDs)));
+            testCase.verifyTrue(isequal(app.result().Splits, runSampleIDScript(code, y, sampleIDs)));
             testCase.verifyTrue(ismember("sampleIDs", string(control(app, 'Groups').Items)), ...
                 'The IDs can be chosen under Groups.');
             % Without repeats nothing is grouped.
@@ -204,19 +204,19 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             d = exampleData();
             app = testCase.launch(d);
             app.setOption("NumFolds", 3);
-            expected = app.result();
+            expected = app.result().Splits;
             code = app.generateCode();
             close(app);
             testCase.assertTrue(isvalid(app));
             testCase.verifyTrue(app.IsClosed);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
             testCase.verifyEqual(app.generateCode(), code);
             testCase.verifyEqual(app.Method, "venetian");
             testCase.verifyError(@() app.setMethod("kfold"), 'patworks:app:Closed');
             testCase.verifyError(@() app.sortRows("y"), 'patworks:app:Closed');
             testCase.verifyError(@() app.holdForCompare(), 'patworks:app:Closed');
             testCase.verifyError(@() app.undo(), 'patworks:app:Closed');
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
         end
 
         function rowsAndCohorts(testCase)
@@ -234,7 +234,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifyFalse(contains(code, "role("));
             testCase.verifySubstring(code, "makeSplits(data.NumSamples");
-            testCase.verifyEqual(runScript(code, d), app.result());
+            testCase.verifyEqual(runScript(code, d), app.result().Splits);
             testCase.verifySubstring(string(app.Graphics.Map.Subtitle.String), "24 rows (every role)");
             app.undo();
             testCase.verifyEqual(app.NumRows, 18);
@@ -244,21 +244,21 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
         function undoRedoAndTheViewIsNotAChange(testCase)
             d = exampleData();
             app = testCase.launch(d);
-            first = app.result();
+            first = app.result().Splits;
             app.setOption("NumFolds", 3);
             testCase.verifyTrue(app.IsDirty);
-            testCase.verifyNumElements(app.result(), 3);
+            testCase.verifyNumElements(app.result().Splits, 3);
             app.sortRows("y");
             testCase.verifyEqual(app.SortBy, "y");
             app.undo();
-            testCase.verifyEqual(app.result(), first);
+            testCase.verifyEqual(app.result().Splits, first);
             testCase.verifyFalse(app.IsDirty, 'Back at the opened scheme: nothing to hand back.');
             app.redo();
-            testCase.verifyNumElements(app.result(), 3);
+            testCase.verifyNumElements(app.result().Splits, 3);
             key(app, 'z', {'control'});
-            testCase.verifyEqual(app.result(), first);
+            testCase.verifyEqual(app.result().Splits, first);
             key(app, 'z', {'control', 'shift'});
-            testCase.verifyNumElements(app.result(), 3);
+            testCase.verifyNumElements(app.result().Splits, 3);
             % Undo recalls the cached scheme: the compute time is (almost) nothing.
             testCase.verifyEqual(app.Timings.Action(end), "Redo");
         end
@@ -266,20 +266,20 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
         function aRejectedSettingLeavesTheSchemeAsItWas(testCase)
             d = exampleData();
             app = testCase.launch(d);
-            before = app.result();
+            before = app.result().Splits;
             testCase.verifyError(@() app.setOption("NumFolds", 100), 'patworks:modelSelection:InvalidSplitSettings');
-            testCase.verifyEqual(app.result(), before);
+            testCase.verifyEqual(app.result().Splits, before);
             % Through the settings form: reported under it and in the status bar.
             folds = control(app, 'option:NumFolds');
             folds.Value = 100;
             folds.ValueChangedFcn(folds, []);
             testCase.verifySubstring(app.Status, "Not applied");
-            testCase.verifyNotEmpty(app.result());
-            testCase.verifyEqual(app.result(), before);
+            testCase.verifyNotEmpty(app.result().Splits);
+            testCase.verifyEqual(app.result().Splits, before);
             folds = control(app, 'option:NumFolds');
             folds.Value = 4;
             folds.ValueChangedFcn(folds, []);
-            testCase.verifyNumElements(app.result(), 4);
+            testCase.verifyNumElements(app.result().Splits, 4);
             testCase.verifyError(@() app.setOption("Folds", 3), 'patworks:app:UnknownOption');
             testCase.verifyError(@() app.setMethod("bootstrap"), 'patworks:app:Method');
             testCase.verifyError(@() app.setMethod("supplied"), 'patworks:app:NoSuppliedSplits');
@@ -363,7 +363,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
                 splits = designs{k, 1};
                 app = testCase.launch(d, Splits=splits);
                 testCase.verifyEqual(app.Method, "supplied");
-                testCase.verifyEqual(app.result(), splits, "Design " + k);
+                testCase.verifyEqual(app.result().Splits, splits, "Design " + k);
                 code = app.generateCode();
                 testCase.verifyEqual(runScript(code, d), splits, "Code of design " + k);
                 if designs{k, 2} == "predefined"
@@ -372,10 +372,10 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(app.Graphics.Map.Title.String), "Splits · supplied");
                 % Another method, and back.
                 app.setMethod("venetian");
-                testCase.verifyEqual(app.result(), patworks.modelSelection.makeSplits(n, ...
+                testCase.verifyEqual(app.result().Splits, patworks.modelSelection.makeSplits(n, ...
                     Method="venetian", NumFolds=5));
                 setDropdown(control(app, 'Method'), 'supplied');
-                testCase.verifyEqual(app.result(), splits);
+                testCase.verifyEqual(app.result().Splits, splits);
                 close(app);
             end
             % Rows of another size, or not a split struct.
@@ -400,7 +400,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.addTeardown(@() closeApp(app));
             expected = patworks.modelSelection.makeSplits(12, Method="group", NumFolds=3, ...
                 Seed=2300, Groups=groups);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
             code = app.generateCode();
             testCase.verifySubstring(code, "makeSplits(numel(y), Method=""group""");
             testCase.verifyEqual(runVectorScript(code, y, groups), expected);
@@ -414,7 +414,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'KeepGroups').Enable), "off");
             app.sortRows("time");
             image = findall(app.Figure, 'Tag', 'SplitMap');
-            testCase.verifyEqual(image.CData(1, :), codesOf(app.result(), 12), 'Row 12 is the earliest.');
+            testCase.verifyEqual(image.CData(1, :), codesOf(app.result().Splits, 12), 'Row 12 is the earliest.');
             app.sortRows("y");
             % A click on the map names the sample and its role there.
             image.ButtonDownFcn(image, struct('IntersectionPoint', [1 1 0]));
@@ -440,7 +440,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.NumRows, curated.NumSamples);
             expected = patworks.modelSelection.makeSplits(curated.NumSamples, Method="kfold", ...
                 NumFolds=5, Seed=2300, Groups=curated.Samples.Batch);
-            testCase.verifyEqual(app.result(), expected);
+            testCase.verifyEqual(app.result().Splits, expected);
             code = app.generateCode();
             testCase.verifySubstring(code, "cal = dataCurated.role(""calibration"");");
             testCase.verifyEqual(runScript(code, d), expected);
@@ -462,7 +462,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'Summary8_2').Text), "no y");
             testCase.verifyError(@() app.sortRows("y"), 'patworks:app:SortBy');
             testCase.verifyError(@() app.sortRows("time"), 'patworks:app:SortBy');
-            testCase.verifyEqual(runScript(app.generateCode(), plain), app.result());
+            testCase.verifyEqual(runScript(app.generateCode(), plain), app.result().Splits);
             testCase.verifySubstring(app.generateCode(), "makeSplits(data.NumSamples");
         end
 
@@ -471,7 +471,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             y = randn(stream, 300, 1);
             app = patworks.app.CVScheme(y, Method="kfold", NumFolds=10, NumRepeats=3, Visible="off");
             testCase.addTeardown(@() closeApp(app));
-            testCase.verifyNumElements(app.result(), 30);
+            testCase.verifyNumElements(app.result().Splits, 30);
             testCase.verifyNumElements(app.Graphics.Map.XTick, 10);
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
             separators = findall(app.Figure, 'Tag', 'RepeatSeparators');
@@ -482,7 +482,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "rows never tested");
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
             app.setMethod("loo");
-            testCase.verifyNumElements(app.result(), 300);
+            testCase.verifyNumElements(app.result().Splits, 300);
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Split (one left out)");
         end
 
@@ -538,6 +538,30 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(held(), "1 row (2.5 %) · training 97.5 %");
         end
 
+        function resultCarriesTheChecksAndTheSchemeThatMakesTheSplits(testCase)
+            d = exampleData();
+            app = testCase.launch(d);
+            app.setMethod("kfold");
+            app.setOption("NumFolds", 4);
+            r = app.result();
+            testCase.verifyEqual(string(fieldnames(r)).', ["Splits" "Checks" "Scheme" "Restore"]);
+            testCase.verifyEqual(r.Checks, app.Checks);
+            testCase.verifyEqual(r.Scheme.Method, "kfold");
+            testCase.verifyEqual(r.Scheme.NumFolds, 4);
+            % The Scheme is the makeSplits call: it makes the splits again.
+            pairs = namedargs2cell(r.Scheme);
+            testCase.verifyEqual(patworks.modelSelection.makeSplits(app.NumRows, pairs{:}), r.Splits);
+
+            % Supplied splits in fold order: a predefined scheme.
+            supplied = patworks.modelSelection.makeSplits(app.NumRows, Method="venetian", NumFolds=3);
+            inspected = testCase.launch(d, Splits=supplied);
+            s = inspected.result();
+            testCase.verifyEqual(s.Scheme.Method, "predefined");
+            pairs = namedargs2cell(s.Scheme);
+            testCase.verifyEqual(patworks.modelSelection.makeSplits(app.NumRows, pairs{:}), s.Splits);
+            testCase.verifyEqual(s.Splits, supplied);
+        end
+
         function useSplitsFiresCommittedAndPickReturnsIt(testCase)
             d = exampleData();
             app = testCase.launch(d);
@@ -554,7 +578,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             previous = patworks.app.internal.AppWindow.pickHook(@(w) w.commit());
             testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(previous));
             s = patworks.app.CVScheme.pick(d, NumFolds=4, Visible="off");
-            testCase.verifyNumElements(s, 4);
+            testCase.verifyNumElements(s.Splits, 4);
             patworks.app.internal.AppWindow.pickHook(@(w) close(w));
             testCase.verifyEqual(patworks.app.CVScheme.pick(d, Visible="off"), []);
         end

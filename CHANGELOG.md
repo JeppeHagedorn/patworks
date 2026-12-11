@@ -433,6 +433,38 @@ All notable changes to **PATworks** are documented in this file.
   to all rows instead of per fold.
 
 ### Changed
+- Apps (experimental): one hand-off contract across the windows, so the
+  result of one is the input of the next (`docs/APPS.md`, "Handing results
+  from one window to the next"). Breaking for scripts that read the old
+  fields:
+  - every window's `result(app)` has a `Restore` field, and reopening with
+    `Restore=` on the same inputs computes nothing again: Data keeps the
+    atypical order, Preprocessing its fitted steps (up to a million
+    numbers of spectra), CVScheme every scheme and the held one,
+    VariableSelection every run, Explore every PCA fit and UMAP or t-SNE
+    map. In Data a `Curation=` given with a Restore replaces its curation;
+  - `patworks.app.CVScheme`: `result(app)` is a struct of `Splits` (the
+    split struct it returned before), `Checks`, `Scheme` (the `makeSplits`
+    options that make the splits) and `Restore`;
+  - `patworks.app.Data`: `result(app)` no longer repeats the input as
+    `Original` (it is `app.Original`); the role rule of the other windows
+    applies (some blank roles raise `patworks:app:MissingRole`);
+  - `patworks.app.Preprocessing`: `Test` is `TestProcessed`;
+  - `patworks.app.Model`, `patworks.app.Classification`: `Model=` (the
+    catalogue name) is `Estimator=`; `Test` is `TestPredicted`;
+  - `patworks.app.Explore`: `Model` (fitted) is `Fitted`, with the unfitted
+    `PCA` beside it; `Selection` and `SelectedRows` are `Samples`, a table
+    of `Row`, `SampleID` and `Occurrence` that names replicate scans
+    apart; `Curation=` must be a `patworks.Curation` (MATLAB's `mustBeA`
+    error, was `patworks:app:CurationType`); the code names the models
+    `pca` and `pcaFitted`;
+  - `patworks.app.VariableSelection`: the `Preprocessing` and `Ranges`
+    fields are gone; `Selection` holds `Kind`, `Step` and `Ranges`, and
+    `Recipe` is the recipe passed with `Step` appended (the recipe passed
+    when nothing is accepted). Accepted ranges are a
+    `patworks.preprocessing.RangeSelector(Ranges=...)` in axis units, not
+    an `IndexSelector` column mask, so they keep the same variables when
+    the axis is cut.
 - `patworks.plot.classScores` puts its legend outside the axes
   (`northeastoutside`): inside, it hid the samples far from both classes,
   which sit in the upper right corner of a Coomans plot.

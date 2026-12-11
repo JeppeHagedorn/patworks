@@ -54,7 +54,8 @@ classdef Classification < patworks.app.internal.AppWindow
     %                      Method="venetian", NumFolds=K, Labels=y), K = 5
     %                      or the size of the smallest class; Groups=
     %                      SampleID added when SampleIDs repeat)
-    %       Model        - the classifier to start with (default "PLSDA"; see
+    %       Estimator    - the classifier to start with, by catalogue name
+    %                      (default "PLSDA"; see
     %                      patworks.app.Classification.catalogue())
     %       Axis, Test, TestLabels - with a matrix X only: one coordinate per
     %                      variable, test spectra and their classes
@@ -111,9 +112,9 @@ classdef Classification < patworks.app.internal.AppWindow
     %
     %   Example:
     %       d = patworks.datasets.load("iris");
-    %       app = patworks.app.Classification(d, Model="SIMCA", Visible="off");
+    %       app = patworks.app.Classification(d, Estimator="SIMCA", Visible="off");
     %       runCrossValidation(app);
-    %       r = result(app);       % Model, Fitted, CV, Curve, Report, Test, TestReport
+    %       r = result(app);       % Model, Fitted, CV, Curve, Report, TestPredicted, TestReport
     %       disp(r.Report.PerClass(:, ["Class" "Sensitivity" "Specificity"]))
     %       disp(generateCode(app))
     %       close(app)
@@ -194,7 +195,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 labels = []
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.Splits {mustBeA(options.Splits, ["struct", "double"])} = []
-                options.Model {mustBeTextScalar} = "PLSDA"
+                options.Estimator {mustBeTextScalar} = "PLSDA"
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
                 options.Test {mustBeNumeric, mustBeReal} = []
                 options.TestLabels = []
@@ -227,7 +228,7 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.readData(data, labels, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
-            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Model, "classification");
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(options.Estimator, "classification");
             candidate = obj.startState(entry);
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
@@ -592,8 +593,8 @@ classdef Classification < patworks.app.internal.AppWindow
             %       Report     - classificationReport of the CV predictions
             %                    (SIMCA: of the folds' memberships); [] before
             %                    a run
-            %       Test       - predict(Fitted, TEST) of the rows that are
-            %                    not calibration ([] when there are none)
+            %       TestPredicted - predict(Fitted, TEST) of the rows that
+            %                    are not calibration ([] when there are none)
             %       TestReport - classificationReport of the test rows when
             %                    every one has a class, else []
             %   They are identical (isequal) to what generateCode(APP) makes.
@@ -604,7 +605,7 @@ classdef Classification < patworks.app.internal.AppWindow
             point = obj.pointAt(state, obj.Value);
             value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
-                'Test', point.TestPredicted, 'TestReport', point.TestReport, ...
+                'TestPredicted', point.TestPredicted, 'TestReport', point.TestReport, ...
                 'Restore', obj.restorePoint());
         end
 

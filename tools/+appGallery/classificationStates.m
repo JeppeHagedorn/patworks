@@ -33,7 +33,7 @@ function app = classPLSDAState(data, position)
 end
 
 function app = classSIMCAState(data, position)
-    app = openClassification(position, data, Model="SIMCA");
+    app = openClassification(position, data, Estimator="SIMCA");
     runCrossValidation(app);
     setClassPair(app, "versicolor", "virginica");
     showReport(app, "test");
