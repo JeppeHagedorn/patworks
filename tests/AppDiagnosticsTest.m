@@ -32,7 +32,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(1), "opened");
             [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
             r = app.result();
-            testCase.verifyTrue(isequal(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Table, T));
             testCase.verifyTrue(isequal(r.Limits, limits));
             testCase.verifyEmpty(r.CV);
             testCase.verifyEmpty(r.Importance);
@@ -306,7 +306,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.MapKind, "cooks");
             testCase.verifyEqual(again.DrillKind, "spectrum");
             testCase.verifyEqual(again.Selected, 7);
-            testCase.verifyTrue(isequal(decisions(again.result()), decisions(r)));
+            testCase.verifyTrue(isequaln(decisions(again.result()), decisions(r)));
             % Other inputs: the decisions, never a computation on opening.
             cal = d.role("calibration");
             other = fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1));
