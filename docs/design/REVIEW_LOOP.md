@@ -82,7 +82,9 @@ rather than resizing it. Owner checks on a real display:
 
 ## Adding a state
 
-Add one `entry(...)` line to `tools/appGalleryStates.m`: a name (lower case,
+Add one `appGallery.entry(...)` line to the window's own file in
+`tools/+appGallery/` (`modelStates.m`, `dataStates.m`, ...; a new window
+gets its own `<window>States.m`, listed in `tools/appGalleryStates.m`): a name (lower case,
 hyphens; it becomes the file name), a one-sentence description of what to
 look at, the kind (`"app"` for one window captured at each size, `"figures"`
 for every figure a classic inspector opens), a data loader and a `Build`

@@ -4,15 +4,16 @@ Five more `patworks.app` windows (experimental), used like Data and
 Preprocessing ([apps](apps.md)): `pick` waits for **Use** and returns
 `result(app)` (`[]` when closed), `Visible="off"` and the methods run them
 without a screen, and `generateCode(app)` writes plain-API lines that
-reproduce `result(app)` exactly (`isequal`).
+reproduce `result(app)` exactly (`isequal`; every result also has a
+`Restore` field: pass it as `Restore=` to reopen the window as it was).
 
 | Window | Use it to | `result(app)` holds |
 | --- | --- | --- |
-| `patworks.app.CVScheme(d)` | choose splits; see groups or replicates in training and test | the `makeSplits` split struct |
-| `patworks.app.VariableSelection(cal)` | run a selector (VIP, iPLS, CARS, MC-UVE) inside every fold | `Runs`, `Regions`, `Decision`, `Recipe`, `Ranges` |
-| `patworks.app.Model(d)` | regressor (PLS, PCR, LS-SVM, k-NN) and tuning value by CV | `Model` (unfitted), `Fitted`, `CV`, `Curve`, `Test` |
-| `patworks.app.Explore(d)` | PCA scores, UMAP or t-SNE, T² vs Q; select samples | `Model`, `T2`, `Q`, `Map`, `Selection`, `SelectedRows` |
-| `patworks.app.Classification(d)` | classifier (PLS-DA, SIMCA, SVM-DA, k-NN) by CV | `Model`, `Fitted`, `CV`, `Curve`, `Report`, `Test`, `TestReport` |
+| `patworks.app.CVScheme(d)` | choose splits; see groups or replicates in training and test | `Splits` (the `makeSplits` struct), `Checks`, `Scheme` (its `makeSplits` options) |
+| `patworks.app.VariableSelection(cal)` | run a selector (VIP, iPLS, CARS, MC-UVE) inside every fold | `Runs`, `Regions`, `Decision`, `Selection` (`Kind`, `Step`, `Ranges`), `Recipe` |
+| `patworks.app.Model(d)` | regressor (PLS, PCR, LS-SVM, k-NN) and tuning value by CV | `Model` (unfitted), `Fitted`, `CV`, `Curve`, `TestPredicted` |
+| `patworks.app.Explore(d)` | PCA scores, UMAP or t-SNE, T² vs Q; select samples | `PCA` (unfitted), `Fitted`, `T2`, `Q`, `Map`, `Samples` (Row, SampleID, Occurrence) |
+| `patworks.app.Classification(d)` | classifier (PLS-DA, SIMCA, SVM-DA, k-NN) by CV | `Model`, `Fitted`, `CV`, `Curve`, `Report`, `TestPredicted`, `TestReport` |
 
 All fit on calibration rows only; test rows are predicted or projected.
 
@@ -34,7 +35,8 @@ the same splits in every window so errors compare.
 d = patworks.datasets.load("beer");   % 40 calibration, 20 test
 cal = d.role("calibration");
 app = patworks.app.CVScheme(d, Visible="off");   % default design
-splits = result(app);
+s = result(app);
+splits = s.Splits;
 close(app)
 
 app = patworks.app.VariableSelection(cal, Splits=splits, Visible="off");
@@ -68,7 +70,7 @@ Nothing is chosen for you: the curve marks aids, **Use** applies one.
 ```matlab
 app = patworks.app.Explore(d, Visible="off");
 selectSamples(app, [5 41]);
-e = result(app);   % e.Selection: their SampleIDs
+e = result(app);   % e.Samples: their rows, SampleIDs and scan numbers
 close(app)
 
 iris = patworks.datasets.load("iris");
@@ -82,6 +84,12 @@ close(app)
 
 SIMCA may accept a sample into several classes or none: read its
 per-class report.
+
+## Validation
+
+`patworks.app.Validation(m.Fitted, d, CV=m.CV)` fits nothing: statistics
+per cohort, `Baseline=` comparison, method performance (study tables
+from other methods: `methodPerformanceApp`), reports on request (`writeReport`).
 
 ## Mistakes to avoid
 

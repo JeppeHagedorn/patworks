@@ -200,8 +200,14 @@ benchmarkFastPLS1(Quick=true)
 benchmarkPreprocessingApp          % app startup and redraw; needs a visible window
 ```
 
+`probeAppLayout(STATE, Count=N)` opens one gallery state N times at
+1024×768 and compares each with itself after a resize to 1280×800 and back,
+printing which axes, title, subtitle or legend moved: the gallery resize
+check in a loop, for an intermittent layout difference.
+
 `renderAppGallery` opens every app state registered in `appGalleryStates`
-(one `entry(...)` line per state: name, description, kind, data loader and a
+(one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`
+line per state: name, description, kind, data loader and a
 `Build` function that opens the window hidden at the position it is given
 and drives it through its public methods) and writes PNGs at 1280×800 and
 1024×768 (a new window per size, files named by the size of the image), `timings.csv`,

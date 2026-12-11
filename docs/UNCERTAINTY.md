@@ -333,9 +333,13 @@ r = patworks.validation.writeMethodPerformanceReport(a, "results/study-01");
 `demoMethodPerformance` simulates four laboratories at five concentrations:
 the agreement slope is one and the mean error zero, yet the low and high
 levels read high and the centre low — curvature that only the residual plot
-reveals. `patworks.validation.methodPerformanceApp(...)` takes the same
-arguments and lets you change the precision scope and scans per result
-interactively.
+reveals. To change the precision scope, scans per result and criteria
+interactively, open the Method performance view of
+[`patworks.app.Validation`](APPS.md#validation) on the fitted model and its
+test rows. For a study table from any method,
+`patworks.validation.methodPerformanceApp(...)`, which takes the same
+arguments as `assessMethodPerformance`, remains supported (see "Moving from
+`methodPerformanceApp` to Validation" in [Apps](APPS.md#validation)).
 
 Study table columns:
 
@@ -406,8 +410,20 @@ blank reports and a nonzero slope, preliminary DL = 3.3 · SD_blank / |slope|
 and QL = 10 · SD_blank / |slope|; verify the response near the limit and
 inspect `LowLevels`. `SystemChecks` lists every routine check and verdict;
 `SystemSuitability` summarises them per condition, separately from the
-method assessment. For multivariate detection limits see
-[DETECTION_PERFORMANCE.md](DETECTION_PERFORMANCE.md).
+method assessment. For detection thresholds of a classifier or detector
+score see [DETECTION_PERFORMANCE.md](DETECTION_PERFORMANCE.md).
+
+`patworks.metrics.limitOfDetection(model, X, Y)` gives the multivariate
+LOD interval of a PLS, PCR or MLR calibration (Allegrini and Olivieri
+2014). Its spectral noise variance is `SpectralVariance` when given, else
+the mean squared residual of `BlankSpectra`, else the calibration
+residuals E: sum(E(:).^2)/((n−1−A)·(p−A)), the degrees of freedom left
+after the mean and the A latent variables (as for the pooled residual SD of
+SIMCA, Wold 1978). Up to 0.20 that default divided by n·p, which made the
+noise variance too small (about 0.68 of it for n = 20, A = 5, p = 200) and
+the LOD about 17 % too low when the spectral term dominates. The default
+response variance divides by n−A−1 for the same reason; pass
+`CVPredictions` for a realistic one.
 
 ## Combine models
 

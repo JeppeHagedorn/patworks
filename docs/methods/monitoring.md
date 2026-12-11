@@ -8,7 +8,7 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`BatchMonitor`](../../+patworks/+monitoring/BatchMonitor.m) | class | Check whether a new batch of spectra still looks like the calibration | `Preprocessing`, `NumComponents`, `Confidence`, `NumBins`, `PSIThreshold`, `MeanShiftThreshold`, `PseudoCount` |
+| [`BatchMonitor`](../../+patworks/+monitoring/BatchMonitor.m) | class | Check whether a new batch of spectra still looks like the calibration | `Preprocessing`, `NumComponents`, `Confidence`, `LimitMethod`, `NumBins`, `PSIThreshold`, `MeanShiftThreshold`, `PseudoCount` |
 | [`kernelTwoSampleTest`](../../+patworks/+monitoring/kernelTwoSampleTest.m) | function | Test whether two sets of spectra come from the same distribution | `NumPermutations`, `KernelScale`, `ReferenceSpecimenIDs`, `NewSpecimenIDs`, `Seed`, `MaxKernelBytes` |
 | [`movingBlockSD`](../../+patworks/+monitoring/movingBlockSD.m) | function | Follow blend uniformity with the moving-block standard deviation | `BlockSize`, `Statistic`, `Relative`, `Threshold`, `Consecutive`, `Time` |
 | [`replayReferenceRun`](../../+patworks/+monitoring/replayReferenceRun.m) | function | Replay what a reference-scan calibration predicted during a run | `ReferenceScanID`, `MinAssays`, `PredictionWindow`, `LibraryVariables`, `ScanAxis`, `LibraryAxis`, `SpectralMethod`, `SpectralWindow` |

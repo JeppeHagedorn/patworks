@@ -36,7 +36,7 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 | `patworks.app.Explore` | Exploratory look at a data set: PCA scores with the T² ellipse, UMAP or t-SNE map, loadings, T² vs Q; select samples linked across views | `SpectralData` or `X` (+ recipe, `Curation`) | fitted PCA model, T²/Q limits, the map, selected samples | 2 |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation; confusion matrix, per-class report, Coomans and score plots | data with a class column + recipe + splits | unfitted and fitted `Pipeline` with classifier, CV result, per-class reports | 2 |
 | `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
-| `patworks.app.Validation` | Test-set and method-performance figures | fitted model + test data | statistics table, report file | 3 |
+| `patworks.app.Validation` | Statistics per cohort (calibration fit, CV, test, validation), predicted vs reference, paired comparison with a baseline, method performance of a PATworks model (`validation.methodPerformanceApp` stays for study tables from any method), reports on request; fits nothing | fitted model + data with roles (+ CV, baseline, study columns) | statistics table, predictions, comparison, assessment, reports written | 3 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
 
 ### Data window details
@@ -135,8 +135,23 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
    the result only after the primary action; on close or cancel it returns
    `[]`, like MATLAB dialogs (`uigetfile`, `inputdlg`).
 4. **Copy as code**: `generateCode()` returns a script using only public API;
-   running it on the same inputs reproduces `result()` exactly (§4). A button
-   copies it to the clipboard.
+   running it on the same inputs reproduces `result()` exactly (§4), every
+   field except `Restore`. A button copies it to the clipboard.
+3b. **Stable layout**: text in a tiled layout's tile decorations (title,
+   subtitle) is set once. Titles and info lines that change with the state
+   are drawn by `patworks.app.internal.TileHeader` (or ScatterView with
+   `FixedHeader=true`): a tile title that changed while a hidden window was
+   receiving its first size could leave the layout with a stale
+   measurement (`tools/probeAppLayout`, `AppLayoutStabilityTest`).
+4a. **Restore**: every window takes `Restore=`, the plain struct of
+   `restorePoint()` (AppWindow: Window, FormatVersion, InputStamp, State,
+   Fields), and reopens with the same decisions and view. A window's
+   `restoreFields` adds view settings and computed results to it, and its
+   `restoreState` takes them back; computed results only when the input
+   stamp matches, so reopening with the same inputs computes nothing again
+   (Model and Classification keep every CV run). `result()` carries it as
+   `Restore` (Model and Classification now; the other windows with the
+   Phase 3 contract renames).
 5. **No numerics in the window**: fits, transforms, metrics and limits call the
    public API. A window may cache intermediate results (stage cache) but must
    call the same functions a script would.

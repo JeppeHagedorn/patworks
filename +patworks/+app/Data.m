@@ -29,7 +29,9 @@ classdef Data < patworks.app.internal.AppWindow
     %       Curation   - a patworks.Curation to start from, for example the
     %                    one handed back earlier: every decision is shown
     %                    again for review or reversal (default: nothing
-    %                    curated)
+    %                    curated). Given with Restore, it replaces the
+    %                    Restore's curation, an empty patworks.Curation()
+    %                    included
     %       Axis       - one coordinate per variable, with a matrix only
     %       LineBudget - most values (spectra x points) drawn as lines while
     %                    you edit (default 2e5); above it the plot shows a
@@ -41,6 +43,9 @@ classdef Data < patworks.app.internal.AppWindow
     %       VariableName - name of the data in the generated code (default:
     %                    the name of the variable you passed, else data, or
     %                    X for a matrix)
+    %       Restore    - result(APP).Restore of an earlier Data window:
+    %                    reopen as it was (view, selection and curation;
+    %                    a Curation given as well replaces its curation)
     %       Title      - window title (default "Data")
     %       Position   - [left bottom width height] of the window in pixels
     %       Visible    - "on" (default) or "off"
@@ -69,10 +74,10 @@ classdef Data < patworks.app.internal.AppWindow
     %                                    "atypical" first
     %       showAllLines(APP, TF), resetView(APP), undo(APP), redo(APP)
     %       result(APP)                - struct: Data (curated SpectralData),
-    %                                    Curation, Original (the untouched
-    %                                    input) and SuggestedFirstStep (an
+    %                                    Curation, SuggestedFirstStep (an
     %                                    unfitted patworks.preprocessing step,
-    %                                    or [])
+    %                                    or []) and Restore; the untouched
+    %                                    input stays APP.Original
     %       generateCode(APP)          - the curation as a MATLAB script
     %       commit(APP)                - "Use data": fire Committed
     %       close(APP)
@@ -166,8 +171,11 @@ classdef Data < patworks.app.internal.AppWindow
         SampleKey = {}                      % What the sample list items were made from
         ExcludedKey = {}
         CutKey = []
-        ScanOf = zeros(0, 1)                % Occurrence of each row among the rows with its SampleID
+        Keys = patworks.app.internal.SampleSelection()   % Row, SampleID and scan of every row (labels)
         ColoredBy (1,1) string = ""         % Colouring the view was last given
+        GivenCuration = []                  % Curation= when given (it wins over a Restore's), else []
+        RestoredOrder = struct('Key', {{}}, 'Curation', [], 'Order', [])   % Atypical order kept by a Restore (used once)
+        OrderCuration = []                  % The curation the atypical order was ranked under
         Scale = []                          % ColorScale while the lines are coloured by y
         ViewButtonStyle = struct()          % Colours of an inactive view button
     end
@@ -178,11 +186,12 @@ classdef Data < patworks.app.internal.AppWindow
                 data = []
                 y = []
                 options.Axis {mustBeNumeric, mustBeReal, mustBeFinite} = []
-                options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
+                options.Curation {patworks.app.Data.mustBeCuration} = []
                 options.LineBudget (1,1) double {mustBePositive} = 2e5
                 options.IdleDelay (1,1) double {mustBePositive} = 0.7
                 options.VariableName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Data"
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
                 options.Visible {patworks.internal.mustBeOnOff} = "on"
             end
@@ -211,10 +220,24 @@ classdef Data < patworks.app.internal.AppWindow
             if ~isempty(obj.Responses) && isscalar(unique(obj.Cohort))
                 colorBy = "y";
             end
+            % Curation= given (even an empty one) wins over a Restore's.
+            curationGiven = ~(isnumeric(options.Curation) && isempty(options.Curation));
+            if ~curationGiven
+                options.Curation = patworks.Curation();
+            end
             first = struct('Curation', options.Curation, 'View', "raw", 'UseView', false, ...
                 'Guide', NaN, 'Selected', zeros(1, 0), 'Sort', "row", 'ColorBy', colorBy);
-            obj.apply(first);   % a Curation that does not fit the data is an error here
-            obj.State = first;
+            % Restore=: the view and decisions of an earlier result (a
+            % Curation= given as well replaces its curation); otherwise
+            % the start, where a Curation that does not fit is an error.
+            obj.GivenCuration = [];
+            if curationGiven
+                obj.GivenCuration = options.Curation;
+            end
+            if ~obj.useRestore(options.Restore)
+                obj.apply(first);
+                obj.State = first;
+            end
 
             obj.buildWindow(string(options.Title), PrimaryText="Use data", HelpTopic="APPS", ...
                 IdleDelay=options.IdleDelay, Position=options.Position);
@@ -587,24 +610,28 @@ classdef Data < patworks.app.internal.AppWindow
         end
 
         function value = result(obj)
-            %RESULT - The curated data, the decisions and the untouched original
+            %RESULT - The curated data and the decisions
             %   R = RESULT(APP) returns a struct with
-            %       Data               - apply(Curation, Original): the curated
-            %                            patworks.SpectralData
+            %       Data               - apply(Curation, APP.Original): the
+            %                            curated patworks.SpectralData
             %       Curation           - the patworks.Curation record
-            %       Original           - the data as given (a matrix wrapped
-            %                            as SpectralData)
             %       SuggestedFirstStep - the view's unfitted preprocessing
             %                            step when "Start the recipe with ..."
             %                            is on, else []
-            %   They are identical (isequal) to what generateCode(APP) makes.
+            %       Restore            - reopens the window as it is
+            %                            (Restore=); its InputStamp is a
+            %                            fingerprint of APP.Original
+            %   The original data is not repeated: it is APP.Original, the
+            %   data you passed (a matrix wrapped as SpectralData). Data and
+            %   SuggestedFirstStep are identical (isequal) to what
+            %   generateCode(APP) makes.
             %
             %   See also generateCode, commit
             arguments
                 obj (1,1) patworks.app.Data
             end
             value = struct('Data', obj.Curated, 'Curation', obj.State.Curation, ...
-                'Original', obj.Original, 'SuggestedFirstStep', []);
+                'SuggestedFirstStep', [], 'Restore', obj.restorePoint());
             value.SuggestedFirstStep = obj.suggestedStep(obj.State);
         end
 
@@ -627,7 +654,7 @@ classdef Data < patworks.app.internal.AppWindow
             lines = "% Decided by hand in patworks.app.Data; the original data is kept";
             switch obj.InputKind
                 case "bundled"
-                    lines(end+1) = name + " = patworks.datasets.load(""beer"");";
+                    lines(end+1) = patworks.app.internal.WindowInput.loadLine(name, "beer");
                 case "matrix"
                     call = name + " = patworks.SpectralData(" + obj.matrixName();
                     if obj.HasAxis
@@ -673,6 +700,18 @@ classdef Data < patworks.app.internal.AppWindow
         end
     end
 
+    methods (Static, Hidden)
+        function mustBeCuration(value)
+            %mustBeCuration - Empty (not given), or one patworks.Curation
+            if isnumeric(value) && isempty(value)
+                return
+            end
+            if ~(isa(value, 'patworks.Curation') && isscalar(value))
+                error('patworks:app:CurationType', 'Curation must be one patworks.Curation.');
+            end
+        end
+    end
+
     methods (Access = protected)
         function apply(obj, candidate)
             % The curated data and the drawn spectra of CANDIDATE; throws
@@ -692,15 +731,28 @@ classdef Data < patworks.app.internal.AppWindow
                 display = struct('Key', {key}, 'X', X, 'Axis', axisValues, 'Order', []);
                 stamp = stamp + 1;
             end
-            if candidate.Sort == "atypical" && isempty(display.Order)
-                % The reference (median) is the included calibration
-                % spectra, as for the view's fit; every row is ranked.
-                reference = obj.fitRows(excludedRows);
-                if ~any(reference)
-                    reference = true(size(reference));
-                end
-                display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X, reference);
+            orderCuration = obj.OrderCuration;
+            restored = obj.RestoredOrder;
+            if ~isempty(restored.Key) && ~isequal(restored.Curation, candidate.Curation)
+                restored = struct('Key', {{}}, 'Curation', [], 'Order', []);   % ranked under another curation
             end
+            if candidate.Sort == "atypical" && isempty(display.Order)
+                if isequal(restored.Key, key)
+                    display.Order = restored.Order;   % ranked before (Restore), same curation
+                else
+                    % The reference (median) is the included calibration
+                    % spectra, as for the view's fit; every row is ranked.
+                    reference = obj.fitRows(excludedRows);
+                    if ~any(reference)
+                        reference = true(size(reference));
+                    end
+                    display.Order = patworks.app.internal.SpectraView.rankAtypical(display.X, reference);
+                end
+                orderCuration = candidate.Curation;
+                restored = struct('Key', {{}}, 'Curation', [], 'Order', []);   % used once
+            end
+            obj.RestoredOrder = restored;
+            obj.OrderCuration = orderCuration;
             obj.Curated = curated;
             obj.ExcludedRows = excludedRows;
             obj.Display = display;
@@ -759,6 +811,35 @@ classdef Data < patworks.app.internal.AppWindow
             % The selection and the sort order are only the view.
             tf = isequal(a.Curation, b.Curation) && ...
                 isequal(class(obj.suggestedStep(a)), class(obj.suggestedStep(b)));
+        end
+
+        function fields = restoreFields(obj)
+            % The atypical order (the one ranking that takes time):
+            % reopened on the same data, it is not ranked again. The view
+            % settings are in the state.
+            fields = struct('OrderKey', {obj.Display.Key}, 'OrderCuration', obj.OrderCuration, ...
+                'Order', obj.Display.Order);
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            % The view and decisions of RESTORE; a Curation= given now
+            % replaces its curation (the selection is then cleared).
+            fields = restore.Fields;
+            if sameInput && all(isfield(fields, {'Order', 'OrderKey', 'OrderCuration'})) && ...
+                    ~isempty(fields.Order)
+                obj.RestoredOrder = struct('Key', {fields.OrderKey}, ...
+                    'Curation', fields.OrderCuration, 'Order', fields.Order);
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if ~isempty(obj.GivenCuration) && ~isequal(state.Curation, obj.GivenCuration)
+                state.Curation = obj.GivenCuration;
+                state.Selected = zeros(1, 0);
+            end
+        end
+
+        function stamp = inputStamp(obj)
+            % The data as given: what the curation and the views apply to.
+            stamp = patworks.app.internal.AppWindow.fingerprint(obj.Original);
         end
 
         function text = describeResult(obj, value)
@@ -836,7 +917,7 @@ classdef Data < patworks.app.internal.AppWindow
         function readData(obj, data, y, axisValues)
             % The data as a SpectralData, with the labels the window shows.
             if isnumeric(data) && isempty(data) && isempty(y) && isempty(axisValues)
-                data = patworks.datasets.load("beer");
+                data = patworks.app.internal.WindowInput.orBundled(data, "beer");
                 obj.InputKind = "bundled";
             elseif isa(data, 'patworks.SpectralData')
                 if ~isscalar(data)
@@ -885,21 +966,12 @@ classdef Data < patworks.app.internal.AppWindow
                 obj.SignalLabel = string(data.Info.SignalLabel);
             end
             obj.SampleIDs = reshape(string(data.SampleID), [], 1);
-            [~, ~, group] = unique(obj.SampleIDs, 'stable');
-            obj.ScanOf = zeros(numel(group), 1);
-            counts = zeros(max([group; 0]), 1);
-            for k = 1:numel(group)
-                counts(group(k)) = counts(group(k)) + 1;
-                obj.ScanOf(k) = counts(group(k));
-            end
-            samples = data.Samples;
-            if ismember('Role', samples.Properties.VariableNames)
-                roles = string(samples.Role);
-                roles(ismissing(roles) | strlength(roles) == 0) = "calibration";
+            obj.Keys = patworks.app.internal.SampleSelection(obj.SampleIDs);
+            % The rule every window shares (blank roles); here no
+            % calibration row is allowed: the views then stay raw.
+            [obj.IsCalibration, roles] = patworks.app.internal.calibrationRows(data, Required=false);
+            if ismember('Role', data.Samples.Properties.VariableNames)
                 obj.Cohort = upper(extractBefore(roles, 2)) + extractAfter(roles, 1);
-                obj.IsCalibration = reshape(lower(roles) == "calibration", [], 1);
-            else
-                obj.IsCalibration = true(data.NumSamples, 1);
             end
             if data.NumResponses > 0
                 obj.Responses = data.Y(:, 1);
@@ -985,11 +1057,12 @@ classdef Data < patworks.app.internal.AppWindow
         end
 
         function text = selectionText(obj, rows)
-            % "S017 · row 17 · y = 12.3" for one spectrum, else a count.
+            % "S017 · row 17 · y = 12.3" (" · scan 2" for a replicate scan)
+            % for one spectrum, else a count.
             if isempty(rows)
                 text = "No spectrum selected";
             elseif isscalar(rows)
-                text = obj.SampleIDs(rows) + " · row " + rows;
+                text = obj.Keys.label(rows);
                 if ~isempty(obj.Responses)
                     text = text + " · " + obj.ResponseName + " = " + ...
                         string(sprintf('%.3g', obj.Responses(rows)));
@@ -1436,12 +1509,9 @@ classdef Data < patworks.app.internal.AppWindow
                 picked = cell2mat(picked);
             end
             samples = obj.State.Curation.ExcludedSamples;
-            rows = zeros(1, 0);
-            for k = reshape(picked, 1, [])
-                rows = [rows, reshape(find(obj.SampleIDs == samples.SampleID(k) & ...
-                    obj.ScanOf == samples.Occurrence(k)), 1, [])]; %#ok<AGROW>
-            end
-            obj.selectSpectra(rows);
+            picked = reshape(picked, [], 1);
+            rows = obj.Keys.rowsOf(string(samples.SampleID(picked)), double(samples.Occurrence(picked)));
+            obj.selectSpectra(reshape(rows, 1, []));
         end
 
         function onIncludePressed(obj)

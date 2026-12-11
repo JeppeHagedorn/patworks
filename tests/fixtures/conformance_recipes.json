@@ -398,7 +398,13 @@
    "class": "patworks.adaptation.XAxisInterpolator",
    "construct": "patworks.adaptation.XAxisInterpolator(CommonXAxis=linspace(1, size(X, 2), 30), NJobs=1)",
    "apply": "transform(fitted, X, Metadata=struct('XAxis', 1:size(M, 2)))",
-   "method": "transform"
+   "method": "transform",
+   "exclude": [
+    {
+     "check": "wrongWidth",
+     "reason": "resamples spectra of any length (another instrument's grid); the width is checked against Metadata.XAxis, see AdaptationTest"
+    }
+   ]
   },
   {
    "class": "patworks.adaptation.SpectralRegistration",

@@ -29,12 +29,14 @@ function [scans,scores,model,grid] = referenceScores(X,scans,ref,S,opts)
         error('patworks:monitoring:RunPreprocessing','Check the spectral method, smoothing window and library width.');
     end
     if opts.SpectralMethod=="centered-gradient"
-        S = gradient(S-mean(S,2));
-        S = S-mean(S,2);
+        % Library and scans go through one operator on the library support
+        % (the LibraryVariables channels, at their channel positions):
+        % centre, LOESS, gradient, LOESS, re-centre. Nothing outside the
+        % library channels enters, so the two paths are identical.
+        S = centeredGradient(S,vars,opts.SpectralWindow);
     end
     model = fit(patworks.regression.CLS(Algorithm="ls",PureSpectra=S,NJobs=1),S);
-    used = 1:p;
-    if opts.SpectralMethod=="direct", used=vars; end
+    used = vars;
     invalid = ~isfinite(X(:,used)) | X(:,used)<=0;
     if any(invalid(ref,:))
         error('patworks:monitoring:RunReference','Reference %s has unusable intensity at channel(s) %s.', ...
@@ -67,24 +69,36 @@ function [scans,scores,model,grid] = referenceScores(X,scans,ref,S,opts)
         change(positions) = reshape(log10(reference(badc)),[],1) ...
             -log10(X(sub2ind(size(X),source(badr),badc)));
     end
-    if opts.SpectralMethod=="centered-gradient"
-        change = change-mean(change,2);
-        if opts.SpectralWindow>1
-            change = smoothdata(change,2,'loess',opts.SpectralWindow);
-        end
-        change = gradient(change);
-        if opts.SpectralWindow>1
-            change = smoothdata(change,2,'loess',opts.SpectralWindow);
-        end
-    end
     Z = change;
     if opts.SpectralMethod=="centered-gradient"
-        Z = change(:,vars);
-        Z = Z-mean(Z,2);
+        Z = centeredGradient(change,vars,opts.SpectralWindow);
     end
     scores = nan(n,size(S,1));
     scores(keep,:) = model.predict(Z);
     badScore = keep & any(~isfinite(scores),2);
     scans.Status(badScore) = "unresolved component score";
     scores(badScore,:) = NaN;
+end
+
+function D = centeredGradient(D,positions,window)
+    % Centre each row, LOESS-smooth (window > 1, in channels), differentiate
+    % with respect to the channel positions (central differences with the
+    % true spacing, so non-contiguous channels are handled), smooth again
+    % and re-centre.
+    if isempty(D)
+        return
+    end
+    D = D-mean(D,2);
+    if window>1
+        D = smoothdata(D,2,'loess',window,'SamplePoints',positions);
+    end
+    if size(D,1)==1
+        D = gradient(D,positions);
+    else
+        [D,~] = gradient(D,positions,1);
+    end
+    if window>1
+        D = smoothdata(D,2,'loess',window,'SamplePoints',positions);
+    end
+    D = D-mean(D,2);
 end

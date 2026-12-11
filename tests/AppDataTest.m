@@ -27,9 +27,10 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Selected, zeros(1, 0));
             testCase.verifyTrue(isnan(app.Guide));
             r = app.result();
-            testCase.verifyEqual(fieldnames(r), {'Data'; 'Curation'; 'Original'; 'SuggestedFirstStep'});
+            testCase.verifyEqual(fieldnames(r), {'Data'; 'Curation'; 'SuggestedFirstStep'; 'Restore'});
             testCase.verifyEqual(r.Data, d);
-            testCase.verifyEqual(r.Original, d);
+            testCase.verifyEqual(r.Restore.Window, "patworks.app.Data");
+            testCase.verifyGreaterThan(strlength(r.Restore.InputStamp), 0);
             testCase.verifyEqual(r.Curation, patworks.Curation());
             testCase.verifyEmpty(r.SuggestedFirstStep);
             % Every spectrum is drawn, coloured by its cohort.
@@ -455,7 +456,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             app.cutRange(1900, 2000);
             app.selectSpectra([2 11]);
             app.excludeSelected("odd");
-            before = app.result();
+            before = decisions(app.result());
             view = app.Views.Spectra;
             included = setdiff(1:12, [2 11]);
             keep = ~(d.Axis >= 1900 & d.Axis <= 2000);
@@ -467,7 +468,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(allDrawn(view), sort(expected(:).'), AbsTol=1e-12);
             testCase.verifyEqual(view.NumSpectra, 12);
             testCase.verifySubstring(string(view.Axes.Title.String), "SNV view");
-            testCase.verifyEqual(app.result(), before, 'A view changes no result.');
+            testCase.verifyEqual(decisions(app.result()), before, 'A view changes no result.');
 
             app.setView("autoscaled");
             scale = std(Xin, 1, 1);
@@ -476,7 +477,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             app.setView("meancentred");
             expected = X - mean(Xin, 1);
             testCase.verifyEqual(allDrawn(view), sort(expected(:).'), AbsTol=1e-12);
-            testCase.verifyEqual(app.result(), before);
+            testCase.verifyEqual(decisions(app.result()), before);
 
             % Only "Use as first recipe step" puts the transform in the result.
             press(control(app, 'UseView'), true);
@@ -588,8 +589,8 @@ classdef AppDataTest < matlab.unittest.TestCase
             [curated, firstStep, original] = runScript(code, "cal", [], [], [], cal);
             testCase.verifyEqual(curated, r.Data);
             testCase.verifyEqual(firstStep, r.SuggestedFirstStep);
-            testCase.verifyEqual(original, r.Original);
-            testCase.verifyEqual(r.Data, r.Curation.apply(r.Original));
+            testCase.verifyEqual(original, app.Original);
+            testCase.verifyEqual(r.Data, r.Curation.apply(app.Original));
 
             % A matrix with y and an axis is wrapped as the code wraps it.
             X = d.X;
@@ -606,7 +607,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             r = fromMatrix.result();
             [curated, firstStep, original] = runScript(code, "data", X, y, axisValues, []);
             testCase.verifyEqual(curated, r.Data);
-            testCase.verifyEqual(original, r.Original);
+            testCase.verifyEqual(original, fromMatrix.Original);
             testCase.verifyEmpty(firstStep);
             testCase.verifyEqual(r.Data.X, X(setdiff(1:12, 4), ~(axisValues >= 1000 & axisValues <= 1100)));
 
@@ -794,6 +795,11 @@ function d = exampleData(withOutlier)
     d = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm", ...
         Y=0.5 * sample, ResponseNames="API", SampleIDs=compose("S%02d", sample), ...
         Samples=table(roles, 'VariableNames', {'Role'}), Name="example");
+end
+
+function value = decisions(r)
+    % The result without its Restore (which keeps the view as well).
+    value = rmfield(r, 'Restore');
 end
 
 function closeApp(app)
