@@ -767,6 +767,11 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
+        function tf = sameResult(~, a, b)
+            % The study keeps NaN for a criterion that is not set.
+            tf = isequaln(a, b);
+        end
+
         function text = describeResult(obj, ~)
             text = "the validation results";
             if obj.State.Cohort ~= ""
