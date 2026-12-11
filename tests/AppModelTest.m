@@ -566,6 +566,23 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequal(decisions(app.result()), runNamedModelScript(code, model, yRef)));
         end
 
+        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
+            % A selection recipe that keeps 4 variables caps the components
+            % at 4, not at the 10 the raw width allows.
+            d = patworks.datasets.load("beer");
+            keep = false(1, d.NumVariables);
+            keep(200:203) = true;
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=keep)});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifyEqual(app.Grid, 1:4);
+            plain = testCase.launch(d);
+            testCase.verifyEqual(plain.Grid, 1:10);
+            % The catalogue reads the width after the recipe when it is given.
+            context = struct('NumTrain', 30, 'NumVariables', 100, 'ModelVariables', 3);
+            grid = patworks.app.internal.EstimatorCatalogue.lookup("PLS", "regression").Tuning.Grid(context);
+            testCase.verifyEqual(grid.To, 3);
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);

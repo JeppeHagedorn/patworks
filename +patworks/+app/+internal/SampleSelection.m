@@ -7,9 +7,18 @@ classdef SampleSelection
     %   stays unambiguous when replicate scans share an ID.
     %   S = SampleSelection(IDS, ROWS) also selects ROWS.
     %
+    %   S = SampleSelection(IDS, ROWS, Kept=K) describes a window that
+    %   works on the rows K of the original data (for example the rows a
+    %   patworks.Curation keeps, find(keepRows(C, D))): IDS are the
+    %   SampleIDs of the ORIGINAL data, the window's row k is original row
+    %   K(k), and Occurrence and the scan labels are counted over the
+    %   original rows, as patworks.Curation counts them. So a key (SampleID,
+    %   Occurrence) names the same scan in every window and in the Curation,
+    %   whatever was excluded: the keys a window hands on never shift.
+    %
     %   Every window names a sample with the same text, label(S, ROW):
     %   "S017 · row 17", and "S017 · row 17 · scan 2" when its SampleID
-    %   has several rows. A window appends what it knows (cohort,
+    %   has several rows (in the original data). A window appends what it knows (cohort,
     %   reference, prediction).
     %
     %   Value class: each method returns the changed selection.
@@ -20,6 +29,7 @@ classdef SampleSelection
     %                    SampleID (n-by-1 double)
     %       Rows       - the selected rows, sorted (column)
     %       NumRows    - n, the rows of the data
+    %       OriginalRows - the original row of every row (K; 1:n without Kept)
     %
     %   Methods:
     %       select(S, ROWS)          - select ROWS (patworks:app:SampleIndex
@@ -48,6 +58,7 @@ classdef SampleSelection
         SampleIDs (:,1) string = strings(0, 1)
         Occurrence (:,1) double = zeros(0, 1)
         Rows (:,1) double = zeros(0, 1)
+        OriginalRows (:,1) double = zeros(0, 1)
     end
 
     properties (Dependent, SetAccess = private)
@@ -59,19 +70,35 @@ classdef SampleSelection
     end
 
     methods
-        function obj = SampleSelection(sampleIDs, rows)
+        function obj = SampleSelection(sampleIDs, rows, options)
             arguments
                 sampleIDs = strings(0, 1)
                 rows = zeros(0, 1)
+                options.Kept = []
             end
-            obj.SampleIDs = reshape(string(sampleIDs), [], 1);
-            obj.Occurrence = patworks.app.internal.SampleSelection.occurrences(obj.SampleIDs);
-            [~, ~, group] = unique(obj.SampleIDs, 'stable');
+            ids = reshape(string(sampleIDs), [], 1);
+            occurrence = patworks.app.internal.SampleSelection.occurrences(ids);
+            [~, ~, group] = unique(ids, 'stable');
             counts = accumarray(group, 1, [max([group; 0]), 1]);
-            obj.Replicated = counts(group) > 1;
+            replicated = counts(group) > 1;
             if isempty(group)
-                obj.Replicated = false(0, 1);
+                replicated = false(0, 1);
             end
+            kept = (1:numel(ids)).';
+            if ~isempty(options.Kept)
+                kept = options.Kept;
+                if islogical(kept)
+                    kept = find(kept);
+                end
+                kept = reshape(double(kept), [], 1);
+                if any(kept < 1 | kept > numel(ids) | kept ~= round(kept))
+                    error('patworks:app:SampleIndex', 'Kept must be rows 1 to %d of the original data.', numel(ids));
+                end
+            end
+            obj.SampleIDs = ids(kept);
+            obj.Occurrence = occurrence(kept);
+            obj.Replicated = replicated(kept);
+            obj.OriginalRows = kept;
             obj = obj.select(rows);
         end
 
