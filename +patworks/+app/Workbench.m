@@ -961,7 +961,7 @@ function app = launchPreprocessing(ws, ~, restore, common)
 end
 
 function app = launchVariableSelection(ws, ~, restore, common)
-    args = [{'Recipe', ws.Recipe, 'Splits', currentSplits(ws)}, responseArgs(ws)];
+    args = [{'Recipe', ws.Recipe, 'Splits', ws.Splits}, responseArgs(ws)];
     app = patworks.app.VariableSelection(ws.Data, args{:}, common{:}, VariableName="curated", ...
         Restore=restore);
 end
@@ -969,7 +969,7 @@ end
 function app = launchModel(ws, windowName, restore, common)
     % The curated data is modelled; Curation= only names the scans as the
     % curation does (counted over the original data).
-    args = {'Recipe', ws.modelRecipe(), 'Splits', currentSplits(ws), 'Curation', ws.Curation};
+    args = {'Recipe', ws.modelRecipe(), 'Splits', ws.Splits, 'Curation', ws.Curation};
     if windowName == "Classification"
         app = patworks.app.Classification(ws.Data, args{:}, common{:}, VariableName="curated", ...
             Restore=restore);
@@ -1012,7 +1012,8 @@ end
 
 function splits = currentSplits(ws)
     % The workflow's splits; [] (the window's default design) when there
-    % are none or they were made on other rows.
+    % are none or they were made on other rows. (Variable selection and
+    % the model windows always get ws.Splits: accept checks them.)
     splits = [];
     if ~isempty(ws.Splits) && ~ws.isStale("splits")
         splits = ws.Splits;
@@ -1050,7 +1051,9 @@ function ws = acceptWithSplits(ws, windowName, result, stamps)
     % splits stage (as the default design when they are that design), so
     % the script can make them; the window's stamps then take the new
     % splits when nothing else changed while it was open.
-    if isempty(ws.Splits) && isstruct(result) && isfield(result, 'Splits') && ~isempty(result.Splits)
+    undecided = windowName == "VariableSelection" && isstruct(result) && isfield(result, 'Decision') && ...
+        string(result.Decision) == "none";   % no stage is set: nothing to adopt
+    if ~undecided && isempty(ws.Splits) && isstruct(result) && isfield(result, 'Splits') && ~isempty(result.Splits)
         stage = "selection";
         if windowName ~= "VariableSelection"
             stage = "model";

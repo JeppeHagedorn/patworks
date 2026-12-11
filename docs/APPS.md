@@ -802,19 +802,27 @@ always `apply(Curation, Original)`), the splits and the `makeSplits` options
 that make them, the preprocessing recipe, the variable selection (kept apart
 from the recipe), the task and the model with its fit and CV. It fits
 nothing: `accept(ws, "Model", result(app))` and the other `accept` calls
-store what a window handed back (the `Restore` of every result is kept in
-`ws.Restores`, to reopen the window as it was, and never compared), and
-`setRecipe`, `setSplits`, `setSelection`, `setModel` do the same for your
-own objects. A Data result must be `apply(Curation, ws.Original)`; a model
-result whose `Splits` are not `ws.Splits` is refused while its inputs are
-current.
+store what a window handed back (the `Restore` of the result that set a
+stage is kept in `ws.Restores`, to reopen the window as it was, and never
+compared), and `setRecipe`, `setSplits`, `setSelection`, `setModel` do the
+same for your own objects (and empty that stage's `Restore`, so the window
+does not bring back the result they replaced). A Data result must be
+`apply(Curation, ws.Original)`. While its inputs are current, a result made
+on other inputs is refused: a VariableSelection or model result whose
+`Splits` are not `ws.Splits` (`patworks:app:CVSplits`), a selection whose
+`Recipe` is not `ws.Recipe` with its step, or a model that does not start
+with `modelRecipe(ws)` (`patworks:app:OtherRecipe`), and a classifier fitted
+on another class column than that of `ws.Original` (`patworks:app:Response`).
+A VariableSelection result with `Decision` "none" (nothing accepted or
+dismissed) sets no stage; dismissing the proposal records "none".
 `useDefaultSplits(ws)` sets the [default design](#default-cross-validation)
 of the windows.
 
 Every stage has a stamp. A stage is **stale** when one of its inputs changed
 after it was set (`isStale(ws, "model")`, `staleStages(ws)`): excluding a
 scan makes the splits stale but not the recipe, cutting an axis range the
-recipe but not the splits, and everything after a stale stage is stale.
+recipe but not the splits, another response or task the selection and the
+model, and everything after a stale stage is stale.
 Nothing is recomputed; set the stage again. With several windows open at
 once, take `t = inputStamps(ws, "model")` when a window opens and pass
 `InputStamps=t` when its result is accepted: if an input changed in the

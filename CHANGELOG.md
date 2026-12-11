@@ -4,6 +4,19 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
+  split scheme grouped or stratified by a `Samples` column (categorical,
+  datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),
+  and reads `y` only when the scheme is stratified by it, so spectra
+  without responses work. The selection stage depends on the task and
+  response. `accept` keeps the class column of a Classification result and
+  refuses one fitted on another column, checks a VariableSelection result
+  and a model's recipe against `ws.Splits` and `ws.Recipe` (refused while
+  current, stale otherwise), and leaves the selection stage untouched when
+  nothing was decided. The setters empty the `Restore` of the stage they
+  replace.
+
 ### Added
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,

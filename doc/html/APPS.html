@@ -724,18 +724,26 @@ always <code>apply(Curation, Original)</code>), the splits and the <code>makeSpl
 that make them, the preprocessing recipe, the variable selection (kept apart
 from the recipe), the task and the model with its fit and CV. It fits
 nothing: <code>accept(ws, &quot;Model&quot;, result(app))</code> and the other <code>accept</code> calls
-store what a window handed back (the <code>Restore</code> of every result is kept in
-<code>ws.Restores</code>, to reopen the window as it was, and never compared), and
-<code>setRecipe</code>, <code>setSplits</code>, <code>setSelection</code>, <code>setModel</code> do the same for your
-own objects. A Data result must be <code>apply(Curation, ws.Original)</code>; a model
-result whose <code>Splits</code> are not <code>ws.Splits</code> is refused while its inputs are
-current.
+store what a window handed back (the <code>Restore</code> of the result that set a
+stage is kept in <code>ws.Restores</code>, to reopen the window as it was, and never
+compared), and <code>setRecipe</code>, <code>setSplits</code>, <code>setSelection</code>, <code>setModel</code> do the
+same for your own objects (and empty that stage's <code>Restore</code>, so the window
+does not bring back the result they replaced). A Data result must be
+<code>apply(Curation, ws.Original)</code>. While its inputs are current, a result made
+on other inputs is refused: a VariableSelection or model result whose
+<code>Splits</code> are not <code>ws.Splits</code> (<code>patworks:app:CVSplits</code>), a selection whose
+<code>Recipe</code> is not <code>ws.Recipe</code> with its step, or a model that does not start
+with <code>modelRecipe(ws)</code> (<code>patworks:app:OtherRecipe</code>), and a classifier fitted
+on another class column than that of <code>ws.Original</code> (<code>patworks:app:Response</code>).
+A VariableSelection result with <code>Decision</code> "none" (nothing accepted or
+dismissed) sets no stage; dismissing the proposal records "none".
 <code>useDefaultSplits(ws)</code> sets the <a href="#default-cross-validation">default design</a>
 of the windows.</p>
 <p>Every stage has a stamp. A stage is <strong>stale</strong> when one of its inputs changed
 after it was set (<code>isStale(ws, &quot;model&quot;)</code>, <code>staleStages(ws)</code>): excluding a
 scan makes the splits stale but not the recipe, cutting an axis range the
-recipe but not the splits, and everything after a stale stage is stale.
+recipe but not the splits, another response or task the selection and the
+model, and everything after a stale stage is stale.
 Nothing is recomputed; set the stage again. With several windows open at
 once, take <code>t = inputStamps(ws, &quot;model&quot;)</code> when a window opens and pass
 <code>InputStamps=t</code> when its result is accepted: if an input changed in the
