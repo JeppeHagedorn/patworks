@@ -91,9 +91,7 @@ with its default <code>Algorithm=1</code> and <code>MissingX=&quot;error&quot;</
 <li>No preprocessing that learns from the data ahead of the PLS. Row-wise
 steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
 selection) are allowed and are applied once to all rows. Filters across
-samples (<code>Dimension=1</code>) and AsLS, ArPLS and AirPLS (which warm-start
-every spectrum from the first fitted one) are not row-wise: they keep
-the per-fold fits.</li>
+samples (<code>Dimension=1</code>) are not row-wise: they keep the per-fold fits.</li>
 <li>For <code>permutationTest</code> and <code>selectionStability</code>: the workflow made by
 <code>plsCVWorkflow</code> or <code>plsSelectionWorkflow</code>, passed directly and not wrapped
 in another function.</li>

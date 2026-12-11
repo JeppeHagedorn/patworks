@@ -478,8 +478,8 @@ depend on the number of workers. See
 <li><strong>Batched PLS1.</strong> For one response and a plain PLS (<code>Algorithm=1</code>,
 double), <code>plsPathSearch</code> solves all folds of a recipe at once when the
 recipe is empty or row-wise stateless (SNV, Savitzky–Golay along the
-spectrum, fixed baselines, range selection: applied once to all rows;
-filters with <code>Dimension=1</code> and AsLS/ArPLS/AirPLS are fitted per fold) and <code>MCUVESelector</code> batches
+spectrum, baselines, range selection: applied once to all rows; filters
+with <code>Dimension=1</code> are fitted per fold) and <code>MCUVESelector</code> batches
 its subsets; results agree with the per-fold fits to about 1e-12
 relative. <code>intervalPLSSearch</code>, <code>multiIntervalPLSSearch</code> and the round
 RMSECV of <code>CARSSelector</code> can share per-fold Gram matrices, but do so only
