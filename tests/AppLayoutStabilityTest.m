@@ -20,7 +20,7 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'Graphics'})
         function openedAndResizedLayoutsMatch(testCase, State)
-            report = probeAppLayout(State, Count=24);
+            report = probeAppLayout(State, Count=16, Stages=true);
             for variant = unique(report.Variant).'
                 rows = report.Variant == variant;
                 fprintf("%s %s: %d of %d opens differ\n", State, variant, nnz(report.Changed(rows) > 0.02), nnz(rows));

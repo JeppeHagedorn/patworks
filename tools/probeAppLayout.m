@@ -14,6 +14,9 @@ function report = probeAppLayout(stateName, options)
     %       Count  - number of opens (default 10)
     %       Size   - [width height] of the open (default [1024 768])
     %       Detour - [width height] of the resize detour (default [1280 800])
+    %       Stages - for model-pls-cv and class-plsda-cv, build the state
+    %                step by step and print the top TightInset and inner
+    %                height of every titled axes after each step
     %       Variants - what is done right after the state is built, in
     %                turn over the opens (default "none"): "nudge" (the
     %                figure one pixel wider and back), "touch" (every
@@ -31,6 +34,7 @@ function report = probeAppLayout(stateName, options)
         options.Size (1,2) double = [1024 768]
         options.Detour (1,2) double = [1280 800]
         options.Variants (1,:) string = "none"
+        options.Stages (1,1) logical = false
     end
     states = appGalleryStates();
     state = states([states.Name] == stateName);
@@ -45,10 +49,17 @@ function report = probeAppLayout(stateName, options)
     data = state.Data();
     for k = 1:options.Count
         variant = options.Variants(1 + mod(k - 1, numel(options.Variants)));
-        app = state.Build(data, [80 60 options.Size]);
+        if options.Stages
+            app = stagedBuild(stateName, data, [80 60 options.Size]);
+        else
+            app = state.Build(data, [80 60 options.Size]);
+        end
         fig = app.Figure;
         intervene(fig, variant);
         settle(fig, file);
+        if options.Stages
+            fprintf("  settled: %s\n", stageText(fig));
+        end
         before = layoutOf(fig);
         opened = imread(file);
         fig.Position = [80 60 options.Detour];
@@ -63,6 +74,46 @@ function report = probeAppLayout(stateName, options)
         delete(app);
     end
     report = cell2table(rows, 'VariableNames', {'Open', 'Variant', 'Changed', 'Before', 'After', 'Moves'});
+end
+
+function app = stagedBuild(name, data, position)
+    % The gallery state, one step at a time, with the layout after each.
+    switch name
+        case "model-pls-cv"
+            recipe = patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=1100, End=1850), ...
+                patworks.preprocessing.SNV()});
+            app = patworks.app.Model(data, Recipe=recipe, Position=position, Visible="off");
+            fprintf("  opened: %s\n", stageText(app.Figure));
+            runCrossValidation(app);
+            fprintf("  cv: %s\n", stageText(app.Figure));
+            setValue(app, 4);
+            fprintf("  value: %s\n", stageText(app.Figure));
+        otherwise
+            app = patworks.app.Classification(data, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}), ...
+                Position=position, Visible="off");
+            fprintf("  opened: %s\n", stageText(app.Figure));
+            runCrossValidation(app);
+            fprintf("  cv: %s\n", stageText(app.Figure));
+            setValue(app, 3);
+            fprintf("  value: %s\n", stageText(app.Figure));
+    end
+end
+
+function text = stageText(fig)
+    % "CurvePlot 30/262 ..." : top TightInset / inner height in pixels.
+    drawnow;
+    text = "";
+    for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
+        if strlength(string(ax.Tag)) == 0
+            continue
+        end
+        units = ax.Units;
+        ax.Units = 'pixels';
+        tight = ax.TightInset;
+        inner = ax.InnerPosition;
+        ax.Units = units;
+        text = text + sprintf("%s %g/%g  ", ax.Tag, round(tight(4)), round(inner(4)));
+    end
 end
 
 function intervene(fig, variant)
