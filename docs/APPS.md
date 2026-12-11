@@ -14,7 +14,7 @@ they are released.
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
 | `patworks.app.Explore` | Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
-| `patworks.app.Validation` | Validate a fitted regression model: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
+| `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 
 Every window follows the same rules below.
 
@@ -842,8 +842,9 @@ close(app)
   they finish, and an edit never starts them. Every assessment is kept, so
   going back (undo) to settings that were assessed is instant; `result` and
   the code hold the assessment of the settings shown once it was made
-  (`[]` before). This view replaces
-  `patworks.validation.methodPerformanceApp`.
+  (`[]` before). For PATworks models, use this view;
+  `patworks.validation.methodPerformanceApp` remains supported for study
+  tables from any method.
 - **Reports** are written only when you ask: **CV report**
   (`writeValidationReport` of `CV=`), **Model report** (`writeModelReport`
   with the cohort as test set; PLS only, so the button is off with a
@@ -902,12 +903,12 @@ it was written with. A running `assessMethodPerformance` call cannot be
 interrupted (it is one call); that is why the simulations run only on
 **Assess**.
 
-**Replacing `methodPerformanceApp`.** `patworks.validation.methodPerformanceApp`
-is deprecated and will warn from v1.x. It still works, unchanged. To move:
-the study table you passed it is what the Method performance view builds
-from a fitted model and its test rows; for a study table that does not come
-from a PATworks model, call `assessMethodPerformance`,
-`plotMethodPerformance` and `writeMethodPerformanceReport` directly.
+**Moving from `methodPerformanceApp` to Validation.** For PATworks models,
+use `patworks.app.Validation`: the study table you would pass
+`patworks.validation.methodPerformanceApp` is what its Method performance
+view builds from a fitted model and its test rows. `methodPerformanceApp`
+remains supported for study tables (or files) from any method, which
+Validation does not take. The same steps side by side:
 
 | `methodPerformanceApp` | `patworks.app.Validation` |
 | --- | --- |

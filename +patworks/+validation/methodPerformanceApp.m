@@ -8,11 +8,12 @@ function app = methodPerformanceApp(study,varargin)
     %   explore an assessment interactively; call assessMethodPerformance in
     %   scripts.
     %
-    %   Deprecated: superseded by the Method performance view of
-    %   patworks.app.Validation, which assesses a fitted model's test rows
-    %   with the same settings and criteria, undoable, and writes the same
-    %   report. methodPerformanceApp still works unchanged; it will warn from
-    %   v1.x. Migration: docs/APPS.md, "Replacing methodPerformanceApp".
+    %   For PATworks models, use the Method performance view of
+    %   patworks.app.Validation, which builds the study from a fitted
+    %   model's test rows (same settings and criteria, undoable, same
+    %   report); methodPerformanceApp remains supported for study tables
+    %   from any method. See docs/APPS.md, "Moving from methodPerformanceApp
+    %   to Validation".
     %
     %   APP = methodPerformanceApp(T, Name=Value) passes every option to
     %   assessMethodPerformance (Units, IndependentUnit, BiasLimit, ...).

@@ -459,11 +459,10 @@ All notable changes to **PATworks** are documented in this file.
   `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
-- `patworks.validation.methodPerformanceApp` is deprecated, superseded by
-  the Method performance view of `patworks.app.Validation`. It still works
-  unchanged and gives no warning yet (that comes in v1.x); its help, the
-  guides and `docs/APPS.md` ("Replacing `methodPerformanceApp`") give the
-  migration.
+- `patworks.validation.methodPerformanceApp`: its help and the guides point
+  PATworks models to the Method performance view of `patworks.app.Validation`;
+  `methodPerformanceApp` remains supported for study tables from any method
+  (`docs/APPS.md`, "Moving from `methodPerformanceApp` to Validation").
 - Apps (experimental): one hand-off contract across the windows, so the
   result of one is the input of the next (`docs/APPS.md`, "Handing results
   from one window to the next"). Breaking for scripts that read the old

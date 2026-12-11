@@ -22,7 +22,7 @@ they are released.</p>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
 <tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
-<tr><td><code>patworks.app.Validation</code></td><td>Validate a fitted regression model: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports</td><td>the statistics table, the predictions, the comparison, the method assessment and the reports written</td></tr>
+<tr><td><code>patworks.app.Validation</code></td><td>Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports</td><td>the statistics table, the predictions, the comparison, the method assessment and the reports written</td></tr>
 </tbody>
 </table>
 <p>Every window follows the same rules below.</p>
@@ -761,8 +761,9 @@ press <strong>Assess</strong> (A, <code>assess(app)</code>): the window shows it
 they finish, and an edit never starts them. Every assessment is kept, so
 going back (undo) to settings that were assessed is instant; <code>result</code> and
 the code hold the assessment of the settings shown once it was made
-(<code>[]</code> before). This view replaces
-<code>patworks.validation.methodPerformanceApp</code>.</li>
+(<code>[]</code> before). For PATworks models, use this view;
+<code>patworks.validation.methodPerformanceApp</code> remains supported for study
+tables from any method.</li>
 <li><strong>Reports</strong> are written only when you ask: <strong>CV report</strong>
 (<code>writeValidationReport</code> of <code>CV=</code>), <strong>Model report</strong> (<code>writeModelReport</code>
 with the cohort as test set; PLS only, so the button is off with a
@@ -820,12 +821,12 @@ a report written before a later settings change is not tied to the settings
 it was written with. A running <code>assessMethodPerformance</code> call cannot be
 interrupted (it is one call); that is why the simulations run only on
 <strong>Assess</strong>.</p>
-<p><strong>Replacing <code>methodPerformanceApp</code>.</strong> <code>patworks.validation.methodPerformanceApp</code>
-is deprecated and will warn from v1.x. It still works, unchanged. To move:
-the study table you passed it is what the Method performance view builds
-from a fitted model and its test rows; for a study table that does not come
-from a PATworks model, call <code>assessMethodPerformance</code>,
-<code>plotMethodPerformance</code> and <code>writeMethodPerformanceReport</code> directly.</p>
+<p><strong>Moving from <code>methodPerformanceApp</code> to Validation.</strong> For PATworks models,
+use <code>patworks.app.Validation</code>: the study table you would pass
+<code>patworks.validation.methodPerformanceApp</code> is what its Method performance
+view builds from a fitted model and its test rows. <code>methodPerformanceApp</code>
+remains supported for study tables (or files) from any method, which
+Validation does not take. The same steps side by side:</p>
 <table>
 <thead><tr><th><code>methodPerformanceApp</code></th><th><code>patworks.app.Validation</code></th></tr></thead>
 <tbody>

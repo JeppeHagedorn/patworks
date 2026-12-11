@@ -88,8 +88,8 @@ per-class report.
 ## Validation
 
 `patworks.app.Validation(m.Fitted, d, CV=m.CV)` fits nothing: statistics
-per cohort, `Baseline=` comparison, method performance (replaces
-`methodPerformanceApp`), reports on request (`writeReport`).
+per cohort, `Baseline=` comparison, method performance (study tables
+from other methods: `methodPerformanceApp`), reports on request (`writeReport`).
 
 ## Mistakes to avoid
 

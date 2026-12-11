@@ -23,7 +23,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %                           (Result = predicted, Reference, ReportID =
     %                           SampleID, plus the Samples columns of
     %                           StudyColumns=); its criteria are edited in
-    %                           the window. It supersedes
+    %                           the window. For study tables from any
+    %                           other method, use
     %                           patworks.validation.methodPerformanceApp.
     %                           Point estimates (NumSimulations=0) are
     %                           assessed with each edit; the simulated

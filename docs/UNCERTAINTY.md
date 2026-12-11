@@ -336,9 +336,10 @@ levels read high and the centre low — curvature that only the residual plot
 reveals. To change the precision scope, scans per result and criteria
 interactively, open the Method performance view of
 [`patworks.app.Validation`](APPS.md#validation) on the fitted model and its
-test rows. `patworks.validation.methodPerformanceApp(...)`, which takes the
-same arguments as `assessMethodPerformance`, is deprecated (it will warn from
-v1.x; see [Replacing `methodPerformanceApp`](APPS.md#validation)).
+test rows. For a study table from any method,
+`patworks.validation.methodPerformanceApp(...)`, which takes the same
+arguments as `assessMethodPerformance`, remains supported (see "Moving from
+`methodPerformanceApp` to Validation" in [Apps](APPS.md#validation)).
 
 Study table columns:
 
