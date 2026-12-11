@@ -44,6 +44,13 @@ All notable changes to **PATworks** are documented in this file.
   importance between groups and a refit Cook's distance between deleted
   rows, and pressing again resumes. Both run in chunks whose combined
   result is identical to the single call the generated code makes.
+  Review fixes: a single-response model on data with several responses
+  opens (the triage gets the model's own response, `d.response(k)`);
+  cross-validation refits on every response the model was fitted on (a
+  PLS2 as a PLS2); a classifier's CV toggle is off and says why (no
+  out-of-fold class scores); permutation importance says which rows it
+  uses (`result(app).ImportanceOn`, *training data: optimistic* without
+  held-out rows) and leaves out held-out rows without a class label.
 - `patworks.diagnostics.modelContributions(simca, X, Class=label)`: the Q
   and T² contributions of one class model of a fitted SIMCA (its PCA in
   class-centred, or autoscaled, units); new errors

@@ -217,6 +217,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         YName (1,1) string = ""
         ResponseIndex (1,1) double = 1
         OutputColumn (1,1) double = 1         % Column of predict that is the response
+        ModelColumns = []                     % Columns of D.Y the model was fitted on (regression)
         NumOutputs (1,1) double = 1
         Confidence (1,1) double = 0.95
         Recipe = []
@@ -444,11 +445,18 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function useCrossValidated(obj, tf)
             %useCrossValidated - Show the cross-validated predictions of the calibration rows
+            %   Regression only: a classifier's cross-validation holds
+            %   out-of-fold labels, not class scores, so its score plot
+            %   always shows the fitted model (result(APP).CV has the
+            %   cross-validated accuracy).
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 tf (1,1) logical
             end
             obj.requireWindow();
+            if tf && obj.TaskName == "classification"
+                error('patworks:app:NotAvailable', '%s', obj.cvToggleReason());
+            end
             if tf && isempty(obj.CVResult)
                 error('patworks:app:NoCV', 'Run cross-validation first (R).');
             end
@@ -609,7 +617,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             compute = toc(stopwatch);
             candidate = obj.State;
             candidate.CV = true;
-            obj.UseCV = true;
+            obj.UseCV = obj.TaskName == "regression";   % a classifier's plot shows class scores
             obj.transact(sprintf('Cross-validated (%d splits, %.1f s)', numel(obj.Splits), compute), candidate);
         end
 
@@ -869,6 +877,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %       Limits      - sampleDiagnostics limits ([] otherwise)
             %       CV          - crossValidate result ([] before a run)
             %       Importance  - permutationImportance result ([] before)
+            %       ImportanceOn - the rows it is computed on: "20 held-out
+            %                     rows", or "40 calibration rows (training
+            %                     data: optimistic)" when there are none
             %       Shapley     - cell of permutationShapley results, one per
             %                     row of ShapleyRows ([] before)
             %       ShapleyRows - the rows explained ([] before)
@@ -886,13 +897,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             state = obj.State;
             value = struct('Table', obj.View.Table, 'Limits', obj.View.Limits, 'CV', [], ...
-                'Importance', [], 'Shapley', [], 'ShapleyRows', [], 'PartialDependence', [], ...
-                'ALE', [], 'Flags', obj.flagTable(state), 'Curation', obj.proposalFor(state));
+                'Importance', [], 'ImportanceOn', [], 'Shapley', [], 'ShapleyRows', [], ...
+                'PartialDependence', [], 'ALE', [], 'Flags', obj.flagTable(state), ...
+                'Curation', obj.proposalFor(state));
             if state.CV
                 value.CV = obj.CVResult;
             end
             if state.Importance
                 value.Importance = obj.ExplainCache(obj.importanceKey(state));
+                value.ImportanceOn = obj.importanceOn();
             end
             if ~isempty(state.ShapleyRows)
                 value.ShapleyRows = state.ShapleyRows;
@@ -1039,7 +1052,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     obj.CVResult = fields.CVResult;
                 end
                 if isfield(fields, 'UseCV')
-                    obj.UseCV = logical(fields.UseCV) && ~isempty(obj.CVResult);
+                    obj.UseCV = logical(fields.UseCV) && ~isempty(obj.CVResult) && obj.TaskName == "regression";
                 end
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
@@ -1366,6 +1379,27 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             else
                 obj.Cache.Predicted = predict(obj.Fitted, obj.Data);
             end
+            % The responses the model was fitted on: the selected one for a
+            % single-output model, every one when it predicts as many as
+            % the data has. The triage and the cross-validation use exactly
+            % those (a PLS1 on several Y columns, a PLS2 on all of them).
+            if obj.TaskName == "regression"
+                count = obj.Data.NumResponses;
+                if obj.NumOutputs == 1
+                    obj.ModelColumns = obj.ResponseIndex;
+                elseif obj.NumOutputs == count
+                    obj.ModelColumns = 1:count;
+                else
+                    obj.ModelColumns = [];
+                    reason = "The model predicts " + obj.NumOutputs + " responses and the data has " + ...
+                        count + ": pass the data with the model's responses only (D.response(...)).";
+                    if obj.TriageReason == ""
+                        obj.TriageReason = reason;
+                        obj.Cache.Predicted = predict(obj.Fitted, obj.Data);   % the plain table
+                    end
+                    obj.TemplateReason = reason;
+                end
+            end
         end
 
         function readCV(obj, recipe, splits, model)
@@ -1661,10 +1695,33 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function response = triageResponse(obj, state)
-            % Response= of sampleDiagnostics: the class index for PLS-DA.
+            % Response= of sampleDiagnostics: the class index for PLS-DA;
+            % else the selected response among the model's own columns.
             response = obj.ResponseIndex;
             if obj.triageKind() == "plsda"
                 response = state.ClassIndex;
+            elseif obj.reducesResponses()
+                response = find(obj.ModelColumns == obj.ResponseIndex, 1);
+            end
+        end
+
+        function text = cvToggleReason(~)
+            text = "A classifier's cross-validation gives out-of-fold labels, not class scores: " + ...
+                "the score plot shows the fitted model; result(app).CV holds the cross-validated accuracy.";
+        end
+
+        function tf = reducesResponses(obj)
+            % The data has responses the model was not fitted on (a PLS1
+            % on several Y columns): the triage gets the model's only.
+            tf = obj.TaskName == "regression" && ~isempty(obj.ModelColumns) && ...
+                numel(obj.ModelColumns) < obj.Data.NumResponses;
+        end
+
+        function D = triageData(obj)
+            % The data sampleDiagnostics diagnoses (as the code writes it).
+            D = obj.Data;
+            if obj.reducesResponses()
+                D = D.response(obj.ModelColumns);
             end
         end
 
@@ -1733,6 +1790,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 key(isnan(key)) = -Inf;
             elseif obj.TaskName == "classification"
                 key = double(~T.Correct);
+                % A row without a label is not misclassified: it comes last.
+                key(ismissing(T.Reference) | strlength(T.Reference) == 0) = -1;
             else
                 key = abs(T.Residual);
                 key(~isfinite(key)) = -Inf;
@@ -1812,7 +1871,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.TaskName == "classification"
                 y = string(cal.classLabels());
             else
-                y = cal.Y(:, obj.ResponseIndex);
+                y = cal.Y(:, obj.ModelColumns);   % every response the model was fitted on
             end
         end
 
@@ -1850,16 +1909,29 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function [rows, optimistic] = importanceRows(obj)
-            % Held-out rows with a reference; the calibration rows when there are fewer than two.
+            % Held-out rows with a reference (a class label); the
+            % calibration rows when there are fewer than two (OPTIMISTIC:
+            % the model was fitted on them).
             T = obj.View.Table;
             if obj.TaskName == "classification"
-                rows = find(~T.Training);
+                labels = T.(obj.labelColumn());
+                rows = find(~T.Training & ~ismissing(labels) & strlength(labels) > 0);
             else
                 rows = find(~T.Training & isfinite(T.Reference));
             end
             optimistic = numel(rows) < 2;
             if optimistic
                 rows = find(T.Training);
+            end
+        end
+
+        function text = importanceOn(obj)
+            % Which rows the importance is computed on, said plainly.
+            [rows, optimistic] = obj.importanceRows();
+            if optimistic
+                text = numel(rows) + " calibration rows (training data: optimistic)";
+            else
+                text = numel(rows) + " held-out rows";
             end
         end
 
@@ -2006,7 +2078,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             calRows = find(T.Training);
             D = obj.Data;
             X = D.X(calRows, :);
-            Y = D.Y(calRows, :);
+            Y = obj.triageData().Y(calRows, :);
             % The metadata sampleDiagnostics passes: the axis fields of D.
             meta = struct();
             dataMeta = D.metadata();
@@ -2071,7 +2143,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % The sampleDiagnostics table and limits of STATE (computed once).
             key = obj.triageKey(state);
             if ~isKey(obj.Triage, key)
-                [T, limits] = patworks.diagnostics.sampleDiagnostics(obj.Fitted, obj.Data, ...
+                [T, limits] = patworks.diagnostics.sampleDiagnostics(obj.Fitted, obj.triageData(), ...
                     Response=obj.triageResponse(state), Confidence=obj.Confidence, ...
                     Method=state.Method, NJobs=1);
                 obj.Triage(key) = struct('Table', T, 'Limits', limits);
@@ -2221,7 +2293,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             W = patworks.app.internal.WindowInput;
             assigned = ["diagnostics", "limits", "predicted", "ids", "scan", "cohort", "truth", ...
                 "cal", "y", "splits", "cv", "meta", "groups", "groupNames", "background", "calRows", ...
-                "pick", "importanceRows", "importance", "shapleyRows", "shapley", "k", "flags", "pdp", "ale", ...
+                "pick", "importanceRows", "importance", "importanceOn", "shapleyRows", "shapley", "k", "flags", "pdp", "ale", ...
                 "kept", "proposal", "calibration", "originalIDs", "originalScan"];
             if obj.TemplateText ~= ""
                 assigned(end+1) = "model";
@@ -2263,8 +2335,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function lines = tableLines(obj, state, D, fittedName)
             if obj.TriageReason == ""
+                source = D;
+                if obj.reducesResponses()
+                    % The model's own responses only (the others are not its Y).
+                    source = D + ".response(" + columnsText(obj.ModelColumns) + ")";
+                end
                 lines = "[diagnostics, limits] = patworks.diagnostics.sampleDiagnostics(" + fittedName + ...
-                    ", " + D + ", Response=" + obj.triageResponse(state) + ", Confidence=" + ...
+                    ", " + source + ", Response=" + obj.triageResponse(state) + ", Confidence=" + ...
                     lit(obj.Confidence) + ", Method=""" + state.Method + """, NJobs=1);";
                 if obj.triageKind() == "plsda"
                     lines = lines + "   % Response: the class " + obj.Classes(state.ClassIndex);
@@ -2312,7 +2389,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 scoring = "accuracy";
                 lines(end+1) = "y = string(" + calName + ".classLabels());";
             else
-                lines(end+1) = "y = " + calName + ".Y(:, " + obj.ResponseIndex + ");";
+                lines(end+1) = "y = " + calName + ".Y(:, " + columnsText(obj.ModelColumns) + ");" + ...
+                    "   % the responses the model was fitted on";
             end
             if isempty(obj.SplitsIn)
                 lines(end+1) = "splits = " + obj.DefaultDesign.Call(calName + ".NumSamples", ...
@@ -2346,9 +2424,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if state.Importance
                 [~, optimistic] = obj.importanceRows();
                 if optimistic
-                    lines(end+1) = "importanceRows = find(diagnostics.Training);   % no held-out rows: optimistic";
+                    % No held-out rows: the rows the model was fitted on, so
+                    % the importance is optimistic; the result says so.
+                    lines(end+1) = "importanceRows = find(diagnostics.Training);   % no held-out rows: training data, optimistic";
                 elseif obj.TaskName == "classification"
-                    lines(end+1) = "importanceRows = find(~diagnostics.Training);   % held-out rows";
+                    labels = "diagnostics." + obj.labelColumn();
+                    lines(end+1) = "importanceRows = find(~diagnostics.Training & ~ismissing(" + labels + ...
+                        ") & strlength(" + labels + ") > 0);   % held-out rows with a label";
                 else
                     lines(end+1) = "importanceRows = find(~diagnostics.Training & isfinite(diagnostics.Reference));   % held-out rows";
                 end
@@ -2362,7 +2444,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 lines = [lines, "importance = patworks.explain.permutationImportance(" + fittedName + ...
                     ", " + D + ".X(importanceRows, :), diagnostics." + obj.labelColumn() + "(importanceRows), ...", ...
-                    "    " + common + ");"];
+                    "    " + common + ");", ...
+                    "importanceOn = " + quoted(obj.importanceOn()) + ";   % the rows it is computed on"];
             end
             if ~isempty(state.ShapleyRows)
                 lines = [lines, ...
@@ -2768,7 +2851,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.UI.Method.Enable = matlab.lang.OnOffSwitchState(obj.Available.cooks == "" && ~obj.IsRunning);
             end
             obj.UI.UseCV.Value = obj.UseCV;
-            obj.UI.UseCV.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.CVResult));
+            obj.UI.UseCV.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.CVResult) && ...
+                obj.TaskName == "regression");
+            if obj.TaskName == "classification"
+                obj.UI.UseCV.Tooltip = char(obj.cvToggleReason());
+            end
             setValue(obj.UI.ResidualAxis, obj.ResidualAxis);
             setValue(obj.UI.Drill, obj.DrillKind);
             if obj.UI.Component.Value ~= obj.Component
@@ -3443,9 +3530,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
                     ax.YLabel.String = "Score change (" + result.Scoring + ", positive = worse)";
-                    g.Header.setInfo(sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %d rows', ...
+                    g.Header.setInfo(sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %s', ...
                         numel(result.VariableGroups), obj.State.Explain.Repeats, obj.State.Explain.Seed, ...
-                        numel(obj.importanceRows())));
+                        obj.importanceOn()));
                 case {"pdp", "ale"}
                     if ~obj.State.Effects
                         reason = "Press Effects (E): partial dependence and ALE of the middle column " + ...
@@ -3830,6 +3917,15 @@ end
 function releaseLegend(view)
     if isvalid(view)
         view.holdLegend(false);
+    end
+end
+
+function text = columnsText(columns)
+    % "2" or "[1 2 3]": response columns as the code writes them.
+    if isscalar(columns)
+        text = string(columns);
+    else
+        text = "[" + strjoin(string(columns), " ") + "]";
     end
 end
 

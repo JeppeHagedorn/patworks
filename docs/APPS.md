@@ -1010,10 +1010,15 @@ nothing is hidden:
   −√((Q/Q_lim)² + (T²/T²_lim)²)). **CV** (R, `runCrossValidation(app)`) cross-validates the
   unfitted model on the calibration rows: `Model=`, or `Recipe=` plus the
   catalogue estimator with the fitted settings, on `Splits=` (default: the
-  [shared design](#default-cross-validation)); its predictions can then be
-  shown. **Importance** (I) runs
+  [shared design](#default-cross-validation)), refitted on every response
+  the model was fitted on (a PLS2 as a PLS2); its predictions can then be
+  shown for a regression model (a classifier's out-of-fold labels are no
+  class scores, so its CV toggle stays off and says so). **Importance** (I) runs
   `patworks.explain.permutationImportance` on the rows that are not
-  calibration rows (labels and accuracy for a classifier) and **Shapley**
+  calibration rows and have a reference or label (labels and accuracy for
+  a classifier); without such rows it runs on the calibration rows and
+  says so: `result(app).ImportanceOn` and the plot read *40 calibration
+  rows (training data: optimistic)*. **Shapley**
   (S) `patworks.explain.permutationShapley` for the selected sample (or the
   first 8 rows of the table), drawn as steps over the axis with the mean
   |SHAP| of every explained row. Both group the variables into contiguous
@@ -1077,7 +1082,11 @@ rows, also when the curation removed an earlier scan): a **proposal** that this 
 never applies. Hand it to the [Data](#data) window (`Curation=`), which
 decides.
 
-`result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `Shapley` (one
+A model fitted on one response of data with several is diagnosed on that
+response only (`sampleDiagnostics(fitted, d.response(k), ...)` in the
+code), so a PLS1 on corn opens like one on beer.
+
+`result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `ImportanceOn`, `Shapley` (one
 result per row of `ShapleyRows`), `PartialDependence`, `ALE`, `Flags`,
 `Curation` and `Restore`;
 `generateCode(app)` writes the same calls (`sampleDiagnostics`, or `predict`

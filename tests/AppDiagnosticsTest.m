@@ -326,8 +326,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Shapley{1}.Provenance.ClassLabel, "virginica");
             testCase.verifySubstring(lower(string(r.Importance.Scoring)), "accuracy");
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
-            % Cross-validation: stratified default splits, accuracy.
+            % Cross-validation: stratified default splits, accuracy. Its
+            % out-of-fold labels are no class scores: the CV toggle is off
+            % and says why.
             app.runCrossValidation();
+            testCase.verifyFalse(app.UseCV);
+            testCase.verifyEqual(string(control(app, 'UseCV').Enable), "off");
+            testCase.verifySubstring(string(control(app, 'UseCV').Tooltip), "not class scores");
+            testCase.verifyError(@() app.useCrossValidated(true), 'patworks:app:NotAvailable');
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
@@ -538,6 +544,75 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyTrue(all(isnan(curve.XData)));
                 testCase.verifySubstring(string(key.DisplayName), "limits");
             end
+        end
+
+        function aSingleResponseModelOnSeveralResponsesOpens(testCase)
+            % Review: a PLS1 on data with two Y columns gets the triage of
+            % its own response (the data's other column is not its Y); a
+            % PLS2 on both is cross-validated as a PLS2.
+            [d, ~] = beerPLS();
+            d2 = patworks.SpectralData(d.X, Axis=d.Axis, AxisUnits=d.AxisUnits, ...
+                Y=[d.Y(:, 1), sqrt(abs(d.Y(:, 1))) + 0.01 * (1:d.NumSamples).'], Samples=d.Samples);
+            cal = d2.role("calibration");
+            pls1 = fit(patworks.regression.PLS(NumComponents=3), cal, cal.Y(:, 2));
+            app = testCase.launch(pls1, d2, Response=2);
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(pls1, d2.response(2), NJobs=1);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Table, T) || isequaln(r.Table, T));
+            testCase.verifyTrue(isequaln(r.Limits, limits));
+            testCase.verifySubstring(string(app.generateCode()), ".response(2)");
+            app.setMethod("refit");
+            [T, ~] = patworks.diagnostics.sampleDiagnostics(pls1, d2.response(2), Method="refit", NJobs=1);
+            testCase.verifyTrue(isequaln(app.Table, T));
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifySize(r.CV.OutOfFoldPredictions, [cal.NumSamples 1]);
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=pls1, data=d2));
+
+            pls2 = fit(patworks.regression.PLS(NumComponents=3), cal, cal.Y);
+            both = testCase.launch(pls2, d2, Response=2);
+            [T, ~] = patworks.diagnostics.sampleDiagnostics(pls2, d2, Response=2, NJobs=1);
+            testCase.verifyTrue(isequaln(both.Table, T));
+            both.runCrossValidation();
+            r = both.result();
+            testCase.verifySize(r.CV.OutOfFoldPredictions, [cal.NumSamples 2], ...
+                'Refitted on both responses, as the model was.');
+            testCase.verifyEqual(both.Views.Predictions.Y(find(T.Training, 1)), ...
+                r.CV.OutOfFoldPredictions(1, 2), AbsTol=1e-12);
+            testCase.verifyEqual(decisions(r), runScript(both.generateCode(), fitted=pls2, data=d2));
+        end
+
+        function importanceSaysWhichRowsItUses(testCase)
+            % Review: without held-out rows the importance is on the
+            % training rows and says so; a held-out row without a label is
+            % left out (and not ranked as misclassified).
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            X = cal.X;
+            y = cal.Y(:, 1);
+            app = testCase.launch(fitted, X, y);
+            app.setExplain("Intervals", 4);
+            app.setExplain("Repeats", 2);
+            app.computeImportance();
+            r = app.result();
+            testCase.verifyEqual(r.ImportanceOn, cal.NumSamples + " calibration rows (training data: optimistic)");
+            testCase.verifySubstring(app.Graphics.Header.Info, "training data: optimistic");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, X=X, y=y));
+
+            iris = irisWithTest();
+            samples = iris.Samples;
+            samples.Class = string(samples.Class);
+            samples.Class(5) = missing;   % a test row without a label
+            iris = patworks.SpectralData(iris.X, Axis=iris.Axis, Samples=samples, Name="iris");
+            irisCal = iris.role("calibration");
+            knn = fit(patworks.classification.KNN(NumNeighbors=5), irisCal, string(irisCal.classLabels()));
+            other = testCase.launch(knn, iris);
+            testCase.verifyNotEqual(other.Order(1), 5, 'An unlabelled row is not misclassified.');
+            other.setExplain("Repeats", 2);
+            other.computeImportance();
+            r = other.result();
+            testCase.verifyEqual(r.ImportanceOn, (numel(5:5:iris.NumSamples) - 1) + " held-out rows");
+            testCase.verifyEqual(decisions(r), runScript(other.generateCode(), fitted=knn, data=iris));
         end
 
         function reopensAsItWasWithoutComputingAgain(testCase)
@@ -838,7 +913,11 @@ function out = runScript(code, inputs)
         inputs.data = []
         inputs.curation = []
         inputs.recipe = []
+        inputs.X = []
+        inputs.y = []
     end
+    X = inputs.X; %#ok<NASGU>
+    y = inputs.y; %#ok<NASGU>
     fitted = inputs.fitted; %#ok<NASGU>
     data = inputs.data; %#ok<NASGU>
     curation = inputs.curation; %#ok<NASGU>
@@ -847,6 +926,7 @@ function out = runScript(code, inputs)
     limits = [];
     cv = [];
     importance = [];
+    importanceOn = [];
     shapley = [];
     shapleyRows = [];
     pdp = [];
@@ -855,6 +935,7 @@ function out = runScript(code, inputs)
     proposal = [];
     eval(code);
     out = struct('Table', diagnostics, 'Limits', limits, 'CV', cv, 'Importance', importance, ...
+        'ImportanceOn', importanceOn, ...
         'Shapley', {shapley}, 'ShapleyRows', shapleyRows, 'PartialDependence', pdp, 'ALE', ale, ...
         'Flags', flags, 'Curation', proposal);
 end
