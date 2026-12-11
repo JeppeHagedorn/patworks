@@ -313,10 +313,26 @@ inspection change the real false-alarm rate. The Shewhart option of
   shift is divided by the calibration **sample** SD, not by a standard error.
   Constant variables use scale 1. Undefined retained PCA variances give NaN
   T² and `DefinedT2=false`.
-- `Confidence` (default 0.99) picks the calibration order statistic at
-  `ceil(n*Confidence)` as the Q and T² threshold. This does not guarantee that
-  proportion of future spectra will pass. The PSI and mean-shift thresholds
-  are descriptive settings, not p-values.
+- The Q and T² limits (`LimitMethod="crossvalidated"`, the default) come
+  from cross-validated distances: each calibration row is scored by a
+  standardisation and PCA fitted without it (leave-one-out up to 200 rows,
+  else 20 interleaved folds). The limit is the `ceil(Confidence*(n+1))`-th
+  smallest of these n distances (the split-conformal rank, Lei et al. 2018;
+  capped at the largest), so a new in-control spectrum exceeds it with
+  probability close to `1 - Confidence` (default 0.99; with n rows the
+  smallest achievable rate is about 1/(n+1)). The held-out distances are
+  `LimitQ` and `LimitT2`; the in-sample ones stay in `CalibrationQ` and
+  `CalibrationT2`. The preprocessing step is fitted once on all rows.
+- `LimitMethod="resubstitution"` (the rule up to 0.20) takes the
+  `ceil(n*Confidence)`-th in-sample distance. In-sample distances are
+  smaller than a new spectrum's, so these limits are too tight: in a
+  simulation with 40 rows, 60 variables and 3 PCs at Confidence 0.95, 27 %
+  (Q) and 11 % (T²) of new in-control spectra exceeded them, against about
+  4 % for the cross-validated limits. With fewer than `NumComponents + 2`
+  rows a held-out fit leaves no residual, so the monitor uses
+  resubstitution with the warning `patworks:monitoring:LimitFallback`.
+- Neither rule is a guarantee for a drifting process. The PSI and
+  mean-shift thresholds are descriptive settings, not p-values.
 - Histogram bins (`NumBins`, default 10) have unbounded outer edges;
   `PseudoCount` (default 0.5, in reference-sample units) smooths empty bins
   in both histograms, so repeating the same distribution does not create PSI
@@ -338,9 +354,17 @@ scan gets a missing prediction, with channels listed in
 `Scans.InvalidChannels`. With `SpectralMethod="direct"` the library is fitted
 to differential absorbance over the selected channels. With
 `SpectralMethod="centered-gradient"`, library rows and measured differences
-are mean-centred, optionally LOESS-smoothed (`SpectralWindow` in channels; 1
-disables smoothing), differentiated, cropped and re-centred, using the full
-scan before the crop. `LibraryVariables` maps each library column to an input
+go through the same operator: mean-centred, optionally LOESS-smoothed
+(`SpectralWindow` in channels; 1 disables smoothing), differentiated along
+the channels, smoothed again, cropped and re-centred, using the full scan
+before the crop. Each library row is first placed on the full channel grid:
+linear interpolation between its `LibraryVariables` (on `ScanAxis` when
+given), its end values held outside them. A scan whose differential
+absorbance is c times that embedded row therefore scores exactly c, also
+with non-contiguous `LibraryVariables`; up to 0.20 the library was
+differentiated along its own columns and never smoothed, which halved the
+scores for every-second-channel libraries and mixed components when
+smoothing. `LibraryVariables` maps each library column to an input
 column (default all). With physical axes, both `ScanAxis` and `LibraryAxis`
 are required and must match in order and units; without them the output
 records `Grid.Basis="channel indices only"`, which checks only array sizes.

@@ -162,8 +162,12 @@ classdef InspectorsTest < matlab.unittest.TestCase
             statistics = inspector.getRegressionStats('train',Response=2);
             student = inspector.StudentizedDetector.predictResiduals(X,responses);
             allTargets = reshape(student,2,[]).';
+            % The inspector keeps the pre-0.21 convention (no intercept degree
+            % of freedom); the detector counts it (see StudentizedResiduals).
+            n = size(X,1); A = 2; h = statistics.Leverages;
+            factor = sqrt((n-A-1)/(n-A))*sqrt((1-h)./(1-h-1/n));
 
-            testCase.verifyEqual(statistics.Studentized,allTargets(:,2),AbsTol=1e-12);
+            testCase.verifyEqual(statistics.Studentized.*factor,allTargets(:,2),AbsTol=1e-12);
             testCase.verifyEqual(statistics.YTrue,responses(:,2));
             testCase.verifySize(statistics.Leverages,[size(X,1) 1]);
         end

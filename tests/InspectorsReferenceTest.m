@@ -178,10 +178,21 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 inspector.R2Test,inspector.R2Val),entry.optionalR2);
             testCase.verifySummaryLeaves(inspector.regressionSummary(),entry.regressionSummary);
             testCase.compare(inspector.LeverageDetector.CriticalValue,entry.leverageCritical);
-            testCase.compare(inspector.StudentizedDetector.CriticalValue,entry.studentizedCritical);
+            % Since 0.21 StudentizedResiduals counts the intercept: values are
+            % the upstream ones times sqrt((n-A-1)/(n-A))*sqrt((1-h)/(1-h-1/n))
+            % for score leverage h (sample by sample, responses inner).
             training = inspector.getDataset();
-            testCase.compare(inspector.StudentizedDetector.predictResiduals( ...
-                training.X,training.Y),entry.studentizedCalibrationStats);
+            upstream = InspectorsReferenceTest.unpack(entry.studentizedCalibrationStats);
+            n = size(training.X,1); A = inspector.NumComponents;
+            h = inspector.LeverageDetector.predictResiduals(training.X,Metadata=inspector.Metadata);
+            factor = sqrt((n-A-1)/(n-A))*sqrt((1-h)./(1-h-1/n));
+            expected = upstream.*reshape(repelem(factor,numel(upstream)/n),size(upstream));
+            actual = inspector.StudentizedDetector.predictResiduals(training.X,training.Y, ...
+                Metadata=inspector.Metadata);
+            testCase.verifyEqual(actual,expected,AbsTol=2e-9,RelTol=5e-9);
+            testCase.verifyEqual(inspector.StudentizedDetector.CriticalValue, ...
+                patworks.outliers.internal.linearPercentile(expected,inspector.Confidence), ...
+                AbsTol=2e-9,RelTol=5e-9);
         end
 
         function verifySummaryLeaves(testCase, actual, leaves)

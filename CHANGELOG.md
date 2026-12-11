@@ -657,6 +657,71 @@ Each of these changes numbers a careful user would call wrong before.
   `InitialWeights_` is empty. The chemotools reference cases for these
   steps now check that each row depends only on itself.
 
+### Fixed: numerical results change (second pre-1.0 audit)
+- `monitoring.replayReferenceRun(SpectralMethod="centered-gradient")`: the
+  library now goes through the same operator as the scans. Each library row
+  is embedded in the full channel grid (linear interpolation between
+  `LibraryVariables`, on `ScanAxis` when given; end values held outside),
+  then centred, LOESS-smoothed (`SpectralWindow`), differentiated, smoothed,
+  cropped and re-centred. Up to 0.20 the library was differentiated along
+  its own columns and never smoothed: with non-contiguous
+  `LibraryVariables` (e.g. every second channel) every component score was
+  half the true value, and with `SpectralWindow > 1` a pure component leaked
+  into the scores of the others. Component scores, raw predictions and
+  refitted calibrations of this method change; `"direct"` is unchanged.
+- `monitoring.BatchMonitor`: the Q and T² limits are, by default
+  (`LimitMethod="crossvalidated"`), order statistics of cross-validated
+  distances: each calibration row is scored by a standardisation and PCA
+  fitted without it (leave-one-out up to 200 rows, else 20 interleaved
+  folds), and the limit is the ceil(Confidence·(n+1))-th smallest
+  (split-conformal rank). Up to 0.20 the limits were order statistics of the
+  in-sample distances, which are smaller than a new spectrum's: in a
+  simulation (n = 40, 60 variables, 3 PCs, Confidence 0.95) 27% (Q) and 11%
+  (T²) of new in-control spectra exceeded them, against about 4% now. The
+  old rule is `LimitMethod="resubstitution"`. New properties `LimitMethod`,
+  `LimitQ`, `LimitT2`; `ThresholdMethod` is `"empirical-crossvalidated"`.
+  `QLimit`, `T2Limit`, `QExceeded` and `T2Exceeded` change (limits are
+  higher). With fewer than NumComponents + 2 rows the monitor falls back to
+  resubstitution with the warning `patworks:monitoring:LimitFallback`.
+- `outliers.StudentizedResiduals`: the residual SD divides by n − A − 1 and
+  the leverage is 1/n + t(T'T)⁻¹t', since PLS spends one degree of freedom
+  on the intercept (internally studentized residual of a centred
+  regression, Cook & Weisberg 1982). Values change by
+  sqrt((n−A−1)/(n−A))·sqrt((1−h)/(1−h−1/n)) for score leverage h: smaller
+  for typical samples, larger for high-leverage ones; `CriticalValue`
+  changes with them. `Leverage` and the PLS inspector's own studentized
+  residuals (`getRegressionStats`, `sampleDiagnostics`) are unchanged.
+- `metrics.limitOfDetection`: the default spectral noise variance (from the
+  calibration residuals) divides the residual sum of squares by
+  (n − 1 − A)·(p − A), the degrees of freedom left after the mean and the A
+  latent variables (Wold 1978), instead of n·p. It was too small (about
+  0.68 of the noise variance for n = 20, A = 5, p = 200), so `LODMin`,
+  `LODMax`, `LOQMin`, `LOQMax` were too low and `AnalyticalSensitivity` too
+  high. Values from `BlankSpectra` or `SpectralVariance` are unchanged.
+- `outliers.DModX`: rows used to fit get the SIMCA workset correction
+  sqrt(N/(N − A − A0)), so a typical calibration sample has DModX about 1.
+  `fitPredict` and `fitPredictResiduals` apply it (they score the rows of
+  XCAL); `predictResiduals`, `predict` and `scoreSamples` apply it only with
+  the new option `Workset=true` and score new samples otherwise (unchanged).
+- `doe.designSpaceMC`: the responses of one `ResponseSurfaceModel` are drawn
+  jointly with their residual covariance (Peterson 2004): Σ from an inverse
+  Wishart on the residual SSCP with DFE degrees of freedom, the coefficients
+  from a matrix normal and, in predictive mode, a new run's error from
+  N(0, Σ). Up to 0.20 each response was drawn independently, which made
+  `JointProbability` about the product of the marginals for correlated
+  responses (too low for positively correlated two-sided specs).
+  `JointProbability`, `MarginalProbability` (multivariate t with
+  DFE − q + 1 degrees of freedom), `InDesignSpace` and the summary change
+  for models with several response columns; single-response models give
+  identical draws. Responses in different models of a cell input are still
+  independent; a singular residual covariance or DFE < q falls back to
+  independent draws with the warning `patworks:doe:IndependentResponses`.
+- `adaptation.XAxisInterpolator`: a fitted step (also first in a
+  `Pipeline`) resamples spectra with any number of points, the width being
+  checked against `Metadata.XAxis`; it used to raise
+  `patworks:estimator:FeatureMismatch` for spectra from an instrument with
+  a different grid, the case it exists for. No numbers change.
+
 ### Fixed: errors instead of silent wrong results
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval
   searches and `explain.permutationImportance` raise

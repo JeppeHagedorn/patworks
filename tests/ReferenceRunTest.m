@@ -147,14 +147,56 @@ classdef ReferenceRunTest < matlab.unittest.TestCase
             X=10.^(-z);
             r=patworks.monitoring.replayReferenceRun(X,s,S,i,table(), ...
                 LibraryVariables=3:9,SpectralMethod="centered-gradient",SpectralWindow=3);
-            sig=libraryDerivative(S);
+            % The library is embedded in the 9-channel grid (channels 1-2
+            % hold its first value) and goes through the scan operator.
+            sig=centeredGradient([repmat(S(:,1),1,2) S],3);
+            sig=sig(:,3:9); sig=sig-mean(sig,2);
             change=-log10(X(7,:)./X(1,:));
             diff=gradient(smoothdata(change-mean(change),'loess',3));
             diff=smoothdata(diff,'loess',3); diff=diff(3:9);
             expected=sig.'\(diff-mean(diff)).';
             t.verifyEqual(r.ComponentScores(7,:),expected.',AbsTol=1e-12);
         end
+        function nonContiguousLibraryRecoversScaledScores(t)
+            % A scan whose differential absorbance is c1*s1 + c2*s2 on the
+            % full grid (the library embedded by linear interpolation) must
+            % give scores exactly [c1 c2]: the same operator acts on both.
+            % Up to 0.20 the library was differentiated along its own
+            % columns, so LibraryVariables=1:2:p halved every score, and
+            % it was never smoothed, so a pure component leaked into the
+            % other score.
+            p=24; vars=[3 5 6 9 11 12 15 18 19 21];
+            S=[sin(vars/3)+.2*vars/10; exp(-((vars-12)/4).^2)];
+            full=zeros(2,p);
+            for k=1:2
+                full(k,:)=interp1(vars,S(k,:),1:p,'linear');
+                full(k,1:vars(1)-1)=S(k,1); full(k,vars(end)+1:end)=S(k,end);
+            end
+            c=[0 0;.5 0;1 0;2 0;0 1;.7 -.3];
+            X=10.^(-c*full);
+            scans=table("s"+(1:6).',(0:5).',VariableNames=["ScanID","ScanTime"]);
+            initial=table(["A";"B"],[1;2],[1;1],[0;0],VariableNames=["Analyte","Component","Slope","Intercept"]);
+            for window=[1 3 5]
+                r=patworks.monitoring.replayReferenceRun(X,scans,S,initial,table(), ...
+                    LibraryVariables=vars,SpectralMethod="centered-gradient",SpectralWindow=window);
+                t.verifyEqual(r.ComponentScores,c,AbsTol=1e-10);
+            end
+            % LibraryVariables=1:2:p: a scan that is c times the embedded
+            % library scores c, not c/2.
+            odd=1:2:p; s1=full(1,odd);
+            embedded=interp1(odd,s1,1:p,'linear'); embedded(odd(end)+1:end)=s1(end);
+            r=patworks.monitoring.replayReferenceRun(10.^(-c(:,1)*embedded),scans,s1, ...
+                initial(1,:),table(),LibraryVariables=odd,SpectralMethod="centered-gradient");
+            t.verifyEqual(r.ComponentScores,c(:,1),AbsTol=1e-10);
+        end
     end
+end
+
+function d = centeredGradient(d,window)
+    d=d-mean(d,2);
+    if window>1, d=smoothdata(d,2,'loess',window); end
+    d=gradient(d);
+    if window>1, d=smoothdata(d,2,'loess',window); end
 end
 
 function [X,s,S,i,a] = fixture()
@@ -165,8 +207,4 @@ function [X,s,S,i,a] = fixture()
     a=table(["a";"b";"eval"],["G";"G";"G"],[1;2;6],[1;3;6],[4;8;99], ...
         ["calibration";"calibration";"evaluation"],["s1";"s3";"s6"], ...
         VariableNames=["AssayID","Analyte","SampleTime","AvailableTime","Value","Role","AnchorScanID"]);
-end
-
-function d = libraryDerivative(S)
-    d=gradient(S-mean(S,2)); d=d-mean(d,2);
 end

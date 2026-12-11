@@ -4,8 +4,9 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %   regression (or a Pipeline ending in one); FITTED = fit(OBJ,XCAL,YCAL)
     %   sets the limit at a percentile of the calibration values and
     %   predict(FITTED,X,Y) returns 1 or -1. Each residual y - yhat is divided
-    %   by the residual SD of the batch and by sqrt(1 - leverage), so samples
-    %   with high leverage are not hidden. Use it to find suspect reference
+    %   by the residual SD of the batch, sqrt(SSE/(n-A-1)), and by
+    %   sqrt(1 - h), h = 1/n + score leverage, so samples with high leverage
+    %   are not hidden. Use it to find suspect reference
     %   values; use QResiduals for spectral outliers and CooksDistance for
     %   samples that pull the regression.
     %
@@ -30,7 +31,12 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %       The values are signed and the limit is one-sided: only large
     %       positive residuals (y above the prediction) are flagged; use
     %       abs(predictResiduals(...)) for both sides. The SD and leverage come
-    %       from the batch you pass, not from the calibration set. With several
+    %       from the batch you pass, not from the calibration set: n is its
+    %       number of rows and the score leverage uses its own T'T. The
+    %       intercept counts as a parameter (internally studentized residual
+    %       of a centred regression, Cook & Weisberg 1982); up to 0.20 it
+    %       did not, which made values too large by about sqrt((n-A)/(n-A-1))
+    %       and hid high-leverage samples. With several
     %       responses the values are ordered sample by sample.
     %       fitPredict(OBJ,X,Y) fits on X and Y and labels the same samples.
     %       Limit is the same as CriticalValue.
@@ -92,8 +98,12 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
             end
 
             residual = y - double(predictions);
-            leverage = patworks.outliers.internal.leverage(X, obj.Estimator);
-            dof = nBatch - obj.NumComponents;
+            % PLS centres X and y, so the fit spends one degree of freedom
+            % on the intercept: h = 1/n + t*inv(T'T)*t' and s^2 = SSE/(n-A-1)
+            % (Cook & Weisberg 1982; Martens & Naes 1989). Up to 0.20 the
+            % 1/n term and the -1 were missing.
+            leverage = 1/nBatch + patworks.outliers.internal.leverage(X, obj.Estimator);
+            dof = nBatch - obj.NumComponents - 1;
             spread = patworks.outliers.internal.realSqrt(sum(residual.^2, 1) / dof);
             rowScale = patworks.outliers.internal.realSqrt(1 - leverage);
             standardized = residual ./ (spread .* rowScale);

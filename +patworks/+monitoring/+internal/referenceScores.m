@@ -29,7 +29,11 @@ function [scans,scores,model,grid] = referenceScores(X,scans,ref,S,opts)
         error('patworks:monitoring:RunPreprocessing','Check the spectral method, smoothing window and library width.');
     end
     if opts.SpectralMethod=="centered-gradient"
-        S = gradient(S-mean(S,2));
+        % The library goes through the same operator as the scans: embedded
+        % in the full channel grid, centred, smoothed, differentiated,
+        % smoothed, cropped to the library channels and re-centred.
+        S = centeredGradient(embedLibrary(S,vars,p,axis),opts.SpectralWindow);
+        S = S(:,vars);
         S = S-mean(S,2);
     end
     model = fit(patworks.regression.CLS(Algorithm="ls",PureSpectra=S,NJobs=1),S);
@@ -68,14 +72,7 @@ function [scans,scores,model,grid] = referenceScores(X,scans,ref,S,opts)
             -log10(X(sub2ind(size(X),source(badr),badc)));
     end
     if opts.SpectralMethod=="centered-gradient"
-        change = change-mean(change,2);
-        if opts.SpectralWindow>1
-            change = smoothdata(change,2,'loess',opts.SpectralWindow);
-        end
-        change = gradient(change);
-        if opts.SpectralWindow>1
-            change = smoothdata(change,2,'loess',opts.SpectralWindow);
-        end
+        change = centeredGradient(change,opts.SpectralWindow);
     end
     Z = change;
     if opts.SpectralMethod=="centered-gradient"
@@ -87,4 +84,39 @@ function [scans,scores,model,grid] = referenceScores(X,scans,ref,S,opts)
     badScore = keep & any(~isfinite(scores),2);
     scans.Status(badScore) = "unresolved component score";
     scores(badScore,:) = NaN;
+end
+
+function D = centeredGradient(D,window)
+    % Centre each row, LOESS-smooth (window > 1), differentiate along the
+    % channels (unit spacing) and smooth again.
+    D = D-mean(D,2);
+    if window>1
+        D = smoothdata(D,2,'loess',window);
+    end
+    D = gradient(D);
+    if window>1
+        D = smoothdata(D,2,'loess',window);
+    end
+end
+
+function F = embedLibrary(S,vars,p,axis)
+    % Place the library columns on the full channel grid: linear
+    % interpolation between library channels (on the physical axis when
+    % given, else on channel indices) and the end values held constant
+    % outside the library range.
+    if numel(vars)==p
+        F = S;
+        return
+    end
+    if isempty(axis)
+        x = 1:p;
+    else
+        x = axis;
+    end
+    F = interp1(x(vars),S.',x,'linear').';
+    if size(F,1)~=size(S,1)
+        F = reshape(F,size(S,1),p);
+    end
+    F(:,1:vars(1)-1) = repmat(S(:,1),1,vars(1)-1);
+    F(:,vars(end)+1:p) = repmat(S(:,end),1,p-vars(end));
 end

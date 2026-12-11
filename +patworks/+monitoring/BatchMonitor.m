@@ -18,8 +18,14 @@ classdef BatchMonitor
     %       Preprocessing      - unfitted, deterministic transformer or
     %                            Pipeline fitted on XCAL inside fit ([])
     %       NumComponents      - PCA components (3; capped at n-1 and p)
-    %       Confidence         - calibration percentile used as the Q and T²
-    %                            limit (0.99)
+    %       Confidence         - coverage of the Q and T² limits (0.99)
+    %       LimitMethod        - "crossvalidated" (default): the limits are
+    %                            order statistics of cross-validated
+    %                            distances, each from a standardisation and
+    %                            PCA fitted without that row (leave-one-out
+    %                            up to 200 rows, else 20 interleaved folds);
+    %                            "resubstitution": order statistics of the
+    %                            in-sample distances (the rule before 0.21)
     %       NumBins            - histogram bins per variable for PSI (10)
     %       PSIThreshold       - PSIFlag is set when any PSI exceeds it (0.2)
     %       MeanShiftThreshold - MeanShiftFlag is set when any |mean shift|,
@@ -40,11 +46,27 @@ classdef BatchMonitor
     %       ReferenceSamples, DefinedT2, BatchBinCounts, Axis (also as XAxis),
     %       ThresholdMethod, DistanceUnits, Interpretation, Metadata
     %
+    %   Properties (after fit):
+    %       QLimit, T2Limit, ThresholdMethod, LimitMethod
+    %       CalibrationQ, CalibrationT2 - in-sample distances of the rows
+    %       LimitQ, LimitT2             - the distances the limits are taken
+    %                                     from (held-out, or in-sample)
+    %
     %   Notes:
-    %       The limits are empirical calibration percentiles and the PSI and
-    %       mean-shift thresholds are descriptive; none is a p-value or a
-    %       guaranteed false-alarm rate. PSI depends on the batch size. Nothing
-    %       is corrected or updated. Guide: docs/MONITORING.md.
+    %       Cross-validated limits are the ceil(Confidence*(n+1))-th smallest
+    %       of the n held-out distances (capped at the largest), the
+    %       split-conformal rank (Lei et al. 2018, J. Am. Stat. Assoc. 113,
+    %       1094): a new in-control spectrum exceeds them with probability
+    %       close to 1 - Confidence. In-sample distances are smaller than a
+    %       new spectrum's, so resubstitution limits are too tight (with
+    %       n = 20, 3 PCs and Confidence 0.99, about 13% of new in-control
+    %       spectra exceed T2Limit). The Preprocessing step is fitted once on
+    %       all calibration rows. When NumComponents leaves no residual in a
+    %       held-out fit (n < components + 2) the limits fall back to
+    %       resubstitution, with a warning and ThresholdMethod saying so.
+    %       The PSI and mean-shift thresholds are descriptive; none of the
+    %       flags is a p-value. PSI depends on the batch size. Nothing is
+    %       corrected or updated. Guide: docs/MONITORING.md.
     %       XAxis (property) is a deprecated alias of Axis, the axis of the
     %       preprocessed variables.
     %
@@ -60,6 +82,7 @@ classdef BatchMonitor
         NumComponents = 3
         NumBins = 10
         Confidence = .99
+        LimitMethod = "resubstitution" % monitors saved before 0.21 used it; the constructor default is "crossvalidated"
         PseudoCount = .5
         PSIThreshold = .2
         MeanShiftThreshold = 3
@@ -75,6 +98,8 @@ classdef BatchMonitor
         Model = []
         CalibrationQ = []
         CalibrationT2 = []
+        LimitQ = []
+        LimitT2 = []
         QLimit = NaN
         T2Limit = NaN
         DefinedT2 = false
@@ -92,6 +117,8 @@ classdef BatchMonitor
                 options.PseudoCount (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive}=.5
                 options.PSIThreshold (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}=.2
                 options.MeanShiftThreshold (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative}=3
+                options.LimitMethod (1,1) string {mustBeMember(options.LimitMethod, ...
+                    ["crossvalidated","resubstitution"])}="crossvalidated"
                 options.Preprocessing = []
             end
             prefix=options.Preprocessing;
@@ -147,8 +174,27 @@ classdef BatchMonitor
             count=min([double(obj.NumComponents),n-1,p]);
             obj.Model=fit(patworks.decomposition.PCA(NumComponents=count),Z);
             [obj.CalibrationQ,obj.CalibrationT2,obj.DefinedT2]=distances(obj.Model,Z);
-            obj.QLimit=orderStatistic(obj.CalibrationQ,obj.Confidence);
-            if obj.DefinedT2, obj.T2Limit=orderStatistic(obj.CalibrationT2,obj.Confidence);
+            method=obj.LimitMethod;
+            if method=="crossvalidated" && count>n-2
+                warning('patworks:monitoring:LimitFallback', ...
+                    ['%d calibration rows leave no residual for %d components in a held-out fit; ' ...
+                     'the Q and T2 limits use in-sample distances.'],n,count);
+                method="resubstitution";
+            end
+            if method=="crossvalidated"
+                [obj.LimitQ,obj.LimitT2]=heldOutDistances(X,count,obj.DefinedT2);
+                position=min(n,ceil(double(obj.Confidence)*(n+1)));
+                obj.ThresholdMethod="empirical-crossvalidated";
+            else
+                obj.LimitQ=obj.CalibrationQ; obj.LimitT2=obj.CalibrationT2;
+                position=max(1,ceil(double(obj.Confidence)*n));
+                obj.ThresholdMethod="empirical-calibration";
+                if obj.LimitMethod=="crossvalidated"
+                    obj.ThresholdMethod="empirical-calibration (cross-validation fallback)";
+                end
+            end
+            obj.QLimit=orderStatistic(obj.LimitQ,position);
+            if obj.DefinedT2, obj.T2Limit=orderStatistic(obj.LimitT2,position);
             else, obj.T2Limit=NaN; end
             obj.BinEdges=cell(1,p); obj.ReferenceBinCounts=cell(1,p);
             for feature=1:p
@@ -242,6 +288,24 @@ function [q,t2,defined]=distances(model,X)
     defined=all(isfinite(variances) & variances>tolerance);
     if defined, t2=sum(scores.^2./variances,2); else, t2=NaN(size(X,1),1); end
 end
-function threshold=orderStatistic(values,confidence)
-    values=sort(values); threshold=values(max(1,ceil(double(confidence)*numel(values))));
+function threshold=orderStatistic(values,position)
+    values=sort(values); threshold=values(position);
+end
+function [q,t2]=heldOutDistances(X,count,definedT2)
+    % Q and T2 of each calibration row from a standardisation and PCA fitted
+    % without it: leave-one-out up to 200 rows, else 20 interleaved folds.
+    n=size(X,1);
+    if n<=200, folds=(1:n).'; else, folds=mod((0:n-1).',20)+1; end
+    q=zeros(n,1); t2=zeros(n,1);
+    for fold=1:max(folds)
+        out=folds==fold; train=X(~out,:);
+        center=mean(train,1); scale=std(train,0,1); scale(scale==0)=1;
+        model=fit(patworks.decomposition.PCA(NumComponents=count),(train-center)./scale);
+        [q(out),t2(out),defined]=distances(model,(X(out,:)-center)./scale);
+        if definedT2 && ~defined
+            % A held-out fit with a degenerate component cannot rank this
+            % row; count it above every limit (conservative).
+            t2(out)=Inf;
+        end
+    end
 end

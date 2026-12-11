@@ -286,6 +286,21 @@ points above `MinProbability` form the design space in the ICH Q8 sense. The
 probability covers only the uncertainty of the fitted model, not effects the
 model leaves out.
 
+The responses of one `ResponseSurfaceModel` were measured on the same runs,
+so their errors are usually correlated. They are drawn jointly (Peterson
+2004, *J. Qual. Technol.* 36, 139-153): the residual covariance Σ from an
+inverse Wishart on the residual SSCP matrix with DFE degrees of freedom,
+the coefficients from a matrix normal around the fit with covariance
+inv(X'X) ⊗ Σ and, with `Mode="predictive"`, a new run's error from
+N(0, Σ). A predicted run then follows a multivariate t with DFE − q + 1
+degrees of freedom. Fit correlated CQAs as columns of one model: responses
+in separate models of a cell input are drawn independently, and a singular
+residual covariance (or DFE below the number of responses) falls back to
+independent draws with the warning `patworks:doe:IndependentResponses`.
+Up to 0.20 every response was drawn independently, which gave about the
+product of the marginal probabilities: too low for positively correlated
+responses with two-sided specifications.
+
 ## Export and associate spectral measurements
 
 <!-- not run: template for your own data -->

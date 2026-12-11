@@ -677,7 +677,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             testCase.verifyFalse(dmodProto.IsFitted);
             testCase.verifyGreaterThan(dmodFit.CriticalValue, 0);
             CoreRefactorParityTest.assertClose(testCase, ...
-                dmodFit.scoreSamples(X), dmodVals, CoreRefactorParityTest.RelTol);
+                dmodFit.predictResiduals(X, Workset=true), dmodVals, CoreRefactorParityTest.RelTol);
 
             levProto = patworks.outliers.Leverage(plsDirect, Confidence=0.95);
             [levVals, levFit] = levProto.fitPredictResiduals(X);

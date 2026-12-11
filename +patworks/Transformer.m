@@ -200,6 +200,15 @@ classdef (Abstract) Transformer
             tf = false;
         end
 
+        function tf = acceptsAnyInputWidth(~)
+            %acceptsAnyInputWidth - True when transform takes any number of columns
+            %   A step whose input width is set by the data it is given, not
+            %   by the fit (XAxisInterpolator resamples from the axis passed
+            %   at transform), returns true; transform then skips the check
+            %   against NumFeaturesIn and the step checks the width itself.
+            tf = false;
+        end
+
         function tf = isRowWise(~)
             %isRowWise - True when each output row depends only on its input row
             %   Override to return true in a step that learns nothing from
@@ -234,7 +243,7 @@ classdef (Abstract) Transformer
                 error('patworks:estimator:NotFitted', ...
                     'Call fit or fitTransform and retain the returned object.');
             end
-            if size(X, 2) ~= obj.NumFeaturesIn
+            if size(X, 2) ~= obj.NumFeaturesIn && ~obj.acceptsAnyInputWidth()
                 error('patworks:estimator:FeatureMismatch', ...
                     'Expected %d variables, received %d.', ...
                     obj.NumFeaturesIn, size(X, 2));

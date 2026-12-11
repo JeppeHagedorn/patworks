@@ -262,10 +262,26 @@ step; PSI and mean shifts describe the same variables and axis. The mean
 shift is divided by the calibration <strong>sample</strong> SD, not by a standard error.
 Constant variables use scale 1. Undefined retained PCA variances give NaN
 T² and <code>DefinedT2=false</code>.</li>
-<li><code>Confidence</code> (default 0.99) picks the calibration order statistic at
-<code>ceil(n*Confidence)</code> as the Q and T² threshold. This does not guarantee that
-proportion of future spectra will pass. The PSI and mean-shift thresholds
-are descriptive settings, not p-values.</li>
+<li>The Q and T² limits (<code>LimitMethod=&quot;crossvalidated&quot;</code>, the default) come
+from cross-validated distances: each calibration row is scored by a
+standardisation and PCA fitted without it (leave-one-out up to 200 rows,
+else 20 interleaved folds). The limit is the <code>ceil(Confidence*(n+1))</code>-th
+smallest of these n distances (the split-conformal rank, Lei et al. 2018;
+capped at the largest), so a new in-control spectrum exceeds it with
+probability close to <code>1 - Confidence</code> (default 0.99; with n rows the
+smallest achievable rate is about 1/(n+1)). The held-out distances are
+<code>LimitQ</code> and <code>LimitT2</code>; the in-sample ones stay in <code>CalibrationQ</code> and
+<code>CalibrationT2</code>. The preprocessing step is fitted once on all rows.</li>
+<li><code>LimitMethod=&quot;resubstitution&quot;</code> (the rule up to 0.20) takes the
+<code>ceil(n*Confidence)</code>-th in-sample distance. In-sample distances are
+smaller than a new spectrum's, so these limits are too tight: in a
+simulation with 40 rows, 60 variables and 3 PCs at Confidence 0.95, 27 %
+(Q) and 11 % (T²) of new in-control spectra exceeded them, against about
+4 % for the cross-validated limits. With fewer than <code>NumComponents + 2</code>
+rows a held-out fit leaves no residual, so the monitor uses
+resubstitution with the warning <code>patworks:monitoring:LimitFallback</code>.</li>
+<li>Neither rule is a guarantee for a drifting process. The PSI and
+mean-shift thresholds are descriptive settings, not p-values.</li>
 <li>Histogram bins (<code>NumBins</code>, default 10) have unbounded outer edges;
 <code>PseudoCount</code> (default 0.5, in reference-sample units) smooths empty bins
 in both histograms, so repeating the same distribution does not create PSI
@@ -287,9 +303,17 @@ scan gets a missing prediction, with channels listed in
 <code>Scans.InvalidChannels</code>. With <code>SpectralMethod=&quot;direct&quot;</code> the library is fitted
 to differential absorbance over the selected channels. With
 <code>SpectralMethod=&quot;centered-gradient&quot;</code>, library rows and measured differences
-are mean-centred, optionally LOESS-smoothed (<code>SpectralWindow</code> in channels; 1
-disables smoothing), differentiated, cropped and re-centred, using the full
-scan before the crop. <code>LibraryVariables</code> maps each library column to an input
+go through the same operator: mean-centred, optionally LOESS-smoothed
+(<code>SpectralWindow</code> in channels; 1 disables smoothing), differentiated along
+the channels, smoothed again, cropped and re-centred, using the full scan
+before the crop. Each library row is first placed on the full channel grid:
+linear interpolation between its <code>LibraryVariables</code> (on <code>ScanAxis</code> when
+given), its end values held outside them. A scan whose differential
+absorbance is c times that embedded row therefore scores exactly c, also
+with non-contiguous <code>LibraryVariables</code>; up to 0.20 the library was
+differentiated along its own columns and never smoothed, which halved the
+scores for every-second-channel libraries and mixed components when
+smoothing. <code>LibraryVariables</code> maps each library column to an input
 column (default all). With physical axes, both <code>ScanAxis</code> and <code>LibraryAxis</code>
 are required and must match in order and units; without them the output
 records <code>Grid.Basis=&quot;channel indices only&quot;</code>, which checks only array sizes.</p>

@@ -231,12 +231,34 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 | --- | --- |
 | `HotellingT2(model, Confidence=0.95)` | T² with an F-distribution limit |
 | `QResiduals(model, Method="jackson-mudholkar")` | Q with a Jackson-Mudholkar, scaled chi-square or empirical `"percentile"` limit |
-| `DModX(model)` | Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to `fit` |
-| `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals |
+| `DModX(model)` | Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to `fit`; calibration rows get the SIMCA workset factor sqrt(N/(N−A−A0)) (`fitPredict`, `fitPredictResiduals`, or `Workset=true`) |
+| `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals; the studentized residual counts the intercept: s² = SSE/(n−A−1), h = 1/n + score leverage |
 | `CooksDistance(model)` | Cook's distance, `4/N` default line |
 | `mccvOutlierMap(template, X, y)` | Mean and SD of out-of-sample absolute error over Monte Carlo splits: inlier, y-error suspect, leverage-sensitive, joint outlier |
 | `OneClassSVM(Nu=0.05)` | No model needed: a kernel boundary around the calibration data (one-class SVM) that leaves about a fraction `Nu` outside; for several clusters or curved structure, ideally on PCA scores ([Models](MODELS.md#support-vector-machines)) |
 | `scoreEllipse(model.XScores, Components=[1 2], Points=T)` | Not a detector: the 95 % Hotelling T² ellipse of two score components (the limit, centre, covariance, boundary curve and which rows of `T` lie outside), as `patworks.plot.scores` draws it |
+
+**Calibration rows and DModX.** A sample the model was fitted on has a
+residual that the fit has already shrunk, so its DModX is smaller than a
+new sample's: without correction the mean squared DModX of the calibration
+rows is (N−A−A0)/N, about 0.8 for N = 20, A = 3. SIMCA multiplies the
+values of these (workset) rows by sqrt(N/(N−A−A0)), so a typical
+calibration sample has DModX about 1 (Eriksson et al., *Multi- and
+Megavariate Data Analysis*, 2006). `fitPredict(detector, XCAL)` and
+`fitPredictResiduals` apply the factor because the rows they score are the
+calibration rows. `predictResiduals`, `predict` and `scoreSamples` cannot
+tell a calibration row from a new one (a detector stores no copy of the
+spectra, and an identical new spectrum is still new), so they score new
+samples unless you pass `Workset=true`. Up to 0.20 no row was corrected.
+
+**Studentized residuals.** PLS centres X and y, so its fit spends one
+degree of freedom on the intercept. `StudentizedResiduals` divides each
+residual by s·sqrt(1−h) with s² = SSE/(n−A−1) and h = 1/n + t(T'T)⁻¹t'
+(the internally studentized residual of a centred regression, Cook and
+Weisberg 1982), n, T and the SSE from the batch passed in. Up to 0.20 it
+used n−A and left out 1/n, which made typical values too large and hid
+high-leverage samples. The PLS inspector's regression views keep the
+earlier convention for now.
 
 `mccvOutlierMap` refits the template on many random training subsets (or
 whole `Groups`), so it finds samples whose prediction is poor whichever
