@@ -21,6 +21,15 @@ classdef RemainingFiltersTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function padRowsRejectsAnUnknownMode(testCase)
+            % The shared padding kernel had no otherwise branch: an unknown
+            % mode left its output unassigned.
+            testCase.verifyEqual(patworks.preprocessing.internal.padRows([1 2 3],1,1,"nearest"), ...
+                [1 1 2 3 3]);
+            testCase.verifyError(@() patworks.preprocessing.internal.padRows([1 2 3],1,1,"bogus"), ...
+                'patworks:preprocessing:PaddingMode');
+        end
+
         function meanMatchesBoundaryConvention(testCase,meanBoundary)
             transformer = patworks.preprocessing.MeanFilter(PaddingMode=meanBoundary.mode);
             actual = fitTransform(transformer,[1 2 7 4 5]);

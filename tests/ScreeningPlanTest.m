@@ -436,6 +436,20 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             end
         end
 
+        function covSelStepIsLabelledByTopK(testCase)
+            % Up to 0.20 the label read a NumVariables property CovSel
+            % does not have, so any screen with a CovSel stage errored.
+            selector = patworks.featureSelection.CovSelSelector(TopK=5);
+            [label, kind] = patworks.modelSelection.internal.describeScreeningStep(selector);
+            testCase.verifyEqual(label, "CovSel(5)");
+            testCase.verifyEqual(kind, "selection");
+            [X, y, splits] = syntheticSpectra(32, 30, 18);
+            stages = struct();
+            stages.Wavelengths = {[], selector};
+            res = patworks.modelSelection.screenPLS(stages, 1:2, X, y, Splits=splits, NJobs=1);
+            testCase.verifyTrue(ismember("CovSel(5)", string(categories(res.Models.Wavelengths))));
+        end
+
         function emptySelectionFailsItsPipelineQuietly(testCase)
             % A selector that keeps nothing fails its pipelines with a clear
             % error ID and no per-fold warning; the other pipelines pass.

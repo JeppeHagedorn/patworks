@@ -25,8 +25,27 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %       GANEpochs         - training epochs of that network (100)
     %       Seed              - random seed for the synthetic pairs (271)
     %
+    %   Objectives (n assayed rows, N pairs, lambda = Regularization,
+    %   w = ConsistencyWeight; X centred on the assayed rows, y on their mean):
+    %       "paired"  - one closed-form ridge solve of
+    %                   (1/n)||X_l b - y_l||^2 + lambda||b||^2 + (w/N)||(X1 - X2) b||^2,
+    %                   a co-regularisation penalty on the disagreement of
+    %                   the two views' predictions (Sindhwani, Niyogi and
+    %                   Belkin 2005; Brefeld et al. 2006).
+    %       "teacher" - self-training with pseudo-labels (Lee 2013): start
+    %                   from the ridge fit, then for each round minimise
+    %                   (1/n)||X_l b - y_l||^2 + lambda(||b||^2 + c^2)
+    %                     + (w/m) sum_i (x2_i b + c - yhat_i)^2
+    %                   over the m accepted unassayed pairs, where
+    %                   yhat_i = x1_i b_prev is the first view's prediction
+    %                   from the previous round (the teacher) and c is the
+    %                   offset of the second view (ViewOffset).
+    %
     %   Properties (after fit):
     %       Coefficients, Intercept, Center - y = Intercept + (X - Center)*Coefficients
+    %                                 for first-view spectra (both views, "paired")
+    %       ViewOffset              - "teacher": constant added to predictions
+    %                                 of second-view spectra (0 for "paired")
     %       LabeledCount, PairCount - assayed and total pairs
     %       PseudoLabelCounts       - accepted pseudo-labels per round ("teacher")
     %       SyntheticCountUsed
@@ -34,6 +53,18 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
     %   Notes:
     %       One response only; X is centred on the assayed rows, not scaled.
     %       Not a Pipeline step for fitting: call fitPaired, not fit.
+    %       With Method="teacher", predict second-view spectra as
+    %       predict(FITTED,X2) + FITTED.ViewOffset.
+    %
+    %   References:
+    %       Sindhwani V, Niyogi P, Belkin M (2005). A co-regularization
+    %       approach to semi-supervised learning with multiple views. ICML
+    %       Workshop on Learning with Multiple Views.
+    %       Brefeld U, Gaertner T, Scheffer T, Wrobel S (2006). Efficient
+    %       co-regularised least squares regression. ICML, 137-144.
+    %       Lee D-H (2013). Pseudo-label: the simple and efficient
+    %       semi-supervised learning method for deep neural networks. ICML
+    %       Workshop on Challenges in Representation Learning.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -58,6 +89,7 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
         Seed
         SyntheticCountUsed = 0
         PseudoLabelCounts = []
+        ViewOffset = 0
     end
 
     methods
@@ -96,6 +128,11 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             v = v - obj.Center;
             y = y - obj.Intercept;
 
+            % Every term of both objectives depends on b only through
+            % [x; v]*b, and the ridge penalty is minimised by the component
+            % of b in the row space of [x; v]. With p > 2n columns, solve
+            % in that row-space basis (exact, 2n unknowns instead of p) and
+            % map back at the end.
             if size(x, 2) > 2 * size(x, 1)
                 [~, ~, basis] = svd([x; v], 'econ');
                 x = x * basis;
@@ -108,6 +145,8 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             target = y(lab);
             n = nnz(lab);
             dim = size(x, 2);
+            % Normal equations of the labelled ridge part:
+            % (1/n)||X_l b - y_l||^2 + lambda||b||^2.
             A = (train' * train) / n + obj.Regularization * eye(dim);
             rhs = (train' * target) / n;
 
@@ -116,6 +155,8 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
             offset = 0;
 
             if obj.Method == "paired"
+                % Co-regularisation: add (w/N)||(x - v) b||^2 over all N
+                % pairs; one linear solve.
                 delta = x - v;
                 coef = (A + obj.ConsistencyWeight * (delta' * delta) / size(delta, 1)) \ rhs;
             else
@@ -128,11 +169,19 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
                     strong = [strong; ss];
                     obj.SyntheticCountUsed = size(sw, 1);
                 end
+                % Self-training. Parameters [b; c]: c is the offset of the
+                % second view only, so the labelled (first-view) rows get
+                % no c (rhs row 0) and the teacher's pseudo-labels are the
+                % first-view predictions x1*b without c. The offset carries
+                % the same ridge lambda as b, which keeps the system
+                % positive definite and leaves c essentially unshrunk.
                 coef = A \ rhs;
                 obj.PseudoLabelCounts = zeros(obj.TeacherUpdates, 1);
-                base = blkdiag(A, 1);
+                base = blkdiag(A, obj.Regularization);
                 for step = 1:obj.TeacherUpdates
-                    pseudo = weak * coef + offset;
+                    pseudo = weak * coef;
+                    % Accept pairs whose two views agree within
+                    % MaxDisagreement once the view offset is applied.
                     accepted = abs(pseudo - (strong * coef + offset)) <= obj.MaxDisagreement;
                     m = nnz(accepted);
                     obj.PseudoLabelCounts(step) = m;
@@ -140,6 +189,10 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
                         break
                     end
                     U = strong(accepted, :);
+                    % 1/m: the pseudo-label term is a mean over the accepted
+                    % pairs, as the labelled term is over the n assayed rows,
+                    % so ConsistencyWeight weighs two average losses whatever
+                    % the number of pairs the gate accepts.
                     w = obj.ConsistencyWeight / m;
                     aug = [U, ones(m, 1)];
                     params = (base + w * (aug' * aug)) \ ([rhs; 0] + w * (aug' * pseudo(accepted)));
@@ -152,7 +205,12 @@ classdef ConsistencyRegressor < patworks.regression.internal.PairedRegressor
                 coef = basis * coef;
             end
             obj.Coefficients = coef;
-            obj.Intercept = obj.Intercept + offset;
+            % The labelled loss fits the first view with no offset, so the
+            % intercept stays the assayed mean; c applies to second-view
+            % spectra only (up to 0.20 it was added to Intercept, which
+            % shifted first-view predictions, and the pseudo-labels carried
+            % it, so it compounded over the rounds).
+            obj.ViewOffset = offset;
         end
     end
 end

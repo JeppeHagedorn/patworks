@@ -1,5 +1,13 @@
 function [X,Y,info] = loadData(kind,outputFormat)
     %loadData - Read the bundled upstream CSV data without changing headers
+    %   [X,Y,INFO] = loadData(KIND,OUTPUTFORMAT) reads one bundled data set:
+    %   KIND "coffee" (coffee origin), "train" (fermentation calibration) or
+    %   "test" (fermentation online test). OUTPUTFORMAT "table" returns the
+    %   spectra X and responses Y as tables with the CSV headers as variable
+    %   names; "matrix" returns numeric arrays. INFO holds the name, the
+    %   numeric axis from the spectral headers, response names, row counts
+    %   and the upstream source. An unknown KIND raises
+    %   patworks:datasets:UnknownDataset.
     if outputFormat=="dataset"
         error('patworks:datasets:NativeOnly', ...
             'DataSet output is retired. Select Output="table" or Output="matrix".');
@@ -18,6 +26,9 @@ function [X,Y,info] = loadData(kind,outputFormat)
             spectraName = 'fermentation_spectra.csv';
             responseName = 'fermentation_hplc.csv';
             titleText = 'Fermentation online test';
+        otherwise
+            error('patworks:datasets:UnknownDataset', ...
+                'Unknown bundled data set "%s". Use "coffee", "train" or "test".', kind);
     end
     spectra = readtable(fullfile(dataFolder,spectraName),FileType="text", ...
         Delimiter=",",ReadVariableNames=true,VariableNamingRule="preserve",TextType="string");

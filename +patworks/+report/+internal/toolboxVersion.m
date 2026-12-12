@@ -1,5 +1,5 @@
 function value = toolboxVersion()
-    %toolboxVersion - PATworks version text, e.g. "0.18.0"
+    %toolboxVersion - PATworks version text, e.g. "1.0.0"
     %   Uses patworks.version when such a function exists, otherwise the
     %   "Version" line of +patworks/Contents.m; "unknown" when neither is found.
     value = "unknown";

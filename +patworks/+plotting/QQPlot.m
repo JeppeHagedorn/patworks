@@ -6,11 +6,28 @@ classdef QQPlot < patworks.plotting.BasePlot
     %   least three) against normal quantiles (Filliben plotting positions)
     %   with a least-squares reference line.
     %
+    %   Plotting positions (Filliben 1975): p_n = 0.5^(1/n), p_1 = 1 - p_n
+    %   and p_i = (i - 0.3175)/(n + 0.365) for 1 < i < n, the approximate
+    %   medians of the uniform order statistics; the theoretical quantiles
+    %   are q_i = Phi^-1(p_i). The reference line y = a + b*q is the
+    %   least-squares fit of the sorted residuals on q.
+    %
+    %   Band (AddConfidenceBand=LEVEL): a POINTWISE normal order-statistic
+    %   band around the reference line (Fox 2016; the band of qqPlot in R's
+    %   car package):
+    %       se_i = (b/phi(q_i)) * sqrt(p_i*(1 - p_i)/n)
+    %       band_i = a + b*q_i -/+ z_{(1+LEVEL)/2} * se_i
+    %   with phi the standard normal density and the slope b the estimate
+    %   of sigma. It is the asymptotic standard error of the i-th order
+    %   statistic of a normal sample, so each point has probability about
+    %   LEVEL of falling inside at its own position; it is not a
+    %   simultaneous band, and some of n points outside is expected.
+    %
     %   Options:
     %       Response          - response column when R is a matrix (default 1)
     %       AddReferenceLine  - draw the fitted line (default true)
     %       AddConfidenceBand - [] or false (default, none), a probability, or
-    %                           true for 95 %
+    %                           true for 0.95: the pointwise band above
     %       Annotations       - text written next to each point
     %       Label ("Residuals"), Color ("#4E79A7") - legend entry and color
     %
@@ -23,6 +40,12 @@ classdef QQPlot < patworks.plotting.BasePlot
     %       v = patworks.plotting.QQPlot(r, AddConfidenceBand=0.95);
     %       v.show(Visible="off");
     %       disp(v.RValue)
+    %
+    %   References:
+    %       Filliben JJ (1975). The probability plot correlation coefficient
+    %       test for normality. Technometrics 17:111-117.
+    %       Fox J (2016). Applied Regression Analysis and Generalized Linear
+    %       Models, 3rd ed., Sage, section 3.1.3 (pointwise Q-Q envelope).
     %
     %   See also ResidualDistributionPlot, YResidualsPlot, patworks.plot.residuals
     properties (SetAccess=private)
@@ -42,6 +65,7 @@ classdef QQPlot < patworks.plotting.BasePlot
     properties (Access=private)
         Multivariate = false
         Values
+        Probabilities
     end
     methods
         function obj = QQPlot(residuals,options)
@@ -66,12 +90,15 @@ classdef QQPlot < patworks.plotting.BasePlot
             obj.AddReferenceLine = options.AddReferenceLine;
             obj.AddConfidenceBand = options.AddConfidenceBand;
             n = numel(obj.Values);
+            % Filliben (1975) order-statistic medians; 0.3175 and 0.365
+            % are his constants for the interior positions.
             probabilities = zeros(n,1);
             probabilities(end) = 0.5^(1/n);
             probabilities(1) = 1-probabilities(end);
             if n>2
                 probabilities(2:end-1) = ((2:n-1).'-0.3175)/(n+0.365);
             end
+            obj.Probabilities = probabilities;
             obj.TheoreticalQuantiles = -sqrt(2)*erfcinv(2*probabilities);
             obj.SampleQuantiles = sort(obj.Values);
             dx = obj.TheoreticalQuantiles-mean(obj.TheoreticalQuantiles);
@@ -97,9 +124,14 @@ classdef QQPlot < patworks.plotting.BasePlot
                 if p>=0 && p<=1
                     z = -sqrt(2)*erfcinv(2*p);
                 end
-                se = std(obj.Values,1)*sqrt(1/numel(obj.Values)+ ...
-                    obj.TheoreticalQuantiles.^2/sum(obj.TheoreticalQuantiles.^2));
-                center = obj.Slope*obj.TheoreticalQuantiles+obj.Intercept;
+                % Pointwise order-statistic band (Fox 2016, car::qqPlot):
+                % se_i = (sigma/phi(q_i))*sqrt(p_i(1-p_i)/n), sigma
+                % estimated by the slope of the reference line.
+                q = obj.TheoreticalQuantiles;
+                positions = obj.Probabilities;
+                density = exp(-q.^2/2)/sqrt(2*pi);
+                se = abs(obj.Slope)./density.*sqrt(positions.*(1-positions)/numel(obj.Values));
+                center = obj.Slope*q+obj.Intercept;
                 data.BandLower = center-z*se;
                 data.BandUpper = center+z*se;
                 data.ConfidenceLevel = level;
@@ -132,7 +164,7 @@ classdef QQPlot < patworks.plotting.BasePlot
             if ~isempty(data.BandLower)
                 bandPatch = patch(ax,[data.X;flipud(data.X)],[data.BandLower;flipud(data.BandUpper)], ...
                     threshRgb,'FaceAlpha',0.14,'EdgeColor','none', ...
-                    'DisplayName',sprintf('%.0f%% Confidence Band',100*data.ConfidenceLevel));
+                    'DisplayName',sprintf('%g%% Pointwise Normal Band',100*data.ConfidenceLevel));
                 bandPatch.HitTest = 'off';
                 bandPatch.PickableParts = 'none';
             end

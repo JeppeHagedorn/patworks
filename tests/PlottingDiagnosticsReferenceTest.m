@@ -83,6 +83,18 @@ classdef PlottingDiagnosticsReferenceTest < matlab.unittest.TestCase
                     testCase.verifyEmpty(actual.(name));
                     continue
                 end
+                if strcmp(entry.className,'QQPlot') && any(strcmp(name,{'BandLower','BandUpper'}))
+                    % Deliberate deviation since 1.0: the band is the
+                    % pointwise order-statistic band of Fox (2016), pinned
+                    % against scipy in PlottingDiagnosticsTest, not the
+                    % upstream line-fit band.
+                    if isempty(PlottingDiagnosticsReferenceTest.unpack(packed))
+                        testCase.verifyEmpty(actual.(name));
+                    else
+                        testCase.verifySize(actual.(name),size(actual.X));
+                    end
+                    continue
+                end
                 if strcmp(entry.className,'YResidualsPlot') && strcmp(name,'X') && ~isfield(options,'XValues')
                     expectedX = PlottingDiagnosticsReferenceTest.unpack(packed) + 1;
                     testCase.verifyEqual(double(actual.X),expectedX,AbsTol=2e-12,RelTol=2e-12);
