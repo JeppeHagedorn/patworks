@@ -447,29 +447,39 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             % rounding: with a tolerance from 64*eps(max|x - mx|)*sqrt(p)
             % alone a training OD exceeded the reported cutoff in some fits
             % and on some machines (rounding differs between runners).
-            % RobustPLS's fit is seeded (Seed, private stream), so the loop
-            % over data and model seeds checks the invariant on 20 fits.
+            % RobustPLS's fit is seeded (Seed, private stream); the rounding
+            % depends on the data, so the loop checks the invariant on 24
+            % fits over data seeds, magnitudes (1e-3 to 1e3), offsets from
+            % the origin and conditioning of the scores.
             P = [1 0.5 -0.3 0.2; 0 1 0.4 -0.6];
             v = [0.3 -0.7 0.5 0.4];
             n = 40;
-            for seed = 1:20
+            magnitudes = [1e-3 1 1e3];
+            offsets = [0 1 3];
+            spreads = [2 1; 20 1];
+            for seed = 1:24
+                magnitude = magnitudes(mod(seed - 1, 3) + 1);
+                offset = offsets(mod(floor((seed - 1) / 3), 3) + 1);
+                spread = spreads(mod(floor((seed - 1) / 9), 2) + 1, :);
                 stream = RandStream('mt19937ar', 'Seed', 22 + seed);
-                scores = randn(stream, n, 2) .* [2 1];
-                X = scores * P + [3 2 1 2];
+                scores = randn(stream, n, 2) .* spread;
+                X = magnitude * (scores * P + offset * [3 2 1 2]);
                 y = scores * [1; -0.5] + 0.1 * randn(stream, n, 1);
                 model = fit(patworks.regression.RobustPLS(NumComponents=2, Seed=seed), X, y);
-                label = sprintf('data seed %d', 22 + seed);
+                label = sprintf('data seed %d, magnitude %g, offset %g, spread %g', ...
+                    22 + seed, magnitude, offset, spread(1));
                 testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
                 testCase.verifyGreaterThanOrEqual(model.OrthogonalRoundingLevel, 0, label);
                 % A unit direction in the residual space of the model.
                 r = v - (v * model.XRotations) * model.XLoadings.';
                 r = r / norm(r);
                 % New rows: in the span (between two training rows and a
-                % tenfold extrapolation), and off it by 1e-15 (below the
-                % rounding of a row of magnitude 3, so at rounding level),
-                % 1e-10 and 1e-3.
+                % tenfold extrapolation), and off it by 1e-17 (below the
+                % rounding of the row, so at rounding level), 1e-10 and
+                % 1e-3, relative to the magnitude of the rows.
+                scale = max(abs(X), [], 'all');
                 Xnew = [(X(1, :) + X(2, :)) / 2; model.XMean + 10 * (X(3, :) - model.XMean); ...
-                    model.XMean + [1e-15; 1e-10; 1e-3] * r];
+                    model.XMean + scale * [1e-17; 1e-10; 1e-3] * r];
                 ynew = Xnew * model.Coef.' + model.Intercept;
                 [T, limits] = patworks.diagnostics.sampleDiagnostics(model, [X; Xnew], ...
                     Y=[y; ynew], TrainingRows=1:n, Confidence=model.Confidence);
@@ -481,8 +491,8 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(T.Archetype == "spectral-residual", exceeds & ~highR, label);
                 testCase.verifyEqual(exceeds(n+1:end), [false; false; false; true; true], label);
                 testCase.verifyEqual(T.OrthogonalDistance(n+1:n+3), zeros(3, 1), label);
-                testCase.verifyEqual(T.OrthogonalDistance(n+4:end), [1e-10; 1e-3], label, ...
-                    RelTol=1e-4, AbsTol=1e-14);
+                testCase.verifyEqual(T.OrthogonalDistance(n+4:end), scale * [1e-10; 1e-3], label, ...
+                    RelTol=1e-4);
                 testCase.verifyFalse(any(exceeds(1:n)), label);
                 % RobustPLS agrees: no training row is an orthogonal outlier,
                 % so InlierMask is the response-distance test alone, in fit
