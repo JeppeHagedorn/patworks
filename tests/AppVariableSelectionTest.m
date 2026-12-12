@@ -303,8 +303,8 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
                 app = testCase.launch(cal, Recipe=recipe);
                 line = control(app, 'MeanSpectrum');
                 snv = transform(fit(patworks.Pipeline({patworks.preprocessing.SNV()}), cal), cal);
-                testCase.verifyEqual(line.YData, mean(snv.X, 1), AbsTol=1e-12, name);
-                testCase.verifyEqual(line.XData, axisValues, AbsTol=1e-12, name);
+                testCase.verifyEqual(line.YData, mean(snv.X, 1), name, AbsTol=1e-12);
+                testCase.verifyEqual(line.XData, axisValues, name, AbsTol=1e-12);
                 testCase.verifyGreaterThan(max(abs(line.YData)), 1e-3, name);
                 testCase.verifySubstring(string(app.Plots.Spectrum.Title.String), "without centring");
                 testCase.verifySubstring(string(app.Plots.Spectrum.Subtitle.String), "mean without " + name);
