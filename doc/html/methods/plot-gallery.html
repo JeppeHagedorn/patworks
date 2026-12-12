@@ -9,6 +9,7 @@
 <header class="site"><a href="../index.html">PATworks documentation</a></header>
 <h1 id="plot-gallery">Plot gallery</h1>
 <p>Every <code>patworks.plot</code> function with the example from its help text, which runs on the bundled datasets. Paste an example into MATLAB to draw the figure; the <a href="../PLOTTING.html">Plotting</a> guide says which plot answers which question.</p>
+<p>Pictures are shown for 41 of the 42 plots; the others appear here once <code>tools/renderPlotGallery.m</code> has rendered them.</p>
 <h2 id="biplot">biplot</h2>
 <p>Plot sample scores and variable loadings of two components together. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/biplot.m">Source</a>.</p>
 <p><img src="../figures/gallery/biplot.png" alt="biplot"></p>
@@ -329,6 +330,11 @@ selector = @(X, y, ~) covariance(X, y) &gt;= max(covariance(X, y)) / 2;
 result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
     NumResamples=30, Metadata=cal.metadata());
 patworks.plot.stability(result, cal);</code></pre>
+<h2 id="trajectory">trajectory</h2>
+<p>Plot predictions over time or sample order, per batch. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/trajectory.m">Source</a>.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+model = fit(patworks.regression.PLS(NumComponents=6), d.where(&quot;Batch&quot;, [1 2 3]));
+patworks.plot.trajectory(model, d.where(&quot;Batch&quot;, [4 5]), GroupBy=&quot;Batch&quot;);</code></pre>
 <h2 id="transfer">transfer</h2>
 <p>Plot how transfer standards differ between two instruments. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/transfer.m">Source</a>.</p>
 <p><img src="../figures/gallery/transfer.png" alt="transfer"></p>

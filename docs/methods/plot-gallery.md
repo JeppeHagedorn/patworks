@@ -2,6 +2,8 @@
 
 Every `patworks.plot` function with the example from its help text, which runs on the bundled datasets. Paste an example into MATLAB to draw the figure; the [Plotting](../PLOTTING.md) guide says which plot answers which question.
 
+Pictures are shown for 41 of the 42 plots; the others appear here once `tools/renderPlotGallery.m` has rendered them.
+
 ## biplot
 
 Plot sample scores and variable loadings of two components together. [Source](../../+patworks/+plot/biplot.m).
@@ -554,6 +556,16 @@ selector = @(X, y, ~) covariance(X, y) >= max(covariance(X, y)) / 2;
 result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
     NumResamples=30, Metadata=cal.metadata());
 patworks.plot.stability(result, cal);
+```
+
+## trajectory
+
+Plot predictions over time or sample order, per batch. [Source](../../+patworks/+plot/trajectory.m).
+
+```matlab
+d = patworks.datasets.load("glucose");
+model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
+patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
 ```
 
 ## transfer

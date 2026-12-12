@@ -64,7 +64,7 @@ function h = trajectory(model, data, options)
     %   SkippedGroups and NumAlarms. Samples with a missing GroupBy value
     %   form the grey group "(missing)".
     %
-    %   Examples:
+    %   Example:
     %       d = patworks.datasets.load("glucose");
     %       model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
     %       patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
