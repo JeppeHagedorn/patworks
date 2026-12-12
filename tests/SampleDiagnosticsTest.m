@@ -513,7 +513,9 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
                 stream = RandStream('mt19937ar', 'Seed', 100 + seed);
                 n = 40;
                 scores = randn(stream, n, 3) .* [2 1 0.05];
-                X = scores * randn(stream, 3, 6) + 1;
+                % Full rank (ROBPCA needs variance in every retained
+                % direction of the clean rows) plus three outlying rows.
+                X = scores * randn(stream, 3, 6) + 1 + 0.01 * randn(stream, n, 6);
                 X(1:3, :) = X(1:3, :) + 2 * randn(stream, 3, 6);
                 y = scores(:, 1:2) * [1; -0.5] + 0.1 * randn(stream, n, 1);
                 model = fit(patworks.regression.RobustPLS(NumComponents=2, Seed=seed), X, y);
