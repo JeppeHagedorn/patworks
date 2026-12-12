@@ -1340,6 +1340,11 @@ classdef (Abstract) AppWindow < handle
                 point = double(obj.Figure.CurrentPoint);
                 for k = 1:numel(shown)
                     box = getpixelposition(shown(k), true);
+                    if box(3) < 2 || box(4) < 2
+                        % A collapsed axes (no room in a small window) is
+                        % not under the pointer, whatever its corner.
+                        continue
+                    end
                     if numel(point) == 2 && point(1) >= box(1) && point(1) <= box(1) + box(3) && ...
                             point(2) >= box(2) && point(2) <= box(2) + box(4)
                         ax = shown(k);
