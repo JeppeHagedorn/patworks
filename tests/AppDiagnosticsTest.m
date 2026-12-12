@@ -1201,7 +1201,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(r.Flags.Reason(2), "Q/Qlim");
             % A typed reason survives adding a sample to the selection.
             app.selectSample(10);
-            control(app, 'Reason').Value = 'condensation on window';
+            box = control(app, 'Reason');
+            box.Value = 'condensation on window';
             app.selectSamples(12, true);
             testCase.verifyEqual(string(control(app, 'Reason').Value), "condensation on window");
             key(app, 'f');
