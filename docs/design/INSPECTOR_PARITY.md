@@ -82,7 +82,7 @@ for a PLS model.
 | Classic | Counterpart | Mark |
 | --- | --- | --- |
 | `inspect` (every standard figure at once, returned as a struct of figures for export) | Diagnostics and Validation, one window each | **Partial**: there is no export of a fixed set of figures; `patworks.plot.*` covers single figures |
-| `createLatentScoresFigures`, `setScoreComponents` (any component pair, T² ellipse, menus) | Diagnostics map `"scores"` with `showComponents([I J])`, the **Score components** spinners and the X/Y keys; the 2-component T² ellipses of the calibration scores, the calibration limit for calibration rows and the prediction limit for new rows, both in the legend | **Window (parity branch)** |
+| `createLatentScoresFigures`, `setScoreComponents` (any component pair, T² ellipse, menus) | Diagnostics map `"scores"` with `showComponents([I J])`, the **Score components** spinners and the X/Y keys; the 2-component T² ellipses of the calibration scores, the calibration limit for calibration rows and the prediction limit for new rows, both in the legend (RobustPLS: one robust ellipse; KernelPLS: none, no T²) | **Window (parity branch)** |
 | `x_vs_y_scores` and `setXYScoresComponent` | Diagnostics drill `"inner"` with `setComponent` | **Partial** (see inner relations) |
 | `createInnerRelationsPlot(Components=, YScoreMode=, ColorBy=)` with test/validation overlaid and the calibration line | Diagnostics drill `"inner"`: calibration rows only, default `YScoreMode` | **Partial**: there is no test or validation overlay, no `YScoreMode` choice, and no several-component grid. `patworks.plot.innerRelation` covers the rest in code |
 | `createLatentDiagnosticsPlot` (Q/T² paths over the LV count, linked) | Diagnostics drill `"lvpath"` of the selected row | **Window** |

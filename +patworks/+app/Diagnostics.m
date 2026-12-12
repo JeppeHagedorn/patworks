@@ -124,8 +124,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       runCrossValidation(APP)      - cross-validate the model (R)
     %       computeImportance(APP)       - permutation importance (I)
     %       computeShapley(APP)          - Shapley values of the selected
-    %                                      sample, or of the first 8 rows
-    %                                      of the table when none is (S)
+    %                                      samples (at most 32 rows), or
+    %                                      of the first 8 rows of the
+    %                                      table when none is (S)
     %       computeEffects(APP)          - partial dependence and ALE of
     %                                      the interval Interval (E)
     %       cancelRun(APP)               - stop a run after this step (Esc)
@@ -169,7 +170,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       is the 0/1 class indicators, PLS2 every response); PCR its
     %       ExplainedVarianceRatio for X and, with its orthogonal scores,
     %       ||t_a||²·||b_a||² / ||Y − YMean||² for Y (b the
-    %       ScoreCoefficients). Cumulative: their running sums.
+    %       ScoreCoefficients). Cumulative: their running sums. Other
+    %       models say why not; a RotatedPredictor too (its ratios are
+    %       the unrotated ones weighted by R², not a share each rotated
+    %       component removes).
     %
     %       Scores map: components I and J of the fitted object (transform),
     %       with the 2-component Hotelling T² ellipse of the calibration
@@ -178,7 +182,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       dashed the calibration limit (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2) for
     %       the calibration rows, dotted the prediction limit
     %       2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) for new rows (Tracy, Young &
-    %       Mason 1992; the limits of sampleDiagnostics with A = 2).
+    %       Mason 1992; for PLS, PCR and PLS-DA the T² limits of
+    %       sampleDiagnostics with A = 2). RobustPLS defines T² robustly:
+    %       one ellipse for every row, its robust score centre and
+    %       covariance of the pair (ScoreCenter, ScoreCovariance) with the
+    %       cutoff χ²(C; 2) (Hubert & Vanden Branden 2003, as its score
+    %       distance). KernelPLS has no T² (sampleDiagnosticsSupport): no
+    %       ellipse, and the info line says why.
     %
     %       Residual Q-Q plot (lower plot "qq", regression models with a
     %       studentized residual): the studentized residuals
@@ -192,8 +202,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       Selection: a click selects one sample; Shift+click adds or
     %       removes one, Shift+drag adds the samples in the box, A and
     %       Shift+A add the next or previous sample of the table; the
-    %       selection is ringed in every plot and the table, and F flags
-    %       (U unflags) every selected sample at once. Selecting excludes
+    %       selection is ringed in every plot and the table, F flags (U
+    %       unflags) and S explains every selected sample at once. With
+    %       an empty reason box each new flag gets its own statistics and
+    %       a sample already flagged keeps its reason; a reason typed
+    %       before the selection grew is kept for all. Selecting excludes
     %       nothing: flags stay a proposal for the Data window. The
     %       selection is part of the Restore (reopened by SampleID and
     %       scan), not of the result.
@@ -801,12 +814,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function computeShapley(obj)
-            %computeShapley - Shapley values of the selected sample (S)
-            %   patworks.explain.permutationShapley of the selected row (or,
-            %   with none selected, of the first 8 rows of the table that
-            %   are not explained yet), one row at a time, so Esc (cancelRun)
-            %   stops after the current one and keeps what was computed. At
-            %   most 32 rows are explained.
+            %computeShapley - Shapley values of the selected samples (S)
+            %   patworks.explain.permutationShapley of every selected row
+            %   (or, with none selected, of the first 8 rows of the table
+            %   that are not explained yet), one row at a time, so Esc
+            %   (cancelRun) stops after the current one and keeps what was
+            %   computed. At most 32 rows are explained in all: a larger
+            %   selection is explained up to that (the current row first,
+            %   then in row order) and the status bar says how many were
+            %   left out.
             arguments
                 obj (1,1) patworks.app.Diagnostics
             end
@@ -820,7 +836,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             state = obj.State;
             if state.Selected > 0
-                rows = state.Selected;
+                % The whole selection, the current row first.
+                rows = [state.Selected; state.Selection(state.Selection ~= state.Selected)];
             else
                 rows = obj.Order(:);
                 rows = rows(~ismember(rows, state.ShapleyRows));
@@ -831,6 +848,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if room <= 0
                 error('patworks:app:ShapleyLimit', 'At most 32 rows are explained; undo to explain others.');
             end
+            capped = max(0, numel(rows) - room);
             rows = rows(1:min(room, end));
             if isempty(rows)
                 obj.DrillKind = "shapley";
@@ -870,6 +888,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if numel(done) < numel(rows)
                 action = sprintf('Stopped: Shapley values of %d of %d samples (%.1f s)', ...
                     numel(done), numel(rows), compute);
+            end
+            if capped > 0
+                action = sprintf('%s; %d selected sample(s) left out: at most 32 rows are explained', ...
+                    action, capped);
             end
             obj.transact(string(action), candidate);
         end
@@ -933,9 +955,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %   flag(APP, ROWS) flags ROWS with their statistics as the
             %   reason ("Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41"); flag(APP,
             %   ROWS, REASON) with your reason. A row that is not a
-            %   calibration row gets "seen in test" (its cohort) added.
-            %   Flagging excludes nothing: result(APP).Curation is the
-            %   proposal for the Data window.
+            %   calibration row gets "seen in test" (its cohort) added. An
+            %   empty REASON never replaces the reason of a row that is
+            %   already flagged (flag(APP, ROWS) adds the new rows only);
+            %   a given REASON replaces it. Flagging excludes nothing:
+            %   result(APP).Curation is the proposal for the Data window.
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 rows {mustBeNumeric, mustBeInteger, mustBePositive}
@@ -959,6 +983,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             candidate = obj.State;
             for k = 1:numel(rows)
                 text = strtrim(reason(k));
+                if text == "" && any(candidate.FlagRows == rows(k))
+                    continue   % no reason given: an existing reason stays
+                end
                 if text == ""
                     text = obj.statisticsText(rows(k));
                 end
@@ -1199,6 +1226,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     numel(fields.ScoreComponents) == 2 && fields.ScoreComponents(1) ~= fields.ScoreComponents(2) && ...
                     all(fields.ScoreComponents >= 1 & fields.ScoreComponents <= max(2, obj.numComponents()))
                 obj.ScoreComponents = reshape(double(fields.ScoreComponents), 1, 2);
+            elseif ~isfield(fields, 'ScoreComponents') && isfield(fields, 'Component') && ...
+                    obj.numComponents() >= 2
+                % A Restore from before the score pair: the scores map then
+                % showed Component against the next one (the previous one
+                % at the last component).
+                k = min(max(1, round(double(fields.Component(1)))), obj.numComponents());
+                other = k + 1;
+                if other > obj.numComponents()
+                    other = k - 1;
+                end
+                obj.ScoreComponents = [k other];
             end
             if sameInput
                 refill(obj.Triage, fields, 'TriageKeys', 'TriageValues');
@@ -1886,8 +1924,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     a.variance = "PCR: its scores do not match the " + nnz(obj.IsCal) + ...
                         " calibration rows, so the Y variance of those rows cannot be split per component.";
                 end
-            elseif ~(isprop(final, 'ExplainedXVarianceRatio') && ~isempty(final.ExplainedXVarianceRatio) && ...
-                    isprop(final, 'ExplainedYVarianceRatio') && ~isempty(final.ExplainedYVarianceRatio))
+            elseif isa(final, 'patworks.decomposition.RotatedPredictor')
+                % Its ratios are the unrotated ones weighted by R.^2: only
+                % their total is a deflation share (rotated loadings are not
+                % orthonormal, rotated scores are correlated).
+                a.variance = obj.className() + ": the components are rotated, so no rotated component " + ...
+                    "removes a share of X or Y of its own (its ratios are R²-weighted unrotated ratios; " + ...
+                    "only their total is). Open the unrotated BaseModel for the variance per LV.";
+            elseif ~(isa(final, 'patworks.regression.PLS') && ~isempty(final.ExplainedXVarianceRatio) && ...
+                    ~isempty(final.ExplainedYVarianceRatio))
                 a.variance = obj.className() + ": no explained X and Y variance per latent variable is " + ...
                     "defined for this fit (PLS, PLS-DA and PCR have one).";
             end
@@ -3177,7 +3222,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'Tooltip', 'Permutation importance of the groups (I)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.computeImportance()));
             obj.UI.Shapley = uibutton(computeRow, 'Text', 'Shapley', 'Tag', 'ComputeShapley', ...
-                'Tooltip', 'Shapley values of the selected sample (S); Esc stops', ...
+                'Tooltip', 'Shapley values of the selected samples, at most 32 rows (S); Esc stops', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onShapleyPressed()));
             obj.UI.Pdp = uibutton(computeRow, 'Text', 'Effects', 'Tag', 'ComputeEffects', ...
                 'Tooltip', 'Partial dependence and ALE of the interval Interval, calibration rows (E)', ...
@@ -3321,10 +3366,25 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 reason = "";
             end
             if ~isfield(obj.Drawn, 'ReasonKey') || obj.Drawn.ReasonKey ~= reasonKey
-                if row > 0
+                % The box is filled anew, except when the selection only
+                % grew and the box holds text the user typed (not the text
+                % filled in here): that reason is kept for every sample.
+                typed = string(obj.UI.Reason.Value);
+                auto = "";
+                previous = zeros(0, 1);
+                if isfield(obj.Drawn, 'ReasonAuto')
+                    auto = obj.Drawn.ReasonAuto;
+                    previous = obj.Drawn.ReasonRows;
+                end
+                keepTyped = strtrim(typed) ~= "" && typed ~= auto && ~isempty(previous) && ...
+                    all(ismember(previous, selection));
+                if row > 0 && ~keepTyped
                     obj.UI.Reason.Value = char(reason);
+                    auto = string(reason);
                 end
                 obj.Drawn.ReasonKey = reasonKey;
+                obj.Drawn.ReasonAuto = auto;
+                obj.Drawn.ReasonRows = selection;
             end
             obj.UI.SampleText.Text = char(text);
             obj.UI.SampleText.Tooltip = char(text);
@@ -3529,7 +3589,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                             variance = obj.cached('Variance', @() obj.explainedVariance());
                             names = names + compose(" (X %.1f %%)", variance.X(pair).');
                         end
-                        [aids, info] = obj.scoreEllipses(scores(obj.IsCal, pair), aids);
+                        [aids, info] = obj.scoreEllipses(scores(obj.IsCal, pair), pair, aids);
                         labels = [names, "Scores " + pair(1) + " vs " + pair(2) + ...
                             " of the fitted object (transform); " + info];
                     else
@@ -3591,14 +3651,42 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             y = double(y(:));
         end
 
-        function [aids, info] = scoreEllipses(obj, calScores, aids)
-            % The 2-component Hotelling T² ellipses of a score pair: the
-            % calibration limit (dashed, for the calibration rows) and, when
-            % there are other rows, the prediction limit (dotted, for them),
-            % around the mean and covariance (N-1) of the calibration scores.
+        function [aids, info] = scoreEllipses(obj, calScores, pair, aids)
+            % The T² ellipses of a score pair, as the model defines its T²:
+            % RobustPLS the robust score-distance cutoff of the pair (its
+            % robust centre and covariance, chi2(C; 2); Hubert & Vanden
+            % Branden 2003), the same for every row; a model whose T² is not
+            % defined (KernelPLS) none; otherwise the 2-component Hotelling
+            % ellipses: the calibration limit (dashed, for the calibration
+            % rows) and, when there are other rows, the prediction limit
+            % (dotted, for them), around the mean and covariance (N-1) of
+            % the calibration scores.
+            kind = obj.triageKind();
+            level = 100 * obj.Confidence;
+            theta = linspace(0, 2 * pi, 241);
+            circle = [cos(theta); sin(theta)];
+            if kind == "robustpls"
+                final = obj.Final;
+                center = reshape(double(final.ScoreCenter(pair)), 1, 2);
+                covariance = double(final.ScoreCovariance(pair, pair));
+                limit = patworks.internal.robust.chi2Quantile(obj.Confidence, 2);
+                [vectors, variances] = eig((covariance + covariance.') / 2, 'vector');
+                curve = (center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle)).';
+                aids.CurveX = curve(:, 1);
+                aids.CurveY = curve(:, 2);
+                aids.CurveName = sprintf('Robust %g %% score-distance cutoff (every row)', level);
+                info = string(sprintf(['robust ellipse: robust centre and covariance of the pair, ' ...
+                    'cutoff χ²(%g %%; 2) = %.3g (Hubert & Vanden Branden 2003)'], level, limit));
+                aids.Zero = true;
+                return
+            end
+            if kind ~= "" && obj.columnReason("T2") ~= ""
+                info = "no T² ellipse: " + obj.columnReason("T2");
+                aids.Zero = true;
+                return
+            end
             n = size(calScores, 1);
             [calLimit, newLimit] = patworks.diagnostics.internal.hotellingLimits(n, 2, obj.Confidence);
-            level = 100 * obj.Confidence;
             center = mean(calScores, 1);
             covariance = cov(calScores);
             [vectors, variances] = eig((covariance + covariance.') / 2, 'vector');
@@ -3606,8 +3694,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 info = "no T² ellipse: too few calibration rows (" + n + ") for two components";
                 return
             end
-            theta = linspace(0, 2 * pi, 241);
-            circle = [cos(theta); sin(theta)];
             ellipse = @(limit) (center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle)).';
             curve = ellipse(calLimit);
             aids.CurveX = curve(:, 1);
@@ -4110,7 +4196,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 otherwise   % shapley
                     rows = obj.State.ShapleyRows;
                     if isempty(rows)
-                        reason = "Press Shapley (S): Shapley values of the selected sample " + ...
+                        reason = "Press Shapley (S): Shapley values of the selected samples " + ...
                             "(patworks.explain.permutationShapley), with the settings in the sidebar.";
                         return
                     end

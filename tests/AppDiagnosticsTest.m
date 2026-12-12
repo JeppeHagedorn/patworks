@@ -1110,6 +1110,112 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(testCase.launch(lssvm, d).Available.qq, "leverage");
         end
 
+        function robustAndKernelScorePairsUseTheirOwnT2(testCase)
+            % Review num-1: RobustPLS defines T² robustly, so its scores map
+            % draws one robust ellipse (ScoreCenter, ScoreCovariance of the
+            % pair, cutoff chi2(C; 2) = -2 log(1 - C) for two degrees of
+            % freedom), never the classical Hotelling ones; KernelPLS has no
+            % T², so no ellipse.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y(:, 1));
+            app = testCase.launch(robust, d);
+            app.showComponents([2 1]);
+            center = reshape(robust.ScoreCenter([2 1]), 1, 2);
+            covariance = robust.ScoreCovariance([2 1], [2 1]);
+            first = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            curve = [first.XData(:), first.YData(:)] - center;
+            testCase.verifyEqual(sum((curve / covariance) .* curve, 2), ...
+                repmat(-2 * log(1 - 0.95), size(curve, 1), 1), RelTol=1e-8);
+            second = findall(app.Axes.Map, 'Tag', 'PATworksSecondCurve');
+            testCase.verifyTrue(all(isnan(second.XData)), 'One robust ellipse for every row.');
+            limitKey = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
+            testCase.verifySubstring(string(limitKey.DisplayName), "Robust");
+            testCase.verifySubstring(string(app.Views.Map.InfoString), "Hubert & Vanden Branden");
+            kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), cal, cal.Y(:, 1));
+            other = testCase.launch(kernel, d);
+            other.showComponents([1 2]);
+            first = findall(other.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyTrue(all(isnan(first.XData)), 'KernelPLS has no T² ellipse.');
+            testCase.verifySubstring(string(other.Views.Map.InfoString), "no T² ellipse");
+        end
+
+        function rotatedModelsHaveNoVariancePerComponent(testCase)
+            % Review num-2: a RotatedPredictor's ratios are R²-weighted
+            % unrotated ratios, not the share a rotated component removes.
+            [d, fitted] = beerPLS();
+            rotated = patworks.decomposition.orthomax(fitted);
+            app = testCase.launch(rotated, d);
+            testCase.verifySubstring(app.Available.variance, "rotated");
+            testCase.verifyEmpty(app.Variance);
+            app.showComponents([1 2]);
+            testCase.verifyEqual(string(app.Axes.Map.XLabel.String), app.ModelLabel + " scores 1");
+        end
+
+        function severalFlagsKeepReasonsAndTypedText(testCase)
+            % Review ui-1: flagging several with an empty reason never
+            % replaces a reason given before. ui-2: a reason typed before
+            % the selection grew is kept and given to every sample.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.flag(3, "bubble in cuvette");
+            app.selectSamples([3 5 7]);
+            testCase.verifyEqual(string(control(app, 'Reason').Value), "");
+            key(app, 'f');
+            r = app.result();
+            testCase.verifyEqual(r.Flags.Row, [3; 5; 7]);
+            testCase.verifyEqual(r.Flags.Reason(1), "bubble in cuvette");
+            testCase.verifySubstring(r.Flags.Reason(2), "Q/Qlim");
+            % A typed reason survives adding a sample to the selection.
+            app.selectSample(10);
+            control(app, 'Reason').Value = 'condensation on window';
+            app.selectSamples(12, true);
+            testCase.verifyEqual(string(control(app, 'Reason').Value), "condensation on window");
+            key(app, 'f');
+            flags = app.Flags;
+            for row = [10 12]
+                testCase.verifyTrue(startsWith(flags.Reason(flags.Row == row), "condensation on window"));
+            end
+            % Another selection (not a growth) fills the box anew.
+            app.selectSample(20);
+            testCase.verifyNotEqual(string(control(app, 'Reason').Value), "condensation on window");
+        end
+
+        function shapleyExplainsTheSelectionUpToItsCap(testCase)
+            % Review ui-3: S explains every selected sample (current first),
+            % at most 32 rows, and says how many were left out.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.setExplain("Intervals", 2);
+            app.setExplain("Permutations", 1);
+            app.setExplain("Background", 2);
+            app.selectSamples([4 9 15]);
+            app.computeShapley();
+            testCase.verifyEqual(sort(app.result().ShapleyRows), [4; 9; 15]);
+            app.selectSamples(1:40);
+            app.computeShapley();
+            testCase.verifyNumElements(app.result().ShapleyRows, 32);
+            testCase.verifySubstring(app.Status, "left out");
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
+        end
+
+        function anOldRestoreReopensTheScorePairItShowed(testCase)
+            % Review ui-4: a Restore from before the score pair showed
+            % Component against the next one (the previous at the last).
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.showMap("scores");
+            app.setComponent(3);
+            restore = app.result().Restore;
+            restore.Fields = rmfield(restore.Fields, 'ScoreComponents');
+            again = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(again.MapKind, "scores");
+            testCase.verifyEqual(again.ScoreComponents, [3 4]);
+            restore.Fields.Component = 4;
+            last = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(last.ScoreComponents, [4 3]);
+        end
+
         function invalidRequestsHaveIdentifiers(testCase)
             [d, fitted] = beerPLS();
             testCase.verifyError(@() patworks.app.Diagnostics([], d, Visible="off"), 'patworks:app:NoModel');

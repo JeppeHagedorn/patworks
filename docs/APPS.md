@@ -1099,7 +1099,7 @@ nothing is hidden:
   a classifier); without such rows it runs on the calibration rows and
   says so: `result(app).ImportanceOn` and the plot read *40 calibration
   rows (training data: optimistic)*. **Shapley**
-  (S) `patworks.explain.permutationShapley` for the selected sample (or the
+  (S) `patworks.explain.permutationShapley` for the selected samples (or the
   first 8 rows of the table), drawn as steps over the axis with the mean
   |SHAP| of every explained row. Both group the variables into contiguous
   axis intervals named in axis units (*1100–1150 nm*): **Intervals** (24 by
@@ -1153,7 +1153,12 @@ nothing is hidden:
   for the calibration rows, dotted the **prediction limit**
   2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) for new rows (Tracy, Young & Mason
   1992), each named in the legend; with calibration rows only, only the
-  first. The axis labels give the X variance of each component.
+  first. These are the T² limits of `sampleDiagnostics` with A = 2 for
+  PLS, PCR and PLS-DA. RobustPLS defines its T² robustly, so it gets one
+  robust ellipse for every row: its `ScoreCenter` and `ScoreCovariance` of
+  the pair with the cutoff χ²(C; 2) (Hubert & Vanden Branden 2003).
+  KernelPLS has no T², so no ellipse (the info line says why). The axis
+  labels give the X variance of each component.
 - **Explained variance per latent variable** (lower plot *Explained
   variance per LV*, `app.Variance`): the percentage of the calibration
   X and Y sum of squares each component removes,
@@ -1166,7 +1171,9 @@ nothing is hidden:
   `ExplainedVarianceRatio` for X and ‖t_a‖²‖b_a‖²/‖Y − Ȳ‖² for Y (its scores
   are orthogonal; b the `ScoreCoefficients`). Other models say why not
   (no latent variables: SVM, k-NN, LS-SVM; no such ratio: RobustPLS,
-  KernelPLS).
+  KernelPLS; a rotated model, `RotatedPredictor`, whose ratios are the
+  unrotated ones weighted by R² and are no share a rotated component
+  removes: open its `BaseModel`).
 - **Residual Q-Q plot** (lower plot *Residual Q-Q plot*; regression models
   with a studentized residual: PLS, PCR, KernelPLS). The studentized
   residuals e/(s√(1−h)) of the calibration rows (the `sampleDiagnostics`
@@ -1200,9 +1207,12 @@ keeps it (by row on the same inputs, by `SampleID` and scan on others).
 most atypical first), and the reason box fills with its statistics at that
 moment (*Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41*); edit it and press
 **Flag** (F, `flag(app, rows, reason)`). With several selected, **Flag**
-(F) flags them all at once: the reason box is empty, so each gets its own
-statistics, unless you type one reason for all; **Unflag** (U, Delete)
-takes their flags back. A row that is not a calibration row
+(F) flags them all at once: the reason box is empty, so each new flag gets
+its own statistics and a sample already flagged keeps its reason, unless
+you type one reason for all (a reason typed before you added samples to
+the selection stays in the box); **Unflag** (U, Delete) takes their flags
+back. **Shapley** (S) explains every selected sample too, at most 32 rows
+in all (the status bar says how many were left out). A row that is not a calibration row
 gets *seen in test* added. Nothing is flagged for you; the limits are aids.
 `result(app).Curation` is the `Curation=` you passed (or an empty one) with
 the flagged scans excluded by `excludeRows` on the original data (each
