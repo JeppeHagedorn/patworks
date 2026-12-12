@@ -78,7 +78,10 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                             N-1 divisor (every model) and Q (squared X
     %                             residual) with the Jackson & Mudholkar
     %                             (1979) limit. RobustPLS: squared robust
-    %                             score and orthogonal distances
+    %                             score and orthogonal distances. T2 and its
+    %                             limits are those of
+    %                             patworks.outliers.HotellingT2 and of the
+    %                             PLS and PCA inspectors (one definition)
     %       CooksDistance       - training rows: Cook's distance (Cook 1977)
     %                             of Method; other rows: NaN (a row outside
     %                             the fit has no deletion influence)

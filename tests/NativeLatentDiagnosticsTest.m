@@ -46,7 +46,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual.Test.Q,q,AbsTol=2e-10);
             testCase.verifyEqual(actual.Test.T2,t,AbsTol=2e-10);
             testCase.verifyEqual(actual.Geometry.ComponentLabel,"LV");
-            testCase.verifyEqual(actual.Geometry.ScoreCovariance,diag(var(model.XScores,1,1)),AbsTol=1e-13);
+            testCase.verifyEqual(actual.Geometry.ScoreCovariance,diag(var(model.XScores,0,1)),AbsTol=1e-13);
         end
         function referenceLimitsNeverUseTestOrValidationRows(testCase)
             [X,Y,Q]=spectralFixture();model=patworks.regression.PLS(NumComponents=3).fit(X,Y);
@@ -62,7 +62,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
             actual=patworks.inspector.latentDiagnostics(model,X(1:11,:),XTest=Q,Confidence=.73);
             testCase.verifyEqual(actual.QLimit,independentPercentiles(actual.Calibration.Q,.73),AbsTol=2e-12);
             testCase.verifyEqual(actual.T2Limit,independentPercentiles(actual.Calibration.T2,.73),AbsTol=2e-12);
-            testCase.verifyEqual(actual.Geometry.ScoreCovariance,diag(var(model.XScores,1,1)),AbsTol=1e-13);
+            testCase.verifyEqual(actual.Geometry.ScoreCovariance,diag(var(model.XScores,0,1)),AbsTol=1e-13);
         end
         function queryCohortAndLargeOffsetsDoNotMoveTheOrigin(testCase)
             [X,Q]=diagonalFixture();shift=2^40;
@@ -93,7 +93,7 @@ classdef NativeLatentDiagnosticsTest < matlab.unittest.TestCase
             single=patworks.regression.PLS(NumComponents=1,Scale=false).fit(X,Y);
             query=X(1:4,:);actual=patworks.inspector.latentDiagnostics(model,X,XTest=query,Components=1:2);
             previous=patworks.inspector.latentDiagnostics(single,X,XTest=query);
-            scores=model.transform(query);expected=cumsum(scores.^2./var(model.XScores,1,1),2);
+            scores=model.transform(query);expected=cumsum(scores.^2./var(model.XScores,0,1),2);
             testCase.verifyEqual(model.MaxStableComponents,2);
             testCase.verifyEqual(actual.ValidComponents,[true true]);
             testCase.verifyEqual(actual.Test.T2,expected,AbsTol=1e-12);
@@ -216,7 +216,7 @@ function [Q,T2]=independentPlsPaths(X,Y,query,algorithm)
     for count=1:3
         model=patworks.regression.PLS(NumComponents=count,Scale=true,Algorithm=algorithm).fit(X,Y);
         scores=model.transform(query);residual=query-model.inverseTransform(scores);
-        Q(:,count)=sum(residual.^2,2);T2(:,count)=sum(scores.^2./var(model.XScores,1,1),2);
+        Q(:,count)=sum(residual.^2,2);T2(:,count)=sum(scores.^2./var(model.XScores,0,1),2);
     end
 end
 function [Q,T2]=independentPcrPaths(X,Y,query,intercept)

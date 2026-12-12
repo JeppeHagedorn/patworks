@@ -26,6 +26,7 @@ classdef ModelInspector < handle
         NumFeaturesIn
         NumSamples
         HotellingT2Limit
+        HotellingT2CalibrationLimit
         QResidualsLimit
         Selection
     end
@@ -109,8 +110,14 @@ classdef ModelInspector < handle
             end
         end
         function value = get.HotellingT2Limit(obj)
+            % T² limit of a new row (HotellingT2.PredictionLimit).
             obj.ensureDetectors();
-            value = obj.HotellingDetectorCache.CriticalValue;
+            value = obj.HotellingDetectorCache.PredictionLimit;
+        end
+        function value = get.HotellingT2CalibrationLimit(obj)
+            % T² limit of a calibration row (HotellingT2.CalibrationLimit).
+            obj.ensureDetectors();
+            value = obj.HotellingDetectorCache.CalibrationLimit;
         end
         function value = get.QResidualsLimit(obj)
             obj.ensureDetectors();
@@ -274,11 +281,14 @@ classdef ModelInspector < handle
         function information = latentSummary(obj)
             %latentSummary - Return component count and calibrated limits
             %   S = latentSummary(OBJ) reports training-calibrated T2 and Q
-            %   limits without refitting the existing latent model.
+            %   limits without refitting the existing latent model:
+            %   HotellingT2Limit (new rows), HotellingT2CalibrationLimit
+            %   (the model's calibration rows) and QResidualsLimit.
             %
             %   See also summary, HotellingT2Limit, QResidualsLimit
             information = struct('NumComponents',obj.NumComponents, ...
                 'HotellingT2Limit',obj.HotellingT2Limit, ...
+                'HotellingT2CalibrationLimit',obj.HotellingT2CalibrationLimit, ...
                 'QResidualsLimit',obj.QResidualsLimit);
         end
 
@@ -606,7 +616,10 @@ classdef ModelInspector < handle
         function figureHandle = createLatentDistanceFigure(obj, dataset, options)
             %createLatentDistanceFigure - Plot training-calibrated T2 and Q
             %   FIG = createLatentDistanceFigure(OBJ,DATASET) overlays
-            %   selected datasets with common training-calibrated limits.
+            %   selected datasets with training-calibrated limits: one Q
+            %   limit, and the T² limit of each cohort (calibration rows:
+            %   HotellingT2.CalibrationLimit; test and validation rows:
+            %   PredictionLimit), as in sampleDiagnostics.
             %
             %   See also latentSummary, createLatentScoresFigures
             arguments
@@ -648,9 +661,16 @@ classdef ModelInspector < handle
                 plotObject = patworks.plotting.DistancesPlot(qValues,X=t2Values, ...
                     ColorBy=colors,Annotations=labels,Label=obj.cohortLabel(names(index)), ...
                     Color=cohortColor,Marker=cohortMarker,ColorMode=options.ColorMode, ...
-                    ConfidenceLines=[hotelling.CriticalValue q.CriticalValue]);
+                    ConfidenceLines=[NaN q.CriticalValue]);
                 plotObject.render(axesHandle);
                 obj.addSelectable(axesHandle,"points",names(index),[],t2Values,qValues);
+            end
+            [t2Limits,t2Labels] = obj.hotellingCohortLimits(names,hotelling);
+            coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
+            for index = 1:numel(t2Limits)
+                xline(axesHandle,t2Limits(index),'--',t2Labels(index),'Color',coral, ...
+                    'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
+                    'Tag','PATworksDistanceXLimit','LabelVerticalAlignment','top');
             end
                 xlabel(axesHandle,"Hotelling's T²");
                 ylabel(axesHandle,'Q residuals');
@@ -779,8 +799,8 @@ classdef ModelInspector < handle
             %   of every cohort: Cohort ("train", "test", "val"), CohortRow (row in
             %   the cohort), SampleID, DataRow (row of the SpectralData the
             %   inspector was given), the scores (PC1.. or LV1..), Hotelling's
-            %   T2 and Q of the fitted model with its calibration limits, and
-            %   the responses. A PLS inspector adds Measured, Predicted and
+            %   T2 (N-1 score variances, as HotellingT2) and Q of the fitted
+            %   model, and the responses. A PLS inspector adds Measured, Predicted and
             %   Residual, and for the calibration rows only Leverage,
             %   StudentizedResidual and CooksDistance (NaN for test and
             %   validation rows: they describe the fit). With several
@@ -808,7 +828,9 @@ classdef ModelInspector < handle
             %   column, the y column and the colour (Cohort, any column of
             %   the table or of the sample table). Limits of the fitted model
             %   (T2, Q, leverage, studentized residual: Confidence; Cook's
-            %   distance: the 4/N screening line) are drawn as coral lines.
+            %   distance: the 4/N screening line) are drawn as coral lines;
+            %   T2 has one line per cohort kind (calibration rows and new
+            %   rows, see HotellingT2 CalibrationLimit and PredictionLimit).
             %   Samples without a value on an axis (test rows have no Cook's
             %   distance) are left out and counted in the subtitle. Clicking
             %   selects samples in every view of the inspector (see select).
@@ -967,7 +989,9 @@ classdef ModelInspector < handle
             T.T2 = reshape(obj.HotellingDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata),[],1);
             T.Q = reshape(obj.QDetectorCache.predictResiduals(data.X,Metadata=obj.Metadata),[],1);
             level = sprintf('%g %% limit',100*obj.Confidence);
-            obj.DiagnosticLimits.T2 = struct('Values',obj.HotellingT2Limit,'Label',level);
+            [t2Limits,t2Labels] = obj.hotellingCohortLimits( ...
+                string(fieldnames(obj.Datasets)).',obj.HotellingDetectorCache);
+            obj.DiagnosticLimits.T2 = struct('Values',t2Limits,'Label',t2Labels);
             obj.DiagnosticLimits.Q = struct('Values',obj.QResidualsLimit,'Label',level);
             T = obj.modelDiagnosticColumns(T,name);
             T = appendSamples(T,data.Samples);
@@ -1133,16 +1157,16 @@ classdef ModelInspector < handle
             coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
             if isfield(obj.DiagnosticLimits,char(state.X))
                 limit = obj.DiagnosticLimits.(char(state.X));
-                for value = limit.Values
-                    xline(axesHandle,value,'--',limit.Label,'Color',coral,'LineWidth',1.3, ...
+                for k = 1:numel(limit.Values)
+                    xline(axesHandle,limit.Values(k),'--',limitLabel(limit,k),'Color',coral,'LineWidth',1.3, ...
                         'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
                         'LabelVerticalAlignment','top','HitTest','off','PickableParts','none');
                 end
             end
             if isfield(obj.DiagnosticLimits,char(state.Y))
                 limit = obj.DiagnosticLimits.(char(state.Y));
-                for value = limit.Values
-                    yline(axesHandle,value,'--',limit.Label,'Color',coral,'LineWidth',1.3, ...
+                for k = 1:numel(limit.Values)
+                    yline(axesHandle,limit.Values(k),'--',limitLabel(limit,k),'Color',coral,'LineWidth',1.3, ...
                         'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
                         'LabelHorizontalAlignment','right','HitTest','off','PickableParts','none');
                 end
@@ -1402,6 +1426,50 @@ classdef ModelInspector < handle
                     names(index) = names(index)+"-"+string(find(matching == index));
                 end
             end
+        end
+
+        function [limits, labels] = hotellingCohortLimits(obj, names, detector)
+            %hotellingCohortLimits - T² limits of the cohorts NAMES, one per kind
+            %   The train cohort, when it holds the rows the model was
+            %   fitted on, is compared with the calibration limit; every
+            %   other cohort with the limit of a new row (Tracy, Young &
+            %   Mason 1992), as patworks.diagnostics.sampleDiagnostics.
+            level = sprintf('%g %%',100*obj.Confidence);
+            limits = zeros(1,0);
+            labels = strings(1,0);
+            names = string(names);
+            calibration = any(names == "train") && obj.trainIsCalibration(detector) && ...
+                isfinite(detector.CalibrationLimit);
+            if calibration
+                limits(end+1) = detector.CalibrationLimit;
+                labels(end+1) = level+" limit (calibration rows)";
+            end
+            if any(names ~= "train") || ~calibration
+                limits(end+1) = detector.PredictionLimit;
+                if calibration
+                    labels(end+1) = level+" limit (new rows)";
+                else
+                    labels(end+1) = level+" limit";
+                end
+            end
+        end
+
+        function tf = trainIsCalibration(obj, detector)
+            %trainIsCalibration - Whether the train cohort is the model's calibration rows
+            %   True when the train cohort has the model's N rows and its
+            %   latent scores reproduce the fitted calibration scores.
+            tf = false;
+            estimator = obj.Estimator;
+            if size(obj.Datasets.train.X,1) ~= detector.NumSamples || ~isprop(estimator,'XScores')
+                return
+            end
+            fitted = double(estimator.XScores);
+            scores = double(obj.getLatentScores('train'));
+            if ~isequal(size(scores),size(fitted))
+                return
+            end
+            magnitude = max(abs(fitted),[],'all');
+            tf = all(abs(scores-fitted) <= 1e-8*max(magnitude,realmin),'all');
         end
 
         function ensureDetectors(obj)
@@ -2011,4 +2079,10 @@ function drawSelectionMark(axesHandle, layer, chosen)
         mark = line(axesHandle,x,y(:),'LineStyle','-','LineWidth',1.8,'Color',dark,common{:});
     end
     mark.Annotation.LegendInformation.IconDisplayStyle = 'off';
+end
+
+function text = limitLabel(limit, k)
+    % The label of limit line K: one label for all lines, or one per line.
+    labels = string(limit.Label);
+    text = labels(min(k, numel(labels)));
 end

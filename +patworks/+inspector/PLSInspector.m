@@ -46,8 +46,18 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   Seed and NumBootstraps (getValidationStatistics), Visible, FigSize.
     %
     %   Properties: RMSETrain, RMSETest, RMSEVal, R2..., SEP..., Syx...,
-    %   Slope... (per dataset), HotellingT2Limit, QResidualsLimit, Model,
-    %   Estimator, Datasets, NumComponents, NumSamples, Axis.
+    %   Slope... (per dataset), HotellingT2Limit (the T² limit of a test or
+    %   validation row, HotellingT2.PredictionLimit),
+    %   HotellingT2CalibrationLimit (of a calibration row,
+    %   HotellingT2.CalibrationLimit), QResidualsLimit, Model, Estimator,
+    %   Datasets, NumComponents, NumSamples, Axis.
+    %   T² divides the scores by their calibration variances on an N-1
+    %   divisor; the distance figure and showDiagnostic draw the limit of
+    %   each cohort (calibration rows: the calibration limit, when the
+    %   train cohort is the rows the model was fitted on; other rows: the
+    %   new-row limit), so they flag the samples sampleDiagnostics,
+    %   OutlierTriagePlot and the Diagnostics window flag. See the T²
+    %   table in docs/DIAGNOSTICS.md.
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets

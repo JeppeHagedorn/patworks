@@ -71,6 +71,10 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
                 testCase.verifyDModXDepartures(detector,entry,Xcal,Xtest);
                 return
             end
+            if strcmp(entry.detectorKind,'HotellingT2')
+                testCase.verifyHotellingDepartures(template,detector,entry,Xcal,Xtest);
+                return
+            end
             if strcmp(entry.detectorKind,'StudentizedResiduals')
                 testCase.verifyStudentizedDepartures(template,detector,entry, ...
                     Xcal,ycal,Xtest,ytest);
@@ -109,6 +113,43 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
                 testCase.compare(detector.TrainSSE,entry.trainSSE);
                 testCase.compare(detector.A0,entry.meanAdjustment);
             end
+            if strcmp(entry.modelKind,'pca')
+                testCase.verifyPCA(detector.Estimator,entry);
+            end
+        end
+
+        function verifyHotellingDepartures(testCase, template, detector, entry, Xcal, Xtest)
+            % Upstream divides PLS scores by N-divisor variances and uses
+            % the limit A(N-1)/(N-A)*F. PATworks (since 1.0) uses N-1
+            % score variances for every model, so PLS T² is the upstream
+            % value times (N-1)/N (PCA is unchanged), and CriticalValue is
+            % the exact new-row limit A(N^2-1)/(N(N-A))*F, the upstream
+            % limit times (N+1)/N (Tracy, Young & Mason 1992). Labels
+            % follow from those two.
+            n = entry.numSamples;
+            statScale = 1;
+            if ~strcmp(entry.modelKind,'pca')
+                statScale = (n-1)/n;
+            end
+            unpack = @OutliersReferenceTest.unpack;
+            tol = {'AbsTol',2e-9,'RelTol',5e-9};
+            critical = unpack(entry.criticalValue)*(n+1)/n;
+            testCase.verifyEqual(detector.CriticalValue,critical,tol{:});
+            testCase.verifyEqual(detector.PredictionLimit,critical,tol{:});
+            calStats = statScale*unpack(entry.calStats);
+            testStats = statScale*unpack(entry.testStats);
+            testCase.verifyEqual(detector.predictResiduals(Xcal),calStats,tol{:});
+            testCase.verifyEqual(detector.predictResiduals(Xtest),testStats,tol{:});
+            testCase.verifyEqual(detector.predictResiduals(Xtest,Validate=false), ...
+                statScale*unpack(entry.uncheckedStats),tol{:});
+            testCase.verifyEqual(detector.scoreSamples(Xtest),statScale*unpack(entry.scoreSamples),tol{:});
+            labels = @(values) 1 - 2*(values > critical);
+            testCase.verifyEqual(detector.predict(Xcal),labels(calStats));
+            testCase.verifyEqual(detector.predict(Xtest),labels(testStats));
+            [statistics,fitted] = template.fitPredictResiduals(Xcal);
+            testCase.verifyEqual(fitted.CriticalValue,critical,tol{:});
+            testCase.verifyEqual(statistics,statScale*unpack(entry.fitStats),tol{:});
+            testCase.verifyEqual(template.fitPredict(Xcal),labels(statistics));
             if strcmp(entry.modelKind,'pca')
                 testCase.verifyPCA(detector.Estimator,entry);
             end

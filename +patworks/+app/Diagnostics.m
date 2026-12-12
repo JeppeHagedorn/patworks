@@ -4054,14 +4054,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     else
                         values = contributions.T2Amplitude;
                         name = "T²";
-                        if ~obj.isSimca()
-                            % modelContributions splits the T² of N-divisor
-                            % score variances; the table and the T² map use
-                            % N-1 variances (one T² definition): scaled so
-                            % the squares sum to the T² shown.
-                            n = size(obj.Final.XScores, 1);
-                            values = values * sqrt((n - 1) / n);
-                        end
                     end
                     calibration = values(reference, :);
                     band = max(abs(calibration), [], 1);

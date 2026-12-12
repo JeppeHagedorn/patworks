@@ -364,19 +364,39 @@ units, not scans.
 | Intermediate | Repeatability plus the studied day, analyst and instrument changes |
 | Reproducibility | Between laboratories plus the within-laboratory contributions |
 
-Variance components are estimated from pairs of scans of the same material
-and condition: half the expected squared difference equals the scan
-variance plus the variance of every factor whose identity differs. The fit
-is nonnegative least squares weighted by pair counts and works for crossed,
-nested and unbalanced designs; it assumes additive independent effects and
-equal variance within scope. `ScansPerResult` divides **only the scan
-variance**. Confounded factors (analyst always changes with day) still
-contribute to their combined scope but cannot be separated; a one-lab study
-has no reproducibility. A zero component is a boundary estimate; an
-unidentifiable one is NaN. Precision intervals come from a parametric
-bootstrap at the observed design (`NumSimulations`, default 200; 0 for
-point estimates). `PrecisionByLevel=true` estimates precision per level
-instead of assuming constant variance.
+Each scan is modelled as y = m(level) + Σ_f u_f(ID) + e: fixed level means,
+independent zero-mean random effects with variance σ²_f for every
+`Preparation`, `Day`, `Analyst`, `Instrument` and `Lab` ID, and a scan error
+with variance σ²_scan. Variance components are estimated from pairs of
+scans of the same material and condition, where the level mean cancels:
+
+E[(y_i − y_j)²] / 2 = σ²_scan + Σ σ²_f over the factors whose IDs differ.
+
+Pairs are grouped by the exact set of factors they share; the mean half
+squared difference of each group is equated with that sum, and the
+components are the nonnegative least-squares solution weighted by the
+number of pairs (a method-of-moments estimator). It works for crossed,
+nested and unbalanced designs; for a balanced nested design it gives the
+classical ANOVA estimates of ISO 5725-2 and ISO 5725-3 (when none is
+negative). It assumes additive independent effects and equal variance
+within scope. The scopes add components: scan = σ²_scan / `ScansPerResult`
+(`ScansPerResult` divides **only the scan variance**), repeatability = scan
++ σ²_Preparation, intermediate = repeatability + the day, analyst and
+instrument components that vary, reproducibility = intermediate + σ²_Lab.
+Confounded factors (analyst always changes with day) still contribute to
+their combined scope but cannot be separated; a one-lab study has no
+reproducibility. A zero component is a boundary estimate; an unidentifiable
+one is NaN.
+
+Precision intervals are parametric bootstrap percentile intervals at the
+observed design: `NumSimulations` data sets (default 200; 0 for point
+estimates) are drawn with normal effects of the fitted variances from a
+private random stream seeded with `Seed` (default 150; the global stream is
+not touched), refitted the same way, and the (1 − `Confidence`)/2 and
+(1 + `Confidence`)/2 quantiles of each variance give the SD limits. They
+are approximate and conditional on the layout and on normality.
+`PrecisionByLevel=true` estimates precision per level instead of assuming
+constant variance.
 
 ### Bias, accuracy and linearity
 
@@ -385,8 +405,12 @@ instead of assuming constant variance.
 - **Agreement**: OLS of result on reference (slope, intercept, maximum
   level-mean departure, residual plot). With replicated levels, a lack-of-fit
   F test compares level-mean deviations with pure error. `VarianceRatio`
-  (PAT error variance / reference error variance) adds a Deming fit when
-  the reference also has appreciable error.
+  λ (PAT error variance / reference error variance) adds a Deming fit
+  (Deming 1943; Linnet 1993) when the reference also has appreciable
+  error: slope (S_yy − λS_xx + √((S_yy − λS_xx)² + 4λS_xy²)) / (2S_xy) from
+  the centred sums of squares and products of reference x and result y,
+  intercept ȳ − slope·x̄ (`DemingSlope`, `DemingIntercept`; no interval,
+  no criterion).
 - **Confidence intervals** for level bias and OLS coefficients use cluster
   sums over independent units with a finite-sample sandwich correction and
   t critical values (at least three independent units).
@@ -400,8 +424,9 @@ instead of assuming constant variance.
   `CheckLimit` are symmetric absolute allowances; `PrecisionLimit` a maximum
   SD; `LinearityLimit` the maximum level-mean departure (three or more
   levels); `SlopeLimits`, `InterceptLimits` two-sided bounds. An interval
-  overlapping a limit gives "insufficient evidence". Claims apply to the
-  tested levels; extending them requires justification.
+  overlapping a limit gives "insufficient evidence". Every limit defaults to
+  NaN: not assessed, and no row in `Criteria`. Claims apply to the tested
+  levels; extending them requires justification.
 
 ### Sensitivity, detection and routine checks
 
@@ -510,6 +535,14 @@ band_j = θ̂_j ± c · σ*_j.
   307–310.
 - ASTM E1655, Standard Practices for Infrared Multivariate Quantitative
   Analysis.
+- ISO 5725-2:2019. Accuracy (trueness and precision) of measurement methods
+  and results — Part 2: Basic method for the determination of
+  repeatability and reproducibility of a standard measurement method.
+- ISO 5725-3. Accuracy (trueness and precision) of measurement methods and
+  results — Part 3 (intermediate precision).
+- Deming, W.E. (1943). *Statistical Adjustment of Data*. Wiley.
+- Linnet, K. (1993). Evaluation of regression procedures for methods
+  comparison studies. *Clinical Chemistry* 39, 424–432.
 - ICH Q2(R2) Validation of Analytical Procedures (2023).
   [database.ich.org](https://database.ich.org/sites/default/files/ICH_Q2%28R2%29_Guideline_2023_1130_ErrorCorrection_2025.pdf)
 - NIST/SEMATECH e-Handbook of Statistical Methods, measurement process

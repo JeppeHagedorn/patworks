@@ -19,6 +19,7 @@ classdef RotatedPredictor
     %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - per rotated LV,
     %                          shared out from the original LVs by R.^2
     %       ScoreCovariance, ScoreWhitening - for T² of correlated scores
+    %                          (covariance on an N-1 divisor)
     %       Coef, Intercept, Classes - copied from BaseModel
     %       RotationMatrix, RotationInfo, BaseKind ("pls", "plsda", "pcr")
     %
@@ -93,14 +94,12 @@ classdef RotatedPredictor
             obj.RotationInfo = options.RotationInfo;
             obj.BaseKind = "pls";
             obj.ModelKind = "pls";
-            degreesLost = 0;
             if isa(base, 'patworks.classification.PLSDA')
                 obj.BaseKind = "plsda";
                 obj.Classes = base.Classes;
             elseif isa(base, 'patworks.regression.PCR')
                 obj.BaseKind = "pcr";
                 obj.ModelKind = "pca";
-                degreesLost = 1;
             end
 
             obj.NumFeaturesIn = base.NumFeaturesIn;
@@ -113,8 +112,10 @@ classdef RotatedPredictor
             obj.Intercept = base.Intercept;
             obj.XLoadings = double(base.XLoadings) * R;
             obj.XScores = double(base.XScores) * R;
+            % Score covariance on an N-1 divisor for every base model, the
+            % T² definition of patworks.outliers.HotellingT2.
             [obj.ScoreMean, obj.ScoreCovariance, obj.ScoreWhitening] = ...
-                patworks.decomposition.internal.latentScoreMetric(obj.XScores, degreesLost);
+                patworks.decomposition.internal.latentScoreMetric(obj.XScores, 1);
             obj.ExplainedVariance = diag(obj.ScoreCovariance);
 
             squaredR = (R.^2).';

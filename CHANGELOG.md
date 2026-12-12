@@ -1087,6 +1087,13 @@ All notable changes to **PATworks** are documented in this file.
   - The method catalogue lists options that share a help line and the
     CVScheme options.
 
+- `validation.assessMethodPerformance`: `Version` of the result is
+  `patworks.version` (it was the fixed text "0.15.0"). Its help now
+  describes the precision estimator (within-level pair contrasts, method
+  of moments), the parametric bootstrap intervals (`NumSimulations`,
+  `Seed`), the Deming fit and the NaN default of every limit ("not
+  assessed"), with references (ICH Q2(R2), ISO 5725-2, Linnet 1993).
+
 ### Fixed: numerical results change
 Each of these changes numbers a careful user would call wrong before.
 
@@ -1354,6 +1361,47 @@ Each of these changes numbers a careful user would call wrong before.
 - `monitoring.BatchMonitor` with a row-aware `Preprocessing` (see Fixed):
   `GLSW(Mode="grouped")` on a `SpectralData` gives limits instead of an
   error; prefixes that read no per-row metadata are unchanged.
+- One Hotelling T² definition and one pair of limits across the library,
+  so the same PLS model flags the same samples in `outliers.HotellingT2`,
+  `PLSInspector`/`PCAInspector`, `sampleDiagnostics`, `OutlierTriagePlot`,
+  `summarizeWorkflow` and the Diagnostics window (table of tools and limits
+  in docs/DIAGNOSTICS.md, "Which limit each tool uses"). Numbers on the PLS
+  of `tests/fixtures/sample_diagnostics_reference.json` (N = 14, A = 2;
+  `SampleDiagnosticsTest/plsT2AgreesAcrossTools`):
+  - `HotellingT2` on PLS and PLS-DA divides the scores by their variances
+    on an N−1 divisor, as for PCA (was N): every PLS T² is multiplied by
+    (N−1)/N = 0.929 (first calibration row 3.434 -> 3.188, last test row
+    10.317 -> 9.580). PCA T² is unchanged. `PredictionLimit` and
+    `CalibrationLimit` of a PLS lose their N/(N−1) factor (C = 0.95:
+    9.713 -> 9.019 and 5.460 -> 5.070); flags against them are unchanged.
+  - `HotellingT2.CriticalValue` (and `Limit`, used by `predict` and
+    `fitPredict`) is `PredictionLimit`, the exact new-row limit
+    A(N²−1)/(N(N−A))·F, for every model; it was the conventional
+    A(N−1)/(N−A)·F, i.e. it grows by (N+1)/N (C = 0.95: 8.418 -> 9.019).
+    New `predict(..., Cohort="calibration")` compares the model's own
+    calibration rows with `CalibrationLimit`.
+  - `PLSInspector` and `PCAInspector`: `HotellingT2Limit` is the new-row
+    limit (8.418 -> 9.019 at C = 0.95, as `CriticalValue`); new
+    `HotellingT2CalibrationLimit` (also in `latentSummary`); the distance
+    figure and `showDiagnostic` draw one T² line per cohort kind
+    (calibration rows: the calibration limit; test and validation rows:
+    the new-row limit) instead of the conventional limit for every row.
+    At C = 0.8 the inspector line was 4.000 for every row and flagged test
+    rows 2-4; it now flags the same test rows (limit 4.285) and also
+    calibration rows 1 and 14 (T² 3.188 and 3.297 against 3.062), as
+    `sampleDiagnostics` always did.
+  - `diagnostics.modelContributions`, `diagnostics.latentDiagnostics`
+    and `RotatedPredictor` of a PLS or PLS-DA use the same N−1 variances
+    (the Diagnostics window rescaled the contributions itself; its T²
+    contribution view is unchanged):
+    their PLS T² values are multiplied by (N−1)/N, `RotatedPredictor`
+    `ScoreCovariance` and `ExplainedVariance` by N/(N−1).
+    `latentDiagnostics` limits are percentiles, so its flags are
+    unchanged. `sampleDiagnostics`, `OutlierTriagePlot`,
+    `summarizeWorkflow` and the Diagnostics table are unchanged.
+  - `plot.outlierMap` and `plot.distances` keep one T² line, the new-row
+    limit, for every row; their help now says so and that calibration
+    rows between the two limits are flagged by the other tools only.
 
 ### Fixed: errors instead of silent wrong results
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval

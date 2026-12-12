@@ -7,7 +7,7 @@ function assessment = assessMethodPerformance(study,options)
     %   for scan, repeatability, intermediate and reproducibility scopes),
     %   sensitivity and detection limits from blanks, and compares them with
     %   the limits you supply. Use it for the method-validation evidence of a
-    %   finished PAT method (e.g. ICH Q2-style); use
+    %   finished PAT method (the characteristics of ICH Q2(R2)); use
     %   patworks.metrics.regressionStatistics for plain prediction errors.
     %
     %   Study table columns (rename with ColumnMap):
@@ -32,27 +32,37 @@ function assessment = assessMethodPerformance(study,options)
     %       ScansPerResult      - scans averaged per reported result; scales the
     %                             scan variance (default 1)
     %       BiasLimit           - limit on |mean bias| per level, result units
+    %                             (default NaN: not assessed)
     %       ErrorLimit          - limit on the error of one future report per level
+    %                             (default NaN: not assessed)
     %       ProjectedErrorLimit - limit on bias +/- coverage-scaled precision SD
-    %       PrecisionLimit      - limit on the SD at Scope
+    %                             (default NaN: not assessed)
+    %       PrecisionLimit      - limit on the SD at Scope (default NaN: not
+    %                             assessed)
     %       LinearityLimit      - limit on the largest level-mean departure from the
-    %                             fitted line
+    %                             fitted line (default NaN: not assessed)
     %       SlopeLimits, InterceptLimits - [low high] acceptance ranges
+    %                             (default [NaN NaN]: not assessed)
     %       CheckLimit          - limit on |error| of each system-check row
+    %                             (default NaN: not assessed)
     %       Confidence          - level of the confidence intervals (default 0.95)
     %       Coverage            - fraction of future results inside prediction and
     %                             projected intervals (default 0.95)
     %       PrecisionByLevel    - also estimate precision at each level (default false)
-    %       NumSimulations      - simulations for the precision SD intervals
-    %                             (default 200; 0 = point estimates only)
-    %       Seed                - seed of those simulations (default 150)
-    %       VarianceRatio       - error-variance ratio for a Deming fit (default
-    %                             none: no Deming fit)
+    %       NumSimulations      - parametric bootstrap draws for the precision
+    %                             SD intervals (default 200; 0 = point
+    %                             estimates only; 1 is an error)
+    %       Seed                - seed of those draws (default 150), on a
+    %                             private mt19937ar stream: the global random
+    %                             stream is not used or changed
+    %       VarianceRatio       - error-variance ratio, PAT result / reference,
+    %                             for a Deming fit (default NaN: no Deming fit)
     %       SignalUnits         - units of the Signal column (default "signal units")
     %       ColumnMap           - struct mapping canonical names to your headings,
     %                             e.g. struct('Result', "PAT", 'Reference', "HPLC")
     %
     %   Result:
+    %       Version       - PATworks version that produced it (patworks.version)
     %       Conclusion    - "within supplied criteria at tested levels", "outside
     %                       criterion", "insufficient evidence" or "no criteria supplied"
     %       Criteria      - one row per limit and level: EvidenceLower/Upper,
@@ -71,9 +81,57 @@ function assessment = assessMethodPerformance(study,options)
     %   Notes:
     %       Errors are Result - Reference. Without IndependentUnit, intervals that
     %       need independent replicates are NaN and the matching criteria report
-    %       "insufficient evidence". Limits are absolute, in result units. Only
-    %       Role "validation" rows enter agreement and precision. See
-    %       docs/UNCERTAINTY.md.
+    %       "insufficient evidence". Limits are absolute, in result units; a
+    %       NaN limit is not assessed and adds no row to Criteria. Only
+    %       Role "validation" rows enter agreement and precision.
+    %
+    %       Precision (variance components). Each validation row is modelled
+    %       as y = m(level) + sum over factors f of u_f(ID) + e, with fixed
+    %       material-level means m, independent zero-mean random effects u_f
+    %       (variance s2_f, one per Preparation, Day, Analyst, Instrument and
+    %       Lab ID) and scan error e (variance s2_scan). For two rows of the
+    %       same level and condition the level mean cancels and
+    %           E[(y_i - y_j)^2]/2 = s2_scan + sum of s2_f over the factors
+    %       whose IDs differ between the two rows.
+    %       Every within-level pair is sorted by which factors it shares;
+    %       the mean half squared difference of each sharing pattern is set
+    %       equal to that sum, and the components are the nonnegative least
+    %       squares solution weighted by the number of pairs per pattern (a
+    %       method-of-moments estimator). It handles crossed, nested and
+    %       unbalanced layouts; for a balanced nested layout it gives the
+    %       classical ANOVA estimates of ISO 5725-2 and ISO 5725-3 (when
+    %       none is negative). A component that cannot be separated from
+    %       another (aliased factors) is NaN and named in Design.Notes.
+    %       Precision SDs are the square roots of the summed variance
+    %       components of each Scope: scan = s2_scan/ScansPerResult;
+    %       repeatability = scan + Preparation; intermediate =
+    %       repeatability + the Day, Analyst and Instrument components that
+    %       vary; reproducibility = intermediate + Lab.
+    %
+    %       Precision intervals (Lower, Upper) are parametric bootstrap
+    %       percentile intervals: NumSimulations data sets are drawn on the
+    %       observed layout with normal effects of the fitted variances
+    %       (Seed), refitted the same way, and the (1-Confidence)/2 and
+    %       (1+Confidence)/2 quantiles of each variance are taken, then
+    %       square-rooted. They are approximate, conditional on the layout
+    %       and on normality, and missing where the estimate is 0 or NaN.
+    %
+    %       Agreement is an ordinary least-squares line of Result on
+    %       Reference. With VarianceRatio = lambda (PAT error variance /
+    %       reference error variance) Agreement also holds the Deming
+    %       regression slope (Syy - lambda*Sxx + sqrt((Syy - lambda*Sxx)^2
+    %       + 4*lambda*Sxy^2))/(2*Sxy) and intercept (Deming 1943; Linnet
+    %       1993), with Sxx, Syy, Sxy the centred sums of squares and
+    %       products of Reference (x) and Result (y). Use it when the
+    %       reference has appreciable error; it has no interval and enters
+    %       no criterion.
+    %
+    %       References: ICH Q2(R2) Validation of analytical procedures
+    %       (2023). ISO 5725-2:2019 and ISO 5725-3, Accuracy (trueness and
+    %       precision) of measurement methods and results. Deming WE
+    %       (1943) Statistical Adjustment of Data, Wiley. Linnet K (1993)
+    %       Evaluation of regression procedures for methods comparison
+    %       studies, Clin Chem 39:424-432. Guide: docs/UNCERTAINTY.md.
     %
     %   Example:
     %       reference = repelem((10:5:30)', 4);
@@ -141,7 +199,7 @@ function assessment = assessMethodPerformance(study,options)
         checks.Status(isfinite(checks.Error) & abs(checks.Error)<=options.CheckLimit) = "within criterion";
         checks.Status(isfinite(checks.Error) & abs(checks.Error)>options.CheckLimit) = "outside criterion";
     end
-    assessment = struct('Version',"0.15.0",'Options',options,'Design',design, ...
+    assessment = struct('Version',patworks.version,'Options',options,'Design',design, ...
         'Reports',reports,'Observations',data,'SystemChecks',checks);
     assessment.SystemSuitability = checkSummary(checks,conditions,options.CheckLimit);
     for field = string(fieldnames(cohorts))'

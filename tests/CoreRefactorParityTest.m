@@ -648,7 +648,7 @@ classdef CoreRefactorParityTest < matlab.unittest.TestCase
             plsStep = pipe.Steps{end};
             Xprep = pipe.Steps{1}.transform(Xtest);
             Tprep = plsStep.transform(Xprep);
-            expectedPLST2 = sum(Tprep.^2 ./ var(plsStep.XScores, 1, 1), 2);
+            expectedPLST2 = sum(Tprep.^2 ./ var(plsStep.XScores, 0, 1), 2);
             CoreRefactorParityTest.assertClose(testCase, t2Vals, expectedPLST2, 1e-12);
 
             % Cook's Distance (conditional & refit) on PLS and Pipeline

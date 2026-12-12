@@ -44,8 +44,15 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %                            components ([] = only when Visible is "on";
     %                            true or false decides explicitly)
     %
-    %   Properties: HotellingT2Limit, QResidualsLimit, Model, Estimator,
-    %   Datasets, NumComponents, NumSamples, Axis.
+    %   Properties: HotellingT2Limit (the T² limit of a test or validation
+    %   row, HotellingT2.PredictionLimit), HotellingT2CalibrationLimit (of a
+    %   calibration row, HotellingT2.CalibrationLimit), QResidualsLimit,
+    %   Model, Estimator, Datasets, NumComponents, NumSamples, Axis.
+    %   T² divides the scores by the sample eigenvalues (N-1 divisor); the
+    %   distance figure and showDiagnostic draw the limit of each cohort
+    %   (calibration rows: the calibration limit, when the train cohort is
+    %   the rows the model was fitted on; other rows: the new-row limit).
+    %   See the T² table in docs/DIAGNOSTICS.md.
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets

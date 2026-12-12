@@ -41,7 +41,9 @@ function result = modelContributions(model,X,options)
     %       Contributions are in model-input (preprocessed) units. Square the
     %       signed amplitudes before summing. The T² split uses the orthonormal
     %       polar factor of the loadings: one well-defined allocation, not a
-    %       unique physical attribution. Guide: docs/DIAGNOSTICS.md.
+    %       unique physical attribution. T² is that of
+    %       patworks.outliers.HotellingT2 (score variances on an N-1
+    %       divisor, also for PLS). Guide: docs/DIAGNOSTICS.md.
     %       Formerly patworks.inspector.modelContributions; that name still works.
     %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
@@ -112,7 +114,7 @@ function result = modelContributions(model,X,options)
         if patworks.outliers.internal.modelKind(estimator)=="pca"
             variances=estimator.ExplainedVariance(:).';
         else
-            variances=var(estimator.XScores,1,1);
+            variances=var(estimator.XScores,0,1);   % N-1 divisor, as HotellingT2
         end
         loadings=estimator.XLoadings;
         whitening=[];

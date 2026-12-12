@@ -236,7 +236,8 @@ row, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) (Tracy, Young & Mason 1992); the
 second output holds both (`T2CalibrationLimit`, `T2PredictionLimit`) and
 `ReducedT2` divides each row by the limit of its cohort, so it is comparable
 across models. These are `HotellingT2`'s `CalibrationLimit` and
-`PredictionLimit` (rescaled for its N divisor of PLS scores).
+`PredictionLimit`, and its T² values: one definition for every tool (see
+[Which limit each tool uses](#which-limit-each-tool-uses)).
 
 **The triage archetype** of a training row flags a reference value as
 "influential-assay-suspect" when Cook's distance is above 4/N and the
@@ -348,7 +349,7 @@ calibration data and return `1` (inlier) or `-1` (outlier) from `predict`:
 
 | Detector | Statistic and limit |
 | --- | --- |
-| `HotellingT2(model, Confidence=0.95)` | T² with an F-distribution limit |
+| `HotellingT2(model, Confidence=0.95)` | T² on N−1 score variances; `predict` compares with the new-row F limit (`PredictionLimit`), `predict(..., Cohort="calibration")` with the calibration Beta limit (`CalibrationLimit`) |
 | `QResiduals(model, Method="jackson-mudholkar")` | Q with a Jackson-Mudholkar, scaled chi-square or empirical `"percentile"` limit |
 | `DModX(model)` | Normalised residual SD (distance to model) with an F limit; pooled over the rows passed to `fit`; calibration rows get the SIMCA workset factor sqrt(N/(N−A−A0)) (`fitPredict`, `fitPredictResiduals`, or `Workset=true`) |
 | `Leverage`, `StudentizedResiduals` | Regression leverage and studentized y-residuals from the calibration s² = SSE/(n−A−1) and h = 1/n + centred score leverage: e/(s√(1−h)) for calibration rows, e/(s√(1+h)) for new samples |
@@ -543,22 +544,23 @@ the residual after a components; it is cumulative, not the Q of component a.
 
 **T²_i = (t_i − c) C⁻¹ (t_i − c)ᵀ** over the first a scores, evaluated
 through a Cholesky factor. C is the score covariance: PCA uses its sample
-eigenvalues; native PLS uses the **population** variance of its training
-scores; robust models use their robust centre and covariance. PCR fitted
+eigenvalues and native PLS the sample variances of its training scores
+(both on an N−1 divisor); robust models use their robust centre and
+covariance. PCR fitted
 without an intercept uses second moments about zero, labelled "zero-origin
 score distance" — not Hotelling inference.
 
 Limits:
 
-- `HotellingT2`: `CriticalValue` (used by `predict`) is the conventional
-  T²_lim = A(n−1)/(n−A) · F(Confidence; A, n−A), with A components and n
-  calibration samples. `PredictionLimit` = A(n²−1)/(n(n−A)) · F is exact
-  for a new sample (Jackson 1991; Nomikos & MacGregor 1995) and
-  `CalibrationLimit` = (n−1)²/n · Beta(Confidence; A/2, (n−A−1)/2) for a
-  calibration sample (Tracy, Young & Mason 1992); both are scaled to the
-  model's score-variance divisor (n/(n−1) for PLS), so about 1 − Confidence
-  of samples from the calibration population exceed them. `patworks.plot`
-  outlier maps, distances and score ellipses use the new-sample form.
+- `HotellingT2`: `PredictionLimit` = A(n²−1)/(n(n−A)) · F(Confidence;
+  A, n−A) is exact for a new sample and `CalibrationLimit` = (n−1)²/n ·
+  Beta(Confidence; A/2, (n−A−1)/2) for one of the n calibration samples
+  (Tracy, Young & Mason 1992), with A components; under multivariate
+  normality about 1 − Confidence of the samples of each cohort exceed
+  their limit. `CriticalValue` (and `Limit`) equal `PredictionLimit`, the
+  limit `predict` uses unless `Cohort="calibration"`. Until 0.20
+  `CriticalValue` was the conventional A(n−1)/(n−A) · F and PLS used an n
+  divisor.
 - `QResiduals`: Jackson-Mudholkar (default) from the residual eigenvalues;
   `"chi-square"` uses a scaled chi-square approximation; `"percentile"` the
   empirical percentile of the calibration Q.
@@ -568,6 +570,32 @@ Limits:
 
 Exhausted or numerically undefined components get NaN values,
 `ValidComponents=false` and an `InvalidReasons` entry.
+
+### Which limit each tool uses
+
+Every tool computes T² the same way for PCA, PCR (its PCA part), PLS and
+PLS-DA: the squared scores divided by their calibration variances on an
+N−1 divisor (correlated scores of rotated or sparse models: the inverse of
+their N−1 covariance). The same model and data therefore give the same T²
+everywhere. The tools differ only in the limit they compare it with:
+
+| Tool | T² limit | Rows it applies to |
+| --- | --- | --- |
+| `HotellingT2` `predict` (also `fitPredict`) | `PredictionLimit`, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) | every row passed (rows not used in the fit) |
+| `HotellingT2` `predict(..., Cohort="calibration")` | `CalibrationLimit`, (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) | the N calibration rows |
+| `sampleDiagnostics`, `OutlierTriagePlot`, `summarizeWorkflow`, the Diagnostics window | calibration limit for training rows, prediction limit for other rows (`ReducedT2` > 1) | each row against its cohort's limit |
+| `PLSInspector`, `PCAInspector` (`diagnostics`, `showDiagnostic`, the distance figure) | `HotellingT2CalibrationLimit` for the train cohort when it is the rows the model was fitted on, `HotellingT2Limit` (prediction limit) for test and validation rows | each cohort against its limit |
+| `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
+| `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
+| `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
+| `RobustPLS`/`RobustPCA` in `sampleDiagnostics` | squared robust score distance against χ²(C; A) | robust distances, not Hotelling's T² |
+
+With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of
+`tests/fixtures/sample_diagnostics_reference.json`) the calibration limit
+is 3.062 and the prediction limit 4.285; the PLS T² of the 18 rows is the
+same in every tool above, and the tools of the first four rows of the
+table flag the same two calibration rows and three test rows
+(`SampleDiagnosticsTest/plsT2AgreesAcrossTools`).
 
 ### Cook's distance
 
@@ -641,6 +669,7 @@ calibration set and the same line is applied to test sets.
 - Tracy, N.D., Young, J.C., Mason, R.L. (1992). Multivariate control
   charts for individual observations. *Journal of Quality Technology* 24,
   88–95.
+- Jackson, J.E. (1991). *A User's Guide to Principal Components*. Wiley.
 - Cook, R.D., Weisberg, S. (1982). *Residuals and Influence in Regression*.
   Chapman & Hall. (Internally studentized residuals.)
 - Hubert, M., Rousseeuw, P.J., Vanden Branden, K. (2005). ROBPCA: a new

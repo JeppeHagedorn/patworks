@@ -59,18 +59,83 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             [T, limits] = patworks.diagnostics.sampleDiagnostics(model, d, Confidence=0.99);
             t2 = fit(patworks.outliers.HotellingT2(model, Confidence=0.99), cal.X, cal.Y);
             q = fit(patworks.outliers.QResiduals(model, Confidence=0.99), cal.X, cal.Y);
-            % HotellingT2 divides PLS scores by N-divisor variances;
-            % sampleDiagnostics uses N-1 for every model.
-            divisor = 13/14;
-            testCase.verifyEqual(limits.T2CalibrationLimit, t2.CalibrationLimit * divisor, RelTol=1e-14);
-            testCase.verifyEqual(limits.T2PredictionLimit, t2.PredictionLimit * divisor, RelTol=1e-14);
+            % One T² definition (N-1 score variances) for every tool.
+            testCase.verifyEqual(limits.T2CalibrationLimit, t2.CalibrationLimit, RelTol=1e-14);
+            testCase.verifyEqual(limits.T2PredictionLimit, t2.PredictionLimit, RelTol=1e-14);
             testCase.verifyEqual(limits.QCritical, q.CriticalValue, RelTol=1e-14);
             testCase.verifyEqual(limits.Confidence, 0.99);
-            testCase.verifyEqual(T.T2, predictResiduals(t2, d.X) * divisor, RelTol=1e-12);
+            testCase.verifyEqual(T.T2, predictResiduals(t2, d.X), RelTol=1e-12);
             testCase.verifyEqual(T.Q, predictResiduals(q, d.X), RelTol=1e-12);
             influence = patworks.diagnostics.regressionInfluence(model, cal.X, cal.Y);
             testCase.verifyEqual(T.CooksDistance(T.Training), influence.CooksDistance(:, 1, end), RelTol=1e-12);
             testCase.verifyEqual(T.Leverage(T.Training), influence.Leverage(:, end), RelTol=1e-12);
+        end
+
+        function plsT2AgreesAcrossTools(testCase)
+            % One PLS T² definition (N-1 score variances) and one pair of
+            % limits (calibration rows: Tracy, Young & Mason's Beta limit;
+            % new rows: the F limit) in every tool: the same model and data
+            % give the same T² and flag the same rows. Values and flags are
+            % pinned to scipy (T2Agreement, Confidence 0.8, where the old
+            % HotellingT2 convention flagged 3 rows instead of 5).
+            [d, ref, source] = SampleDiagnosticsTest.fixtureData();
+            agree = ref.T2Agreement;
+            C = agree.Confidence;
+            expectedT2 = reshape(ref.T2(source), [], 1);
+            outside = reshape(agree.Outside(source), [], 1);
+            training = ~ismember((1:18).', SampleDiagnosticsTest.TestPositions);
+            cal = d.role("calibration");
+            test = d.role("test");
+            model = fit(patworks.regression.PLS(NumComponents=ref.NumComponents), cal);
+            calLimit = agree.T2CalibrationLimit;
+            newLimit = agree.T2PredictionLimit;
+            testCase.assertEqual(nnz(outside & training), 2);
+            testCase.assertEqual(nnz(outside & ~training), 3);
+
+            % HotellingT2: values, both limits and the flags of each cohort.
+            t2 = fit(patworks.outliers.HotellingT2(model, Confidence=C), cal);
+            testCase.verifyEqual(predictResiduals(t2, d.X), expectedT2, RelTol=1e-8);
+            testCase.verifyEqual(t2.CalibrationLimit, calLimit, RelTol=1e-10);
+            testCase.verifyEqual(t2.PredictionLimit, newLimit, RelTol=1e-10);
+            testCase.verifyEqual(t2.CriticalValue, newLimit, RelTol=1e-10);
+            testCase.verifyEqual(predict(t2, cal, Cohort="calibration") == -1, outside(training));
+            testCase.verifyEqual(predict(t2, test) == -1, outside(~training));
+
+            % sampleDiagnostics (and so summarizeWorkflow and the triage plot).
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(model, d, Confidence=C);
+            testCase.verifyEqual(T.T2, expectedT2, RelTol=1e-8);
+            testCase.verifyEqual([limits.T2CalibrationLimit limits.T2PredictionLimit], ...
+                [calLimit newLimit], RelTol=1e-10);
+            testCase.verifyEqual(T.ReducedT2 > 1, outside);
+            view = patworks.plotting.OutlierTriagePlot(model, cal.X, cal.Y, ...
+                XTest=test.X, YTest=test.Y, Confidence=C);
+            order = [find(training); find(~training)];
+            testCase.verifyEqual(view.TriageTable.ReducedT2 > 1, outside(order));
+
+            % PLSInspector: the diagnostics table and the limits of each cohort.
+            inspector = patworks.inspector.PLSInspector(model, cal.X, cal.Y, ...
+                XTest=test.X, YTest=test.Y, Confidence=C);
+            testCase.addTeardown(@() inspector.closeFigures());
+            D = inspector.diagnostics();
+            testCase.verifyEqual(D.T2, expectedT2(order), RelTol=1e-8);
+            testCase.verifyEqual(inspector.HotellingT2CalibrationLimit, calLimit, RelTol=1e-10);
+            testCase.verifyEqual(inspector.HotellingT2Limit, newLimit, RelTol=1e-10);
+            summary = inspector.latentSummary();
+            testCase.verifyEqual(summary.HotellingT2CalibrationLimit, calLimit, RelTol=1e-10);
+            inspectorLimit = repmat(newLimit, height(D), 1);
+            inspectorLimit(D.Cohort == "train") = inspector.HotellingT2CalibrationLimit;
+            testCase.verifyEqual(D.T2 > inspectorLimit, outside(order));
+            fig = inspector.createLatentDistanceFigure(["train" "test"], Visible="off");
+            lines = findall(fig, 'Tag', 'PATworksDistanceXLimit');
+            testCase.verifyEqual(sort([lines.Value]), [calLimit newLimit], RelTol=1e-10);
+
+            % Contributions and the Diagnostics window use the same T².
+            contributions = patworks.diagnostics.modelContributions(model, d.X);
+            testCase.verifyEqual(contributions.HotellingT2, expectedT2, RelTol=1e-8);
+            app = patworks.app.Diagnostics(model, d, Confidence=C, Visible="off");
+            testCase.addTeardown(@() delete(app));
+            testCase.verifyEqual(app.Table.T2, expectedT2, RelTol=1e-8);
+            testCase.verifyEqual(app.Table.ReducedT2 > 1, outside);
         end
 
         function identicalToTheTriageCallers(testCase)
