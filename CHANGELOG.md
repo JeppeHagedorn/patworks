@@ -305,7 +305,12 @@ All notable changes to **PATworks** are documented in this file.
   N−2) for new rows, both named in the legend; RobustPLS one robust
   ellipse (its `ScoreCenter`/`ScoreCovariance` of the pair, χ²(C; 2)),
   KernelPLS none (no T²). `setComponent` no longer moves the scores map; a
-  Restore saved before reopens the pair it showed. **Multi-select** (`selectSamples(app, rows,
+  Restore saved before reopens the pair it showed. A rank-deficient PLS
+  is labelled *PLS · 3 LV (2 stable)* and its pair and variance view offer
+  the stable components only. The Restore's `InputStamp` carries the
+  numerics version, so a Restore saved before the stable-component and
+  robust-cutoff fixes reopens with its view and decisions but computes
+  its tables again. **Multi-select** (`selectSamples(app, rows,
   add)`, `app.Selection`; Shift+click, Shift+drag, A/Shift+A, several
   table rows): ringed in every plot and the table; F flags (U unflags)
   and S explains (at most 32 rows, saying how many were left out) every

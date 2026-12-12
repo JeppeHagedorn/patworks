@@ -641,6 +641,39 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isfinite(T.StudentizedResidual)));
             app = testCase.launch(fitted, d);
             testCase.verifyTrue(isequaln(app.Table, T));
+            % The label, the score pair and the variance use the stable
+            % components only (the others have zero scores).
+            stable = limits.StableComponents;
+            testCase.verifyEqual(app.ModelLabel, "PLS · 3 LV (" + stable + " stable)");
+            testCase.verifyEqual(app.Variance.Component, (1:stable).');
+            testCase.verifyError(@() app.showComponents([1 stable + 1]), 'patworks:app:Components');
+            testCase.verifyEqual(control(app, 'ScoreX').Limits, [1 max(2, stable)]);
+        end
+
+        function aRestoreFromOlderNumericsDropsItsCaches(testCase)
+            % A Restore saved before the numerics changed (its InputStamp
+            % without this version) reopens with its view and decisions,
+            % but computes the tables again instead of reusing them.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.runCrossValidation();
+            app.showMap("t2q");
+            app.selectSamples([4 9]);
+            restore = app.result().Restore;
+            testCase.verifySubstring(restore.InputStamp, "|numerics ");
+            same = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyNotEmpty(same.result().CV);
+            old = restore;
+            old.InputStamp = extractBefore(restore.InputStamp, "|numerics");
+            again = testCase.launch(fitted, d, Restore=old);
+            testCase.verifyEqual(again.Restored, "state");
+            testCase.verifyEqual(again.MapKind, "t2q");
+            testCase.verifyEqual(again.Selection, [4; 9]);
+            testCase.verifyEmpty(again.result().CV, 'The old cross-validation is not reused.');
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            testCase.verifyTrue(isequaln(again.Table, T));
+            testCase.verifyTrue(isequaln(again.Limits, limits));
         end
 
         function robustRowsAtRoundingLevelAreInliers(testCase)

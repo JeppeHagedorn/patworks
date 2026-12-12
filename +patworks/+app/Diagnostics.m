@@ -323,6 +323,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     end
 
     properties (Constant, Hidden)
+        % Version of the numerics behind the cached tables (part of the
+        % Restore's InputStamp): 2 = stable components in every rank-
+        % deficient PLS statistic and the effective robust orthogonal
+        % cutoff (after 841d343).
+        NumericsVersion = 2
         MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors"]
         MapLabels = ["Leverage vs studentized residual", "T² vs Q", "Cook's distance", ...
             "Scores (fitted model)", "SIMCA class distances", "Dual coefficients", ...
@@ -617,10 +622,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.Available.scores ~= ""
                 error('patworks:app:NotAvailable', '%s', obj.Available.scores);
             end
-            count = obj.numComponents();
+            count = obj.stableComponents();
             if components(1) == components(2) || any(components > count)
+                extra = "";
+                if count < obj.numComponents()
+                    extra = sprintf(' (the model has %d stable of %d: the others have zero scores)', ...
+                        count, obj.numComponents());
+                end
                 error('patworks:app:Components', ...
-                    'Choose two different components between 1 and %d.', count);
+                    'Choose two different components between 1 and %d%s.', count, extra);
             end
             obj.ScoreComponents = components;
             obj.MapKind = "scores";
@@ -1224,16 +1234,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if isfield(fields, 'ScoreComponents') && isnumeric(fields.ScoreComponents) && ...
                     numel(fields.ScoreComponents) == 2 && fields.ScoreComponents(1) ~= fields.ScoreComponents(2) && ...
-                    all(fields.ScoreComponents >= 1 & fields.ScoreComponents <= max(2, obj.numComponents()))
+                    all(fields.ScoreComponents >= 1 & fields.ScoreComponents <= max(2, obj.stableComponents()))
                 obj.ScoreComponents = reshape(double(fields.ScoreComponents), 1, 2);
             elseif ~isfield(fields, 'ScoreComponents') && isfield(fields, 'Component') && ...
-                    obj.numComponents() >= 2
+                    obj.stableComponents() >= 2
                 % A Restore from before the score pair: the scores map then
                 % showed Component against the next one (the previous one
                 % at the last component).
-                k = min(max(1, round(double(fields.Component(1)))), obj.numComponents());
+                k = min(max(1, round(double(fields.Component(1)))), obj.stableComponents());
                 other = k + 1;
-                if other > obj.numComponents()
+                if other > obj.stableComponents()
                     other = k - 1;
                 end
                 obj.ScoreComponents = [k other];
@@ -1304,11 +1314,18 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function stamp = inputStamp(obj)
-            % Model, data, curation and the CV inputs: what every computation depends on.
+            % Model, data, curation and the CV inputs: what every computation
+            % depends on, and the version of the numerics that computed the
+            % cached tables. A Restore saved by an older version (no or
+            % another suffix) reopens with its view and decisions, its
+            % caches dropped and recomputed.
             if obj.StampCache == ""
-                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Fitted, ...
+                stamp = patworks.app.internal.AppWindow.fingerprint(obj.Fitted, ...
                     obj.Original, obj.CurationIn, obj.Recipe, obj.SplitsIn, obj.Template, ...
                     obj.ResponseIndex, obj.Confidence, obj.EntryName);
+                if stamp ~= ""   % "" (not serializable) stays never the same
+                    obj.StampCache = stamp + "|numerics " + obj.NumericsVersion;
+                end
             end
             stamp = obj.StampCache;
         end
@@ -2608,11 +2625,31 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 x = reshape(final.ExplainedXVarianceRatio, [], 1);
                 y = reshape(final.ExplainedYVarianceRatio, [], 1);
             end
-            x = 100 * double(x);
-            y = 100 * double(y);
+            % Components beyond the stable ones explain nothing (zero scores).
+            stable = min(numel(x), obj.stableComponents());
+            x = 100 * double(x(1:stable));
+            y = 100 * double(y(1:stable));
             component = (1:numel(x)).';
             value = table(component, x, cumsum(x), y, cumsum(y), 'VariableNames', ...
                 {'Component', 'X', 'XCumulative', 'Y', 'YCumulative'});
+        end
+
+        function stable = stableComponents(obj)
+            % The components the statistics use: Limits.StableComponents of
+            % sampleDiagnostics, else the fit's MaxStableComponents, else all.
+            count = obj.numComponents();
+            stable = count;
+            limits = [];
+            if isfield(obj.View, 'Limits')
+                limits = obj.View.Limits;
+            end
+            if isstruct(limits) && isfield(limits, 'StableComponents') && ~isempty(limits.StableComponents) && ...
+                    isfinite(limits.StableComponents) && limits.StableComponents >= 1
+                stable = min(count, double(limits.StableComponents));
+            elseif isprop(obj.Final, 'MaxStableComponents') && isnumeric(obj.Final.MaxStableComponents) && ...
+                    isscalar(obj.Final.MaxStableComponents) && obj.Final.MaxStableComponents >= 1
+                stable = min(count, double(obj.Final.MaxStableComponents));
+            end
         end
 
         function count = numComponents(obj)
@@ -2953,6 +2990,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             elseif obj.triageKind() ~= "" && isprop(final, 'NumComponentsFitted') && final.NumComponentsFitted > 0
                 text = text + " · " + final.NumComponentsFitted + " " + unit;
             end
+            stable = obj.stableComponents();
+            if stable < obj.numComponents()
+                % A rank-deficient fit: the statistics use the stable ones
+                % (sampleDiagnostics Limits.StableComponents).
+                text = text + " (" + stable + " stable)";
+            end
         end
 
         function text = rowLabel(obj, row)
@@ -3091,13 +3134,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function stepComponent(obj, which, step)
             % X, Y (Shift: back): the next component on x (WHICH 1) or y (2),
-            % skipping the one on the other axis.
-            count = obj.numComponents();
+            % skipping the one on the other axis; stable components only.
+            count = obj.stableComponents();
             if obj.Available.scores ~= ""
                 error('patworks:app:NotAvailable', '%s', obj.Available.scores);
             end
             if count < 2
-                error('patworks:app:Components', 'The model has one component: there is no pair to choose.');
+                error('patworks:app:Components', 'The model has one (stable) component: there is no pair to choose.');
             end
             pair = obj.ScoreComponents;
             pair(pair > count) = 1;
@@ -3164,7 +3207,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % The component pair of the scores map (X, Y and Shift step them).
             pairRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', '1x'}, plain{:});
             uilabel(pairRow, 'Text', 'Score components', 'FontColor', T.Text);
-            limit = max(2, obj.numComponents());
+            limit = max(2, obj.stableComponents());
             obj.UI.ScoreX = uispinner(pairRow, 'Tag', 'ScoreX', 'Limits', [1 limit], 'Step', 1, ...
                 'RoundFractionalValues', 'on', 'ValueDisplayFormat', 'x: %d', ...
                 'Value', min(obj.ScoreComponents(1), limit), ...
@@ -3312,7 +3355,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.UI.Component.Value ~= obj.Component
                 obj.UI.Component.Value = obj.Component;
             end
-            pairOn = matlab.lang.OnOffSwitchState(obj.Available.scores == "" && obj.numComponents() >= 2);
+            pairOn = matlab.lang.OnOffSwitchState(obj.Available.scores == "" && obj.stableComponents() >= 2);
             limit = max(obj.UI.ScoreX.Limits(2), 2);
             spinners = [obj.UI.ScoreX, obj.UI.ScoreY];
             for k = 1:2
@@ -3576,6 +3619,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     labels = ["Row of the data", "Cook's distance (" + L.Method + ")", info];
                 case "scores"
                     scores = obj.cached('Scores', @() obj.Final.transform(obj.modelInput().X));
+                    % Components beyond the stable ones have zero scores: not offered.
+                    scores = scores(:, 1:min(size(scores, 2), obj.stableComponents()));
                     if size(scores, 2) >= 2
                         pair = min(obj.ScoreComponents, size(scores, 2));
                         if pair(1) == pair(2)

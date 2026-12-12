@@ -1173,7 +1173,10 @@ nothing is hidden:
   robust ellipse for every row: its `ScoreCenter` and `ScoreCovariance` of
   the pair with the cutoff χ²(C; 2) (Hubert & Vanden Branden 2003).
   KernelPLS has no T², so no ellipse (the info line says why). The axis
-  labels give the X variance of each component.
+  labels give the X variance of each component. A rank-deficient PLS is
+  labelled with its stable components (*PLS · 3 LV (2 stable)*,
+  `Limits.StableComponents`), and the pair, the ellipses and the variance
+  view offer only those: the others have zero scores.
 - **Explained variance per latent variable** (lower plot *Explained
   variance per LV*, `app.Variance`): the percentage of the calibration
   X and Y sum of squares each component removes,
