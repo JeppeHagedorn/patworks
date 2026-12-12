@@ -1438,7 +1438,7 @@ classdef ModelInspector < handle
             limits = zeros(1,0);
             labels = strings(1,0);
             names = string(names);
-            calibration = any(names == "train") && obj.trainIsCalibration(detector) && ...
+            calibration = any(names == "train") && obj.trainIsCalibration() && ...
                 isfinite(detector.CalibrationLimit);
             if calibration
                 limits(end+1) = detector.CalibrationLimit;
@@ -1454,22 +1454,22 @@ classdef ModelInspector < handle
             end
         end
 
-        function tf = trainIsCalibration(obj, detector)
-            %trainIsCalibration - Whether the train cohort is the model's calibration rows
-            %   True when the train cohort has the model's N rows and its
-            %   latent scores reproduce the fitted calibration scores.
+        function tf = trainIsCalibration(obj)
+            %trainIsCalibration - True when the "train" split is the model's calibration set
+            %   Its scores must reproduce the fitted calibration scores, row
+            %   for row (the tolerance of regressionInfluence).
             tf = false;
-            estimator = obj.Estimator;
-            if size(obj.Datasets.train.X,1) ~= detector.NumSamples || ~isprop(estimator,'XScores')
+            if ~isprop(obj.Estimator,'XScores')
                 return
             end
-            fitted = double(estimator.XScores);
-            scores = double(obj.getLatentScores('train'));
-            if ~isequal(size(scores),size(fitted))
+            fitted = double(obj.Estimator.XScores);
+            scores = double(obj.getLatentScores("train"));
+            if ~isequal(size(fitted),size(scores))
                 return
             end
-            magnitude = max(abs(fitted),[],'all');
-            tf = all(abs(scores-fitted) <= 1e-8*max(magnitude,realmin),'all');
+            magnitude = max(max(abs(fitted),[],1),realmin);
+            tolerance = 128*eps*size(fitted,1).*magnitude + 16*eps(magnitude);
+            tf = all(abs(scores-fitted) <= tolerance,'all');
         end
 
         function ensureDetectors(obj)

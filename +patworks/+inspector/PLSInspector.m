@@ -1108,24 +1108,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             studentized = values(:,index);
         end
 
-        function tf = trainIsCalibration(obj)
-            %trainIsCalibration - True when the "train" split is the model's calibration set
-            %   Its scores must reproduce the fitted calibration scores, row
-            %   for row (the tolerance of regressionInfluence).
-            tf = false;
-            if ~isprop(obj.Estimator,'XScores')
-                return
-            end
-            fitted = double(obj.Estimator.XScores);
-            scores = double(obj.getLatentScores("train"));
-            if ~isequal(size(fitted),size(scores))
-                return
-            end
-            magnitude = max(max(abs(fitted),[],1),realmin);
-            tolerance = 128*eps*size(fitted,1).*magnitude + 16*eps(magnitude);
-            tf = all(abs(scores-fitted) <= tolerance,'all');
-        end
-
         function influence = calibrationInfluence(obj)
             %calibrationInfluence - Cook's distance with all components, or []
             %   [] when regressionInfluence refuses the model or the data (its
