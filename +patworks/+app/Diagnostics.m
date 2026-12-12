@@ -3613,14 +3613,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             aids.CurveX = curve(:, 1);
             aids.CurveY = curve(:, 2);
             aids.CurveName = sprintf('T² %g %% calibration limit (calibration rows)', level);
-            info = sprintf('ellipses: 2-component T² %g %%, calibration limit %.3g for calibration rows', ...
-                level, calLimit);
+            info = string(sprintf('ellipses: 2-component T² %g %%, calibration limit %.3g for calibration rows', ...
+                level, calLimit));
             if any(~obj.IsCal) && isfinite(newLimit)
                 curve = ellipse(newLimit);
                 aids.Curve2X = curve(:, 1);
                 aids.Curve2Y = curve(:, 2);
                 aids.Curve2Name = sprintf('T² %g %% prediction limit (new rows)', level);
-                info = info + sprintf(', prediction limit %.3g for new rows', newLimit);
+                info = info + string(sprintf(', prediction limit %.3g for new rows', newLimit));
             end
             aids.Zero = true;
         end
