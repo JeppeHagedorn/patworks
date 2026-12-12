@@ -55,6 +55,33 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
         end
 
+        function zoomKeysAimAtThePlotUnderThePointer(testCase)
+            % Review of 2026-12-12: the keys must follow the pointer, not
+            % the last click. The window keeps a motion callback, so
+            % CurrentPoint follows the pointer; here it is set as the
+            % pointer would set it. No click, so the selection is unchanged.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            testCase.verifyNotEmpty(app.Figure.WindowButtonMotionFcn);
+            drawnow;
+            residuals = app.Views.Residuals.Axes;
+            predicted = app.Views.Predicted.Axes;
+            box = getpixelposition(residuals, true);
+            try
+                app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
+            catch problem
+                testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
+            end
+            before = {residuals.XLim, predicted.XLim};
+            highlighted = app.Highlighted;
+            key(app, 'equal');
+            testCase.verifyEqual(diff(residuals.XLim), diff(before{1}) / 2, RelTol=1e-9);
+            testCase.verifyEqual(predicted.XLim, before{2});
+            testCase.verifyEqual(app.Highlighted, highlighted);
+            key(app, '0');
+            testCase.verifyEqual(residuals.XLim, before{1}, RelTol=1e-6);
+        end
+
         function replicateScansStayInOneDefaultSplit(testCase)
             % The shared default design: venetian blinds, the two scans of
             % each specimen (one SampleID) in the same split.

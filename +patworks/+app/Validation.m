@@ -2987,14 +2987,9 @@ classdef Validation < patworks.app.internal.AppWindow
             key = string(patworks.app.internal.AppWindow.fingerprint(state.Cohort, state.Study)) + "|" + condition;
             if key ~= obj.Drawn.Performance
                 obj.Drawn.Performance = key;
+                % cla reset inside takes the zoom toolbar away; the window
+                % puts it back after the redraw (AppWindow.ensureNavigation).
                 patworks.validation.internal.drawPerformance(a, condition, obj.Axes.Error, obj.Axes.Precision);
-                for ax = [obj.Axes.Error, obj.Axes.Precision]
-                    try
-                        ax.Toolbar.Visible = 'off';   % it floats over the data
-                    catch
-                        % An axes without a toolbar.
-                    end
-                end
             end
             evidence = a.(obj.EvidenceName);
             if ismember('Condition', evidence.Properties.VariableNames)

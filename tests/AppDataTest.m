@@ -416,6 +416,38 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Curation.ExcludedSamples.SampleID, "S01");
         end
 
+        function keysAndToolbarZoomTheSpectra(testCase)
+            % iPad check 2026-12-12: no scroll zoom from the trackpad.
+            % + and - zoom along the axis about the centre of the view, 
+            % Shift+arrows pan, 0 resets (as a double-click), and the axes
+            % toolbar has the same as buttons. Selection is unchanged.
+            d = exampleData();
+            app = testCase.launch(d);
+            ax = app.Views.Spectra.Axes;
+            full = ax.XLim;
+            key(app, 'equal');
+            testCase.verifyEqual(diff(ax.XLim), diff(full) / 2, RelTol=1e-9);
+            testCase.verifyEqual(mean(ax.XLim), mean(full), RelTol=1e-9);
+            key(app, 'rightarrow', {'shift'});
+            testCase.verifyEqual(mean(ax.XLim), mean(full) + diff(full) / 8, RelTol=1e-9);
+            key(app, 'hyphen');
+            testCase.verifyEqual(diff(ax.XLim), diff(full), RelTol=1e-9);
+            testCase.verifyEmpty(app.Selected);
+            key(app, '0');
+            testCase.verifyEqual(string(ax.XLimMode), "auto");
+            testCase.verifyEqual(ax.XLim, full, RelTol=1e-9);
+            % The toolbar buttons do the same.
+            zoomIn = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavin');
+            testCase.assertNumElements(zoomIn, 1);
+            zoomIn.ButtonPushedFcn(zoomIn, []);
+            testCase.verifyEqual(diff(ax.XLim), diff(full) / 2, RelTol=1e-9);
+            reset = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavreset');
+            reset.ButtonPushedFcn(reset, []);
+            testCase.verifyEqual(ax.XLim, full, RelTol=1e-9);
+            % Spectra pan along the axis only: no up and down buttons.
+            testCase.verifyEmpty(findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavup'));
+        end
+
         function viewsFitOnIncludedCalibrationSpectraOnly(testCase)
             % Test rows never enter a fit, the display's included.
             d = exampleData();   % rows 1-8 calibration, 9-12 test

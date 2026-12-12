@@ -76,6 +76,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       dismiss(APP)                - dismiss the proposal
     %       showAllSelectors(APP, TF)   - list every selector, not only the
     %                                     four common ones
+    %       showComparison(APP, KIND)   - lower plot: "cv" (CV error of
+    %                                     every run) or "runs" (the
+    %                                     selection frequency of every run,
+    %                                     a heat map; V switches)
     %       resetView(APP)              - show the whole axis again
     %       result(APP), generateCode(APP), undo(APP), redo(APP), commit(APP)
     %       patworks.app.VariableSelection.catalogue() - the selectors offered
@@ -89,6 +93,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %       Regions    - table of the proposed regions of the shown run:
     %                    From, To (axis values), NumVariables
     %       Running    - a run is in progress
+    %       Comparison - lower plot: "cv" or "runs"
     %       Timings, StartupSeconds, Status, IsDirty, CanUndo, CanRedo
     %
     %   Notes:
@@ -131,6 +136,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     properties (SetAccess = private)
         Running (1,1) logical = false        % A run is in progress
         ShowAll (1,1) logical = false        % Every selector is listed
+        Comparison (1,1) string = "cv"       % Lower plot: "cv" (CV error) or "runs" (selection of every run)
+    end
+
+    properties (Constant)
+        MaxStripRows = 7   % Runs shown at once in the heat map (rows of about 16 px; the rest: ↑ ↓)
     end
 
     properties (Hidden)
@@ -565,6 +575,27 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.refreshView(action, 0, obj.SelectBudgetMs);
         end
 
+        function showComparison(obj, kind)
+            %showComparison - Lower plot: the CV error or the selection of every run (V)
+            %   showComparison(APP, "cv") compares the runs by their CV
+            %   error on the same folds; showComparison(APP, "runs") by the
+            %   selection frequency of every run over the axis, one heat-map
+            %   row per run (at most MaxStripRows rows, about 16 px each:
+            %   the rows around the shown run, the rest with ↑ ↓ or the run
+            %   list). A view setting: it is not part of the result.
+            arguments
+                obj (1,1) patworks.app.VariableSelection
+                kind (1,1) string {mustBeMember(kind, ["cv", "runs"])}
+            end
+            obj.requireWindow();
+            obj.Comparison = kind;
+            action = "Runs compared by CV error";
+            if kind == "runs"
+                action = "Runs compared by their selection frequency";
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
+        end
+
         function resetView(obj)
             %resetView - Show the whole axis in the stacked plots
             arguments
@@ -873,6 +904,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function draw(obj)
             obj.syncSidebar();
             obj.phase("sidebar");
+            obj.syncComparison();
             obj.syncStack();
             obj.phase("frequency plots");
             obj.syncCV();
@@ -889,7 +921,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         function fields = restoreFields(obj)
             % Every list setting and every run so far (its CV results and
             % frequencies): reopened with the same inputs, nothing runs again.
-            fields = struct('ShowAll', obj.ShowAll, ...
+            fields = struct('ShowAll', obj.ShowAll, 'Comparison', obj.Comparison, ...
                 'RunKeys', {keys(obj.CVCache)}, 'Runs', {values(obj.CVCache)}, ...
                 'BaseKeys', {keys(obj.BaseCache)}, 'Bases', {values(obj.BaseCache)}, ...
                 'StabilityKeys', {keys(obj.StabilityCache)}, ...
@@ -902,6 +934,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             fields = restore.Fields;
             if isfield(fields, 'ShowAll') && islogical(fields.ShowAll) && isscalar(fields.ShowAll)
                 obj.ShowAll = fields.ShowAll;
+            end
+            if isfield(fields, 'Comparison') && ismember(string(fields.Comparison), ["cv", "runs"])
+                obj.Comparison = string(fields.Comparison);
             end
             if sameInput
                 refill(obj.CVCache, fields, 'RunKeys', 'Runs');
@@ -945,6 +980,15 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
         end
 
+        function tf = hasRuns(~)
+            % Long runs: the status bar has Stop.
+            tf = true;
+        end
+
+        function stopRun(obj)
+            obj.cancel();
+        end
+
         function handled = onKey(obj, event)
             % Esc stops a run; R runs.
             handled = false;
@@ -959,6 +1003,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     if handled
                         obj.run();
                     end
+                case "v"
+                    handled = isempty(event.Modifier);
+                    if handled
+                        kinds = ["cv", "runs"];
+                        obj.showComparison(kinds(kinds ~= obj.Comparison));
+                    end
             end
         end
 
@@ -968,6 +1018,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 "Ctrl+Shift+Z", "Redo"; ...
                 "R", "Run the selector inside the CV folds"; ...
                 "↑ ↓", "Show the previous or next run"; ...
+                "V", "Compare the runs by CV error or by their selection (heat map)"; ...
                 "Delete", "Remove the shown run"; ...
                 "Ctrl+C", "Copy as code"; ...
                 "F1", "Show or hide this help"; ...
@@ -976,7 +1027,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
 
         function rows = mouseActions(obj)
             rows = [mouseActions@patworks.app.internal.AppWindow(obj); ...
-                "Click a strip", "Show that run"];
+                "Click a heat-map row", "Show that run"];
         end
     end
 
@@ -1485,9 +1536,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
             plots = obj.Layout.Plots;
-            plots.RowHeight = {'1x', 220};
+            % Upper: the mean spectrum and the selection frequency, half the
+            % height each, on one axis. Lower: the runs compared (CV error,
+            % or the selection of every run as a heat map, with rows of at
+            % about 16 px, MaxStripRows at once) and the proposed regions.
+            plots.RowHeight = {'1x', 250};
             plots.ColumnWidth = {'1x'};
-            stack = obj.plotStack(4);
+            stack = obj.plotStack(2);
             stack.Parent.Layout.Row = 1;
             stack.Parent.Layout.Column = 1;
             cal = obj.Cal;
@@ -1501,9 +1556,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 signal = string(cal.Info.SignalLabel);
             end
 
-            spectrum = nexttile(stack, [2 1]);
+            spectrum = nexttile(stack);
             frequency = nexttile(stack);
-            strips = nexttile(stack);
+            [strips, obj.UI.RunsArea] = obj.buildStripAxes();
             stacked = [spectrum, frequency, strips];
             for ax = stacked
                 hold(ax, 'on');
@@ -1519,8 +1574,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 end
                 ax.XAxis.LimitsChangedFcn = @(source, ~) obj.followRange(source);
                 ax.ButtonDownFcn = @(~, ~) obj.onAxesPress();
+                % Toolbar and keys: along the axis, all three together.
+                patworks.app.internal.PlotNavigation.configure(ax, "x", ...
+                    @() obj.guarded(@() obj.resetView()));
             end
-            set([spectrum, frequency], 'XTickLabel', {});
+            set(spectrum, 'XTickLabel', {});
             full = [min(axisValues), max(axisValues)];
             if full(2) <= full(1)
                 full = full(1) + [-0.5 0.5];
@@ -1554,13 +1612,18 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             uistack(obj.Plots.SpectrumBands, 'bottom');
             obj.Plots.SpectrumLegend = legend(spectrum, [meanLine, regionKey], 'Location', 'northoutside', ...
                 'Orientation', 'horizontal', 'AutoUpdate', 'off', 'FontName', S.FontName, ...
-                'FontSize', S.LegendFontSize);
+                'FontSize', S.LegendFontSize, 'NumColumns', 2);   % one row, at any width
             patworks.plotting.internal.enableInteractiveLegend(obj.Plots.SpectrumLegend);
 
             ylabel(frequency, 'Frequency');
+            xlabel(frequency, label);
             frequency.Tag = 'FrequencyAxes';
-            % The legend sits above the plot, off the frequencies.
-            frequency.YLim = [0 1.1];
+            % The legend sits inside the plot, in the headroom above 1 that
+            % no frequency reaches: a legend outside the axes is measured
+            % by the tiled layout, and its text changes with every run, so
+            % the first window opened laid out differently from a resized
+            % one (the TileHeader rule, PHASE3_STATUS section 7).
+            frequency.YLim = [0 1.25];
             frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
             accent = T.Accent;
@@ -1572,8 +1635,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'Color', hex(S.ThresholdColor), 'LineWidth', 1.25, 'Tag', 'ThresholdLine', ...
                 'DisplayName', 'Threshold', 'HitTest', 'off');
             obj.Plots.FrequencyLegend = legend(frequency, [obj.Plots.Area, obj.Plots.ThresholdLine], ...
-                'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1);
+                'Location', 'north', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
+                'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'NumColumns', 2, ...
+                'Box', 'off', 'Color', 'none');
             obj.Plots.Prompt = text(frequency, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
                 'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'FrequencyPrompt');
@@ -1583,15 +1647,22 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             strips.YGrid = 'off';
             strips.TickLabelInterpreter = 'tex';
             xlabel(strips, label);
+            strips.TitleHorizontalAlignment = 'left';
+            title(strips, "Selection frequency of every run", " ", 'FontSize', T.FontSize, 'Color', T.Text);
+            set(strips.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', 11);
             obj.Plots.Strips = patch(strips, 'Faces', zeros(0, 4), 'Vertices', zeros(0, 2), ...
                 'FaceVertexCData', zeros(0, 1), 'FaceColor', 'flat', 'EdgeColor', 'none', ...
                 'Tag', 'FrequencyStrips', 'ButtonDownFcn', @(~, ~) obj.onStripPress());
             obj.Plots.StripFrame = plot(strips, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.5, ...
                 'Tag', 'StripFrame', 'HitTest', 'off');
-            % Under the strips, the only view coloured by it (not beside the
-            % spectrum and the frequency plot).
+            obj.Plots.StripPrompt = text(strips, 0.5, 0.5, '', 'Units', 'normalized', ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'StripPrompt');
+            obj.Plots.StripRows = zeros(1, 0);
+            % Beside the heat map, the only view coloured by it (not beside
+            % the spectrum and the frequency plot).
             obj.Plots.Scale = patworks.app.internal.ColorScale(strips, [0 1], "Selection frequency", ...
-                Tag="FrequencyScale", Tile="south");
+                Tag="FrequencyScale", Tile="east");
             obj.own(obj.Plots.Scale);
             obj.Plots.Spectrum = spectrum;
             obj.Plots.Frequency = frequency;
@@ -1600,11 +1671,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.setLimits(full);
 
             % Bottom row: the CV error (left) and the proposed regions (right).
-            bottom = uigridlayout(plots, [1 2], 'ColumnWidth', {'1x', 300}, 'Padding', [0 0 0 0], ...
-                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
-            bottom.Layout.Row = 2;
-            bottom.Layout.Column = 1;
-            holder = uipanel(bottom, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'CVArea');
+            bottom = obj.UI.Bottom;
+            holder = uipanel(obj.UI.CompareArea, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'CVArea');
+            holder.Layout.Row = 2;
+            holder.Layout.Column = 1;
+            obj.UI.CVArea = holder;
             cvLayout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             cvAxes = nexttile(cvLayout);
             hold(cvAxes, 'on');
@@ -1640,6 +1711,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             panel = uigridlayout(bottom, [5 2], 'RowHeight', {T.HeadingHeight - 8, T.RowHeight, '1x', T.RowHeight, 'fit'}, ...
                 'ColumnWidth', {'1x', '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing / 2, ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background, 'Tag', 'RegionPanel');
+            panel.Layout.Row = 1;
+            panel.Layout.Column = 2;
             obj.UI.RegionHeading = T.heading(panel, 'Proposed regions');
             place(obj.UI.RegionHeading, 1, [1 2]);
             thresholdRow = uigridlayout(panel, [1 3], 'ColumnWidth', {'fit', 64, '1x'}, ...
@@ -1668,6 +1741,40 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.UI.DecisionLabel = uilabel(panel, 'Text', '', 'FontColor', T.MutedText, ...
                 'FontSize', T.StatusFontSize, 'WordWrap', 'on', 'Tag', 'DecisionLabel');
             place(obj.UI.DecisionLabel, 5, [1 2]);
+        end
+
+        function [strips, area] = buildStripAxes(obj)
+            % The bottom row: the runs compared (left: CV error, or the
+            % selection frequency of every run as a heat map, chosen above
+            % it) and the proposed regions (right, 280 px: its buttons fit
+            % a 1024 px window). Returns the heat map axes and its panel.
+            T = patworks.app.internal.AppTheme;
+            bottom = uigridlayout(obj.Layout.Plots, [1 2], 'ColumnWidth', {'1x', 280}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            bottom.Layout.Row = 2;
+            bottom.Layout.Column = 1;
+            obj.UI.Bottom = bottom;
+            compare = uigridlayout(bottom, [2 1], 'RowHeight', {T.RowHeight, '1x'}, 'Padding', [0 0 0 0], ...
+                'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Background, 'Tag', 'CompareArea');
+            compare.Layout.Row = 1;
+            compare.Layout.Column = 1;
+            obj.UI.CompareArea = compare;
+            switchRow = uigridlayout(compare, [1 3], 'ColumnWidth', {'fit', 170, '1x'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            switchRow.Layout.Row = 1;
+            uilabel(switchRow, 'Text', 'Compare the runs by', 'FontColor', T.Text);
+            obj.UI.Compare = uidropdown(switchRow, 'Tag', 'CompareKind', ...
+                'Items', {'CV error', 'Selection per run'}, 'ItemsData', {'cv', 'runs'}, ...
+                'Value', char(obj.Comparison), ...
+                'Tooltip', ['Lower plot: the CV error of every run, or the selection frequency of ' ...
+                'every run as a heat map, one readable row each (V)'], ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showComparison(source.Value)));
+            area = uipanel(compare, 'BorderType', 'none', 'BackgroundColor', T.Background, ...
+                'Tag', 'RunsArea', 'Visible', 'off');
+            area.Layout.Row = 2;
+            area.Layout.Column = 1;
+            layout = tiledlayout(area, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+            strips = nexttile(layout);
         end
 
         function [heading, info, signal, entry] = spectrumLabels(obj, signal)
@@ -1792,6 +1899,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 return
             end
             idle = ~obj.Running;
+            obj.showRunning(obj.Running);
             obj.UI.Run.Enable = matlab.lang.OnOffSwitchState(idle);
             obj.UI.Cancel.Enable = matlab.lang.OnOffSwitchState(obj.Running);
             obj.UI.Remove.Enable = matlab.lang.OnOffSwitchState(idle && obj.State.Selected > 0);
@@ -1812,7 +1920,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 prompt = "Press Run: the selector is fitted in each of the " + ...
                     numel(obj.SplitsValue) + " training folds";
             elseif selected == 0
-                prompt = "Click a strip or a run to show its frequencies";
+                prompt = "Click a run in the list (or a row of the heat map) to show its frequencies";
             end
             obj.Plots.Prompt.String = prompt;
             if selected > 0
@@ -1827,7 +1935,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     subtitle, 'FontSize', 12);
             else
                 set(obj.Plots.Area, 'XData', NaN, 'YData', NaN, 'DisplayName', 'Selection frequency');
-                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", "", ...
+                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", " ", ...
                     'FontSize', 12);
             end
             obj.Plots.Frequency.Subtitle.Color = patworks.app.internal.AppTheme.MutedText;
@@ -1851,36 +1959,76 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 set(target, 'XData', x, 'YData', y);
             end
 
-            % One strip per run: a quad per variable, coloured by frequency.
+            obj.syncStrips();
+        end
+
+        function syncComparison(obj)
+            % The lower plot shown: the CV error or the heat map of the runs.
+            runsShown = obj.Comparison == "runs";
+            obj.UI.RunsArea.Visible = matlab.lang.OnOffSwitchState(runsShown);
+            obj.UI.CVArea.Visible = matlab.lang.OnOffSwitchState(~runsShown);
+            if ~strcmp(obj.UI.Compare.Value, obj.Comparison)
+                obj.UI.Compare.Value = char(obj.Comparison);
+            end
+        end
+
+        function syncStrips(obj)
+            % The heat map: one row per run, a quad per variable coloured
+            % by its frequency. At most MaxStripRows rows: the last ones,
+            % or from the shown run when it is earlier; the info line says
+            % which, so no row is ever squeezed below a readable height.
+            runs = obj.State.Runs;
+            selected = obj.State.Selected;
+            threshold = obj.State.Threshold;
+            count = numel(runs);
+            shown = 1:count;
+            if count > obj.MaxStripRows
+                first = count - obj.MaxStripRows + 1;
+                if selected > 0 && selected < first
+                    first = selected;
+                end
+                shown = first:first + obj.MaxStripRows - 1;
+            end
             vertices = zeros(0, 2);
             faces = zeros(0, 4);
             colours = zeros(0, 1);
-            names = strings(1, numel(runs));
-            for k = 1:numel(runs)
+            names = strings(1, numel(shown));
+            for at = 1:numel(shown)
+                k = shown(at);
                 stability = obj.stabilityOf(runs(k), threshold);
-                [v, f] = stripQuads(double(stability.XAxis), k);
+                [v, f] = stripQuads(double(stability.XAxis), at);
                 faces = [faces; f + size(vertices, 1)]; %#ok<AGROW>
                 vertices = [vertices; v]; %#ok<AGROW>
                 colours = [colours; stability.SelectionFrequency(:)]; %#ok<AGROW>
-                names(k) = k + " " + runs(k).Name;
+                names(at) = k + " " + runs(k).Name;
                 if k == selected
-                    names(k) = "\bf" + names(k);
+                    names(at) = "\bf" + names(at);
                 end
             end
+            obj.Plots.StripRows = shown;
             set(obj.Plots.Strips, 'Faces', faces, 'Vertices', vertices, 'FaceVertexCData', colours);
             strips = obj.Plots.StripAxes;
             if isempty(runs)
                 set(strips, 'YTick', [], 'YLim', [0.5 1.5]);
-                strips.Title.String = '';
+                info = " ";
+                obj.Plots.StripPrompt.String = "Press Run: each run gets a row here";
             else
-                set(strips, 'YTick', 1:numel(runs), 'YTickLabel', cellstr(names), ...
-                    'YLim', [0.5, numel(runs) + 0.5]);
+                set(strips, 'YTick', 1:numel(shown), 'YTickLabel', cellstr(names), ...
+                    'YLim', [0.5, numel(shown) + 0.5]);
+                info = "Click a row to show that run";
+                if numel(shown) < count
+                    % Short: it must fit the heat map at 1024 px.
+                    info = sprintf('Runs %d–%d of %d · ↑ ↓ for others', shown(1), shown(end), count);
+                end
+                obj.Plots.StripPrompt.String = "";
             end
-            if selected > 0
+            strips.Subtitle.String = info;
+            at = find(shown == selected, 1);
+            if ~isempty(at)
                 stability = obj.stabilityOf(runs(selected), threshold);
                 ends = double(stability.XAxis([1 end]));
                 set(obj.Plots.StripFrame, 'XData', ends([1 2 2 1 1]), ...
-                    'YData', selected + [-0.5 -0.5 0.5 0.5 -0.5]);
+                    'YData', at + [-0.5 -0.5 0.5 0.5 -0.5]);
             else
                 set(obj.Plots.StripFrame, 'XData', NaN, 'YData', NaN);
             end
@@ -2023,8 +2171,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
 
         function onStripPress(obj)
             point = obj.Plots.StripAxes.CurrentPoint;
-            index = round(point(1, 2));
-            obj.clickStrip(index);
+            at = round(point(1, 2));
+            shown = obj.Plots.StripRows;
+            if at >= 1 && at <= numel(shown)
+                obj.clickStrip(shown(at));
+            end
         end
 
         function clickStrip(obj, index)

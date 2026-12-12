@@ -14,7 +14,9 @@ classdef ScatterView < handle
     %   The selection (highlight) is a dark ring around each selected point
     %   with its name beside it (at most MaxLabels names). Limits are coral
     %   and dashed: setLimitCurve draws a curve (a confidence ellipse),
-    %   setLimitLines a vertical and a horizontal limit. setZeroLines draws
+    %   setLimitLines a vertical and a horizontal limit; setSecondCurve a
+    %   second limit curve, coral and dotted, with its own legend entry
+    %   (the prediction ellipse beside the calibration one). setZeroLines draws
     %   dotted lines through the origin (or one of them). setDiagonal draws
     %   the grey 1:1 line and gives both axes one range (predicted against
     %   reference). setAxisScale and setAxisLimits fix log axes and limits
@@ -47,7 +49,8 @@ classdef ScatterView < handle
     %                   text the tiled layout does not measure, so changing
     %                   it never changes the layout (default false)
     %       LegendLocation - "northoutside" (default: one row above the
-    %                   plot) or a corner inside it ("northwest", ...)
+    %                   plot), a corner inside it ("northwest", ...) or
+    %                   "best" (inside, where the points leave room)
     %
     %   Methods:
     %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
@@ -57,6 +60,8 @@ classdef ScatterView < handle
     %                                filled circle each); [] = the cohorts
     %       highlight(V, ROWS)     - ring and name the points ROWS
     %       setLimitCurve(V, X, Y, NAME) - a coral dashed curve ([] removes)
+    %       setSecondCurve(V, X, Y, NAME) - a coral dotted curve with its
+    %                                own legend entry ([] removes)
     %       setLimitLines(V, XLIMIT, YLIMIT, NAME) - coral dashed lines (NaN:
     %                                none)
     %       setZeroLines(V, TF, WHICH) - dotted lines through zero; WHICH
@@ -129,6 +134,7 @@ classdef ScatterView < handle
         SelectionMarks
         Labels = gobjects(1, 0)
         LimitCurve
+        SecondCurve
         LimitX
         LimitY
         LimitKey
@@ -159,7 +165,7 @@ classdef ScatterView < handle
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
                 options.FixedHeader (1,1) logical = false
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
-                    ["northoutside", "northwest", "northeast", "southwest", "southeast"])} = "northoutside"
+                    ["northoutside", "northwest", "northeast", "southwest", "southeast", "best"])} = "northoutside"
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
@@ -175,6 +181,9 @@ classdef ScatterView < handle
             end
             ax.Interactions = [panInteraction, zoomInteraction];
             ax.TitleHorizontalAlignment = 'left';
+            % The window's toolbar buttons and keys (PlotNavigation) reset
+            % the view as a double-click does.
+            patworks.app.internal.PlotNavigation.configure(ax, "xy", @() obj.resetByUser());
             if options.FixedHeader
                 % Title and info as text the tiled layout does not measure
                 % (TileHeader): changing them never changes the layout.
@@ -213,6 +222,8 @@ classdef ScatterView < handle
             coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
             obj.LimitCurve = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
                 'Tag', 'PATworksLimitCurve', quiet{:});
+            obj.SecondCurve = line(ax, NaN, NaN, 'LineStyle', ':', 'Color', coral, 'LineWidth', 1.4, ...
+                'Tag', 'PATworksSecondCurve', quiet{:});
             obj.LimitX = xline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
                 'HandleVisibility', 'off', 'Tag', 'PATworksLimitX', quiet{:});
             obj.LimitY = yline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
@@ -341,6 +352,22 @@ classdef ScatterView < handle
                 set(obj.LimitCurve, 'XData', x(:).', 'YData', y(:).');
             end
             obj.LimitKey.DisplayName = name;
+            obj.drawLegend();
+        end
+
+        function setSecondCurve(obj, x, y, name)
+            %setSecondCurve - A second limit curve, coral and dotted, named NAME in the legend; [] removes it
+            arguments
+                obj
+                x double = []
+                y double = []
+                name (1,1) string = ""
+            end
+            if isempty(x)
+                set(obj.SecondCurve, 'XData', NaN, 'YData', NaN, 'DisplayName', '');
+            else
+                set(obj.SecondCurve, 'XData', x(:).', 'YData', y(:).', 'DisplayName', name);
+            end
             obj.drawLegend();
         end
 
@@ -489,7 +516,7 @@ classdef ScatterView < handle
             obj.PromptLabel.String = text;
             obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(text ~= "");
             obj.Axes.Visible = shown;
-            handles = [obj.SelectionMarks, obj.LimitCurve, obj.DiagonalLine];
+            handles = [obj.SelectionMarks, obj.LimitCurve, obj.SecondCurve, obj.DiagonalLine];
             for k = 1:numel(obj.Groups)
                 handles = [handles, obj.Groups(k).Handle]; %#ok<AGROW>
             end
@@ -520,6 +547,15 @@ classdef ScatterView < handle
             obj.LegendHeld = held;
             if ~held && obj.LegendStale
                 obj.drawLegend();
+            end
+        end
+
+        function resetByUser(obj)
+            %resetByUser - What a double-click does: ResetFcn, else resetView
+            if isempty(obj.ResetFcn)
+                obj.resetView();
+            else
+                feval(obj.ResetFcn);
             end
         end
 
@@ -744,6 +780,9 @@ classdef ScatterView < handle
             end
             if strlength(obj.LimitKey.DisplayName) > 0
                 keys(end+1) = obj.LimitKey;
+            end
+            if strlength(string(obj.SecondCurve.DisplayName)) > 0 && ~all(isnan(obj.SecondCurve.XData))
+                keys(end+1) = obj.SecondCurve;
             end
             rows = obj.Highlighted;
             if ~isempty(rows)

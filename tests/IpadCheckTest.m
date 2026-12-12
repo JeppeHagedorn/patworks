@@ -30,6 +30,17 @@ classdef IpadCheckTest < matlab.unittest.TestCase
                 'ipadCheck should close every window it opened.');
         end
 
+        function keyProbeListsWhatTheWindowReceived(testCase)
+            % The probe of 2026-12-12: what a keyboard sends (Cmd as
+            % "command"), headless with one simulated key.
+            before = findall(groot, 'Type', 'figure');
+            testCase.addTeardown(@() delete(setdiff(findall(groot, 'Type', 'figure'), before)));
+            report = ipadCheck(Windows="Keys", Visible="off", PauseBetweenSteps=false);
+            testCase.verifyEqual(report.Window, "Keys");
+            testCase.verifySubstring(report.Note, "key z (modifiers command");
+            testCase.verifyEmpty(setdiff(findall(groot, 'Type', 'figure'), before));
+        end
+
         function echoModePrintsChecklistAndTableWithoutWaiting(testCase)
             before = findall(groot, 'Type', 'figure');
             testCase.addTeardown(@() delete(setdiff(findall(groot, 'Type', 'figure'), before)));

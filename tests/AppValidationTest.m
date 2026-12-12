@@ -329,6 +329,26 @@ classdef AppValidationTest < matlab.unittest.TestCase
             key(app, 'escape');
             testCase.verifyEqual(app.Highlighted, 0);
 
+            % Typing a limit into the editable Criteria table is text
+            % entry: - and 0 never zoom or reset a plot (review 2026-12-12).
+            criteria = findall(app.Figure, 'Tag', 'Criteria');
+            try
+                app.Figure.CurrentObject = criteria;
+            catch
+                % CurrentObject cannot be set here: the check is skipped.
+            end
+            if isequal(app.Figure.CurrentObject, criteria)
+                limits = app.Axes.Predicted.XLim;
+                app.navigatePlot("in", app.Axes.Predicted);
+                zoomed = app.Axes.Predicted.XLim;
+                key(app, 'hyphen');
+                key(app, '0');
+                testCase.verifyEqual(app.Axes.Predicted.XLim, zoomed);
+                app.Figure.CurrentObject = app.Axes.Predicted;
+                app.navigatePlot("reset", app.Axes.Predicted);
+                testCase.verifyEqual(app.Axes.Predicted.XLim, limits, RelTol=1e-6);
+            end
+
             % A click on a test point names it in the status bar and rings it.
             view = app.Views.Predicted;
             row = find(string(data.Samples.Role) == "test", 1);
@@ -749,6 +769,11 @@ classdef AppValidationTest < matlab.unittest.TestCase
             first = fullfile(testCase.Folder, "first");
             app.showView("methodPerformance");
             app.assess();
+            % Review of 2026-12-12: the plots drawn with cla reset get their
+            % zoom toolbar back after the redraw.
+            for ax = [app.Axes.Error, app.Axes.Precision]
+                testCase.verifyTrue(patworks.app.internal.PlotNavigation.hasToolbar(ax));
+            end
             app.writeReport("methodPerformance", fullfile(first, "performance"));
             app.setStudyOption("ErrorLimit", 0.5);   % not assessed: no assessment in the script for it
             app.showView("compare");

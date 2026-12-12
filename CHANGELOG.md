@@ -5,6 +5,45 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Apps on an iPad (the owner's check of 2026-12-12 in MATLAB Online with
+  trackpad and keyboard; docs/APPS.md, "On a tablet"):
+  - Cmd works as Ctrl in every shortcut (`command` and `meta`; undo, redo
+    with Cmd+Shift+Z or Cmd+Y, copy), also in read-only script areas.
+  - Esc has a second key, Cmd+. (Ctrl+.), and on-screen controls: a
+    **Clear** button in the status bar of every window (what Esc does),
+    a **Stop** button in windows with long runs (Model, Classification,
+    VariableSelection, Diagnostics importance, Shapley and refit Cook's),
+    on while a run is in progress; the help overlay keeps its × button.
+  - Every data plot zooms and pans without a scroll or drag: push buttons
+    in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
+    resizes) and + - 0 and Shift+arrows on the plot under the pointer
+    (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
+    Every window keeps an empty motion callback so that MATLAB tracks the
+    pointer: no click is needed to aim the keys. Plots redrawn with
+    `cla reset` (Validation's method performance) get their buttons back;
+    a redraw with new limits drops the saved view; the toolbars count in
+    `StartupSeconds`. Click and drag selection are unchanged.
+  - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
+    Shift+arrows (VariableSelection also V and the heat-map rows); keys
+    typed into an editable table (Validation's criteria) stay the table's.
+  - `patworks.app.VariableSelection`: the selection frequency is half the
+    upper stack with readable ticks and the threshold line; the per-run
+    heat map moved to the lower plot (**Compare the runs by**: CV error or
+    Selection per run, V, `showComparison`), at most seven rows of about
+    16 px with a note naming the rows shown, its colour bar beside it; the
+    proposed-regions panel is 280 px wide and fits a 1024 px window. New
+    gallery state `vs-runs-heatmap`.
+  - `patworks.app.Diagnostics`: each upper tile has its own legend inside
+    its plot (`LegendLocation="best"`) with short entries; the T² and Q
+    limit values moved to the info line; the Explain buttons are in two
+    rows; the sample text wraps over four lines; the sidebar scrolls.
+  - In MATLAB Online a window is centred left of the figure list (170 px
+    kept free on its right; its right edge was cut off), 1024 px or wider
+    when the screen allows, else as wide as fits with a note in the status
+    bar (`AppTheme.windowPosition` returns it).
+  - `examples/ipadCheck.m`: `Windows="Keys"` opens a probe that lists the
+    keys, scrolls and presses MATLAB receives; the help and docs give an
+    `addpath` that works from any folder.
 - Pre-v1.0 review of the apps, metrics and docs:
   - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
     the two cross-validations whenever both are given, also on
@@ -291,6 +330,39 @@ All notable changes to **PATworks** are documented in this file.
   importance of classifiers with numeric or categorical labels compares
   the labels in the type `predict` returns; the T² contributions sum to
   the table's (N−1) T²; a matrix with numeric class labels opens.
+- `patworks.app.Diagnostics` gains four PLSInspector features. **Explained
+  variance per LV** (lower plot `"variance"`, `app.Variance`): percent of
+  the calibration X and Y sum of squares each latent variable removes, and
+  cumulative; PLS and PLS-DA the fitted `ExplainedX/YVarianceRatio`, PCR
+  its PCA for X and ‖t_a‖²‖b_a‖²/‖Y − Ȳ‖² for Y; other models say why not
+  (also a `RotatedPredictor`, whose ratios are R²-weighted unrotated ones).
+  **Any score pair with its T² ellipses** (`showComponents(app, [I J])`,
+  the Score components spinners, X/Y and Shift+X/Shift+Y): the
+  2-component Hotelling ellipses of the calibration scores of the pair,
+  dashed the calibration limit (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2) for
+  calibration rows, dotted the prediction limit 2(N²−1)/(N(N−2))·F⁻¹(C; 2,
+  N−2) for new rows, both named in the legend; RobustPLS one robust
+  ellipse (its `ScoreCenter`/`ScoreCovariance` of the pair, χ²(C; 2)),
+  KernelPLS none (no T²). `setComponent` no longer moves the scores map; a
+  Restore saved before reopens the pair it showed. A rank-deficient PLS
+  is labelled *PLS · 3 LV (2 stable)* and its pair and variance view offer
+  the stable components only. The Restore's `InputStamp` carries the
+  numerics version, so a Restore saved before the stable-component and
+  robust-cutoff fixes reopens with its view and decisions but computes
+  its tables again. **Multi-select** (`selectSamples(app, rows,
+  add)`, `app.Selection`; Shift+click, Shift+drag, A/Shift+A, several
+  table rows): ringed in every plot and the table; F flags (U unflags)
+  and S explains (at most 32 rows, saying how many were left out) every
+  selected sample at once; with an empty reason each new flag gets its own
+  statistics and an existing reason is never replaced, and a reason typed
+  before the selection grew is kept; the selection is kept by `Restore` (by SampleID and scan
+  on other inputs) and is not part of the result. **Residual Q-Q plot**
+  (lower plot `"qq"`): the studentized residuals e/(s√(1−h)) of the
+  calibration rows against normal quantiles at the Blom positions
+  (i−3/8)/(n+1/4), with the line through the quartiles and the selection
+  ringed; regression models with a studentized residual (PLS, PCR,
+  KernelPLS), a reason for the others. `ScatterView.setSecondCurve` draws
+  a second, dotted limit curve with its own legend entry.
 - `patworks.diagnostics.sampleDiagnostics`: a rank-deficient PLS (fewer
   stable components than `NumComponents`) is diagnosed with the closed-form
   studentized residual on its stable components (`limits.StableComponents`)

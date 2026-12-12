@@ -260,6 +260,11 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.result().Splits, first);
             key(app, 'z', {'control', 'shift'});
             testCase.verifyNumElements(app.result().Splits, 3);
+            % The same with Command (an iPad or Mac keyboard).
+            key(app, 'z', {'command'});
+            testCase.verifyEqual(app.result().Splits, first);
+            key(app, 'y', {'command'});
+            testCase.verifyNumElements(app.result().Splits, 3);
             % Undo recalls the cached scheme: the compute time is (almost) nothing.
             testCase.verifyEqual(app.Timings.Action(end), "Redo");
         end

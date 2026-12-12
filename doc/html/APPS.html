@@ -206,36 +206,45 @@ window), or pass <code>Splits=</code> that do not balance by class (in the CV sc
 window: open it without <code>Classes=</code>).</p>
 <h2 id="keyboard-and-mouse">Keyboard and mouse</h2>
 <p>Shortcuts work while the focus is not in a text field (keys typed into a
-field are the field's own). In a read-only script area (the code pane of
+field are the field's own). Cmd works as Ctrl in every shortcut (Mac and
+iPad keyboards; MATLAB reports the modifier as <code>command</code>, a browser may say
+<code>meta</code>; all three are accepted). In a read-only script area (the code pane of
 CVScheme, Explore and Preprocessing, the Workbench script) only undo, redo
-and F1 work, plus the Workbench stage keys (↑ ↓, 1-8); arrows, Esc, Delete
-and Enter stay the script's, so reading or copying it never changes the
+(Ctrl or Cmd) and F1 work, plus the Workbench stage keys (↑ ↓, 1-8);
+arrows, Esc (and Cmd+.), Delete, Enter and + - 0 stay the script's, so reading or copying it never changes the
 selection, and Ctrl+C copies the text selected in it. F1 shows the
 shortcuts, and the mouse actions, in an overlay at the top right of the
 plots, with a button that opens this guide.</p>
 <table>
 <thead><tr><th>Key</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Ctrl+Z (Cmd+Z)</td><td>Undo</td></tr>
-<tr><td>Ctrl+Shift+Z or Ctrl+Y</td><td>Redo</td></tr>
+<tr><td>Ctrl+Z or Cmd+Z</td><td>Undo</td></tr>
+<tr><td>Ctrl+Shift+Z, Ctrl+Y (Cmd+Shift+Z, Cmd+Y)</td><td>Redo</td></tr>
 <tr><td>↑ ↓</td><td>Select the previous or next item (a step in Preprocessing)</td></tr>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
-<tr><td>Ctrl+C</td><td>Copy as code</td></tr>
-<tr><td>F1</td><td>Show or hide the help</td></tr>
-<tr><td>Esc</td><td>Hide the help; clear the named spectrum; in Data also clear the selection and end <strong>Brush to cut</strong>; in Model, Classification and VariableSelection stop a run</td></tr>
+<tr><td>Ctrl+C or Cmd+C</td><td>Copy as code</td></tr>
+<tr><td>F1</td><td>Show or hide the help (its × button closes it)</td></tr>
+<tr><td>Esc, or Cmd+. (Ctrl+.)</td><td>Hide the help; clear the named spectrum or the selection; in Data also end <strong>Brush to cut</strong>; stop a run (Model, Classification, VariableSelection, Diagnostics). The <strong>Clear</strong> button of the status bar does the same, and <strong>Stop</strong> stops a run</td></tr>
+<tr><td>+ (=), -</td><td>Zoom in or out on the plot under the pointer, about the centre of its view (spectra along the axis)</td></tr>
+<tr><td>Shift+← → (↑ ↓)</td><td>Pan that plot by a quarter of its view (↑ ↓ in scatter plots only)</td></tr>
+<tr><td>0</td><td>Reset that plot's view (as a double-click)</td></tr>
+<tr><td>V</td><td>VariableSelection: compare the runs by CV error or by their selection (heat map)</td></tr>
 <tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
+<tr><td>A, Shift+A</td><td>Diagnostics: add the next or previous sample of the table to the selection</td></tr>
+<tr><td>X, Y (Shift: back)</td><td>Diagnostics: the next component on x or y of the scores map</td></tr>
 </tbody>
 </table>
 <table>
 <thead><tr><th>Mouse, on a plot</th><th>Action</th></tr></thead>
 <tbody>
 <tr><td>Click</td><td>Select the nearest spectrum (Data)</td></tr>
-<tr><td>Shift+click</td><td>Add the nearest spectrum to the selection (Data)</td></tr>
-<tr><td>Shift+drag</td><td>Add the spectra crossing the box to the selection (Data)</td></tr>
+<tr><td>Shift+click</td><td>Add the nearest spectrum to the selection (Data); add or take out the nearest sample (Explore, Diagnostics)</td></tr>
+<tr><td>Shift+drag</td><td>Add the spectra crossing the box to the selection (Data); the samples in the box (Explore, Diagnostics)</td></tr>
 <tr><td>Right-drag</td><td>Cut the range dragged over (Data)</td></tr>
 <tr><td>Drag</td><td>Pan along the axis (Data with <strong>Brush to cut</strong> on: cut the range)</td></tr>
 <tr><td>Scroll</td><td>Zoom along the axis</td></tr>
 <tr><td>Double-click</td><td>Reset the view (the <strong>Reset view</strong> button does the same)</td></tr>
+<tr><td>Toolbar (top right of a plot, on hover)</td><td>Zoom in, zoom out, pan left and right (up and down in scatter plots), reset the view</td></tr>
 <tr><td>Click</td><td>Preprocessing: mark the spectrum in both plots and name it in the status bar (<em>S017 · row 17 · y = 12.3</em>)</td></tr>
 </tbody>
 </table>
@@ -248,6 +257,48 @@ adds what it knows (cohort, reference, prediction). In the scatter plots of
 Explore, Model and Classification a click acts on release and only when
 the pointer moved at most 3 pixels, so a drag pans and never selects; a
 click on empty space clears the selection.</p>
+<h3 id="on-a-tablet-matlab-online-on-an-ipad">On a tablet (MATLAB Online on an iPad)</h3>
+<p>The iPad check of 2026-12-12 (MATLAB Online in Safari, iPad with trackpad
+and keyboard) showed what such a setup does not deliver: an iPad keyboard
+has no Esc key and sends Command for shortcuts; a two-finger scroll did not
+zoom a plot and a drag panned only some plots; a pinch is the browser's
+own page zoom, which MATLAB never receives. So every action now has a way
+that needs neither Esc nor a gesture:</p>
+<ul>
+<li>Cmd works as Ctrl (Cmd+Z, Cmd+Shift+Z, Cmd+Y, Cmd+C).</li>
+<li>Cmd+. (the Apple convention for cancel; Ctrl+. too) is Esc. The status
+bar's <strong>Clear</strong> button does what Esc does; its <strong>Stop</strong> button (in the
+windows with long runs: Model, Classification, VariableSelection,
+Diagnostics) is on while a run is in progress and stops it after the
+current step; the help overlay has a × button.</li>
+<li>Every data plot of Data, Preprocessing, VariableSelection, Model,
+Explore, Classification, Diagnostics and Validation has push buttons in
+its axes toolbar (zoom in, zoom out, pan, reset; shown while the pointer
+is over the plot, floating over it, so no tile changes size), and the
+keys + - 0 and Shift+arrows act on the plot under the pointer: every
+window keeps a (empty) motion callback so that MATLAB tracks the
+pointer, and no click is needed to aim them (with the pointer on no plot
+they act on the plot zoomed last). They are push buttons, not modes: a
+click still selects and Shift+drag still brushes. A plot its window
+redraws from scratch gets its buttons back, and a redraw with new data
+drops the view saved before the first zoom, so 0 never brings back
+limits that hide new data. The F1 help of every window lists these keys
+and the Clear and Stop buttons. Building the toolbars is part of the
+open time (<code>StartupSeconds</code>).</li>
+<li>In MATLAB Online (as MATLAB reports it) a window is centred in the room
+left of MATLAB Online's figure list (170 px kept free on the right), so
+its right edge (Redo, the regions panel) is not cut off. It keeps 1024 px
+or more when the screen has room; on a narrower screen it takes what
+fits and the status bar says so.</li>
+<li>Keys typed into a field, an editable drop-down or an editable table
+(Validation's criteria) stay the field's: - or 0 in a limit never zooms
+or resets a plot.</li>
+<li><code>ipadCheck(Windows=&quot;Keys&quot;)</code> opens a probe window that lists every key,
+scroll and press it receives: what a keyboard and trackpad send.</li>
+</ul>
+<p>Diagnostics' cross-validation is one <code>crossValidate</code> call and cannot be
+stopped part-way (about a second on the bundled data); its importance,
+Shapley values and refit Cook's distance stop between steps.</p>
 <h2 id="every-spectrum-stays-visible">Every spectrum stays visible</h2>
 <p>Speed never hides a spectrum, because an outlier or an odd shape is what you
 want to see. Spectra plots draw every spectrum as a line as long as the stack
@@ -478,8 +529,8 @@ fits recipe + selector + PLS on the training rows of every fold with
 <code>crossValidate</code>, keeps each fold's selection and turns the masks into
 selection frequencies with <code>selectionStability</code> (its <code>Resamples</code> are the
 training rows of the folds). Runs are slow by nature: the status bar shows
-the fold and the time, <strong>Cancel</strong> (Esc) stops at the next fold with nothing
-changed, and every run is cached by selector, settings and LVs, so undo,
+the fold and the time, <strong>Cancel</strong> (or <strong>Stop</strong> in the status bar, Esc,
+Cmd+.) stops at the next fold with nothing changed, and every run is cached by selector, settings and LVs, so undo,
 redo and switching runs never compute again. Spectra and samples are never
 subsampled for speed.</p>
 <ul>
@@ -498,16 +549,24 @@ variable) and the title (<em>... without centring</em>), the line under it, the
 y label and the legend name it. Without a recipe it is the raw
 calibration mean.</li>
 <li><strong>Frequency:</strong> how often each variable was selected over the training
-folds by the shown run, with the threshold (coral, dashed). With K folds
-frequencies come in steps of 1/K; they describe the procedure and are not
-p-values.</li>
-<li><strong>Strips:</strong> one row per run on the same axis (viridis, 0 to 1), so several
-selectors compare at a glance; click a strip to show that run.</li>
-<li><strong>CV error:</strong> RMSE of every fold (dots) and the pooled RMSECV (bar, with
-its value) of the PLS model without the selection and with each run, all
-on the same folds.</li>
-<li><strong>Proposed regions:</strong> consecutive variables selected in at least the
-threshold share of the folds (default 0.8). They are a proposal and are
+folds by the shown run, with the threshold (coral, dashed). It takes the
+lower half of the upper stack, under the spectrum on the same axis. With
+K folds frequencies come in steps of 1/K; they describe the procedure and
+are not p-values.</li>
+<li><strong>Compare the runs by</strong> (lower left; V switches): <strong>CV error</strong>, the RMSE
+of every fold (dots) and the pooled RMSECV (bar, with its value) of the
+PLS model without the selection and with each run, all on the same folds;
+or <strong>Selection per run</strong>, a heat map with one labelled row per run over
+the axis (viridis, 0 to 1, the colour bar beside it), so several
+selectors compare at a glance; click a row to show that run. At most
+seven rows are drawn (about 16 px each, never squeezed): the last seven,
+or from the shown run when it is older, and the line under the title
+names them (<em>Runs 2–8 of 9</em>); ↑ ↓ and the run list reach the others.
+<code>showComparison(app, &quot;runs&quot;)</code> does the same; the choice is a view setting
+(kept by <code>Restore</code>, not part of the result).</li>
+<li><strong>Proposed regions</strong> (lower right, 280 px, so <strong>Dismiss</strong> and <strong>Accept as
+ranges</strong> fit a 1024 px window): consecutive variables selected in at
+least the threshold share of the folds (default 0.8). They are a proposal and are
 never applied by themselves. <strong>Accept as step</strong> appends the selector to
 the recipe (<code>result(app).Recipe</code>): it is refitted wherever the recipe is
 fitted, so cross-validation stays leak-free. <strong>Accept as ranges</strong> appends
@@ -996,6 +1055,13 @@ a PLS model of 4 components. Explore is the unsupervised look <em>before</em>
 modelling (PCA); Diagnostics is <em>one supervised model</em>, so its latent space
 is labelled with the model (<em>PLS · 4 LV T²</em>, <em>PCR · 5 PC T²</em>), never as a
 PCA.</p>
+<p>The two upper tiles each keep their legend inside their own plot, where
+the points leave room, with short entries (<em>95 % limits</em>); the values of
+the limits are in the line under the tile title (<em>95 % limits · T² 8.82
+calibration, 11.7 new rows · Q 0.235</em>; the new rows' limit is the
+prediction limit). The sample text in the sidebar wraps over four lines (its
+tooltip has all of it), and the sidebar scrolls when the window is too
+short for it.</p>
 <p>The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (<code>app.Available</code>),
 nothing is hidden:</p>
@@ -1017,7 +1083,7 @@ calibration rows and have a reference or label (labels and accuracy for
 a classifier); without such rows it runs on the calibration rows and
 says so: <code>result(app).ImportanceOn</code> and the plot read <em>40 calibration
 rows (training data: optimistic)</em>. <strong>Shapley</strong>
-(S) <code>patworks.explain.permutationShapley</code> for the selected sample (or the
+(S) <code>patworks.explain.permutationShapley</code> for the selected samples (or the
 first 8 rows of the table), drawn as steps over the axis with the mean
 |SHAP| of every explained row. Both group the variables into contiguous
 axis intervals named in axis units (<em>1100–1150 nm</em>): <strong>Intervals</strong> (24 by
@@ -1030,7 +1096,9 @@ the ICE curves) and <code>accumulatedLocalEffects</code> of one column, the midd
 column of the group <strong>Interval</strong> of the form, over the calibration rows
 only, with <strong>GridPoints</strong> and <strong>Bins</strong> (a classifier: the score of its
 class); <code>result(app)</code> holds them as <code>PartialDependence</code> and <code>ALE</code>.
-Nothing of this runs before you press it. Esc stops Shapley between
+Nothing of this runs before you press it (the five buttons CV,
+Importance, Shapley, Effects and Reset view sit in two rows). <strong>Stop</strong> in
+the status bar (or Esc, Cmd+.) stops Shapley between
 samples and importance between groups (one <code>permutationImportance</code> call
 per group; the shuffles come from the seed before any group, so the
 groups together equal the one call the code writes, and pressing I again
@@ -1061,6 +1129,50 @@ PLS-DA; for SIMCA those of the selected class model,
 <code>modelContributions(..., Class=)</code>), its Q and T² for 1 to A components
 (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
 latent model shows the scores and loadings of the fitted object.</li>
+<li><strong>Scores of any component pair, with their T² ellipses.</strong> Map
+<em>Scores</em>, <strong>Score components</strong> x and y in the sidebar (X and Shift+X,
+Y and Shift+Y step them; <code>showComponents(app, [1 3])</code>). The ellipses are
+the Hotelling T² limits of that 2-D pair around the mean and covariance
+(N−1 divisor) of the calibration scores of the pair,
+(t − m)'S⁻¹(t − m) = limit, the limits of <code>sampleDiagnostics</code> with
+A = 2: dashed the <strong>calibration limit</strong> (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2)
+for the calibration rows, dotted the <strong>prediction limit</strong>
+2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) for new rows (Tracy, Young &amp; Mason
+1992), each named in the legend; with calibration rows only, only the
+first. These are the T² limits of <code>sampleDiagnostics</code> with A = 2 for
+PLS, PCR and PLS-DA. RobustPLS defines its T² robustly, so it gets one
+robust ellipse for every row: its <code>ScoreCenter</code> and <code>ScoreCovariance</code> of
+the pair with the cutoff χ²(C; 2) (Hubert &amp; Vanden Branden 2003).
+KernelPLS has no T², so no ellipse (the info line says why). The axis
+labels give the X variance of each component. A rank-deficient PLS is
+labelled with its stable components (<em>PLS · 3 LV (2 stable)</em>,
+<code>Limits.StableComponents</code>), and the pair, the ellipses and the variance
+view offer only those: the others have zero scores.</li>
+<li><strong>Explained variance per latent variable</strong> (lower plot <em>Explained
+variance per LV</em>, <code>app.Variance</code>): the percentage of the calibration
+X and Y sum of squares each component removes,
+(‖E(a−1)‖² − ‖E(a)‖²)/‖E(0)‖² with E(a) = X0 − T(:,1:a)P(:,1:a)' (and
+Y0 − T(:,1:a)Q(:,1:a)'), X0 and Y0 the centred (with <code>Scale=true</code> also
+scaled) model input and responses of the calibration rows, and the
+running sums. PLS and PLS-DA: the fitted <code>ExplainedXVarianceRatio</code> and
+<code>ExplainedYVarianceRatio</code>, as PLSInspector shows them (PLS-DA: Y is the
+0/1 class indicators; a PLS2 all its responses). PCR: its
+<code>ExplainedVarianceRatio</code> for X and ‖t_a‖²‖b_a‖²/‖Y − Ȳ‖² for Y (its scores
+are orthogonal; b the <code>ScoreCoefficients</code>). Other models say why not
+(no latent variables: SVM, k-NN, LS-SVM; no such ratio: RobustPLS,
+KernelPLS; a rotated model, <code>RotatedPredictor</code>, whose ratios are the
+unrotated ones weighted by R² and are no share a rotated component
+removes: open its <code>BaseModel</code>).</li>
+<li><strong>Residual Q-Q plot</strong> (lower plot <em>Residual Q-Q plot</em>; regression models
+with a studentized residual: PLS, PCR, KernelPLS). The studentized
+residuals e/(s√(1−h)) of the calibration rows (the <code>sampleDiagnostics</code>
+column; s² = SSE/(N−A−1)), sorted, against the standard normal quantiles
+Φ⁻¹(p_i) at the Blom plotting positions p_i = (i − 3/8)/(n + 1/4), with
+a reference line through the quartiles, (Φ⁻¹(0.25), Q1) and
+(Φ⁻¹(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at p = 0.25
+and 0.75. The selected calibration rows are ringed. New rows are not
+plotted (their form is e/(s√(1+h))). A classifier has no residual, and
+a model without leverage no studentized residual: both say so.</li>
 <li><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
 over the axis (MLR, PCR, PLS), dual coefficients with the support
 vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -1069,10 +1181,26 @@ weights, tree importance and boosting loss, ARD length scales, SIMCA
 class distances with the class limits, and in the sidebar every fitted
 hyperparameter that is a single value.</li>
 </ul>
+<p><strong>Select several.</strong> A click selects one sample; <strong>Shift+click</strong> adds one
+or takes a selected one out, <strong>Shift+drag</strong> adds the samples in a box (a
+trackpad drag with Shift held), <strong>A</strong> and <strong>Shift+A</strong> add the next or
+previous sample of the table, and Ctrl- or Shift-click selects several
+rows of the table (<code>selectSamples(app, rows, add)</code>, <code>app.Selection</code>). The
+selection is ringed in every plot, the table and the Q-Q plot; the last
+sample picked is the current one (named on the plots, shown in the lower
+plot and the sidebar). Esc clears it. Selecting excludes nothing.
+The selection is a view: it is not in <code>result(app)</code>, but the <code>Restore</code>
+keeps it (by row on the same inputs, by <code>SampleID</code> and scan on others).</p>
 <p><strong>Flag.</strong> Select a sample (click, a table row, ↑ ↓; the table lists the
 most atypical first), and the reason box fills with its statistics at that
 moment (<em>Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41</em>); edit it and press
-<strong>Flag</strong> (F, <code>flag(app, rows, reason)</code>). A row that is not a calibration row
+<strong>Flag</strong> (F, <code>flag(app, rows, reason)</code>). With several selected, <strong>Flag</strong>
+(F) flags them all at once: the reason box is empty, so each new flag gets
+its own statistics and a sample already flagged keeps its reason, unless
+you type one reason for all (a reason typed before you added samples to
+the selection stays in the box); <strong>Unflag</strong> (U, Delete) takes their flags
+back. <strong>Shapley</strong> (S) explains every selected sample too, at most 32 rows
+in all (the status bar says how many were left out). A row that is not a calibration row
 gets <em>seen in test</em> added. Nothing is flagged for you; the limits are aids.
 <code>result(app).Curation</code> is the <code>Curation=</code> you passed (or an empty one) with
 the flagged scans excluded by <code>excludeRows</code> on the original data (each
@@ -1198,9 +1326,12 @@ the end prints it to paste back, unless the step mode is off
 (<code>PATWORKS_DEMO_STEPS=off</code> or <code>PauseBetweenSteps=false</code>): then only the
 checklists are printed. Every window is closed again.</p>
 <pre><code class="language-matlab">patworks.setup
-addpath(&#x27;examples&#x27;)
+root = fileparts(fileparts(which(&#x27;patworks.setup&#x27;))); addpath(fullfile(root,&#x27;examples&#x27;))
+report = ipadCheck(Windows=&quot;Keys&quot;);                  % what the keyboard and trackpad send
 report = ipadCheck;                                  % one window at a time
 report = ipadCheck(Windows=[&quot;Diagnostics&quot; &quot;Model&quot;]); % only these</code></pre>
+<p>The <code>addpath</code> line works from any folder (<code>examples</code> is not on the path
+that <code>patworks.setup</code> adds).</p>
 <p>With <code>PATWORKS_DEMO_STEPS=echo</code> (or <code>PauseBetweenSteps=&quot;echo&quot;</code>) it prints
 the checklists and the table without waiting. It is a development check
 and is not part of the packaged toolbox.</p>

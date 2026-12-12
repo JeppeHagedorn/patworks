@@ -345,6 +345,21 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             end
             key(app, 'z', {'control'});
             testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "MeanCenter"]);
+            % Command undoes and redoes there too (an iPad keyboard), and
+            % Cmd+. is Esc: it hides the help and changes nothing else.
+            key(app, 'z', {'command', 'shift'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
+            key(app, 'z', {'command'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "MeanCenter"]);
+            key(app, 'y', {'command'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
+            limits = app.Views.Raw.Axes.XLim;
+            key(app, 'equal');   % + belongs to the script area: no zoom
+            testCase.verifyEqual(app.Views.Raw.Axes.XLim, limits);
+            app.showHelp(true);
+            key(app, 'period', {'command'});
+            testCase.verifyFalse(app.HelpShown);
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
         end
 
         function keysEditTheRecipe(testCase)
@@ -1044,9 +1059,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 % with the colour bar in the screenshots; the old
                 % pixel-gutter layout gave about 0.45).
                 testCase.verifyGreaterThan(box(3) / area(3), 0.6, "Plot width / pane width" + where);
-                % The floating axes toolbar is off in both plots.
-                testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
-                testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
+                % The floating axes toolbar (zoom and pan buttons since the
+                % iPad check of 2026-12-12) is on in both plots: it floats
+                % over the plot and takes no room, so the checks above hold.
+                testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "on");
+                testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "on");
                 closeApp(app);
             end
         end

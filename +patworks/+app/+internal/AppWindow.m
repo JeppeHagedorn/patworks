@@ -9,7 +9,8 @@ classdef (Abstract) AppWindow < handle
     %     candidate state, commits and draws it only when it runs, and
     %     records the compute and draw time in Timings and the status bar;
     %   - undo and redo over the committed state (at most 50 steps);
-    %   - keyboard shortcuts that stay out of the way while a text field
+    %   - keyboard shortcuts (Ctrl or Cmd; Cmd+. for Esc) that stay out
+    %     of the way while a text field
     %     has focus, and a help overlay that lists them and the mouse
     %     actions (F1);
     %   - one idle coordinator for every spectra view of the window: an
@@ -72,6 +73,9 @@ classdef (Abstract) AppWindow < handle
     %                            says "Not handed back: REASON"
     %       copyCode(W)        - put generateCode(W) on the clipboard
     %       showHelp(W, TF)    - show or hide the help overlay
+    %       escapeKey(W)       - what Esc does (the Clear button, Cmd+.)
+    %       navigatePlot(W, A) - zoom or pan a plot (its toolbar; + - 0,
+    %                            Shift+arrows)
     %       settle(W)          - draw every view in full now (what the idle
     %                            timer does)
     %       close(W)           - close the window (no prompt from code); W
@@ -138,6 +142,7 @@ classdef (Abstract) AppWindow < handle
     properties (SetAccess = private, Hidden)
         NumLogged (1,1) double = 0           % Timings rows logged since opening (not capped)
         Restored (1,1) string = "no"         % How Restore= was used: "no", "state" or "state+cache"
+        LastKey (1,1) string = ""            % The last key the window received, as "command+z" (what the keyboard sends)
     end
 
     properties (Dependent, SetAccess = private)
@@ -191,6 +196,15 @@ classdef (Abstract) AppWindow < handle
         TimingRows = cell(0, 5)   % Timings rows (cells); trimmed to MaxLogRows, so appends stay cheap
         PhaseRows = cell(0, 3)    % Phases rows (cells), likewise
         RestoreNote (1,1) string = ""   % Why a Restore was not used (status bar after opening)
+        SizeNote (1,1) string = ""      % Why the window is narrower than 1024 px (MATLAB Online)
+        NavAxes = gobjects(0)     % The data axes that zoom and pan (toolbar, + - 0, Shift+arrows)
+        LastNavAxes = []          % The axes zoomed or panned last (the target when the pointer is on none)
+    end
+
+    properties (Constant, Access = private)
+        % The modifiers that make a shortcut: Ctrl, and Cmd (Mac and iPad
+        % keyboards; MATLAB reports "command", a browser may report "meta").
+        CommandModifiers = ["control", "command", "meta"]
     end
 
     methods (Abstract)
@@ -397,6 +411,46 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
+        function escapeKey(obj)
+            %escapeKey - Do what Esc does: hide the help, stop a run or clear the selection
+            %   escapeKey(W) is the Clear button of the status bar and the
+            %   key Cmd+. (Ctrl+.), for keyboards without Esc (an iPad's):
+            %   it hides the help overlay and then does what the window
+            %   does on Esc (stops a run, clears the selection or the mark,
+            %   ends Brush to cut).
+            obj.requireWindow();
+            obj.showHelp(false);
+            obj.onKey(struct('Key', 'escape', 'Modifier', {cell(1, 0)}, 'Character', char(27)));
+        end
+
+        function navigatePlot(obj, action, ax)
+            %navigatePlot - Zoom or pan a plot of the window (toolbar, keys)
+            %   navigatePlot(W, ACTION) zooms or pans the plot under the
+            %   pointer (or the plot zoomed last, at first the top one):
+            %   ACTION is "in" or "out" (half or twice the span about the
+            %   centre of the view; + and -), "left", "right", "up" or
+            %   "down" (a quarter of the span; Shift+arrows) or "reset"
+            %   (what a double-click does; 0). Spectra zoom and pan along
+            %   the axis only. navigatePlot(W, ACTION, AX) acts on the axes
+            %   AX. Every data plot of a window also has these as buttons in
+            %   its axes toolbar, so a trackpad that delivers no scroll or
+            %   drag to the plot can still zoom and pan.
+            arguments
+                obj
+                action (1,1) string {mustBeMember(action, ["in", "out", "left", "right", "up", "down", "reset"])}
+                ax = []
+            end
+            obj.requireWindow();
+            if isempty(ax)
+                ax = obj.navigationTarget();
+            end
+            if isempty(ax) || ~isvalid(ax)
+                return
+            end
+            obj.LastNavAxes = ax;
+            patworks.app.internal.PlotNavigation.act(ax, action);
+        end
+
         function value = restorePoint(obj)
             %restorePoint - What reopens the window as it is now (its result's Restore)
             %   R = restorePoint(W) is a struct with Window (the class
@@ -550,7 +604,7 @@ classdef (Abstract) AppWindow < handle
             obj.CommittedState = obj.State;
             position = reshape(double(options.Position), 1, []);
             if isempty(position)
-                position = T.windowPosition(T.WindowSize);
+                [position, obj.SizeNote] = T.windowPosition(T.WindowSize);
             end
             fig = uifigure('Name', char("PATworks | " + title), 'Visible', 'off', ...
                 'Position', position);
@@ -558,6 +612,11 @@ classdef (Abstract) AppWindow < handle
             patworks.plotting.internal.lightFigure(fig);
             fig.CloseRequestFcn = @(~, ~) obj.requestClose();
             fig.WindowKeyPressFcn = @(~, event) obj.guarded(@() obj.onKeyPress(event));
+            % A motion callback, however empty, makes MATLAB keep
+            % CurrentPoint at the pointer: + - 0 and Shift+arrows then act
+            % on the plot under the pointer without a click. The views
+            % save and restore it around their drags.
+            fig.WindowButtonMotionFcn = @pointerMoved;
             obj.FigureListener = listener(fig, 'ObjectBeingDestroyed', @(~, ~) obj.releaseParts());
 
             main = uigridlayout(fig, [2 2], 'RowHeight', {'1x', T.StatusHeight}, ...
@@ -595,7 +654,10 @@ classdef (Abstract) AppWindow < handle
             obj.Layout.Plots.Layout.Column = [1 2];
             obj.buildHelp(area);
 
-            statusBar = uigridlayout(main, [1 5], 'ColumnWidth', {'1x', 'fit', 52, 52, 28}, ...
+            % Stop (windows with runs) and Clear do what Esc does, for
+            % keyboards without Esc (an iPad's).
+            stopWidth = 52 * obj.hasRuns();
+            statusBar = uigridlayout(main, [1 7], 'ColumnWidth', {'1x', 'fit', stopWidth, 52, 52, 52, 28}, ...
                 'Padding', [2 0 2 0] * T.Spacing + [0 2 0 2], 'ColumnSpacing', T.Spacing / 2, ...
                 'BackgroundColor', T.StatusBackground);
             statusBar.Layout.Row = 2;
@@ -604,6 +666,14 @@ classdef (Abstract) AppWindow < handle
                 'FontSize', T.StatusFontSize, 'FontColor', T.MutedText);
             obj.Chrome.Timing = uilabel(statusBar, 'Text', '', 'Tag', 'Timing', 'FontName', T.FontName, ...
                 'FontSize', T.StatusFontSize, 'FontColor', T.MutedText, 'HorizontalAlignment', 'right');
+            obj.Chrome.Stop = uibutton(statusBar, 'Text', 'Stop', 'Tag', 'StopRun', 'FontSize', T.StatusFontSize, ...
+                'Tooltip', 'Stop the run after its current step (Esc, Cmd+. or Ctrl+.)', 'Enable', 'off', ...
+                'Visible', matlab.lang.OnOffSwitchState(obj.hasRuns()), ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stopRun()));
+            obj.Chrome.Clear = uibutton(statusBar, 'Text', 'Clear', 'Tag', 'EscapeKey', ...
+                'FontSize', T.StatusFontSize, ...
+                'Tooltip', 'Clear the selection or mark and hide the help: what Esc does (Cmd+. or Ctrl+.)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.escapeKey()));
             obj.Chrome.Undo = uibutton(statusBar, 'Text', 'Undo', 'Tag', 'Undo', 'FontSize', T.StatusFontSize, ...
                 'Tooltip', 'Undo the last change (Ctrl+Z)', 'Enable', 'off', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.undo()));
@@ -628,8 +698,14 @@ classdef (Abstract) AppWindow < handle
                 delete(obj);
                 rethrow(problem);
             end
+            % The plot toolbars, counted in the open time: they show only
+            % when the pointer is over a plot, and need the laid-out axes.
+            obj.installNavigation();
             obj.StartupSeconds = toc(started);
             obj.setStatus(sprintf('Opened in %.1f s. Press F1 for shortcuts.', obj.StartupSeconds));
+            if obj.SizeNote ~= ""
+                obj.setStatus(obj.SizeNote);
+            end
             if obj.RestoreNote ~= ""
                 obj.setStatus(obj.RestoreNote);
             end
@@ -701,6 +777,7 @@ classdef (Abstract) AppWindow < handle
             if obj.hasWindow()
                 obj.PhaseStart = tic;
                 obj.draw();
+                obj.ensureNavigation();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
                 obj.Chrome.Redo.Enable = matlab.lang.OnOffSwitchState(obj.CanRedo);
                 % The tooltips name the change (Undo: Excluded C23 (failed scan)).
@@ -964,6 +1041,36 @@ classdef (Abstract) AppWindow < handle
             %removeSelection - Delete key: remove the selected item
         end
 
+        function tf = hasPlots(~)
+            %hasPlots - False for a window without data plots (no zoom keys in its help)
+            tf = true;
+        end
+
+        function tf = hasRuns(~)
+            %hasRuns - True for a window with long runs: its status bar has Stop
+            %   A window whose runs can be stopped (cross-validation,
+            %   importance) returns true, calls showRunning(W, TF) when a
+            %   run starts and ends, and implements stopRun(W). The default
+            %   is false (no Stop button).
+            tf = false;
+        end
+
+        function stopRun(~)
+            %stopRun - Stop button: stop the run in progress (Esc does the same)
+        end
+
+        function showRunning(obj, running)
+            %showRunning - Enable the Stop button of the status bar while a run is in progress
+            if obj.hasWindow() && isfield(obj.Chrome, 'Stop') && isvalid(obj.Chrome.Stop)
+                T = patworks.app.internal.AppTheme;
+                color = T.Text;
+                if running
+                    color = T.Error;
+                end
+                set(obj.Chrome.Stop, 'Enable', matlab.lang.OnOffSwitchState(running), 'FontColor', color);
+            end
+        end
+
         function keys = scriptAreaKeys(~)
             %scriptAreaKeys - Unmodified keys that work in a read-only script area
             %   KEYS = scriptAreaKeys(W) lists the keys (event.Key, lower
@@ -972,8 +1079,9 @@ classdef (Abstract) AppWindow < handle
             %   left to the text area, so reading or copying the script
             %   (arrows move the caret, Esc, Delete, Enter) never changes
             %   the window: Esc only hides the help. Ctrl+Z, Ctrl+Shift+Z,
-            %   Ctrl+Y (undo and redo) and F1 always work; Ctrl+C copies the
-            %   text selected in the script. The default is none.
+            %   Ctrl+Y (undo and redo; Cmd for Ctrl too) and F1 always
+            %   work; Ctrl+C copies the text selected in the script. The
+            %   default is none.
             keys = strings(1, 0);
         end
 
@@ -981,9 +1089,11 @@ classdef (Abstract) AppWindow < handle
             %onKey - A key the base shortcuts did not use: HANDLED = onKey(W, EVENT)
             %   The window's key handler calls onKey(W, EVENT) for every key
             %   that is none of the base shortcuts (Ctrl+Z, Ctrl+Shift+Z,
-            %   Ctrl+Y, Ctrl+C, Delete, arrows, F1), and for Esc after it
-            %   has hidden the help overlay; never while a text field has
-            %   focus. EVENT has Key and Modifier (as WindowKeyPressFcn
+            %   Ctrl+Y, Ctrl+C, with Cmd for Ctrl too, Delete, arrows, F1,
+            %   and + - 0 Shift+arrows when the window has plots), and for
+            %   Esc after it has hidden the help overlay (Cmd+., Ctrl+. and
+            %   the Clear button arrive as Esc); never while a text field
+            %   has focus. EVENT has Key and Modifier (as WindowKeyPressFcn
             %   gets them). Return true when the key did something. The
             %   default does nothing and returns false.
             handled = false;
@@ -1006,7 +1116,8 @@ classdef (Abstract) AppWindow < handle
             rows = [ ...
                 "Drag", "Pan along the axis"; ...
                 "Scroll", "Zoom along the axis"; ...
-                "Double-click", "Reset the view (or Reset view)"];
+                "Double-click", "Reset the view (or Reset view)"; ...
+                "Toolbar", "Zoom, pan, reset (top right of a plot)"];
         end
 
         function component = focusedComponent(obj)
@@ -1053,8 +1164,16 @@ classdef (Abstract) AppWindow < handle
             % field's own, and a list or spinner with focus moves itself.
             key = lower(string(event.Key));
             modifiers = lower(string(event.Modifier));
-            command = any(modifiers == "control" | modifiers == "command");
+            obj.LastKey = strjoin([modifiers(:).', key], "+");
+            command = any(ismember(modifiers, obj.CommandModifiers));
             shift = any(modifiers == "shift");
+            if command && ismember(key, ["period", "."])
+                % Cmd+. (Ctrl+.) is Esc on keyboards without one (an iPad's).
+                key = "escape";
+                command = false;
+                shift = false;
+                event = struct('Key', 'escape', 'Modifier', {cell(1, 0)}, 'Character', char(27));
+            end
             focus = obj.focusedComponent();
             if isTextEntry(focus)
                 return
@@ -1073,6 +1192,9 @@ classdef (Abstract) AppWindow < handle
                     end
                     return
                 end
+            end
+            if ~command && obj.navigationKey(key, keyCharacter(event), shift, focus)
+                return
             end
             handled = true;
             switch key
@@ -1121,6 +1243,121 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
+        function rows = navigationRows(obj)
+            % Help rows of the keys and buttons every window has.
+            rows = [ ...
+                "Cmd", "Works as Ctrl in every shortcut"; ...
+                "Cmd+.", "Esc (also Ctrl+.)"; ...
+                "Clear", "Status bar: what Esc does"];
+            if obj.hasRuns()
+                rows = [rows; "Stop", "Status bar: stop the run"];
+            end
+            if obj.hasPlots()
+                rows = [rows; ...
+                    "+  −", "Zoom the plot under the pointer"; ...
+                    "Shift+arrows", "Pan the plot under the pointer"; ...
+                    "0", "Reset the view of that plot"];
+            end
+        end
+
+        function ensureNavigation(obj)
+            % After a redraw: a plot its window reset (cla reset) gets its
+            % toolbar back, and a plot whose limits the window changed
+            % forgets the view saved before (PlotNavigation.forgetHome).
+            P = patworks.app.internal.PlotNavigation;
+            for k = 1:numel(obj.NavAxes)
+                ax = obj.NavAxes(k);
+                if ~isvalid(ax)
+                    continue
+                end
+                try
+                    if ~P.hasToolbar(ax)
+                        P.install(ax, @(action) obj.guarded(@() obj.navigatePlot(action, ax)));
+                    end
+                catch
+                    % No toolbar for this axes: the keys still work.
+                end
+                P.forgetHome(ax);
+            end
+        end
+
+        function installNavigation(obj)
+            % Every data axes of the plot area zooms and pans from its
+            % toolbar and from the keys (navigationKey). A view (spectra,
+            % scatter) says along which axes and how it resets; any other
+            % axes zooms both and resets to the limits it had.
+            if ~obj.hasWindow()
+                return
+            end
+            found = findall(obj.Layout.Plots, 'Type', 'axes');
+            found = found(arrayfun(@(a) ~isappdata(a, 'PATworksNoNavigation'), found));
+            obj.NavAxes = found(end:-1:1).';   % creation order: the top plot first
+            for k = 1:numel(obj.NavAxes)
+                ax = obj.NavAxes(k);
+                try
+                    patworks.app.internal.PlotNavigation.install(ax, ...
+                        @(action) obj.guarded(@() obj.navigatePlot(action, ax)));
+                catch
+                    % No toolbar for this axes: the keys still work.
+                end
+            end
+        end
+
+        function ax = navigationTarget(obj)
+            % The plot under the pointer; else the one zoomed last; else the first shown.
+            ax = [];
+            shown = obj.NavAxes(arrayfun(@(a) isvalid(a) && isShown(a), obj.NavAxes));
+            if isempty(shown)
+                return
+            end
+            try
+                point = double(obj.Figure.CurrentPoint);
+                for k = 1:numel(shown)
+                    box = getpixelposition(shown(k), true);
+                    if numel(point) == 2 && point(1) >= box(1) && point(1) <= box(1) + box(3) && ...
+                            point(2) >= box(2) && point(2) <= box(2) + box(4)
+                        ax = shown(k);
+                        return
+                    end
+                end
+            catch
+                % No pointer position (a hidden window): the fallbacks below.
+            end
+            if ~isempty(obj.LastNavAxes) && isvalid(obj.LastNavAxes) && any(shown == obj.LastNavAxes)
+                ax = obj.LastNavAxes;
+            else
+                ax = shown(1);
+            end
+        end
+
+        function handled = navigationKey(obj, key, character, shift, focus)
+            % + (=) zooms in, - zooms out, 0 resets, Shift+arrows pan.
+            handled = false;
+            if isempty(obj.NavAxes)
+                return
+            end
+            action = "";
+            if ismember(character, ["+", "="]) || ismember(key, ["add", "equal"])
+                action = "in";
+            elseif ismember(character, ["-", "_"]) || ismember(key, ["subtract", "hyphen", "minus"])
+                action = "out";
+            elseif ~shift && ismember(key, ["0", "numpad0"])
+                action = "reset";
+            elseif shift && ismember(key, ["leftarrow", "rightarrow", "uparrow", "downarrow"]) && ...
+                    ~movesItself(focus)
+                action = erase(key, "arrow");
+            end
+            if action == ""
+                return
+            end
+            ax = obj.navigationTarget();
+            if isempty(ax)
+                return
+            end
+            handled = true;
+            obj.navigatePlot(action, ax);
+        end
+
         function buildHelp(obj, area)
             % An overlay over the top right of the plots: rows fit their
             % text. HelpPanel is a 1 px frame (a grid in the border colour
@@ -1128,6 +1365,10 @@ classdef (Abstract) AppWindow < handle
             % the top right, the keys, the mouse actions, "Open the guide".
             T = patworks.app.internal.AppTheme;
             keys = obj.shortcuts();
+            % Every window's list ends with the keys the base adds for
+            % keyboards without Esc and for plots (an iPad's).
+            extra = obj.navigationRows();
+            keys = [keys; extra(~ismember(extra(:, 1), keys(:, 1)), :)];
             mouse = obj.mouseActions();
             count = size(keys, 1) + size(mouse, 1);
             panel = uigridlayout(area, [1 1], 'RowHeight', {'fit'}, 'ColumnWidth', {'1x'}, ...
@@ -1352,7 +1593,8 @@ function tf = isTextEntry(component)
         isa(component, 'matlab.ui.control.NumericEditField') || ...
         (isa(component, 'matlab.ui.control.TextArea') && logical(component.Editable)) || ...
         isa(component, 'matlab.ui.control.Spinner') || ...
-        (isa(component, 'matlab.ui.control.DropDown') && logical(component.Editable));
+        (isa(component, 'matlab.ui.control.DropDown') && logical(component.Editable)) || ...
+        (isa(component, 'matlab.ui.control.Table') && any(logical(component.ColumnEditable)));
 end
 
 function tf = isReadOnlyText(component)
@@ -1360,6 +1602,36 @@ function tf = isReadOnlyText(component)
     % window's scriptAreaKeys work in it; Ctrl+C copies its selection.
     tf = ~isempty(component) && isvalid(component) && ...
         isa(component, 'matlab.ui.control.TextArea') && ~logical(component.Editable);
+end
+
+function pointerMoved(~, ~)
+    % Nothing to do: being set keeps the figure's CurrentPoint current.
+end
+
+function character = keyCharacter(event)
+    % The character a key typed ('' when the event has none).
+    character = "";
+    try
+        character = string(event.Character);
+    catch
+        % An event without Character (a test's struct): the key name decides.
+    end
+    if isempty(character) || ismissing(character)
+        character = "";
+    end
+end
+
+function tf = isShown(ax)
+    % The axes and every container above it are visible.
+    tf = true;
+    node = ax;
+    while ~isempty(node) && ~isa(node, 'matlab.ui.Figure')
+        if isprop(node, 'Visible') && ~logical(node.Visible)
+            tf = false;
+            return
+        end
+        node = node.Parent;
+    end
 end
 
 function tf = movesItself(component)

@@ -10,7 +10,11 @@ The table uses these counterparts:
 - **Explore**: `patworks.app.Explore` (on `main`).
 - **Diagnostics**: `patworks.app.Diagnostics`. It is on branch
   `claude/gui-phase3-diagnostics` and not yet merged; the table was checked
-  against `b750a9b`.
+  against `b750a9b`. The four PLSInspector features the owner chose for
+  v1.0 (explained variance per LV, any score pair with the T² ellipses,
+  multi-select, residual Q-Q plot) were added on
+  `claude/gui-diagnostics-parity`; their rows below say **Window (parity
+  branch)**.
 - **Validation**: `patworks.app.Validation`. It is on branch
   `claude/gui-phase3-validation` and not yet merged; the table was checked
   against `1de46ea`.
@@ -50,7 +54,7 @@ for a PLS model.
 | --- | --- | --- |
 | `RMSETrain`/`RMSETest`/`RMSEVal`, `R2*`, `SEP*`, `Syx*`, `Slope*` | Validation `Statistics` (one row per cohort, from `patworks.metrics.regressionStatistics`); `patworks.metrics.rmse`, `r2`, `sep`, `syx`, `slope` | **Window** |
 | `regressionRMSE`, `regressionR2`, `regressionBias`, `regressionSEP`, `regressionSyx`, `regressionSlope` (dataset) | The same as above | **Window** |
-| `regressionSummary`, `summary` (with X/Y variance totals and preprocessing details) | Validation `Statistics` for the metrics; `patworks.diagnostics.summarizeWorkflow` for one struct (steps, LVs, metrics, triage, warnings) | **Partial**: no window shows the summary struct or the explained X/Y variance |
+| `regressionSummary`, `summary` (with X/Y variance totals and preprocessing details) | Validation `Statistics` for the metrics; `patworks.diagnostics.summarizeWorkflow` for one struct (steps, LVs, metrics, triage, warnings); Diagnostics `Variance` and lower plot `"variance"` for the X/Y variance totals | **Partial**: no window shows the summary struct |
 | `getValidationStatistics(Batches=, SpecimenIDs=, ScanIDs=, Conditions=, NumBootstraps=, Seed=)` | `patworks.metrics.regressionStatistics` with the same options. Validation calls it with `Cohorts=` only | **Partial**: no window gives batch, specimen or condition grouping or bootstrap intervals |
 | `getRegressionStats(dataset, Response=)` (studentized residuals and leverage per dataset, test included) | `patworks.diagnostics.sampleDiagnostics`; Diagnostics `Table` | **Partial**: leverage and studentized residuals of the calibration fit only. The inspector's batch-local studentized residuals of test rows have no counterpart |
 | `HotellingT2Limit`, `QResidualsLimit` | Diagnostics `Limits` (from `sampleDiagnostics`) | **Window** |
@@ -66,7 +70,7 @@ for a PLS model.
 | `getXLoadings`, `getLatentLoadings` | Diagnostics drill `"loadings"` (`setComponent`); `patworks.plot.loadings` | **Window** |
 | `getXWeights`, `getXRotations` | The estimator's `XWeights`/`XRotations`; `patworks.plot.loadings` | **GAP** in the windows (**Function** only) |
 | `getRegressionCoefficients` | Diagnostics drill `"coefficients"`; `patworks.plot.coefficients` | **Window** |
-| `getExplainedXVarianceRatio`, `getExplainedYVarianceRatio`, `getLatentExplainedVariance` | `patworks.plot.scree`; the estimator's properties | **GAP** in the windows (**Function** only) |
+| `getExplainedXVarianceRatio`, `getExplainedYVarianceRatio`, `getLatentExplainedVariance` | Diagnostics `Variance` (percent per LV and cumulative, X and Y, calibration rows; the same ratios for PLS and PLS-DA, PCR's PCA and score regression) and lower plot `"variance"`; `patworks.plot.scree` | **Window (parity branch)** |
 | `getInnerRelations(dataset, Components=, YScoreMode=)` | `patworks.diagnostics.plsInnerRelations` | **Function** (the window uses it; see the inner-relations view below) |
 | `getRegressionInfluence(Components=, Method=, NJobs=)` | `patworks.diagnostics.regressionInfluence`; Diagnostics `setMethod("conditional"/"refit")` | **Window** (fitted LV count only; the per-LV-count table is **Function**) |
 | `getLatentDiagnostics` | `patworks.diagnostics.latentDiagnostics`; Diagnostics drill `"lvpath"` | **Window** |
@@ -78,7 +82,7 @@ for a PLS model.
 | Classic | Counterpart | Mark |
 | --- | --- | --- |
 | `inspect` (every standard figure at once, returned as a struct of figures for export) | Diagnostics and Validation, one window each | **Partial**: there is no export of a fixed set of figures; `patworks.plot.*` covers single figures |
-| `createLatentScoresFigures`, `setScoreComponents` (any component pair, T² ellipse, menus) | Diagnostics map `"scores"` with `setComponent` | **Partial**: Diagnostics shows the scores of one component against the next, not any pair, and has no ellipse. Explore draws any pair with the ellipse, but for a PCA it fits itself |
+| `createLatentScoresFigures`, `setScoreComponents` (any component pair, T² ellipse, menus) | Diagnostics map `"scores"` with `showComponents([I J])`, the **Score components** spinners and the X/Y keys; the 2-component T² ellipses of the calibration scores, the calibration limit for calibration rows and the prediction limit for new rows, both in the legend (RobustPLS: one robust ellipse; KernelPLS: none, no T²) | **Window (parity branch)** |
 | `x_vs_y_scores` and `setXYScoresComponent` | Diagnostics drill `"inner"` with `setComponent` | **Partial** (see inner relations) |
 | `createInnerRelationsPlot(Components=, YScoreMode=, ColorBy=)` with test/validation overlaid and the calibration line | Diagnostics drill `"inner"`: calibration rows only, default `YScoreMode` | **Partial**: there is no test or validation overlay, no `YScoreMode` choice, and no several-component grid. `patworks.plot.innerRelation` covers the rest in code |
 | `createLatentDiagnosticsPlot` (Q/T² paths over the LV count, linked) | Diagnostics drill `"lvpath"` of the selected row | **Window** |
@@ -87,10 +91,10 @@ for a PLS model.
 | `createInfluenceExplorer` (Q vs T² linked to spectra and Q/T² contributions) | Diagnostics map `"t2q"` with drills `"qcontrib"`, `"t2contrib"`, `"spectrum"` | **Window** |
 | `createPredictedVsActualPlot` | Diagnostics `showPredictions("predicted")` (fitted or CV); Validation Prediction view (per cohort, 1:1 line) | **Window** |
 | `createResidualsPlot` | Diagnostics `showPredictions("residuals")`, `residualsAgainst`; Validation `residualsAgainst` | **Window** |
-| `createQQPlot` | `patworks.plotting.QQPlot` | **GAP** in the windows (**Function** only) |
+| `createQQPlot` | Diagnostics lower plot `"qq"`: studentized residuals e/(s√(1−h)) of the calibration rows, Blom positions, line through the quartiles, the selection ringed; `patworks.plotting.QQPlot` | **Window (parity branch)** (calibration rows only; new rows are not plotted) |
 | `createResidualDistributionPlot` | `patworks.plotting.ResidualDistributionPlot` | **GAP** in the windows (**Function** only) |
 | `createLatentLoadingsFigure` (`loadings_x`, `loadings_weights`, `loadings_rotations`) | Diagnostics drill `"loadings"` (X loadings only) | **Partial**: weights and rotations are missing |
-| `createLatentVarianceFigure` (`variance_x`, `variance_y`) | `patworks.plot.scree` | **GAP** in the windows (**Function** only) |
+| `createLatentVarianceFigure` (`variance_x`, `variance_y`) | Diagnostics lower plot `"variance"` (X and Y per LV and cumulative in one plot); `patworks.plot.scree` | **Window (parity branch)** |
 | `createLatentDistanceFigure` (`distances_hotelling_q`, `distances_q_y_residuals`, `distances_leverage_studentized`, `distances_cooks`) | Diagnostics maps `"t2q"`, `"williams"`, `"cooks"` | **Partial**: Q against the y residual has no map |
 | `inspectSpectra` (raw and preprocessed spectra of every cohort, linked selection) | Diagnostics drill `"spectrum"` (one selected row); `patworks.app.Data` and `patworks.app.Preprocessing` show every spectrum | **Partial**: no window shows all preprocessed spectra of a fitted model next to its diagnostics |
 | `showDiagnostic(X=, Y=, ColorBy=)`, `setDiagnosticAxes` (any two per-sample columns, coloured by a third) | Diagnostics `residualsAgainst` (reference, row or a numeric Samples column) and the fixed maps | **GAP**: no window offers a free choice of axes and colour |
@@ -99,7 +103,7 @@ for a PLS model.
 
 | Classic | Counterpart | Mark |
 | --- | --- | --- |
-| `select(ids)`, `clearSelection`, `Selection` (several samples, linked in every open view, Shift-click) | Diagnostics `selectSample(row)`, `Selected`; Explore `selectSamples(rows, add)` | **Partial**: Diagnostics selects one row at a time |
+| `select(ids)`, `clearSelection`, `Selection` (several samples, linked in every open view, Shift-click) | Diagnostics `selectSamples(rows, add)`, `Selection`, Shift+click, Shift+drag, A/Shift+A, several table rows; `flag` of the whole selection (F); Explore `selectSamples(rows, add)` | **Window (parity branch)** |
 | Flag samples (no flagging in the inspector; done in code) | Diagnostics `flag`/`unflag`, `result(app).Curation` (a proposal) | The window adds this |
 | Cross-validated predictions (not available in the inspector) | Diagnostics `runCrossValidation`, `useCrossValidated`; Validation `CV=` | The window adds this |
 | `closeFigures` | `close(app)` | **Window** |
@@ -157,14 +161,15 @@ can still do it. Close the gaps, or accept them, before any deprecation.
 
 **PLSInspector**
 
-1. Explained X and Y variance per LV (`variance_x`/`variance_y`,
-   `getExplained*VarianceRatio`). Function: `patworks.plot.scree`.
+1. ~~Explained X and Y variance per LV~~: covered on the parity branch
+   (Diagnostics `Variance`, lower plot `"variance"`).
 2. X weights and X rotations (`getXWeights`, `getXRotations`,
    `loadings_weights`, `loadings_rotations`). Function: estimator
    properties, `patworks.plot.loadings`.
 3. Y scores (`getYScores`). Function: `transform` with Y.
-4. Residual Q-Q plot and residual distribution. Functions:
-   `patworks.plotting.QQPlot`, `ResidualDistributionPlot`.
+4. Residual distribution (`ResidualDistributionPlot`). The residual Q-Q
+   plot is covered on the parity branch (Diagnostics lower plot `"qq"`).
+   Function: `patworks.plotting.ResidualDistributionPlot`.
 5. Inner relations of test and validation rows, `YScoreMode`, and the
    several-component grid. Diagnostics draws calibration rows, one
    component and the default mode. Function:
@@ -174,9 +179,8 @@ can still do it. Close the gaps, or accept them, before any deprecation.
 7. 3-D outlier triage (reduced T², Q, Cook's). Function:
    `patworks.plotting.OutlierTriagePlot`.
 8. Q against the y residual (`distances_q_y_residuals`).
-9. Score plot of any component pair with the T² ellipse for a *given*
-   fitted PLS. Diagnostics shows component k against k+1 without the
-   ellipse.
+9. ~~Score plot of any component pair with the T² ellipse~~: covered on
+   the parity branch (Diagnostics `showComponents`, both ellipses).
 10. Cook's distance and influence across LV counts (LV slider). Diagnostics
     uses the fitted count. Function:
     `patworks.diagnostics.regressionInfluence`.
@@ -184,7 +188,8 @@ can still do it. Close the gaps, or accept them, before any deprecation.
     intervals (`getValidationStatistics`). Function:
     `patworks.metrics.regressionStatistics`.
 12. Studentized residuals and leverage of test rows (`getRegressionStats`).
-13. Selection of several samples at once in Diagnostics. It selects one row.
+13. ~~Selection of several samples at once in Diagnostics~~: covered on
+    the parity branch (`selectSamples`, Shift+click, Shift+drag, A).
 14. All preprocessed spectra of a fitted model beside its diagnostics
     (`inspectSpectra`).
 15. A summary struct with the explained variance (`summary`). Function:

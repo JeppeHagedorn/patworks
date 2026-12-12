@@ -848,7 +848,20 @@
   "patworks.app.Diagnostics.showDrill": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
-      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale'}"]}
+      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','qq','spectrum','loadings','variance','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale'}"]}
+    ]
+  },
+  "patworks.app.Diagnostics.showComponents": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "components", "kind": "required", "type": ["numeric", "vector", "numel=2"]}
+    ]
+  },
+  "patworks.app.Diagnostics.selectSamples": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "rows", "kind": "required", "type": ["numeric", "integer", "positive"]},
+      {"name": "add", "kind": "ordered", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.app.Diagnostics.setMethod": {
@@ -1121,6 +1134,12 @@
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
       {"name": "value", "kind": "required", "type": ["numeric", "scalar", ">=0", "<=1"]}
+    ]
+  },
+  "patworks.app.VariableSelection.showComparison": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
+      {"name": "kind", "kind": "required", "type": ["choices={'cv','runs'}"]}
     ]
   },
   "patworks.app.VariableSelection.selectRun": {

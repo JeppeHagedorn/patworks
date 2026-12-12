@@ -572,6 +572,11 @@ classdef Workbench < patworks.app.internal.AppWindow
             keys = ["uparrow" "downarrow" string(1:numel(obj.Registry))];
         end
 
+        function tf = hasPlots(~)
+            % No data plots: no zoom keys in the help.
+            tf = false;
+        end
+
         function handled = onKey(obj, event)
             % Enter or Space opens the current stage; 1-8 pick a stage.
             handled = false;

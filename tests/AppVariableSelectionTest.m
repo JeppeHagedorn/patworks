@@ -461,15 +461,22 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(line.DisplayName), "Threshold 1.00");
             app.selectRun(0);
             testCase.verifyEqual(height(app.Regions), 0);
-            testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Click a strip");
+            testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Click a run");
             testCase.verifyError(@() app.selectRun(2), 'patworks:app:RunIndex');
             testCase.verifyError(@() app.removeRun(3), 'patworks:app:RunIndex');
-            % The colour bar keys the strips only: it sits under them, and the
-            % frequency legend above its plot, off the frequencies.
+            % The colour bar keys the heat map only: it sits beside it, in
+            % the lower plot. Spectrum and frequency share the upper stack.
             bar = findall(app.Figure, 'Tag', 'FrequencyScale');
             testCase.verifyNumElements(bar, 1);
-            testCase.verifyEqual(string(bar.Layout.Tile), "south");
-            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "northoutside");
+            testCase.verifyEqual(string(bar.Layout.Tile), "east");
+            testCase.verifyEqual(ancestor(bar, 'uipanel'), control(app, 'RunsArea'));
+            % Inside, in the headroom above 1: its text changes with every
+            % run, so the tiled layout must not measure it.
+            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "north");
+            testCase.verifyGreaterThan(app.Plots.Frequency.YLim(2), 1.2);
+            testCase.verifyEqual(app.Plots.Spectrum.Parent, app.Plots.Frequency.Parent);
+            testCase.verifyEqual(app.Plots.Spectrum.Parent.GridSize, [2 1]);
+            testCase.verifyNotEqual(app.Plots.StripAxes.Parent, app.Plots.Frequency.Parent);
         end
 
         function controlsAndKeysCallTheMethods(testCase)
@@ -518,6 +525,18 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             key(app, 'z', {'control'});
             testCase.verifyEqual(height(app.Runs), 1);
             key(app, 'escape');   % nothing to cancel
+            % The lower plot: CV error or the heat map of the runs (V, the
+            % drop-down); a view setting, not part of the result.
+            before = app.result();
+            testCase.verifyEqual(app.Comparison, "cv");
+            testCase.verifyEqual(string(control(app, 'RunsArea').Visible), "off");
+            key(app, 'v');
+            testCase.verifyEqual(app.Comparison, "runs");
+            testCase.verifyEqual(string(control(app, 'RunsArea').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'CVArea').Visible), "off");
+            testCase.change(app, 'CompareKind', 'cv');
+            testCase.verifyEqual(app.Comparison, "cv");
+            testCase.verifyEqual(withoutRestore(app.result()), withoutRestore(before));
             key(app, 'f1');
             testCase.verifyTrue(app.HelpShown);
             key(app, 'escape');
@@ -658,6 +677,55 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             strips = control(app, 'FrequencyStrips');
             testCase.verifyEqual(size(strips.Faces, 1), size(settings, 1) * numel(axisValues));
             testCase.verifyEqual(numel(app.Plots.StripAxes.YTick), size(settings, 1));
+        end
+    end
+
+    methods (Test, TestTags = {'Graphics'})
+        function theHeatMapKeepsItsRowsReadable(testCase)
+            % iPad check 2026-12-12: eight runs piled their labels into a
+            % 15 px strip. Now at most MaxStripRows rows are drawn (about
+            % 16 px each), the info line names the runs shown, and the
+            % shown run is always among them.
+            [X, axisValues, y] = exampleSpectra();
+            app = testCase.launch(X, y, Axis=axisValues);
+            app.showComparison("runs");
+            thresholds = 0.2:0.2:1.8;
+            for t = thresholds
+                app.setOption("Threshold", t);
+                app.run();
+            end
+            count = numel(thresholds);
+            testCase.assertEqual(height(app.Runs), count);
+            limit = app.MaxStripRows;
+            strips = control(app, 'FrequencyStrips');
+            testCase.verifyEqual(size(strips.Faces, 1), limit * numel(axisValues));
+            testCase.verifyEqual(numel(app.Plots.StripAxes.YTick), limit);
+            labels = string(app.Plots.StripAxes.YTickLabel);
+            testCase.verifyTrue(startsWith(labels(1), string(count - limit + 1) + " "));
+            info = string(app.Plots.StripAxes.Subtitle.String);
+            testCase.verifySubstring(info, sprintf('Runs %d–%d of %d', count - limit + 1, count, count));
+            testCase.verifyLessThanOrEqual(strlength(info), 40, 'Fits the heat map at 1024 px.');
+            % The help lists V and the keys every window has.
+            app.showHelp(true);
+            texts = string(get(findall(control(app, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(all(ismember(["V", "Click a heat-map row", "Cmd+.", "Stop", "0"], texts)));
+            % An earlier run shown: the rows start at it; a click on a row
+            % shows the run of that row.
+            app.selectRun(1);
+            labels = string(app.Plots.StripAxes.YTickLabel);
+            testCase.verifyTrue(startsWith(labels(1), "\bf1 "));
+            testCase.verifyNumElements(labels, limit);
+            app.simulateStripClick(3);
+            testCase.verifyEqual(app.Selected, 3);
+            % The row height: the heat map's panel shares the lower row
+            % with nothing else, and the rows fit it at 16 px or more.
+            drawnow;
+            panel = control(app, 'RunsArea');
+            testCase.verifyGreaterThanOrEqual(panel.Position(4) / (limit + 6), 16 - 1e-9);
+            % Restore keeps the view setting.
+            r = app.result();
+            again = testCase.launch(X, y, Axis=axisValues, Restore=r.Restore);
+            testCase.verifyEqual(again.Comparison, "runs");
         end
     end
 

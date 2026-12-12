@@ -458,7 +458,8 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Timings.Action(end), "SIMCA Rule → combined");
             app.undo();
             app.undo();
-            app.undo();
+            % iPad check 2026-12-12: Cmd+Z (an iPad keyboard) undoes too.
+            key(app, 'z', {'command'});
             testCase.verifyEqual(app.ModelName, "PLSDA");
             testCase.verifyEqual(app.Grid, 2:4);
             testCase.verifyEqual(app.Value, 3);

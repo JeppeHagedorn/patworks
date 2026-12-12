@@ -142,6 +142,40 @@ Made on 2026-12-11 (all of the previously open questions accepted):
 - CVScheme replicate-leak wording drafted; the owner edits it at the final
   review.
 
+### 4.1 iPad check 2026-12-12
+
+The owner ran `examples/ipadCheck.m` (main 6003b14) in MATLAB Online on an
+iPad with trackpad and Magic Keyboard. Open times (1.5-6.0 s, window
+records 0.6-4.2 s) are acceptable to the owner ("it felt fast enough"); the
+3 s CI budget stays. Results and what was fixed on
+`claude/gui-ipad-fixes`:
+
+| Window | Owner's note | Fixed |
+| --- | --- | --- |
+| Data | zoom did not work on the iPad | axes toolbar buttons (zoom in/out, pan, reset) on every data plot; + - 0 and Shift+arrows on the plot under the pointer |
+| Preprocessing | Ctrl/Cmd+Z did not undo; no Esc key | Cmd (also `meta`) is Ctrl in every shortcut; Cmd+. (Ctrl+.) is Esc; **Clear** in the status bar |
+| CVScheme | Cmd+Z did not undo | as Preprocessing |
+| VariableSelection | frequency and per-run plots squeezed; "needs rework, direction and idea is great" | frequency plot is half the upper stack; the per-run heat map is a lower-plot choice (Compare the runs by; V) with at most 7 rows of about 16 px and a note naming the rows shown; colour bar beside it; regions panel 280 px |
+| Model | cannot zoom with the trackpad | as Data |
+| Explore | drag pans the lower plot only | as Data, both scatter tiles included (pan up and down too) |
+| Classification | Cmd+Z did not switch back from SIMCA | as Preprocessing |
+| Diagnostics | clutter in the upper legends | legends inside each tile ("best"), limit values in the info line; Explain buttons in two rows; sample text wraps; sidebar scrolls; **Stop** in the status bar for importance, Shapley and refit Cook's (its CV is one call) |
+| Validation | fine | toolbar and keys as Data |
+| Workbench | fine | - |
+
+Windows in MATLAB Online leave about 170 px on their right for MATLAB
+Online's figure list (the screenshots showed Redo and the regions buttons
+cut off). Why Cmd+Z failed is not known for certain: AppWindow already
+took `command`; the window now also takes `meta`, and
+`ipadCheck(Windows="Keys")` lists what the iPad sends, for the next check.
+Pinch is Safari's page zoom and never reaches MATLAB. The adversarial review of 82c0251 found the keys
+aimed at the last-clicked plot (fixed: a persistent empty motion callback
+keeps CurrentPoint at the pointer), editable tables not treated as text
+entry, the new keys missing from every window's F1 help, Validation's
+performance plots losing their toolbar after `cla reset`, the MATLAB
+Online window still centred under the figure list, stale reset limits and
+a clipped heat-map note; all fixed on the same branch.
+
 ## 5. Remaining work, in order
 
 1. Done: inspectors, Validation and WorkflowState fixes, Workbench and its
