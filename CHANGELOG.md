@@ -840,6 +840,14 @@ All notable changes to **PATworks** are documented in this file.
   `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- `README.md` rewritten for 1.0: what sets PATworks apart (leak-free
+  validation, no vendor runtime, value classes, apps that write the exact
+  script, independent reference tests), two quick starts (the Workbench on
+  the beer data, and an SNV + PLS pipeline with `crossValidate`), a
+  capability table by area linking each guide, the app windows,
+  requirements and installation, documentation, testing, contributing,
+  citing, and licence and provenance. The chemotools origin moves to the
+  provenance section.
 - Usage skill (`skills/patworks-matlab`): a module
   `references/apps-workflow.md` (routed from `SKILL.md`) on Phase 3: data
   to a validated model in `patworks.app.Workbench`; the same chain by
