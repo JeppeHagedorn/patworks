@@ -28,6 +28,12 @@ classdef RobustPLS < patworks.Transformer
     %       TrainingWeights  - n-by-1, 1 for samples used in the final robust
     %                          regression, 0 otherwise
     %       ScoreCutoff, OrthogonalCutoff, ResponseCutoff - outlier limits
+    %       OrthogonalRoundingLevel - relative orthogonal distance of rows in
+    %                          the span of X when X has centred rank
+    %                          NumComponentsFitted (0 otherwise). An OD at
+    %                          most 64*sqrt(p)*eps(max|x|,|x-mx|,|mx|) +
+    %                          2*OrthogonalRoundingLevel*||x-mx|| is rounding
+    %                          noise and counts as 0 (InlierMask, diagnostics)
     %       XMean, YMean     - robust centres; NumComponentsFitted,
     %       RobustComponentsFitted, TerminationReason, Metadata, Execution
     %
@@ -83,6 +89,7 @@ classdef RobustPLS < patworks.Transformer
         ScoreCutoff = []
         OrthogonalCutoff = []
         ResponseCutoff = []
+        OrthogonalRoundingLevel = 0
         Metadata = struct()
         Execution = struct()
     end
@@ -176,7 +183,9 @@ classdef RobustPLS < patworks.Transformer
             residual = centered - T * obj.XLoadings';
             od = sqrt(sum(residual.^2, 2));
             sd = patworks.internal.robust.mahalanobis(T - obj.ScoreCenter, obj.ScoreCovariance);
-            odInlier = od <= obj.OrthogonalCutoff + orthogonalTolerance(centered);
+            % An OD at the row's rounding level counts as 0 (as in fit).
+            odInlier = od <= obj.OrthogonalCutoff | od <= patworks.internal.robust.orthogonalTolerance( ...
+                X, obj.XMean, obj.OrthogonalRoundingLevel);
             prediction = centered * obj.Coef' + obj.YMean;
 
             data = struct('Scores', T, 'Predictions', prediction, ...
@@ -262,6 +271,7 @@ classdef RobustPLS < patworks.Transformer
             obj.ScoreCutoff = state.ScoreCutoff;
             obj.OrthogonalCutoff = state.OrthogonalCutoff;
             obj.ResponseCutoff = state.ResponseCutoff;
+            obj.OrthogonalRoundingLevel = state.OrthogonalRoundingLevel;
             obj.Metadata = struct('Algorithm', "RSIMPLS", ...
                 'Source', "Hubert & Vanden Branden (2003); native PATworks implementation", ...
                 'Route', state.Route, 'Alpha', obj.Alpha, 'SubsetSize', state.SubsetSize, ...
@@ -287,10 +297,6 @@ classdef RobustPLS < patworks.Transformer
             value = obj.XStd;
         end
     end
-end
-
-function tol = orthogonalTolerance(centered)
-    tol = 64 * eps(max(abs(centered), [], 2)) * sqrt(size(centered, 2));
 end
 
 function requireFitted(obj)

@@ -283,10 +283,15 @@ their cutoffs. <code>Archetype</code> follows the robust outlier maps: "vertical
 "spectral-residual" (large orthogonal distance, regular residual) or
 "inlier". <code>Confidence</code> (0.95 by default) sets the cutoffs; at the
 model's own <code>Confidence</code> they equal its <code>ScoreCutoff</code> and
-<code>OrthogonalCutoff</code>, except that an orthogonal cutoff below the rounding
-level of the training rows (0 when X has rank A, every OD being rounding
-noise) is raised to that level, 64·eps(max|x − x̄|)·√p, the largest over
-the training rows; a distance at a row's own rounding level is 0.
+<code>OrthogonalCutoff</code>. An orthogonal distance at most its row's rounding
+level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖, is 0, for
+training and new rows alike, as RobustPLS counts it (<code>InlierMask</code>,
+<code>diagnostics</code>); ρ is the model's <code>OrthogonalRoundingLevel</code>, its
+projection error on the span of X when X has rank A (0 otherwise). So a
+training row is a "spectral-residual" exactly where <code>InlierMask</code> flags
+its OD. With X of rank A every training OD is 0 and so is
+<code>OrthogonalCutoff</code>; <code>QCritical</code> is then <code>realmin</code>, so <code>ReducedQ</code> is 0 for
+rows in the model's span and above 1 for any row off it.
 Leverage, the studentized residual and Cook's
 distance are least-squares statistics and are left out.</li>
 <li><strong>KernelPLS</strong> fits Ŷ = TT'Y with orthonormal, centred scores (Rosipal &amp;

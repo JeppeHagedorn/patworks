@@ -1339,7 +1339,13 @@ consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
 (and, for PLS with Y, response residual distances) with <code>InlierMask</code>.
 <code>Confidence</code> (default 0.975) sets the diagnostic cutoffs only; the internal
 reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
-approximation of distance^(2/3). <code>RobustSubsetSize</code> reports the actual h.
+approximation of distance^(2/3). For RobustPLS an orthogonal distance at
+most its row's rounding level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) +
+2·<code>OrthogonalRoundingLevel</code>·‖x − x̄‖, counts as 0 for the cutoff and for
+<code>InlierMask</code>; <code>OrthogonalRoundingLevel</code> is the model's projection error on
+the span of X when X has centred rank <code>NumComponentsFitted</code> (0 otherwise),
+so on such an X every row is an orthogonal inlier and the cutoff is 0.
+<code>RobustSubsetSize</code> reports the actual h.
 Errors: <code>patworks:robust:TooManyComponents</code> (above rank, or above
 floor(n/2) for <code>Alpha&lt;1</code>), <code>ZeroRank</code>, <code>DegenerateSubset</code>, <code>TooFewInliers</code>,
 <code>NoPredictiveCovariance</code>. FAST-MCD uses <code>NumTrials</code> random subsets, two

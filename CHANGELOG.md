@@ -1277,18 +1277,33 @@ Each of these changes numbers a careful user would call wrong before.
   `T2PredictionLimit` 13.628 -> 9.019 (every `ReducedT2` grows by the same
   factor, 1.254 and 1.511); `CooksDistance` all `NaN` -> finite (largest
   0.122, none above 4/N). T² itself is unchanged.
-- `diagnostics.sampleDiagnostics` on a `RobustPLS`: an orthogonal cutoff
-  below the rounding level of the training rows (0 when X has rank A) is
-  raised to that level, the largest training tolerance
-  64*eps(max|x - mx|)*sqrt(p), and reported as `limits.OrthogonalCutoff`;
-  `QCritical` is its square (as before). `ReducedQ > 1` and the
-  `spectral-residual` archetype now agree in every row: a new row with a
-  tiny deviation (its own rounding level far below the training rows')
-  and an OD of 1e-15 was `spectral-residual` with `ReducedQ` about 1e-4;
-  it is now an `inlier` (`ReducedQ` unchanged). On rank-A training data
-  `OrthogonalCutoff` changes from 0 to the rounding level (about 1e-13 in
-  the test case); `QCritical`, `ReducedQ` and every result with a cutoff
-  above the rounding level are unchanged.
+- `RobustPLS` and `diagnostics.sampleDiagnostics` on a `RobustPLS`: one
+  rounding level for orthogonal distances. An OD at most
+  64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖ counts as 0, in the
+  fit's cutoff, `InlierMask`, `diagnostics` and `sampleDiagnostics`, for
+  training and new rows alike; ρ is the new `OrthogonalRoundingLevel`, the
+  model's projection error on the span of X when X has centred rank
+  `NumComponentsFitted` (0 otherwise). The tolerance was
+  64·eps(max|x − x̄|)·√p, which covers neither the rounding of a row far
+  from the origin nor that projection error (it grows with the
+  conditioning of the robust scatter): on exact rank-A data some training
+  ODs exceeded it, by up to about 12x in simulations of the test case,
+  differently on different machines, so `sampleDiagnostics` labelled
+  rounding noise "spectral-residual" (`SampleDiagnosticsTest` failed on
+  some CI runners and not others at the same commit). `InlierMask` now
+  counts a row an orthogonal inlier when its OD, zeroed at that level, is
+  at most `OrthogonalCutoff` (was OD ≤ cutoff + tolerance; rows differ
+  only within the rounding level of the cutoff). `sampleDiagnostics` no
+  longer raises the cutoff to the training rounding level: its
+  `OrthogonalCutoff` equals the fitted one at the model's `Confidence`,
+  `QCritical` is its square (at least `realmin`), and `ReducedQ > 1`, the
+  "spectral-residual" archetype and `InlierMask` agree in every row. On
+  rank-A training data `OrthogonalCutoff` is 0 (was the rounding level,
+  about 1e-13 in the test case), `QCritical` `realmin`, every row in the
+  model's span has OD and `ReducedQ` 0, and a row off the span by more
+  than its rounding level has `ReducedQ` far above 1 (the Diagnostics
+  app's OD/cutoff column shows √`ReducedQ`). Data of rank above A: ODs
+  above the rounding level, cutoffs and flags are unchanged.
 - `monitoring.BatchMonitor` with a row-aware `Preprocessing` (see Fixed):
   `GLSW(Mode="grouped")` on a `SpectralData` gives limits instead of an
   error; prefixes that read no per-row metadata are unchanged.

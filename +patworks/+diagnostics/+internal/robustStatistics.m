@@ -27,10 +27,15 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %       their cutoffs. Leverage, StudentizedResidual and CooksDistance
     %       are NaN: they are least-squares statistics.
     %   At C equal to the model's Confidence the cutoffs equal the fitted
-    %   ScoreCutoff and OrthogonalCutoff, except that an orthogonal cutoff
-    %   below the rounding level of the training rows (0 when X has rank
-    %   A) is raised to it: 64*eps(max|x - mx|)*sqrt(p), the largest over
-    %   the training rows. ODs at their own rounding level are 0.
+    %   ScoreCutoff and OrthogonalCutoff. An OD at most its row's rounding
+    %   level, 64*sqrt(p)*eps(max|x|,|x-mx|,|mx|) plus
+    %   2*OrthogonalRoundingLevel*||x-mx|| (the model's projection error on
+    %   the span of a rank-A X), is reported as 0, for training and new rows
+    %   alike, as RobustPLS counts it: a training row is then an orthogonal
+    %   outlier here exactly where RobustPLS.InlierMask flags its OD. With
+    %   X of rank A every training OD is 0 and so is the cutoff; QCritical
+    %   is then realmin, so ReducedQ is 0 for rows at rounding level and
+    %   above 1 for any row off the model's span.
     %
     %   See also patworks.regression.RobustPLS,
     %   patworks.diagnostics.sampleDiagnostics
@@ -61,25 +66,20 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     patworks.diagnostics.internal.checkCalibrationRows( ...
         deviations * estimator.XRotations, estimator.XScores, eps, n, message);
     A = estimator.NumComponentsFitted;
-    p = size(Xp, 2);
 
-    % Orthogonal-distance cutoff from the training rows (as rsimpls).
-    tolerance = 64 * eps(max(abs(deviations), [], 2)) * sqrt(p);
-    odForCutoff = odCal;
-    odForCutoff(odCal <= tolerance) = 0;
-    [location, scale] = patworks.internal.robust.uniMCD(odForCutoff .^ (2/3), estimator.RobustSubsetSize);
+    % Orthogonal-distance cutoff from the training rows (as rsimpls): an
+    % OD at its row's rounding level is 0.
+    roundingLevel = double(estimator.OrthogonalRoundingLevel);
+    mx = double(estimator.XMean);
+    odCal(odCal <= patworks.internal.robust.orthogonalTolerance(Xp, mx, roundingLevel)) = 0;
+    [location, scale] = patworks.internal.robust.uniMCD(odCal .^ (2/3), estimator.RobustSubsetSize);
     odCutoff = max(location + scale * patworks.internal.robust.normalQuantile(options.Confidence), 0) ^ (3/2);
     sdCutoff = sqrt(patworks.internal.robust.chi2Quantile(options.Confidence, A));
     residualCutoff = sqrt(patworks.internal.robust.chi2Quantile(options.Confidence, 1));
     sigma = sqrt(max(double(estimator.ResidualCovariance(options.Response, options.Response)), 0));
 
-    % A cutoff below the rounding level of the training rows (zero when
-    % every training OD is rounding noise) is raised to that level, the
-    % largest training tolerance. The same effective cutoff is reported
-    % as Limits.OrthogonalCutoff, used for the archetypes, and squared as
-    % QCritical, so ReducedQ > 1 exactly where OD exceeds the reported
-    % cutoff in every row (and ReducedQ stays a readable ratio).
-    odCutoff = max(odCutoff, max(tolerance));
+    % The reported cutoff is used for the archetypes and squared as
+    % QCritical, so ReducedQ > 1 exactly where OD exceeds it in every row.
     qCritical = max(odCutoff^2, realmin);
     sd = sdCal;
     od = odCal;
@@ -87,18 +87,13 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     Y = YTrain;
     if ~isempty(XTest)
         Xt = double(patworks.outliers.internal.applyPrefix(XTest, prefix, options.Metadata));
-        [sdTe, odTe, deviationsTe] = distances(estimator, Xt);
+        [sdTe, odTe] = distances(estimator, Xt);
+        odTe(odTe <= patworks.internal.robust.orthogonalTolerance(Xt, mx, roundingLevel)) = 0;
         sd = [sd; sdTe];
         od = [od; odTe];
         X = [X; Xt];
         Y = [Y; YTest];
-        tolerance = [tolerance; 64 * eps(max(abs(deviationsTe), [], 2)) * sqrt(p)];
     end
-    % An orthogonal distance at rounding level is 0, as RobustPLS counts
-    % it (od <= OrthogonalCutoff + tolerance, RobustPLS.diagnostics and
-    % rsimpls): with X of rank A every OD is rounding noise and the cutoff
-    % is 0, and such rows are inliers with Q = 0, not orthogonal outliers.
-    od(od <= tolerance) = 0;
     predicted = double(estimator.predict(X));
     predicted = predicted(:, options.Response);
     reference = Y(:, options.Response);

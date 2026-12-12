@@ -319,10 +319,15 @@ distance are those of the informative design `[1 T(:,1:StableComponents)]`
   "spectral-residual" (large orthogonal distance, regular residual) or
   "inlier". `Confidence` (0.95 by default) sets the cutoffs; at the
   model's own `Confidence` they equal its `ScoreCutoff` and
-  `OrthogonalCutoff`, except that an orthogonal cutoff below the rounding
-  level of the training rows (0 when X has rank A, every OD being rounding
-  noise) is raised to that level, 64·eps(max|x − x̄|)·√p, the largest over
-  the training rows; a distance at a row's own rounding level is 0.
+  `OrthogonalCutoff`. An orthogonal distance at most its row's rounding
+  level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖, is 0, for
+  training and new rows alike, as RobustPLS counts it (`InlierMask`,
+  `diagnostics`); ρ is the model's `OrthogonalRoundingLevel`, its
+  projection error on the span of X when X has rank A (0 otherwise). So a
+  training row is a "spectral-residual" exactly where `InlierMask` flags
+  its OD. With X of rank A every training OD is 0 and so is
+  `OrthogonalCutoff`; `QCritical` is then `realmin`, so `ReducedQ` is 0 for
+  rows in the model's span and above 1 for any row off it.
   Leverage, the studentized residual and Cook's
   distance are least-squares statistics and are left out.
 - **KernelPLS** fits Ŷ = TT'Y with orthonormal, centred scores (Rosipal &
