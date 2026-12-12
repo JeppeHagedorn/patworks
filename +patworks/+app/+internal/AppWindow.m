@@ -1338,18 +1338,15 @@ classdef (Abstract) AppWindow < handle
             end
             try
                 point = double(obj.Figure.CurrentPoint);
+                boxes = zeros(numel(shown), 4);
                 for k = 1:numel(shown)
-                    box = getpixelposition(shown(k), true);
-                    if box(3) < 2 || box(4) < 2
-                        % A collapsed axes (no room in a small window) is
-                        % not under the pointer, whatever its corner.
-                        continue
-                    end
-                    if numel(point) == 2 && point(1) >= box(1) && point(1) <= box(1) + box(3) && ...
-                            point(2) >= box(2) && point(2) <= box(2) + box(4)
-                        ax = shown(k);
-                        return
-                    end
+                    boxes(k, :) = getpixelposition(shown(k), true);
+                end
+                % A plot without area (not laid out) is under no pointer.
+                k = patworks.app.internal.PlotNavigation.under(point, boxes);
+                if k > 0
+                    ax = shown(k);
+                    return
                 end
             catch
                 % No pointer position (a hidden window): the fallbacks below.

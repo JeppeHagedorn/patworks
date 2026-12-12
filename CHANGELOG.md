@@ -901,7 +901,9 @@ All notable changes to **PATworks** are documented in this file.
     pointer: no click is needed to aim the keys. Plots redrawn with
     `cla reset` (Validation's method performance) get their buttons back;
     a redraw with new limits drops the saved view; the toolbars count in
-    `StartupSeconds`. Click and drag selection are unchanged.
+    `StartupSeconds`. Click and drag selection are unchanged. A plot with
+    no area (a window not laid out) is under no pointer
+    (`PlotNavigation.under`), so it never takes the keys from its neighbour.
   - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
     Shift+arrows (VariableSelection also V and the heat-map rows); keys
     typed into an editable table (Validation's criteria) stay the table's.

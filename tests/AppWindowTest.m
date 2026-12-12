@@ -219,6 +219,28 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(ismember(["Cmd+.", "Shift+arrows", "0", "Toolbar"], texts)));
         end
 
+        function keysAimAtTheBoxUnderThePointer(testCase)
+            % PlotNavigation.under: the first plot whose area holds the
+            % pointer; a plot without area holds no pointer. On the Ubuntu
+            % runner a hidden Model window was not laid out: every plot
+            % had height 0, and the pointer at the centre of the residual
+            % plot lay on the bottom edge of the curve plot (run
+            % 48996118380), which took the keys.
+            P = patworks.app.internal.PlotNavigation;
+            boxes = [0 200 400 100; 0 0 200 190; 210 0 190 190];
+            testCase.verifyEqual(P.under([300 95], boxes), 3);
+            testCase.verifyEqual(P.under([100 50], boxes), 2);
+            testCase.verifyEqual(P.under([100 250], boxes), 1);
+            testCase.verifyEqual(P.under([205 95], boxes), 0);    % in the gap
+            testCase.verifyEqual(P.under([200 100], boxes), 2);   % edges belong to the plot
+            testCase.verifyEqual(P.under([500 500], boxes), 0);
+            testCase.verifyEqual(P.under([], boxes), 0);
+            testCase.verifyEqual(P.under([NaN 1], boxes), 0);
+            testCase.verifyEqual(P.under([1 1], zeros(0, 4)), 0);
+            degenerate = [89.7429 107.257 175.957 0; 151.8 107.257 175.957 0];
+            testCase.verifyEqual(P.under([239.753 107.257], degenerate), 0);
+        end
+
         function plotsZoomAndPanFromKeysAndToolbar(testCase)
             % A trackpad in MATLAB Online on an iPad may deliver no scroll
             % or drag to a plot: + - 0 and Shift+arrows, and the axes

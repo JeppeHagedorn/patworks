@@ -23,6 +23,12 @@ classdef PlotNavigation
     %   "right", "up" and "down" move it by a quarter of the span, and
     %   "reset" resets the view.
     %
+    %   K = PlotNavigation.under(POINT, BOXES) is the first row of BOXES
+    %   (one [left bottom width height] per plot, in pixels) whose area
+    %   holds POINT, 0 if none: the plot the keys act on. A box without
+    %   area (a plot squeezed to nothing, or a window not laid out) is
+    %   under no pointer.
+    %
     %   See also patworks.app.internal.AppWindow
 
     properties (Constant)
@@ -147,6 +153,25 @@ classdef PlotNavigation
             home = getappdata(ax, 'PATworksHome');
             if numel(home) < 6 || ~isequal(ax.XLim, home{5}) || ~isequal(ax.YLim, home{6})
                 rmappdata(ax, 'PATworksHome');
+            end
+        end
+
+        function k = under(point, boxes)
+            %under - The first box (row of BOXES) whose area holds POINT, 0 if none
+            arguments
+                point double
+                boxes (:,4) double
+            end
+            k = 0;
+            if numel(point) ~= 2 || any(~isfinite(point))
+                return
+            end
+            inside = boxes(:, 3) > 0 & boxes(:, 4) > 0 & ...
+                point(1) >= boxes(:, 1) & point(1) <= boxes(:, 1) + boxes(:, 3) & ...
+                point(2) >= boxes(:, 2) & point(2) <= boxes(:, 2) + boxes(:, 4);
+            found = find(inside, 1);
+            if ~isempty(found)
+                k = found;
             end
         end
 

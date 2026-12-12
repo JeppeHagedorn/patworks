@@ -66,49 +66,67 @@ classdef AppModelTest < matlab.unittest.TestCase
             drawnow;
             residuals = app.Views.Residuals.Axes;
             predicted = app.Views.Predicted.Axes;
-            % No control has focus, as when the user has not clicked one
-            % (a hidden window on Linux may give one focus on opening).
+            % No control has focus, as when the user has not clicked one.
             try
                 app.Figure.CurrentObject = [];
             catch
                 % Not settable here: the log below names the focus.
             end
-            % A hidden window lays itself out asynchronously on some
-            % runners (Ubuntu): the plots move after the first drawnow.
-            % Aim at the centre of the residual plot once it stays put.
-            for attempt = 1:5
-                box = getpixelposition(residuals, true);
-                try
-                    app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
-                catch problem
-                    testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
-                end
+            % Aim at the centre of the residual plot once it is laid out
+            % and stays put. On the Ubuntu runner a hidden Model window is
+            % not laid out (every plot has height 0, run 48996118380): a
+            % pointer is then over no plot, and the keys act on the plot
+            % zoomed last, at first the top one (the curve). Which plot is
+            % under a pointer is checked without a window in
+            % AppWindowTest/keysAimAtTheBoxUnderThePointer.
+            box = getpixelposition(residuals, true);
+            for attempt = 1:20
                 drawnow;
-                if isequal(getpixelposition(residuals, true), box)
+                previous = box;
+                box = getpixelposition(residuals, true);
+                if all(box(3:4) > 0) && isequal(box, previous)
                     break
                 end
+                pause(0.1);
             end
+            laidOut = all(box(3:4) > 0);
+            try
+                app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
+            catch problem
+                testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
+            end
+            drawnow;
             % A hidden window on some runners does not keep a CurrentPoint
             % set from code; the keys then have no pointer to follow.
             point = double(app.Figure.CurrentPoint);
             testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, ...
                 "The figure did not keep the CurrentPoint set from code: " + mat2str(point), AbsTol=1);
             aim = app.keyTarget();
-            fprintf("zoom keys: %s\n", describeKeyTarget(aim, residuals, predicted));
+            fprintf("zoom keys: residual plot %s (laid out %d); %s\n", mat2str(box, 6), laidOut, ...
+                describeKeyTarget(aim, residuals, predicted));
             testCase.verifyFalse(aim.TextEntry, "Focus on a text field: " + aim.Focus);
-            testCase.verifyTrue(isequal(aim.Target, residuals), ...
-                "The keys aim at " + targetName(aim.Target, residuals, predicted) + ", not the residuals");
-            before = {residuals.XLim, predicted.XLim};
+            testCase.verifyEqual(aim.Shown, 3);
+            if laidOut
+                expected = residuals;
+            else
+                expected = app.Axes.Curve;
+            end
+            testCase.verifyTrue(isequal(aim.Target, expected), ...
+                "The keys aim at " + targetName(aim.Target, residuals, predicted) + ...
+                sprintf(" (laid out %d)", laidOut));
+            plots = [app.Axes.Curve, predicted, residuals];
+            others = plots(plots ~= expected);
+            before = expected.XLim;
+            untouched = get(others, {'XLim', 'YLim'});
             highlighted = app.Highlighted;
             key(app, 'equal');
-            fprintf("zoom keys: pointer %s, residuals %s -> %s, predicted %s -> %s\n", mat2str(point), ...
-                mat2str(before{1}, 4), mat2str(residuals.XLim, 4), mat2str(before{2}, 4), ...
-                mat2str(predicted.XLim, 4));
-            testCase.verifyEqual(diff(residuals.XLim), diff(before{1}) / 2, RelTol=1e-9);
-            testCase.verifyEqual(predicted.XLim, before{2});
+            fprintf("zoom keys: pointer %s, target %s -> %s\n", mat2str(point, 6), ...
+                mat2str(before, 4), mat2str(expected.XLim, 4));
+            testCase.verifyEqual(diff(expected.XLim), diff(before) / 2, RelTol=1e-9);
+            testCase.verifyEqual(get(others, {'XLim', 'YLim'}), untouched);
             testCase.verifyEqual(app.Highlighted, highlighted);
             key(app, '0');
-            testCase.verifyEqual(residuals.XLim, before{1}, RelTol=1e-6);
+            testCase.verifyEqual(expected.XLim, before, RelTol=1e-6);
         end
 
         function zoomKeysTypedIntoAFieldDoNotZoom(testCase)
