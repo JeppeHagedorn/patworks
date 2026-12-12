@@ -466,6 +466,32 @@ classdef (Abstract) AppWindow < handle
         end
     end
 
+    methods (Hidden)
+        function info = keyTarget(obj)
+            %keyTarget - Where + - 0 and Shift+arrows would act now (tests, diagnostics)
+            %   INFO = keyTarget(W) is a struct with Focus (the class of the
+            %   control with keyboard focus, "" if none), TextEntry (true
+            %   when that control takes the keys as typing, so they do not
+            %   zoom), NavAxes (how many plots zoom from the keys), Shown
+            %   (how many of them are visible), Point (the figure's
+            %   CurrentPoint) and Target (the axes the keys would act on,
+            %   [] if none).
+            info = struct('Focus', "", 'TextEntry', false, 'NavAxes', numel(obj.NavAxes), ...
+                'Shown', 0, 'Point', [], 'Target', []);
+            if ~obj.hasWindow()
+                return
+            end
+            focus = obj.focusedComponent();
+            if ~isempty(focus) && isvalid(focus)
+                info.Focus = string(class(focus));
+            end
+            info.TextEntry = isTextEntry(focus);
+            info.Shown = nnz(arrayfun(@(a) isvalid(a) && isShown(a), obj.NavAxes));
+            info.Point = double(obj.Figure.CurrentPoint);
+            info.Target = obj.navigationTarget();
+        end
+    end
+
     methods (Static, Hidden)
         function mustBePosition(value)
             %mustBePosition - Empty, or [left bottom width height] with a positive size

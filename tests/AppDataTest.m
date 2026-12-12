@@ -425,6 +425,9 @@ classdef AppDataTest < matlab.unittest.TestCase
             app = testCase.launch(d);
             ax = app.Views.Spectra.Axes;
             full = ax.XLim;
+            aim = app.keyTarget();
+            fprintf("zoom keys: focus %s (text entry %d), %d nav axes (%d shown), target is the spectra %d\n", ...
+                aim.Focus, aim.TextEntry, aim.NavAxes, aim.Shown, isequal(aim.Target, ax));
             key(app, 'equal');
             testCase.verifyEqual(diff(ax.XLim), diff(full) / 2, RelTol=1e-9);
             testCase.verifyEqual(mean(ax.XLim), mean(full), RelTol=1e-9);

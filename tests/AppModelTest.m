@@ -66,18 +66,38 @@ classdef AppModelTest < matlab.unittest.TestCase
             drawnow;
             residuals = app.Views.Residuals.Axes;
             predicted = app.Views.Predicted.Axes;
-            box = getpixelposition(residuals, true);
+            % No control has focus, as when the user has not clicked one
+            % (a hidden window on Linux may give one focus on opening).
             try
-                app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
-            catch problem
-                testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
+                app.Figure.CurrentObject = [];
+            catch
+                % Not settable here: the log below names the focus.
             end
-            drawnow;
+            % A hidden window lays itself out asynchronously on some
+            % runners (Ubuntu): the plots move after the first drawnow.
+            % Aim at the centre of the residual plot once it stays put.
+            for attempt = 1:5
+                box = getpixelposition(residuals, true);
+                try
+                    app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
+                catch problem
+                    testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
+                end
+                drawnow;
+                if isequal(getpixelposition(residuals, true), box)
+                    break
+                end
+            end
             % A hidden window on some runners does not keep a CurrentPoint
             % set from code; the keys then have no pointer to follow.
             point = double(app.Figure.CurrentPoint);
             testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, ...
                 "The figure did not keep the CurrentPoint set from code: " + mat2str(point), AbsTol=1);
+            aim = app.keyTarget();
+            fprintf("zoom keys: %s\n", describeKeyTarget(aim, residuals, predicted));
+            testCase.verifyFalse(aim.TextEntry, "Focus on a text field: " + aim.Focus);
+            testCase.verifyTrue(isequal(aim.Target, residuals), ...
+                "The keys aim at " + targetName(aim.Target, residuals, predicted) + ", not the residuals");
             before = {residuals.XLim, predicted.XLim};
             highlighted = app.Highlighted;
             key(app, 'equal');
@@ -89,6 +109,43 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Highlighted, highlighted);
             key(app, '0');
             testCase.verifyEqual(residuals.XLim, before{1}, RelTol=1e-6);
+        end
+
+        function zoomKeysTypedIntoAFieldDoNotZoom(testCase)
+            % With a numeric field focused, + - 0 are the field's own:
+            % typing into it never zooms or resets a plot.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            drawnow;
+            field = control(app, 'GridFrom');   % a spinner: typed digits and signs are its own
+            testCase.assertNumElements(field, 1);
+            try
+                app.Figure.CurrentObject = field;
+            catch problem
+                testCase.assumeFail("CurrentObject cannot be set here: " + string(problem.message));
+            end
+            testCase.assumeEqual(app.Figure.CurrentObject, field);
+            aim = app.keyTarget();
+            fprintf("zoom keys in a field: %s\n", describeKeyTarget(aim, app.Views.Residuals.Axes, ...
+                app.Views.Predicted.Axes));
+            testCase.verifyTrue(aim.TextEntry, "Not text entry: " + aim.Focus);
+            axesList = [app.Axes.Curve; app.Views.Predicted.Axes; app.Views.Residuals.Axes];
+            before = get(axesList, {'XLim', 'YLim'});
+            for name = ["equal" "add" "hyphen" "subtract" "0"]
+                key(app, char(name));
+                testCase.verifyEqual(get(axesList, {'XLim', 'YLim'}), before, name);
+            end
+            % Once the field has no focus, the same key zooms a plot again.
+            try
+                app.Figure.CurrentObject = [];
+            catch
+                % Not settable here: the rest of the check is skipped.
+            end
+            if isempty(app.Figure.CurrentObject)
+                key(app, 'equal');
+                testCase.verifyNotEqual(get(axesList, {'XLim', 'YLim'}), before, ...
+                    "No plot zoomed once the field lost focus");
+            end
         end
 
         function replicateScansStayInOneDefaultSplit(testCase)
@@ -722,6 +779,29 @@ end
 
 function press(button)
     button.ButtonPushedFcn(button, []);
+end
+
+function text = describeKeyTarget(aim, residuals, predicted)
+    % One line on where the zoom keys act: focus, plots and target.
+    focus = aim.Focus;
+    if focus == ""
+        focus = "none";
+    end
+    text = sprintf("focus %s (text entry %d), %d nav axes (%d shown), point %s, target %s", ...
+        focus, aim.TextEntry, aim.NavAxes, aim.Shown, mat2str(aim.Point, 6), ...
+        targetName(aim.Target, residuals, predicted));
+end
+
+function name = targetName(target, residuals, predicted)
+    if isempty(target)
+        name = "none";
+    elseif isequal(target, residuals)
+        name = "residuals";
+    elseif isequal(target, predicted)
+        name = "predicted";
+    else
+        name = "other axes " + mat2str(getpixelposition(target, true), 6);
+    end
 end
 
 function key(app, name, modifiers)
