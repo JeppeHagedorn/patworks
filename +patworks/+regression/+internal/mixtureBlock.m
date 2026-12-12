@@ -4,6 +4,35 @@ function [Z, execution] = mixtureBlock(A, B, nonnegative, fixed, total, nJobs, t
     %   nonnegative row mask M, fixed finite entries F (NaN free), and
     %   optional closure sum T.
     %
+    %   Problem, per column b of B (x = column of Z, A shared, k columns):
+    %       minimise 0.5*||A*x - b||^2
+    %       subject to x_i >= 0 for i in M, x_i = F_i where F is finite,
+    %       and sum(x) = T (closure) when T is given.
+    %   Method: the Lawson-Hanson active-set NNLS algorithm (Lawson & Hanson
+    %   1974, ch. 23), in the cross-product form of Bro & De Jong (1997):
+    %   it works on G = A'*A and h = A'*b, formed once and shared by all
+    %   columns. Unconstrained variables are always in the passive (free)
+    %   set. Fixed entries are moved to the right-hand side. The closure is
+    %   handled inside every passive-set solve by the null-space method
+    %   (passiveSolve), and in the optimality test by its multiplier mu.
+    %   KKT conditions with closure, with dual w = h - G*x = A'*(b - A*x):
+    %       w_i - mu = 0  for passive i (free, or bounded with x_i > 0),
+    %       w_i - mu <= 0 for bounded i held at x_i = 0,
+    %   mu being the Lagrange multiplier of sum(x) = T (mu = 0 without
+    %   closure, giving Lawson-Hanson's w_i <= 0 test). The returned x is
+    %   the exact constrained optimum, up to the tolerances, not a clipped
+    %   or renormalised unconstrained fit.
+    %   TOLERANCE: a bounded variable enters only if w_i - mu exceeds
+    %   TOLERANCE*max(|h|, |G*x|), i.e. relative to the size of the normal
+    %   equations. MAXITERATIONS bounds both the outer (entering) and the
+    %   total inner (leaving) steps (patworks:regression:NNLSConvergence).
+    %
+    %   References:
+    %       Lawson, C.L., Hanson, R.J. (1974). Solving Least Squares
+    %       Problems. Prentice-Hall (SIAM reprint 1995).
+    %       Bro, R., De Jong, S. (1997). A fast non-negativity-constrained
+    %       least squares algorithm. Journal of Chemometrics 11, 393-401.
+    %
     %   See also linearSolve, patworks.internal.executeTasks
 
     k = size(A, 2);
@@ -42,6 +71,11 @@ function [Z, execution] = mixtureBlock(A, B, nonnegative, fixed, total, nJobs, t
         return
     end
 
+    % Divide A and B by the same constant: the solution Z is unchanged,
+    % while G = A'*A and H = A'*B stay far from overflow and underflow
+    % whatever the units of the data (checked just below), and the
+    % relative tolerances see numbers of order one. The closure total T is
+    % a constraint on Z, so it is not rescaled.
     unit = max(abs(A), [], 'all');
     if unit > 0
         A = A / unit;
@@ -78,6 +112,12 @@ function Z = solveBlock(A, B, G, H, bounded, fixed, total, tolerance, maxIterati
     pending = 1:size(B, 2);
 
     % Resolve columns whose unconstrained optimum already satisfies bounds.
+    % The problem is convex, so a feasible unconstrained minimiser is the
+    % exact constrained optimum; only the other columns need the active
+    % set. The normal equations G\H are used while rcond(G) > 1e-10
+    % (cond(A) below about 1e5, so the relative error of the normal
+    % equations, about cond(A)^2*eps, stays below about 1e-6); otherwise
+    % linearSolve works on A itself (SVD), which avoids squaring cond(A).
     if all(isnan(fixed), 'all') && isempty(total)
         if rcond(G) > 1e-10
             candidate = G \ H;
@@ -119,6 +159,8 @@ function Z = solveBlock(A, B, G, H, bounded, fixed, total, tolerance, maxIterati
 end
 
 function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
+    % Lawson-Hanson NNLS for one column (see the header), with free
+    % variables always passive and an optional closure sum(x) = TOTAL.
     k = numel(h);
     x = zeros(k, 1);
     passive = ~bounded;
@@ -133,6 +175,11 @@ function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
             return
         end
         if ~any(passive)
+            % x = 0 violates a nonzero closure, so one variable must start
+            % passive to carry it: the one whose column of A is best
+            % correlated with b, h_i/||a_i|| (sqrt(diag(G)) = column norms),
+            % Lawson-Hanson's first choice made scale-free. It starts at
+            % x_i = TOTAL >= 0, a feasible point.
             [~, first] = max(h ./ max(sqrt(diag(G)), eps));
             passive(first) = true;
         end
@@ -144,6 +191,8 @@ function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
     for iteration = 1:maxIterations
         product = G * x;
         dual = h - product;
+        % Closure multiplier: all passive w_i equal mu at the passive-set
+        % optimum, so their mean estimates it (averaging out round-off).
         mu = 0;
         if ~isempty(total)
             mu = mean(dual(passive));
@@ -154,11 +203,20 @@ function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
         violation(~eligible) = -Inf;
         [largest, index] = max(violation);
         if largest <= tol || ~any(eligible)
+            % KKT satisfied. Defensive clean-up: a bounded entry within 16
+            % ulps of the largest |x| below zero is round-off and is set
+            % to exactly 0 (the inner loop leaves every bounded passive
+            % entry positive, so larger negatives do not occur).
             roundoff = 16 * eps(max(abs(x)));
             x(bounded & x < 0 & x >= -roundoff) = 0;
             return
         end
 
+        % Lawson-Hanson inner loop: the most violating variable enters; if
+        % the passive-set solution z has bounded entries <= 0, step from x
+        % towards z as far as feasibility allows (alpha = min x_i/(x_i-z_i)
+        % over those entries), drop the variables that reach zero, and
+        % solve again.
         passive(index) = true;
         while true
             updates = updates + 1;
@@ -184,6 +242,8 @@ function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
             x = x + alpha * (z - x);
 
             blocking = find(bad);
+            % Variables that reach zero at (or within round-off of) the
+            % same step leave together, which avoids cycling on ties.
             hit = steps <= alpha + 16 * eps(max(1, abs(alpha)));
             dropped = false(k, 1);
             dropped(blocking(hit)) = true;
@@ -203,6 +263,13 @@ function x = activeSolve(A, b, G, h, bounded, total, tolerance, maxIterations)
 end
 
 function z = passiveSolve(A, b, G, h, total)
+    % Least squares on the passive columns. Without closure: normal
+    % equations when well conditioned (rcond > 1e-10), else linearSolve
+    % on A. With closure sum(z) = TOTAL, the null-space method: z = z0 +
+    % N*y with the particular solution z0 = TOTAL/c (equal shares) and N
+    % an orthonormal basis of the null space of ones(1,c) (the last c-1
+    % columns of the QR factor of ones(c,1)); y solves the unconstrained
+    % problem min ||A*N*y - (b - A*z0)||, so sum(z) = TOTAL holds exactly.
     if isempty(total)
         if rcond(G) > 1e-10
             z = G \ h;

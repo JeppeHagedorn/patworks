@@ -681,6 +681,26 @@ All notable changes to **PATworks** are documented in this file.
   `docs/APPS.md`.
 
 ### Changed
+- Help and comments of the PLS engines, PLS-DA and the bootstrap core
+  describe their algorithms and cite them. `regression.PLS` help: the
+  `patworks:regression:UnstableComponents` warning and its relative
+  stopping rule, `MaxStableComponents`, the score scale per `Algorithm`
+  (unnormalised for IKPLS, orthonormal for SIMPLS and DSPLS; coefficients
+  and predictions do not depend on it) and References (Dayal & MacGregor
+  1997, de Jong 1993, Andersson 2009, Wold et al. 2001).
+  `classification.PLSDA` help: the decision rule (Euclidean distance to
+  class centroids in unwhitened score space) and its implications (Barker &
+  Rayens 2003, Brereton & Lloyd 2014). The IKPLS and SIMPLS/DSPLS
+  recurrences, the bootstrap intervals (BCa, basic, percentile, sup-t),
+  resampling schemes (circular blocks, wild Rademacher/Mammen), alignment
+  (signed matching, orthogonal Procrustes) and Jackknife+-after-bootstrap,
+  and the Lawson-Hanson active-set solver with closure are commented
+  against their papers. Also commented and cited: `SparsePCA` (Witten,
+  Tibshirani & Hastie 2009), `SavGol` (Savitzky & Golay 1964; the
+  short-spectrum `"interp"` fallback is now in the help), the refit Cook's
+  distance, `PairedBarlowRegressor`, `PredictorEnvelope`, the synthetic
+  pairs of `ConsistencyRegressor`, the agreement statistics of
+  `assessMethodPerformance` and `limitOfDetection`. No behaviour changes.
 - `README.md` rewritten for 1.0: what sets PATworks apart (leak-free
   validation, no vendor runtime, value classes, apps that write the exact
   script, independent reference tests), two quick starts (the Workbench on
