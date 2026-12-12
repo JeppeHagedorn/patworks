@@ -123,7 +123,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %   PLSDA adds
     %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2(C;A))),
     %   OrthogonalCutoff ((m + s*z_C)^(3/2), univariate MCD of OD^(2/3) of
-    %   the training rows, at least their rounding level) and
+    %   the training rows; an OD at its row's rounding level is 0, as
+    %   RobustPLS counts it, so a rank-A X gives a cutoff of 0) and
     %   StandardizedResidualCutoff (sqrt(chi2(C;1))).
     %   Limits a model does not define are NaN.
     %

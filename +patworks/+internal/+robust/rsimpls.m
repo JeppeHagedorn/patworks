@@ -33,6 +33,11 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     %   distance Wilson-Hilferty cutoff; response residual distance cutoff
     %   sqrt(chi2Quantile(CUTOFF,Q)). Exactly fitted residual directions
     %   give distance 0 for roundoff-sized residuals and Inf otherwise.
+    %   An orthogonal distance at most its row's rounding level
+    %   (orthogonalTolerance, with OrthogonalRoundingLevel from
+    %   projectionRoundingLevel) is 0, both for the cutoff and for
+    %   InlierMask: a row is an orthogonal inlier when that OD is at most
+    %   the cutoff, so with X of rank A every row is.
     %
     %   See also Hubert, M. & Vanden Branden, K. (2003), Robust methods for
     %   partial least squares regression, J. Chemometrics 17, 537-549;
@@ -192,7 +197,11 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     deviations = X - xCenter;
     residualX = deviations - scores * xLoadings.';
     od = sqrt(sum(residualX .^ 2, 2));
-    odTolerance = 64 * eps(max(abs(deviations), [], 2)) * sqrt(p);
+    % An OD at its row's rounding level (row magnitude and the model's
+    % projection error on its own span) is 0: with X of rank A every OD.
+    roundingLevel = patworks.internal.robust.projectionRoundingLevel( ...
+        X, predictorRank, rotations, xLoadings);
+    odTolerance = patworks.internal.robust.orthogonalTolerance(X, xCenter, roundingLevel);
     odForCutoff = od;
     odForCutoff(od <= odTolerance) = 0;
     transformed = odForCutoff .^ (2 / 3);
@@ -216,5 +225,6 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         'ScoreDistance', sd, 'OrthogonalDistance', od, 'ResponseDistance', responseDistance, ...
         'ScoreCutoff', sqrt(patworks.internal.robust.chi2Quantile(cutoff, fitted)), ...
         'OrthogonalCutoff', odLimit, 'ResponseCutoff', responseLimit, ...
-        'InlierMask', od <= odLimit + odTolerance & responseDistance <= responseLimit);
+        'OrthogonalRoundingLevel', roundingLevel, ...
+        'InlierMask', odForCutoff <= odLimit & responseDistance <= responseLimit);
 end
