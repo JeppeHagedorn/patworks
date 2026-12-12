@@ -35,6 +35,11 @@ Definitions (all models):
   the k-th powers of all its eigenvalues; the zero eigenvalues of the
   rank-deficient S add nothing, so no eigenvalue threshold is needed).
 
+"T2Agreement" pins the PLS T2 limits at Confidence 0.8 and which rows exceed
+the limit of their cohort (calibration rows the calibration limit, test rows
+the new-row limit): the flags every PATworks T2 tool must reproduce for this
+model (HotellingT2, sampleDiagnostics, OutlierTriagePlot, the inspectors).
+
 Needs numpy and scipy. Run from the repository root:
     python3 tests/fixtures/make_sample_diagnostics_fixture.py
 """
@@ -230,6 +235,17 @@ def main():
     pls = pls_case(Xc, yc, Xt, yt)
     del pls["_comment"]
     out.update(pls)
+    agreement_confidence = 0.8
+    cal, pred = t2_limits(N_CAL, A, agreement_confidence)
+    t2 = np.array(pls["T2"])
+    outside = np.concatenate([t2[:N_CAL] > cal, t2[N_CAL:] > pred])
+    out["T2Agreement"] = {
+        "_comment": "PLS T2 limits at Confidence 0.8 and the rows above the limit of their cohort.",
+        "Confidence": agreement_confidence,
+        "T2CalibrationLimit": cal,
+        "T2PredictionLimit": pred,
+        "Outside": [bool(v) for v in outside],
+    }
     labels = [LABELS[i % 3] for i in range(1, N_CAL + N_TEST + 1)]
     out["PCR"] = pcr_case(Xc, yc, Xt, yt)
     out["PLSDA"] = plsda_case(Xc, Xt, labels[:N_CAL], labels[N_CAL:])

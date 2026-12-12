@@ -11,6 +11,10 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
     %   Cook's distance (NaN: they are not in the fit); their assay class
     %   comes from the prediction-form studentized residual, their T² from
     %   the new-row limit, and the 3-D view draws them at Cook's = 0.
+    %   T² (N-1 score variances) and its two limits (calibration rows:
+    %   HotellingT2.CalibrationLimit; test rows: PredictionLimit) are those
+    %   of patworks.outliers.HotellingT2, sampleDiagnostics and the
+    %   inspectors; docs/DIAGNOSTICS.md lists which tool uses which limit.
     %
     %   Options:
     %       XTest, YTest       - test cohort (YTest required with XTest)

@@ -14,9 +14,15 @@ function h = outlierMap(model, data, options)
     %       bad leverage        - both above: extreme and badly modelled
     %
     %   Both statistics are plotted on their own (squared) scale. T² uses
-    %   patworks.outliers.HotellingT2 with its limit for new samples,
-    %   A(n²-1)/(n(n-A))·F (PredictionLimit; calibration samples have the
-    %   slightly lower exact limit in H.Info.T2CalibrationLimit), and Q uses
+    %   patworks.outliers.HotellingT2 (N-1 score variances) and ONE limit
+    %   for every plotted row, the limit for new samples
+    %   A(n²-1)/(n(n-A))·F (PredictionLimit), calibration rows included.
+    %   The exact limit of a calibration row is lower
+    %   (H.Info.T2CalibrationLimit), so a calibration sample between the
+    %   two limits is "regular" here but flagged by sampleDiagnostics,
+    %   OutlierTriagePlot, the Diagnostics window, the inspectors and
+    %   predict(HotellingT2, X, Cohort="calibration"), which compare each
+    %   cohort with its own limit (docs/DIAGNOSTICS.md). Q uses
     %   patworks.outliers.QResiduals (Jackson-Mudholkar limit by default),
     %   in the units of the model input (after preprocessing). The limits
     %   are set on the Calibration data; by default the rows of D with

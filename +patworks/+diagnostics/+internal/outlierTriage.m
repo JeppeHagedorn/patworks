@@ -55,8 +55,8 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     % T² and Q of the calibration cohort. T² uses score variances with an
     % N-1 divisor for every model, with the exact limit of a calibration
     % row for the calibration cohort and of a new row for the others
-    % (Tracy, Young & Mason 1992): for PLS the HotellingT2 values and
-    % limits rescaled from its N divisor, for PCR the PCA part (pcrLatent).
+    % (Tracy, Young & Mason 1992): for PLS those of HotellingT2 (the same
+    % definition), for PCR those of the PCA part (pcrLatent).
     isPCR = isa(finalStep(model), 'patworks.regression.PCR');
     if isPCR
         pcr = patworks.diagnostics.internal.pcrLatent(model, XTrain, options.XTest, ...
@@ -72,11 +72,10 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             XTrain, YTrain, Metadata=options.Metadata);
         qDet = patworks.outliers.QResiduals(model, Confidence=options.Confidence).fit( ...
             XTrain, YTrain, Metadata=options.Metadata);
-        divisor = (nCal - 1) / nCal; % HotellingT2 uses N-divisor score variances for PLS
-        t2CalLimit = t2Det.CalibrationLimit * divisor;
-        t2PredLimit = t2Det.PredictionLimit * divisor;
+        t2CalLimit = t2Det.CalibrationLimit;
+        t2PredLimit = t2Det.PredictionLimit;
         qLim = max(qDet.CriticalValue, realmin);
-        t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata)) * divisor;
+        t2Cal = double(t2Det.predictResiduals(XTrain, Metadata=options.Metadata));
         qCal = double(qDet.predictResiduals(XTrain, Metadata=options.Metadata));
         scoresCal = latentScores(model, XTrain, options.Metadata);
     end
@@ -191,7 +190,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             qTeRaw = pcr.QTest;
             scoresTe = pcr.ScoresTest;
         else
-            t2TeRaw = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata)) * divisor;
+            t2TeRaw = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata));
             qTeRaw = double(qDet.predictResiduals(XTest, Metadata=options.Metadata));
             scoresTe = latentScores(model, XTest, options.Metadata);
             if stable < double(infData.ComponentCounts(end))

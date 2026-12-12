@@ -105,19 +105,56 @@ classdef OutliersTest < matlab.unittest.TestCase
             detector = detector.fit(X);
 
             testCase.verifyEqual(detector.predictResiduals(X),[1;0;1],AbsTol=1e-12);
-            testCase.verifyEqual(detector.CriticalValue,2/3,AbsTol=1e-11);
+            % New-row limit A(N^2-1)/(N(N-A))*F(0.5;1,2) = 8/6 * 2/3.
+            testCase.verifyEqual(detector.CriticalValue,8/9,AbsTol=1e-11);
+            testCase.verifyEqual(detector.PredictionLimit,8/9,AbsTol=1e-11);
             testCase.verifyEqual(detector.predict(X),[-1;1;-1]);
         end
 
-        function hotellingUsesPLSPopulationScoreVariance(testCase)
+        function hotellingUsesPLSSampleScoreVariance(testCase)
+            % Scores of x = 1:4 are proportional to x - 2.5; their variance
+            % on an N-1 divisor is 5/3 (in score units), as for PCA.
             X = (1:4).';
             model = fit(patworks.regression.PLS(NumComponents=1), ...
                 X,2*X+3);
             detector = fit(patworks.outliers.HotellingT2(model),X);
+            pca = fit(patworks.outliers.HotellingT2( ...
+                fit(patworks.decomposition.PCA(NumComponents=1),X)),X);
 
             values = detector.predictResiduals(X);
 
-            testCase.verifyEqual(values,[1.8;0.2;0.2;1.8],AbsTol=1e-12);
+            testCase.verifyEqual(values,[1.35;0.15;0.15;1.35],AbsTol=1e-12);
+            testCase.verifyEqual(values,pca.predictResiduals(X),AbsTol=1e-12);
+            testCase.verifyEqual(detector.CriticalValue,pca.CriticalValue,AbsTol=1e-12);
+        end
+
+        function hotellingPredictUsesTheLimitOfTheCohort(testCase)
+            % N = 6, A = 1, Confidence = 0.9: calibration limit
+            % (N-1)^2/N * Beta^-1(0.9; 1/2, 2) = 2.2162 and new-row limit
+            % (N^2-1)/(N(N-1)) * F^-1(0.9; 1, 5) = 4.7372 (scipy). The two
+            % end rows have T² = 2.3884: above the first, below the second.
+            X = [-2.5; -1.5; -0.5; 0.5; 1.5; 2.5].^3;
+            model = fit(patworks.decomposition.PCA(NumComponents=1),X);
+            detector = fit(patworks.outliers.HotellingT2(model,Confidence=0.9),X);
+            n = 6;
+            calibration = (n-1)^2/n*betaincinv(0.9,1/2,(n-2)/2);
+            x = betaincinv(0.9,1/2,(n-1)/2);
+            prediction = (n^2-1)/(n*(n-1))*(n-1)*x/(1-x);
+            testCase.verifyEqual(detector.CalibrationLimit,calibration,RelTol=1e-10);
+            testCase.verifyEqual(detector.PredictionLimit,prediction,RelTol=1e-10);
+            testCase.verifyEqual(detector.CriticalValue,prediction,RelTol=1e-10);
+            t2 = detector.predictResiduals(X);
+            expectedCal = ones(n,1); expectedCal(t2 > calibration) = -1;
+            expectedNew = ones(n,1); expectedNew(t2 > prediction) = -1;
+            testCase.verifyEqual(calibration,2.2161559728065856,RelTol=1e-9);
+            testCase.verifyEqual(prediction,4.737156604684081,RelTol=1e-9);
+            testCase.verifyEqual(expectedCal,[-1;1;1;1;1;-1]);
+            testCase.verifyEqual(expectedNew,ones(n,1));
+            testCase.verifyEqual(detector.predict(X,Cohort="calibration"),expectedCal);
+            testCase.verifyEqual(detector.predict(X),expectedNew);
+            testCase.verifyEqual(detector.fitPredict(X),expectedNew);
+            testCase.verifyError(@() detector.predict(X,Cohort="train"), ...
+                'MATLAB:validators:mustBeMember');
         end
 
     end
@@ -128,8 +165,8 @@ classdef OutliersTest < matlab.unittest.TestCase
             % T² is then the Mahalanobis distance and the exact limits hold.
             % About 5 % of calibration samples exceed CalibrationLimit
             % (Tracy, Young & Mason 1992) and about 5 % of new samples exceed
-            % PredictionLimit (Jackson 1991), for PCA (n-1 score variances)
-            % and PLS (n divisor, scaled by n/(n-1)).
+            % PredictionLimit (Jackson 1991), for PCA and PLS (both on n-1
+            % score variances).
             stream = RandStream('mt19937ar','Seed',testSupport.seed(2027));
             p = 3; n = 40; reps = 60; numNew = 200;
             mixing = [1 0 0;0.6 0.8 0;0.3 -0.2 0.9];
@@ -149,14 +186,15 @@ classdef OutliersTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(mean(rates,1),repmat(0.05,1,4),AbsTol=0.012);
 
-            % Closed forms for n = 40, A = 3; CriticalValue keeps the legacy form.
+            % Closed forms for n = 40, A = 3; CriticalValue is PredictionLimit.
             x = betaincinv(0.95,p/2,(n-p)/2);
             F = (n-p)/p*x/(1-x);
             testCase.verifyEqual(a.PredictionLimit,p*(n^2-1)/(n*(n-p))*F,RelTol=1e-10);
             testCase.verifyEqual(a.CalibrationLimit,(n-1)^2/n*betaincinv(0.95,p/2,(n-p-1)/2), ...
                 RelTol=1e-10);
-            testCase.verifyEqual(b.PredictionLimit,n/(n-1)*a.PredictionLimit,RelTol=1e-10);
-            testCase.verifyEqual(a.CriticalValue,p*(n-1)/(n-p)*F,RelTol=1e-10);
+            testCase.verifyEqual(b.PredictionLimit,a.PredictionLimit,RelTol=1e-10);
+            testCase.verifyEqual(b.CalibrationLimit,a.CalibrationLimit,RelTol=1e-10);
+            testCase.verifyEqual(a.CriticalValue,a.PredictionLimit,RelTol=1e-12);
         end
     end
 

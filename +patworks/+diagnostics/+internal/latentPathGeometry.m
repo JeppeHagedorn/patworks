@@ -4,7 +4,8 @@ function geometry=latentPathGeometry(model)
     %   No reference or query data can alter the returned model geometry.
     %
     %   The squared Mahalanobis statistic follows Hotelling's score-space
-    %   formulation. Native PLS retains its population-variance convention;
+    %   formulation. Native PLS divides by its score variances on an N-1
+    %   divisor, the definition of patworks.outliers.HotellingT2;
     %   empirical limits avoid a Gaussian/Phase-I/Phase-II coverage claim.
     %   Jackson and Mudholkar (1979), Technometrics 21, 341-349, define Q
     %   after a retained PCA prefix. NIST/SEMATECH, sections 6.3.4.1 and
@@ -39,8 +40,8 @@ function geometry=latentPathGeometry(model)
     else
         kind="pls";label="LV";count=model.NumComponents;maximum=model.MaxStableComponents;
         origin=double(model.XMean);scale=double(model.XStd);projection=double(model.XRotations);
-        covariance=diag(double(var(model.XScores,1,1)));dtype=string(model.DType);
-        definition="Native PLS raw score squares divided by fitted training-score population variances, at the model origin.";
+        covariance=diag(double(var(model.XScores,0,1)));dtype=string(model.DType);
+        definition="Native PLS raw score squares divided by fitted training-score variances (N-1 divisor, as HotellingT2), at the model origin.";
     end
     count=double(count);maximum=min([double(maximum),fitted,count]);
     covariance=(covariance+covariance.')/2;

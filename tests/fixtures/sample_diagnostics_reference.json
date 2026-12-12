@@ -375,6 +375,32 @@
  "T2CalibrationLimit": 5.069659860587418,
  "T2PredictionLimit": 9.01943211615734,
  "QCritical": 0.0013938921414401299,
+ "T2Agreement": {
+  "_comment": "PLS T2 limits at Confidence 0.8 and the rows above the limit of their cohort.",
+  "Confidence": 0.8,
+  "T2CalibrationLimit": 3.0624985472085102,
+  "T2PredictionLimit": 4.285271055164784,
+  "Outside": [
+   true,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   true,
+   false,
+   true,
+   true,
+   true
+  ]
+ },
  "PCR": {
   "_comment": "PCR, A=2: SVD of the centred calibration spectra, least squares on the scores.",
   "NumComponents": 2,

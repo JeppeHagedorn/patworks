@@ -46,8 +46,18 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   Seed and NumBootstraps (getValidationStatistics), Visible, FigSize.
     %
     %   Properties: RMSETrain, RMSETest, RMSEVal, R2..., SEP..., Syx...,
-    %   Slope... (per dataset), HotellingT2Limit, QResidualsLimit, Model,
-    %   Estimator, Datasets, NumComponents, NumSamples, Axis.
+    %   Slope... (per dataset), HotellingT2Limit (the T² limit of a test or
+    %   validation row, HotellingT2.PredictionLimit),
+    %   HotellingT2CalibrationLimit (of a calibration row,
+    %   HotellingT2.CalibrationLimit), QResidualsLimit, Model, Estimator,
+    %   Datasets, NumComponents, NumSamples, Axis.
+    %   T² divides the scores by their calibration variances on an N-1
+    %   divisor; the distance figure and showDiagnostic draw the limit of
+    %   each cohort (calibration rows: the calibration limit, when the
+    %   train cohort is the rows the model was fitted on; other rows: the
+    %   new-row limit), so they flag the samples sampleDiagnostics,
+    %   OutlierTriagePlot and the Diagnostics window flag. See the T²
+    %   table in docs/DIAGNOSTICS.md.
     %
     %   Methods (dataset names are "train", "test", "val"):
     %       inspect, inspectSpectra, closeFigures - standard figure sets
@@ -1096,24 +1106,6 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 Metadata=obj.Metadata,Workset=workset);
             values = reshape(values,size(data.Y,2),[]).';
             studentized = values(:,index);
-        end
-
-        function tf = trainIsCalibration(obj)
-            %trainIsCalibration - True when the "train" split is the model's calibration set
-            %   Its scores must reproduce the fitted calibration scores, row
-            %   for row (the tolerance of regressionInfluence).
-            tf = false;
-            if ~isprop(obj.Estimator,'XScores')
-                return
-            end
-            fitted = double(obj.Estimator.XScores);
-            scores = double(obj.getLatentScores("train"));
-            if ~isequal(size(fitted),size(scores))
-                return
-            end
-            magnitude = max(max(abs(fitted),[],1),realmin);
-            tolerance = 128*eps*size(fitted,1).*magnitude + 16*eps(magnitude);
-            tf = all(abs(scores-fitted) <= tolerance,'all');
         end
 
         function influence = calibrationInfluence(obj)

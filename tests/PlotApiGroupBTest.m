@@ -47,7 +47,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             Xc = center.transform(d.X);
             diagnostics = pls.diagnostics(Xc);
             q = diagnostics.QResiduals;
-            t2 = sum(diagnostics.Scores.^2 ./ var(pls.XScores, 1, 1), 2);
+            t2 = sum(diagnostics.Scores.^2 ./ var(pls.XScores, 0, 1), 2);
         end
     end
 

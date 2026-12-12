@@ -83,10 +83,16 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 axis = inspector.getPreprocessedXAxis();
                 testCase.compare(axis(:),entry.preprocessedXAxis);
             end
-            testCase.compare(inspector.HotellingT2Limit,entry.hotellingT2Limit);
+            % Upstream reports the limit A(N-1)/(N-A)*F; PATworks (since
+            % 1.0) reports the exact new-row limit A(N^2-1)/(N(N-A))*F, the
+            % upstream value times (N+1)/N, with N the model's rows.
+            n = size(Xfit,1);
+            t2Scale = (n+1)/n;
+            testCase.verifyEqual(inspector.HotellingT2Limit, ...
+                t2Scale*InspectorsReferenceTest.unpack(entry.hotellingT2Limit),AbsTol=2e-9,RelTol=5e-9);
             testCase.compare(inspector.QResidualsLimit,entry.qResidualsLimit);
-            testCase.verifySummaryLeaves(inspector.latentSummary(),entry.latentSummary);
-            testCase.verifySummaryLeaves(inspector.summary(),entry.summary);
+            testCase.verifySummaryLeaves(inspector.latentSummary(),entry.latentSummary,t2Scale);
+            testCase.verifySummaryLeaves(inspector.summary(),entry.summary,t2Scale);
 
             expectedLoadings = InspectorsReferenceTest.unpack(entry.loadings);
             actualLoadings = inspector.getLatentLoadings();
@@ -209,7 +215,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 inspector.RMSETest,inspector.RMSEVal),entry.optionalRMSE);
             testCase.compare(InspectorsReferenceTest.optionalPair( ...
                 inspector.R2Test,inspector.R2Val),entry.optionalR2);
-            testCase.verifySummaryLeaves(inspector.regressionSummary(),entry.regressionSummary);
+            testCase.verifySummaryLeaves(inspector.regressionSummary(),entry.regressionSummary,1);
             testCase.compare(inspector.LeverageDetector.CriticalValue,entry.leverageCritical);
             % Since 1.0 StudentizedResiduals uses the calibration statistics:
             % on its own (training) rows with Workset=true the values are
@@ -240,7 +246,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
             end
         end
 
-        function verifySummaryLeaves(testCase, actual, leaves)
+        function verifySummaryLeaves(testCase, actual, leaves, t2Scale)
             for index = 1:numel(leaves)
                 parts = split(string(leaves(index).path),'.');
                 value = actual;
@@ -252,7 +258,13 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                         value = value(subscript);
                     end
                 end
-                testCase.compare(value,leaves(index).value);
+                if parts(end) == "HotellingT2Limit"
+                    testCase.verifyEqual(double(value), ...
+                        t2Scale*InspectorsReferenceTest.unpack(leaves(index).value), ...
+                        AbsTol=2e-9,RelTol=5e-9);
+                else
+                    testCase.compare(value,leaves(index).value);
+                end
             end
         end
 

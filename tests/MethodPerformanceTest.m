@@ -1,5 +1,13 @@
 classdef MethodPerformanceTest < matlab.unittest.TestCase
     methods (Test)
+        function versionIsThePackageVersion(t)
+            % The result records the PATworks version that produced it
+            % (it was the fixed text "0.15.0").
+            a = assess(curvatureStudy(),NumSimulations=0);
+            t.verifyClass(a.Version,'string');
+            t.verifyEqual(a.Version,patworks.version);
+            t.verifyNotEqual(a.Version,"0.15.0");
+        end
         function curvatureSurvivesPerfectAgreement(t)
             d = curvatureStudy();
             a = assess(d,IndependentUnit="ReportID",LinearityLimit=.2,BiasLimit=.2);

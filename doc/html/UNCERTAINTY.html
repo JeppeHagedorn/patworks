@@ -314,19 +314,38 @@ units, not scans.</p>
 <tr><td>Reproducibility</td><td>Between laboratories plus the within-laboratory contributions</td></tr>
 </tbody>
 </table>
-<p>Variance components are estimated from pairs of scans of the same material
-and condition: half the expected squared difference equals the scan
-variance plus the variance of every factor whose identity differs. The fit
-is nonnegative least squares weighted by pair counts and works for crossed,
-nested and unbalanced designs; it assumes additive independent effects and
-equal variance within scope. <code>ScansPerResult</code> divides <strong>only the scan
-variance</strong>. Confounded factors (analyst always changes with day) still
-contribute to their combined scope but cannot be separated; a one-lab study
-has no reproducibility. A zero component is a boundary estimate; an
-unidentifiable one is NaN. Precision intervals come from a parametric
-bootstrap at the observed design (<code>NumSimulations</code>, default 200; 0 for
-point estimates). <code>PrecisionByLevel=true</code> estimates precision per level
-instead of assuming constant variance.</p>
+<p>Each scan is modelled as y = m(level) + Σ_f u_f(ID) + e: fixed level means,
+independent zero-mean random effects with variance σ²_f for every
+<code>Preparation</code>, <code>Day</code>, <code>Analyst</code>, <code>Instrument</code> and <code>Lab</code> ID, and a scan error
+with variance σ²_scan. Variance components are estimated from pairs of
+scans of the same material and condition, where the level mean cancels:</p>
+<p>E[(y_i − y_j)²] / 2 = σ²_scan + Σ σ²_f over the factors whose IDs differ.</p>
+<p>Pairs are grouped by the exact set of factors they share; the mean half
+squared difference of each group is equated with that sum, and the
+components are the nonnegative least-squares solution weighted by the
+number of pairs (a method-of-moments estimator). It works for crossed,
+nested and unbalanced designs; for a balanced nested design it gives the
+classical ANOVA estimates of ISO 5725-2 and ISO 5725-3 (when none is
+negative). It assumes additive independent effects and equal variance
+within scope. The scopes add components: scan = σ²_scan / <code>ScansPerResult</code>
+(<code>ScansPerResult</code> divides <strong>only the scan variance</strong>), repeatability = scan</p>
+<ul>
+<li>σ²_Preparation, intermediate = repeatability + the day, analyst and
+instrument components that vary, reproducibility = intermediate + σ²_Lab.
+Confounded factors (analyst always changes with day) still contribute to
+their combined scope but cannot be separated; a one-lab study has no
+reproducibility. A zero component is a boundary estimate; an unidentifiable
+one is NaN.</li>
+</ul>
+<p>Precision intervals are parametric bootstrap percentile intervals at the
+observed design: <code>NumSimulations</code> data sets (default 200; 0 for point
+estimates) are drawn with normal effects of the fitted variances from a
+private random stream seeded with <code>Seed</code> (default 150; the global stream is
+not touched), refitted the same way, and the (1 − <code>Confidence</code>)/2 and
+(1 + <code>Confidence</code>)/2 quantiles of each variance give the SD limits. They
+are approximate and conditional on the layout and on normality.
+<code>PrecisionByLevel=true</code> estimates precision per level instead of assuming
+constant variance.</p>
 <h3 id="bias-accuracy-and-linearity">Bias, accuracy and linearity</h3>
 <ul>
 <li><strong>Bias</strong> = result − reference; <strong>recovery</strong> = 100 · mean result /
@@ -334,8 +353,12 @@ reference (undefined at zero). Relative measures are unstable near zero.</li>
 <li><strong>Agreement</strong>: OLS of result on reference (slope, intercept, maximum
 level-mean departure, residual plot). With replicated levels, a lack-of-fit
 F test compares level-mean deviations with pure error. <code>VarianceRatio</code>
-(PAT error variance / reference error variance) adds a Deming fit when
-the reference also has appreciable error.</li>
+λ (PAT error variance / reference error variance) adds a Deming fit
+(Deming 1943; Linnet 1993) when the reference also has appreciable
+error: slope (S_yy − λS_xx + √((S_yy − λS_xx)² + 4λS_xy²)) / (2S_xy) from
+the centred sums of squares and products of reference x and result y,
+intercept ȳ − slope·x̄ (<code>DemingSlope</code>, <code>DemingIntercept</code>; no interval,
+no criterion).</li>
 <li><strong>Confidence intervals</strong> for level bias and OLS coefficients use cluster
 sums over independent units with a finite-sample sandwich correction and
 t critical values (at least three independent units).</li>
@@ -349,8 +372,9 @@ interval.</li>
 <code>CheckLimit</code> are symmetric absolute allowances; <code>PrecisionLimit</code> a maximum
 SD; <code>LinearityLimit</code> the maximum level-mean departure (three or more
 levels); <code>SlopeLimits</code>, <code>InterceptLimits</code> two-sided bounds. An interval
-overlapping a limit gives "insufficient evidence". Claims apply to the
-tested levels; extending them requires justification.</li>
+overlapping a limit gives "insufficient evidence". Every limit defaults to
+NaN: not assessed, and no row in <code>Criteria</code>. Claims apply to the tested
+levels; extending them requires justification.</li>
 </ul>
 <h3 id="sensitivity-detection-and-routine-checks">Sensitivity, detection and routine checks</h3>
 <p>With a <code>Signal</code>, <code>Sensitivity.Slope</code> is signal per unit concentration. With
@@ -449,6 +473,14 @@ agreement between two methods of clinical measurement. <em>The Lancet</em> 327,
 307–310.</li>
 <li>ASTM E1655, Standard Practices for Infrared Multivariate Quantitative
 Analysis.</li>
+<li>ISO 5725-2:2019. Accuracy (trueness and precision) of measurement methods
+and results — Part 2: Basic method for the determination of
+repeatability and reproducibility of a standard measurement method.</li>
+<li>ISO 5725-3. Accuracy (trueness and precision) of measurement methods and
+results — Part 3 (intermediate precision).</li>
+<li>Deming, W.E. (1943). <em>Statistical Adjustment of Data</em>. Wiley.</li>
+<li>Linnet, K. (1993). Evaluation of regression procedures for methods
+comparison studies. <em>Clinical Chemistry</em> 39, 424–432.</li>
 <li>ICH Q2(R2) Validation of Analytical Procedures (2023).
 <a href="https://database.ich.org/sites/default/files/ICH_Q2%28R2%29_Guideline_2023_1130_ErrorCorrection_2025.pdf">database.ich.org</a></li>
 <li>NIST/SEMATECH e-Handbook of Statistical Methods, measurement process
