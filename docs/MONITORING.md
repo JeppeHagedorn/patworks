@@ -130,7 +130,13 @@ report = monitor.compare(newRuns.where("Batch", 4));
 
 Fitting learns, from the calibration only, an optional preprocessing step,
 per-variable means and SDs, a PCA model of the standardized data, histogram
-bins and the Q and T² thresholds. `compare` applies them unchanged and
+bins and the Q and T² thresholds. With the default cross-validated limits
+(`LimitMethod="crossvalidated"`) each calibration row is scored by a
+preprocessing step, standardisation and PCA all fitted without it: the
+`Preprocessing` is refitted on the training rows of every held-out fit, so a
+learning step (MSC's reference spectrum, a scaler, a variable selector) does
+not see the row it scores. `compare` uses the preprocessing fitted on all
+calibration rows. `compare` applies them unchanged and
 returns per-row `Q`, `T2`, `QExceeded` and `T2Exceeded`; per-variable
 population stability index (`PSI`) and `StandardizedMeanShift`; and the flags
 `PSIFlag` (any PSI above `PSIThreshold`, default 0.2) and `MeanShiftFlag`

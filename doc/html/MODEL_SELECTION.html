@@ -139,7 +139,9 @@ first failure. If all fail, the search errors with the first reason.</li>
 <li><code>Scoring=&quot;auto&quot;</code> (default) ranks regressors by RMSECV and classifiers
 (PLSDA, SIMCA, SVMDA, a classification <code>MatlabEstimator</code>, or label
 responses) by accuracy; the first candidate decides which. Ranking
-minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy; ties
+minimises RMSE/MSE/MAE and maximises R²/accuracy/balanced accuracy/MCC
+(<code>Scoring=&quot;mcc&quot;</code>, Matthews correlation; a candidate whose MCC is undefined
+is recorded as failed); ties
 keep input order. Callbacks and <code>Scoring=&quot;model&quot;</code> need an explicit
 <code>Direction</code>.</li>
 <li>Scores are pooled over all held-out predictions (<code>Aggregation=&quot;pooled&quot;</code>,

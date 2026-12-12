@@ -1394,6 +1394,23 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
     ]
   },
+  "patworks.metrics.matthewsCorrelation": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required"},
+      {"name": "yPred", "kind": "required"},
+      {"name": "SampleWeights", "kind": "namevalue"},
+      {"name": "ClassOrder", "kind": "namevalue"}
+    ]
+  },
+  "patworks.metrics.pairedClassifierComparison": {
+    "inputs": [
+      {"name": "a", "kind": "required"},
+      {"name": "b", "kind": "required"},
+      {"name": "SampleInfo", "kind": "namevalue"},
+      {"name": "ModelNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ClassOrder", "kind": "namevalue"}
+    ]
+  },
   "patworks.plotting.OutlierTriagePlot": {
     "inputs": [
       {"name": "model", "kind": "required"},

@@ -24,6 +24,9 @@ function states = validationStates()
         appGallery.entry("validation-classifier", ...
             "A fitted PLS-DA (2 LV) on iris with every fifth row a test row and its cross-validation: LV 1 vs LV 2 scores by true class (test rows squares), the confusion matrix and per-class report of the test rows, and the statistics per cohort (fit, CV, test: accuracy, balanced accuracy, macro F1).", ...
             "app", @irisModels, @(inputs, position) classifierState(inputs, position))
+        appGallery.entry("validation-classifier-compare", ...
+            "The same PLS-DA compared with a 1-LV baseline on the test rows: both confusion matrices side by side, McNemar's test under them (pairedClassifierComparison: b, c, exact p and mid-p) with the accuracy, balanced accuracy and MCC of both and their differences, and the table of both models (accuracy, balanced accuracy, macro F1, MCC).", ...
+            "app", @irisModels, @(inputs, position) classifierCompareState(inputs, position))
         appGallery.entry("validation-simca", ...
             "A fitted SIMCA on the same iris rows: the Coomans plot of versicolor vs virginica with the class limits, and the per-class-model confusion of the test rows (a row may be accepted by several class models or none).", ...
             "app", @irisModels, @(inputs, position) simcaState(inputs, position))
@@ -82,6 +85,11 @@ end
 
 function app = classifierState(inputs, position)
     app = openValidation(inputs, position);
+end
+
+function app = classifierCompareState(inputs, position)
+    app = openValidation(inputs, position);
+    showView(app, "compare");
 end
 
 function app = simcaState(inputs, position)

@@ -4,7 +4,8 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %   metric of predictions YP against the reference Y; without Metric it
     %   returns the RMSE. Names (any case): "rmse", "mse", "mae", "r2", "sep",
     %   "syx", "slope" for numeric responses (rows = samples, columns =
-    %   responses) and "accuracy", "balancedAccuracy" for class labels. Use it
+    %   responses) and "accuracy", "balancedAccuracy", "mcc" (Matthews
+    %   correlation) for class labels. Use it
     %   when the metric is chosen at run time (it is what the Scoring option of
     %   crossValidate and the searches calls); otherwise call rmse, sep, ...
     %   directly.
@@ -14,6 +15,9 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %   response), SampleCount, PositiveWeightCount and TotalWeight; for
     %   classification also ConfusionMatrix (true classes in rows),
     %   ClassOrder and ClassRecall.
+    %
+    %   MCC is NaN when it is undefined (all predictions, or all true labels,
+    %   in one class): see matthewsCorrelation.
     %
     %   Options:
     %       Metric          - metric name (default "rmse")
@@ -38,7 +42,7 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %       [value, details] = patworks.metrics.evaluate(test.Y, predict(model, test), Metric="sep");
     %       fprintf("%s = %.3f (%s)\n", details.Metric, value, details.Direction);
     %
-    %   See also definition, rmse, accuracy, confusionMatrix
+    %   See also definition, rmse, accuracy, matthewsCorrelation, confusionMatrix
     arguments
         yTrue
         yPred
@@ -190,6 +194,8 @@ function [value, details] = evaluate(yTrue,yPred,options)
         recalls = diag(counts)./support;
         if info.Name=="accuracy"
             value = sum(diag(counts))/totalWeight;
+        elseif info.Name=="mcc"
+            value = patworks.metrics.internal.matthewsFromCounts(counts);
         else
             value = mean(recalls(support>0));
         end

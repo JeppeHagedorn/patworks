@@ -1,12 +1,13 @@
 function report = classificationReport(yTrue, predicted, options)
-    %classificationReport - Per-class sensitivity, specificity, precision and F1
+    %classificationReport - Per-class sensitivity, specificity, precision, F1 and MCC
     %   R = patworks.metrics.classificationReport(TRUE, PREDICTED) compares
     %   one predicted class per sample with the true class and returns, for
     %   every class, its support (true members), sensitivity (recall: share
     %   of its members assigned to it), specificity (share of the other
     %   samples not assigned to it), precision (share of the samples
-    %   assigned to it that are members) and F1, with the overall accuracy,
-    %   balanced accuracy and macro F1. Use it to see how well each class
+    %   assigned to it that are members), F1 and MCC (the class against the
+    %   rest), with the overall accuracy, balanced accuracy, macro F1 and
+    %   Matthews correlation coefficient. Use it to see how well each class
     %   is recognised by a discriminant model (PLS-DA, SVM-DA, k-NN, ...).
     %   A prediction "" or missing (NaN for numbers) is "not assigned" (a
     %   strict SIMCA model that accepts no class or several): it counts
@@ -33,13 +34,21 @@ function report = classificationReport(yTrue, predicted, options)
     %                         members), Assigned (samples assigned to or
     %                         accepted by the class), TP, FN, FP, TN,
     %                         Sensitivity, Specificity, Precision, F1,
-    %                         NotAssigned (members assigned to no class) and
+    %                         MCC (one-vs-rest Matthews correlation of the
+    %                         class's TP, FN, FP, TN), NotAssigned (members assigned to no class) and
     %                         Multiple (members accepted by several classes;
     %                         membership only)
     %       Accuracy        - share of samples assigned to their own class
     %                         only (not assigned and multiple count as wrong)
     %       BalancedAccuracy - mean Sensitivity over classes with members
     %       MacroF1         - mean F1 over classes with members
+    %       MCC             - Matthews correlation coefficient of the labels
+    %                         (Gorodkin's R_K for several classes; see
+    %                         matthewsCorrelation). "Not assigned" counts as
+    %                         one more predicted class with no members. NaN
+    %                         with a membership matrix (no single assigned
+    %                         class per sample) and when undefined (all
+    %                         assignments in one class)
     %       NumSamples, NumNotAssigned, NumMultiple
     %       NumOutside      - samples whose true class is not in Classes
     %                         (membership only: unknown classes)
@@ -61,7 +70,11 @@ function report = classificationReport(yTrue, predicted, options)
     %       Logical labels (an n-by-1 logical PREDICTED with two or more
     %       Classes, or logical Classes) are labels, not a membership
     %       matrix. With labels, Accuracy and BalancedAccuracy equal
-    %       patworks.metrics.accuracy and balancedAccuracy of the same labels.
+    %       patworks.metrics.accuracy and balancedAccuracy of the same labels,
+    %       and MCC equals patworks.metrics.matthewsCorrelation when every
+    %       sample is assigned. A per-class MCC is NaN when a factor of its
+    %       denominator is zero (the class is never assigned, or every sample
+    %       is assigned to it); scikit-learn reports 0 there.
     %       See docs/VALIDATION.md (classification).
     %
     %   Example:
@@ -74,7 +87,7 @@ function report = classificationReport(yTrue, predicted, options)
     %       details = diagnostics(simca, d.X);
     %       s = patworks.metrics.classificationReport(labels, details.Membership, Classes=simca.Classes);
     %
-    %   See also confusionMatrix, balancedAccuracy, accuracy,
+    %   See also confusionMatrix, balancedAccuracy, accuracy, matthewsCorrelation,
     %       detectionPerformance, patworks.classification.SIMCA
     arguments
         yTrue
@@ -139,10 +152,11 @@ function report = classificationReport(yTrue, predicted, options)
     specificity = ratio(tn, tn + fp);
     precision = ratio(tp, assigned);
     f1 = ratio(2 * tp, 2 * tp + fp + fn);                % 0 for a class never assigned
+    mcc = patworks.metrics.internal.oneVsRestMatthews(tp, fn, fp, tn);
     perClass = table(classes, support, assigned, tp, fn, fp, tn, sensitivity, specificity, ...
-        precision, f1, sum(member & none, 1).', sum(member & several, 1).', ...
+        precision, f1, mcc, sum(member & none, 1).', sum(member & several, 1).', ...
         'VariableNames', {'Class', 'Support', 'Assigned', 'TP', 'FN', 'FP', 'TN', 'Sensitivity', ...
-        'Specificity', 'Precision', 'F1', 'NotAssigned', 'Multiple'});
+        'Specificity', 'Precision', 'F1', 'MCC', 'NotAssigned', 'Multiple'});
 
     correct = any(member & accepted, 2) & acceptedCount == 1;
     present = support > 0;
@@ -156,13 +170,20 @@ function report = classificationReport(yTrue, predicted, options)
     end
     counts = double(rowMember.') * double([accepted, none]);
     kind = "labels";
+    overallMCC = NaN;
     if membershipMode
         kind = "membership";
+    else
+        % Square table: the "Not assigned" column becomes a class without
+        % members (an empty last row).
+        square = [counts; zeros(1, size(counts, 2))];
+        overallMCC = patworks.metrics.internal.matthewsFromCounts(square);
     end
     report = struct('PerClass', perClass, ...
         'Accuracy', mean(correct), ...
         'BalancedAccuracy', mean(sensitivity(present)), ...
         'MacroF1', mean(f1(present)), ...
+        'MCC', overallMCC, ...
         'NumSamples', count, ...
         'NumNotAssigned', nnz(none), ...
         'NumMultiple', nnz(several), ...
