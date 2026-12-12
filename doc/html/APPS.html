@@ -275,12 +275,24 @@ current step; the help overlay has a × button.</li>
 Explore, Classification, Diagnostics and Validation has push buttons in
 its axes toolbar (zoom in, zoom out, pan, reset; shown while the pointer
 is over the plot, floating over it, so no tile changes size), and the
-keys + - 0 and Shift+arrows act on the plot under the pointer. They are
-push buttons, not modes: a click still selects and Shift+drag still
-brushes.</li>
-<li>In MATLAB Online (as MATLAB reports it) a window leaves room on its right for MATLAB Online's
-list of figures, so its right edge (Redo, the regions panel) is not cut
-off.</li>
+keys + - 0 and Shift+arrows act on the plot under the pointer: every
+window keeps a (empty) motion callback so that MATLAB tracks the
+pointer, and no click is needed to aim them (with the pointer on no plot
+they act on the plot zoomed last). They are push buttons, not modes: a
+click still selects and Shift+drag still brushes. A plot its window
+redraws from scratch gets its buttons back, and a redraw with new data
+drops the view saved before the first zoom, so 0 never brings back
+limits that hide new data. The F1 help of every window lists these keys
+and the Clear and Stop buttons. Building the toolbars is part of the
+open time (<code>StartupSeconds</code>).</li>
+<li>In MATLAB Online (as MATLAB reports it) a window is centred in the room
+left of MATLAB Online's figure list (170 px kept free on the right), so
+its right edge (Redo, the regions panel) is not cut off. It keeps 1024 px
+or more when the screen has room; on a narrower screen it takes what
+fits and the status bar says so.</li>
+<li>Keys typed into a field, an editable drop-down or an editable table
+(Validation's criteria) stay the field's: - or 0 in a limit never zooms
+or resets a plot.</li>
 <li><code>ipadCheck(Windows=&quot;Keys&quot;)</code> opens a probe window that lists every key,
 scroll and press it receives: what a keyboard and trackpad send.</li>
 </ul>
@@ -549,7 +561,7 @@ the axis (viridis, 0 to 1, the colour bar beside it), so several
 selectors compare at a glance; click a row to show that run. At most
 seven rows are drawn (about 16 px each, never squeezed): the last seven,
 or from the shown run when it is older, and the line under the title
-names them (<em>Runs 2 to 8 of 9</em>); ↑ ↓ and the run list reach the others.
+names them (<em>Runs 2–8 of 9</em>); ↑ ↓ and the run list reach the others.
 <code>showComparison(app, &quot;runs&quot;)</code> does the same; the choice is a view setting
 (kept by <code>Restore</code>, not part of the result).</li>
 <li><strong>Proposed regions</strong> (lower right, 280 px, so <strong>Dismiss</strong> and <strong>Accept as

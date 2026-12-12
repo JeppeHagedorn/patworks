@@ -168,7 +168,13 @@ Online's figure list (the screenshots showed Redo and the regions buttons
 cut off). Why Cmd+Z failed is not known for certain: AppWindow already
 took `command`; the window now also takes `meta`, and
 `ipadCheck(Windows="Keys")` lists what the iPad sends, for the next check.
-Pinch is Safari's page zoom and never reaches MATLAB.
+Pinch is Safari's page zoom and never reaches MATLAB. The adversarial review of 82c0251 found the keys
+aimed at the last-clicked plot (fixed: a persistent empty motion callback
+keeps CurrentPoint at the pointer), editable tables not treated as text
+entry, the new keys missing from every window's F1 help, Validation's
+performance plots losing their toolbar after `cla reset`, the MATLAB
+Online window still centred under the figure list, stale reset limits and
+a clipped heat-map note; all fixed on the same branch.
 
 ## 5. Remaining work, in order
 

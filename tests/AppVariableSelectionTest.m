@@ -701,7 +701,12 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             labels = string(app.Plots.StripAxes.YTickLabel);
             testCase.verifyTrue(startsWith(labels(1), string(count - limit + 1) + " "));
             info = string(app.Plots.StripAxes.Subtitle.String);
-            testCase.verifySubstring(info, sprintf('Runs %d to %d of %d', count - limit + 1, count, count));
+            testCase.verifySubstring(info, sprintf('Runs %d–%d of %d', count - limit + 1, count, count));
+            testCase.verifyLessThanOrEqual(strlength(info), 40, 'Fits the heat map at 1024 px.');
+            % The help lists V and the keys every window has.
+            app.showHelp(true);
+            texts = string(get(findall(control(app, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(all(ismember(["V", "Click a heat-map row", "Cmd+.", "Stop", "0"], texts)));
             % An earlier run shown: the rows start at it; a click on a row
             % shows the run of that row.
             app.selectRun(1);

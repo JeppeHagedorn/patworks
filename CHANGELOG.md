@@ -18,7 +18,14 @@ All notable changes to **PATworks** are documented in this file.
     in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
     resizes) and + - 0 and Shift+arrows on the plot under the pointer
     (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
-    Click and drag selection are unchanged.
+    Every window keeps an empty motion callback so that MATLAB tracks the
+    pointer: no click is needed to aim the keys. Plots redrawn with
+    `cla reset` (Validation's method performance) get their buttons back;
+    a redraw with new limits drops the saved view; the toolbars count in
+    `StartupSeconds`. Click and drag selection are unchanged.
+  - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
+    Shift+arrows (VariableSelection also V and the heat-map rows); keys
+    typed into an editable table (Validation's criteria) stay the table's.
   - `patworks.app.VariableSelection`: the selection frequency is half the
     upper stack with readable ticks and the threshold line; the per-run
     heat map moved to the lower plot (**Compare the runs by**: CV error or
@@ -30,8 +37,10 @@ All notable changes to **PATworks** are documented in this file.
     its plot (`LegendLocation="best"`) with short entries; the T² and Q
     limit values moved to the info line; the Explain buttons are in two
     rows; the sample text wraps over four lines; the sidebar scrolls.
-  - In MATLAB Online a window leaves room for the figure list on its right
-    (its right edge was cut off).
+  - In MATLAB Online a window is centred left of the figure list (170 px
+    kept free on its right; its right edge was cut off), 1024 px or wider
+    when the screen allows, else as wide as fits with a note in the status
+    bar (`AppTheme.windowPosition` returns it).
   - `examples/ipadCheck.m`: `Windows="Keys"` opens a probe that lists the
     keys, scrolls and presses MATLAB receives; the help and docs give an
     `addpath` that works from any folder.

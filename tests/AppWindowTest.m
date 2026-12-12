@@ -240,6 +240,15 @@ classdef AppWindowTest < matlab.unittest.TestCase
             w.navigatePlot("reset", ax);
             testCase.verifyEqual(ax.XLim, [0 10]);
             testCase.verifyEqual(ax.YLim, [0 4]);
+            % A redraw with new limits forgets the saved view: reset then
+            % never brings back limits from before the data changed.
+            w.navigatePlot("in", ax);
+            ax.XLim = [0 20];   % the window redraws with new data
+            P.forgetHome(ax);
+            w.navigatePlot("reset", ax);
+            testCase.verifyEqual(ax.XLim, [0 20]);
+            ax.XLim = [0 10];
+            ax.YLim = [0 4];
             % Along the axis only, with the view's own reset.
             resets = containers.Map('KeyType', 'char', 'ValueType', 'double');
             resets('n') = 0;
@@ -446,6 +455,23 @@ classdef AppWindowTest < matlab.unittest.TestCase
             total = w.Timings.TotalMs(end);
             label = findall(w.Figure, 'Tag', 'Timing');
             testCase.verifyEqual(label.FontColor, colour(total, edit));
+        end
+
+        function onlineWindowsStayLeftOfTheFigureList(testCase)
+            % Review of 2026-12-12: in MATLAB Online the room right of the
+            % window is the figure list's, so the window is centred in what
+            % is left, and narrower than 1024 px only when it must, saying so.
+            T = patworks.app.internal.AppTheme;
+            [position, note] = T.windowPosition([1280 800], Online=true, Screen=[1 1 1366 1024]);
+            testCase.verifyLessThanOrEqual(position(1) + position(3), 1 + 1366 - T.OnlineMargin);
+            testCase.verifyGreaterThanOrEqual(position(3), 1024);
+            testCase.verifyEqual(note, "");
+            [position, note] = T.windowPosition([1280 800], Online=true, Screen=[1 1 1180 820]);
+            testCase.verifyLessThanOrEqual(position(1) + position(3), 1 + 1180 - T.OnlineMargin);
+            testCase.verifySubstring(note, "MATLAB Online");
+            [position, note] = T.windowPosition([1280 800], Online=false, Screen=[1 1 1920 1080]);
+            testCase.verifyEqual(position, [321 141 1280 800]);
+            testCase.verifyEqual(note, "");
         end
 
         function themeKeepsTheWindowOnTheScreen(testCase)

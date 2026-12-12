@@ -302,12 +302,24 @@ that needs neither Esc nor a gesture:
   Explore, Classification, Diagnostics and Validation has push buttons in
   its axes toolbar (zoom in, zoom out, pan, reset; shown while the pointer
   is over the plot, floating over it, so no tile changes size), and the
-  keys + - 0 and Shift+arrows act on the plot under the pointer. They are
-  push buttons, not modes: a click still selects and Shift+drag still
-  brushes.
-- In MATLAB Online (as MATLAB reports it) a window leaves room on its right for MATLAB Online's
-  list of figures, so its right edge (Redo, the regions panel) is not cut
-  off.
+  keys + - 0 and Shift+arrows act on the plot under the pointer: every
+  window keeps a (empty) motion callback so that MATLAB tracks the
+  pointer, and no click is needed to aim them (with the pointer on no plot
+  they act on the plot zoomed last). They are push buttons, not modes: a
+  click still selects and Shift+drag still brushes. A plot its window
+  redraws from scratch gets its buttons back, and a redraw with new data
+  drops the view saved before the first zoom, so 0 never brings back
+  limits that hide new data. The F1 help of every window lists these keys
+  and the Clear and Stop buttons. Building the toolbars is part of the
+  open time (`StartupSeconds`).
+- In MATLAB Online (as MATLAB reports it) a window is centred in the room
+  left of MATLAB Online's figure list (170 px kept free on the right), so
+  its right edge (Redo, the regions panel) is not cut off. It keeps 1024 px
+  or more when the screen has room; on a narrower screen it takes what
+  fits and the status bar says so.
+- Keys typed into a field, an editable drop-down or an editable table
+  (Validation's criteria) stay the field's: - or 0 in a limit never zooms
+  or resets a plot.
 - `ipadCheck(Windows="Keys")` opens a probe window that lists every key,
   scroll and press it receives: what a keyboard and trackpad send.
 
@@ -602,7 +614,7 @@ subsampled for speed.
   selectors compare at a glance; click a row to show that run. At most
   seven rows are drawn (about 16 px each, never squeezed): the last seven,
   or from the shown run when it is older, and the line under the title
-  names them (*Runs 2 to 8 of 9*); ↑ ↓ and the run list reach the others.
+  names them (*Runs 2–8 of 9*); ↑ ↓ and the run list reach the others.
   `showComparison(app, "runs")` does the same; the choice is a view setting
   (kept by `Restore`, not part of the result).
 - **Proposed regions** (lower right, 280 px, so **Dismiss** and **Accept as

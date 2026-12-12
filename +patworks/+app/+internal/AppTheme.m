@@ -12,6 +12,7 @@ classdef AppTheme
     %       SidebarWidth  - width of the sidebar (340 px)
     %       StatusHeight  - height of the status bar
     %       WindowSize    - default window size [width height] (1280 x 800)
+    %       OnlineMargin  - room left right of a window in MATLAB Online (170 px)
     %       MinPlotSize   - smallest plot area [width height] (480 x 300)
     %       HeadingHeight - height of a section heading row: 16 px above
     %                       the text, 4 px below with RowSpacing 4
@@ -51,6 +52,7 @@ classdef AppTheme
         HeadingHeight = 26
         HelpWidth = 300
         WindowSize = [1280 800]
+        OnlineMargin = 170   % MATLAB Online's figure list right of a window (about 150 px on an iPad)
         MinPlotSize = [480 300]
         FontName = 'Helvetica'
         FontSize = 12
@@ -76,32 +78,49 @@ classdef AppTheme
     end
 
     methods (Static)
-        function position = windowPosition(windowSize)
+        function [position, note] = windowPosition(windowSize, options)
             %windowPosition - Position of a window of the given size, centred on the screen
             %   POSITION = windowPosition([W H]) returns [left bottom W H] in
             %   pixels. A window larger than the screen is shrunk to fit it;
             %   without a usable screen size (a session without a display)
             %   the requested size is kept.
+            %
+            %   In MATLAB Online (Online=true; by default as MATLAB reports
+            %   it) the column of figures on the right of the browser takes
+            %   OnlineMargin px: the window is centred in the room left of
+            %   it, so its right edge is never under that column. When that
+            %   room is narrower than the 1024 px the layouts are made for,
+            %   the window takes what fits and NOTE says so ("" otherwise).
             arguments
                 windowSize (1,2) double {mustBePositive} = patworks.app.internal.AppTheme.WindowSize
+                options.Online (1,1) logical = isOnline()
+                options.Screen = get(groot, 'ScreenSize')
             end
-            screen = get(groot, 'ScreenSize');
+            note = "";
+            screen = double(options.Screen);
             usable = numel(screen) == 4 && screen(3) >= 640 && screen(4) >= 480;
             if ~usable
                 position = [80 60 windowSize];
                 return
             end
             margin = [40 70];   % room for a menu bar, dock or task bar
-            if isOnline()
-                % MATLAB Online lists its figures in a column right of the
-                % window (about 150 px on an iPad): leave room for it, or
-                % the right edge of the window (Redo, a panel's buttons) is
-                % cut off.
-                margin(1) = 170;
+            if options.Online
+                margin(1) = patworks.app.internal.AppTheme.OnlineMargin;
             end
-            windowSize = min(windowSize, screen(3:4) - margin);
-            corner = screen(1:2) + max(0, floor((screen(3:4) - windowSize) / 2));
+            room = screen(3:4) - margin;
+            windowSize = min(windowSize, room);
+            % Centred in the room: in MATLAB Online the margin is all on the right.
+            corner = screen(1:2) + max(0, floor((room - windowSize) / 2));
+            if ~options.Online
+                corner(1) = screen(1) + max(0, floor((screen(3) - windowSize(1)) / 2));
+            end
+            corner(2) = screen(2) + max(0, floor((screen(4) - windowSize(2)) / 2));
             position = [corner windowSize];
+            if options.Online && windowSize(1) < 1024
+                note = sprintf(['The window is %d px wide to stay clear of MATLAB Online''s figure ' ...
+                    'list (the layouts are made for 1024 px or more): hide the list or widen the browser.'], ...
+                    windowSize(1));
+            end
         end
 
         function label = heading(parent, text)

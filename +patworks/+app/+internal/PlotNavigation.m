@@ -127,6 +127,37 @@ classdef PlotNavigation
                         ax.YLim = P.moved(ax.YLim, ax.YScale, 1, shift);
                     end
             end
+            if isappdata(ax, 'PATworksHome')
+                % The view this left, to tell a later redraw by the window.
+                home = getappdata(ax, 'PATworksHome');
+                home(5:6) = {ax.XLim, ax.YLim};
+                setappdata(ax, 'PATworksHome', home);
+            end
+        end
+
+        function forgetHome(ax)
+            %forgetHome - Drop the saved view when the window changed the limits since
+            %   A window that redraws AX with new data sets new limits; the
+            %   view saved before the first zoom would then hide data, so
+            %   it is dropped and reset leaves the window's limits as they
+            %   are. The window calls this after every redraw.
+            if ~isappdata(ax, 'PATworksHome')
+                return
+            end
+            home = getappdata(ax, 'PATworksHome');
+            if numel(home) < 6 || ~isequal(ax.XLim, home{5}) || ~isequal(ax.YLim, home{6})
+                rmappdata(ax, 'PATworksHome');
+            end
+        end
+
+        function tf = hasToolbar(ax)
+            %hasToolbar - AX shows the navigation buttons (cla reset takes them away)
+            tf = false;
+            toolbar = ax.Toolbar;
+            if isempty(toolbar) || ~isvalid(toolbar) || ~strcmp(toolbar.Visible, 'on')
+                return
+            end
+            tf = ~isempty(findobj(toolbar.Children, 'flat', 'Tag', 'PATworksNavreset'));
         end
 
         function limits = moved(limits, scale, factor, shift)
