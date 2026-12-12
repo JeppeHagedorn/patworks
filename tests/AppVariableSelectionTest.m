@@ -290,6 +290,37 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(control(app, 'MeanSpectrum').YData, mean(X, 1), AbsTol=1e-12);
         end
 
+        function centringStepsAreLeftOutOfTheMeanSpectrum(testCase)
+            % After MeanCenter (or StandardScaler) the calibration mean is
+            % 0 up to round-off. The plot shows the mean after the other
+            % steps, on the same axis, and the labels say MeanCenter was
+            % left out.
+            [X, axisValues, y] = exampleSpectra();
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
+            for centring = {patworks.preprocessing.MeanCenter(), patworks.preprocessing.StandardScaler()}
+                name = string(regexprep(class(centring{1}), '.*\.', ''));
+                recipe = patworks.Pipeline({patworks.preprocessing.SNV(), centring{1}});
+                app = testCase.launch(cal, Recipe=recipe);
+                line = control(app, 'MeanSpectrum');
+                snv = transform(fit(patworks.Pipeline({patworks.preprocessing.SNV()}), cal), cal);
+                testCase.verifyEqual(line.YData, mean(snv.X, 1), AbsTol=1e-12, name);
+                testCase.verifyEqual(line.XData, axisValues, AbsTol=1e-12, name);
+                testCase.verifyGreaterThan(max(abs(line.YData)), 1e-3, name);
+                testCase.verifySubstring(string(app.Plots.Spectrum.Title.String), "without centring");
+                testCase.verifySubstring(string(app.Plots.Spectrum.Subtitle.String), "mean without " + name);
+                testCase.verifySubstring(string(line.DisplayName), "without " + name);
+            end
+            % Only a centring step: the raw calibration mean.
+            app = testCase.launch(cal, Recipe=patworks.Pipeline({patworks.preprocessing.MeanCenter()}));
+            testCase.verifyEqual(control(app, 'MeanSpectrum').YData, mean(X, 1), AbsTol=1e-12);
+            % ParetoScaler without centring changes no mean: not left out.
+            recipe = patworks.Pipeline({patworks.preprocessing.ParetoScaler(WithMean=false)});
+            app = testCase.launch(cal, Recipe=recipe);
+            processed = transform(fit(recipe, cal), cal);
+            testCase.verifyEqual(control(app, 'MeanSpectrum').YData, mean(processed.X, 1), AbsTol=1e-12);
+            testCase.verifyEqual(string(app.Plots.Spectrum.Title.String), "Mean calibration spectrum after the recipe");
+        end
+
         function undoAndRedoNeverRunAgain(testCase)
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");

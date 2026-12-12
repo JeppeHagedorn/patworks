@@ -332,6 +332,49 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
                 TrainingRows=full.Training), 'patworks:diagnostics:InfluenceCalibrationOnly');
         end
 
+        function rankDeficientPLSUsesItsStableComponentsThroughout(testCase)
+            % SNV on three variables leaves rank 2; a PLS asked for 3
+            % components keeps 2 (the third scores are zero). T² and its
+            % limits, and Cook's distance, must all be those of the 2
+            % stable components: closed forms on [1 T(:,1:2)]. Before
+            % 0.21 the limits were those of 3 components and Cook's
+            % distance was NaN for every row.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                'patworks:regression:UnstableComponents'));
+            [d, ~] = SampleDiagnosticsTest.fixtureData();
+            p = numel(d.Axis); keep = [1 ceil(p/2) p];
+            d = patworks.SpectralData(d.X(:, keep), Axis=d.Axis(keep), Y=d.Y, Samples=d.Samples);
+            cal = d.role("calibration"); n = cal.NumSamples;
+            fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=3)}), cal, cal.Y);
+            pls = fitted.Steps{end};
+            testCase.verifyEqual(double(pls.MaxStableComponents), 2);
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            testCase.verifyEqual(limits.NumComponents, 3);
+            testCase.verifyEqual(limits.StableComponents, 2);
+            % Exact limits for A = 2 (Tracy, Young & Mason 1992); the F
+            % quantile through the incomplete beta inverse.
+            A = 2; c = 0.95;
+            testCase.verifyEqual(limits.T2CalibrationLimit, ...
+                (n-1)^2/n * betaincinv(c, A/2, (n-A-1)/2), RelTol=1e-12);
+            x = betaincinv(c, A/2, (n-A)/2);
+            fQuantile = (n-A) * x / (A * (1-x));
+            testCase.verifyEqual(limits.T2PredictionLimit, ...
+                A*(n^2-1)/(n*(n-A)) * fQuantile, RelTol=1e-10);
+            scores = pls.XScores(:, 1:2);
+            t2 = sum(scores.^2 ./ var(scores, 0, 1), 2);
+            testCase.verifyEqual(T.T2(T.Training), t2, RelTol=1e-10);
+            testCase.verifyEqual(T.ReducedT2(T.Training), t2 / limits.T2CalibrationLimit, RelTol=1e-10);
+            % Cook (1977) on the informative design [1 T1 T2], p' = 3.
+            Z = [ones(n, 1) scores]; H = Z * ((Z.' * Z) \ Z.');
+            y = cal.Y; e = y - H * y; h = diag(H);
+            s2 = sum(e.^2) / (n - 3);
+            cook = e.^2 / (3 * s2) .* h ./ (1 - h).^2;
+            testCase.verifyEqual(T.CooksDistance(T.Training), cook, RelTol=1e-8);
+            testCase.verifyEqual(T.Leverage(T.Training), h, RelTol=1e-8);
+            testCase.verifyTrue(all(isnan(T.CooksDistance(~T.Training))));
+        end
+
         function robustPLSDistancesAndCutoffs(testCase)
             [d, ~] = SampleDiagnosticsTest.fixtureData();
             cal = d.role("calibration");
@@ -393,6 +436,38 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             T = patworks.diagnostics.sampleDiagnostics(model, [cal.X; X], Y=[cal.Y; y], ...
                 TrainingRows=1:14);
             testCase.verifyEqual(T.Archetype(15:18), ["inlier"; "vertical-outlier"; "good-leverage"; "bad-leverage"]);
+        end
+
+        function robustReducedQAgreesWithTheArchetypeAtAZeroCutoff(testCase)
+            % Training spectra of exact rank 2 (A = 2): every training OD
+            % is rounding noise and the fitted orthogonal cutoff 0. A new
+            % row with a tiny deviation has its own, much smaller rounding
+            % level, so an OD of 1e-15 is not zeroed. ReducedQ > 1 must
+            % hold exactly where the row's OD exceeds the reported cutoff,
+            % and so where its Archetype is "spectral-residual" (before
+            % 0.21 such a row was "spectral-residual" with ReducedQ << 1).
+            stream = RandStream('mt19937ar', 'Seed', 23);
+            n = 40;
+            scores = randn(stream, n, 2) .* [2 1];
+            P = [1 0.5 -0.3 0.2; 0 1 0.4 -0.6];
+            X = scores * P + [3 2 1 2];
+            y = scores * [1; -0.5] + 0.1 * randn(stream, n, 1);
+            model = fit(patworks.regression.RobustPLS(NumComponents=2), X, y);
+            % A unit direction in the residual space of the model.
+            v = [0.3 -0.7 0.5 0.4];
+            r = v - (v * model.XRotations) * model.XLoadings.';
+            r = r / norm(r);
+            Xnew = model.XMean + [1e-15; 1e-3] * r;
+            ynew = Xnew * model.Coef.' + model.Intercept;
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(model, [X; Xnew], ...
+                Y=[y; ynew], TrainingRows=1:n);
+            testCase.verifyGreaterThan(limits.OrthogonalCutoff, 0);
+            testCase.verifyEqual(limits.QCritical, limits.OrthogonalCutoff^2, RelTol=1e-14);
+            exceeds = T.OrthogonalDistance > limits.OrthogonalCutoff;
+            testCase.verifyEqual(T.ReducedQ > 1, exceeds);
+            testCase.verifyEqual(T.Archetype == "spectral-residual", exceeds);
+            testCase.verifyEqual(exceeds(n+1:end), [false; true]);
+            testCase.verifyFalse(any(exceeds(1:n)));
         end
 
         function kernelPLSLeverageIsExact(testCase)

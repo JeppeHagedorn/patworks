@@ -671,6 +671,45 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 'patworks:app:CV');
         end
 
+        function crossValidationsAreTestedWithoutCohortRows(testCase)
+            % BaselineCV= on calibration-only data: there is no test or
+            % validation row, yet the two cross-validations are tested
+            % (before 0.21 Compare showed only "no test rows" and
+            % result(app).Comparison was []). The note says why the
+            % cohort was not compared; the code does the same.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            smaller = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)});
+            fitted = fit(model, cal);
+            baseline = fit(smaller, cal);
+            labels = cal.classLabels();
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, labels, Splits=splits, NJobs=1);
+            baselineCV = patworks.modelSelection.crossValidate(smaller, cal, labels, Splits=splits, NJobs=1);
+            app = testCase.launch(fitted, cal, CV=cv, Baseline=baseline, BaselineCV=baselineCV);
+            app.showView("compare");
+            c = app.result().Comparison;
+            testCase.verifyNotEmpty(c);
+            testCase.verifyEmpty(c.Baseline);
+            testCase.verifyEmpty(c.Paired);
+            testCase.verifyEqual(c.Test, "none");
+            testCase.verifySubstring(c.Message, "no test or validation rows");
+            expected = patworks.metrics.pairedClassifierComparison(baselineCV, cv);
+            testCase.verifyEqual(c.CVPaired.Summary{1, ["OnlyACorrect" "OnlyBCorrect" "PValueExact"]}, ...
+                expected.Summary{1, ["OnlyACorrect" "OnlyBCorrect" "PValueExact"]}, AbsTol=1e-12);
+            note = string(control(app, 'CompareNote').Text);
+            testCase.verifySubstring(note, "no test or validation rows");
+            testCase.verifySubstring(note, "McNemar's test of the cross-validations");
+            % The MCC tooltip names every reason for "–", not only one.
+            tip = string(control(app, 'StatisticsTitle').Tooltip);
+            testCase.verifySubstring(tip, "never assigned");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "pairedClassifierComparison(baselineCV, cv, ModelNames=");
+            testCase.verifyEqual(runScript(code, data=cal, fitted=fitted, cv=cv, baseline=baseline, ...
+                baselineCV=baselineCV), decisions(app.result()));
+        end
+
         function simcaIsJudgedPerClassModel(testCase)
             d = irisWithTest();
             cal = d.role("calibration");

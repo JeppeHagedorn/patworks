@@ -27,7 +27,10 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %       their cutoffs. Leverage, StudentizedResidual and CooksDistance
     %       are NaN: they are least-squares statistics.
     %   At C equal to the model's Confidence the cutoffs equal the fitted
-    %   ScoreCutoff and OrthogonalCutoff.
+    %   ScoreCutoff and OrthogonalCutoff, except that an orthogonal cutoff
+    %   below the rounding level of the training rows (0 when X has rank
+    %   A) is raised to it: 64*eps(max|x - mx|)*sqrt(p), the largest over
+    %   the training rows. ODs at their own rounding level are 0.
     %
     %   See also patworks.regression.RobustPLS,
     %   patworks.diagnostics.sampleDiagnostics
@@ -70,11 +73,14 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     residualCutoff = sqrt(patworks.internal.robust.chi2Quantile(options.Confidence, 1));
     sigma = sqrt(max(double(estimator.ResidualCovariance(options.Response, options.Response)), 0));
 
-    % Q is divided by the squared cutoff; a zero cutoff (every training OD
-    % at rounding level) is floored at the rounding level of the
-    % training rows, not at realmin, so ReducedQ stays a readable ratio.
-    qCritical = max(odCutoff^2, max(tolerance)^2);
-    qCritical = max(qCritical, realmin);
+    % A cutoff below the rounding level of the training rows (zero when
+    % every training OD is rounding noise) is raised to that level, the
+    % largest training tolerance. The same effective cutoff is reported
+    % as Limits.OrthogonalCutoff, used for the archetypes, and squared as
+    % QCritical, so ReducedQ > 1 exactly where OD exceeds the reported
+    % cutoff in every row (and ReducedQ stays a readable ratio).
+    odCutoff = max(odCutoff, max(tolerance));
+    qCritical = max(odCutoff^2, realmin);
     sd = sdCal;
     od = odCal;
     X = Xp;

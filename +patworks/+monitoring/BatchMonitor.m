@@ -330,15 +330,25 @@ function [q,t2]=heldOutDistances(X,template,metadata,count,definedT2)
     % and PCA fitted without it: leave-one-out up to 200 rows, else 20
     % interleaved folds. X holds the raw calibration rows; TEMPLATE (the
     % unfitted Preprocessing, or []) is refitted on each fold's training rows.
+    % Per-row metadata (SampleIDs from a SpectralData, and any column with
+    % one entry per row) is sliced to each fold's rows, as crossValidate
+    % does; axis and external fields reach every fold whole.
     n=size(X,1);
     if n<=200, folds=(1:n).'; else, folds=mod((0:n-1).',20)+1; end
     q=zeros(n,1); t2=zeros(n,1);
     hasPrefix=~isempty(template);
+    [~,~,wholeMetadata,rowMetadata]= ...
+        patworks.modelSelection.internal.splitRowMetadata(X,[],metadata);
+    rowFields=fieldnames(rowMetadata);
     for fold=1:max(folds)
         out=folds==fold; train=X(~out,:); test=X(out,:);
         if hasPrefix
-            [train,prefix]=template.fitTransform(train,[],Metadata=metadata);
-            test=prefix.transform(test,Metadata=metadata);
+            trainMetadata=patworks.modelSelection.internal.sliceMetadata( ...
+                wholeMetadata,rowMetadata,find(~out),rowFields);
+            testMetadata=patworks.modelSelection.internal.sliceMetadata( ...
+                wholeMetadata,rowMetadata,find(out),rowFields);
+            [train,prefix]=template.fitTransform(train,[],Metadata=trainMetadata);
+            test=prefix.transform(test,Metadata=testMetadata);
             train=patworks.internal.matrix(train); test=patworks.internal.matrix(test);
             if any(~isfinite(train),'all') || any(~isfinite(test),'all') || size(test,2)~=size(train,2)
                 error('patworks:monitoring:Prefix', ...

@@ -158,6 +158,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         ResponseName (1,1) string = ""    % Set when the data has several responses
         AxisChanged (1,1) logical = false    % The recipe changes the variables (their number or axis)
         MeanSpectrum = []           % Mean calibration spectrum on the selected axis (after the recipe)
+        CentringLeftOut = strings(1, 0)   % Recipe steps left out of MeanSpectrum (they centre every variable at 0)
         Library
         CVCache                     % containers.Map: run key -> struct(CV, Masks, Seconds)
         BaseCache                   % containers.Map: LVs -> crossValidate without selection
@@ -1078,13 +1079,39 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             % and to show the mean spectrum the selectors select from: on
             % the axis after the recipe (derivatives that trim the ends,
             % binning and XAxisInterpolator change it), never the raw one.
-            processed = transform(fit(recipe, obj.Cal), obj.Cal);
+            fitted = fit(recipe, obj.Cal);
+            processed = transform(fitted, obj.Cal);
             if processed.NumVariables ~= obj.Cal.NumVariables || ...
                     ~isequal(double(processed.Axis(:)), double(obj.Cal.Axis(:)))
                 obj.AxisChanged = true;
                 obj.StabilityData = processed;
             end
             obj.MeanSpectrum = mean(double(processed.X), 1);
+            % A step that centres every variable (MeanCenter, StandardScaler,
+            % ParetoScaler, ...: a column offset learnt from the calibration
+            % rows) makes that mean zero up to round-off, a trace with no
+            % meaning. The plot then shows the mean after the other steps,
+            % refitted on the calibration rows, and says which were left
+            % out. Column-wise steps keep every variable, so it is still on
+            % the axis the selectors select from.
+            centring = false(1, numel(fitted.Steps));
+            for k = 1:numel(centring)
+                step = fitted.Steps{k};
+                centring(k) = isa(step, 'patworks.preprocessing.internal.ColumnAffine') && ...
+                    any(step.CenterValues ~= 0);
+            end
+            if any(centring) && numel(centring) == numel(recipe.Steps)
+                kept = recipe.Steps(~centring);
+                shown = obj.Cal;
+                if ~isempty(kept)
+                    shown = transform(fit(patworks.Pipeline(kept), obj.Cal), obj.Cal);
+                end
+                if shown.NumVariables == numel(obj.MeanSpectrum)
+                    names = obj.recipeNames();
+                    obj.CentringLeftOut = names(centring);
+                    obj.MeanSpectrum = mean(double(shown.X), 1);
+                end
+            end
         end
 
         function readSplits(obj, splits)
@@ -1655,6 +1682,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
             heading = "Mean calibration spectrum after the recipe";
             info = strjoin(obj.recipeNames(), " → ") + ", fitted on the " + count + " calibration rows";
+            left = obj.CentringLeftOut;
+            if ~isempty(left)
+                % The centring steps make the mean 0; they are left out.
+                heading = "Mean calibration spectrum after the recipe, without centring";
+                info = info + " · mean without " + strjoin(left, ", ") + " (centring sets every variable's mean to 0)";
+            end
             before = obj.Cal.NumVariables;
             after = numel(obj.MeanSpectrum);
             if after ~= before
@@ -1662,8 +1695,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             elseif obj.AxisChanged
                 info = info + " · resampled axis";
             end
-            signal = "After the recipe (" + signal + ")";
             entry = "Calibration mean after the recipe · " + count;
+            if isempty(left)
+                signal = "After the recipe (" + signal + ")";
+            else
+                signal = "After the recipe without " + strjoin(left, ", ") + " (" + signal + ")";
+                entry = "Calibration mean without " + strjoin(left, ", ") + " · " + count;
+            end
         end
 
         function names = recipeNames(obj)

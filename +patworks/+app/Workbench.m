@@ -565,6 +565,13 @@ classdef Workbench < patworks.app.internal.AppWindow
             end
         end
 
+        function keys = scriptAreaKeys(obj)
+            % The stage keys (arrows, 1-8) still choose a stage while the
+            % read-only script has focus; choosing changes no result.
+            % Enter, Space and Delete stay the script's own.
+            keys = ["uparrow" "downarrow" string(1:numel(obj.Registry))];
+        end
+
         function handled = onKey(obj, event)
             % Enter or Space opens the current stage; 1-8 pick a stage.
             handled = false;

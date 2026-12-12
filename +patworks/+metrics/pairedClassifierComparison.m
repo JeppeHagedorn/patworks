@@ -212,8 +212,7 @@ function e = validationEvidence(cv,info)
         error('patworks:metrics:PairEvidence', ...
             'Supply a completed run retaining outer splits, references and held-out predictions.');
     end
-    if isfield(cv,'Scoring') && (ischar(cv.Scoring) || isstring(cv.Scoring)) && ...
-            any(strcmpi(erase(string(cv.Scoring),"-"),["rmse","mse","mae","r2","sep","syx","slope"]))
+    if isfield(cv,'Scoring') && scoringTask(cv.Scoring)=="regression"
         error('patworks:metrics:PairEvidence', ...
             'Supply classification results (compare regression models with pairedModelComparison).');
     end
@@ -359,4 +358,18 @@ function test = mcnemar(b,c)
     test = struct('b',b,'c',c,'Discordant',n,'PValueExact',exact,'PValueMidP',midP, ...
         'ChiSquareCC',statistic,'PValueChiSquareCC',chiP, ...
         'Method',"McNemar: exact binomial (two-sided), mid-p (Fagerland et al. 2013) and continuity-corrected chi-square");
+end
+
+function task = scoringTask(scoring)
+    % The task of a built-in Scoring name, with every alias that
+    % patworks.metrics.definition accepts; "" for a custom scorer.
+    task = "";
+    if ~(ischar(scoring) || (isstring(scoring) && isscalar(scoring)))
+        return
+    end
+    try
+        task = patworks.metrics.definition(scoring).Task;
+    catch
+        task = "";
+    end
 end

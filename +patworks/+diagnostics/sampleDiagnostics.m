@@ -118,11 +118,13 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %   the columns that are NaN for non-training rows and why),
     %   StableComponents (the components the statistics use: fewer than
     %   NumComponents when a PLS extracted fewer stable ones, e.g. on a
-    %   rank-deficient X; its studentized residual then uses the closed
-    %   form on those) and References; PLSDA adds
+    %   rank-deficient X; T² and its limits, leverage, the studentized
+    %   residual and Cook's distance then all use those) and References;
+    %   PLSDA adds
     %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2(C;A))),
     %   OrthogonalCutoff ((m + s*z_C)^(3/2), univariate MCD of OD^(2/3) of
-    %   the training rows) and StandardizedResidualCutoff (sqrt(chi2(C;1))).
+    %   the training rows, at least their rounding level) and
+    %   StandardizedResidualCutoff (sqrt(chi2(C;1))).
     %   Limits a model does not define are NaN.
     %
     %   Notes:
@@ -291,8 +293,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
         'Unavailable', support.Unavailable, 'TrainingOnly', support.TrainingOnly, ...
         'References', support.References);
     % The components the statistics use: fewer than NumComponents when a
-    % PLS extracted fewer stable ones (its studentized residual then uses
-    % those only).
+    % PLS extracted fewer stable ones (every statistic then uses those
+    % only).
     limits.StableComponents = limits.NumComponents;
     if isfield(estimatorLimits, 'StableComponents')
         limits.StableComponents = double(estimatorLimits.StableComponents);

@@ -135,8 +135,11 @@ bins and the Q and T² thresholds. With the default cross-validated limits
 preprocessing step, standardisation and PCA all fitted without it: the
 `Preprocessing` is refitted on the training rows of every held-out fit, so a
 learning step (MSC's reference spectrum, a scaler, a variable selector) does
-not see the row it scores. `compare` uses the preprocessing fitted on all
-calibration rows. `compare` applies them unchanged and
+not see the row it scores. Per-row metadata (the `SampleIDs` of a
+`SpectralData`, and any column with one entry per row) is sliced to each
+fold's training and held-out rows, as in `crossValidate`, so a row-aware step
+such as `GLSW(Mode="grouped")` sees the IDs of the rows it is fitted on.
+`compare` uses the preprocessing fitted on all calibration rows. `compare` applies them unchanged and
 returns per-row `Q`, `T2`, `QExceeded` and `T2Exceeded`; per-variable
 population stability index (`PSI`) and `StandardizedMeanShift`; and the flags
 `PSIFlag` (any PSI above `PSIThreshold`, default 0.2) and `MeanShiftFlag`
@@ -335,7 +338,8 @@ inspection change the real false-alarm rate. The Shewhart option of
   of the T² limit (warning `patworks:monitoring:LimitFallback`, noted in
   `ThresholdMethod`). The held-out distances are
   `LimitQ` and `LimitT2`; the in-sample ones stay in `CalibrationQ` and
-  `CalibrationT2`. The preprocessing step is fitted once on all rows.
+  `CalibrationT2`. The in-sample distances, and `compare`, use the
+  preprocessing fitted once on all rows.
 - `LimitMethod="resubstitution"` (the rule up to 0.20) takes the
   `ceil(n*Confidence)`-th in-sample distance. In-sample distances are
   smaller than a new spectrum's, so these limits are too tight: in a

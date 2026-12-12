@@ -18,17 +18,18 @@ model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
 
 map = patworks.plot.outlierMap(model, data, ColorBy="role");   % T2 vs Q, every row
 map.save("outlier-map.png");
-flags = map.Data;   % SampleID, T2, Q, Quadrant, in the row order of data
-writetable(flags(flags.Quadrant ~= "regular", :), "flagged-samples.csv");
-[~, worst] = max(flags.Q);
-patworks.plot.contributions(model, data, flags.SampleID(worst));   % wavelengths carrying its Q
+T = patworks.diagnostics.sampleDiagnostics(model, data, NJobs=1);
+flagged = T(T.ReducedT2 > 1 | T.ReducedQ > 1, :);   % each row vs its own limits
+writetable(flagged, "flagged-samples.csv");
+[~, worst] = max(T.Q);
+patworks.plot.contributions(model, data, T.SampleID(worst));   % wavelengths carrying its Q
 ```
 
-`Quadrant`: `regular`; `good leverage` (T² above: extreme, well
-described, often at the range edge); `orthogonal outlier` (Q above);
-`bad leverage` (both: check first). Without `Role` pass `Calibration=cal`.
-A narrow contribution peak points to a band, a broad offset to baseline
-or scatter.
+The map's T² line is the new-sample limit; `ReducedT2` holds calibration
+rows to their own, lower one. Quadrants: `good leverage` (T² high, often
+a range edge), `orthogonal outlier` (Q high), `bad leverage` (both: check
+first). Without `Role` give the map `Calibration=cal`. A narrow
+contribution peak points to a band, a broad offset to baseline/scatter.
 
 ## One table per sample: sampleDiagnostics
 
@@ -43,8 +44,7 @@ fprintf("Q limit %.3g, T2 limit %.3g\n", limits.QCritical, limits.T2Critical);
 One row per row of `data` (`Row`, `SampleID`, `Occurrence`, `Cohort`,
 `Training`, `Leverage`, `StudentizedResidual`, `T2`, `Q`, `CooksDistance`;
 scaled by their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
-1 = above; `Archetype`). Calibration rows alone set the limits; other rows
-are projected as new samples.
+1 = above; `Archetype`). Calibration rows alone set the limits.
 
 - **Two T² limits.** Calibration rows are held to
   `limits.T2CalibrationLimit`, new rows to `limits.T2PredictionLimit`;

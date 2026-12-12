@@ -15,7 +15,8 @@ function report = ipadCheck(options)
     %   report). With PATWORKS_DEMO_STEPS=echo, PauseBetweenSteps="echo"
     %   or in a -batch session it prints the checklists without waiting.
     %
-    %   At the end it prints REPORT, one row per window, as plain text to
+    %   At the end it prints REPORT (unless PATWORKS_DEMO_STEPS=off or
+    %   PauseBetweenSteps=false), one row per window, as plain text to
     %   paste back: Window, Data, OpenSeconds (tic/toc of the constructor
     %   and drawnow), StartupSeconds and OpenedMs (the window's own record,
     %   app.StartupSeconds and the "opened" row of app.Timings), Budget,

@@ -279,9 +279,12 @@ not the model's calibration samples
 
 A PLS that extracted fewer stable components than `NumComponents` (a
 rank-deficient X, for example SNV on three variables with three
-components) is still diagnosed: its studentized residual uses the closed
-form on the informative components only, and `limits.StableComponents`
-gives their number (equal to `NumComponents` otherwise).
+components) is still diagnosed, on its stable components only:
+`limits.StableComponents` gives their number (equal to `NumComponents`
+otherwise), and T² sums those scores, its two limits are the exact limits
+for that many components, and the leverage, studentized residual and Cook's
+distance are those of the informative design `[1 T(:,1:StableComponents)]`
+(the later scores are exactly zero).
 
 | Model | T², Q | Leverage | Residual | Studentized | Cook's distance | Extra columns |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -316,7 +319,11 @@ gives their number (equal to `NumComponents` otherwise).
   "spectral-residual" (large orthogonal distance, regular residual) or
   "inlier". `Confidence` (0.95 by default) sets the cutoffs; at the
   model's own `Confidence` they equal its `ScoreCutoff` and
-  `OrthogonalCutoff`. Leverage, the studentized residual and Cook's
+  `OrthogonalCutoff`, except that an orthogonal cutoff below the rounding
+  level of the training rows (0 when X has rank A, every OD being rounding
+  noise) is raised to that level, 64·eps(max|x − x̄|)·√p, the largest over
+  the training rows; a distance at a row's own rounding level is 0.
+  Leverage, the studentized residual and Cook's
   distance are least-squares statistics and are left out.
 - **KernelPLS** fits Ŷ = TT'Y with orthonormal, centred scores (Rosipal &
   Trejo 2001), so its hat matrix is exactly 11'/N + T(T'T)⁻¹T' in feature
@@ -507,7 +514,7 @@ explained-variance and X-weight figures, the residual Q-Q plot, the free
 diagnostic scatter (`showDiagnostic`), inner relations of test rows, and
 contributions of a fitted PCA. A study that is not a model's predictions is
 another. The method-by-method table and the full list of gaps are in
-[design/INSPECTOR_PARITY.md](design/INSPECTOR_PARITY.md).
+[design/INSPECTOR_PARITY.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/INSPECTOR_PARITY.md).
 
 ```matlab
 d = patworks.datasets.load("beer");

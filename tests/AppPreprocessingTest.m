@@ -322,6 +322,31 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyTrue(app.Views.Raw.AllLines);
         end
 
+        function keysInTheCodePaneLeaveTheRecipe(testCase)
+            % Delete in the read-only code pane does not remove the
+            % selected step and the arrows do not move the selection;
+            % Ctrl+Z still undoes the last edit.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps=["SNV", "SavGol", "MeanCenter"]);
+            key(app, 'delete');
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
+            code = control(app, 'Code');
+            try
+                app.Figure.CurrentObject = code;
+            catch problem
+                testCase.assumeFail("CurrentObject cannot be set here: " + string(problem.message));
+            end
+            testCase.assumeEqual(app.Figure.CurrentObject, code);
+            selected = app.Selected;
+            for name = ["delete" "backspace" "uparrow" "downarrow" "escape" "return"]
+                key(app, char(name));
+                testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"], name);
+                testCase.verifyEqual(app.Selected, selected, name);
+            end
+            key(app, 'z', {'control'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "MeanCenter"]);
+        end
+
         function keysEditTheRecipe(testCase)
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X, Steps=["SNV", "SavGol", "MeanCenter"]);

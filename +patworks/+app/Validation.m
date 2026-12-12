@@ -43,7 +43,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %   matrices on the same rows and McNemar's paired test of them
     %   (patworks.metrics.pairedClassifierComparison: b and c, exact p and
     %   mid-p, and the accuracy, balanced accuracy and MCC of both), and
-    %   with BaselineCV= the same test on the two cross-validations. Method
+    %   with BaselineCV= the same test on the two cross-validations (also
+    %   when the data has no test or validation rows). Method
     %   performance is for continuous results only; the CV report is the one
     %   report for classifiers.
     %
@@ -718,6 +719,10 @@ classdef Validation < patworks.app.internal.AppWindow
             %                       rows, or []), Message (why it was
             %                       refused, or ""), CVPaired and CVMessage
             %                       (the same for CV= and BaselineCV=).
+            %                       With BaselineCV= and no cohort row to
+            %                       compare (e.g. calibration-only data),
+            %                       Baseline and Candidate are [] and
+            %                       Message says why; the CVs are tested.
             %                       [] until the Compare view has shown it
             %       Assessment    - assessMethodPerformance of the cohort
             %                       ([] until assessed, when there is no
@@ -1639,11 +1644,20 @@ classdef Validation < patworks.app.internal.AppWindow
                 entry.Message = "Pass Baseline= (another fitted model) to compare it with this one on the same rows.";
                 return
             end
-            if cohort == ""
-                entry.Message = "The data has no test or validation rows to compare the models on.";
+            % A classifier with BaselineCV= always gets McNemar's test of
+            % the two cross-validations, even when no cohort row can be
+            % compared (calibration-only data, or no known class): its
+            % Value then has no cohort reports and says why in Message.
+            cvOnly = obj.Task == "classification" && ~isempty(obj.BaselineCV);
+            noRows = "The data has no test or validation rows to compare the models on.";
+            if cohort == "" && ~cvOnly
+                entry.Message = noRows;
                 return
             end
             key = char(cohort);
+            if cohort == ""
+                key = '|no cohort';
+            end
             if isKey(obj.ComparisonCache, key)
                 entry = obj.ComparisonCache(key);
                 return
@@ -1652,12 +1666,27 @@ classdef Validation < patworks.app.internal.AppWindow
                 entry.Message = "Not compared yet: show the Compare view.";
                 return
             end
+            pairRows = zeros(0, 1);
+            if cohort ~= ""
+                pairRows = obj.pairRows(cohort);
+            end
+            if obj.Task == "classification" && isempty(pairRows) && cvOnly
+                obj.Computed.Comparisons = obj.Computed.Comparisons + 1;
+                why = noRows;
+                if cohort ~= ""
+                    why = "The " + lower(cohort) + " rows need a known class to compare the models.";
+                end
+                value = struct('Baseline', [], 'Candidate', [], 'Test', "none", 'Paired', [], ...
+                    'Message', why, 'CVPaired', [], 'CVMessage', "");
+                entry.Value = obj.pairedCVs(value);
+                obj.ComparisonCache(key) = entry;
+                return
+            end
             if ~obj.ensureBaseline()
                 entry.Message = obj.BaselineProblem;
                 obj.ComparisonCache(key) = entry;
                 return
             end
-            pairRows = obj.pairRows(cohort);
             obj.Computed.Comparisons = obj.Computed.Comparisons + 1;
             if obj.Task == "classification"
                 if isempty(pairRows)
@@ -1716,9 +1745,16 @@ classdef Validation < patworks.app.internal.AppWindow
             catch problem
                 value.Message = string(problem.message);
             end
+            value = obj.pairedCVs(value);
+        end
+
+        function value = pairedCVs(obj, value)
+            % McNemar's test of the two cross-validations (BaselineCV= and
+            % CV=) into VALUE.CVPaired, or why it was refused in CVMessage.
             if isempty(obj.BaselineCV)
                 return
             end
+            ids = obj.SampleIDs;
             calRows = find(obj.IsCal);
             try
                 if hasReplicates(ids(calRows))
@@ -2154,6 +2190,15 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             c = compared.Value;
+            names = "ModelNames=[""Baseline"" ""This model""]";
+            if isempty(c.Baseline)
+                % No cohort row to compare: only the cross-validations.
+                lines = [lines, "", "% No row to compare the models on: " + oneLine(c.Message), ...
+                    "comparison = struct(""Baseline"", [], ""Candidate"", [], ""Test"", ""none"", ""Paired"", [], ...", ...
+                    "    ""Message"", " + messageLiteral(c.Message) + ", ""CVPaired"", [], ""CVMessage"", """");"];
+                lines = [lines, obj.cvPairedLines(c, n, names)];
+                return
+            end
             lines = [lines, "", "% The baseline's and this model's confusion on the " + lower(state.Cohort) + ...
                 " rows and McNemar's paired test", obj.baselineLine(n, meta), ...
                 "pairRows = find(cohort == " + textLiteral(state.Cohort) + " & known);", ...
@@ -2161,7 +2206,6 @@ classdef Validation < patworks.app.internal.AppWindow
                     "baselinePredicted(pairRows)), ...", ...
                 "    ""Candidate"", patworks.metrics.classificationReport(truth(pairRows), predicted(pairRows)), ...", ...
                 "    ""Test"", ""none"", ""Paired"", [], ""Message"", """", ""CVPaired"", [], ""CVMessage"", """");"];
-            names = "ModelNames=[""Baseline"" ""This model""]";
             if isempty(c.Paired)
                 lines = [lines, "% McNemar's test was refused: " + oneLine(c.Message), ...
                     "comparison.Message = " + messageLiteral(c.Message) + ";"];
@@ -2179,6 +2223,12 @@ classdef Validation < patworks.app.internal.AppWindow
                         "candidateRows, " + names + ");", ...
                     "comparison.Test = ""McNemar"";"];
             end
+            lines = [lines, obj.cvPairedLines(c, n, names)];
+        end
+
+        function lines = cvPairedLines(obj, c, n, names)
+            % The code of McNemar's test of the two cross-validations.
+            lines = strings(1, 0);
             if isempty(obj.BaselineCV)
                 return
             end
@@ -2780,14 +2830,23 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             obj.Drawn.Compare = key;
-            if isempty(entry.Value)
+            if isempty(entry.Value) || isempty(entry.Value.Baseline)
                 for name = ["CompareBaseline", "CompareCandidate"]
                     cla(obj.Axes.(name));
                     obj.Headers.(name).setTitle("");
                     obj.Headers.(name).setInfo("");
                 end
-                obj.UI.CompareNote.Text = char(entry.Message);
                 set(obj.UI.Comparison, 'Data', {}, 'ColumnName', {});
+                if isempty(entry.Value)
+                    obj.UI.CompareNote.Text = char(entry.Message);
+                else
+                    % No cohort row to compare (Message says why); the
+                    % cross-validations are still tested (BaselineCV=).
+                    c = entry.Value;
+                    lines = [string(c.Message), ...
+                        pairedLines(c.CVPaired, c.CVMessage, "McNemar's test of the cross-validations")];
+                    obj.UI.CompareNote.Text = char(strjoin(lines, newline));
+                end
                 return
             end
             c = entry.Value;
@@ -3175,7 +3234,8 @@ end
 
 function text = mccTooltip()
     text = "MCC: Matthews correlation coefficient: 1 perfect, 0 chance; – = undefined " + ...
-        "(all assignments in one class). Per class: the class against all others. " + ...
+        "(a class never assigned or never present, or all assignments or all samples " + ...
+        "in one class). Per class: the class against all others. " + ...
         "SIMCA's overall MCC is – (a row may be accepted by several class models or none).";
 end
 

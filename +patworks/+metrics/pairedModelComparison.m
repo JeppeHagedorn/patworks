@@ -172,8 +172,7 @@ function e = validationEvidence(cv,info)
         error('patworks:metrics:PairEvidence', ...
             'Supply a completed run retaining outer splits, references and held-out predictions.');
     end
-    if isfield(cv,'Scoring') && (ischar(cv.Scoring) || isstring(cv.Scoring)) && ...
-            any(strcmpi(erase(string(cv.Scoring),"-"),["accuracy","balancedAccuracy","mcc"]))
+    if isfield(cv,'Scoring') && scoringTask(cv.Scoring)=="classification"
         error('patworks:metrics:PairEvidence', ...
             'Supply continuous regression results (compare classifiers with pairedClassifierComparison).');
     end
@@ -465,5 +464,19 @@ function out = pairedIntervals(entries,summary,options)
             out.Lower(i) = patworks.outliers.internal.linearPercentile(finite,tail);
             out.Upper(i) = patworks.outliers.internal.linearPercentile(finite,1-tail);
         end
+    end
+end
+
+function task = scoringTask(scoring)
+    % The task of a built-in Scoring name, with every alias that
+    % patworks.metrics.definition accepts; "" for a custom scorer.
+    task = "";
+    if ~(ischar(scoring) || (isstring(scoring) && isscalar(scoring)))
+        return
+    end
+    try
+        task = patworks.metrics.definition(scoring).Task;
+    catch
+        task = "";
     end
 end

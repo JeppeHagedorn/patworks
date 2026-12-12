@@ -120,6 +120,38 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             % compare still uses the MSC fitted on all calibration rows.
             testCase.verifyEqual(monitor.Preprocessing.ReferenceSpectrum,mean(X,1),AbsTol=1e-12);
         end
+        function heldOutFitsSliceRowMetadataToTheirRows(testCase)
+            % GLSW(Mode="grouped") reads one SampleID per fitted row. With a
+            % SpectralData of triplicates, every leave-one-out fit must see
+            % the IDs of its own 14 rows (before 0.21 it received all 15
+            % and raised patworks:preprocessing:SampleIDsSize). Reference:
+            % GLSW fitted by hand on each fold with the sliced IDs, then
+            % standardisation and PCA (SVD) as above.
+            X=scatterData(15); n=size(X,1); A=2;
+            ids=repelem("S"+(1:5),3).';
+            d=patworks.SpectralData(X,SampleIDs=ids);
+            template=patworks.preprocessing.GLSW(Mode="grouped",Alpha=.5);
+            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=A,Confidence=.8, ...
+                Preprocessing=template),d);
+            q=zeros(n,1); t2=zeros(n,1);
+            for row=1:n
+                keep=[1:row-1 row+1:n];
+                step=fit(template,X(keep,:),[],Metadata=struct('SampleIDs',ids(keep)));
+                train=transform(step,X(keep,:)); test=transform(step,X(row,:));
+                center=mean(train,1); scale=std(train,0,1);
+                Z=(train-center)./scale; [~,S,V]=svd(Z-mean(Z,1),'econ');
+                V=V(:,1:A); variance=diag(S(1:A,1:A)).^2/(n-2);
+                z=(test-center)./scale-mean(Z,1); t=z*V;
+                q(row)=sum((z-t*V.').^2); t2(row)=sum(t.^2./variance.');
+            end
+            testCase.verifyEqual(monitor.LimitQ,q,RelTol=1e-8,AbsTol=1e-12);
+            testCase.verifyEqual(monitor.LimitT2,t2,RelTol=1e-8,AbsTol=1e-12);
+            testCase.verifyEqual(monitor.ThresholdMethod,"empirical-crossvalidated");
+            % compare uses the GLSW fitted on all 15 rows and their IDs.
+            full=fit(template,X,[],Metadata=struct('SampleIDs',ids));
+            testCase.verifyEqual(monitor.Preprocessing.Basis*monitor.Preprocessing.Basis.', ...
+                full.Basis*full.Basis.',AbsTol=1e-10);
+        end
         function crossValidatedLimitsHoldNominalFalseAlarmRate(testCase)
             % Simulation (fixed seed): 40 calibration rows of a 3-factor
             % model in 60 variables, Confidence 0.95, 30 calibrations x 500
@@ -192,10 +224,11 @@ function X=data()
     rows=(1:16).'; X=[sin(rows),cos(rows),rows/8,sin(2*rows)];
 end
 
-function X=scatterData()
+function X=scatterData(n)
     % Positive spectra with row-wise offset and scale (what MSC removes) and
-    % two chemical components.
-    rows=(1:14).'; j=1:8;
+    % two chemical components (14 rows by default).
+    if nargin<1, n=14; end
+    rows=(1:n).'; j=1:8;
     base=[1 2 3 2.5 1.5 1 .8 .6];
     band=[0 .5 1 .5 0 -.2 -.1 0];
     second=[.3 .1 0 -.2 .4 .2 0 .1];

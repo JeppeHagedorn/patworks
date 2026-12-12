@@ -194,6 +194,26 @@ classdef ClassificationMetricsTest < matlab.unittest.TestCase
                 'patworks:metrics:PairEvidence');
         end
 
+        function scoringAliasesSelectTheRightComparison(testCase)
+            % The task of a run comes from patworks.metrics.definition, so
+            % every alias it accepts is refused by the comparison of the
+            % other task (before 0.21 only the literal names were).
+            [X, y, folds] = ClassificationMetricsTest.iris();
+            [~, ~, codes] = unique(y);   % numeric class codes 1/2/3
+            model = patworks.classification.PLSDA(NumComponents=2);
+            for scoring = ["matthewsCorrelation" "balanced_accuracy"]
+                cv = patworks.modelSelection.crossValidate(model, X, codes, ...
+                    FoldIDs=folds, Scoring=scoring, NJobs=1);
+                testCase.verifyError(@() patworks.metrics.pairedModelComparison(cv, cv), ...
+                    'patworks:metrics:PairEvidence', scoring);
+            end
+            regression = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=1), ...
+                X, double(folds), FoldIDs=folds, NJobs=1);
+            regression.Scoring = "r_2";
+            testCase.verifyError(@() patworks.metrics.pairedClassifierComparison(regression, regression), ...
+                'patworks:metrics:PairEvidence');
+        end
+
         function specimensAreTheIndependentUnit(testCase)
             % Three scans per specimen; the specimen's class is the majority.
             sample = string(1:9).';
