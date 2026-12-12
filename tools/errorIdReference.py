@@ -80,7 +80,10 @@ def member_name(path: Path, root: Path = ROOT) -> str:
 
 def collect(root: Path = ROOT) -> dict[str, Entry]:
     entries: dict[str, Entry] = {}
-    for path in sorted((root / "+patworks").rglob("*.m")):
+    # Sort by the POSIX relative path: Windows paths compare case-insensitively,
+    # which would change which message is listed first.
+    paths = sorted((root / "+patworks").rglob("*.m"), key=lambda p: p.relative_to(root).as_posix())
+    for path in paths:
         text = path.read_text(encoding="utf-8-sig", errors="replace")
         for line in code_lines(text):
             for match in CALL.finditer(line):
