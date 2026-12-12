@@ -76,8 +76,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             % A hidden window on some runners does not keep a CurrentPoint
             % set from code; the keys then have no pointer to follow.
             point = double(app.Figure.CurrentPoint);
-            testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, AbsTol=1, ...
-                "The figure did not keep the CurrentPoint set from code: " + mat2str(point));
+            testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, ...
+                "The figure did not keep the CurrentPoint set from code: " + mat2str(point), AbsTol=1);
             before = {residuals.XLim, predicted.XLim};
             highlighted = app.Highlighted;
             key(app, 'equal');
