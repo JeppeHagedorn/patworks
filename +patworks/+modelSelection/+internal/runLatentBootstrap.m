@@ -5,6 +5,73 @@ function [result, model] = runLatentBootstrap(kind, template, X, Y, options)
     %   and IKPLS/SIMPLS/DSPLS models, returning pointwise and simultaneous
     %   sup-t confidence intervals plus OOB / Jackknife+ prediction bounds.
     %
+    %   Methods and where they are implemented (user guide and the same
+    %   references: docs/UNCERTAINTY.md):
+    %       Resampling (drawBootstrapIndices)
+    %         - "samples": ordinary case resampling of rows.
+    %         - "groups": whole groups (replicates of one specimen) drawn
+    %           with replacement, the cluster bootstrap for hierarchical
+    %           data (Davison & Hinkley 1997).
+    %         - "moving-block": blocks of L consecutive rows with random
+    %           starts (Künsch 1989), wrapped around the end of the series,
+    %           i.e. the circular variant (Politis & Romano 1992), so every
+    %           row is equally likely to be drawn. Default L is round(n^(1/3)),
+    %           kept in 2..n-1, the rate Hall, Horowitz & Jing (1995) found optimal for
+    %           variance estimation.
+    %         - "wild-rademacher" / "wild-mammen": X fixed, responses
+    %           Yhat + v.*e with the full model's raw residuals e and
+    %           independent multipliers v of mean 0 and variance 1: Rademacher
+    %           +-1 (Davidson & Flachaire 2008) or Mammen's (1993) two-point
+    %           law, which also has third moment 1. With Groups, one v per
+    %           group (wild cluster bootstrap, Cameron, Gelbach & Miller 2008).
+    %       Intervals (summarizeInterval), per element, from the B replicates
+    %         - "percentile": the alpha/2 and 1-alpha/2 replicate quantiles.
+    %         - "basic": 2*theta_hat minus the percentile limits, swapped
+    %           (Davison & Hinkley 1997).
+    %         - "bc" / "bca": bias-corrected (and accelerated) percentile
+    %           limits (Efron 1987), z0 from the share of replicates below
+    %           theta_hat and the acceleration a from a delete-one-unit
+    %           jackknife (row, group or block).
+    %         Quantiles are Hyndman & Fan (1996) type 7 (quantile7).
+    %       Simultaneous bands (computeSimultaneousBands): sup-t bands over
+    %         the variables of each component, the bootstrap critical value
+    %         of max_j |theta*_j - theta_hat_j|/sd*_j (Montiel Olea &
+    %         Plagborg-Møller 2019).
+    %       Prediction intervals (summarizeOOBAndJackknifePlus): out-of-bag
+    %         predictions and Jackknife+-after-bootstrap intervals for QueryX
+    %         (Kim, Xu & Barber 2020).
+    %       Alignment of the replicate latent vectors to the full model
+    %         (sign, order, optional Procrustes rotation) is in
+    %         bootstrapReplicateTask (alignLatentFactors).
+    %
+    %   References:
+    %       Efron, B. (1987). Better bootstrap confidence intervals. Journal
+    %       of the American Statistical Association 82, 171-185.
+    %       Davison, A.C., Hinkley, D.V. (1997). Bootstrap Methods and their
+    %       Application. Cambridge University Press.
+    %       Künsch, H.R. (1989). The jackknife and the bootstrap for general
+    %       stationary observations. Annals of Statistics 17, 1217-1241.
+    %       Politis, D.N., Romano, J.P. (1992). A circular block-resampling
+    %       procedure for stationary data. In LePage, R., Billard, L. (eds),
+    %       Exploring the Limits of Bootstrap, Wiley, 263-270.
+    %       Hall, P., Horowitz, J.L., Jing, B.-Y. (1995). On blocking rules
+    %       for the bootstrap with dependent data. Biometrika 82, 561-574.
+    %       Mammen, E. (1993). Bootstrap and wild bootstrap for high
+    %       dimensional linear models. Annals of Statistics 21, 255-285.
+    %       Davidson, R., Flachaire, E. (2008). The wild bootstrap, tamed at
+    %       last. Journal of Econometrics 146, 162-169.
+    %       Cameron, A.C., Gelbach, J.B., Miller, D.L. (2008). Bootstrap-based
+    %       improvements for inference with clustered errors. Review of
+    %       Economics and Statistics 90, 414-427.
+    %       Hyndman, R.J., Fan, Y. (1996). Sample quantiles in statistical
+    %       packages. The American Statistician 50, 361-365.
+    %       Montiel Olea, J.L., Plagborg-Møller, M. (2019). Simultaneous
+    %       confidence bands: theory, implementation, and an application to
+    %       SVARs. Journal of Applied Econometrics 34, 1-17.
+    %       Kim, B., Xu, C., Barber, R.F. (2020). Predictive inference is
+    %       free with the jackknife+-after-bootstrap. Advances in Neural
+    %       Information Processing Systems 33.
+    %
     %   See also patworks.modelSelection.bootstrapPCA, patworks.modelSelection.bootstrapPLS
 
     X = patworks.internal.matrix(X);
@@ -596,6 +663,9 @@ function result = populateQuantityIntervals( ...
                 'Method', "pooled-percentile", ...
                 'Interpretation', "descriptive pooled in-bag score distribution limits; not a mean or simultaneous confidence interval");
 
+            % Student t quantile without the Statistics Toolbox: with
+            % nu = n-1, I_x(nu/2, 1/2) = 2q at x = nu/(nu + t^2), so
+            % t_{1-q,nu} = sqrt(nu*(1-x)/x).
             q = min((1 - options.Confidence) / 2, (1 + options.Confidence) / 2);
             betaVal = betaincinv(2 * q, (n - 1) / 2, 0.5);
             critical = sqrt((n - 1) * (1 - betaVal) / betaVal);
@@ -621,7 +691,12 @@ function [indices, jackknifeIndices, numGroups, wildMultipliers] = drawBootstrap
     jackknifeIndices = {};
     wildMultipliers = cell(1, B);
 
+    % Every draw b uses substream b of one mrg32k3a stream, so the draws do
+    % not depend on NJobs or on the order the replicates run in.
     if resampleMode == "moving-block"
+        % Circular block bootstrap: ceil(n/L) blocks of L rows with uniform
+        % starts in 1..n, wrapping past row n (mod), cut to n rows. Without
+        % the wrap, rows near the ends would be under-sampled.
         numGroups = 0;
         L = double(blockLength);
         nBlocks = ceil(n / L);
@@ -634,6 +709,9 @@ function [indices, jackknifeIndices, numGroups, wildMultipliers] = drawBootstrap
             indices{draw} = seq(1:n);
         end
         if makeJackknife
+            % Delete-a-block jackknife on non-overlapping blocks (Künsch
+            % 1989) for the BCa acceleration; the last n - L*floor(n/L)
+            % rows are never deleted.
             nJackBlocks = floor(n / L);
             if nJackBlocks >= 2
                 jackknifeIndices = cell(1, nJackBlocks);
@@ -656,6 +734,11 @@ function [indices, jackknifeIndices, numGroups, wildMultipliers] = drawBootstrap
             nUnits = numGroups;
         end
         fullRows = (1:n).';
+        % Mammen (1993) two-point law: v = -(sqrt5-1)/2 with probability
+        % (sqrt5+1)/(2*sqrt5), else (sqrt5+1)/2; E v = 0, E v^2 = E v^3 = 1,
+        % so the third moment of skewed errors is kept. Rademacher (+-1 with
+        % probability 1/2) has E v^3 = 0 and suits symmetric errors. Every
+        % row is in the bag, so wild draws give no out-of-bag predictions.
         s5 = sqrt(5);
         pMammen = (s5 + 1) / (2 * s5);
         vLo = -(s5 - 1) / 2;
@@ -709,6 +792,9 @@ function jackknifeIndices = leaveOneOutIndices(n)
 end
 
 function result = summarizeInterval(original, boot, jack, confidence, method, keep)
+    % Pointwise interval per element: T = theta_hat (ORIGINAL), B the
+    % replicates (elements by draws), J the jackknife estimates. Non-finite
+    % replicates (failed draws) are left out element by element.
     shape = size(original);
     d = numel(original);
     count = size(boot, 3);
@@ -743,6 +829,12 @@ function result = summarizeInterval(original, boot, jack, confidence, method, ke
             continue
         end
         if useBC
+            % Bias correction z0 = Phi^-1(#{theta* < theta_hat}/B) (Efron
+            % 1987). Ties count one half (mid-rank), so a discrete
+            % statistic with many replicates equal to theta_hat gets z0 = 0
+            % rather than a one-sided bias. The share is clipped to
+            % [0.5/B, 1-0.5/B] so z0 stays finite when theta_hat lies
+            % outside the replicates (BiasCorrectionClipped flags it).
             probability = (nnz(values < T(element)) + 0.5 * nnz(values == T(element))) / n;
             bounded = max(0.5 / n, min(1 - 0.5 / n, probability));
             clipped(element) = bounded ~= probability;
@@ -754,6 +846,10 @@ function result = summarizeInterval(original, boot, jack, confidence, method, ke
                 insufficient(element) = true;
                 continue
             end
+            % Acceleration from the jackknife (Efron 1987):
+            % a = sum(d.^3)/(6*(sum(d.^2))^1.5), d = mean(theta_(i)) -
+            % theta_(i). The ratio is scale-free, so d is first divided by
+            % max|d| to avoid overflow or underflow of the powers.
             delta = mean(jackValues) - jackValues;
             scale = max(abs(delta));
             if scale == 0
@@ -765,6 +861,11 @@ function result = summarizeInterval(original, boot, jack, confidence, method, ke
             end
         end
         if useBC
+            % Adjusted levels Phi(z0 + (z0+z_alpha)/(1 - a*(z0+z_alpha))).
+            % A non-positive denominator means the BCa transform is not
+            % monotone for these z0 and a: the element gets no interval
+            % (NaN) and SingularBcaCorrection is set, never a silent
+            % fallback to another method.
             denominator = 1 - a(element) * (z0(element) + normalQuantiles);
             if any(denominator <= 0)
                 singularCorrection(element) = true;
@@ -777,6 +878,7 @@ function result = summarizeInterval(original, boot, jack, confidence, method, ke
         end
         q = [quantile7(values, loProb(element)), quantile7(values, hiProb(element))];
         if method == "basic"
+            % Basic (reverse percentile) interval [2T - q_hi, 2T - q_lo].
             q = 2 * T(element) - fliplr(q);
         end
         lower(element) = q(1);
@@ -805,6 +907,14 @@ function result = summarizeInterval(original, boot, jack, confidence, method, ke
 end
 
 function [simLo, simHi, simCrit] = computeSimultaneousBands(original, B, spread, count, confidence)
+    % Sup-t band per column (component) of ORIGINAL, simultaneous over its
+    % rows (variables): the bootstrap sup-t band of Montiel Olea
+    % & Plagborg-Møller (2019): with sd*_j the bootstrap standard
+    % deviation, t_max(b) = max_j |theta*_j(b) - theta_hat_j|/sd*_j, c the
+    % CONFIDENCE quantile of t_max over the draws, band theta_hat_j +- c*sd*_j.
+    % Bands are centred on theta_hat, not the bootstrap mean. Columns are
+    % treated separately: the coverage is joint over variables within one
+    % component, not across components.
     shape = size(original);
     simLo = nan(shape);
     simHi = nan(shape);
@@ -818,6 +928,10 @@ function [simLo, simHi, simCrit] = computeSimultaneousBands(original, B, spread,
     for col = 1:nCols
         origCol = original(:, col);
         sdCol = spreadMat(:, col);
+        % Elements whose bootstrap SD is round-off relative to the
+        % estimates (e.g. a loading fixed to zero) would give huge t
+        % ratios and dominate t_max: they are left out of the maximum.
+        % They still get a band, of width 2*c*sd (practically zero).
         scaleFloor = max(eps(max(abs(origCol))), realmin);
         activeRows = isfinite(origCol) & isfinite(sdCol) & sdCol > scaleFloor;
         if ~any(activeRows)
@@ -837,6 +951,9 @@ function [simLo, simHi, simCrit] = computeSimultaneousBands(original, B, spread,
 end
 
 function value = quantile7(values, probability)
+    % Hyndman & Fan (1996) type 7 sample quantile (linear interpolation
+    % between order statistics at h = 1 + (n-1)*p, the R default),
+    % written out so no Statistics Toolbox is needed.
     values = sort(values);
     n = numel(values);
     h = 1 + (n - 1) * max(0, min(1, probability));
@@ -866,6 +983,9 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
         end
     end
 
+    % OOB summary: for sample i only the draws that left i out. The OOB
+    % Lower/Upper are quantiles of those predictions (spread of the
+    % model), not prediction intervals for y_i.
     oobCounts = reshape(sum(isfinite(oobTensor(:, 1, :)), 3), n, 1);
     oobMedian = median(oobTensor, 3, 'omitnan');
     oobMean = mean(oobTensor, 3, 'omitnan');
@@ -890,6 +1010,19 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
         qMean = mean(queryTensor, 3, 'omitnan');
         jabLo = nan(nQ, q);
         jabHi = nan(nQ, q);
+        % Jackknife+-after-bootstrap (Kim, Xu & Barber 2020), per response:
+        %   mu_{-i}(x) = aggregate of the predictions at x of the draws
+        %                that left sample i out (here the median, one of
+        %                the aggregations the paper allows; robust to a few
+        %                odd replicates),
+        %   R_i        = |y_i - mu_{-i}(x_i)|, the OOB residual,
+        %   interval   = [floor(alpha*(n+1))-th smallest of mu_{-i}(x) - R_i,
+        %                 ceil((1-alpha)*(n+1))-th smallest of mu_{-i}(x) + R_i]
+        % over the samples i with an OOB prediction. The paper guarantees
+        % coverage of at least 1-2*alpha (with a random number of draws);
+        % in practice it is near 1-alpha. When alpha*(n+1) < 1 the paper's
+        % limits are infinite; here the ranks are clamped to 1..n, which
+        % gives finite limits without that guarantee.
         alpha = 1 - confidence;
         for col = 1:q
             muMinusI = nan(nQ, n);

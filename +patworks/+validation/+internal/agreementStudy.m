@@ -1,4 +1,40 @@
 function [summary,levels] = agreementStudy(reports,condition,options)
+    %agreementStudy - Trueness and agreement statistics of results against references
+    %   [SUMMARY,LEVELS] = agreementStudy(REPORTS,CONDITION,OPTIONS) is the
+    %   agreement engine of patworks.validation.assessMethodPerformance.
+    %   REPORTS is a table with Reference, Result, Error (= Result -
+    %   Reference) and IndependentID; rows without a finite Reference and
+    %   Result are left out. CONDITION labels the rows of the output.
+    %   OPTIONS fields used: IndependentUnit ("" = no independent units),
+    %   Confidence, Coverage, ErrorLimit, VarianceRatio (see the
+    %   assessMethodPerformance help).
+    %   SUMMARY (one row): reports, levels, overall bias and RMSE, the
+    %   least-squares line Result = Intercept + Slope*Reference with
+    %   cluster-robust intervals, the Deming line, the largest level
+    %   departure from the line and the lack-of-fit F test.
+    %   LEVELS (one row per reference level): counts, bias with a
+    %   cluster-robust interval, recovery, RMSE, SD, RSD, a prediction
+    %   interval for one future error, the fraction within ErrorLimit and
+    %   the departure of the level mean from the fitted line.
+    %
+    %   Methods:
+    %       - Interval of the slope and intercept: cluster-robust (sandwich)
+    %         covariance with the CR1 small-sample factor
+    %         m/(m-1)*(n-1)/(n-k), k = 2, and t with m-1 degrees of freedom
+    %         (m independent units; Cameron & Miller 2015).
+    %       - Deming regression with error-variance ratio lambda =
+    %         var(error of Result)/var(error of Reference) (VarianceRatio),
+    %         closed form below (Deming 1943; Linnet 1993).
+    %       - Lack of fit: F = [sum_k n_k*Departure_k^2/(L-2)] /
+    %         [pure-error SS/(n-L)] over L levels, upper-tail p from the
+    %         regularized incomplete beta function (the F distribution).
+    %
+    %   References:
+    %       Cameron, A.C., Miller, D.L. (2015). A practitioner's guide to
+    %       cluster-robust inference. Journal of Human Resources 50, 317-372.
+    %       Deming, W.E. (1943). Statistical Adjustment of Data. Wiley.
+    %       Linnet, K. (1993). Evaluation of regression procedures for
+    %       methods comparison studies. Clinical Chemistry 39, 424-432.
     eligible = isfinite(reports.Reference) & isfinite(reports.Result);
     data = reports(eligible,:);
     x = data.Reference; y = data.Result; e = data.Error;
@@ -32,6 +68,9 @@ function [summary,levels] = agreementStudy(reports,condition,options)
         if c~=0
             d = sum(dy.^2)-lambda*sum(dx.^2);
             h = hypot(d,2*sqrt(lambda)*c);
+            % Deming slope (Syy - lambda*Sxx + sqrt((Syy - lambda*Sxx)^2 +
+            % 4*lambda*Sxy^2))/(2*Sxy); for d < 0 the same value is written
+            % as 2*lambda*Sxy/(h - d) to avoid cancellation in d + h.
             if d>=0, ds = (d+h)/(2*c); else, ds = 2*lambda*c/(h-d); end
             di = mean(y)-ds*mean(x);
         end
@@ -51,6 +90,9 @@ function [summary,levels] = agreementStudy(reports,condition,options)
         if nr==0, continue; end
         bias = mean(err); levels.Bias(k) = bias;
         levels.RMSE(k) = sqrt(mean(err.^2));
+        % Pure-error SS of this level (errors about their level mean). The
+        % SS is shift-invariant; subtracting err(1) first only reduces
+        % round-off when the errors share a large offset.
         centered = err-err(1);
         pureSS = pureSS+sum((centered-mean(centered)).^2);
         if nr>1
@@ -66,6 +108,8 @@ function [summary,levels] = agreementStudy(reports,condition,options)
             g = findgroups(data.IndependentID(rows)); m = max(g);
             levels.IndependentUnits(k) = m;
             if m<2, continue; end
+            % Cluster-robust standard error of the level mean (CR1 with one
+            % parameter: factor m/(m-1)), t with m-1 degrees of freedom.
             clusterSums = accumarray(g,err-bias);
             se = sqrt(m/(m-1)*sum(clusterSums.^2))/nr;
             h = tCritical(options.Confidence,m-1)*se;
@@ -86,6 +130,7 @@ function [summary,levels] = agreementStudy(reports,condition,options)
             pureMS = pureSS/(n-count);
             if pureMS>0
                 lackF = lackMS/pureMS;
+                % P(F(L-2, n-L) > f) = I_x((n-L)/2, (L-2)/2), x = (n-L)/(n-L+(L-2)*f).
                 lackP = betainc((n-count)/(n-count+(count-2)*lackF),(n-count)/2,(count-2)/2);
             end
         end
@@ -98,6 +143,7 @@ function [summary,levels] = agreementStudy(reports,condition,options)
 end
 
 function [slope,intercept,fitted] = fitLine(x,y)
+    % Ordinary least-squares line of y on x (NaN with fewer than 2 levels).
     slope = NaN; intercept = NaN; fitted = nan(size(x));
     if numel(unique(x))<2, return; end
     dx = x-mean(x);
@@ -107,6 +153,8 @@ function [slope,intercept,fitted] = fitLine(x,y)
 end
 
 function value = tCritical(probability,df)
+    % Two-sided Student t critical value t_{(1+P)/2, df} without the
+    % Statistics Toolbox: P(|T| > t) = I_x(df/2, 1/2) at x = df/(df + t^2).
     b = betaincinv(1-probability,df/2,.5);
     value = sqrt(df*(1-b)/b);
 end
