@@ -36,6 +36,15 @@ function model = fitNetAnalyteSignal(reference,background,options)
     %       The background is not centred: an offset common to all blanks is
     %       part of the background. Guide: docs/TARGET_DETECTION.md.
     %
+    %   References:
+    %       Lorber, A. (1986). Error propagation and figures of merit for
+    %         quantification by solving matrix equations. Anal. Chem. 58,
+    %         1167-1172.
+    %       Lorber, A., Faber, K. and Kowalski, B.R. (1997). Net analyte signal
+    %         calculation in multivariate calibration. Anal. Chem. 69, 1620-1626.
+    %       The background is the span of blank spectra rather than of the other
+    %       analytes' pure spectra.
+    %
     %   Example:
     %       rng(1); x = linspace(0, 1, 50);
     %       background = [ones(1, 50); x; x.^2];

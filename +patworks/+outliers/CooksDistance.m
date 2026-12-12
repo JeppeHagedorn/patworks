@@ -46,6 +46,13 @@ classdef CooksDistance
     %       degrees of freedom give NaN. Guide: docs/DIAGNOSTICS.md.
     %       Limit is the same as CriticalValue.
     %
+    %   References:
+    %       Cook, R.D. (1977). Detection of influential observation in linear
+    %         regression. Technometrics 19, 15-18.
+    %       For PCR and PLS Method="conditional" treats the scores as fixed
+    %       regressors, an approximation; Method="refit" recomputes the
+    %       deleted-case fits instead of using the formula.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

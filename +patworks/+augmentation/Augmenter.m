@@ -29,6 +29,11 @@ classdef (Abstract) Augmenter < patworks.Transformer
     %       searches require an integer Seed. MATLAB's global random
     %       stream (rng) is not changed.
     %
+    %   References:
+    %       Bjerrum, E.J., Glahder, M. and Skov, T. (2017). Data augmentation of
+    %         spectral data for convolutional neural network (CNN) based deep
+    %         chemometrics. arXiv preprint.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

@@ -16,6 +16,13 @@ classdef PolynomialBaseline < patworks.Transformer
     %       The polynomial runs over variable position scaled to [-1, 1], not
     %       over axis units.
     %
+    %   References:
+    %       Barnes, R.J., Dhanoa, M.S. and Lister, S.J. (1989). Standard normal
+    %         variate transformation and de-trending of near-infrared diffuse
+    %         reflectance spectra. Appl. Spectrosc. 43, 772-777 (detrending).
+    %       Fitting only at the anchor variables Indices is a variant; the paper
+    %       fits all variables.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

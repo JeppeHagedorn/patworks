@@ -24,6 +24,11 @@ classdef RecursivePLSSelector < patworks.featureSelection.internal.Selector
     %       One response, which must vary. More rounds usually keep fewer
     %       wavelengths; tune MaxIterations and Threshold inside CV.
     %
+    %   References:
+    %       Rinnan, A., Andersson, M., Ridder, C. and Engelsen, S.B. (2014).
+    %         Recursive weighted partial least squares (rPLS): an efficient
+    %         variable selection method using PLS. J. Chemometrics 28, 439-447.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

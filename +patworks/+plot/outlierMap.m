@@ -16,8 +16,8 @@ function h = outlierMap(model, data, options)
     %   Both statistics are plotted on their own (squared) scale. T² uses
     %   patworks.outliers.HotellingT2 (N-1 score variances) and ONE limit
     %   for every plotted row, the limit for new samples
-    %   A(n²-1)/(n(n-A))·F (PredictionLimit), calibration rows included.
-    %   The exact limit of a calibration row is lower
+    %   A(n²-1)/(n(n-A))·F^-1(PredictionLimit; A, n-A), calibration rows
+    %   included. The exact limit of a calibration row is lower
     %   (H.Info.T2CalibrationLimit), so a calibration sample between the
     %   two limits is "regular" here but flagged by sampleDiagnostics,
     %   OutlierTriagePlot, the Diagnostics window, the inspectors and

@@ -41,7 +41,7 @@ classdef NPLS
     %       centring is for PLS (Bro 1996; Bro and Smilde 2003); PARAFAC
     %       defaults to Center=false because it resolves spectra, not because
     %       centring is wrong for regression. SampleMode defaults to 1 (samples
-    %       first, as in dorrit); pass SampleMode=3 for the default up to 0.18.
+    %       first, as in dorrit).
     %       Guide: docs/MODELS.md (multiway).
     %
     %   Example:

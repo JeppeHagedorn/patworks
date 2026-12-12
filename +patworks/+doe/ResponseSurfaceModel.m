@@ -30,6 +30,12 @@ classdef ResponseSurfaceModel
     %       Gaussian errors with constant variance. A saturated fit (DFE = 0)
     %       gives NaN intervals. Training residuals are not a validation.
     %
+    %   References:
+    %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
+    %         of optimum conditions. J. R. Stat. Soc. B 13, 1-45.
+    %       Myers, R.H., Montgomery, D.C. and Anderson-Cook, C.M. (2016).
+    %         Response Surface Methodology, 4th ed. Wiley.
+    %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
     %       plan = patworks.doe.design(factors, Replicates=2);

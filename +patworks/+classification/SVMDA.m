@@ -74,7 +74,7 @@ classdef SVMDA
     %       data the kernel sees (standardized when Scale=true); rows
     %       round(linspace(1,n,500)) are used when n > 500, zero distances
     %       are ignored if the median is zero, and s = 1 if all rows are
-    %       equal. It is computed once in fit. Up to 0.18 the default was 1.
+    %       equal. It is computed once in fit.
     %       For standardized data s² is close to the number of variables,
     %       so x'z/s² of the polynomial and sigmoid kernels is close to a
     %       correlation (LIBSVM's default gamma = 1/p).

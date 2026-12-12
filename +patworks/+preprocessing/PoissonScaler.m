@@ -22,6 +22,17 @@ classdef PoissonScaler < patworks.Transformer
     %   per-spectrum divisors, is needed for Dimension="samples").
     %
     %   Notes:
+    %       Without the offset (OffsetPercent=0) this is the Poisson scaling
+    %       of Keenan and Kotula (2004), which divides by the square root of
+    %       the mean. The offset is not in the paper; it keeps variables
+    %       with a mean near zero from being divided by almost nothing. The
+    %       3 % default is a practical choice, not a published value.
+    %       Divisors use the absolute mean, so negative means are allowed.
+    %
+    %   References:
+    %       Keenan, M.R. and Kotula, P.G. (2004). Accounting for Poisson noise
+    %         in the multivariate analysis of ToF-SIMS spectrum images. Surf.
+    %         Interface Anal. 36, 203-212.
     %
     %   Example:
     %       level = repmat(linspace(5, 500, 50), 20, 1);

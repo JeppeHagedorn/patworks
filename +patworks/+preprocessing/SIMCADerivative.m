@@ -20,6 +20,11 @@ classdef SIMCADerivative < patworks.Transformer
     %   Notes:
     %       Derivatives are per variable step, not per axis unit.
     %
+    %   References:
+    %       Savitzky, A. and Golay, M.J.E. (1964). Smoothing and differentiation
+    %         of data by simplified least squares procedures. Anal. Chem. 36,
+    %         1627-1639.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

@@ -23,6 +23,11 @@ classdef ModifiedSincFilter < patworks.Transformer
     %       Kernel - the normalized smoothing kernel
     %
     %   Notes:
+    %       The kernel is sinc(((N+4)/2)*x) times a Gaussian-like window,
+    %       x = (-m:m)/(m+1) for half-width m, made symmetric and scaled to
+    %       sum 1 (Schmid et al. 2022). The passband corrections use the
+    %       paper's fitted coefficients and are applied only for N = 6, 8
+    %       or 10 and m >= N/2 + 2; otherwise UseCorrections has no effect.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

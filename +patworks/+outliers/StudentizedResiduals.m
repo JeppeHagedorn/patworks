@@ -43,8 +43,7 @@ classdef StudentizedResiduals < patworks.outliers.internal.ModelResiduals
     %         prediction SD, as in the OLS prediction interval; it is finite
     %         however far the sample lies, and grows with its error.
     %       Rows are not recognised by content: pass Workset=true for
-    %       calibration rows. Up to 0.20 every batch used its own SD with
-    %       n-A and its own uncentred T'T without 1/n. For PLS, T depends on
+    %       calibration rows. For PLS, T depends on
     %       y, so s is still somewhat optimistic (an approximation, as in
     %       Martens & Naes 1989).
     %       The values are signed and the limit is one-sided: only large

@@ -22,8 +22,7 @@ classdef TransferOrthogonalProjection < patworks.Transformer
     %                       "differences" - SVD of the paired differences
     %                       STD1 - STD2 (uncentred, EPO-like): up to one
     %                       direction per standard, so it also removes
-    %                       sample-dependent instrument effects (the default
-    %                       up to 0.18)
+    %                       sample-dependent instrument effects
     %       NumComponents - directions removed (default []: all available for
     %                       "means", 2 for "differences"; at most the number of
     %                       standards; numerically zero directions are dropped)

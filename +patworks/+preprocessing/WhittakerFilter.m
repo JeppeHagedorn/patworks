@@ -36,7 +36,6 @@ classdef WhittakerFilter < patworks.Transformer
     %
     %   Notes:
     %       Lambda acts on variable position, not axis units.
-    %       A numeric Lambda gives exactly the results of earlier versions.
     %       "gcv" and "cv" need the hat-matrix diagonal, computed from the
     %       banded Cholesky factor without forming a p-by-p inverse; they
     %       always use the banded solver. Noisier spectra get larger lambdas.

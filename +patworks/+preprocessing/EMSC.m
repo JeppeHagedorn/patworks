@@ -23,8 +23,10 @@ classdef EMSC < patworks.Transformer
     %                       (default none)
     %       NumInterferentComponents - components taken from
     %                       InterferentSamples (default 1; at most their rank)
-    %       Weights       - 1-by-p weight of each variable in the fit (default all
-    %                       1; 0 leaves a variable out of the fit)
+    %       Weights       - 1-by-p weight w of each variable in the fit (default
+    %                       all 1; 0 leaves a variable out of the fit). The
+    %                       design and the spectrum are both multiplied by w,
+    %                       so each squared residual is weighted by w^2
     %
     %   Properties:
     %       ReferenceSpectrum - reference used

@@ -27,6 +27,10 @@ classdef FeatureModeScaler < patworks.Transformer
     %       Centering uses each sample's own fibers, not a calibration mean, so
     %       with the default shape it subtracts each spectrum's own mean.
     %
+    %   References:
+    %       Bro, R. and Smilde, A.K. (2003). Centering and scaling in component
+    %         analysis. J. Chemometrics 17, 16-33.
+    %
     %   Example:
     %       X = rand(10, 24);            % 10 samples, each a 6-by-4 array
     %       step = patworks.preprocessing.FeatureModeScaler(FeatureShape=[6 4], Mode=2, Scaling="rms");

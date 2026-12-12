@@ -25,6 +25,16 @@ function [scores,details] = spectralSimilarity(X,targets,options)
     %   mean), UndefinedSamples, UndefinedTargets (zero-norm spectra, whose
     %   scores are NaN).
     %
+    %   References:
+    %       Kruse, F.A. et al. (1993). The spectral image processing system
+    %         (SIPS): interactive visualization and analysis of imaging
+    %         spectrometer data. Remote Sens. Environ. 44, 145-163 (SAM).
+    %       Kraut, S. and Scharf, L.L. (1999). The CFAR adaptive subspace
+    %         detector is a scale-invariant GLRT. IEEE Trans. Signal Process. 47,
+    %         2538-2541 (ACE).
+    %       Method="ace" returns the signed cosine, whose square is the
+    %       published ACE statistic.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");

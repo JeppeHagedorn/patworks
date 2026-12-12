@@ -44,15 +44,15 @@ classdef PARAFAC
     %
     %   Notes:
     %       SampleMode defaults to 1 (samples first, as in the bundled
-    %       dorrit study); pass SampleMode=3 for the default up to 0.18.
+    %       dorrit study).
     %       Components are only defined up to scale, sign and order. Here
     %       each non-sample profile has unit length with its largest entry
     %       positive, the scale goes into the scores, and components are
     %       sorted by score size; a profile can still come out mirrored in
     %       two modes.
     %       Center=false (the default) keeps the profiles readable as
-    %       spectra (centred profiles mix compounds); pass Center=true, the
-    %       default up to 0.18, to model deviations from the mean sample.
+    %       spectra (centred profiles mix compounds); pass Center=true to
+    %       model deviations from the mean sample.
     %       Tucker and NPLS keep Center=true: they model variation about the
     %       mean (Bro and Smilde 2003).
     %       Missing values (MissingX="em"): every ALS iteration fits the

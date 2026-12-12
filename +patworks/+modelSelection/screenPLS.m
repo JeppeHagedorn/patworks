@@ -33,8 +33,7 @@ function result = screenPLS(stages, components, X, y, options)
     %       Choose           - which sweet-spot model ranks first:
     %                        "fewest-components" (default: fewest LVs, then
     %                        lowest RMSECV) or "lowest-rmsecv" (lowest RMSECV,
-    %                        then lowest ratio, then fewest LVs; the rule up to
-    %                        0.20)
+    %                        then lowest ratio, then fewest LVs)
     %       RMSECVTolerance  - a model is in the sweet spot when its RMSECV is at
     %                        most (1 + T) times the lowest RMSECV: T is a
     %                        FRACTION (default 0.05 = within 5 %), not an
@@ -51,8 +50,8 @@ function result = screenPLS(stages, components, X, y, options)
     %                        a plan, "random" draws NumPipelines of its rows
     %       MaxPipelines     - "grid": error above this many pipelines (default
     %                        250000)
-    %       NumPipelines     - "random": pipelines to draw (default 500; up to
-    %                        0.20 MaxPipelines set it, which still works)
+    %       NumPipelines     - "random": pipelines to draw (default 500; a
+    %                        MaxPipelines given without it sets it)
     %       Seed             - seed of the "random" draw (default 2300)
     %       ModelOptions     - struct of PLS options (default Scale=false; not
     %                        NumComponents)

@@ -48,6 +48,13 @@ function result = mccvOutlierMap(template, X, y, options)
     %       batched run (serial; docs/PERFORMANCE.md).
     %       Guide: docs/DIAGNOSTICS.md.
     %
+    %   References:
+    %       Cao, D.-S., Liang, Y.-Z., Xu, Q.-S., Li, H.-D. and Chen, X. (2010).
+    %         A new strategy of outlier detection for QSAR/QSPR. J. Comput. Chem.
+    %         31, 592-602.
+    %       The robust cut-offs (median + ThresholdZ*MAD) and the four
+    %       categories are PATworks's; the paper reads the mean-SD plot by eye.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

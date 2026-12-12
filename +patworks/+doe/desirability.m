@@ -28,6 +28,13 @@ function [overall,info]=desirability(prediction,options)
     %       A score is a declared utility, not a probability. Values within
     %       32*eps of 0 or 1 are snapped to the endpoint.
     %
+    %   References:
+    %       Derringer, G. and Suich, R. (1980). Simultaneous optimization of
+    %         several response variables. J. Qual. Technol. 12, 214-219.
+    %       Derringer, G. (1994). A balancing act: optimizing a product's
+    %         properties. Quality Progress 27(6), 51-58 (importance-weighted
+    %         geometric mean).
+    %
     %   Example:
     %       y = [70 4; 90 8; 50 2];   % yield (%) and impurity (%)
     %       score = patworks.doe.desirability(y, Goals=["maximize","minimize"], Bounds=[40 100; 0 10])

@@ -10,7 +10,7 @@ function [handle,geometry] = addConfidenceEllipse(ax,x,y,options)
     %   covariance, so it holds 95 % of a bivariate normal distribution with
     %   exactly that mean and covariance. It makes no allowance for the mean
     %   and covariance being estimated. The Hotelling T2 limit for a new
-    %   sample, 2(n^2-1)/(n(n-2))*F(Confidence; 2, n-2), is what
+    %   sample, 2(n^2-1)/(n(n-2))*F^-1(Confidence; 2, n-2), is what
     %   patworks.plot.scores (Ellipse=true) and the model inspectors draw; it
     %   is wider (15 % in radius for 20 samples, 3 % for 100). Use those for
     %   outlier judgements on model scores.

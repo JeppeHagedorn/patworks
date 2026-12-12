@@ -44,6 +44,19 @@ classdef SplitConformalRegressor
     %       The default ESTIMATOR is PLS() with two LVs, mean-centred (Scale=false).
     %       Guide: docs/UNCERTAINTY.md.
     %
+    %   References:
+    %       Papadopoulos, H., Proedrou, K., Vovk, V. and Gammerman, A. (2002).
+    %         Inductive confidence machines for regression. In: Machine Learning:
+    %         ECML 2002, LNCS 2430, Springer, 345-356.
+    %       Vovk, V., Gammerman, A. and Shafer, G. (2005). Algorithmic Learning
+    %         in a Random World. Springer.
+    %       Lei, J., G'Sell, M., Rinaldo, A., Tibshirani, R.J. and Wasserman, L.
+    %         (2018). Distribution-free predictive inference for regression. J.
+    %         Am. Stat. Assoc. 113, 1094-1111.
+    %       Method="joint" (maximum of SD-scaled residuals over responses) and
+    %       GroupField (one score per group) are PATworks extensions of the
+    %       single-response method.
+    %
     %   Example:
     %       d = patworks.datasets.load("tablets");
     %       pls = patworks.regression.PLS(NumComponents=5);

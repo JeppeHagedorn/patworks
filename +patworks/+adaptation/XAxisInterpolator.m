@@ -31,8 +31,7 @@ classdef XAxisInterpolator < patworks.Transformer
     %       fit learns nothing from the spectra, and transform accepts
     %       spectra of any length (also inside a Pipeline that starts with
     %       this step): the width is checked against Metadata.XAxis, not
-    %       against the fit data. Up to 0.20 a fitted step rejected spectra
-    %       with a different number of points. Each input axis must be
+    %       against the fit data. Each input axis must be
     %       strictly monotonic: descending (wavenumber) axes are sorted
     %       internally, so no flipping is needed.
     %       A shared axis is one vectorized call and is never sent to a pool

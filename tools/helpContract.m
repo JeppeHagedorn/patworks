@@ -12,6 +12,19 @@ function report = helpContract(root)
     %       Options   - every name-value option of the arguments block is
     %                   named in the help (for classes: anywhere in the
     %                   file's comments, so method help counts)
+    %       Defaults  - an option whose default is a literal (a number or
+    %                   numeric vector, true/false, or quoted text) and that
+    %                   has its own entry line ("Name - ...", continuation
+    %                   lines included) states that default: the entry
+    %                   contains "default", the value itself, or defers to
+    %                   another help ("as in", "as for", "see", "passed
+    %                   to"). Empty defaults ([], "", struct(), ...) and
+    %                   computed ones (obj.Confidence, PLS()) are not checked.
+    %       References - public files in the method namespaces (see
+    %                   citedNamespaces) have a "References:" section or a
+    %                   dated citation (a year 1950-2029) in their help,
+    %                   unless listed in uncitedFiles (elementary steps,
+    %                   wrappers and helpers).
     %
     %   REPORT = helpContract(ROOT) checks the repository at ROOT.
     %
@@ -92,6 +105,15 @@ function [name, namespace, summary, example, problems] = checkFile(root, file)
     if ~isempty(missing)
         issues(end+1) = "Options: " + strjoin(missing, ", ");
     end
+    comments = regexprep(lines(startsWith(strtrim(lines), "%")), '^\s*%', '');
+    undocumented = defaultsNotStated(lines, comments);
+    if ~isempty(undocumented)
+        issues(end+1) = "Defaults: " + strjoin(undocumented, ", ");
+    end
+    if ismember(namespace, citedNamespaces()) && ~ismember(name, uncitedFiles()) && ...
+            ~hasCitation(help)
+        issues(end+1) = "References";
+    end
     problems = strjoin(issues, "; ");
 end
 
@@ -123,4 +145,204 @@ function code = exampleBlock(help)
     indent = min(cellfun(@(s) numel(regexp(s, '^\s*', 'match', 'once')), nonblank));
     body = extractAfter(pad(body, indent), indent);
     code = strjoin(body, newline);
+end
+
+function names = citedNamespaces()
+    % Namespaces whose public files implement published methods.
+    names = ["preprocessing" "regression" "classification" "decomposition" ...
+        "featureSelection" "outliers" "detection" "explain" "augmentation" ...
+        "multiway" "adaptation" "doe"];
+end
+
+function names = uncitedFiles()
+    % Files of the cited namespaces that need no References section:
+    % elementary steps (centering, clipping, plain filters, range
+    % selection), wrappers and apply/score helpers of a cited fit function,
+    % and plumbing. RubberbandBaseline, SpectralRegistration,
+    % PiecewiseSpectralRegistration and ConsistencyRegressor have no single
+    % published source. PLSDA is listed only until its References land.
+    names = [
+        "patworks.preprocessing.BandNormalizer"
+        "patworks.preprocessing.CenteredVectorNormalizer"
+        "patworks.preprocessing.ConstantBaseline"
+        "patworks.preprocessing.FittedImputer"
+        "patworks.preprocessing.GaussianSmoother"
+        "patworks.preprocessing.GroupCenter"
+        "patworks.preprocessing.IndexSelector"
+        "patworks.preprocessing.LinearBaseline"
+        "patworks.preprocessing.MeanCenter"
+        "patworks.preprocessing.MeanFilter"
+        "patworks.preprocessing.MedianFilter"
+        "patworks.preprocessing.MinMaxScaler"
+        "patworks.preprocessing.NonNegativeClip"
+        "patworks.preprocessing.PeakNormalizer"
+        "patworks.preprocessing.RangeNormalizer"
+        "patworks.preprocessing.RangeSelector"
+        "patworks.preprocessing.ReferenceBaseline"
+        "patworks.preprocessing.RubberbandBaseline"
+        "patworks.preprocessing.SpectralBandFeatures"
+        "patworks.preprocessing.SplineBaseline"
+        "patworks.preprocessing.StandardScaler"
+        "patworks.preprocessing.VectorNormalizer"
+        "patworks.preprocessing.normalizationReport"
+        "patworks.regression.BiasCorrectedRegressor"
+        "patworks.regression.ConsistencyRegressor"
+        "patworks.regression.PredictionEnsemble"
+        "patworks.regression.correctBias"
+        "patworks.classification.PLSDA"
+        "patworks.detection.applyNetAnalyteSignal"
+        "patworks.detection.applyTargetDetection"
+        "patworks.detection.scoreTargetTiles"
+        "patworks.explain.PredictionGateway"
+        "patworks.explain.mathworksAvailable"
+        "patworks.explain.mathworksExplain"
+        "patworks.explain.plotImportance"
+        "patworks.augmentation.AddNoise"
+        "patworks.augmentation.BaselineShift"
+        "patworks.augmentation.FractionalShift"
+        "patworks.augmentation.GaussianBroadening"
+        "patworks.augmentation.IndexShift"
+        "patworks.augmentation.SpectrumScale"
+        "patworks.augmentation.seedGlobalRandomState"
+        "patworks.adaptation.MetadataFunctionTransformer"
+        "patworks.adaptation.PiecewiseSpectralRegistration"
+        "patworks.adaptation.SpectralRegistration"
+        "patworks.adaptation.XAxisInterpolator"
+        "patworks.adaptation.addOffset"
+        "patworks.adaptation.checkMetadataFunction"
+        "patworks.adaptation.divideByReference"
+        "patworks.adaptation.scaleByFactor"
+        "patworks.adaptation.subtractReference"
+        "patworks.doe.FactorSchema"
+        "patworks.doe.diagnostics"
+        "patworks.doe.exportPlan"
+        "patworks.doe.joinSpectra"
+        "patworks.doe.modelMatrix"
+        "patworks.doe.optimizeCandidates"
+        "patworks.doe.planRunSheet"
+        ];
+end
+
+function cited = hasCitation(help)
+    % A "References:" (or "Reference:") line, or a year 1950-2029.
+    cited = any(~cellfun(@isempty, regexp(cellstr(help), '^\s*References?:', 'once'))) || ...
+        ~isempty(regexp(char(strjoin(help, newline)), '\<(19[5-9]\d|20[0-2]\d)\>', 'once'));
+end
+
+function undocumented = defaultsNotStated(lines, comments)
+    % Options with a literal default whose own entry line does not state it.
+    [names, values] = argumentDefaults(lines);
+    undocumented = strings(1, 0);
+    for k = 1:numel(names)
+        kind = literalKind(values(k));
+        if kind == ""
+            continue
+        end
+        entry = optionEntry(comments, names(k));
+        if entry ~= "" && ~statesDefault(entry, values(k), kind)
+            undocumented(end+1) = names(k); %#ok<AGROW>
+        end
+    end
+end
+
+function [names, values] = argumentDefaults(lines)
+    % First default of each options./opts. field in the arguments blocks.
+    names = strings(0, 1);
+    values = strings(0, 1);
+    inBlock = false;
+    for k = 1:numel(lines)
+        code = char(lines(k));
+        percent = find(code == '%', 1);
+        if ~isempty(percent)
+            code = code(1:percent - 1);
+        end
+        code = strtrim(code);
+        if ~inBlock
+            inBlock = ~isempty(regexp(code, '^arguments\>', 'once'));
+            continue
+        end
+        if strcmp(code, 'end')
+            inBlock = false;
+            continue
+        end
+        token = regexp(code, '^(?:options|opts)\.(\w+)\>(.*)$', 'tokens', 'once');
+        if isempty(token) || any(names == string(token{1}))
+            continue
+        end
+        rest = regexprep(token{2}, '\{.*\}', '');
+        value = regexp(rest, '(?<![=<>~])=(?!=)\s*(.+)$', 'tokens', 'once');
+        if ~isempty(value)
+            names(end+1, 1) = string(token{1}); %#ok<AGROW>
+            values(end+1, 1) = string(strtrim(value{1})); %#ok<AGROW>
+        end
+    end
+end
+
+function kind = literalKind(value)
+    number = '-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?';
+    if ~isempty(regexp(char(value), ['^\[?\s*' number '(\s*[ ,]\s*' number ')*\s*\]?$'], 'once')) || ...
+            any(value == ["Inf" "-Inf"])
+        kind = "number";
+    elseif any(value == ["true" "false"])
+        kind = "logical";
+    elseif ~isempty(regexp(char(value), '^(["''])(.+)\1$', 'once'))
+        kind = "text";
+    else
+        kind = "";
+    end
+end
+
+function entry = optionEntry(comments, name)
+    % The option's entry: a comment line "Name - ..." (or "A, Name - ...")
+    % and its more deeply indented continuation lines.
+    entry = "";
+    pattern = '^(\s*)(\w[\w ,/]*?)\s+-\s';
+    for k = 1:numel(comments)
+        token = regexp(char(comments(k)), pattern, 'tokens', 'once');
+        if isempty(token)
+            continue
+        end
+        listed = split(string(strtrim(token{2})), regexpPattern("[ ,/]+"));
+        if ~any(listed == name)
+            continue
+        end
+        indent = numel(token{1});
+        entry = comments(k);
+        for j = k + 1:numel(comments)
+            next = char(comments(j));
+            if isempty(strtrim(next))
+                break
+            end
+            nextIndent = numel(regexp(next, '^\s*', 'match', 'once'));
+            if nextIndent <= indent || ...
+                    (nextIndent <= indent + 2 && ~isempty(regexp(next, pattern, 'once')))
+                break
+            end
+            entry = entry + " " + string(next);
+        end
+        return
+    end
+end
+
+function stated = statesDefault(entry, value, kind)
+    text = char(entry);
+    if ~isempty(regexpi(text, 'default|\<as (in|for)\>|\<see\>|passed to', 'once'))
+        stated = true;
+        return
+    end
+    switch kind
+        case "number"
+            stated = all(ismember(literalNumbers(value), literalNumbers(text)));
+        case "logical"
+            stated = ~isempty(regexp(text, ['\<' char(value) '\>'], 'once'));
+        otherwise
+            quoted = regexp(char(value), '^["''](.+)["'']$', 'tokens', 'once');
+            stated = contains(text, quoted{1});
+    end
+end
+
+function values = literalNumbers(text)
+    tokens = regexp(char(text), ...
+        '(?<![\w.])-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?(?![\w.])|(?<!\w)-?Inf(?!\w)', 'match');
+    values = str2double(string(tokens));
 end

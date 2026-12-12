@@ -22,6 +22,11 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
     %       Uses the sample standard deviation (N - 1); needs at least two
     %       calibration rows.
     %
+    %   References:
+    %       Westerhuis, J.A., Kourti, T. and MacGregor, J.F. (1998). Analysis of
+    %         multiblock and hierarchical PCA and PLS models. J. Chemometrics 12,
+    %         301-321.
+    %
     %   Example:
     %       X = [randn(20, 50), 10*randn(20, 5)];
     %       groups = [ones(1, 50), 2*ones(1, 5)];

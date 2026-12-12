@@ -33,9 +33,7 @@ classdef OSC < patworks.Transformer
     %       removes that t from the calibration and from new spectra alike,
     %       so transform(fitted, Xcal) equals the fit's correction. With
     %       more variables than samples X*w = t* exactly and it stops after
-    %       one pass at the Y-orthogonalised PC1 score (Fearn 2000). Up to
-    %       0.20 (as chemotools 0.5.0) transform removed part of the
-    %       response-correlated variation.
+    %       one pass at the Y-orthogonalised PC1 score (Fearn 2000).
     %       Method="sjoblom" is kept as published (Sjoblom et al. 1998): its
     %       component X*w, with w = X'*t*, is not orthogonal to Y, so it can
     %       remove a large part of the X-y covariance.
@@ -177,10 +175,9 @@ classdef OSC < patworks.Transformer
                 if isWold
                     % Steps 7-8: the component is t = X*w with the normalised
                     % w, X is deflated with that t, and new spectra are
-                    % corrected with the same t = X*w (transformCore). Up to
-                    % 0.20 the fit deflated with t* but transform removed
-                    % X*w for the one-component weight X'*t*, which is not
-                    % orthogonal to Y (as in chemotools 0.5.0).
+                    % corrected with the same t = X*w (transformCore), not
+                    % deflated with t* (X*w for the weight X'*t* is not
+                    % orthogonal to Y).
                     weightNorm = norm(weight);
                     requireNonzero(weightNorm, 'Wold final weight');
                     weight = weight / weightNorm;

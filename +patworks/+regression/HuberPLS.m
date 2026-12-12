@@ -34,6 +34,19 @@ classdef HuberPLS < patworks.Transformer
     %       One response only. Centring uses the weighted mean, done internally.
     %       Guide: docs/MODELS.md (robust models).
     %
+    %   References:
+    %       Huber, P.J. (1964). Robust estimation of a location parameter. Ann.
+    %         Math. Stat. 35, 73-101.
+    %       Holland, P.W. and Welsch, R.E. (1977). Robust regression using
+    %         iteratively reweighted least-squares. Commun. Stat. Theory Methods
+    %         6, 813-827.
+    %       Cummins, D.J. and Andrews, C.W. (1995). Iteratively reweighted
+    %         partial least squares: a performance analysis by Monte Carlo
+    %         simulation. J. Chemometrics 9, 489-507.
+    %       Huber weights min(1, c*s/|r|), s the MAD of the residuals,
+    %       re-estimated each pass; c = 1.345 gives 95 % efficiency for normal
+    %       errors.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       model = fit(patworks.regression.HuberPLS(NumComponents=4), d.role("calibration"));

@@ -44,6 +44,13 @@ function result = bayesianCLS(X, pureSpectra, options)
     %       cover a missing component or a wrong pure spectrum.
     %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
     %
+    %   References:
+    %       Gelman, A., Carlin, J.B., Stern, H.S., Dunson, D.B., Vehtari, A. and
+    %         Rubin, D.B. (2013). Bayesian Data Analysis, 3rd ed. CRC Press
+    %         (conjugate noise prior, split R-hat).
+    %       The Bayesian CLS model and its random-walk Metropolis sampler are
+    %       PATworks's own; no single paper describes this method.
+    %
     %   Example:
     %       x = linspace(1000, 1600, 301);
     %       S = [exp(-((x-1150)/60).^2); exp(-((x-1300)/80).^2); exp(-((x-1450)/70).^2)];
@@ -169,8 +176,7 @@ function out = inferSingleSpectrum(h, xSq, sampleIdx, cfg)
     % the residual sum of squares and K dimensions to the exponent after
     % sigma^2 is integrated out (Gelman et al., Bayesian Data Analysis, 3rd
     % ed., sec. 14.8), and the prior noise scale comes from the data
-    % residual alone. Up to 0.20 the K was missing, so intervals with
-    % PriorPrecision > 0 were too wide. On the simplex (K-1 free
+    % residual alone. On the simplex (K-1 free
     % dimensions, bounded) the truncated normaliser is not proportional to
     % sigma^-K, so that argument does not hold: "simplex" keeps the
     % earlier exponent and noise scale.
@@ -324,10 +330,10 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
             else
                 % Random-walk Metropolis on the nonnegative orthant: a
                 % proposal outside it has zero posterior density and is
-                % rejected, which keeps the symmetric acceptance exact. Up
-                % to 0.20 it was reflected (abs), whose kernel is not
-                % symmetric for a correlated proposal, so the posterior of
-                % a component near zero was biased upwards.
+                % rejected, which keeps the symmetric acceptance exact.
+                % Reflecting it (abs) would not be symmetric for a
+                % correlated proposal and would bias a component near zero
+                % upwards.
                 cProp = cCur + stepDelta;
                 valid = all(cProp >= 0);
             end

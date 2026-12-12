@@ -26,6 +26,16 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
     %       this selector leaks; searches reject it.
     %       transform warns (patworks:featureSelection:NoFeaturesSelected) when nothing is kept.
     %
+    %   References:
+    %       Wold, S., Johansson, E. and Cocchi, M. (1993). PLS - partial
+    %         least-squares projections to latent structures. In: Kubinyi, H.
+    %         (ed.), 3D QSAR in Drug Design, ESCOM, Leiden, 523-550.
+    %       Chong, I.-G. and Jun, C.-H. (2005). Performance of some variable
+    %         selection methods when multicollinearity is present. Chemom. Intell.
+    %         Lab. Syst. 78, 103-112.
+    %       With several responses each LV is weighted by the sum of its squared
+    %       Y loadings times its score sum of squares.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

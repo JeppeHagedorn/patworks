@@ -26,7 +26,8 @@ function result = movingBlockSD(X, options)
     %                     mean variance) or "max" (the worst variable)
     %       Relative    - true divides each SD by the absolute block mean of
     %                     its variable and multiplies by 100 (% RSD; meant
-    %                     for predicted contents, not for derivative spectra)
+    %                     for predicted contents, not for derivative spectra;
+    %                     default false)
     %       Threshold   - end-point limit in the units of Value ([] = no end
     %                     point). Take it from scans of a blend known to be
     %                     uniform or from repeated scans of a static sample.

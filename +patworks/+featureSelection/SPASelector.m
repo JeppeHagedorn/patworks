@@ -23,6 +23,15 @@ classdef SPASelector < patworks.featureSelection.internal.Selector
     %       A chain that runs out of numerical rank raises
     %       patworks:featureSelection:ProjectionRank. Tune K with gridSearch.
     %
+    %   References:
+    %       Araujo, M.C.U., Saldanha, T.C.B., Galvao, R.K.H., Yoneyama, T.,
+    %         Chame, H.C. and Visani, V. (2001). The successive projections
+    %         algorithm for variable selection in spectroscopic multicomponent
+    %         analysis. Chemom. Intell. Lab. Syst. 57, 65-73.
+    %       The paper runs a chain from every start variable and picks the chain
+    %       and K by validation; here one chain from StartIndex is run, so tune
+    %       K and StartIndex with gridSearch.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

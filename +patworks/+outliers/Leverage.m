@@ -30,6 +30,12 @@ classdef Leverage < patworks.outliers.internal.ModelResiduals
     %       components gives a singular score matrix and an error.
     %       Limit is the same as CriticalValue.
     %
+    %   References:
+    %       Hoaglin, D.C. and Welsch, R.E. (1978). The hat matrix in regression
+    %         and ANOVA. Am. Stat. 32, 17-22.
+    %       Here the hat matrix is that of the batch's own scores, with no 1/n
+    %       term for the mean.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

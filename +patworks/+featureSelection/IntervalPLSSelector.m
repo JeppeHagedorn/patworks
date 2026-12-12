@@ -37,6 +37,16 @@ classdef IntervalPLSSelector < patworks.featureSelection.internal.Selector
     %       venetian blinds in row order; the selection does not see Groups.
     %       Guide: docs/MODEL_SELECTION.md.
     %
+    %   References:
+    %       Norgaard, L., Saudland, A., Wagner, J., Nielsen, J.P., Munck, L. and
+    %         Engelsen, S.B. (2000). Interval partial least-squares regression
+    %         (iPLS): a comparative chemometric study with an example from
+    %         near-infrared spectroscopy. Appl. Spectrosc. 54, 413-419.
+    %       Leardi, R. and Norgaard, L. (2004). Sequential application of
+    %         backward interval partial least squares and genetic algorithms for
+    %         the selection of relevant spectral regions. J. Chemometrics 18,
+    %         486-497 (backward iPLS).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

@@ -21,6 +21,13 @@ classdef ScatterShift < patworks.augmentation.Augmenter
     %   Notes:
     %       With the default scales the step returns spectra unchanged.
     %
+    %   References:
+    %       Bjerrum, E.J., Glahder, M. and Skov, T. (2017). Data augmentation of
+    %         spectral data for convolutional neural network (CNN) based deep
+    %         chemometrics. arXiv preprint (offset, slope and multiplication).
+    %       The polynomial baseline of order above 1 extends the paper's offset
+    %       and slope.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

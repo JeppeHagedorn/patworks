@@ -72,6 +72,7 @@
         <tocitem target="HANDOFF_EXPANSION.html">Handoff expansion</tocitem>
         <tocitem target="PARALLEL_EXECUTION.html">Parallel execution</tocitem>
         <tocitem target="PERFORMANCE.html">Performance</tocitem>
+        <tocitem target="ERROR_IDS.html">Error and warning identifiers</tocitem>
         <tocitem target="VISUAL_STYLE.html">Visual style</tocitem>
     </tocitem>
 </tocitem>
