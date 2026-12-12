@@ -34,5 +34,8 @@ function padded = padRows(X, leftWidth, rightWidth, mode)
                 right = X(:, end) + rightSlope .* (1:rightWidth);
                 padded = [left, X, right];
             end
+        otherwise
+            error('patworks:preprocessing:PaddingMode', ...
+                'Unsupported padding mode "%s".', string(mode));
     end
 end

@@ -39,5 +39,12 @@ classdef DatasetsTest < matlab.unittest.TestCase
             testCase.verifyEqual(info.Axis,tableInfo.Axis);
             testCase.verifyClass(Y,'string');
         end
+
+        function unknownBundledKindRaisesAnErrorID(testCase)
+            % The switch on KIND had no otherwise branch: an unknown kind
+            % failed later with an undefined-variable error.
+            testCase.verifyError(@() patworks.datasets.internal.loadData("corn","table"), ...
+                'patworks:datasets:UnknownDataset');
+        end
     end
 end

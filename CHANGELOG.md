@@ -1354,8 +1354,46 @@ Each of these changes numbers a careful user would call wrong before.
 - `monitoring.BatchMonitor` with a row-aware `Preprocessing` (see Fixed):
   `GLSW(Mode="grouped")` on a `SpectralData` gives limits instead of an
   error; prefixes that read no per-row metadata are unchanged.
+- `plotting.QQPlot` (and `PLSInspector.createQQPlot`): the band drawn by
+  `AddConfidenceBand` is the pointwise normal order-statistic band of Fox
+  (2016), the band of `qqPlot` in R's car package:
+  se_i = (b/φ(q_i))·√(p_i(1 − p_i)/n) around the reference line a + b·q,
+  b its slope, p_i the Filliben positions. The old band,
+  std(r,1)·√(1/n + q²/Σq²), matched no recognised band. The legend says
+  "95% Pointwise Normal Band" (was "95% Confidence Band"); the band is
+  pointwise, not simultaneous. The 12 residuals of the plotting fixture at
+  0.9: width at the ends 1.911 -> 2.121, in the middle (q = ±0.10)
+  0.938 -> 1.308; lower end −2.531 -> −2.636.
+- `regression.ConsistencyRegressor(Method="teacher")`: the view offset c
+  applies to the second view only. The teacher's pseudo-labels carried
+  the previous c, so it compounded over the rounds (towards w times the
+  view bias) and bent the coefficients, and c was added to `Intercept`,
+  shifting first-view predictions although the labelled loss gives the
+  first view no offset. Now the pseudo-labels are the first-view
+  predictions, c carries the ridge `Regularization` (was a fixed unit
+  penalty that halved it at the default weight), `Intercept` stays the
+  assayed mean and c is the new `ViewOffset` (add it to predictions of
+  second-view spectra; 0 for "paired"). On the 32-row test example with
+  every second row assayed and the second view shifted by [0.3 −0.2 0.5]
+  (generating coefficients [2 −0.4 1]), defaults: `Coefficients`
+  [1.373 0.371 0.666] -> [1.991 −0.360 0.981]; `Intercept` 1.259 -> 1.939;
+  `ViewOffset` −1.160 (the view bias −shift·b is −1.160). The "paired"
+  method is unchanged.
 
 ### Fixed: errors instead of silent wrong results
+- `screenPLS` and `screeningPlan` with a `CovSelSelector` stage: the
+  stage label reads `TopK` ("CovSel(5)"); it read a `NumVariables`
+  property CovSel does not have, so the screen errored.
+- `datasets.loadCoffee`/`loadFermentation*` internals: an unknown bundled
+  data set raises `patworks:datasets:UnknownDataset` instead of an
+  undefined-variable error; the shared padding kernel of the filters
+  raises `patworks:preprocessing:PaddingMode` for an unknown mode, and the
+  OPUS reader `patworks:io:OPUSDataType` for an unnamed data type.
+- `io.readOPUS` internals (`opusParse`): the help documents the header and
+  directory layout, the six type-word fields, the parameter records,
+  status pairing, block priority and what is unsupported, citing the
+  brukeropus format description; decoding is unchanged.
+  `ConsistencyRegressor` help states both objectives with references.
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval
   searches and `explain.permutationImportance` raise
   `patworks:modelSelection:MissingDirection` (`patworks:explain:Direction`)

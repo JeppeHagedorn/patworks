@@ -72,6 +72,45 @@ classdef Calibration016Test < matlab.unittest.TestCase
             t.verifyLessThan(abs(n.Coefficients(3)),abs(expected(3)));
             t.verifyError(@()m.fitPaired(x,x,nan(size(y))),'patworks:regression:Labels');
         end
+        function teacherOffsetAppliesToTheSecondViewOnly(t)
+            % One teacher round against an independent stacked
+            % least-squares solve, and values from a numpy port.
+            [x,y] = example(); y(2:2:end) = NaN;
+            shift = [0.3 -0.2 0.5];
+            v = x + shift;
+            m = patworks.regression.ConsistencyRegressor(Method="teacher", ...
+                Regularization=1e-3,ConsistencyWeight=2,TeacherUpdates=1);
+            m = m.fitPaired(x,v,y);
+            k = isfinite(y); n = nnz(k); u = ~k; mu = nnz(u);
+            c = mean(x(k,:),1); xc = x-c; vc = v-c; yc = y(k)-mean(y(k));
+            b0 = [xc(k,:)/sqrt(n); sqrt(1e-3)*eye(3)] \ [yc/sqrt(n); zeros(3,1)];
+            pseudo = xc(u,:)*b0;               % teacher: first view, no offset
+            stacked = [xc(k,:)/sqrt(n), zeros(n,1); sqrt(1e-3)*eye(4); ...
+                sqrt(2/mu)*[vc(u,:), ones(mu,1)]];
+            target = [yc/sqrt(n); zeros(4,1); sqrt(2/mu)*pseudo];
+            expected = stacked \ target;
+            t.verifyEqual(m.Coefficients,expected(1:3),AbsTol=1e-10);
+            t.verifyEqual(m.ViewOffset,expected(4),AbsTol=1e-10);
+            t.verifyEqual(m.Coefficients,[1.9870076667935122;-0.3575383807226577; ...
+                0.9797138275741425],AbsTol=1e-10);
+            t.verifyEqual(m.ViewOffset,-1.1568660985950667,AbsTol=1e-10);
+            % The intercept is the assayed mean: first-view predictions
+            % carry no offset.
+            t.verifyEqual(m.Intercept,mean(y(k)),AbsTol=1e-12);
+
+            % Converged: the offset is the view bias -shift*b, and the
+            % coefficients stay near the generating [2;-0.4;1] (up to 0.20
+            % the offset compounded over rounds and distorted them).
+            m = patworks.regression.ConsistencyRegressor(Method="teacher", ...
+                ConsistencyWeight=4,TeacherUpdates=50);
+            m = m.fitPaired(x,v,y);
+            t.verifyEqual(m.ViewOffset,-shift*m.Coefficients,AbsTol=1e-4);
+            t.verifyEqual(m.Coefficients,[2;-0.4;1],AbsTol=0.06);
+            t.verifyEqual(m.predict(v)+m.ViewOffset,m.predict(x),AbsTol=1e-4);
+            paired = patworks.regression.ConsistencyRegressor();
+            paired = paired.fitPaired(x,v,y);
+            t.verifyEqual(paired.ViewOffset,0);
+        end
         function knownInputsAndGroupingForBatchSelection(t)
             [x,y] = example(); pool=[x(1,:);x(1,:);x(end,:);x(5,:)];
             [ids,info]=patworks.modelSelection.selectAssayBatch(x,y,pool,["A";"A";"B";"C"],BatchSize=2);

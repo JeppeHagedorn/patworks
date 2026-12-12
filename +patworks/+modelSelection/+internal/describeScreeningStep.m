@@ -174,7 +174,7 @@ function label = formatShortLabel(step, short, metadata)
         case "SPASelector"
             label = sprintf("SPA(%d)", step.NumVariables);
         case "CovSelSelector"
-            label = sprintf("CovSel(%d)", step.NumVariables);
+            label = sprintf("CovSel(%d)", step.TopK);
         case "CARSSelector"
             label = sprintf("CARS(%d)", step.NumIterations);
         case "MCUVESelector"
