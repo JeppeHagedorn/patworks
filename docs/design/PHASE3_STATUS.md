@@ -41,7 +41,7 @@ once its full CI run passes on every job.
 | Phase 3a numerics | `patworks.diagnostics.sampleDiagnostics` (exact PLS), `RangeSelector(Ranges=[a b; c d])`, `writeModelReport` guard |
 | Phase 3 contract | Uniform hand-off (`Estimator=`, `Recipe=`, `Splits=`, typed `Curation=`, `Restore`; result fields `Splits/Scheme`, `Selection`, `PCA/Fitted/Samples`, `TestPredicted/TestProcessed`); full Restore in all windows; scan keys counted over the original data; early-review fixes |
 | Phase 3 core | `patworks.app.WorkflowState`, `patworks.app.Validation` (regression and classifiers), `patworks.app.Diagnostics` (every catalogue model, grouped Shapley, PLS triage) |
-| CI | Gallery resize flake fixed at the cause (`TileHeader`, see 7.1); Windows harness sizes; test jobs get 150 minutes |
+| CI | Gallery resize flake fixed at the cause (`TileHeader`, see 7.1); Windows harness sizes; test jobs get 210 minutes |
 | Pre-v1.0 audit 1 | OSC Wold as published (Wold 1998, Fearn 2000), AsLS/ArPLS/AirPLS without warm start (row-wise), SavGol/MSF `Dimension=1` leakage, relative PLS stopping (also in the batched Lanczos engine), bayesianCLS nonnegative sampling and conjugate prior, DModX pooling, RobustPLS residual covariance, AddNoise Poisson, Whittaker 3-variable penalty |
 | Pre-v1.0 audit 2 | BatchMonitor cross-validated limits (`LimitMethod`), reference-run replay on the library support, StudentizedResiduals (calibration vs prediction form, `Workset=`), DModX workset factor, LOD noise dof, designSpaceMC joint draws, XAxisInterpolator other widths |
 | Inspectors | `ScreeningInspector.recipeOf(ID)`, `docs/design/INSPECTOR_PARITY.md`, inspector section in `docs/DIAGNOSTICS.md` (`ea43e6f`) |
