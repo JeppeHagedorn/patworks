@@ -465,13 +465,15 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.selectRun(2), 'patworks:app:RunIndex');
             testCase.verifyError(@() app.removeRun(3), 'patworks:app:RunIndex');
             % The colour bar keys the heat map only: it sits beside it, in
-            % the lower plot, and the frequency legend above its plot, off
-            % the frequencies. Spectrum and frequency share the upper stack.
+            % the lower plot. Spectrum and frequency share the upper stack.
             bar = findall(app.Figure, 'Tag', 'FrequencyScale');
             testCase.verifyNumElements(bar, 1);
             testCase.verifyEqual(string(bar.Layout.Tile), "east");
             testCase.verifyEqual(ancestor(bar, 'uipanel'), control(app, 'RunsArea'));
-            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "northoutside");
+            % Inside, in the headroom above 1: its text changes with every
+            % run, so the tiled layout must not measure it.
+            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "north");
+            testCase.verifyGreaterThan(app.Plots.Frequency.YLim(2), 1.2);
             testCase.verifyEqual(app.Plots.Spectrum.Parent, app.Plots.Frequency.Parent);
             testCase.verifyEqual(app.Plots.Spectrum.Parent.GridSize, [2 1]);
             testCase.verifyNotEqual(app.Plots.StripAxes.Parent, app.Plots.Frequency.Parent);

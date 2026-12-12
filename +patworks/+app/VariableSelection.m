@@ -1618,8 +1618,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             ylabel(frequency, 'Frequency');
             xlabel(frequency, label);
             frequency.Tag = 'FrequencyAxes';
-            % The legend sits above the plot, off the frequencies.
-            frequency.YLim = [0 1.1];
+            % The legend sits inside the plot, in the headroom above 1 that
+            % no frequency reaches: a legend outside the axes is measured
+            % by the tiled layout, and its text changes with every run, so
+            % the first window opened laid out differently from a resized
+            % one (the TileHeader rule, PHASE3_STATUS section 7).
+            frequency.YLim = [0 1.25];
             frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
             accent = T.Accent;
@@ -1631,8 +1635,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'Color', hex(S.ThresholdColor), 'LineWidth', 1.25, 'Tag', 'ThresholdLine', ...
                 'DisplayName', 'Threshold', 'HitTest', 'off');
             obj.Plots.FrequencyLegend = legend(frequency, [obj.Plots.Area, obj.Plots.ThresholdLine], ...
-                'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'NumColumns', 2);
+                'Location', 'north', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
+                'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'NumColumns', 2, ...
+                'Box', 'off', 'Color', 'none');
             obj.Plots.Prompt = text(frequency, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
                 'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'FrequencyPrompt');
@@ -1930,7 +1935,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                     subtitle, 'FontSize', 12);
             else
                 set(obj.Plots.Area, 'XData', NaN, 'YData', NaN, 'DisplayName', 'Selection frequency');
-                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", "", ...
+                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", " ", ...
                     'FontSize', 12);
             end
             obj.Plots.Frequency.Subtitle.Color = patworks.app.internal.AppTheme.MutedText;
