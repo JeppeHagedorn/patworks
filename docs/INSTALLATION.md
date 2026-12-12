@@ -184,7 +184,7 @@ Not affected:
   `QConfidence` → `Confidence`, `UMAP` `MaxEpochs` → `MaxIterations`,
   `ShowMetricsBox`/`AddStats`/`ShowStatistics` → `ShowMetrics`): they still
   work and warn `patworks:deprecated:<Old>` once per session.
-- Error identifiers: see [`design/ERROR_IDS.md`](design/ERROR_IDS.md) for
+- Error identifiers: see [`design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md) for
   the 0.18 → 0.19 table.
 
 ## Which version is running?

@@ -572,6 +572,13 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(wb.Status, "Stage Preprocessing");
             wb.Figure.WindowKeyPressFcn(wb.Figure, struct('Key', 'downarrow', 'Modifier', {{}}));
             testCase.verifySubstring(wb.Status, "Stage Variable selection");
+            % Enter, Space and Delete stay the script's: no stage window
+            % opens and nothing is cleared while reading the script.
+            for name = ["return" "space" "delete" "backspace"]
+                wb.Figure.WindowKeyPressFcn(wb.Figure, struct('Key', char(name), 'Modifier', {{}}));
+                testCase.verifyEmpty(wb.OpenStages, name);
+                testCase.verifySubstring(wb.Status, "Stage Variable selection", name);
+            end
         end
 
         function diagnosticsRefitsTheWorkflowModel(testCase)

@@ -74,12 +74,15 @@ classdef PackagingManifestTest < matlab.unittest.TestCase
         end
 
         function shippedGuidesLinkOnlyToShippedFiles(testCase)
-            % A guide (Markdown or HTML) that ships may link to a repository
-            % file only when that file ships too. docs/design is linked on
-            % GitHub from doc/html; docs/history keeps its historic links.
+            % A guide (Markdown or HTML) that ships may link relatively to a
+            % repository file or folder only when it ships too (a folder:
+            % when some file in it ships). Anything else, docs/design and
+            % the developer files included, is linked by its GitHub URL
+            % (https://github.com/JeppeHagedorn/patworks/blob/main/...), as
+            % doc/html does; absolute URLs are not checked. docs/history
+            % keeps its historic links.
             guides = testCase.Included(endsWith(testCase.Included, [".md" ".html"]) & ...
                 ~startsWith(testCase.Included, "docs/history/"));
-            shippedFolders = ["+patworks" "examples" "docs" "doc" "third_party" "skills"];
             problems = strings(0, 1);
             for guide = guides.'
                 text = fileread(fullfile(testCase.Root, guide));
@@ -89,9 +92,10 @@ classdef PackagingManifestTest < matlab.unittest.TestCase
                 folder = fileparts(guide);
                 for link = links
                     target = normalise(folder + "/" + link);
-                    top = extractBefore(target + "/", "/");
-                    if ismember(top, shippedFolders) && isfile(fullfile(testCase.Root, target)) && ...
-                            ~startsWith(target, "docs/design/") && ~ismember(target, testCase.Included)
+                    absolute = fullfile(testCase.Root, target);
+                    if (isfile(absolute) && ~ismember(target, testCase.Included)) || ...
+                            (isfolder(absolute) && strlength(target) > 0 && ...
+                            ~any(startsWith(testCase.Included, target + "/")))
                         problems(end + 1, 1) = guide + " -> " + target; %#ok<AGROW>
                     end
                 end

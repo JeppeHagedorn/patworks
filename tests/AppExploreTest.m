@@ -362,6 +362,34 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Selection, 2);
         end
 
+        function keysInTheCodePaneNeverChangeTheSelection(testCase)
+            % The code pane is read-only: arrows move its caret, Esc and
+            % Delete are its own. Reading or copying the script must not
+            % replace or clear the selection, which has no undo.
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            app.selectSamples([4 9 12]);
+            code = control(app, 'Code');
+            try
+                app.Figure.CurrentObject = code;
+            catch problem
+                testCase.assumeFail("CurrentObject cannot be set here: " + string(problem.message));
+            end
+            testCase.assumeEqual(app.Figure.CurrentObject, code);
+            for name = ["downarrow" "uparrow" "escape" "delete" "backspace" "return" "space"]
+                key(app, char(name));
+                testCase.verifyEqual(app.Selection, [4; 9; 12], name);
+            end
+            key(app, 'a', {'control'});
+            testCase.verifyEqual(app.Selection, [4; 9; 12]);
+            % F1 still shows the help; Esc there only hides it.
+            key(app, 'f1');
+            testCase.verifyTrue(app.HelpShown);
+            key(app, 'escape');
+            testCase.verifyFalse(app.HelpShown);
+            testCase.verifyEqual(app.Selection, [4; 9; 12]);
+        end
+
         function controlsCallThePublicMethods(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d);

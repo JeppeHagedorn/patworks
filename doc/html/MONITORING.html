@@ -119,8 +119,11 @@ bins and the Q and T² thresholds. With the default cross-validated limits
 preprocessing step, standardisation and PCA all fitted without it: the
 <code>Preprocessing</code> is refitted on the training rows of every held-out fit, so a
 learning step (MSC's reference spectrum, a scaler, a variable selector) does
-not see the row it scores. <code>compare</code> uses the preprocessing fitted on all
-calibration rows. <code>compare</code> applies them unchanged and
+not see the row it scores. Per-row metadata (the <code>SampleIDs</code> of a
+<code>SpectralData</code>, and any column with one entry per row) is sliced to each
+fold's training and held-out rows, as in <code>crossValidate</code>, so a row-aware step
+such as <code>GLSW(Mode=&quot;grouped&quot;)</code> sees the IDs of the rows it is fitted on.
+<code>compare</code> uses the preprocessing fitted on all calibration rows. <code>compare</code> applies them unchanged and
 returns per-row <code>Q</code>, <code>T2</code>, <code>QExceeded</code> and <code>T2Exceeded</code>; per-variable
 population stability index (<code>PSI</code>) and <code>StandardizedMeanShift</code>; and the flags
 <code>PSIFlag</code> (any PSI above <code>PSIThreshold</code>, default 0.2) and <code>MeanShiftFlag</code>
@@ -284,7 +287,8 @@ held-out fits; with n rows the smallest achievable rate is about
 of the T² limit (warning <code>patworks:monitoring:LimitFallback</code>, noted in
 <code>ThresholdMethod</code>). The held-out distances are
 <code>LimitQ</code> and <code>LimitT2</code>; the in-sample ones stay in <code>CalibrationQ</code> and
-<code>CalibrationT2</code>. The preprocessing step is fitted once on all rows.</li>
+<code>CalibrationT2</code>. The in-sample distances, and <code>compare</code>, use the
+preprocessing fitted once on all rows.</li>
 <li><code>LimitMethod=&quot;resubstitution&quot;</code> (the rule up to 0.20) takes the
 <code>ceil(n*Confidence)</code>-th in-sample distance. In-sample distances are
 smaller than a new spectrum's, so these limits are too tight: in a

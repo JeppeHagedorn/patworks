@@ -28,7 +28,7 @@ counted. Time batch fitting, single-spectrum prediction and cross-validation
 separately: they scale differently. The benchmark scripts in `tools/`
 (`benchmarkPort.m`, `benchmarkNativeModels.m`, `benchmarkSearchExecution.m`,
 `benchmarkFastPLS1.m`, `benchmarkPython.py` and others; see
-[tools/README.md](../tools/README.md)) produce the table below and the
+[tools/README.md](https://github.com/JeppeHagedorn/patworks/blob/main/tools/README.md)) produce the table below and the
 benchmark records.
 
 ## Batched PLS1 resampling
@@ -147,4 +147,4 @@ every shuffled response. The two engines, the per-study timings in
 milliseconds, the cost model that decides for interval searches and CARS,
 its tuning constants, the accuracy studies and the transform for grids of
 smoothing filters are documented in
-[design/FAST_PLS1_RESAMPLING.md](design/FAST_PLS1_RESAMPLING.md).
+[design/FAST_PLS1_RESAMPLING.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/FAST_PLS1_RESAMPLING.md).

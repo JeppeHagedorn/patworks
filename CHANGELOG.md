@@ -5,6 +5,57 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Pre-v1.0 review of the apps, metrics and docs:
+  - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
+    the two cross-validations whenever both are given, also on
+    calibration-only data and when the chosen cohort has no known class
+    (it showed only "no test rows" and `result(app).Comparison` was
+    `[]`). `Baseline` and `Candidate` are then `[]` and `Message`, the
+    Compare note and the generated code say why the cohort was not
+    compared.
+  - Read-only script areas (CVScheme, Explore, Preprocessing, Workbench):
+    while one has focus only Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y, F1 and the
+    window's own `scriptAreaKeys` keep their window meaning, so arrows,
+    Esc, Delete or Enter pressed while reading the script no longer
+    replace or clear the Explore selection (which has no undo) or remove
+    a Preprocessing step. The Workbench stage keys (arrows, 1-8) still
+    work from its script; Ctrl+C copies the text selected there.
+  - `patworks.app.VariableSelection`: with a recipe that centres every
+    variable (`MeanCenter`, `StandardScaler`, `ParetoScaler`, ...) the
+    plotted calibration mean left the centring step out (the other steps
+    refitted, same axis) and the title, info line, y label and legend say
+    so; after centring the mean was round-off noise around 0.
+  - The MCC tooltips of Classification and Validation name every reason
+    for "–" (a class never assigned or never present, all assignments or
+    all samples in one class), not only "all assignments in one class".
+  - `metrics.pairedModelComparison` and `pairedClassifierComparison` take
+    the task of a run's `Scoring` from `metrics.definition`, so every
+    alias (`"matthewsCorrelation"`, `"balanced_accuracy"`, `"r_2"`, ...)
+    is refused by the comparison of the other task; a PLS-DA run on
+    numeric class codes scored with an alias was compared as a regression.
+  - `monitoring.BatchMonitor`: the per-fold refit of `Preprocessing`
+    slices per-row metadata (the `SampleIDs` of a `SpectralData`, any
+    column with one entry per row) to each fold's rows, as `crossValidate`
+    does. `GLSW(Mode="grouped")` on a `SpectralData` raised
+    `patworks:preprocessing:SampleIDsSize` in the first held-out fit (the
+    default `LimitMethod="crossvalidated"`), and an `EPO`/`GLSW` with an
+    external block as tall as the calibration used the calibration IDs as
+    external group labels in the folds only.
+  - The skill's "Flag samples" recipe flags with `sampleDiagnostics`
+    (`ReducedT2`, `ReducedQ`: each row against its own limit) and says
+    that the outlier map's T² line is the new-sample limit; it held
+    calibration rows to the prediction limit.
+  - `functionSignatures.json` lists `patworks.app.Validation`'s
+    `BaselineCV=` and `BaselineCVName=`.
+  - Shipped guides (`docs/INSTALLATION.md`, `DIAGNOSTICS.md`,
+    `PERFORMANCE.md`, `docs/README.md`, `README.md`, `CONTRIBUTING.md`,
+    `SKILLS.md`, this changelog) link to `docs/design`, `tools`, `.claude`,
+    `.github` and other files that do not ship by their GitHub URL;
+    `PackagingManifestTest` now fails on any relative link from a shipped
+    guide to a file or folder that does not ship (no `docs/design`
+    exemption).
+  - docs/APPS.md: `ipadCheck` returns a table with a `Data` column and
+    prints it only when the step mode is not off.
 - `patworks.app.Workbench` and `WorkflowState` (review of the Workbench):
   stamps are never handed out twice in a session (revisions start from the
   clock and only increase, also after an undo or a load), so a window
@@ -860,7 +911,7 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:plotting:*`), and `patworks.inspect` raises
   `patworks:estimator:UnsupportedModel` (was `patworks:inspector:UnsupportedModel`). The
   reasons are unchanged; the rename table is in
-  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
+  [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md).
 - `validation.writeModelReport` no longer builds a hidden `PLSInspector`:
   it computes the same numbers directly. A model or input it cannot use now
   errors with `patworks:validation:InvalidModel`, `FeatureMismatch`,
@@ -1241,6 +1292,35 @@ Each of these changes numbers a careful user would call wrong before.
   `patworks:estimator:FeatureMismatch` for spectra from an instrument with
   a different grid, the case it exists for. No numbers change.
 
+### Fixed: numerical results change (pre-v1.0 review)
+- `diagnostics.sampleDiagnostics`, `OutlierTriagePlot` and
+  `summarizeWorkflow` on a PLS with fewer stable components than
+  `NumComponents` (a rank-deficient X): T², its two limits, the leverage,
+  the studentized residual and Cook's distance all use the stable
+  components (`limits.StableComponents`). The T² limits were those of
+  `NumComponents` while T² summed the stable scores, and Cook's distance
+  was `NaN` for every row. SNV on three variables with `NumComponents=3`
+  (2 stable), 14 calibration rows of the sample-diagnostics fixture
+  (`tests/SampleDiagnosticsTest.m`): `T2CalibrationLimit` 6.357 -> 5.070,
+  `T2PredictionLimit` 13.628 -> 9.019 (every `ReducedT2` grows by the same
+  factor, 1.254 and 1.511); `CooksDistance` all `NaN` -> finite (largest
+  0.122, none above 4/N). T² itself is unchanged.
+- `diagnostics.sampleDiagnostics` on a `RobustPLS`: an orthogonal cutoff
+  below the rounding level of the training rows (0 when X has rank A) is
+  raised to that level, the largest training tolerance
+  64*eps(max|x - mx|)*sqrt(p), and reported as `limits.OrthogonalCutoff`;
+  `QCritical` is its square (as before). `ReducedQ > 1` and the
+  `spectral-residual` archetype now agree in every row: a new row with a
+  tiny deviation (its own rounding level far below the training rows')
+  and an OD of 1e-15 was `spectral-residual` with `ReducedQ` about 1e-4;
+  it is now an `inlier` (`ReducedQ` unchanged). On rank-A training data
+  `OrthogonalCutoff` changes from 0 to the rounding level (about 1e-13 in
+  the test case); `QCritical`, `ReducedQ` and every result with a cutoff
+  above the rounding level are unchanged.
+- `monitoring.BatchMonitor` with a row-aware `Preprocessing` (see Fixed):
+  `GLSW(Mode="grouped")` on a `SpectralData` gives limits instead of an
+  error; prefixes that read no per-row metadata are unchanged.
+
 ### Fixed: errors instead of silent wrong results
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval
   searches and `explain.permutationImportance` raise
@@ -1541,7 +1621,7 @@ with the new name. Details are in the sections below.
   and scaling. Selections are the same and results agree with the separate fits
   to about 1e-12 relative (measured). Guide:
   [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md#batched-pls1-resampling); design:
-  [`docs/design/FAST_PLS1_RESAMPLING.md`](docs/design/FAST_PLS1_RESAMPLING.md).
+  [`docs/design/FAST_PLS1_RESAMPLING.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/FAST_PLS1_RESAMPLING.md).
   - `MCUVESelector`, `outliers.mccvOutlierMap`, `bootstrapPLS` (coefficients,
     VIP, X weights and loadings, out-of-bag and query predictions; jackknife)
     and the fold loop of `plsPathSearch` (leave-one-out, repeated K-fold): 1.8
@@ -1921,7 +2001,7 @@ value to reproduce 0.18 numbers. Details are in the sections below.
 - `PLS.Intercept` is the true intercept (`YMean - XMean*Coef.'`).
 - Error and warning identifiers use one area per namespace: code that
   catches identifiers should check the old-to-new table in
-  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
+  [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md).
 - About 60 options and properties have new names; the old names still work
   and warn `patworks:deprecated:<Old>` once per session (see Deprecated).
 - Removed: `io.readMRSpectra`, the `wineregion` study and its examples.
@@ -1994,7 +2074,7 @@ value to reproduce 0.18 numbers. Details are in the sections below.
   MATLAB cannot alias identifiers: code that catches or silences an old
   identifier must use the new one. The complete old → new table, the rule
   and its exceptions are in
-  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md);
+  [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md);
   `tools/auditErrorIds.py --check` enforces the rule.
 - **Options renamed before their first release** (added in this cycle, no
   alias): preprocessing `Units` → `PositionUnits` (`RangeSelector`,

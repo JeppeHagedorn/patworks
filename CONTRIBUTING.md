@@ -39,7 +39,7 @@ before it is merged.
   namespace. No two-part `patworks:<Reason>` IDs. Run
   `python tools/auditErrorIds.py --check` after adding identifiers; the rule,
   its exceptions and the 0.19 rename table are in
-  [`docs/design/ERROR_IDS.md`](docs/design/ERROR_IDS.md).
+  [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md).
 - **Help text.** Start each public file with an H1 line (`%name - summary`),
   a short usage section and a `See also` line.
 - **No vendor runtimes.** Do not call PLS_Toolbox, `DataSet`, Python or other
@@ -49,15 +49,15 @@ before it is merged.
   scatter correction, wavelength selection and hyperparameter search, must be
   fitted inside training splits only.
 
-Path-scoped rules in [`.claude/rules/`](.claude/rules/) load automatically
+Path-scoped rules in [`.claude/rules/`](https://github.com/JeppeHagedorn/patworks/tree/main/.claude/rules) load automatically
 when Claude Code edits matching files, and apply to human contributors too:
 
-- [Numerics](.claude/rules/numerics.md): no
+- [Numerics](https://github.com/JeppeHagedorn/patworks/blob/main/.claude/rules/numerics.md): no
   reflection (`isprop`, `isa`, option parsing) inside per-fold or per-LV
   loops, vectorized component-path metrics, `rcond`/Cholesky guards on
   normal-equation shortcuts, and reproducible `RandStream` substreams in
   `parfor`.
-- [Plotting and reports](.claude/rules/plotting.md):
+- [Plotting and reports](https://github.com/JeppeHagedorn/patworks/blob/main/.claude/rules/plotting.md):
   viridis and tab10 palettes, coral red (`#E15759`) for limits, shared helpers
   (`styleAxes`, `metricsBox`, `enableInteractiveLegend`, `attachDataTips`) and
   an explicit light theme. See [`docs/VISUAL_STYLE.md`](docs/VISUAL_STYLE.md).
@@ -155,7 +155,7 @@ buildtool package        % also builds the .mltbx under release/
 | `test` | All test cases pass. JUnit and coverage reports are written to `artifacts/build/`. |
 | `coverage` | Line coverage is reported (no fixed threshold). |
 
-CI ([`.github/workflows/matlab.yml`](.github/workflows/matlab.yml)) runs the
+CI ([`.github/workflows/matlab.yml`](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml)) runs the
 same checks through `tools/ciValidate.m` on Windows and Ubuntu for every push
 and pull request. See [`docs/CI.md`](docs/CI.md) for the optional-toolbox
 profiles.
@@ -168,7 +168,7 @@ When a public function, class or demo is added or renamed, also update:
 - [`functionSignatures.json`](functionSignatures.json), for tab completion.
 - [`examples/+demoSupport/registeredDemos.m`](examples/+demoSupport/registeredDemos.m)
   and [`demos.xml`](demos.xml), for new demos.
-- [`buildUtilities/tbxManifest.m`](buildUtilities/tbxManifest.m), if a new
+- [`buildUtilities/tbxManifest.m`](https://github.com/JeppeHagedorn/patworks/blob/main/buildUtilities/tbxManifest.m), if a new
   resource file (data, figure, doc asset) must ship in the toolbox. Files not
   on the allowlist are left out of the `.mltbx`. Developer-only files belong in
   `tests/`, `tools/` or `.github/`.

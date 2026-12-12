@@ -234,8 +234,13 @@ window: open it without `Classes=`).
 ## Keyboard and mouse
 
 Shortcuts work while the focus is not in a text field (keys typed into a
-field are the field's own). F1 shows them, and the mouse actions, in an
-overlay at the top right of the plots, with a button that opens this guide.
+field are the field's own). In a read-only script area (the code pane of
+CVScheme, Explore and Preprocessing, the Workbench script) only undo, redo
+and F1 work, plus the Workbench stage keys (↑ ↓, 1-8); arrows, Esc, Delete
+and Enter stay the script's, so reading or copying it never changes the
+selection, and Ctrl+C copies the text selected in it. F1 shows the
+shortcuts, and the mouse actions, in an overlay at the top right of the
+plots, with a button that opens this guide.
 
 | Key | Action |
 | --- | --- |
@@ -538,7 +543,13 @@ subsampled for speed.
   `XAxisInterpolator` change it); the title (*Mean calibration spectrum
   after the recipe*), the line under it (*SNV → SIMCADerivative, fitted on
   the 40 calibration rows · 926 → 910 variables*), the y label and the
-  legend say so. Without a recipe it is the raw calibration mean.
+  legend say so. A step that centres every variable (`MeanCenter`,
+  `StandardScaler`, `ParetoScaler`, ...) would make that mean 0 up to
+  round-off, so it is left out of the plotted mean (the other steps are
+  refitted without it; the axis is the same, as centring keeps every
+  variable) and the title (*... without centring*), the line under it, the
+  y label and the legend name it. Without a recipe it is the raw
+  calibration mean.
 - **Frequency:** how often each variable was selected over the training
   folds by the shown run, with the threshold (coral, dashed). With K folds
   frequencies come in steps of 1/K; they describe the procedure and are not
@@ -1027,7 +1038,11 @@ is the reference, and the views are for classes:
   specimen*). With `BaselineCV=` (the baseline's `crossValidate` result on
   the same splits as `CV=`) the two cross-validations are tested as well; a
   repeated cross-validation, in which a row is held out more than once, is
-  refused (its predictions are not independent) and the note says why.
+  refused (its predictions are not independent) and the note says why. The
+  cross-validations are tested even when no cohort row can be compared
+  (calibration-only data, or a cohort with no known class): the note then
+  says why the cohort was not compared, and `Baseline` and `Candidate` are
+  `[]`.
   `Comparison` holds the two reports, `Test` ("McNemar", or "none" when the
   test was refused), `Paired` (the full `pairedClassifierComparison`
   result), `Message` (why it was refused) and `CVPaired`, `CVMessage` for
@@ -1278,8 +1293,9 @@ result handed back after an upstream stage changed (Data cut a range while
 Preprocessing was open) is stored and shown stale at once. The windows open
 beside the sidebar, over the script, so the stages stay in reach with a
 trackpad or keyboard (↑ ↓ or 1-8 choose a stage, Enter opens it, Delete
-clears it), also while the read-only script has focus (Ctrl+C there copies
-the selected text). A second hand-off from the same window is accepted as
+clears it); ↑ ↓ and 1-8 also work while the read-only script has focus
+(Enter and Delete there are the script's; Ctrl+C copies the selected
+text). A second hand-off from the same window is accepted as
 current: the splits it set for its first one count as its input. A
 hand-off the workflow cannot store (for example a model made on other
 splits than the splits stage) is shown in the status bar of both windows,
@@ -1345,9 +1361,11 @@ bundled beer data (iris for Classification), times the call to the first
 drawn window with `tic`/`toc` against the 3 s open budget, and prints a
 checklist of the keys and gestures above for that window. Work through
 it, type a note if something is off and press Return for the next window.
-At the end it prints a table (`Window`, `OpenSeconds`, `StartupSeconds`,
-`OpenedMs`, `Budget`, `WithinBudget`, `Note`) to paste back. Every window
-is closed again.
+It returns a table, one row per window (`Window`, `Data`, `OpenSeconds`,
+`StartupSeconds`, `OpenedMs`, `Budget`, `WithinBudget`, `Note`), and at
+the end prints it to paste back, unless the step mode is off
+(`PATWORKS_DEMO_STEPS=off` or `PauseBetweenSteps=false`): then only the
+checklists are printed. Every window is closed again.
 
 <!-- not run -->
 ```matlab

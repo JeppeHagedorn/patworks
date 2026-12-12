@@ -36,7 +36,9 @@ classdef (Abstract) AppWindow < handle
     %                             reproduces result(W).
     %   and may override navigate(W, OFFSET) (arrow keys),
     %   removeSelection(W) (Delete), onKey(W, EVENT) (any other key, and
-    %   Esc after the help overlay is hidden), shortcuts(W) and
+    %   Esc after the help overlay is hidden), scriptAreaKeys(W) (the
+    %   unmodified keys that still work while a read-only script area has
+    %   focus; none by default), shortcuts(W) and
     %   mouseActions(W) (help rows),
     %   sameResult(W, A, B) (states that hand back the same result: going
     %   back to the committed one clears IsDirty) and describeResult(W, R)
@@ -962,6 +964,19 @@ classdef (Abstract) AppWindow < handle
             %removeSelection - Delete key: remove the selected item
         end
 
+        function keys = scriptAreaKeys(~)
+            %scriptAreaKeys - Unmodified keys that work in a read-only script area
+            %   KEYS = scriptAreaKeys(W) lists the keys (event.Key, lower
+            %   case) that keep their window meaning while a read-only text
+            %   area (a script) has focus. Every other unmodified key is
+            %   left to the text area, so reading or copying the script
+            %   (arrows move the caret, Esc, Delete, Enter) never changes
+            %   the window: Esc only hides the help. Ctrl+Z, Ctrl+Shift+Z,
+            %   Ctrl+Y (undo and redo) and F1 always work; Ctrl+C copies the
+            %   text selected in the script. The default is none.
+            keys = strings(1, 0);
+        end
+
         function handled = onKey(~, ~)
             %onKey - A key the base shortcuts did not use: HANDLED = onKey(W, EVENT)
             %   The window's key handler calls onKey(W, EVENT) for every key
@@ -1044,8 +1059,20 @@ classdef (Abstract) AppWindow < handle
             if isTextEntry(focus)
                 return
             end
-            if command && key == "c" && isReadOnlyText(focus)
-                return   % copies the text selected in it
+            if isReadOnlyText(focus)
+                % A read-only script: its keys move the caret and select
+                % text. Only undo/redo, F1 and the window's own
+                % scriptAreaKeys keep their window meaning, so reading or
+                % copying the script never changes the selection (Ctrl+C
+                % copies the text selected in it; Esc only hides the help).
+                passes = (command && ismember(key, ["z" "y"])) || key == "f1" || ...
+                    (~command && ismember(key, obj.scriptAreaKeys()));
+                if ~passes
+                    if key == "escape"
+                        obj.showHelp(false);
+                    end
+                    return
+                end
             end
             handled = true;
             switch key
@@ -1329,8 +1356,8 @@ function tf = isTextEntry(component)
 end
 
 function tf = isReadOnlyText(component)
-    % A text area shown read-only (a script): the window's keys work in it,
-    % but Ctrl+C copies its selection.
+    % A text area shown read-only (a script): only undo/redo, F1 and the
+    % window's scriptAreaKeys work in it; Ctrl+C copies its selection.
     tf = ~isempty(component) && isvalid(component) && ...
         isa(component, 'matlab.ui.control.TextArea') && ~logical(component.Editable);
 end

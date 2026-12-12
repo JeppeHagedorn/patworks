@@ -20,6 +20,10 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     %   calibration limit and test rows by the new-row limit (both in
     %   R.Limits). Test rows have the calibration-Gram leverage, the
     %   prediction-form studentized residual and no Cook's distance (NaN).
+    %   A PLS with fewer stable components than NumComponents is diagnosed
+    %   on its stable ones (R.Limits.StableComponents): T² and its limits,
+    %   leverage, the studentized residual and Cook's distance all use
+    %   that count.
     %
     %   See also patworks.plotting.OutlierTriagePlot,
     %   patworks.diagnostics.summarizeWorkflow,
@@ -80,8 +84,6 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         Metadata=options.Metadata, Method=options.Method, NJobs=options.NJobs);
     cookLim = 4 / nCal;
 
-    cookMat = double(infData.CooksDistance); % samples x responses x path
-    cookCal = reshape(cookMat(:, options.Response, end), nCal, 1);
     resCal = reshape(double(infData.Residuals(:, options.Response, end)), nCal, 1);
     levCal = reshape(double(infData.Leverage(:, end)), nCal, 1);
     pEff = double(infData.ComponentCounts(end)) + 1;
@@ -121,6 +123,31 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             mseCal = max(sum(resCal.^2) / max(1, nCal - pEff), realmin);
         end
     end
+    % Every statistic uses the same STABLE components (Limits.
+    % StableComponents). When a PLS has fewer than it was asked for:
+    % - T² sums the stable scores over their N-1 variances, against the
+    %   exact limits for STABLE components (hotellingLimits(N, STABLE, C)),
+    %   not for NumComponents;
+    % - Cook's distance is that of the informative design [1 T(:,1:STABLE)]
+    %   (rank DesignRank): the null scores are exactly zero, so the fitted
+    %   path of NumComponents equals the STABLE path, which
+    %   regressionInfluence marks valid (it leaves the longer path NaN).
+    cookMat = double(infData.CooksDistance); % samples x responses x path
+    cookPath = numel(infData.ComponentCounts);
+    if ~isPCR && stable < double(infData.ComponentCounts(end))
+        [t2CalLimit, t2PredLimit] = patworks.diagnostics.internal.hotellingLimits( ...
+            nCal, stable, options.Confidence);
+        stableScores = scoresCal(:, 1:stable);
+        stableVariance = var(stableScores, 0, 1);
+        t2Cal = sum(stableScores.^2 ./ stableVariance, 2);
+        if ~infData.ValidComponents(end)
+            match = find(double(infData.ComponentCounts) == stable, 1);
+            if ~isempty(match)
+                cookPath = match;
+            end
+        end
+    end
+    cookCal = reshape(cookMat(:, options.Response, cookPath), nCal, 1);
     if isempty(studDet)
         signedCal = resCal ./ sqrt(mseCal * max(1 - levCal, eps));
     else
@@ -167,6 +194,9 @@ function result = outlierTriage(model, XTrain, YTrain, options)
             t2TeRaw = double(t2Det.predictResiduals(XTest, Metadata=options.Metadata)) * divisor;
             qTeRaw = double(qDet.predictResiduals(XTest, Metadata=options.Metadata));
             scoresTe = latentScores(model, XTest, options.Metadata);
+            if stable < double(infData.ComponentCounts(end))
+                t2TeRaw = sum(scoresTe(:, 1:stable).^2 ./ stableVariance, 2);
+            end
         end
         t2Te = t2TeRaw / t2PredLimit;
         qTe = qTeRaw / qLim;
@@ -176,7 +206,8 @@ function result = outlierTriage(model, XTrain, YTrain, options)
         % Leverage of a new row against the calibration Gram matrix,
         % 1/N + (t-tbar)*inv(Tc'Tc)*(t-tbar)', not bounded by 1; the
         % studentized residual uses the same h, e/(s*sqrt(1+h)).
-        hTe = patworks.diagnostics.internal.newRowLeverage(scoresCal, scoresTe);
+        used = 1:min(stable, size(scoresCal, 2));
+        hTe = patworks.diagnostics.internal.newRowLeverage(scoresCal(:, used), scoresTe(:, used));
         if isempty(studDet)
             signedTe = eTe ./ sqrt(mseCal * (1 + hTe));
         else

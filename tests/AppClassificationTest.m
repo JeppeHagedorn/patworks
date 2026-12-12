@@ -82,6 +82,16 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.YLabel.String), "LV 1");
         end
 
+        function mccTooltipNamesEveryUndefinedCase(testCase)
+            % "–" is also a class that is never assigned (the usual case in
+            % a weak model), not only all assignments in one class.
+            app = patworks.app.Classification(Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            tip = string(control(app, 'ReportTitle').Tooltip);
+            testCase.verifySubstring(tip, "never assigned");
+            testCase.verifySubstring(tip, "all assignments or all samples are in one class");
+        end
+
         function closingKeepsTheResultAndRefusesChanges(testCase)
             d = irisSubset();
             app = testCase.launch(d);

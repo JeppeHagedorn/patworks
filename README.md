@@ -181,9 +181,9 @@ buildtool             % code analysis -> test discovery -> tests -> coverage
 buildtool package     % also builds a versioned .mltbx under release/
 ```
 
-CI runs the same gates on every push and pull request ([`.github/workflows/matlab.yml`](.github/workflows/matlab.yml)). It needs a `MLM_LICENSE_TOKEN` repository secret. See [`docs/CI.md`](docs/CI.md) and [`docs/history/RELEASE.md`](docs/history/RELEASE.md).
+CI runs the same gates on every push and pull request ([`.github/workflows/matlab.yml`](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml)). It needs a `MLM_LICENSE_TOKEN` repository secret. See [`docs/CI.md`](docs/CI.md) and [`docs/history/RELEASE.md`](docs/history/RELEASE.md).
 
-For AI-assisted work, start with [`skills/patworks-matlab/SKILL.md`](skills/patworks-matlab/SKILL.md), [`SKILLS.md`](SKILLS.md), and for development with Claude Code [`CLAUDE.md`](CLAUDE.md).
+For AI-assisted work, start with [`skills/patworks-matlab/SKILL.md`](skills/patworks-matlab/SKILL.md), [`SKILLS.md`](SKILLS.md), and for development with Claude Code [`CLAUDE.md`](https://github.com/JeppeHagedorn/patworks/blob/main/CLAUDE.md).
 
 ---
 
