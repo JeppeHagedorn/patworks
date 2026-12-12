@@ -203,6 +203,29 @@ All notable changes to **PATworks** are documented in this file.
   importance of classifiers with numeric or categorical labels compares
   the labels in the type `predict` returns; the T² contributions sum to
   the table's (N−1) T²; a matrix with numeric class labels opens.
+- `patworks.app.Diagnostics` gains four PLSInspector features. **Explained
+  variance per LV** (lower plot `"variance"`, `app.Variance`): percent of
+  the calibration X and Y sum of squares each latent variable removes, and
+  cumulative; PLS and PLS-DA the fitted `ExplainedX/YVarianceRatio`, PCR
+  its PCA for X and ‖t_a‖²‖b_a‖²/‖Y − Ȳ‖² for Y; other models say why not.
+  **Any score pair with its T² ellipses** (`showComponents(app, [I J])`,
+  the Score components spinners, X/Y and Shift+X/Shift+Y): the
+  2-component Hotelling ellipses of the calibration scores of the pair,
+  dashed the calibration limit (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2) for
+  calibration rows, dotted the prediction limit 2(N²−1)/(N(N−2))·F⁻¹(C; 2,
+  N−2) for new rows, both named in the legend (`setComponent` no longer
+  moves the scores map). **Multi-select** (`selectSamples(app, rows,
+  add)`, `app.Selection`; Shift+click, Shift+drag, A/Shift+A, several
+  table rows): ringed in every plot and the table; F flags (U unflags)
+  every selected sample at once, each with its own statistics unless a
+  reason is typed; the selection is kept by `Restore` (by SampleID and scan
+  on other inputs) and is not part of the result. **Residual Q-Q plot**
+  (lower plot `"qq"`): the studentized residuals e/(s√(1−h)) of the
+  calibration rows against normal quantiles at the Blom positions
+  (i−3/8)/(n+1/4), with the line through the quartiles and the selection
+  ringed; regression models with a studentized residual (PLS, PCR,
+  KernelPLS), a reason for the others. `ScatterView.setSecondCurve` draws
+  a second, dotted limit curve with its own legend entry.
 - `patworks.diagnostics.sampleDiagnostics`: a rank-deficient PLS (fewer
   stable components than `NumComponents`) is diagnosed with the closed-form
   studentized residual on its stable components (`limits.StableComponents`)

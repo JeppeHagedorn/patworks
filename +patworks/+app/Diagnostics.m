@@ -22,7 +22,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %        sample (PLS, PLS-DA, and per class model for SIMCA), its Q and
     %        T² against the number of components (PLS, PCR, RobustPLS) and
     %        the inner relations (PLS); for every latent model the scores
-    %        and loadings of the fitted object.
+    %        of any pair of components with their T² ellipses and the
+    %        loadings of the fitted object; the X and Y variance explained
+    %        per latent variable (PLS, PLS-DA, PCR) and the normal Q-Q plot
+    %        of the studentized residuals of the calibration rows (PLS,
+    %        PCR, KernelPLS).
     %     3. Parameters of the fitted object: coefficients over the axis,
     %        kernel models' dual coefficients and support vectors, k-NN
     %        neighbours, tree importance and boosting loss, Gaussian-process
@@ -84,6 +88,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %   Methods:
     %       selectSample(APP, ROW)       - name and ring a row everywhere
     %                                      (0 = none; a click, ↑ ↓)
+    %       selectSamples(APP, ROWS, ADD) - select several rows (ADD: add
+    %                                      to the selection; Shift+click,
+    %                                      Shift+drag, A, Shift+A)
     %       showMap(APP, KIND)           - sample map: "williams", "t2q",
     %                                      "cooks", "scores", "simca",
     %                                      "alphas", "weights", "neighbors"
@@ -94,13 +101,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       useCrossValidated(APP, TF)   - CV predictions in the plot
     %       showDrill(APP, KIND)         - lower plot: "qcontrib",
     %                                      "t2contrib", "lvpath", "inner",
-    %                                      "spectrum", "loadings",
-    %                                      "coefficients", "lengthscales",
+    %                                      "qq", "spectrum", "loadings",
+    %                                      "variance", "coefficients",
+    %                                      "lengthscales",
     %                                      "treeimportance", "loss",
     %                                      "importance", "shapley", "pdp",
     %                                      "ale"
     %       setComponent(APP, K)         - the component of the inner
-    %                                      relation, loadings and scores
+    %                                      relation and the loadings
+    %       showComponents(APP, [I J])   - the components of the scores
+    %                                      map, x and y (X, Y step them)
     %       setClass(APP, LABEL)         - the class whose score is shown
     %                                      and explained (classifiers; for
     %                                      PLS-DA also the class of the
@@ -120,16 +130,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      the interval Interval (E)
     %       cancelRun(APP)               - stop a run after this step (Esc)
     %       flag(APP, ROWS, REASON)      - flag rows (REASON default: the
-    %                                      statistics of the row) (F)
-    %       unflag(APP, ROWS)            - take flags back (U, Delete)
+    %                                      statistics of each row); F
+    %                                      flags every selected row
+    %       unflag(APP, ROWS)            - take flags back (U, Delete:
+    %                                      every selected row)
     %       resetView(APP), result(APP), generateCode(APP), commit, undo,
     %       redo, close
     %
     %   Properties:
     %       Task, ModelLabel, Table, Limits, Flags, Proposal, Selected,
-    %       Available (why each view is or is not available), MapKind,
-    %       PredictionKind, ResidualAxis, DrillKind, Component, ClassLabel,
-    %       Method, Explain, IsRunning, Status, IsDirty, Timings
+    %       Selection, Variance, Available (why each view is or is not
+    %       available), MapKind, PredictionKind, ResidualAxis, DrillKind,
+    %       Component, ScoreComponents, ClassLabel, Method, Explain,
+    %       IsRunning, Status, IsDirty, Timings
     %
     %   Notes:
     %       Shapley values (patworks.explain.permutationShapley) are grouped
@@ -144,6 +157,46 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       SIMCA: the negative reduced distance, k-NN: the vote share, see
     %       patworks.explain.PredictionGateway). Copy as code gives the
     %       script that reproduces result(APP) exactly. Guide: docs/APPS.md.
+    %
+    %       Explained variance per latent variable (lower plot "variance",
+    %       the Variance property), of the calibration rows the model was
+    %       fitted on, as PLSInspector reads it: the share of the sum of
+    %       squares of the centred (with Scale=true also scaled) model
+    %       input X, or of the responses Y, that component a removes,
+    %           (||E(a-1)||² − ||E(a)||²) / ||E(0)||²,  E(a) = X0 − T(:,1:a)·P(:,1:a)'
+    %       (and Y0 − T(:,1:a)·Q(:,1:a)' for Y): PLS and PLS-DA the fitted
+    %       ExplainedXVarianceRatio and ExplainedYVarianceRatio (PLS-DA: Y
+    %       is the 0/1 class indicators, PLS2 every response); PCR its
+    %       ExplainedVarianceRatio for X and, with its orthogonal scores,
+    %       ||t_a||²·||b_a||² / ||Y − YMean||² for Y (b the
+    %       ScoreCoefficients). Cumulative: their running sums.
+    %
+    %       Scores map: components I and J of the fitted object (transform),
+    %       with the 2-component Hotelling T² ellipse of the calibration
+    %       scores of that pair, (t − m)'·S⁻¹·(t − m) = limit, m and S the
+    %       mean and covariance (N−1 divisor) of the N calibration rows:
+    %       dashed the calibration limit (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2) for
+    %       the calibration rows, dotted the prediction limit
+    %       2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) for new rows (Tracy, Young &
+    %       Mason 1992; the limits of sampleDiagnostics with A = 2).
+    %
+    %       Residual Q-Q plot (lower plot "qq", regression models with a
+    %       studentized residual): the studentized residuals
+    %       e/(s·√(1−h)) of the calibration rows (sampleDiagnostics), sorted,
+    %       against the standard normal quantiles Φ⁻¹(p_i) at the Blom
+    %       plotting positions p_i = (i − 3/8)/(n + 1/4); the reference line
+    %       passes through the quartiles: (Φ⁻¹(0.25), Q1) and
+    %       (Φ⁻¹(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at
+    %       p = 0.25 and 0.75. The selected rows are ringed.
+    %
+    %       Selection: a click selects one sample; Shift+click adds or
+    %       removes one, Shift+drag adds the samples in the box, A and
+    %       Shift+A add the next or previous sample of the table; the
+    %       selection is ringed in every plot and the table, and F flags
+    %       (U unflags) every selected sample at once. Selecting excludes
+    %       nothing: flags stay a proposal for the Data window. The
+    %       selection is part of the Restore (reopened by SampleID and
+    %       scan), not of the result.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -166,7 +219,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         Limits        % Limits of sampleDiagnostics ([] for other models)
         Flags         % Row, SampleID, Occurrence, Cohort, Reason of the flagged rows
         Proposal      % patworks.Curation that would exclude the flagged rows
-        Selected      % The selected row (0 = none)
+        Selected      % The current row: shown in the lower plot and the sidebar (0 = none)
+        Selection     % Every selected row (column; contains Selected)
+        Variance      % Explained variance per latent variable (table, % of the calibration rows; [] when not defined)
         Method        % Cook's distance: "conditional" or "refit"
         Explain       % Settings of the explanations (struct)
         ClassLabel    % Class whose score is shown and explained ("" for regression)
@@ -180,6 +235,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         UseCV (1,1) logical = false          % Cross-validated predictions shown
         DrillKind (1,1) string = "spectrum"  % Lower plot shown
         Component (1,1) double = 1           % Component of the inner relation and loadings
+        ScoreComponents (1,2) double = [1 2] % Components of the scores map (x, y)
         IsRunning (1,1) logical = false      % A Shapley, importance or refit run is in progress
     end
 
@@ -258,11 +314,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         MapLabels = ["Leverage vs studentized residual", "T² vs Q", "Cook's distance", ...
             "Scores (fitted model)", "SIMCA class distances", "Dual coefficients", ...
             "Robust weights", "k-NN neighbours"]
-        DrillKinds = ["qcontrib", "t2contrib", "lvpath", "inner", "spectrum", "loadings", ...
-            "coefficients", "lengthscales", "treeimportance", "loss", "importance", "shapley", ...
+        DrillKinds = ["qcontrib", "t2contrib", "lvpath", "inner", "qq", "spectrum", "loadings", ...
+            "variance", "coefficients", "lengthscales", "treeimportance", "loss", "importance", "shapley", ...
             "pdp", "ale"]
         DrillLabels = ["Q contributions", "T² contributions", "Q and T² by components", ...
-            "Inner relation", "Model-input spectrum", "Loadings", "Coefficients", ...
+            "Inner relation", "Residual Q-Q plot", "Model-input spectrum", "Loadings", ...
+            "Explained variance per LV", "Coefficients", ...
             "ARD length scales", "Tree importance", "Boosting loss", ...
             "Permutation importance", "Shapley values", "Partial dependence (PDP, ICE)", ...
             "Accumulated local effects (ALE)"]
@@ -367,6 +424,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             value = obj.State.Selected;
         end
 
+        function value = get.Selection(obj)
+            value = obj.State.Selection;
+        end
+
+        function value = get.Variance(obj)
+            value = [];
+            if obj.Available.variance == ""
+                value = obj.cached('Variance', @() obj.explainedVariance());
+            end
+        end
+
         function value = get.Method(obj)
             value = obj.State.Method;
         end
@@ -388,8 +456,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %selectSample - Select one row of the data in every view (0 = none)
             %   selectSample(APP, ROW) rings the row in the maps, shows it in
             %   the lower plot and names it with its statistics in the
-            %   sidebar, where the reason box is filled with them. Not a
-            %   change: undo skips it.
+            %   sidebar, where the reason box is filled with them. It
+            %   replaces a selection of several rows. Not a change: undo
+            %   skips it.
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 row (1,1) double {mustBeInteger, mustBeNonnegative}
@@ -400,11 +469,47 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             candidate = obj.State;
             candidate.Selected = row;
+            candidate.Selection = zeros(0, 1);
             action = "Selection cleared";
             if row > 0
+                candidate.Selection = row;
                 action = obj.rowLabel(row);
             end
             obj.transact(action, candidate, Record=false);
+        end
+
+        function selectSamples(obj, rows, add)
+            %selectSamples - Select several rows of the data in every view
+            %   selectSamples(APP, ROWS) selects ROWS (rings them in every
+            %   plot and the table; the last one is the current row, shown
+            %   in the lower plot and the sidebar). selectSamples(APP, ROWS,
+            %   true) adds them to the selection. F then flags every
+            %   selected row, U unflags them. Selecting excludes nothing.
+            %   Not a change: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+                rows {mustBeNumeric, mustBeInteger, mustBePositive}
+                add (1,1) logical = false
+            end
+            obj.requireWindow();
+            rows = reshape(double(rows), [], 1);
+            if any(rows > numel(obj.IsCal))
+                error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
+            end
+            candidate = obj.State;
+            added = rows;
+            if add
+                rows = [candidate.Selection; rows];
+            end
+            candidate.Selection = reshape(unique(rows), [], 1);
+            if isempty(candidate.Selection)
+                candidate.Selected = 0;
+            elseif ~isempty(added)
+                candidate.Selected = added(end);
+            elseif ~ismember(candidate.Selected, candidate.Selection)
+                candidate.Selected = candidate.Selection(1);
+            end
+            obj.transact(obj.selectionText(candidate.Selection, candidate.Selected), candidate, Record=false);
         end
 
         function showMap(obj, kind)
@@ -484,8 +589,33 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.refreshView("Lower plot: " + obj.DrillLabels(obj.DrillKinds == kind), 0, obj.SelectBudgetMs);
         end
 
+        function showComponents(obj, components)
+            %showComponents - The two components of the scores map (x, then y)
+            %   showComponents(APP, [I J]) with distinct I and J between 1
+            %   and the number of components shows the scores of I against
+            %   J with their T² ellipses (see the class help) and switches
+            %   the sample map to the scores. Keys: X and Shift+X step I, Y
+            %   and Shift+Y step J. A view setting: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+                components (1,2) double {mustBeInteger, mustBePositive}
+            end
+            obj.requireWindow();
+            if obj.Available.scores ~= ""
+                error('patworks:app:NotAvailable', '%s', obj.Available.scores);
+            end
+            count = obj.numComponents();
+            if components(1) == components(2) || any(components > count)
+                error('patworks:app:Components', ...
+                    'Choose two different components between 1 and %d.', count);
+            end
+            obj.ScoreComponents = components;
+            obj.MapKind = "scores";
+            obj.refreshView("Scores " + components(1) + " vs " + components(2), 0, obj.SelectBudgetMs);
+        end
+
         function setComponent(obj, k)
-            %setComponent - Component of the inner relation, the loadings and the scores (x)
+            %setComponent - Component of the inner relation and the loadings
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 k (1,1) double {mustBeInteger, mustBePositive}
@@ -995,7 +1125,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.IsRunning
                 error('patworks:app:Running', 'Wait for the run to finish, or press Esc.');
             end
-            if candidate.Selected > numel(obj.IsCal)
+            if candidate.Selected > numel(obj.IsCal) || any(candidate.Selection > numel(obj.IsCal))
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', numel(obj.IsCal));
             end
             if any(candidate.FlagRows > numel(obj.IsCal))
@@ -1037,9 +1167,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function fields = restoreFields(obj)
             % The view settings, and what was computed (reused on the same inputs).
+            % The selection also by SampleID and scan: reopened on other
+            % inputs, it selects the same scans (those gone are dropped).
+            selected = obj.Keys.keys(obj.State.Selection);
+            current = obj.Keys.keys(reshape(obj.State.Selected(obj.State.Selected > 0), [], 1));
             fields = struct('MapKind', obj.MapKind, 'PredictionKind', obj.PredictionKind, ...
                 'ResidualAxis', obj.ResidualAxis, 'UseCV', obj.UseCV, 'DrillKind', obj.DrillKind, ...
-                'Component', obj.Component, 'TriageKeys', {keys(obj.Triage)}, ...
+                'Component', obj.Component, 'ScoreComponents', obj.ScoreComponents, ...
+                'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
+                'CurrentID', current.SampleID, 'CurrentScan', current.Occurrence, ...
+                'TriageKeys', {keys(obj.Triage)}, ...
                 'TriageValues', {values(obj.Triage)}, 'CVResult', {obj.CVResult}, ...
                 'ExplainKeys', {keys(obj.ExplainCache)}, 'ExplainValues', {values(obj.ExplainCache)});
         end
@@ -1057,6 +1194,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if isfield(fields, 'Component') && isnumeric(fields.Component) && isscalar(fields.Component)
                 obj.Component = fields.Component;
+            end
+            if isfield(fields, 'ScoreComponents') && isnumeric(fields.ScoreComponents) && ...
+                    numel(fields.ScoreComponents) == 2 && fields.ScoreComponents(1) ~= fields.ScoreComponents(2) && ...
+                    all(fields.ScoreComponents >= 1 & fields.ScoreComponents <= max(2, obj.numComponents()))
+                obj.ScoreComponents = reshape(double(fields.ScoreComponents), 1, 2);
             end
             if sameInput
                 refill(obj.Triage, fields, 'TriageKeys', 'TriageValues');
@@ -1078,6 +1220,25 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
             if isstruct(state) && ~isfield(state, 'Effects')
                 state.Effects = false;   % a Restore from before the effects
+            end
+            if isstruct(state) && isfield(state, 'Selected') && ~isfield(state, 'Selection')
+                % A Restore from before the multi-selection: its one row.
+                state.Selection = reshape(state.Selected(state.Selected > 0), [], 1);
+            end
+            if ~sameInput && isstruct(state) && isfield(fields, 'SelectedIDs') && isfield(fields, 'SelectedScans')
+                % Other inputs: the selected scans by SampleID and scan.
+                state.Selection = reshape(unique(obj.Keys.rowsOf(string(fields.SelectedIDs), ...
+                    double(fields.SelectedScans))), [], 1);
+                state.Selected = 0;
+                if isfield(fields, 'CurrentID') && ~isempty(fields.CurrentID)
+                    current = obj.Keys.rowsOf(string(fields.CurrentID), double(fields.CurrentScan));
+                    if ~isempty(current) && ismember(current(1), state.Selection)
+                        state.Selected = current(1);
+                    end
+                end
+                if state.Selected == 0 && ~isempty(state.Selection)
+                    state.Selected = state.Selection(1);
+                end
             end
             if isstruct(state) && isfield(state, 'Explain')
                 defaults = obj.startState().Explain;
@@ -1118,6 +1279,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % The selection is a view, not a result.
             a.Selected = 0;
             b.Selected = 0;
+            a.Selection = zeros(0, 1);
+            b.Selection = zeros(0, 1);
             tf = isequal(a, b);
         end
 
@@ -1156,17 +1319,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function removeSelection(obj)
-            % Delete: take the flag of the selected sample back.
-            row = obj.State.Selected;
-            if row > 0 && any(obj.State.FlagRows == row)
-                obj.unflag(row);
+            % Delete: take the flags of the selected samples back.
+            rows = obj.State.Selection;
+            if any(ismember(rows, obj.State.FlagRows))
+                obj.unflag(rows);
             end
         end
 
         function handled = onKey(obj, event)
-            % Esc stops a run, else clears the selection; F, U, R, I, S, E; ← → the lower plot.
+            % Esc stops a run, else clears the selection; F, U, R, I, S, E;
+            % A extends the selection; X, Y step the score components; ← →
+            % the lower plot.
             handled = false;
-            plain = isempty(event.Modifier);
+            modifiers = lower(string(event.Modifier));
+            plain = isempty(modifiers);
+            shiftOnly = isequal(modifiers, "shift");
             switch lower(string(event.Key))
                 case "escape"
                     if obj.IsRunning
@@ -1177,14 +1344,24 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         obj.selectSample(0);
                     end
                 case "f"
-                    handled = plain && obj.State.Selected > 0;
+                    handled = plain && ~isempty(obj.State.Selection);
                     if handled
-                        obj.flag(obj.State.Selected, obj.reasonText());
+                        obj.flag(obj.State.Selection, obj.reasonText());
                     end
                 case "u"
-                    handled = plain && obj.State.Selected > 0;
+                    handled = plain && ~isempty(obj.State.Selection);
                     if handled
-                        obj.unflag(obj.State.Selected);
+                        obj.unflag(obj.State.Selection);
+                    end
+                case "a"
+                    handled = plain || shiftOnly;
+                    if handled
+                        obj.extendSelection(1 - 2 * shiftOnly);
+                    end
+                case {"x", "y"}
+                    handled = plain || shiftOnly;
+                    if handled
+                        obj.stepComponent(1 + (lower(string(event.Key)) == "y"), 1 - 2 * shiftOnly);
                     end
                 case "r"
                     handled = plain;
@@ -1220,9 +1397,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
                 "↑ ↓", "Select the previous or next sample of the table"; ...
+                "A, Shift+A", "Add the next or previous sample of the table to the selection"; ...
+                "X, Shift+X", "Scores map: next or previous component on x"; ...
+                "Y, Shift+Y", "Scores map: next or previous component on y"; ...
                 "← →", "Previous or next lower plot"; ...
-                "F", "Flag the selected sample with the reason in the box"; ...
-                "U, Delete", "Take its flag back"; ...
+                "F", "Flag the selected samples (the reason in the box, or each one's statistics)"; ...
+                "U, Delete", "Take their flags back"; ...
                 "R", "Run cross-validation"; ...
                 "I", "Compute permutation importance"; ...
                 "S", "Compute Shapley values"; ...
@@ -1235,7 +1415,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function rows = mouseActions(~)
             rows = [ ...
                 "Click", "A point: select the sample in every view (empty space: none)"; ...
-                "Click a row", "In the table: select that sample"; ...
+                "Shift+click", "Add a sample to the selection, or take it out"; ...
+                "Shift+drag", "Add the samples in the box (scatter plots)"; ...
+                "Click a row", "In the table: select that sample (Ctrl or Shift+click: several)"; ...
                 "Drag", "Pan"; ...
                 "Scroll", "Zoom"; ...
                 "Double-click", "Show every point again (or Reset view)"];
@@ -1549,7 +1731,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.TaskName == "classification"
                 classIndex = 1;
             end
-            state = struct('Method', "conditional", 'Selected', 0, 'FlagRows', zeros(0, 1), ...
+            state = struct('Method', "conditional", 'Selected', 0, 'Selection', zeros(0, 1), ...
+                'FlagRows', zeros(0, 1), ...
                 'FlagReasons', strings(0, 1), 'ClassIndex', classIndex, 'Explain', explain, ...
                 'CV', false, 'Importance', false, 'ShapleyRows', zeros(0, 1), 'Effects', false);
         end
@@ -1690,6 +1873,34 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             a.ale = a.shapley;
             if obj.TaskName == "regression" && obj.NumOutputs > 1
                 % Explained per response: Response= is passed.
+            end
+            % Explained variance per latent variable: the ratios PLSInspector
+            % reads (PLS, PLS-DA), and PCR's (its PCA for X, its orthogonal
+            % score regression for Y).
+            a.variance = "";
+            if ~(ismethod(final, 'transform') && isprop(final, 'XScores'))
+                a.variance = obj.className() + " has no latent variables, so no variance explained " + ...
+                    "per latent variable (not a latent-variable model).";
+            elseif isa(final, 'patworks.regression.PCR')
+                if size(final.XScores, 1) ~= nnz(obj.IsCal) || isempty(final.ScoreCoefficients)
+                    a.variance = "PCR: its scores do not match the " + nnz(obj.IsCal) + ...
+                        " calibration rows, so the Y variance of those rows cannot be split per component.";
+                end
+            elseif ~(isprop(final, 'ExplainedXVarianceRatio') && ~isempty(final.ExplainedXVarianceRatio) && ...
+                    isprop(final, 'ExplainedYVarianceRatio') && ~isempty(final.ExplainedYVarianceRatio))
+                a.variance = obj.className() + ": no explained X and Y variance per latent variable is " + ...
+                    "defined for this fit (PLS, PLS-DA and PCR have one).";
+            end
+            % The residual Q-Q plot: studentized residuals of a regression.
+            if obj.TaskName == "classification"
+                a.qq = obj.className() + " is a classifier: it has no residuals, so no residual Q-Q " + ...
+                    "plot (it is for regression models).";
+            elseif triage ~= ""
+                a.qq = obj.className() + ": the Q-Q plot shows the studentized residuals e/(s√(1−h)) " + ...
+                    "of sampleDiagnostics, which needs the leverage of a latent-variable model. " + ...
+                    "Residuals against reference: Predictions, Residuals.";
+            else
+                a.qq = obj.columnReason("StudentizedResidual");
             end
             obj.Available = a;
         end
@@ -2337,6 +2548,28 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             value = obj.Cache.(name);
         end
 
+        function value = explainedVariance(obj)
+            % Percent of the calibration X and Y sum of squares each latent
+            % variable explains, and the running sums (see the class help).
+            final = obj.Final;
+            if isa(final, 'patworks.regression.PCR')
+                x = reshape(final.ExplainedVarianceRatio, [], 1);
+                % Orthogonal scores: component a removes ||t_a||²·||b_a||²
+                % of the Y sum of squares about the fitted means.
+                Y = obj.Data.Y(obj.IsCal, obj.ModelColumns) - reshape(final.YMean, 1, []);
+                total = sum(Y .^ 2, 'all');
+                y = reshape(sum(final.XScores .^ 2, 1), [], 1) .* sum(final.ScoreCoefficients .^ 2, 2) / total;
+            else
+                x = reshape(final.ExplainedXVarianceRatio, [], 1);
+                y = reshape(final.ExplainedYVarianceRatio, [], 1);
+            end
+            x = 100 * double(x);
+            y = 100 * double(y);
+            component = (1:numel(x)).';
+            value = table(component, x, cumsum(x), y, cumsum(y), 'VariableNames', ...
+                {'Component', 'X', 'XCumulative', 'Y', 'YCumulative'});
+        end
+
         function count = numComponents(obj)
             count = 1;
             final = obj.Final;
@@ -2796,6 +3029,63 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
         end
 
+        function extendSelection(obj, step)
+            % A, Shift+A: add the next (previous) sample of the table order.
+            order = obj.Order;
+            if isempty(order)
+                return
+            end
+            at = find(order == obj.State.Selected, 1);
+            if isempty(at)
+                target = order(1 + (step < 0) * (numel(order) - 1));
+            else
+                target = order(min(numel(order), max(1, at + step)));
+            end
+            obj.selectSamples(target, true);
+        end
+
+        function stepComponent(obj, which, step)
+            % X, Y (Shift: back): the next component on x (WHICH 1) or y (2),
+            % skipping the one on the other axis.
+            count = obj.numComponents();
+            if obj.Available.scores ~= ""
+                error('patworks:app:NotAvailable', '%s', obj.Available.scores);
+            end
+            if count < 2
+                error('patworks:app:Components', 'The model has one component: there is no pair to choose.');
+            end
+            pair = obj.ScoreComponents;
+            pair(pair > count) = 1;
+            if pair(1) == pair(2)
+                pair = [1 2];
+            end
+            if count == 2
+                obj.showComponents(fliplr(pair));   % two components: the pair swaps
+                return
+            end
+            other = pair(3 - which);
+            value = pair(which);
+            for k = 1:count
+                value = mod(value - 1 + step, count) + 1;
+                if value ~= other
+                    break
+                end
+            end
+            pair(which) = value;
+            obj.showComponents(pair);
+        end
+
+        function text = selectionText(obj, rows, current)
+            % The status line of a selection: one label, or "3 selected: …".
+            if isempty(rows)
+                text = "Selection cleared";
+            elseif isscalar(rows)
+                text = obj.rowLabel(rows);
+            else
+                text = obj.Keys.describe(rows) + " (current: " + obj.Keys.label(current) + ")";
+            end
+        end
+
         function endRun(obj)
             if isvalid(obj)
                 obj.IsRunning = false;
@@ -2810,7 +3100,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, heading, 'fit', row, ...
+            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, row, heading, 'fit', row, ...
                 heading, 2 * T.RowHeight, row, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -2826,6 +3116,20 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'Items', cellstr(obj.MapLabels), 'ItemsData', cellstr(obj.MapKinds), ...
                 'Tooltip', 'Upper left: a map of the samples (a map this model lacks says why)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showMap(source.Value)));
+            % The component pair of the scores map (X, Y and Shift step them).
+            pairRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', '1x'}, plain{:});
+            uilabel(pairRow, 'Text', 'Score components', 'FontColor', T.Text);
+            limit = max(2, obj.numComponents());
+            obj.UI.ScoreX = uispinner(pairRow, 'Tag', 'ScoreX', 'Limits', [1 limit], 'Step', 1, ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', 'x: %d', ...
+                'Value', min(obj.ScoreComponents(1), limit), ...
+                'Tooltip', 'Component on x of the scores map, with its T² ellipses (X, Shift+X)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onPairEdited(1, source.Value)));
+            obj.UI.ScoreY = uispinner(pairRow, 'Tag', 'ScoreY', 'Limits', [1 limit], 'Step', 1, ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', 'y: %d', ...
+                'Value', min(obj.ScoreComponents(2), limit), ...
+                'Tooltip', 'Component on y of the scores map (Y, Shift+Y)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onPairEdited(2, source.Value)));
             predictionRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', 'fit'}, plain{:});
             uilabel(predictionRow, 'Text', 'Predictions', 'FontColor', T.Text);
             obj.UI.Predictions = uidropdown(predictionRow, 'Tag', 'PredictionKind', ...
@@ -2847,7 +3151,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showDrill(source.Value)));
             obj.UI.Component = uispinner(drillRow, 'Tag', 'Component', 'Limits', [1 max(2, obj.numComponents())], ...
                 'Step', 1, 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Value', 1, ...
-                'Tooltip', 'Component of the inner relation, loadings and scores', ...
+                'Tooltip', 'Component of the inner relation and the loadings', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setComponent(source.Value)));
             if obj.TaskName == "classification"
                 obj.UI.Class = uidropdown(labelled(side, 'Class'), 'Tag', 'ClassLabel', ...
@@ -2887,13 +3191,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'FontColor', T.MutedText, 'Tag', 'SampleText', 'VerticalAlignment', 'top');
             flagRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', 48, 60}, plain{:});
             obj.UI.Reason = uieditfield(flagRow, 'text', 'Tag', 'Reason', 'Value', '', ...
-                'Tooltip', 'Why the selected sample is flagged (filled with its statistics; edit it)');
+                'Tooltip', ['Why the selected sample is flagged (filled with its statistics; edit it). ' ...
+                'Several selected: empty gives each its own statistics'], ...
+                'Placeholder', 'Each sample''s own statistics');
             obj.UI.Flag = uibutton(flagRow, 'Text', 'Flag', 'Tag', 'Flag', ...
                 'Tooltip', 'Flag the selected sample with this reason (F)', ...
-                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.flag(obj.State.Selected, obj.reasonText())));
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.flag(obj.State.Selection, obj.reasonText())));
             obj.UI.Unflag = uibutton(flagRow, 'Text', 'Unflag', 'Tag', 'Unflag', ...
                 'Tooltip', 'Take the flag of the selected sample back (U, Delete)', ...
-                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.unflag(obj.State.Selected)));
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.unflag(obj.State.Selection)));
             obj.UI.FlagList = uilistbox(side, 'Tag', 'FlagList', 'Items', {}, ...
                 'Tooltip', 'The flagged samples and their reasons (result(app).Flags)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onFlagListPicked(source.Value)));
@@ -2923,11 +3229,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 @(~, data) obj.guarded(@() obj.onPointsClicked(data, "Map"))));
             obj.own(listener(obj.Views.Predictions, 'PointsClicked', ...
                 @(~, data) obj.guarded(@() obj.onPointsClicked(data, "Predictions"))));
+            obj.own(listener(obj.Views.Map, 'PointsBrushed', ...
+                @(~, data) obj.guarded(@() obj.onPointsBrushed(data, "Map"))));
+            obj.own(listener(obj.Views.Predictions, 'PointsBrushed', ...
+                @(~, data) obj.guarded(@() obj.onPointsBrushed(data, "Predictions"))));
             obj.Graphics = buildDrill(nexttile(layout, 3, [1 2]), @() obj.guarded(@() obj.resetView()));
             obj.Axes.Drill = obj.Graphics.Axes;
             holder.Layout.Row = 1;
             obj.UI.Table = uitable(area, 'Tag', 'SampleTable', 'RowName', {}, 'SelectionType', 'row', ...
-                'Multiselect', 'off', 'FontSize', T.StatusFontSize, ...
+                'Multiselect', 'on', 'FontSize', T.StatusFontSize, ...
                 'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onTablePicked(event)));
             obj.UI.Table.Layout.Row = 2;
         end
@@ -2957,6 +3267,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.UI.Component.Value ~= obj.Component
                 obj.UI.Component.Value = obj.Component;
             end
+            pairOn = matlab.lang.OnOffSwitchState(obj.Available.scores == "" && obj.numComponents() >= 2);
+            limit = max(obj.UI.ScoreX.Limits(2), 2);
+            spinners = [obj.UI.ScoreX, obj.UI.ScoreY];
+            for k = 1:2
+                value = min(obj.ScoreComponents(k), limit);
+                if spinners(k).Value ~= value
+                    spinners(k).Value = value;
+                end
+                spinners(k).Enable = pairOn;
+            end
             obj.Form.show("explain", obj.explainSpecs(), obj.State.Explain);
             cvTip = "Run cross-validation (R)";
             if obj.TemplateReason ~= ""
@@ -2977,7 +3297,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.UI.Shapley.Text = 'Shapley';
             end
             row = obj.State.Selected;
-            if row > 0
+            selection = obj.State.Selection;
+            reasonKey = strjoin(string(selection.'), ",");
+            if numel(selection) > 1
+                % Several: the reason box is empty (each flag gets its own
+                % statistics) unless something is typed in it.
+                flagged = nnz(ismember(selection, obj.State.FlagRows));
+                text = obj.Keys.describe(selection) + newline + numel(selection) + ...
+                    " selected (" + flagged + " flagged) · current " + obj.rowLabel(row) + ": " + ...
+                    obj.statisticsText(row);
+                reason = "";
+            elseif row > 0
                 text = obj.rowLabel(row) + newline + obj.statisticsText(row);
                 at = find(obj.State.FlagRows == row, 1);
                 if ~isempty(at)
@@ -2986,19 +3316,26 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 else
                     reason = obj.statisticsText(row);
                 end
-                if ~isfield(obj.Drawn, 'ReasonRow') || obj.Drawn.ReasonRow ~= row
-                    obj.UI.Reason.Value = char(reason);
-                    obj.Drawn.ReasonRow = row;
-                end
             else
-                text = "No sample selected: click a point or a table row (↑ ↓)";
-                obj.Drawn.ReasonRow = 0;
+                text = "No sample selected: click a point or a table row (↑ ↓; Shift+click, Shift+drag, A: several)";
+                reason = "";
+            end
+            if ~isfield(obj.Drawn, 'ReasonKey') || obj.Drawn.ReasonKey ~= reasonKey
+                if row > 0
+                    obj.UI.Reason.Value = char(reason);
+                end
+                obj.Drawn.ReasonKey = reasonKey;
             end
             obj.UI.SampleText.Text = char(text);
             obj.UI.SampleText.Tooltip = char(text);
-            canFlag = row > 0 && ~isempty(obj.View.Table);
+            canFlag = ~isempty(selection) && ~isempty(obj.View.Table);
             obj.UI.Flag.Enable = matlab.lang.OnOffSwitchState(canFlag);
-            obj.UI.Unflag.Enable = matlab.lang.OnOffSwitchState(row > 0 && any(obj.State.FlagRows == row));
+            obj.UI.Unflag.Enable = matlab.lang.OnOffSwitchState(any(ismember(selection, obj.State.FlagRows)));
+            if numel(selection) > 1
+                obj.UI.Flag.Text = sprintf('Flag %d', numel(selection));
+            else
+                obj.UI.Flag.Text = 'Flag';
+            end
             flags = obj.State.FlagRows;
             items = cellstr(obj.Keys.label(flags) + " — " + obj.State.FlagReasons);
             if isempty(flags)
@@ -3036,7 +3373,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             view = obj.Views.Map;
             kind = obj.MapKind;
             reason = obj.Available.(kind);
-            key = kind + "|" + obj.State.Method + "|" + obj.Component + "|" + obj.State.ClassIndex;
+            key = kind + "|" + obj.State.Method + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
+                strjoin(string(obj.ScoreComponents), ",");
             if kind == "neighbors"
                 key = key + "|" + obj.State.Selected + "|" + obj.predictionKey();
             end
@@ -3073,6 +3411,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     curveName = limits.Name;   % one legend entry names the limits
                 end
                 view.setLimitCurve(limits.CurveX, limits.CurveY, curveName);
+                view.setSecondCurve(limits.Curve2X, limits.Curve2Y, limits.Curve2Name);
                 view.setZeroLines(limits.Zero, "y");
                 obj.Axes.Map.XLabel.String = labels(1);
                 obj.Axes.Map.YLabel.String = labels(2);
@@ -3089,6 +3428,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             n = numel(obj.IsCal);
             rows = (1:n).';
             aids = struct('X', NaN, 'Y', NaN, 'Name', "", 'CurveX', [], 'CurveY', [], 'CurveName', "", ...
+                'Curve2X', [], 'Curve2Y', [], 'Curve2Name', "", ...
                 'Zero', false, 'Colors', [], 'KeyNames', strings(0, 1), 'KeyColors', zeros(0, 3));
             T = obj.View.Table;
             L = obj.View.Limits;
@@ -3176,16 +3516,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     labels = ["Row of the data", "Cook's distance (" + L.Method + ")", info];
                 case "scores"
                     scores = obj.cached('Scores', @() obj.Final.transform(obj.modelInput().X));
-                    a = min(obj.Component, size(scores, 2));
                     if size(scores, 2) >= 2
-                        b = a + 1;
-                        if b > size(scores, 2)
-                            b = a - 1;
+                        pair = min(obj.ScoreComponents, size(scores, 2));
+                        if pair(1) == pair(2)
+                            pair = [1 2];
                         end
-                        x = scores(:, a);
-                        y = scores(:, b);
-                        labels = [label + " scores " + a, label + " scores " + b, ...
-                            "Latent scores of the fitted object (transform); test rows projected"];
+                        x = scores(:, pair(1));
+                        y = scores(:, pair(2));
+                        names = label + " scores " + pair;
+                        if obj.Available.variance == ""
+                            % The share of X each component explains (calibration rows).
+                            variance = obj.cached('Variance', @() obj.explainedVariance());
+                            names = names + compose(" (X %.1f %%)", variance.X(pair).');
+                        end
+                        [aids, info] = obj.scoreEllipses(scores(obj.IsCal, pair), aids);
+                        labels = [names, "Scores " + pair(1) + " vs " + pair(2) + ...
+                            " of the fitted object (transform); " + info];
                     else
                         x = rows;
                         y = scores(:, 1);
@@ -3243,6 +3589,40 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             x = double(x(:));
             y = double(y(:));
+        end
+
+        function [aids, info] = scoreEllipses(obj, calScores, aids)
+            % The 2-component Hotelling T² ellipses of a score pair: the
+            % calibration limit (dashed, for the calibration rows) and, when
+            % there are other rows, the prediction limit (dotted, for them),
+            % around the mean and covariance (N-1) of the calibration scores.
+            n = size(calScores, 1);
+            [calLimit, newLimit] = patworks.diagnostics.internal.hotellingLimits(n, 2, obj.Confidence);
+            level = 100 * obj.Confidence;
+            center = mean(calScores, 1);
+            covariance = cov(calScores);
+            [vectors, variances] = eig((covariance + covariance.') / 2, 'vector');
+            if ~isfinite(calLimit) || ~all(isfinite(covariance), 'all') || ~any(variances > 0)
+                info = "no T² ellipse: too few calibration rows (" + n + ") for two components";
+                return
+            end
+            theta = linspace(0, 2 * pi, 241);
+            circle = [cos(theta); sin(theta)];
+            ellipse = @(limit) (center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle)).';
+            curve = ellipse(calLimit);
+            aids.CurveX = curve(:, 1);
+            aids.CurveY = curve(:, 2);
+            aids.CurveName = sprintf('T² %g %% calibration limit (calibration rows)', level);
+            info = sprintf('ellipses: 2-component T² %g %%, calibration limit %.3g for calibration rows', ...
+                level, calLimit);
+            if any(~obj.IsCal) && isfinite(newLimit)
+                curve = ellipse(newLimit);
+                aids.Curve2X = curve(:, 1);
+                aids.Curve2Y = curve(:, 2);
+                aids.Curve2Name = sprintf('T² %g %% prediction limit (new rows)', level);
+                info = info + sprintf(', prediction limit %.3g for new rows', newLimit);
+            end
+            aids.Zero = true;
         end
 
         function [x, y, labels, aids] = robustOutlierMap(obj, T, L, aids)
@@ -3422,11 +3802,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function highlightIn(obj, view, rows)
+            % Ring every selected row the view shows; the current row first
+            % (the one named on the plot).
+            selection = obj.State.Selection;
             row = obj.State.Selected;
-            at = zeros(1, 0);
             if row > 0
-                at = reshape(find(rows == row, 1), 1, []);
+                selection = [row; selection(selection ~= row)];
             end
+            [shown, at] = ismember(selection, rows);
+            at = reshape(at(shown), 1, []);
             if ~isequal(view.Highlighted, at)
                 view.highlight(at);
             end
@@ -3441,6 +3825,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 string(obj.importanceKey(obj.State)) + "|" + obj.State.Importance + "|" + ...
                 string(obj.effectsKey(obj.State)) + "|" + obj.State.Effects + "|" + ...
                 strjoin(string(obj.State.ShapleyRows.'), ",");
+            if kind == "qq"
+                key = key + "|" + strjoin(string(obj.State.Selection.'), ",") + "|" + obj.State.Method;
+            end
             if key == obj.Drawn.Drill
                 return
             end
@@ -3462,7 +3849,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 g.Prompt.Visible = 'on';
                 g.Header.setInfo(' ');
             end
-            visible = [g.Band, g.Mean, g.Main, g.Second, g.Points, g.Ring, g.Limit];
+            visible = [g.Band, g.Mean, g.Main, g.Second, g.CumX, g.CumY, g.Points, g.Ring, g.Limit];
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
                 arrayfun(@(h) strlength(string(h.DisplayName)) > 0, visible));
             if isempty(shown)
@@ -3559,6 +3946,44 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ax.YLabel.String = "u" + a + " (y score)";
                     g.Header.setInfo("Inner relation of component " + a + ...
                         " (patworks.diagnostics.plsInnerRelations); calibration rows only");
+                case "qq"
+                    T = obj.View.Table;
+                    calRows = find(T.Training);
+                    [theoretical, ordered, order, reference] = normalQQ(T.StudentizedResidual(calRows));
+                    sortedRows = calRows(order);
+                    set(g.Points, 'XData', theoretical, 'YData', ordered, 'DisplayName', ...
+                        sprintf('Calibration rows (%d)', numel(ordered)));
+                    set(g.Mean, 'XData', reference.X, 'YData', reference.Y, 'DisplayName', 'Line through the quartiles');
+                    [isSelected, at] = ismember(obj.State.Selection, sortedRows);
+                    at = at(isSelected);
+                    if ~isempty(at)
+                        name = "Selected · " + numel(at);
+                        if isscalar(at)
+                            name = "Selected · " + obj.Keys.label(sortedRows(at));
+                        end
+                        set(g.Ring, 'XData', theoretical(at), 'YData', ordered(at), 'DisplayName', char(name));
+                    end
+                    ax.XLabel.String = "Standard normal quantile";
+                    ax.YLabel.String = "Studentized residual e/(s√(1−h))";
+                    info = sprintf(['%s · studentized residuals of the %d calibration rows against normal ' ...
+                        'quantiles; Blom positions (i−3/8)/(n+1/4)'], label, numel(ordered));
+                    if any(~T.Training)
+                        info = info + "; new rows not shown (their form is e/(s√(1+h)))";
+                    end
+                    g.Header.setInfo(info);
+                case "variance"
+                    variance = obj.cached('Variance', @() obj.explainedVariance());
+                    a = variance.Component.';
+                    set(g.Main, 'XData', a, 'YData', variance.X.', 'Marker', 'o', 'DisplayName', 'X per LV');
+                    set(g.Second, 'XData', a, 'YData', variance.Y.', 'Marker', 's', 'DisplayName', 'Y per LV');
+                    set(g.CumX, 'XData', a, 'YData', variance.XCumulative.', 'DisplayName', 'X cumulative');
+                    set(g.CumY, 'XData', a, 'YData', variance.YCumulative.', 'DisplayName', 'Y cumulative');
+                    ax.XTick = a;
+                    ax.XLabel.String = "Latent variable";
+                    ax.YLabel.String = "Explained variance (%)";
+                    g.Header.setInfo(sprintf(['%s · calibration rows: %.1f %% of X and %.1f %% of Y ' ...
+                        'with %d components'], label, variance.XCumulative(end), variance.YCumulative(end), ...
+                        numel(a)));
                 case "spectrum"
                     input = obj.modelInput();
                     X = input.X;
@@ -3783,13 +4208,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
             end
             row = obj.State.Selected;
-            at = find(obj.Order == row, 1);
+            [~, at] = ismember(obj.State.Selection, obj.Order);
+            at = sort(reshape(at(at > 0), [], 1));
+            current = find(obj.Order == row, 1);
             try
                 if isempty(at)
                     obj.UI.Table.Selection = [];
-                elseif ~isequal(obj.UI.Table.Selection, at)
-                    obj.UI.Table.Selection = at;
-                    scroll(obj.UI.Table, 'row', at);
+                elseif ~isequal(reshape(obj.UI.Table.Selection, [], 1), at)
+                    obj.UI.Table.Selection = at.';
+                    if ~isempty(current)
+                        scroll(obj.UI.Table, 'row', current);
+                    end
                 end
             catch
                 % An older release without a settable Selection.
@@ -3838,29 +4267,81 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % ---- callbacks ------------------------------------------------------
 
         function onPointsClicked(obj, data, which)
+            % A click selects one sample (empty space: none); Shift+click
+            % adds one, or takes a selected one out.
             if isempty(data.Indices)
-                if obj.State.Selected > 0
+                if obj.State.Selected > 0 && ~data.Additive
                     obj.selectSample(0);
                 end
                 return
             end
-            index = data.Indices(1);
-            if which == "Map"
-                rows = obj.Drawn.MapRows;
-                obj.selectSample(rows(index));
+            row = obj.pointRows(data.Indices(1), which);
+            if ~data.Additive
+                obj.selectSample(row);
+                return
+            end
+            current = obj.State.Selection;
+            if any(current == row)
+                candidate = obj.State;
+                candidate.Selection = current(current ~= row);
+                if candidate.Selected == row
+                    candidate.Selected = 0;
+                    if ~isempty(candidate.Selection)
+                        candidate.Selected = candidate.Selection(end);
+                    end
+                end
+                obj.transact(obj.selectionText(candidate.Selection, candidate.Selected), candidate, ...
+                    Record=false);
             else
-                obj.selectSample(index);
+                obj.selectSamples(row, true);
             end
         end
 
+        function onPointsBrushed(obj, data, which)
+            % Shift+drag: add the samples in the box.
+            if ~isempty(data.Indices)
+                obj.selectSamples(obj.pointRows(data.Indices, which), true);
+            end
+        end
+
+        function rows = pointRows(obj, indices, which)
+            % Rows of the data of points of a view (the map may show a subset).
+            rows = reshape(indices, [], 1);
+            if which == "Map"
+                mapRows = obj.Drawn.MapRows;
+                rows = mapRows(rows);
+            end
+            rows = reshape(rows, [], 1);
+        end
+
         function onTablePicked(obj, event)
+            % One row selects it; several (Ctrl or Shift+click) select them all.
             if isempty(event.Indices)
                 return
             end
-            at = event.Indices(1, 1);
-            if at >= 1 && at <= numel(obj.Order) && obj.Order(at) ~= obj.State.Selected
-                obj.selectSample(obj.Order(at));
+            at = unique(event.Indices(:, 1), 'stable');
+            at = at(at >= 1 & at <= numel(obj.Order));
+            if isempty(at)
+                return
             end
+            rows = obj.Order(at);
+            if isscalar(rows)
+                if rows ~= obj.State.Selected || numel(obj.State.Selection) > 1
+                    obj.selectSample(rows);
+                end
+            elseif ~isequal(sort(rows(:)), obj.State.Selection)
+                obj.selectSamples(rows);
+            end
+        end
+
+        function onPairEdited(obj, which, value)
+            % A spinner set to the other axis's component swaps the two.
+            pair = obj.ScoreComponents;
+            if pair(3 - which) == value
+                pair(3 - which) = pair(which);
+            end
+            pair(which) = value;
+            obj.showComponents(pair);
         end
 
         function onFlagListPicked(obj, row)
@@ -3961,6 +4442,10 @@ function g = buildDrill(ax, resetFcn)
     g.Ring = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 11, 'LineWidth', 1.6, ...
         'Color', T.Selection, 'Tag', 'DrillRing', quiet{:});
     g.Limit = line(ax, NaN, NaN, 'Color', coral, 'LineStyle', '--', 'LineWidth', 1.2, 'Tag', 'DrillLimit', quiet{:});
+    % Running sums of the explained variance: dashed, in the colours of the per-LV lines.
+    g.CumX = line(ax, NaN, NaN, 'Color', blue, 'LineStyle', '--', 'LineWidth', 1.2, 'Tag', 'DrillCumX', quiet{:});
+    g.CumY = line(ax, NaN, NaN, 'Color', validatecolor(S.DatasetColors.test), 'LineStyle', '--', ...
+        'LineWidth', 1.2, 'Tag', 'DrillCumY', quiet{:});
     g.Zero = yline(ax, 0, ':', 'Color', validatecolor(S.ZeroLineColor), 'HandleVisibility', 'off', ...
         'Visible', 'off', 'Tag', 'DrillZero', quiet{:});
     g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
@@ -3978,8 +4463,9 @@ function onDrillPress(ax, resetFcn)
 end
 
 function clearDrill(g)
-    set([g.Band, g.Mean, g.Main, g.Second, g.Points, g.Ring, g.Limit], 'XData', NaN, 'YData', NaN, ...
-        'DisplayName', '');
+    set([g.Band, g.Mean, g.Main, g.Second, g.CumX, g.CumY, g.Points, g.Ring, g.Limit], 'XData', NaN, ...
+        'YData', NaN, 'DisplayName', '');
+    g.Axes.XTickMode = 'auto';
     set([g.Main, g.Second], 'Marker', 'none', 'LineStyle', '-');
     set(g.Main, 'LineWidth', patworks.plotting.Style.LineWidth);
     set(g.Mean, 'LineWidth', 1);
@@ -3994,6 +4480,29 @@ function [xs, ys] = stack(axisValues, X)
     xs = repmat([reshape(axisValues, 1, []), NaN], 1, count);
     ys = [X, nan(count, 1)].';
     ys = reshape(ys, 1, []);
+end
+
+function [theoretical, ordered, order, reference] = normalQQ(residuals)
+    % Normal Q-Q: the sorted residuals against the standard normal
+    % quantiles at the Blom plotting positions (i - 3/8)/(n + 1/4), and
+    % the reference line through the quartiles (Phi^-1(0.25), Q1) and
+    % (Phi^-1(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at
+    % positions 0.25 and 0.75. Base MATLAB: Phi^-1(p) = -sqrt(2)*erfcinv(2p).
+    residuals = reshape(double(residuals), [], 1);
+    finite = find(isfinite(residuals));
+    [ordered, at] = sort(residuals(finite));
+    order = finite(at);
+    n = numel(ordered);
+    positions = ((1:n).' - 3/8) / (n + 1/4);
+    theoretical = -sqrt(2) * erfcinv(2 * positions);
+    reference = struct('X', NaN, 'Y', NaN);
+    if n >= 2
+        quartiles = interp1(positions, ordered, [0.25; 0.75], 'linear', 'extrap');
+        z = -sqrt(2) * erfcinv(2 * [0.25; 0.75]);
+        slope = diff(quartiles) / diff(z);
+        x = [theoretical(1); theoretical(end)];
+        reference = struct('X', x.', 'Y', (quartiles(1) + slope * (x - z(1))).');
+    end
 end
 
 function [q, t2] = pathOf(path, isCal, row)

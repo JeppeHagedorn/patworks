@@ -12,7 +12,8 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   about 30 px under a tile title); 60 opens in a row then matched.
 
     properties (TestParameter)
-        State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca"}
+        State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca", ...
+            "diagnostics-pls-scores", "diagnostics-pls-qq"}
     end
 
     methods (TestClassSetup)

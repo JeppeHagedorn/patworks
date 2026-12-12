@@ -247,12 +247,14 @@ overlay at the top right of the plots, with a button that opens this guide.
 | F1 | Show or hide the help |
 | Esc | Hide the help; clear the named spectrum; in Data also clear the selection and end **Brush to cut**; in Model, Classification and VariableSelection stop a run |
 | B | Preprocessing: spectra before or after the selected step |
+| A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
+| X, Y (Shift: back) | Diagnostics: the next component on x or y of the scores map |
 
 | Mouse, on a plot | Action |
 | --- | --- |
 | Click | Select the nearest spectrum (Data) |
-| Shift+click | Add the nearest spectrum to the selection (Data) |
-| Shift+drag | Add the spectra crossing the box to the selection (Data) |
+| Shift+click | Add the nearest spectrum to the selection (Data); add or take out the nearest sample (Explore, Diagnostics) |
+| Shift+drag | Add the spectra crossing the box to the selection (Data); the samples in the box (Explore, Diagnostics) |
 | Right-drag | Cut the range dragged over (Data) |
 | Drag | Pan along the axis (Data with **Brush to cut** on: cut the range) |
 | Scroll | Zoom along the axis |
@@ -1121,6 +1123,40 @@ nothing is hidden:
   `modelContributions(..., Class=)`), its Q and T² for 1 to A components
   (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
   latent model shows the scores and loadings of the fitted object.
+- **Scores of any component pair, with their T² ellipses.** Map
+  *Scores*, **Score components** x and y in the sidebar (X and Shift+X,
+  Y and Shift+Y step them; `showComponents(app, [1 3])`). The ellipses are
+  the Hotelling T² limits of that 2-D pair around the mean and covariance
+  (N−1 divisor) of the calibration scores of the pair,
+  (t − m)'S⁻¹(t − m) = limit, the limits of `sampleDiagnostics` with
+  A = 2: dashed the **calibration limit** (N−1)²/N·Beta⁻¹(C; 1, (N−3)/2)
+  for the calibration rows, dotted the **prediction limit**
+  2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) for new rows (Tracy, Young & Mason
+  1992), each named in the legend; with calibration rows only, only the
+  first. The axis labels give the X variance of each component.
+- **Explained variance per latent variable** (lower plot *Explained
+  variance per LV*, `app.Variance`): the percentage of the calibration
+  X and Y sum of squares each component removes,
+  (‖E(a−1)‖² − ‖E(a)‖²)/‖E(0)‖² with E(a) = X0 − T(:,1:a)P(:,1:a)' (and
+  Y0 − T(:,1:a)Q(:,1:a)'), X0 and Y0 the centred (with `Scale=true` also
+  scaled) model input and responses of the calibration rows, and the
+  running sums. PLS and PLS-DA: the fitted `ExplainedXVarianceRatio` and
+  `ExplainedYVarianceRatio`, as PLSInspector shows them (PLS-DA: Y is the
+  0/1 class indicators; a PLS2 all its responses). PCR: its
+  `ExplainedVarianceRatio` for X and ‖t_a‖²‖b_a‖²/‖Y − Ȳ‖² for Y (its scores
+  are orthogonal; b the `ScoreCoefficients`). Other models say why not
+  (no latent variables: SVM, k-NN, LS-SVM; no such ratio: RobustPLS,
+  KernelPLS).
+- **Residual Q-Q plot** (lower plot *Residual Q-Q plot*; regression models
+  with a studentized residual: PLS, PCR, KernelPLS). The studentized
+  residuals e/(s√(1−h)) of the calibration rows (the `sampleDiagnostics`
+  column; s² = SSE/(N−A−1)), sorted, against the standard normal quantiles
+  Φ⁻¹(p_i) at the Blom plotting positions p_i = (i − 3/8)/(n + 1/4), with
+  a reference line through the quartiles, (Φ⁻¹(0.25), Q1) and
+  (Φ⁻¹(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at p = 0.25
+  and 0.75. The selected calibration rows are ringed. New rows are not
+  plotted (their form is e/(s√(1+h))). A classifier has no residual, and
+  a model without leverage no studentized residual: both say so.
 - **Parameters of the fitted object**, only where they exist: coefficients
   over the axis (MLR, PCR, PLS), dual coefficients with the support
   vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -1129,10 +1165,24 @@ nothing is hidden:
   class distances with the class limits, and in the sidebar every fitted
   hyperparameter that is a single value.
 
+**Select several.** A click selects one sample; **Shift+click** adds one
+or takes a selected one out, **Shift+drag** adds the samples in a box (a
+trackpad drag with Shift held), **A** and **Shift+A** add the next or
+previous sample of the table, and Ctrl- or Shift-click selects several
+rows of the table (`selectSamples(app, rows, add)`, `app.Selection`). The
+selection is ringed in every plot, the table and the Q-Q plot; the last
+sample picked is the current one (named on the plots, shown in the lower
+plot and the sidebar). Esc clears it. Selecting excludes nothing.
+The selection is a view: it is not in `result(app)`, but the `Restore`
+keeps it (by row on the same inputs, by `SampleID` and scan on others).
+
 **Flag.** Select a sample (click, a table row, ↑ ↓; the table lists the
 most atypical first), and the reason box fills with its statistics at that
 moment (*Q/Qlim 2.31; T2/T2lim 0.84; Cook's 0.41*); edit it and press
-**Flag** (F, `flag(app, rows, reason)`). A row that is not a calibration row
+**Flag** (F, `flag(app, rows, reason)`). With several selected, **Flag**
+(F) flags them all at once: the reason box is empty, so each gets its own
+statistics, unless you type one reason for all; **Unflag** (U, Delete)
+takes their flags back. A row that is not a calibration row
 gets *seen in test* added. Nothing is flagged for you; the limits are aids.
 `result(app).Curation` is the `Curation=` you passed (or an empty one) with
 the flagged scans excluded by `excludeRows` on the original data (each

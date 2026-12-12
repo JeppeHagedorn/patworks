@@ -858,6 +858,258 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.selectSample(1), 'patworks:app:Closed');
         end
 
+        function explainedVarianceIsThatOfAnIndependentFit(testCase)
+            % Percent of the calibration X and Y sum of squares per LV:
+            % PLS against an independent NIPALS PLS1 with deflation
+            % (||t||²·||p||² and ||t||²·q² over the centred sums of
+            % squares), PCR against the SVD of the centred calibration X.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            X0 = cal.X - mean(cal.X, 1);
+            y0 = cal.Y(:, 1) - mean(cal.Y(:, 1));
+            [xShare, yShare] = nipalsShares(X0, y0, 4);
+            app = testCase.launch(fitted, d);
+            testCase.verifyEqual(app.Available.variance, "");
+            V = app.Variance;
+            testCase.verifyEqual(V.Component, (1:4).');
+            testCase.verifyEqual(V.X, 100 * xShare, RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(V.Y, 100 * yShare, RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(V.XCumulative, cumsum(100 * xShare), RelTol=1e-8);
+            testCase.verifyEqual(V.YCumulative, cumsum(100 * yShare), RelTol=1e-8);
+            % Nothing is computed on opening; the lower plot shows it on request.
+            app.showDrill("variance");
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            second = findall(app.Axes.Drill, 'Tag', 'DrillSecond');
+            cumX = findall(app.Axes.Drill, 'Tag', 'DrillCumX');
+            cumY = findall(app.Axes.Drill, 'Tag', 'DrillCumY');
+            testCase.verifyEqual(main.XData, 1:4);
+            testCase.verifyEqual(main.YData, V.X.', AbsTol=1e-12);
+            testCase.verifyEqual(second.YData, V.Y.', AbsTol=1e-12);
+            testCase.verifyEqual(cumX.YData, V.XCumulative.', AbsTol=1e-12);
+            testCase.verifyEqual(cumY.YData, V.YCumulative.', AbsTol=1e-12);
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "calibration rows");
+            testCase.verifyEqual(string(app.Graphics.Legend.String), ...
+                ["X per LV", "Y per LV", "X cumulative", "Y cumulative"]);
+            % The result is unchanged: the variance is a view.
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
+
+            % PCR: X from its PCA, Y from the regression on its orthogonal scores.
+            pcr = fit(patworks.regression.PCR(NumComponents=3), cal, cal.Y(:, 1));
+            [U, S, ~] = svd(X0, 'econ');
+            singular = diag(S);
+            expectedX = 100 * singular(1:3) .^ 2 / sum(singular .^ 2);
+            expectedY = 100 * (U(:, 1:3).' * y0) .^ 2 / sum(y0 .^ 2);
+            other = testCase.launch(pcr, d);
+            testCase.verifyEqual(other.Variance.X, expectedX, RelTol=1e-8);
+            testCase.verifyEqual(other.Variance.Y, expectedY, RelTol=1e-8, AbsTol=1e-10);
+
+            % A model without latent variables says why, and shows nothing.
+            lssvm = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            none = testCase.launch(lssvm, d);
+            testCase.verifySubstring(none.Available.variance, "no latent variables");
+            testCase.verifyEmpty(none.Variance);
+            none.showDrill("variance");
+            testCase.verifySubstring(string(control(none, 'DrillPrompt').String), "no latent variables");
+            % RobustPLS has latent variables but no such ratio.
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), cal, cal.Y(:, 1));
+            robustApp = testCase.launch(robust, d);
+            testCase.verifySubstring(robustApp.Available.variance, "RobustPLS");
+        end
+
+        function anyScorePairWithItsTwoT2Ellipses(testCase)
+            % Scores of components I and J with the 2-component Hotelling
+            % ellipses around the calibration scores of the pair: the
+            % calibration limit (Beta form) and the prediction limit (F
+            % form), checked against their closed forms for two components.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.showComponents([1 3]);
+            testCase.verifyEqual(app.MapKind, "scores");
+            testCase.verifyEqual(app.ScoreComponents, [1 3]);
+            scores = transform(fitted, d.X);
+            testCase.verifyEqual(app.Views.Map.X, scores(:, 1), AbsTol=1e-10);
+            testCase.verifyEqual(app.Views.Map.Y, scores(:, 3), AbsTol=1e-10);
+            isCal = lower(string(d.Samples.Role)) == "calibration";
+            pair = scores(isCal, [1 3]);
+            n = size(pair, 1);
+            C = 0.95;
+            calLimit = (n - 1)^2 / n * (1 - (1 - C)^(2 / (n - 3)));               % Beta^-1(C; 1, (n-3)/2)
+            newLimit = 2 * (n^2 - 1) / (n * (n - 2)) * ((n - 2) / 2) * ((1 - C)^(-2 / (n - 2)) - 1);   % F^-1(C; 2, n-2)
+            center = mean(pair, 1);
+            covariance = cov(pair);
+            radius = @(curve) sum(((curve - center) / covariance) .* (curve - center), 2);
+            first = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            second = findall(app.Axes.Map, 'Tag', 'PATworksSecondCurve');
+            testCase.verifyEqual(radius([first.XData(:), first.YData(:)]), repmat(calLimit, numel(first.XData), 1), ...
+                RelTol=1e-8);
+            testCase.verifyEqual(radius([second.XData(:), second.YData(:)]), repmat(newLimit, numel(second.XData), 1), ...
+                RelTol=1e-8);
+            testCase.verifyLessThan(calLimit, newLimit);
+            limitKey = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
+            testCase.verifySubstring(string(limitKey.DisplayName), "calibration limit (calibration rows)");
+            testCase.verifySubstring(string(second.DisplayName), "prediction limit (new rows)");
+            testCase.verifySubstring(string(app.Views.Map.InfoString), "Scores 1 vs 3");
+            testCase.verifySubstring(string(app.Axes.Map.XLabel.String), "scores 1 (X ");
+            % Keys step the pair (X, Y; Shift goes back), skipping the other axis.
+            key(app, 'x');
+            testCase.verifyEqual(app.ScoreComponents, [2 3]);
+            key(app, 'x');
+            testCase.verifyEqual(app.ScoreComponents, [4 3]);
+            key(app, 'x', {'shift'});
+            testCase.verifyEqual(app.ScoreComponents, [2 3]);
+            key(app, 'y');
+            testCase.verifyEqual(app.ScoreComponents, [2 4]);
+            % The y spinner set to the x component swaps the two.
+            spinner = control(app, 'ScoreY');
+            spinner.Value = 2;
+            spinner.ValueChangedFcn(spinner, []);
+            testCase.verifyEqual(app.ScoreComponents, [4 2]);
+            testCase.verifyEqual(control(app, 'ScoreX').Value, 4);
+            testCase.verifyError(@() app.showComponents([2 2]), 'patworks:app:Components');
+            testCase.verifyError(@() app.showComponents([1 5]), 'patworks:app:Components');
+            % Only calibration rows: one ellipse, the calibration limit.
+            only = testCase.launch(fitted, d.role("calibration"));
+            only.showComponents([1 2]);
+            second = findall(only.Axes.Map, 'Tag', 'PATworksSecondCurve');
+            testCase.verifyTrue(all(isnan(second.XData)));
+            % The pair is a view: the result is unchanged, Restore keeps it.
+            r = app.result();
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            again = testCase.launch(fitted, d, Restore=r.Restore);
+            testCase.verifyEqual(again.ScoreComponents, [4 2]);
+            testCase.verifyEqual(again.MapKind, "scores");
+            % A model without scores says why.
+            cal = d.role("calibration");
+            lssvm = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            none = testCase.launch(lssvm, d);
+            testCase.verifyError(@() none.showComponents([1 2]), 'patworks:app:NotAvailable');
+        end
+
+        function severalSamplesAreSelectedAndFlaggedAtOnce(testCase)
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.selectSamples([3 7 12]);
+            testCase.verifyEqual(app.Selection, [3; 7; 12]);
+            testCase.verifyEqual(app.Selected, 12);
+            testCase.verifyEqual(sort(app.Views.Map.Highlighted), [3 7 12]);
+            testCase.verifyEqual(app.Views.Map.Highlighted(1), 12, 'The current row first (it is named).');
+            testCase.verifyEqual(sort(app.Views.Predictions.Highlighted), [3 7 12]);
+            [~, at] = ismember([3; 7; 12], app.Order);
+            testCase.verifyEqual(sort(reshape(control(app, 'SampleTable').Selection, [], 1)), sort(at));
+            testCase.verifySubstring(string(control(app, 'SampleText').Text), "3 selected");
+            % F flags every selected sample, each with its own statistics.
+            key(app, 'f');
+            r = app.result();
+            testCase.verifyEqual(r.Flags.Row, [3; 7; 12]);
+            for k = 1:3
+                testCase.verifySubstring(r.Flags.Reason(k), "Q/Qlim");
+            end
+            testCase.verifyNotEqual(r.Flags.Reason(1), r.Flags.Reason(2));
+            % A proposal only: nothing is excluded here.
+            testCase.verifyEqual(height(r.Table), d.NumSamples);
+            testCase.verifyEqual(r.Curation, patworks.Curation().excludeRows(d, [3; 7; 12], Reason=r.Flags.Reason));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            key(app, 'u');
+            testCase.verifyEqual(height(app.Flags), 0);
+            % Shift+click adds a sample, or takes a selected one out.
+            view = app.Views.Map;
+            view.simulateGesture("extend", [view.X(20), view.Y(20)]);
+            testCase.verifyEqual(app.Selection, [3; 7; 12; 20]);
+            testCase.verifyEqual(app.Selected, 20);
+            view.simulateGesture("extend", [view.X(7), view.Y(7)]);
+            testCase.verifyEqual(app.Selection, [3; 12; 20]);
+            % Shift+drag adds the samples in the box.
+            xs = sort(view.X);
+            ys = sort(view.Y);
+            from = [xs(1) - 1, ys(1) - 1];
+            to = [median(view.X), median(view.Y)];
+            inside = find(view.X >= from(1) & view.X <= to(1) & view.Y >= from(2) & view.Y <= to(2));
+            view.simulateGesture("extend", from, to);
+            testCase.verifyEqual(app.Selection, unique([3; 12; 20; inside]));
+            % A click selects one again; A adds the next of the table, Shift+A the previous.
+            view.simulateGesture("normal", [view.X(12), view.Y(12)]);
+            testCase.verifyEqual(app.Selection, 12);
+            at = find(app.Order == 12);
+            key(app, 'a');
+            testCase.verifyEqual(app.Selection, unique(app.Order([at; min(at + 1, end)])));
+            testCase.verifyEqual(app.Selected, app.Order(min(at + 1, end)));
+            key(app, 'escape');
+            testCase.verifyEmpty(app.Selection);
+            testCase.verifyEqual(app.Selected, 0);
+            % Restore keeps the selection: by row on the same inputs, by
+            % SampleID and scan on others.
+            app.selectSamples([4 9]);
+            restore = app.result().Restore;
+            again = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(again.Selection, [4; 9]);
+            testCase.verifyEqual(again.Selected, 9);
+            cal = d.role("calibration");
+            other = fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1));
+            changed = testCase.launch(other, d, Restore=restore);
+            testCase.verifyEqual(changed.Restored, "state");
+            testCase.verifyEqual(changed.Selection, [4; 9]);
+            testCase.verifyError(@() app.selectSamples([1 999]), 'patworks:app:SampleIndex');
+        end
+
+        function residualQQPlotOfTheCalibrationRows(testCase)
+            % The studentized residuals e/(s·sqrt(1-h)) of the calibration
+            % rows (computed here from the scores, s² = SSE/(n-A-1), h =
+            % 1/n + t·inv(T'T)·t'), sorted against the normal quantiles of
+            % the Blom positions, the line through the quartiles; the
+            % selected calibration rows ringed.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            T = app.Table;
+            calRows = find(T.Training);
+            cal = d.role("calibration");
+            scores = fitted.XScores;
+            n = size(scores, 1);
+            A = size(scores, 2);
+            e = cal.Y(:, 1) - predict(fitted, cal.X);
+            h = 1 / n + sum((scores / (scores.' * scores)) .* scores, 2);
+            s = sqrt(sum(e .^ 2) / (n - A - 1));
+            studentized = e ./ (s * sqrt(1 - h));
+            testCase.verifyEqual(T.StudentizedResidual(calRows), studentized, RelTol=1e-8, AbsTol=1e-10);
+            selected = [calRows(5); testRow(d, 2)];
+            app.selectSamples(selected);
+            app.showDrill("qq");
+            testCase.verifyEqual(app.Available.qq, "");
+            points = findall(app.Axes.Drill, 'Tag', 'DrillPoints');
+            [ordered, order] = sort(studentized);
+            testCase.verifyEqual(points.YData(:), ordered, RelTol=1e-8, AbsTol=1e-10);
+            positions = ((1:n).' - 3/8) / (n + 1/4);
+            % The quantiles: the normal CDF of each x is its Blom position.
+            testCase.verifyEqual(0.5 * erfc(-points.XData(:) / sqrt(2)), positions, AbsTol=1e-12);
+            % The reference line through (z(0.25), Q1) and (z(0.75), Q3).
+            q = zeros(2, 1);
+            p = [0.25; 0.75];
+            for k = 1:2
+                hi = find(positions >= p(k), 1);
+                w = (p(k) - positions(hi - 1)) / (positions(hi) - positions(hi - 1));
+                q(k) = ordered(hi - 1) + w * (ordered(hi) - ordered(hi - 1));
+            end
+            z = [-0.674489750196082; 0.674489750196082];
+            reference = findall(app.Axes.Drill, 'Tag', 'DrillMean');
+            slope = diff(q) / diff(z);
+            testCase.verifyEqual(reference.YData(:), q(1) + slope * (reference.XData(:) - z(1)), AbsTol=1e-10);
+            % Only the calibration row of the selection is ringed (the test row is not on it).
+            ring = findall(app.Axes.Drill, 'Tag', 'DrillRing');
+            testCase.verifyEqual(ring.YData(:), studentized(5), AbsTol=1e-10);
+            testCase.verifyEqual(ring.XData(:), points.XData(find(order == 5)), AbsTol=1e-12); %#ok<FNDSB>
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "(i−3/8)/(n+1/4)");
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
+            % Regression models with a studentized residual only.
+            iris = irisWithTest();
+            irisCal = iris.role("calibration");
+            plsda = fit(patworks.classification.PLSDA(NumComponents=2), irisCal, string(irisCal.classLabels()));
+            classifier = testCase.launch(plsda, iris);
+            testCase.verifySubstring(classifier.Available.qq, "classifier");
+            classifier.showDrill("qq");
+            testCase.verifySubstring(string(control(classifier, 'DrillPrompt').String), "classifier");
+            lssvm = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            testCase.verifySubstring(testCase.launch(lssvm, d).Available.qq, "leverage");
+        end
+
         function invalidRequestsHaveIdentifiers(testCase)
             [d, fitted] = beerPLS();
             testCase.verifyError(@() patworks.app.Diagnostics([], d, Visible="off"), 'patworks:app:NoModel');
@@ -1038,6 +1290,27 @@ function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function [xShare, yShare] = nipalsShares(X, y, count)
+    % Shares of the sums of squares of centred X and y removed by each
+    % component of a NIPALS PLS1 with deflation (an independent fit).
+    xTotal = sum(X .^ 2, 'all');
+    yTotal = sum(y .^ 2);
+    xShare = zeros(count, 1);
+    yShare = zeros(count, 1);
+    for a = 1:count
+        w = X.' * y;
+        w = w / norm(w);
+        t = X * w;
+        tt = t.' * t;
+        p = X.' * t / tt;
+        q = y.' * t / tt;
+        xShare(a) = tt * (p.' * p) / xTotal;
+        yShare(a) = tt * q ^ 2 / yTotal;
+        X = X - t * p.';
+        y = y - t * q;
+    end
 end
 
 function row = testRow(d, k)

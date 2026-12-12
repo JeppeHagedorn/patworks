@@ -18,6 +18,12 @@ function states = diagnosticsStates()
         appGallery.entry("diagnostics-pls-shapley", ...
             "The same PLS model after Compute Shapley for the selected test sample: Shapley values as steps over 24 contiguous wavelength intervals with the mean |SHAP| of the explained rows in grey; the subtitle shows base + sum = prediction; T² vs Q map labelled 'PLS · 4 LV T²'.", ...
             "app", @appGallery.beerData, @(data, position) plsShapleyState(data, position))
+        appGallery.entry("diagnostics-pls-scores", ...
+            "The same PLS model with the scores of components 1 and 3 (sidebar: Score components; X and Y step them) and their 95 % Hotelling T² ellipses for two components: dashed the calibration limit for the calibration circles, dotted the prediction limit for the test squares, both in the legend; three samples selected (ringed in both plots and the table, the current one named); the lower plot shows the X and Y variance explained per LV and cumulatively, on the calibration rows.", ...
+            "app", @appGallery.beerData, @(data, position) plsScoresState(data, position))
+        appGallery.entry("diagnostics-pls-qq", ...
+            "The same PLS model with the residual Q-Q plot below: the studentized residuals e/(s√(1−h)) of the 40 calibration rows against standard normal quantiles at the Blom positions (i−3/8)/(n+1/4), the grey dashed line through the quartiles, and the two selected calibration samples ringed; the residuals view above and the Williams plot ring the same selection.", ...
+            "app", @appGallery.beerData, @(data, position) plsQQState(data, position))
         appGallery.entry("diagnostics-lssvm", ...
             "A model without latent variables: LS-SVM on beer. The sample map shows its dual coefficients per calibration row (support vectors in blue), the triage maps say why they are not available, and the lower plot shows the permutation importance of the wavelength intervals after Compute importance.", ...
             "app", @appGallery.beerData, @(data, position) lssvmState(data, position))
@@ -53,6 +59,26 @@ function app = plsShapleyState(data, position)
     setExplain(app, "Permutations", 8);
     selectSample(app, test(3));
     computeShapley(app);
+end
+
+function app = plsScoresState(data, position)
+    cal = data.role("calibration");
+    fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+    app = openDiagnostics(position, fitted, data);
+    test = find(lower(string(data.Samples.Role)) == "test");
+    showComponents(app, [1 3]);
+    selectSamples(app, [3; 17; test(2)]);
+    showDrill(app, "variance");
+end
+
+function app = plsQQState(data, position)
+    cal = data.role("calibration");
+    fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+    app = openDiagnostics(position, fitted, data);
+    calRows = find(lower(string(data.Samples.Role)) == "calibration");
+    showPredictions(app, "residuals");
+    selectSamples(app, calRows([5 21]));
+    showDrill(app, "qq");
 end
 
 function app = lssvmState(data, position)
