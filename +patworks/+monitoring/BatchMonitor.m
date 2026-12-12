@@ -25,7 +25,7 @@ classdef BatchMonitor
     %                            PCA fitted without that row (leave-one-out
     %                            up to 200 rows, else 20 interleaved folds);
     %                            "resubstitution": order statistics of the
-    %                            in-sample distances (the rule before 0.21)
+    %                            in-sample distances (the rule before 1.0)
     %       NumBins            - histogram bins per variable for PSI (10)
     %       PSIThreshold       - PSIFlag is set when any PSI exceeds it (0.2)
     %       MeanShiftThreshold - MeanShiftFlag is set when any |mean shift|,
@@ -69,7 +69,7 @@ classdef BatchMonitor
     %       n = 20, 3 PCs and Confidence 0.99, about 13% of new in-control
     %       spectra exceed T2Limit). With cross-validated limits the
     %       Preprocessing step is refitted on the training rows of every
-    %       held-out fit, so the held-out row does not shape it (before 0.21
+    %       held-out fit, so the held-out row does not shape it (before 1.0
     %       it was fitted once on all rows); compare uses the Preprocessing
     %       fitted on all calibration rows. When NumComponents leaves no residual in a
     %       held-out fit (n < components + 2) the limits fall back to
@@ -92,7 +92,7 @@ classdef BatchMonitor
         NumComponents = 3
         NumBins = 10
         Confidence = .99
-        LimitMethod = "resubstitution" % monitors saved before 0.21 used it; the constructor default is "crossvalidated"
+        LimitMethod = "resubstitution" % monitors saved before 1.0 used it; the constructor default is "crossvalidated"
         PseudoCount = .5
         PSIThreshold = .2
         MeanShiftThreshold = 3

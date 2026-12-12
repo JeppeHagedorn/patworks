@@ -337,7 +337,7 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             % components keeps 2 (the third scores are zero). T² and its
             % limits, and Cook's distance, must all be those of the 2
             % stable components: closed forms on [1 T(:,1:2)]. Before
-            % 0.21 the limits were those of 3 components and Cook's
+            % 1.0 the limits were those of 3 components and Cook's
             % distance was NaN for every row.
             testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
                 'patworks:regression:UnstableComponents'));

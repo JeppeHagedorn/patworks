@@ -65,7 +65,7 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
                 % uses the model-input width, where the residual lives. The
                 % statistics do not depend on the width (it cancels).
                 % Upstream also divides the SSE of the Xcal rows by the
-                % model's sample count; PATworks (since 0.21) uses the
+                % model's sample count; PATworks (since 1.0) uses the
                 % rows of Xcal, so its values are the upstream ones times
                 % sqrt((Ncal-A-A0)/(Nmodel-A-A0)).
                 testCase.verifyDModXDepartures(detector,entry,Xcal,Xtest);
@@ -89,7 +89,7 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
             [labels,labelModel] = template.fitPredict(Xcal,ycal);
             testCase.compare(labelModel.CriticalValue,entry.criticalValue);
             if strcmp(entry.detectorKind,'DModX')
-                % Since 0.21 fitPredict and fitPredictResiduals treat XCAL
+                % Since 1.0 fitPredict and fitPredictResiduals treat XCAL
                 % as the workset and apply the SIMCA correction
                 % sqrt(N/(N-A-A0)); upstream does not.
                 rows = size(Xcal,1);
@@ -136,7 +136,7 @@ classdef OutliersReferenceTest < matlab.unittest.TestCase
 
         function verifyStudentizedDepartures(testCase, template, detector, entry, ...
                 Xcal, ycal, Xtest, ytest)
-            % Since 0.21 the values use the calibration statistics (XCAL):
+            % Since 1.0 the values use the calibration statistics (XCAL):
             % s^2 = SSE/(n-A-1) and h = 1/n + centred score leverage, with
             % e/(s*sqrt(1-h)) for calibration rows (Workset=true, fitPredict*)
             % and e/(s*sqrt(1+h)) for new samples. Upstream (and PATworks up

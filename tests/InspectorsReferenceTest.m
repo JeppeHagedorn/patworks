@@ -163,7 +163,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 testCase.compare(actual.X,expected.X);
                 testCase.compare(actual.YTrue,expected.YTrue);
                 testCase.compare(actual.YPred,expected.YPred);
-                % Since 0.21 the studentized residual counts the intercept
+                % Since 1.0 the studentized residual counts the intercept
                 % and uses the calibration fit for every split (upstream
                 % used n-A and each split's own SSE and T'T). Closed form
                 % from the reference residuals and the calibration scores:
@@ -211,7 +211,7 @@ classdef InspectorsReferenceTest < matlab.unittest.TestCase
                 inspector.R2Test,inspector.R2Val),entry.optionalR2);
             testCase.verifySummaryLeaves(inspector.regressionSummary(),entry.regressionSummary);
             testCase.compare(inspector.LeverageDetector.CriticalValue,entry.leverageCritical);
-            % Since 0.21 StudentizedResiduals uses the calibration statistics:
+            % Since 1.0 StudentizedResiduals uses the calibration statistics:
             % on its own (training) rows with Workset=true the values are
             % e/(s*sqrt(1-h)), s^2 = SSE/(n-A-1), h = 1/n + centred score
             % leverage. Recomputed here; the upstream values still pin the

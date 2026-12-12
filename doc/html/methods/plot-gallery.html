@@ -329,6 +329,12 @@ selector = @(X, y, ~) covariance(X, y) &gt;= max(covariance(X, y)) / 2;
 result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
     NumResamples=30, Metadata=cal.metadata());
 patworks.plot.stability(result, cal);</code></pre>
+<h2 id="trajectory">trajectory</h2>
+<p>Plot predictions over time or sample order, per batch. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/trajectory.m">Source</a>.</p>
+<p><img src="../figures/gallery/trajectory.png" alt="trajectory"></p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
+model = fit(patworks.regression.PLS(NumComponents=6), d.where(&quot;Batch&quot;, [1 2 3]));
+patworks.plot.trajectory(model, d.where(&quot;Batch&quot;, [4 5]), GroupBy=&quot;Batch&quot;);</code></pre>
 <h2 id="transfer">transfer</h2>
 <p>Plot how transfer standards differ between two instruments. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/transfer.m">Source</a>.</p>
 <p><img src="../figures/gallery/transfer.png" alt="transfer"></p>

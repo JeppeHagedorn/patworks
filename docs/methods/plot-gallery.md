@@ -556,6 +556,18 @@ result = patworks.modelSelection.selectionStability(selector, cal.X, cal.Y, ...
 patworks.plot.stability(result, cal);
 ```
 
+## trajectory
+
+Plot predictions over time or sample order, per batch. [Source](../../+patworks/+plot/trajectory.m).
+
+![trajectory](../figures/gallery/trajectory.png)
+
+```matlab
+d = patworks.datasets.load("glucose");
+model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
+patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
+```
+
 ## transfer
 
 Plot how transfer standards differ between two instruments. [Source](../../+patworks/+plot/transfer.m).

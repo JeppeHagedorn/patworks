@@ -249,7 +249,7 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             testCase.verifyFalse(mscStateless);
             % Filters across samples (Dimension=1) depend on other rows:
             % never hoisted. The reweighted Whittaker baselines start every
-            % spectrum from unit weights (since 0.21) and are row-wise.
+            % spectrum from unit weights (since 1.0) and are row-wise.
             notRowWise = {patworks.preprocessing.SavGol(Window=5, PolyOrder=2, Dimension=1), ...
                 patworks.preprocessing.ModifiedSincFilter(Window=9, Dimension=1)};
             for k = 1:numel(notRowWise)

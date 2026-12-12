@@ -191,7 +191,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
 
         function degrees = sampleDegrees(obj)
             % Degrees of freedom of TrainSSE over the samples: the rows that
-            % gave it (a detector saved before 0.21 has no CalibrationRows).
+            % gave it (a detector saved before 1.0 has no CalibrationRows).
             rows = obj.CalibrationRows;
             if isempty(rows)
                 rows = obj.NumSamples;

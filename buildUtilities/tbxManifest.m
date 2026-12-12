@@ -44,7 +44,7 @@ function manifest = tbxManifest()
         end
     end
     entryFiles = ["README.md","SKILLS.md","CHANGELOG.md","CONTRIBUTING.md","LICENSE", ...
-        "functionSignatures.json","demos.xml","info.xml"];
+        "functionSignatures.json","demos.xml","info.xml","CITATION.cff"];
     for file = entryFiles
         if isfile(fullfile(root,file))
             manifest.included(end+1,1) = file;

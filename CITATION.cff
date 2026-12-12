@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use PATworks in your work, please cite it as below."
+type: software
+title: PATworks
+abstract: >-
+  Native MATLAB toolbox for chemometrics and process analytical technology:
+  spectral preprocessing, PLS/PCA-family models, leak-free validation, method
+  performance, monitoring and interactive diagnostics.
+authors:
+  - name: Jeppe Hagedorn
+version: 1.0.0
+date-released: 2026-12-12
+license: MIT
+repository-code: "https://github.com/JeppeHagedorn/patworks"
+keywords:
+  - chemometrics
+  - process analytical technology
+  - spectroscopy
+  - MATLAB

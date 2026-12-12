@@ -694,7 +694,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
         function crossValidationsAreTestedWithoutCohortRows(testCase)
             % BaselineCV= on calibration-only data: there is no test or
             % validation row, yet the two cross-validations are tested
-            % (before 0.21 Compare showed only "no test rows" and
+            % (before 1.0 Compare showed only "no test rows" and
             % result(app).Comparison was []). The note says why the
             % cohort was not compared; the code does the same.
             d = irisWithTest();

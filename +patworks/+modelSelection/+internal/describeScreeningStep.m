@@ -45,7 +45,7 @@ function [label, kind, isRowStateless] = describeScreeningStep(step, metadata)
 
     % Row-stateless transformers depend ONLY on each row independently or fixed parameters.
     % AsLS, ArPLS and AirPLS correct every spectrum from unit weights since
-    % 0.21 (up to 0.20 they warm-started from the first fitted spectrum and
+    % 1.0 (up to 0.20 they warm-started from the first fitted spectrum and
     % were wrongly listed here).
     rowStatelessClasses = [ ...
         "patworks.preprocessing.SavGol", ...

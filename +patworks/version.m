@@ -1,5 +1,5 @@
 function value = version()
-    %version - PATworks version as text, for example "0.20.0"
+    %version - PATworks version as text, for example "1.0.0"
     %   V = patworks.version returns the version of the PATworks copy that
     %   MATLAB runs, as a string. Use it to record in a script or a saved
     %   result which toolbox version produced it; patworks.report.calibration
