@@ -85,7 +85,7 @@ These maintained additions execute native numeric MATLAB code. Serial native alg
 | [SPORT](../+patworks/+regression/SPORT.m) | regressor | [demoBeerSPORT](../examples/demoBeerSPORT.m) |
 | [SplitConformalRegressor](../+patworks/+regression/SplitConformalRegressor.m) | regressor | [demoUncertaintyFusion](../examples/demoUncertaintyFusion.m) |
 
-NPLS keeps separate tensor-mode covariance factors and a fitted interaction core; MLPCA uses explicit entrywise measurement uncertainties. RobustPCA and RobustPLS implement ROBPCA/RSIMPLS natively from the published papers. See [NPLS](NPLS.md), [MLPCA](MLPCA.md), [robust models](ROBUST_MODELS.md), [native models](NATIVE_MODELS.md) and [VSN](VSN.md) for algorithm scope, author credits and limitations.
+NPLS keeps separate tensor-mode covariance factors and a fitted interaction core; MLPCA uses explicit entrywise measurement uncertainties. RobustPCA and RobustPLS implement ROBPCA/RSIMPLS natively from the published papers. See [Models](MODELS.md) and [Preprocessing](PREPROCESSING.md) for algorithm scope, author credits and limitations.
 
 ## Evidence boundaries
 

@@ -4,6 +4,116 @@ PATworks apps are small windows that each do one job visually and hand back
 ordinary PATworks objects, so you return to your script with a result rather
 than a session.
 
+## Which window do I use?
+
+| Task | Window | What it hands on |
+| --- | --- | --- |
+| Run a whole calibration in windows, with one script at the end | `patworks.app.Workbench(d)` | a `WorkflowState` holding every stage, and `generateCode(wb)` |
+| Look at the spectra, cut ranges, leave out failed scans | `patworks.app.Data(d)` | the curated data and its `Curation` (to every later window) |
+| See the structure: PCA scores, maps, T² vs Q | `patworks.app.Explore(d)` | the PCA model, its limits and the selected scans |
+| Choose the cross-validation design and check it for leakage | `patworks.app.CVScheme(d)` | `Splits=` for Variable selection, Model and Classification |
+| Build the preprocessing recipe | `patworks.app.Preprocessing(d)` | `Recipe=` for Variable selection, Model and Classification |
+| Select wavelengths inside the folds | `patworks.app.VariableSelection(d)` | the recipe ending in the selector |
+| Choose a regression model and its number of LVs | `patworks.app.Model(d)` | the unfitted and fitted model and its CV (to Diagnostics and Validation) |
+| Choose a classifier and its tuning value | `patworks.app.Classification(d)` | the same, for a classifier |
+| Find unusual or influential samples and see why | `patworks.app.Diagnostics(fitted, d)` | flags and a `Curation` proposal (back to Data, never applied) |
+| Report the model: statistics per cohort, comparison, method performance | `patworks.app.Validation(fitted, d)` | the statistics, the comparison and the reports written |
+| Work without windows | `patworks.app.WorkflowState(d)` | the same chain of decisions, from code |
+
+Each window can be opened on its own from the command line; the Workbench
+opens them for you and passes each one the inputs of its stage.
+
+## Worked example: a calibration in the Workbench
+
+The README quick start opens the Workbench on the bundled beer data. Here is
+a whole session from there, stage by stage. Each step says what to press in
+the window; the code block below makes the same calls, because every button
+and key calls a public method of the window (run it as it is to replay the
+session without a screen, or leave out `Visible="off"` to watch it).
+
+1. **Open the Workbench.** `wb = patworks.app.Workbench(d)`. The sidebar
+   lists the eight stages, all *not started*; the main area is the
+   assembled script, empty for now. Choose a stage with ↑ ↓ (or 1-8) and
+   press Enter, or click its **Open**.
+2. **Data.** Above about 1330 nm water absorbs nearly all light. Type 1330
+   and 2250 under the cut range and press **Cut** (or drag over the range
+   with the right mouse button). Press **Use data**. The stage shows
+   *done* with a summary such as *1 cut*.
+3. **CV scheme.** The window opens on the default design, venetian blinds
+   with 5 splits; the map shows which beers each split tests and the
+   integrity panel says no group or replicate leaks. Press **Use splits**.
+4. **Preprocessing.** Choose SNV in the **Add a step …** list. The lower
+   plot shows the spectra after SNV, test beers included (transformed by
+   the calibration fit). Press **Use recipe**.
+5. **Model.** PLS is selected. Set the tuning grid to 1-8 components and
+   press **Run cross-validation** (R). The CV curve shows RMSECV and RMSEC
+   for every component count; press **Use** beside van der Voet's
+   suggestion (or ← → to step through the grid). Press **Use model**.
+6. **Diagnostics.** The sample map (Williams plot: leverage against
+   studentized residual) and the predictions open on the fitted model.
+   Click a point to name the beer; F flags the selected samples with a
+   reason. Press **Use** to keep the flags in the workflow.
+7. **Validation.** One row of statistics per cohort (RMSEC, RMSECV, RMSEP,
+   bias, SEP, R²). Under **Reports**, **Model report** writes the HTML
+   report of the PLS model into a new folder. Press **Use results**.
+8. **The script.** The main area of the Workbench now holds one script that
+   rebuilds every stage from Data to Model (`generateCode(wb)`); Ctrl+C
+   copies the selected text. **Save…** keeps the workflow in a MAT file,
+   and **Open…** (or `patworks.app.Workbench(Workflow=ws)`) reopens it.
+
+Change an earlier stage, for example exclude a scan in Data, and the CV
+scheme and everything after it turn *stale* (coral): nothing is recomputed
+until you reopen those stages. Ctrl+Z in the Workbench takes back the last
+hand-off.
+
+```matlab
+d  = patworks.datasets.load("beer");
+wb = patworks.app.Workbench(d, Visible="off");   % 1  leave out Visible="off" to see it
+
+app = open(wb, "data");                          % 2  Data
+cutRange(app, 1330, 2250);                       %    Cut
+commit(app);                                     %    Use data
+
+app = open(wb, "splits");                        % 3  CV scheme: venetian, 5 splits
+commit(app);                                     %    Use splits
+
+app = open(wb, "recipe");                        % 4  Preprocessing
+addStep(app, "SNV");                             %    Add a step: SNV
+commit(app);                                     %    Use recipe
+
+app = open(wb, "model");                         % 5  Model (PLS)
+setGrid(app, 1, 8);
+runCrossValidation(app);                         %    R
+useSuggestion(app, "vanDerVoet");                %    Use beside van der Voet
+commit(app);                                     %    Use model
+
+app = open(wb, "diagnostics");                   % 6  Diagnostics
+showMap(app, "williams");
+commit(app);
+
+app = open(wb, "validation");                    % 7  Validation
+disp(app.Statistics)                             %    RMSEC, RMSECV, RMSEP per cohort
+writeReport(app, "model", fullfile(pwd, "beer-model-report"));   % Model report
+commit(app);                                     %    Use results
+
+overview(wb)                                     % 8  the sidebar as a table: every stage done
+code = generateCode(wb);                         %    the assembled script
+save(wb, fullfile(pwd, "beer-workflow.mat"));    %    Save…
+close(wb)                                        %    closes every window it opened
+
+ws = patworks.app.WorkflowState.load(fullfile(pwd, "beer-workflow.mat"));
+staleStages(ws)                                  % empty: every stage is current
+```
+
+`eval(code)` with `d` in the workspace makes `curated`, `cal`, `splits`,
+`recipe`, `model`, `fitted` and `cv` again, each `isequal` to the stage in
+`ws`; the Diagnostics and Validation stages are comments in it (their own
+**Copy as code** writes their tables). The rest of this guide is the
+reference for each window: the [workflow state](#workflow-state) and the
+[Workbench](#workbench) near the end describe the stages in full.
+
+## The windows at a glance
+
 | App | Job | Returns |
 | --- | --- | --- |
 | `patworks.app.Data` | Look at the spectra, cut axis ranges and exclude samples with a reason | the curated data, the `patworks.Curation` record and an optional first recipe step |

@@ -21,6 +21,16 @@ checkout, run `patworks.setup` once per session in the repository root.
 | Choose preprocessing and LVs | You have a few candidate recipes and want the number of LVs | `patworks.modelSelection.plsPathSearch` |
 | Estimate the error of a fixed model | The settings are decided; you want RMSECV | `patworks.modelSelection.crossValidate` |
 | Plot | You want one figure that answers one question | `patworks.plot.<name>(model, d)` |
+| Work in windows | You prefer to look and click; every window writes the script it ran | `wb = patworks.app.Workbench(d)` |
+| Hand over the model | Someone else must read and check the calibration | `patworks.report.calibration(model, cal, test)` |
+
+There are two routes to the same objects. The **script route** (the worked
+example below) calls the functions directly. The **window route** opens the
+[Workbench](APPS.md#worked-example-a-calibration-in-the-workbench), which
+takes you through data, cross-validation scheme, preprocessing, model,
+diagnostics and validation in windows and assembles the equivalent script
+as you go. You can switch at any point: each window hands back ordinary
+PATworks objects, and its **Copy as code** reproduces them.
 
 ## Worked example
 
@@ -125,6 +135,49 @@ underneath, and RMSEC and RMSECV next to the model. After a search,
 `patworks.plot.searchPath(search)` shows which options led to the chosen
 recipe. See [Plotting](PLOTTING.md#how-the-model-was-built).
 
+## Work in windows instead
+
+The same calibration in the app windows. Open the Workbench on the data,
+**Open** a stage, work in its window and press its primary button to hand
+the result back:
+
+```matlab
+wb = patworks.app.Workbench(d, Visible="off");   % leave out Visible="off" to see it
+app = open(wb, "recipe");                         % the Preprocessing window
+addStep(app, "SNV");
+commit(app);                                      % what Use recipe does
+app = open(wb, "model");                          % the Model window, on that recipe
+setGrid(app, 1, 8);
+runCrossValidation(app);                          % R in the window
+setValue(app, 4);
+commit(app);
+overview(wb)                                      % every stage, its status and summary
+code = generateCode(wb);                          % the script that rebuilds the workflow
+close(wb)
+```
+
+Every call above is what a button or key does in the window, so the block
+also runs without a screen. The [Apps](APPS.md) guide walks through a whole
+session, stage by stage, with the keys and buttons.
+
+## Hand over the model
+
+A fitted model and its cross-validation become one self-contained HTML
+report, with the summary card, the checks and their flags, diagnostics and
+provenance. The report never refits the model you pass:
+
+```matlab
+[r, files] = patworks.report.calibration(model, cal, test, CrossValidation=cv, ...
+    OutputFile=fullfile(pwd, "beer-calibration.html"));
+web(files.HTMLFile)
+```
+
+`patworks.validation.writeModelReport` writes the older PLS-only folder
+report (HTML, JSON and PNG), `writeValidationReport` the fold-level evidence
+of a cross-validation run, and the Validation window writes the same reports
+from its **Reports** section. See [Reports](REPORTS.md) and
+[Validation reports](VALIDATION_REPORTS.md).
+
 ## Where to go next
 
 | Question | Guide |
@@ -140,6 +193,12 @@ recipe. See [Plotting](PLOTTING.md#how-the-model-was-built).
 | Has the process or the prediction drifted? Which sample to assay next? | [Monitoring](MONITORING.md) |
 | Which bands reflect a designed factor (ASCA)? | [Design of experiments](DOE.md) |
 | Which plot answers my question? | [Plotting](PLOTTING.md) |
+| Can I do all this in windows, and get the script back? | [Apps](APPS.md) |
+| How do I hand the calibration over to someone who must check it? | [Reports](REPORTS.md), [Validation reports](VALIDATION_REPORTS.md) |
+| Which classifier, and is the new one really better (MCC, McNemar)? | [Models](MODELS.md), [Paired model comparison](PAIRED_MODEL_COMPARISON.md#compare-two-classifiers-mcnemars-test) |
+| Do new spectra have the calibration axis and units? | [Handoff](HANDOFF_EXPANSION.md) |
+| Why is CV error optimistic, and what leaks? | [Concepts](concepts/README.md) |
+| What does RMSECV, T², DModX or "stale stage" mean? | [Glossary](GLOSSARY.md) |
 
 A complete PAT calibration, from reportable units to handoff, is in the
 [PAT development workflow](PAT_DEVELOPMENT_WORKFLOW.md) (`demoPATDevelopment`).
@@ -224,9 +283,12 @@ but they are not independent evidence.
 ## See also
 
 - [Data](DATA.md), [Preprocessing](PREPROCESSING.md), [Plotting](PLOTTING.md),
-  and the [guide index](README.md).
+  [Apps](APPS.md), [Reports](REPORTS.md), the [glossary](GLOSSARY.md) and
+  the [guide index](README.md).
 - Learn lessons ([examples/learn](../examples/learn/README.md)):
   `exploreDatasets`, `beerPreprocessing`, `beerPLSCalibration`.
 - Demos ([examples](../examples/README.md)): `tabletsChemometricWalkthrough`
   (every step on the IDRC 2002 tablets), `demoPATDevelopment`,
-  `demoPlotGallery`. `patworks.GettingStarted` runs a guided tuning workflow.
+  `demoPlotGallery`, `demoWorkbench` (the window route, scripted) and
+  `demoClassifierComparison` (MCC and McNemar's test).
+  `patworks.GettingStarted` runs a guided tuning workflow.

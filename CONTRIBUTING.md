@@ -2,7 +2,9 @@
 
 PATworks is a native MATLAB R2026b toolbox. This guide covers how to set up a
 checkout, the conventions the code follows, and the checks a change must pass
-before it is merged.
+before it is merged. [Architecture](docs/ARCHITECTURE.md) maps the code (the
+base classes, the shared internal patterns and the app layer) and has the
+step-by-step checklist for [adding a public method](docs/ARCHITECTURE.md#adding-a-public-method).
 
 ## Setup
 
@@ -37,11 +39,15 @@ before it is merged.
   `estimator` (`NotFitted`, `FeatureMismatch`, `MissingResponses`), `data`,
   `arguments`, `parallel`, `robust`, `missing` and `deprecated` may be raised from any
   namespace. No two-part `patworks:<Reason>` IDs. Run
-  `python tools/auditErrorIds.py --check` after adding identifiers; the rule,
-  its exceptions and the 0.19 rename table are in
+  `python tools/auditErrorIds.py --check` after adding identifiers; the rule
+  and its exceptions are in
   [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md).
-- **Help text.** Start each public file with an H1 line (`%name - summary`),
-  a short usage section and a `See also` line.
+- **Help text.** Start each public file with an H1 line (`%Name - summary`),
+  then the usage, an `Options:` block that names every option, an
+  `Example:` block that runs headless on bundled or generated data, a
+  `See also` line and, for a published method, a `References:` block.
+  `HelpContractTest` enforces this in the gated namespaces and runs every
+  example.
 - **No vendor runtimes.** Do not call PLS_Toolbox, `DataSet`, Python or other
   external engines from toolbox code. Python is allowed only in `tools/` and
   `tests/python/` for generating reference fixtures.
@@ -146,6 +152,7 @@ From the repository root:
 ```matlab
 buildtool                % check -> discovery -> test -> coverage
 buildtool package        % also builds the .mltbx under release/
+addpath('tools'); ciValidate(Profile="local-base", Mode="base-path")   % what CI runs
 ```
 
 | Gate | Requirement |
@@ -153,19 +160,30 @@ buildtool package        % also builds the .mltbx under release/
 | `check` | Code Analyzer reports **zero errors** over the package, examples, skills, tests and build tools. Warnings are recorded in `artifacts/build/code-issues.sarif`. |
 | `discovery` | Every `tests/**/*Test.m` file loads and produces at least one test case. |
 | `test` | All test cases pass. JUnit and coverage reports are written to `artifacts/build/`. |
-| `coverage` | Line coverage is reported (no fixed threshold). |
+| `coverage` | `buildtool` reports line coverage. CI enforces it: in the base profile each `+patworks` namespace must stay at or above its floor in `tools/coverageFloors.json` (`patworks:ci:CoverageFloor`). |
 
-CI ([`.github/workflows/matlab.yml`](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml)) runs the
-same checks through `tools/ciValidate.m` on Windows and Ubuntu for every push
-and pull request. See [`docs/CI.md`](docs/CI.md) for the optional-toolbox
-profiles.
+CI ([`.github/workflows/matlab.yml`](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml))
+runs the same analysis, discovery and tests through `tools/ciValidate.m` on
+Windows and Ubuntu (base profile, `Mode="base-path"`) for every push and
+pull request, and also checks the per-namespace coverage floors. A change
+that lowers a namespace below its floor fails CI even though `buildtool`
+passes; add tests, and raise a floor when coverage improves (lower one only
+with a reason in the commit message). See [`docs/CI.md`](docs/CI.md) for the
+optional-toolbox profiles, the coverage floors and the app gallery.
 
 ## Adding or renaming public API
 
-When a public function, class or demo is added or renamed, also update:
+The ordered checklist for a new public class or function, with the test
+that fails for each missed step, is in
+[Architecture: adding a public method](docs/ARCHITECTURE.md#adding-a-public-method).
+In short, when a public function, class or demo is added or renamed, also update:
 
 - [`+patworks/Contents.m`](+patworks/Contents.m), the package index.
 - [`functionSignatures.json`](functionSignatures.json), for tab completion.
+- [`tests/fixtures/minimal_calls.json`](https://github.com/JeppeHagedorn/patworks/blob/main/tests/fixtures/minimal_calls.json),
+  the minimal inputs `OptionContractTest` calls it with.
+- [`tools/methodCatalogue.json`](https://github.com/JeppeHagedorn/patworks/blob/main/tools/methodCatalogue.json),
+  for a new file in `preprocessing`, `regression` or `modelSelection`.
 - [`examples/+demoSupport/registeredDemos.m`](examples/+demoSupport/registeredDemos.m)
   and [`demos.xml`](demos.xml), for new demos.
 - [`buildUtilities/tbxManifest.m`](https://github.com/JeppeHagedorn/patworks/blob/main/buildUtilities/tbxManifest.m), if a new
@@ -200,7 +218,10 @@ minor release:
   (the old → new table for users is in `docs/INSTALLATION.md`, "Upgrading").
 
 `docs/METHODS_COVERAGE.md` and `docs/METHODS_COVERAGE.json` are generated by
-`tools/auditMethods.py`; regenerate them rather than editing by hand.
+`tools/auditMethods.py` (an audit of the original method port, which needs
+the cached upstream snapshots and demo reports); regenerate them rather than
+editing by hand. They stay in the repository and are not shipped in the
+toolbox; users have the method catalogue (`docs/methods/`).
 
 `doc/html/` (the guides in MATLAB's documentation browser) is generated from
 `docs/*.md` by `tools/buildDocs.py` (Python 3, standard library only). After
@@ -249,9 +270,30 @@ data adapted from elsewhere keep their original terms:
 
 ## Commits and pull requests
 
-- Work on a branch and open a pull request against `main`.
+There are two workflows, and both end with a green full CI run on `main`:
+
+- **External contributors** work on a branch (or fork) and open a pull
+  request against `main`. CI runs the full suite on the pull request; it
+  must pass before the maintainer merges.
+- **The maintainer and the coding agents** work directly on `main`, using
+  branches only for parallel work. A commit reaches `main` only after a full
+  CI run of that commit passed on every job (it is then fast-forwarded).
+
+Two CI conventions matter for both:
+
+- Pushes to `claude/gui-*` branches use the GUI fast lane: Ubuntu only, Code
+  Analyzer on everything but only the app tests and the app coverage floor.
+  Put `[full-ci]` in the head commit message to run the full suite on such a
+  branch; every other branch, pull request and manual run is always full.
+- `[package]` in the head commit message also builds and smoke-tests the
+  `.mltbx`.
+
+Further:
+
 - Keep commits focused, with a summary line in the imperative mood
   ("Add GLSW alpha search").
-- CI must pass before merging.
+- Push fixes in batches: GitHub keeps one running and one pending run per
+  branch, and a newer push replaces the pending one. A full run takes 60-90
+  minutes.
 - Do not commit generated output (`artifacts/`, `release/`, `outputs/`); it is
   ignored by `.gitignore`.

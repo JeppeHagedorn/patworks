@@ -2,42 +2,89 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Input identity, physical registration and model handoff | PATworks</title>
+<title>Handoff: input identity, registration and model reports | PATworks</title>
 <link rel="stylesheet" href="patworks.css">
 </head>
 <body>
 <header class="site"><a href="index.html">PATworks documentation</a></header>
-<h1 id="input-identity-physical-registration-and-model-handoff">Input identity, physical registration and model handoff</h1>
-<p>These native companions extend the workflow around the existing PATworks
-estimators. They preserve the Python port's DS/PDS/SST and interpolation
-behavior. All entry points remain under <code>patworks</code>; no bare <code>register</code>,
-<code>import</code>, <code>report</code>, <code>pca</code> or <code>pls</code> function is added to MATLAB's path.</p>
+<h1 id="handoff-input-identity-registration-and-model-reports">Handoff: input identity, registration and model reports</h1>
+<p>A calibration is only valid for spectra measured on its axis, in its column
+order and in its units. These tools keep that true after the model leaves
+your session: a <code>FeatureSchema</code> step that refuses misaligned spectra, a
+registration step that corrects a constant axis shift, a file importer that
+keeps axis and sample identity, and a folder report of the fitted model. The
+rule that matters most: <strong>put <code>patworks.io.FeatureSchema</code> first in every
+pipeline that will predict spectra read from files</strong>, so a model is never
+applied to columns it was not fitted on.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>You need to</th><th>Use</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Stop prediction on spectra with another axis, order or units</td><td><code>patworks.io.FeatureSchema()</code> as the first pipeline step</td><td><code>Alignment=&quot;reorder&quot;</code> puts reordered columns back by name or axis value</td></tr>
+<tr><td>Correct one constant shift of each spectrum against a reference</td><td><code>patworks.adaptation.SpectralRegistration</code></td><td>crops channels without support; never extrapolates</td></tr>
+<tr><td>Correct shifts that vary along the axis</td><td><code>patworks.adaptation.PiecewiseSpectralRegistration</code></td><td><a href="PREPROCESSING.html">Preprocessing</a></td></tr>
+<tr><td>Read spectra from CSV, JCAMP-DX, SPC, OPUS or MRSpectra files</td><td><code>patworks.io.importSpectra</code></td><td>keeps the axis, sample identities and file hashes; see <a href="DATA.html">Data</a></td></tr>
+<tr><td>Write a folder report (HTML, JSON, PNG) of a fitted PLS model</td><td><code>patworks.validation.writeModelReport</code></td><td>prefer <code>patworks.report.calibration</code> for a full report (<a href="REPORTS.html">Reports</a>)</td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<p>Fit a beer calibration with a feature schema in front, then present the
+test spectra with their columns (and axis) reversed, as a file exported in
+descending wavelength order would:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;); test = d.role(&quot;test&quot;);
+template = patworks.Pipeline({patworks.io.FeatureSchema(), ...
+    patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)});
+model = fit(template, cal);                    % learns the axis (nm) and its order
+
+flipped = test.metadata();                     % XAxis, XAxisUnits, SampleIDs
+flipped.XAxis = flip(flipped.XAxis);
+try
+    predict(model, fliplr(test.X), Metadata=flipped);
+catch err
+    disp(err.identifier)                       % patworks:io:FeatureAxis: refused
+end
+
+reorder = fit(patworks.Pipeline({patworks.io.FeatureSchema(Alignment=&quot;reorder&quot;), ...
+    patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)}), cal);
+yhat = predict(reorder, fliplr(test.X), Metadata=flipped);   % columns put back in order
+max(abs(yhat - predict(reorder, test)))        % 0: the same predictions
+
+wrongUnits = test.metadata(); wrongUnits.XAxisUnits = &quot;cm-1&quot;;
+try
+    predict(model, test.X, Metadata=wrongUnits);
+catch err
+    disp(err.identifier)                       % patworks:io:FeatureUnits
+end</code></pre>
+<p>The default <code>Alignment=&quot;strict&quot;</code> refuses the reversed spectra: with axis
+values only, the columns must arrive in the calibration order, and here the
+axis values no longer match column by column. <code>Alignment=&quot;reorder&quot;</code> asks for
+the columns to be put back in calibration order, and the predictions are the
+same as for the test spectra as stored. A change of unit is always refused;
+nothing is converted.</p>
 <h2 id="explicit-feature-identity">Explicit feature identity</h2>
-<p><code>patworks.io.FeatureSchema</code> is an ordinary fitted transformer.
-It learns <code>Metadata.FeatureNames</code>, <code>XAxis</code>, <code>XAxisUnits</code> and optional
-<code>FeatureUnits</code> from calibration. Names or axis coordinates are required;
-learned fields must also be present at prediction. Names and coordinates
-must be unique. Unit strings must match; no unit conversion is guessed.</p>
+<p><code>patworks.io.FeatureSchema</code> is an ordinary fitted transformer. It learns
+<code>Metadata.FeatureNames</code>, <code>XAxis</code>, <code>XAxisUnits</code> and optional <code>FeatureUnits</code>
+from calibration (a <code>SpectralData</code> passes its axis and units). Names or axis
+coordinates are required; the fields learned at fit must also be present at
+prediction. Names and coordinates must be unique. Unit strings must match;
+no unit conversion is guessed.</p>
+<p>For a matrix with your own metadata:</p>
 <pre><code class="language-matlab">metadata = struct(&#x27;FeatureNames&#x27;,[&quot;bandA&quot; &quot;bandB&quot; &quot;bandC&quot;], ...
     &#x27;XAxis&#x27;,[900 1000 1100],&#x27;XAxisUnits&#x27;,&quot;nm&quot;);
 schema = patworks.io.FeatureSchema(Alignment=&quot;reorder&quot;);
 schema = schema.fit(Xcal,Metadata=metadata);
 Xaligned = schema.transform(Xnew,Metadata=incomingMetadata);
 canonicalMetadata = schema.transformMetadata(incomingMetadata);</code></pre>
-<p>The default <code>Alignment=&quot;strict&quot;</code> rejects an altered column order.
-<code>Alignment=&quot;reorder&quot;</code> explicitly restores calibration order using names,
-or unique coordinates if calibration had no names. It rejects missing or
-unknown variables rather than inserting values. <code>AxisTolerance=0</code> requires
-exact coordinate agreement; a positive tolerance is absolute in the named
-axis units. A tolerance spanning neighboring coordinate matches is rejected
-as ambiguous. Reordering does not interpolate measurements.</p>
-<p>The schema can be the first step of a native pipeline so variable checks
-remain attached to the fitted predictor. This is preferable to validating
-a test matrix once and later forgetting its wavelength identity.</p>
+<p><code>Alignment=&quot;reorder&quot;</code> restores calibration order using names, or unique
+coordinates if calibration had no names. It rejects missing or unknown
+variables rather than inserting values. <code>AxisTolerance=0</code> requires exact
+coordinate agreement; a positive tolerance is absolute in the axis units. A
+tolerance spanning neighbouring coordinates is rejected as ambiguous.
+Reordering does not interpolate measurements.</p>
 <h2 id="learned-reference-registration">Learned reference registration</h2>
-<p>For local peak displacements, use the anchor-based piecewise transformer.
-The same example inspects spike replacements and extracts per-band areas
-and peak positions. <a href="PREPROCESSING.html">Preprocessing</a></p>
+<p>For local peak displacements, use the anchor-based
+<code>PiecewiseSpectralRegistration</code> (<a href="PREPROCESSING.html">Preprocessing</a>).</p>
 <p><code>patworks.adaptation.SpectralRegistration</code> estimates one bounded constant
 shift for each spectrum relative to a fixed reference. Calibration learns
 the mean reference, or accepts an explicit reference. Metadata provides a
@@ -63,10 +110,8 @@ This changes output width and should precede downstream model fitting.
 Held-out spectra do not update the reference, target axis or search bounds.
 The model is a MATLAB value and supports ordinary MAT persistence.</p>
 <p>This method estimates constant shifts, not local warping or independent peak
-deformations. It is an independent native companion, not a claim of numerical
-equivalence to every PLS_Toolbox alignment/transfer variant. Measure the
-end-to-end fit/application workload before claiming a speed advantage.</p>
-<h2 id="import-through-native-readers">Import through native readers</h2>
+deformations; use <code>PiecewiseSpectralRegistration</code> for those.</p>
+<h2 id="import-spectra-from-files">Import spectra from files</h2>
 <pre><code class="language-matlab">data = patworks.io.importSpectra(&quot;spectra.csv&quot;);
 spc = patworks.io.importSpectra(&quot;spectrum.spc&quot;);</code></pre>
 <p>Tables whose column names include numbers are read as tidy tables
@@ -83,13 +128,14 @@ chooser. <code>Method</code> can select a supported binary layout for an unconve
 extension. The retired <code>Engine=&quot;plstoolbox&quot;</code> route raises <code>patworks:io:NativeOnly</code>.
 Read <a href="DATA.html">DATA.md</a> for bounded supported variants;
 no external reader or DataSet implementation is required.</p>
-<h2 id="native-validation-report">Native validation report</h2>
+<h2 id="model-report">Model report</h2>
 <pre><code class="language-matlab">report = patworks.validation.writeModelReport(fittedModel,Xcal,ycal, ...
     XTest=Xtest,YTest=ytest,OutputFolder=&quot;validation_report&quot;, ...
     Title=&quot;Calibration and independent test&quot;, ...
     Provenance=struct(&#x27;Dataset&#x27;,&quot;measurement campaign A&quot;, ...
         &#x27;Split&#x27;,&quot;batch holdout&quot;));</code></pre>
-<p>The report reuses the fitted continuous PLS model/pipeline and exports:</p>
+<p>The report uses the fitted PLS model or pipeline as it is (it never refits)
+and writes:</p>
 <ul>
 <li>HTML with escaped user text and relative image links.</li>
 <li>JSON with actual split/response RMSE, MAE, bias, predictive R2, sample
@@ -112,26 +158,15 @@ age-delete existing reports, open a browser, automate Office or save a
 permanent MATLAB path. Only figures it creates are closed. The caller's
 folder and original random-stream handle/state are restored, including
 error cleanup.</p>
-<h2 id="tests-before-implementation">Tests before implementation</h2>
-<p>The central runner recorded 23 expected failures while the four public
-entry points were absent. Tests then preceded implementation:</p>
-<table>
-<thead><tr><th>Class</th><th>Contracts</th></tr></thead>
-<tbody>
-<tr><td><code>FeatureSchemaHandoffExpansionTest</code></td><td>Nine native cases: strict/reorder behavior, metadata propagation, duplicate/missing identities, units, explicit tolerance, decreasing axes, pipeline prediction.</td></tr>
-<tr><td><code>RegistrationHandoffExpansionTest</code></td><td>Seven native cases: analytical subchannel shifts, fixed mean reference, decreasing grids, cropped support, axis/unit rejection, degenerate reference, persistence.</td></tr>
-<tr><td><code>ImportReportHandoffExpansionTest</code></td><td>Six native cases: generated CSV values/names/hash, unsupported formats, nonnumeric data rejection, independent held-out metrics/escaped HTML, figures/folder/RNG preservation, no overwrites.</td></tr>
-</tbody>
-</table>
-<p>Execution evidence is written by the parent development queue and full
-release checks. These contracts do not claim tests of every binary instrument
-format, locally warped spectra, automatic unit conversion or a complete
-serialized prediction deployment package.</p>
-<p>The first green execution passed all 23 cases with zero failures/incomplete
-tests (<code>artifacts/development_queue/044_green_handoff.result.json</code>). The
-registration metadata contract was subsequently strengthened to check that
-per-variable unit labels are cropped in the same order as their coordinates;
-the final full-suite run includes that assertion.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="DATA.html">Data</a>: <code>SpectralData</code>, file readers and a <code>FeatureSchema</code>-first
+pipeline.</li>
+<li><a href="CALIBRATION_TRANSFER.html">Calibration transfer</a>: moving a model to another
+instrument (DS, PDS, SST).</li>
+<li><a href="REPORTS.html">Reports</a> and <a href="PAT_DEVELOPMENT_WORKFLOW.html">PAT development workflow</a>.</li>
+<li>Demo: <code>demoHandoffExpansion</code> (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>).</li>
+</ul>
 <footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/HANDOFF_EXPANSION.md">docs/HANDOFF_EXPANSION.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
 </body>
 </html>

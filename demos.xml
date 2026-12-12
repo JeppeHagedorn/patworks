@@ -190,6 +190,18 @@
          <file>examples/demoPATDevelopment.m</file>
       </demoitem>
       <demoitem>
+         <label>A Calibration in the Workbench, Stage by Stage</label>
+         <type>M-file</type>
+         <source>examples/demoWorkbench</source>
+         <file>examples/demoWorkbench.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Classifier Validation: MCC &amp; McNemar's Test</label>
+         <type>M-file</type>
+         <source>examples/demoClassifierComparison</source>
+         <file>examples/demoClassifierComparison.m</file>
+      </demoitem>
+      <demoitem>
          <label>Interactive R2026b Viridis &amp; tab10 Plot Gallery</label>
          <type>M-file</type>
          <source>examples/demoPlotGallery</source>

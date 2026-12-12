@@ -34,9 +34,10 @@ test beers; if it appears, the toolbox and its bundled data are on the path.
 <code>which ... -all</code> should list exactly one copy.</p>
 <h2 id="install-a-completed-archive">Install a completed archive</h2>
 <ol>
-<li>Open the <code>.mltbx</code> file with MATLAB and select <strong>Install</strong>.</li>
-<li>The add-on identifier remains <code>c34a7296-2a27-41f3-8e54-fa8f047b7224</code>,
-supporting MATLAB's normal add-on upgrade path.</li>
+<li>Download the <code>.mltbx</code> file from a
+<a href="https://github.com/JeppeHagedorn/patworks/releases">GitHub release</a>.</li>
+<li>Open it with MATLAB and select <strong>Install</strong>. Installing a newer release
+over an older one upgrades it in place.</li>
 <li>Run <code>patworks.GettingStarted</code> or <code>demoWavelengthSelection</code>. The latter
 displays the PLS component selection plot and returns the external RMSEP.</li>
 </ol>
@@ -61,9 +62,8 @@ folder first on the path to run the checkout's demos. From the checkout root:</p
 <pre><code class="language-matlab">patworksRoot = pwd;
 addpath(patworksRoot,fullfile(patworksRoot,&#x27;examples&#x27;),&#x27;-begin&#x27;)
 which demoInfluenceExplorer -all</code></pre>
-<p>The first resolved demo should be under the checkout. Staged defaults are included in the 0.16.1 installer.</p>
-<p>The build runs its analysis, discovery, test and coverage gates before
-packaging. Tests and developer tools are checkout-only resources.</p>
+<p>The first resolved demo should be under the checkout. Tests and developer
+tools are in the checkout only; they are not part of the installed toolbox.</p>
 <h2 id="read-the-guides-in-matlab">Read the guides in MATLAB</h2>
 <p>The guides in <code>docs/</code> are also MATLAB documentation pages. With PATworks on
 the path (installed, or a checkout after <code>patworks.setup</code>), open the
@@ -77,8 +77,7 @@ generated when the toolbox is packaged); to build one for a checkout, run
 The index files are ignored by git.</p>
 <h2 id="dependencies-and-data">Dependencies and data</h2>
 <p>Serial native models, preprocessing and spectral readers use base MATLAB.
-No PLS_Toolbox or DataSet installation is used by the new
-distribution.</p>
+No PLS_Toolbox or DataSet installation is used.</p>
 <p>Parallel Computing Toolbox enables supported parallel work. <code>NJobs=1</code> or
 <code>[]</code> selects serial execution; automatic mode falls back when resources are
 unavailable. Explicit parallel requests require PCT when independent tasks
@@ -163,8 +162,8 @@ details of <code>ResponseSurfaceModel.predict</code>).</li>
 <code>QConfidence</code> → <code>Confidence</code>, <code>UMAP</code> <code>MaxEpochs</code> → <code>MaxIterations</code>,
 <code>ShowMetricsBox</code>/<code>AddStats</code>/<code>ShowStatistics</code> → <code>ShowMetrics</code>): they still
 work and warn <code>patworks:deprecated:&lt;Old&gt;</code> once per session.</li>
-<li>Error identifiers: see <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md"><code>design/ERROR_IDS.md</code></a> for
-the 0.18 → 0.19 table.</li>
+<li>Error identifiers are not names of options or properties; the
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/CHANGELOG.md">changelog</a> lists every identifier that changed.</li>
 </ul>
 <h2 id="which-version-is-running">Which version is running?</h2>
 <pre><code class="language-matlab">patworks.version                          % for example &quot;1.0.0&quot;
@@ -172,21 +171,12 @@ which(&#x27;patworks.Pipeline&#x27;, &#x27;-all&#x27;)        % the copy MATLAB 
 <p>Record <code>patworks.version</code> next to <code>version</code> (MATLAB) in saved results, so a
 number can be traced to the toolbox that produced it.</p>
 <h2 id="earlier-versions">Earlier versions</h2>
-<p>The sealed 0.11.0 and earlier installers retain their original code and
-scope. The 0.7.0 installer uses <code>chemotools.*</code>; the PATworks namespace began
-with 0.8.0. Saved objects with earlier class identities require an explicit
-migration or refitting; an add-on upgrade does not rename serialized classes.
-See <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md">release status</a>.</p>
+<p>Earlier <code>.mltbx</code> files are attached to their
+<a href="https://github.com/JeppeHagedorn/patworks/releases">GitHub releases</a>; the
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/CHANGELOG.md">changelog</a> lists what changed in each.</p>
 <p>For code ported from Python chemotools, <code>patworks.utils.allEstimators()</code>,
 <code>allFunctions()</code> and <code>allDisplays()</code> list the PATworks classes, functions and
 plot classes that have a chemotools counterpart.</p>
-<p>Earlier installers are kept unchanged under <code>release/&lt;version&gt;/</code>, each with
-its <code>VALIDATION.json</code>: the 0.16.1 Windows preview (staged demos and
-hyperspectral preview), the <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md#0130-windows-preview">0.13.0 release</a>
-(component selection plot, more wavelength selectors, scoring with a
-calibrated detector) and the 0.12.0 installer <code>PATworks_MATLAB_0.12.0.mltbx</code>,
-named <strong>PATworks (Preview)</strong> (interactive Q/T² diagnostics, Cook's distance
-and linked selections). Building an archive does not install or publish it.</p>
 <p>Manage or uninstall a completed toolbox through <strong>Home &gt; Add-Ons &gt; Manage
 Add-Ons</strong>. No permanent path or personal agent configuration is changed by
 the source checkout itself.</p>
