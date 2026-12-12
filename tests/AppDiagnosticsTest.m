@@ -514,7 +514,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % The sidebar: two rows of compute buttons, the sample text in
             % a taller row, and it scrolls.
             importance = control(app, 'ComputeImportance');
-            testCase.verifyEqual(importance.Parent.GridSize, [2 3]);
+            testCase.verifyNumElements(importance.Parent.RowHeight, 2);
+            testCase.verifyNumElements(importance.Parent.ColumnWidth, 3);
             testCase.verifyEqual(string(importance.Parent.Parent.Scrollable), "on");
             testCase.verifyEqual(string(control(app, 'SampleText').WordWrap), "on");
         end

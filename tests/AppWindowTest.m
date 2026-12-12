@@ -204,7 +204,7 @@ classdef AppWindowTest < matlab.unittest.TestCase
             press(w, 'period', {'control'});
             testCase.verifyEqual(w.Keys, ["escape", "escape"]);
             w.showHelp(true);
-            clear = control(w, 'ClearSelection');
+            clear = control(w, 'EscapeKey');
             testCase.verifyEqual(string(clear.Text), "Clear");
             click(clear);
             testCase.verifyFalse(w.HelpShown);

@@ -1059,9 +1059,11 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
                 % with the colour bar in the screenshots; the old
                 % pixel-gutter layout gave about 0.45).
                 testCase.verifyGreaterThan(box(3) / area(3), 0.6, "Plot width / pane width" + where);
-                % The floating axes toolbar is off in both plots.
-                testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "off");
-                testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "off");
+                % The floating axes toolbar (zoom and pan buttons since the
+                % iPad check of 2026-12-12) is on in both plots: it floats
+                % over the plot and takes no room, so the checks above hold.
+                testCase.verifyEqual(string(app.Views.Raw.Axes.Toolbar.Visible), "on");
+                testCase.verifyEqual(string(app.Views.Processed.Axes.Toolbar.Visible), "on");
                 closeApp(app);
             end
         end

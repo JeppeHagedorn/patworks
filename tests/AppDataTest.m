@@ -432,7 +432,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(mean(ax.XLim), mean(full) + diff(full) / 8, RelTol=1e-9);
             key(app, 'hyphen');
             testCase.verifyEqual(diff(ax.XLim), diff(full), RelTol=1e-9);
-            testCase.verifyEqual(app.Selected, 0);
+            testCase.verifyEmpty(app.Selected);
             key(app, '0');
             testCase.verifyEqual(string(ax.XLimMode), "auto");
             testCase.verifyEqual(ax.XLim, full, RelTol=1e-9);
