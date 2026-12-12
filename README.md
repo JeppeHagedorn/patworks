@@ -7,204 +7,227 @@
 
 <p align="center">
   <img alt="MATLAB R2026b" src="https://img.shields.io/badge/MATLAB-R2026b-E16737">
-  <img alt="Version 0.20.0" src="https://img.shields.io/badge/version-0.20.0-4E79A7">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-4E79A7">
   <img alt="Dependencies: base MATLAB" src="https://img.shields.io/badge/dependencies-base%20MATLAB-59A14F">
+  <a href="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml"><img alt="CI" src="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT with third-party exceptions" src="https://img.shields.io/badge/license-MIT%20%2B%20exceptions-79706E"></a>
 </p>
 
-**PATworks** is a native MATLAB toolbox for chemometrics in process analytical technology (PAT). It covers spectral preprocessing, latent-variable regression and classification, model selection without data leakage, analytical method performance, process monitoring and interactive model diagnostics.
+**PATworks** is a MATLAB toolbox for chemometrics and process analytical
+technology (PAT): spectral preprocessing, latent-variable regression and
+classification, validation, analytical method performance, diagnostics,
+calibration transfer and process monitoring. It is written in MATLAB from
+end to end and runs in base MATLAB R2026b.
 
-It started as a faithful MATLAB port of Pau Cabaneros's Python library [`chemotools`](https://github.com/paucablop/chemotools/tree/d6e26c5bd5e652722e74d242021f8b327de34599). It has since grown into a broader toolkit: multiway models, calibration transfer, variable selection, design of experiments, target detection and validation reporting. It has **no vendor runtime dependencies**: no PLS_Toolbox, no `DataSet` class and no Python engine.
+## What sets it apart
 
----
+- **Validation without leakage.** Anything that learns from data (centring,
+  scaling, scatter correction, variable selection, the number of latent
+  variables, hyperparameter search) is fitted inside the training split only.
+  `crossValidate` refits a whole `Pipeline` in every fold, `nestedValidate`
+  validates a tuning procedure, and splits keep replicate scans and batches
+  together.
+- **No vendor runtime.** No PLS_Toolbox, no `DataSet` class, no Python engine.
+  Base MATLAB runs every serial algorithm; Parallel Computing and Statistics
+  and Machine Learning toolboxes are optional and only used when present.
+- **Value classes.** Transformers, estimators, selectors and `Pipeline` are
+  values: `fitted = fit(template, X, y)` returns a new object and leaves the
+  template unchanged, so a fitted model cannot be changed behind your back.
+- **Apps that write the script.** Every app window generates a script that
+  reproduces its result exactly (`isequal`), and the test suite checks this
+  for every window. The GUI is a convenience, never the only route.
+- **Plain data layout.** Samples in rows, variables in columns, 1-based
+  indices throughout. `SpectralData` carries the axis, responses and sample
+  table with the spectra.
+- **Methods from the papers, checked independently.** Algorithms are
+  implemented from their published descriptions (the guides cite them).
+  Reference tests compare results with values computed independently in
+  Python (NumPy, SciPy, scikit-learn and the original implementations where
+  they exist). Two numerical audits before 1.0 checked the core against the
+  published formulas and corrected what disagreed, each change with a test
+  (see the [changelog](CHANGELOG.md)).
 
-## Contents
-
-- [Quick start](#quick-start)
-- [Documentation](#documentation)
-- [Installation](#installation)
-- [Core contracts](#core-contracts)
-- [Capabilities](#capabilities)
-- [Datasets, demos and Learn curriculum](#datasets-demos-and-learn-curriculum)
-- [Visual style](#visual-style)
-- [Testing and building](#testing-and-building)
-- [Repository layout](#repository-layout)
-- [Provenance and licensing](#provenance-and-licensing)
-
----
-
-## Quick start
+## Quick start: the Workbench
 
 ```matlab
-patworks.setup                                   % from the repository root
-d = patworks.datasets.load("beer");              % spectra, axis, references, roles
-cal = d.role("calibration");  test = d.role("test");
+patworks.setup                          % from a source checkout; skip after installing the .mltbx
+d  = patworks.datasets.load("beer");    % 60 beers, Vis/NIR, original extract in % Plato
+wb = patworks.app.Workbench(d);
+```
+
+The Workbench lists the stages of a workflow: Data, Explore, CV scheme,
+Preprocessing, Variable selection, Model (or Classification), Diagnostics and
+Validation. **Open** a stage, work in its window and press its primary button
+to hand the result back. The Workbench marks a stage stale when one of its
+inputs changes, and shows the assembled script as you go:
+
+```matlab
+ws   = result(wb);                      % patworks.app.WorkflowState: every decision
+code = generateCode(wb);                % the script that rebuilds it
+```
+
+## Quick start: a script
+
+```matlab
+d    = patworks.datasets.load("beer");
+cal  = d.role("calibration");           % 40 beers
+test = d.role("test");                  % 20 beers, used once at the end
 
 template = patworks.Pipeline({ ...
     patworks.preprocessing.SNV(), ...
-    patworks.regression.PLS(NumComponents=3, Scale=false)});
-model = fit(template, cal);
-patworks.plot.predicted(model, cal, test);       % RMSEC, RMSEP, bias, R² on the plot
+    patworks.regression.PLS(NumComponents=4)});
+
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);  % SNV refitted in every fold
+
+model = fit(template, cal);             % keep the returned value
+yhat  = predict(model, test);
+
+fprintf("RMSECV %.3f %% Plato, RMSEP %.3f %% Plato, R² (test) %.3f\n", ...
+    cv.Score, patworks.metrics.rmse(test.Y, yhat), patworks.metrics.r2(test.Y, yhat));
+patworks.plot.predicted(model, cal, test);   % RMSEC, RMSEP, bias and R² on the plot
 ```
 
-Cross-validate the whole pipeline. Preprocessing is refit inside every training fold:
-
-```matlab
-splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=5, Seed=42);
-cv = patworks.modelSelection.crossValidate(template, cal, ...
-    Splits=splits, Scoring="rmse");
-yhatCV = cv.OutOfFoldPredictions;          % out-of-fold predictions
-```
-
-[Getting started](docs/GETTING_STARTED.md) continues from here: choosing the
-number of latent variables, testing once, and checking for outliers. For a
-full worked PAT calibration, read the
-[PAT development workflow](docs/PAT_DEVELOPMENT_WORKFLOW.md) or run
-`demoPATDevelopment`.
-
----
-
-## Documentation
-
-The [guide index](docs/README.md) lists every guide. The most used:
-
-| Guide | Topic |
-| --- | --- |
-| [Getting started](docs/GETTING_STARTED.md) | Data, pipeline, validation and plots in ten minutes |
-| [Data](docs/DATA.md) | `SpectralData`, bundled studies, reading SPC/OPUS/text files |
-| [Preprocessing](docs/PREPROCESSING.md) | Choosing and validating corrections |
-| [Validation](docs/VALIDATION.md) | CV designs, nested CV, test sets |
-| [Model selection](docs/MODEL_SELECTION.md) | Number of LVs, preprocessing search, screening, variable selection |
-| [Models](docs/MODELS.md) | Which model for which problem |
-| [Diagnostics](docs/DIAGNOSTICS.md) | Outliers, influence, contributions |
-| [Uncertainty](docs/UNCERTAINTY.md) | Bootstrap, prediction intervals, method performance |
-| [Calibration transfer](docs/CALIBRATION_TRANSFER.md) | Moving a model between instruments |
-| [Monitoring](docs/MONITORING.md) | Drift, control charts, reference runs |
-| [Plotting](docs/PLOTTING.md) | The `patworks.plot` gallery |
-
----
-
-## Installation
-
-PATworks requires **MATLAB R2026b**. Base MATLAB runs every serial algorithm and all interactive graphics.
-
-| Option | How |
-| --- | --- |
-| **Source checkout** | Clone the repository, `cd` to its root in MATLAB and run `patworks.setup`. This adds only the folder that contains `+patworks` to the path and does not save it. |
-| **Toolbox installer** | Download the `.mltbx` attached to a [release](https://github.com/JeppeHagedorn/patworks/releases), or run `buildtool package` to build one under `release/`; double-click it to install. |
-
-Two optional toolboxes add features:
-
-- **Parallel Computing Toolbox**: eligible cross-validation, search, bootstrap, VSN and deleted-case influence jobs run in parallel, capped at 6 workers. An existing pool is reused. Pass `NJobs=1` to force serial execution. See [`docs/PARALLEL_EXECUTION.md`](docs/PARALLEL_EXECUTION.md).
-- **Statistics and Machine Learning Toolbox**: enables `compose.MatlabEstimator` (e.g. `fitrsvm` and ensembles), the MathWorks explanation bridges and the extra DoE design engines.
-
-See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for release notes and earlier installers.
-
----
-
-## Core contracts
-
-1. **Samples in rows, variables in columns.** Numeric pipelines accept finite real matrices or `patworks.SpectralData`, which carries the axis, responses and sample table with the spectra ([Data](docs/DATA.md)). `patworks.datasets.loadStudy` still returns the bundled studies as numeric structs.
-2. **One-based indexing everywhere.** Components, sample rows, spectral variable indices and default plot coordinates all count from 1.
-3. **Fitted models are immutable values.** Transformers and estimators are MATLAB value classes, so always keep the returned object: `fitted = template.fit(X,y)` or `[Xt,fitted] = template.fitTransform(X)`.
-4. **Split before learning.** Keep physical replicates and batches together (`Method="group"` or chronological forward windows). Centering, scaling, scatter correction, wavelength selection (`FoldPLSSelector`) and hyperparameter search all happen strictly inside training splits. Use [`nestedValidate`](docs/VALIDATION.md#estimate-the-error-of-a-tuned-model-nested-cv) to evaluate a whole tuning procedure, then refit separately for deployment.
-5. **Different statistics answer different questions.** Calibration fit, cross-validated error, external RMSEP, inner-relation score correlation, Hotelling's T² and Q, permutation importance and analytical method precision are each reported separately.
-
----
+`cv.Score` is the pooled RMSECV and `cv.OutOfFoldPredictions` holds one
+held-out prediction per calibration beer. [Getting started](docs/GETTING_STARTED.md)
+continues with choosing the number of latent variables, testing once and
+checking for outliers; the [PAT development workflow](docs/PAT_DEVELOPMENT_WORKFLOW.md)
+follows one calibration from reportable units to handover.
 
 ## Capabilities
 
-| Area | Highlights | Guides |
+| Area | Representative methods | Guide |
 | --- | --- | --- |
-| **Spectral preprocessing** | Baselines: `AirPLS`, `ArPLS`, `AsLS`, `SNIPBaseline`, `TopHatBaseline`, `IModPolyBaseline`, `BEADS`, polynomial, spline, rubberband and reference; measured backgrounds (`BackgroundFit`). Scatter and path length: `SNV`, `RNV`, `SubsetSNV`, `MSC`, `EMSC` (with learned interferents), `EISC`, `OPLEC`, `VSN`. Filters and derivatives: `SavGol`, `WhittakerFilter` (GCV/CV lambda), `PSplineSmoother`, `WaveletDenoiser`, `LOWESSSmoother`, `GaussianSmoother`, `HampelFilter`, `ModifiedSincFilter`, `NorrisWilliamsDerivative`, `SIMCADerivative`. Row normalizers and column scalers (`MeanCenter`, `GroupCenter`, `StandardScaler`, `ParetoScaler`, `PoissonScaler`, `VastScaler`, `BlockScaler` …). Clutter filters: `OSC`, `OPLSFilter`, `EPO`, `GLSW`. | [Preprocessing](docs/PREPROCESSING.md) |
-| **Calibration transfer & alignment** | DS, PDS and double-window PDS, SST, CCA transfer, TOP, DOP, loading space standardization for temperature (LSS), Domain-Invariant PLS, piecewise spectral registration, `XAxisInterpolator` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
-| **Regression & mixtures** | `PLS` (IKPLS/SIMPLS/DSPLS), `PCR`, `MLR`, `CLS`, `bayesianCLS`, `RobustPLS`, `HuberPLS`, `SPORT` and multi-block fusion, `SBC`, `PredictorEnvelope`, `SplitConformalRegressor`, `BiasCorrectedRegressor`; nonlinear `LocallyWeightedPLS`, `KernelPLS`, `RandomForest`, `GradientBoosting`, `KNN`; kernel models `SVR`, `GaussianProcess`, `LSSVM`; neural networks `MLP`, `CNN1D` (native, optional Deep Learning Toolbox backend) | [Models](docs/MODELS.md) · [Mixture & NAS](docs/MODELS.md#mixtures-cls-iot-mcr-and-net-analyte-signal) · [Uncertainty & fusion](docs/UNCERTAINTY.md) |
-| **Classification & decomposition** | `PLSDA`, `SIMCA`, `SVMDA` (C/nu, Platt probabilities), `RandomForest`, `GradientBoosting`, `KNN`, `DiscriminantAnalysis`, neural `MLP` and `CNN1D`; `PCA`, `RobustPCA`, `SparsePCA`, `RotatedPCA`, `MCR`, `UMAP`, `TSNE`, `KernelPCA`, `Autoencoder`, `ConvAutoencoder` | [Models](docs/MODELS.md) |
-| **Variable selection** | `VIPSelector`, `SRSelector`, `SPASelector`, `CARSSelector`, `CovSelSelector`, `RecursivePLSSelector`, `MCUVESelector`, `FoldPLSSelector`, `IntervalPLSSelector`; single- and multi-interval PLS; chance-adjusted `selectionStability` (`plsSelectionWorkflow` for a fast VIP/SR/coefficient selection) | [Model selection](docs/MODEL_SELECTION.md#select-variables-inside-the-folds) |
-| **Validation & model selection** | Stratified, venetian-blind, contiguous, grouped, LOO and forward-batch splits; `plsPathSearch`, `gridSearch`, `randomSearch`, `screenPLS` and `screenPLSDA` with named stages and editable `screeningPlan` tables, `nestedValidate`; bootstrap CIs with simultaneous `sup-t` bands and JaB+ intervals; permutation tests (`plsCVWorkflow` for a fast PLS test); batched PLS1 resampling for LOO, repeated CV, bootstrap, MC-UVE, stability selection and permutation tests; `pairedModelComparison` and the paired `randomizationTest` for two models on the same held-out samples, `pairedClassifierComparison` (McNemar's test) for two classifiers; active reference-sample acquisition | [Validation](docs/VALIDATION.md) · [Model selection](docs/MODEL_SELECTION.md) · [Uncertainty](docs/UNCERTAINTY.md) · [Paired comparison](docs/PAIRED_MODEL_COMPARISON.md) |
-| **Method performance & handoff** | `assessMethodPerformance` (repeatability, intermediate precision, reproducibility, linearity, sensitivity, system suitability), `methodPerformanceApp` for study tables from any method (for PATworks models, the Method performance view of `patworks.app.Validation`), and HTML/JSON/CSV/MAT report writers | [Uncertainty & method performance](docs/UNCERTAINTY.md) · [Validation reports](docs/VALIDATION_REPORTS.md) |
-| **Diagnostics & explainability** | `PCAInspector`, `PLSInspector`, `PreprocessingInspector`, `ScreeningInspector`; interactive `patworks.app.Preprocessing` window (experimental, [Apps](docs/APPS.md)); linked `InfluenceExplorer`; Q/T² paths and contributions, Cook's distance, inner relations and workflow summaries as numbers without a GUI (`patworks.diagnostics`); permutation importance, Shapley values, PDP and ALE | [Diagnostics](docs/DIAGNOSTICS.md) · [Explainability](docs/EXPLAINABILITY.md) |
-| **Monitoring & target detection** | `BatchMonitor`, EWMA/CUSUM `ResidualControlChart`, `kernelTwoSampleTest`, blend end point (`movingBlockSD`), process `variogram` with sampling-error variances, reference-run replay; iterative target detection, net analyte signal, streaming RX anomaly scoring | [Monitoring](docs/MONITORING.md) · [Kernel drift](docs/CALIBRATION_TRANSFER.md#check-whether-two-spectral-populations-differ) · [Target detection](docs/TARGET_DETECTION.md) |
-| **DoE, multiway & spectral I/O** | Factorial, CCD, Box-Behnken and D-optimal designs, response surfaces, desirability, `asca`; `MultiwayPCA`, `PARAFAC`, `Tucker`, `NPLS`, `MLPCA`; readers for Bruker OPUS, Galactic SPC and JCAMP-DX files, tidy CSV/Excel tables (`readTable`), plus `importSpectra` | [DoE & ASCA](docs/DOE.md) · [Models](docs/MODELS.md) · [Data & readers](docs/DATA.md) |
+| Preprocessing | `SNV`, `MSC`, `EMSC`, `VSN`, `SavGol`, `WhittakerFilter`, `AirPLS`, `AsLS`, `SNIPBaseline`, `OSC`, `EPO`, `GLSW`, `MeanCenter`, `ParetoScaler` | [Preprocessing](docs/PREPROCESSING.md) |
+| Regression | `PLS` (IKPLS, SIMPLS, DSPLS), `PCR`, `MLR`, `CLS`, `RobustPLS`, `SPORT`, `LocallyWeightedPLS`, `KernelPLS`, `SVR`, `GaussianProcess`, `SplitConformalRegressor` | [Models](docs/MODELS.md) |
+| Classification | `PLSDA`, `SIMCA`, `SVMDA`, `KNN`, `DiscriminantAnalysis`, `RandomForest` | [Models](docs/MODELS.md) |
+| Decomposition | `PCA`, `RobustPCA`, `SparsePCA`, `MCR`, `KernelPCA`, `UMAP`, `TSNE` | [Models](docs/MODELS.md) |
+| Variable selection | `VIPSelector`, `SRSelector`, `CARSSelector`, `CovSelSelector`, `MCUVESelector`, `IntervalPLSSelector`, `selectionStability` | [Model selection](docs/MODEL_SELECTION.md) |
+| Model selection and validation | `makeSplits` (venetian, grouped, contiguous, time), `crossValidate`, `plsPathSearch`, `gridSearch`, `nestedValidate`, `permutationTest`, `bootstrapPLS`, `pairedModelComparison`, `pairedClassifierComparison` (McNemar), `matthewsCorrelation` | [Validation](docs/VALIDATION.md), [Model selection](docs/MODEL_SELECTION.md), [Paired comparison](docs/PAIRED_MODEL_COMPARISON.md) |
+| Method performance and reports | `assessMethodPerformance` (repeatability, intermediate precision, linearity), `limitOfDetection`, `report.calibration`, `writeValidationReport` | [Uncertainty](docs/UNCERTAINTY.md), [Reports](docs/REPORTS.md), [Validation reports](docs/VALIDATION_REPORTS.md) |
+| Outliers and diagnostics | `HotellingT2`, `QResiduals`, `CooksDistance`, `sampleDiagnostics`, `modelContributions`, `PLSInspector` | [Diagnostics](docs/DIAGNOSTICS.md) |
+| Explainability | `permutationImportance`, `permutationShapley` (with variable groups), `partialDependence`, `accumulatedLocalEffects` | [Explainability](docs/EXPLAINABILITY.md) |
+| Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
+| Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun` | [Monitoring](docs/MONITORING.md) |
+| Multiway | `PARAFAC`, `Tucker`, `NPLS`, `MultiwayPCA`, `MLPCA` | [Models](docs/MODELS.md) |
+| Design of experiments | `doe.design` (factorial, Latin hypercube, mixture; CCD, Box-Behnken and D-optimal with the Statistics toolbox), `fitResponseSurface`, `desirability`, `asca` | [Design of experiments](docs/DOE.md) |
+| Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |
+| I/O and datasets | `readOPUS`, `readSPC`, `readJCAMP`, `readTable`, `SpectralData`; eight bundled studies (`beer`, `corn`, `tablets`, `barley`, `straw`, `glucose`, `dorrit`, `iris`) | [Data](docs/DATA.md) |
+| Plots | one `patworks.plot` function per question, returning the plotted numbers | [Plotting](docs/PLOTTING.md) |
 
-For the full list of methods and which demos use each, see [`docs/METHODS_COVERAGE.md`](docs/METHODS_COVERAGE.md).
+The [method catalogue](docs/methods/README.md) lists every public class and
+function with its options.
 
----
+## Apps
 
-## Datasets, demos and Learn curriculum
+The apps are optional. Each window calls only the public API, hands back
+ordinary PATworks objects and writes the script that reproduces its result;
+base MATLAB runs everything without them. They are marked experimental in this
+release: window names and layout may still change. See [Apps](docs/APPS.md).
 
-Eight chemometric benchmark studies ship with the toolbox as plain numeric MAT files. Source, citation, terms and SHA-256 for each are recorded in [`studies/catalog.json`](+patworks/+datasets/data/studies/catalog.json).
+| Window | What it does |
+| --- | --- |
+| `patworks.app.Data` | Look at the spectra, cut axis ranges, exclude samples with a reason (a `Curation` record) |
+| `patworks.app.Explore` | PCA scores, UMAP or t-SNE map, loadings and T² vs Q, with linked selection |
+| `patworks.app.CVScheme` | Choose and check a cross-validation scheme, including group and replicate leakage |
+| `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra |
+| `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency and CV error with and without |
+| `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation |
+| `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation |
+| `patworks.app.Diagnostics` | Look inside one fitted model: residuals, T², Q, Cook's distance, contributions, permutation importance and Shapley values over grouped variables; flag samples |
+| `patworks.app.Validation` | Statistics per cohort (with MCC for classifiers), comparison with a baseline (McNemar's test for classifiers), method performance and reports |
+| `patworks.app.Workbench` | Ties the windows into one workflow with stale-stage tracking and one assembled script |
 
-| Study | Task | Contents |
-| --- | --- | --- |
-| `beer` | regression | Vis/NIR spectra of beer with original extract (°Plato) |
-| `corn` | regression | Corn NIR on three instruments with four responses; calibration-transfer benchmark |
-| `tablets` | regression | IDRC 2002 shootout: NIR transmission of pharmaceutical tablets on two spectrometers |
-| `barley` | regression | NIR of milled barley across mutants and growth environments |
-| `straw` | regression | Vis-NIR of wheat and barley straw from nine European sites |
-| `glucose` | regression | Bioreactor spectra over five fermentation runs with glucose reference values. Group CV by `BatchID`. |
-| `dorrit` | multiway | Fluorescence EEM mixtures |
-| `iris` | classification | Fisher/Anderson Iris measurements |
+`patworks.app.WorkflowState` holds the same chain of decisions without any
+window, so a workflow can be scripted, saved, reopened in the Workbench and
+turned into one script with `generateCode`.
 
-```matlab
-d = patworks.datasets.load("beer");      % SpectralData; d.role("calibration"), d.role("test")
-```
+## Requirements and installation
 
-See [Data](docs/DATA.md) for the roles and sample columns of each study.
+PATworks needs **MATLAB R2026b**. Base MATLAB runs every serial algorithm,
+the plots and the apps. Two toolboxes are optional:
 
-The chemotools coffee FTIR and fermentation data are also included, with their own loaders: `loadCoffee`, `loadFermentationTrain` and `loadFermentationTest`.
+- **Parallel Computing Toolbox** runs eligible cross-validation, search and
+  bootstrap jobs in parallel (`NJobs=1` forces serial execution;
+  [Parallel execution](docs/PARALLEL_EXECUTION.md)).
+- **Statistics and Machine Learning Toolbox** enables the MATLAB model
+  bridge (`compose.MatlabEstimator`), the MathWorks explanation bridges and
+  extra DoE design engines.
 
-- **Demos** ([`examples/`](examples/README.md)): one runnable script per method or workflow, listed in `demoSupport.registeredDemos` and run together by `runDemos`. Good starting points are `demoPlotGallery`, `demoPATDevelopment`, `demoPipelineTuning`, `demoBootstrapWorkflows`, `demoOutlierDiagnostics` and `demoMethodPerformance`.
-- **Learn curriculum** ([`examples/learn/`](examples/learn/README.md)): plain-text Live Scripts that each answer one chemometric question on bundled data — preprocessing, PLS calibration, validation design, model selection and tuning, diagnostics, uncertainty, calibration transfer (with and without standards), calibration-free mixtures, robust calibration, explanation and embeddings, monitoring, multiway models, DoE, and documenting a model with a report.
+Install in one of two ways:
 
----
+- **Toolbox installer.** Download the `.mltbx` from a
+  [release](https://github.com/JeppeHagedorn/patworks/releases), open it in
+  MATLAB and select **Install**.
+- **Source checkout.** Clone the repository, `cd` to its root in MATLAB and
+  run `patworks.setup`. It adds only the repository root to the path and
+  does not save the path.
 
-## Visual style
+[Installation](docs/INSTALLATION.md) covers both routes, upgrading and the
+names removed since 0.19. Check the installed copy with `patworks.version`.
 
-`patworks.plot` has one function per question, each drawing one figure and returning the plotted numbers ([Plotting](docs/PLOTTING.md)). All plots, inspectors, apps and HTML reports share one visual grammar ([`docs/VISUAL_STYLE.md`](docs/VISUAL_STYLE.md)):
+## Documentation
 
-- **Viridis** for continuous values and **Tableau 10** for categories. Train, test and validation sets always appear as blue circles, orange squares and green triangles. Coral red (`#E15759`) is reserved for statistical limits and excluded spectral regions. Palettes are applied per figure, and `groot` defaults are never changed.
-- **Spectroscopy-first layouts**: wide figures, tight wavelength limits, padded peak clearance and Helvetica 14 pt.
-- **Figures of merit on the plot**: `#LVs`, `RMSEC`/`RMSECV`/`RMSEP`, `R²`, `Bias` and per-component explained variance.
-- **R2026b interactivity**: informative data tips, clickable legends, zoom-safe regions and limit lines, and linked selection across views.
+- **MATLAB documentation browser.** After installing, run `doc` and open
+  **Supplemental Software > PATworks**. The pages are generated from the
+  guides in [`docs/`](docs/README.md) ([`doc/html`](doc/html/index.html)).
+- **[Guide index](docs/README.md).** One guide per capability, each with a
+  "Which one do I use?" table, a runnable example on bundled data and
+  references, plus [concept pages](docs/concepts/README.md) on pipelines,
+  leakage, optimism and latent variables.
+- **[Learn curriculum](examples/learn/README.md).** Plain-text Live Scripts,
+  each answering one chemometric question on bundled data.
+- **[Demos](examples/README.md).** One runnable script per method or
+  workflow; `runDemos` runs them all.
+- **[Method catalogue](docs/methods/README.md).** Every public class and
+  function by namespace, generated from the help text.
+- **[Usage skill](skills/patworks-matlab/SKILL.md).** Instructions for AI
+  coding assistants writing PATworks code ([SKILLS.md](SKILLS.md)).
 
----
-
-## Testing and building
+## Testing
 
 From the repository root:
 
 ```matlab
 patworks.setup
-runPATworksTests      % unit and reference test suite
-buildtool             % code analysis -> test discovery -> tests -> coverage
-buildtool package     % also builds a versioned .mltbx under release/
+runPATworksTests      % unit, reference and contract tests
+buildtool             % code analysis, tests and coverage gates
+buildtool package     % also builds the .mltbx under release/
 ```
 
-CI runs the same gates on every push and pull request ([`.github/workflows/matlab.yml`](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml)). It needs a `MLM_LICENSE_TOKEN` repository secret. See [`docs/CI.md`](docs/CI.md) and [`docs/history/RELEASE.md`](docs/history/RELEASE.md).
+Every push and pull request runs the full suite on Windows and Ubuntu in
+GitHub Actions ([workflow](https://github.com/JeppeHagedorn/patworks/blob/main/.github/workflows/matlab.yml),
+[CI guide](docs/CI.md)). The examples in the guides are run as tests, and so
+is the reproduction of each app window's result by its generated script.
 
-For AI-assisted work, start with [`skills/patworks-matlab/SKILL.md`](skills/patworks-matlab/SKILL.md), [`SKILLS.md`](SKILLS.md), and for development with Claude Code [`CLAUDE.md`](https://github.com/JeppeHagedorn/patworks/blob/main/CLAUDE.md).
+## Contributing
 
----
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+describes the conventions (value classes, `arguments` blocks, error IDs
+`patworks:<area>:<Reason>`, fitting inside training splits) and the checks a
+change must pass. Contributions must not include code under non-commercial or
+non-redistributable terms.
 
-## Repository layout
+## Citing
 
-| Path | Contents |
-| --- | --- |
-| `+patworks/` | The toolbox package (`preprocessing`, `regression`, `classification`, `decomposition`, `modelSelection`, `validation`, `plotting`, `inspector`, …) |
-| `examples/` | Runnable demos and the `learn/` Live Script curriculum |
-| `tests/` | MATLAB unit, reference and contract tests; reference fixtures; Python tooling tests |
-| `docs/` | Task guides ([index](docs/README.md)), design notes, `history/` release records and `branding/` assets |
-| `buildUtilities/`, `buildfile.m` | `buildtool` tasks and the toolbox packaging manifest |
-| `tools/` | Benchmarking, auditing and packaging helpers |
-| `skills/` | Agent skill for writing PATworks code |
+There is no citation file or DOI yet. Until there is, cite PATworks by name,
+version and URL, for example: *PATworks: chemometrics and process analytical
+technology for MATLAB, version 1.0.0, https://github.com/JeppeHagedorn/patworks*.
+Please also cite the original papers of the methods you used; each guide lists
+them under References.
 
----
+## Licence and provenance
 
-## Provenance and licensing
-
-PATworks' own code is released under the [MIT License](LICENSE). It began as a port of [paucablop/chemotools](https://github.com/paucablop/chemotools) (commit `d6e26c5`, MIT, © Pau Cabaneros); that copyright notice is kept in [`LICENSE`](LICENSE).
-
-Some adapted components keep their original terms: IKPLS (Apache-2.0) and the CC0 viridis-family colormap tables. The robust estimators behind `RobustPCA` and `RobustPLS` are native implementations written from the published papers and are covered by the MIT grant. Each bundled dataset keeps the credit and terms recorded in its catalog entry. See the *Components under other terms* section of [`LICENSE`](LICENSE), and [`third_party/`](third_party) for the full upstream licences and provenance notices ([public studies](third_party/PUBLIC_STUDIES_NOTICE.md), [KU lineage](third_party/KU_PROVENANCE_NOTICE.md), [colormaps](third_party/COLORMAPS_NOTICE.txt)).
+PATworks' own code is released under the [MIT License](LICENSE). It began as
+a MATLAB port of Pau Cabaneros's Python library
+[chemotools](https://github.com/paucablop/chemotools) (MIT); that copyright
+notice is kept in [`LICENSE`](LICENSE). Some adapted components keep their
+original terms: IKPLS (Apache-2.0) and the CC0 viridis-family colormap tables.
+The robust estimators behind `RobustPCA` and `RobustPLS` are clean-room
+implementations written from the published papers. Each bundled dataset keeps
+the credit and terms recorded in its catalogue entry. See the *Components
+under other terms* section of [`LICENSE`](LICENSE) and
+[`third_party/`](third_party) for the upstream licences and provenance
+notices.
 
 <p align="right"><img src="docs/branding/spectral-mark-v2.png" alt="" width="40"></p>
