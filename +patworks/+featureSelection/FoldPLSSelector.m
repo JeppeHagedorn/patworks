@@ -38,11 +38,20 @@ classdef FoldPLSSelector < patworks.featureSelection.internal.Selector
     %       Threshold=1 is the usual rule for VIP (scores average 1 in square).
     %       Selectivity ratios and scaled coefficients have no such scale, so
     %       Method="sr" or "coefficient" without Threshold or TopK raises
-    %       patworks:featureSelection:ThresholdRequired (up to 0.18 they silently
-    %       used 1). "sr" centres the data
-    %       first (see SRSelector). An empty selection makes
-    %       transform warn (patworks:featureSelection:NoFeaturesSelected) and the next step fail.
+    %       patworks:featureSelection:ThresholdRequired. "sr" centres the
+    %       data first (see SRSelector). An empty selection makes transform
+    %       warn (patworks:featureSelection:NoFeaturesSelected) and the next
+    %       step fail.
     %       Guide: docs/MODEL_SELECTION.md.
+    %
+    %   References:
+    %       Chong, I.-G. and Jun, C.-H. (2005). Performance of some variable
+    %         selection methods when multicollinearity is present. Chemom. Intell.
+    %         Lab. Syst. 78, 103-112 (VIP).
+    %       Rajalahti, T., Arneberg, R., Berven, F.S., Myhr, K.-M., Ulvik, R.J.
+    %         and Kvalheim, O.M. (2009). Biomarker discovery in mass spectral
+    %         profiles by means of selectivity ratio plot. Chemom. Intell. Lab.
+    %         Syst. 95, 35-48 (selectivity ratio).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

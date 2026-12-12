@@ -17,8 +17,8 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %                     shared stream, see seedGlobalRandomState)
     %
     %   Notes:
-    %       Only the vacated end is padded ("constant" no longer replaces
-    %       genuine zeros inside the spectrum), and a zero shift returns the
+    %       Only the vacated end is padded ("constant" leaves genuine zeros
+    %       inside the spectrum alone), and a zero shift returns the
     %       spectrum unchanged in every mode. "mirror" still errors
     %       (patworks:augmentation:InvalidMirrorShift) for a negative shift as
     %       long as the spectrum. Positive shifts move bands to higher variable

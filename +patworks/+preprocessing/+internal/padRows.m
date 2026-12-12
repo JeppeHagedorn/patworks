@@ -1,5 +1,20 @@
 function padded = padRows(X, leftWidth, rightWidth, mode)
-    %padRows - Extend row boundaries using the upstream filter conventions
+    %padRows - Extend row boundaries as scipy.ndimage filters do
+    %   PADDED = padRows(X, LEFT, RIGHT, MODE) adds LEFT columns before and
+    %   RIGHT columns after each row of X. The modes follow scipy.ndimage
+    %   (row a b c d, padding shown to the left):
+    %       "nearest"                 - repeat the end value (a a a | a b c d)
+    %       "constant", "grid-constant" - zeros (0 0 0 | a b c d); callers
+    %                                   that want another value overwrite them
+    %       "wrap", "grid-wrap"       - periodic (b c d | a b c d)
+    %       "reflect", "grid-mirror"  - half-sample symmetric, the end value
+    %                                   repeated (c b a | a b c d)
+    %       "mirror"                  - whole-sample symmetric, the end value
+    %                                   not repeated (d c b | a b c d)
+    %       "interp"                  - linear extrapolation with the slope of
+    %                                   the two end values (not SavGol's
+    %                                   polynomial "interp")
+    %   Callers validate MODE; there is no fallback for other values.
     nFeatures = size(X, 2);
     positions = (1 - leftWidth):(nFeatures + rightWidth);
     switch string(mode)

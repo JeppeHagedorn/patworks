@@ -34,6 +34,13 @@ function result=accumulatedLocalEffects(model,X,options)
     %       describes the fitted model, not a causal effect, and has no
     %       confidence interval. Guide: docs/EXPLAINABILITY.md.
     %
+    %   References:
+    %       Apley, D.W. and Zhu, J. (2020). Visualizing the effects of predictor
+    %         variables in black box supervised learning models. J. R. Stat. Soc.
+    %         B 82, 1059-1086.
+    %       Runs of occupied bins separated by empty bins are centred
+    %       separately, which the paper does not do.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

@@ -16,6 +16,14 @@ classdef HampelFilter < patworks.Transformer
     %   [Z, DETAILS] = despike(FITTED, X) also returns DETAILS.Replaced (mask of
     %   replaced values), DETAILS.LocalMedian and DETAILS.RobustSigma.
     %
+    %   References:
+    %       Hampel, F.R. (1974). The influence curve and its role in robust
+    %         estimation. J. Am. Stat. Assoc. 69, 383-393.
+    %       Pearson, R.K. (2002). Outliers in process modeling and
+    %         identification. IEEE Trans. Control Syst. Technol. 10, 55-63.
+    %       MinDeviation is a PATworks addition, not part of the Hampel
+    %       identifier.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       X = d.X;

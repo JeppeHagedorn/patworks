@@ -12,8 +12,8 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Asymmetry             - weight of points above the baseline, 0 to 1
     %                               (default 0.01; typical 0.001 to 0.05)
     %       MaxIterations         - reweighting iterations per spectrum (default 100)
-    %       MaxIterationsAfterWarmStart - accepted for compatibility; no effect
-    %                               since 1.0 (there is no warm start)
+    %       MaxIterationsAfterWarmStart - accepted and ignored (default 20);
+    %                               there is no warm start
     %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing
@@ -22,8 +22,7 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
     %   Notes:
     %       Each spectrum gets its own baseline, from unit weights, so a
     %       corrected spectrum depends only on itself (row-wise; screening
-    %       applies it once to all rows). Up to 0.20 transform started from
-    %       the weights fitted on the first calibration spectrum.
+    %       applies it once to all rows).
     %       Lambda acts on variable position, not axis units.
     %
     %   Example:

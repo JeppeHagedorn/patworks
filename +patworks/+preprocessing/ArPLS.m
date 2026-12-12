@@ -12,8 +12,8 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %       Tolerance             - stop when the weights change by less than this
     %                               fraction (default 0.01)
     %       MaxIterations         - reweighting iterations per spectrum (default 100)
-    %       MaxIterationsAfterWarmStart - accepted for compatibility; no effect
-    %                               since 1.0 (there is no warm start)
+    %       MaxIterationsAfterWarmStart - accepted and ignored (default 20);
+    %                               there is no warm start
     %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing
@@ -22,8 +22,7 @@ classdef ArPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %   Notes:
     %       Each spectrum gets its own baseline, from unit weights, so a
     %       corrected spectrum depends only on itself (row-wise; screening
-    %       applies it once to all rows). Up to 0.20 transform started from
-    %       the weights fitted on the first calibration spectrum.
+    %       applies it once to all rows).
     %       Lambda acts on variable position, not axis units.
     %
     %   Example:

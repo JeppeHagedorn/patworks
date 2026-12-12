@@ -10,8 +10,8 @@ classdef NorrisWilliamsDerivative < patworks.Transformer
     %       Window      - moving-average width in variables, >= 3 (default 5)
     %       GapSize     - width of the difference kernel in variables (default 3)
     %       Derivative  - 1 (default) or 2. The second derivative needs an
-    %                     odd GapSize of at least 3 (a symmetric difference
-    %                     x(i-g) - 2*x(i) + x(i+g)).
+    %                     odd GapSize of at least 3 (a symmetric second
+    %                     difference, see Notes).
     %       PaddingMode - how the ends are extended: "nearest" (default),
     %                     "constant" (zeros), "reflect", "mirror" or "wrap"
     %
@@ -19,7 +19,14 @@ classdef NorrisWilliamsDerivative < patworks.Transformer
     %       Kernel - the combined smoothing and difference kernel
     %
     %   Notes:
-    %       Derivatives are per variable step, not per axis unit.
+    %       The difference kernel has GapSize taps, so its end taps are
+    %       GapSize - 1 variables apart, and it is divided by GapSize (as
+    %       chemotools): Derivative=1 gives the difference of the smoothed
+    %       values GapSize - 1 variables apart, over GapSize; Derivative=2
+    %       gives (x(i-h) - 2*x(i) + x(i+h))/GapSize with h = (GapSize-1)/2.
+    %       This is a scaling convention, not a derivative per variable
+    %       step: multiply a first derivative by GapSize/(GapSize - 1) for
+    %       the slope per variable step. Nothing is scaled by axis units.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

@@ -11,8 +11,11 @@ classdef MSC < patworks.Transformer
     %   Options:
     %       Method    - reference from calibration: "mean" (default) or "median"
     %       Reference - your own 1-by-p reference spectrum (overrides Method)
-    %       Weights   - 1-by-p weight of each variable in the fit (default all 1);
-    %                   0 leaves out a variable, e.g. a band that follows the analyte
+    %       Weights   - 1-by-p weight w of each variable in the fit (default all
+    %                   1); 0 leaves out a variable, e.g. a band that follows
+    %                   the analyte. The design and the spectrum are both
+    %                   multiplied by w, so each squared residual is weighted
+    %                   by w^2
     %
     %   Properties:
     %       ReferenceSpectrum - reference used
@@ -21,6 +24,13 @@ classdef MSC < patworks.Transformer
     %   Notes:
     %       The reference is learned from the calibration spectra, so fit MSC
     %       inside the training folds (Pipeline) so test spectra do not shape it.
+    %
+    %   References:
+    %       Geladi, P., MacDougall, D. and Martens, H. (1985). Linearization and
+    %         scatter-correction for near-infrared reflectance spectra of meat.
+    %         Appl. Spectrosc. 39, 491-500.
+    %       Weights is a PATworks addition; with all weights 1 it is the
+    %       published MSC.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

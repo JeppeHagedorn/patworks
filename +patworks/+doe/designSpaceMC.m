@@ -43,9 +43,7 @@ function ds = designSpaceMC(models, specs, options)
     %       with their residual covariance (Peterson 2004, J. Qual. Technol.
     %       36, 139-153): Sigma ~ inverse Wishart(residual SSCP, DFE), so a
     %       predicted run follows a multivariate t with DFE - q + 1 degrees
-    %       of freedom. Up to 0.20 each response was drawn independently,
-    %       which misstates JointProbability when responses are correlated.
-    %       Responses in different models (cell input) are still drawn
+    %       of freedom. Responses in different models (cell input) are still drawn
     %       independently: give correlated CQAs measured on the same runs to
     %       one model. A singular residual covariance or DFE < q falls back
     %       to independent draws with a warning.

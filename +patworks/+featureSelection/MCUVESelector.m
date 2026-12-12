@@ -13,8 +13,7 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
     %       Threshold      - keep scores strictly above it (default 1 when TopK is
     %                        empty); give TopK or Threshold, not both
     %       NumComponents  - LVs of each PLS model (default 2)
-    %       Scale          - autoscale each PLS model (default false, like PLS;
-    %                        true was the default up to 0.18)
+    %       Scale          - autoscale each PLS model (default false, like PLS)
     %       NumResamples   - number of subsets (default 100, at least 2)
     %       SampleFraction - share of samples (or groups) per subset (default 0.75,
     %                        below 1)
@@ -38,6 +37,18 @@ classdef MCUVESelector < patworks.featureSelection.internal.Selector
     %       subsets are solved in one batched PLS1 run (docs/PERFORMANCE.md),
     %       equal to per-subset fits to round-off.
     %       Guide: docs/MODEL_SELECTION.md.
+    %
+    %   References:
+    %       Cai, W., Li, Y. and Shao, X. (2008). A variable selection method
+    %         based on uninformative variable elimination for multivariate
+    %         calibration of near-infrared spectra. Chemom. Intell. Lab. Syst. 90,
+    %         188-194.
+    %       Centner, V., Massart, D.L., de Noord, O.E., de Jong, S.,
+    %         Vandeginste, B.M. and Sterna, C. (1996). Elimination of
+    %         uninformative variables for multivariate calibration. Anal. Chem.
+    %         68, 3851-3858.
+    %       As in Cai et al., no artificial noise variables are added (Centner
+    %       et al. add them to set the cut-off).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

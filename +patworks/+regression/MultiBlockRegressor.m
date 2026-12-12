@@ -41,6 +41,11 @@ classdef MultiBlockRegressor
     %       every column and undoes it.
     %       Guide: docs/MODELS.md (combining blocks).
     %
+    %   References:
+    %       Westerhuis, J.A., Kourti, T. and MacGregor, J.F. (1998). Analysis of
+    %         multiblock and hierarchical PCA and PLS models. J. Chemometrics 12,
+    %         301-321 (concatenated blocks, block scaling).
+    %
     %   Example:
     %       d = patworks.datasets.load("corn");
     %       a = d.where("Instrument", "m5");

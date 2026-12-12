@@ -48,6 +48,13 @@ function result=permutationImportance(model,X,y,options)
     %       of a broad band changes little. Shuffle whole bands with VariableGroups.
     %       Guide: docs/EXPLAINABILITY.md.
     %
+    %   References:
+    %       Breiman, L. (2001). Random forests. Mach. Learn. 45, 5-32.
+    %       Fisher, A., Rudin, C. and Dominici, F. (2019). All models are wrong,
+    %         but many are useful: learning a variable's importance by studying an
+    %         entire class of prediction models simultaneously. J. Mach. Learn.
+    %         Res. 20(177), 1-81.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       test = d.role("test");

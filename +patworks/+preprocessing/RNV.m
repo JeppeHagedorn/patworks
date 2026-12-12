@@ -16,8 +16,13 @@ classdef RNV < patworks.Transformer
     %                    count, or 1 = serial
     %
     %   Notes:
-    %       Uses the population standard deviation (divide by the count). A
-    %       zero spread gives a warning; Epsilon then sets the scale.
+    %       The percentile interpolates linearly between sorted values at
+    %       position 1 + (p-1)*Percentile/100 (Hyndman and Fan type 7, as
+    %       numpy's default; MATLAB's prctile uses another definition). The
+    %       spread is the population standard deviation (divide by the
+    %       count) of the values at or below it, about their own mean;
+    %       the spectrum itself is centred on the percentile. Epsilon is
+    %       always added to the spread; a zero spread also gives a warning.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

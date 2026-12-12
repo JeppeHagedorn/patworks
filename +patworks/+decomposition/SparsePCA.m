@@ -42,6 +42,16 @@ classdef SparsePCA < patworks.Transformer
     %       Sparse loadings are not orthogonal and the scores correlate; T²
     %       uses their full covariance.
     %
+    %   References:
+    %       Witten, D.M., Tibshirani, R. and Hastie, T. (2009). A penalized
+    %         matrix decomposition, with applications to sparse principal
+    %         components and canonical correlation analysis. Biostatistics 10,
+    %         515-534.
+    %       Algorithm="deflation" is the paper's rank-one SPC (L1 bound on the
+    %       loading, unit score) with deflation; Algorithm="als", Nonnegative
+    %       and OrthogonalScores are PATworks extensions, and the reported
+    %       scores are refitted by least squares.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

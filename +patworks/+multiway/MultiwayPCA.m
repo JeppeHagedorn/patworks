@@ -24,10 +24,17 @@ classdef MultiwayPCA
     %
     %   Notes:
     %       Centred, not scaled; every non-sample mode must keep its size.
-    %       SampleMode defaults to 1 (samples first, as in dorrit); pass
-    %       SampleMode=3 for the default up to 0.18.
+    %       SampleMode defaults to 1 (samples first, as in dorrit).
     %       Guide: docs/MODELS.md (multiway).
     %       XLoadings is the same as Loadings (the name of the other two-way models).
+    %
+    %   References:
+    %       Wold, S., Geladi, P., Esbensen, K. and Ohman, J. (1987). Multi-way
+    %         principal components- and PLS-analysis. J. Chemometrics 1, 41-56.
+    %       Nomikos, P. and MacGregor, J.F. (1994). Monitoring batch processes
+    %         using multiway principal component analysis. AIChE J. 40, 1361-1375.
+    %       Nomikos and MacGregor also scale each unfolded column to unit
+    %       variance; here the columns are only centred.
     %
     %   Example:
     %       s = patworks.datasets.loadStudy("dorrit");

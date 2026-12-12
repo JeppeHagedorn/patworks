@@ -38,6 +38,13 @@ classdef GLSW < patworks.Transformer
     %       directions of the calibration spectra themselves, which may carry
     %       the response. A SpectralData X puts its own SampleIDs in M; in
     %       Mode="grouped" give external labels as ExternalSampleIDs.
+    %       Eigenvalues are variances with divisor n - 1 (n with
+    %       Center=false), n the number of nuisance rows. In Mode="grouped"
+    %       they are the eigenvalues of the plain average of the group
+    %       covariances (each group divided by its own n_g - 1, or n_g
+    %       with Center=false), so every group counts equally whatever its
+    %       size; it is not a covariance pooled by group size. With
+    %       Center=true groups of one row are left out.
     %       The attenuation 1/sqrt(1 + d/Alpha^2) is the form documented for
     %       PLS_Toolbox glsw (Martens et al. 2003, J. Chemometrics 17,
     %       153-165); formulations written D = sqrt(S^2/alpha + 1) use

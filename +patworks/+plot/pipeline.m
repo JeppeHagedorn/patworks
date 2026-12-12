@@ -43,7 +43,8 @@ function h = pipeline(model, data, options)
     %                     (default 1); the prediction column is chosen as in
     %                     predicted (an error, never another response, when
     %                     it is absent)
-    %       Title, Subtitle - override the automatic texts
+    %       Title, Subtitle - override the texts (defaults: "How the model
+    %                     was built" and an automatic summary)
     %       Parent      - existing axes; draws the boxes only (no thumbnails)
     %       Visible     - "on" (default) or "off"
     %

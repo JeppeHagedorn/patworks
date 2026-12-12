@@ -113,9 +113,7 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
 
     % Per-row metadata (one entry per spectrum, e.g. a temperature) is
     % tiled with the stacked copies of X, so each perturbed copy is
-    % predicted with its own spectrum's values. Up to 0.20 the original
-    % N rows were passed with the N*m stacked rows, and the size error was
-    % swallowed by a retry without metadata.
+    % predicted with its own spectrum's values.
     [~, ~, wholeMeta, rowMeta] = patworks.modelSelection.internal.splitRowMetadata( ...
         X, [], options.Metadata);
     evalPredict = @(Xbatch) runModelPredict(fittedModel, Xbatch, wholeMeta, rowMeta, N);

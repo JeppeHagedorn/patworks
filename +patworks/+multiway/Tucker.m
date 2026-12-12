@@ -49,8 +49,7 @@ classdef Tucker
     %       sample mode keeps the multilinear structure; Bro and Smilde 2003,
     %       J. Chemometrics 17, 16-33). PARAFAC fits raw data so that its
     %       profiles read as spectra.
-    %       SampleMode defaults to 1 (samples first, as in dorrit); pass
-    %       SampleMode=3 for the default up to 0.18.
+    %       SampleMode defaults to 1 (samples first, as in dorrit).
     %       Missing values (MissingX="em"): each iteration fits the
     %       completed array (an HOSVD, or one HOOI sweep with
     %       Algorithm="hooi"), then replaces the missing cells by the model

@@ -20,6 +20,14 @@ classdef ParetoScaler < patworks.preprocessing.internal.ColumnAffine
     %       Uses the population standard deviation (divide by N). Variables
     %       whose scale is at most 1e-8 are left unscaled, with a warning.
     %
+    %   References:
+    %       van den Berg, R.A., Hoefsloot, H.C.J., Westerhuis, J.A., Smilde,
+    %         A.K. and van der Werf, M.J. (2006). Centering, scaling, and
+    %         transformations: improving the biological information content of
+    %         metabolomics data. BMC Genomics 7, 142.
+    %       The general exponent P is a PATworks generalisation; P = 0.5 is
+    %       Pareto scaling.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

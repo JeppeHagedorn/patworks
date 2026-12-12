@@ -66,6 +66,21 @@ function plan=design(schema,options)
     %       selection is an exchange search, not a certified optimum. Blocks
     %       are not fitted as model effects.
     %
+    %   References:
+    %       McKay, M.D., Beckman, R.J. and Conover, W.J. (1979). A comparison of
+    %         three methods for selecting values of input variables in the
+    %         analysis of output from a computer code. Technometrics 21, 239-245
+    %         (Latin hypercube).
+    %       Scheffe, H. (1958). Experiments with mixtures. J. R. Stat. Soc. B
+    %         20, 344-360 (simplex lattice).
+    %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
+    %         of optimum conditions. J. R. Stat. Soc. B 13, 1-45 (central
+    %         composite).
+    %       Box, G.E.P. and Behnken, D.W. (1960). Some new three level designs
+    %         for the study of quantitative variables. Technometrics 2, 455-475.
+    %       Fedorov, V.V. (1972). Theory of Optimal Experiments. Academic Press
+    %         (D-optimal exchange).
+    %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
     %       plan = patworks.doe.design(factors, Family="full-factorial", Replicates=2, Seed=42);

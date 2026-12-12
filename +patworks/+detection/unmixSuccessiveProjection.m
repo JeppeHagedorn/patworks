@@ -30,6 +30,19 @@ function result=unmixSuccessiveProjection(cube,count,opts)
     %       Assumes linear mixing and at least one pure pixel per material;
     %       noisy or saturated pixels are easily picked as endmembers.
     %
+    %   References:
+    %       Gillis, N. and Vavasis, S.A. (2014). Fast and robust recursive
+    %         algorithms for separable nonnegative matrix factorization. IEEE
+    %         Trans. Pattern Anal. Mach. Intell. 36, 698-714 (successive
+    %         projection).
+    %       Heinz, D.C. and Chang, C.-I. (2001). Fully constrained least squares
+    %         linear spectral mixture analysis method for material quantification
+    %         in hyperspectral imagery. IEEE Trans. Geosci. Remote Sens. 39,
+    %         529-545.
+    %       The fractions solve the same fully constrained least squares problem
+    %       by accelerated projected gradient, not by Heinz and Chang's
+    %       active-set method.
+    %
     %   Example:
     %       rng(3); x = linspace(0, 1, 40);
     %       E = [exp(-((x - 0.2)/0.1).^2); exp(-((x - 0.5)/0.1).^2); exp(-((x - 0.8)/0.1).^2)];

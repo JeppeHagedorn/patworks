@@ -59,9 +59,7 @@ function result=limitOfDetection(model,X,Y,options)
     %       sum(E(:).^2)/((n-1-A)*(p-A)): fitting the mean and the A
     %       components removes those degrees of freedom, as in the pooled
     %       residual SD of SIMCA (Wold 1978, Technometrics 20, 397-405).
-    %       Up to 0.20 the divisor was n*p, which made the default noise
-    %       variance too small (by about 0.68 for n = 20, A = 5, p = 200)
-    %       and LODMin, LODMax optimistic. Blank residuals are averaged
+    %       Blank residuals are averaged
     %       over all their entries.
     %
     %   Example:

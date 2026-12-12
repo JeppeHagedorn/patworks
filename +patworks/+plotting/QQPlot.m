@@ -86,7 +86,7 @@ classdef QQPlot < patworks.plotting.BasePlot
                 'ReferenceX',[min(obj.TheoreticalQuantiles);max(obj.TheoreticalQuantiles)], ...
                 'BandLower',[],'BandUpper',[],'ConfidenceLevel',[]);
             data.ReferenceY = obj.Slope*data.ReferenceX+obj.Intercept;
-            % false hides the band like []; up to 0.18 false drew it.
+            % false hides the band like [].
             if ~isempty(obj.AddConfidenceBand) && ~isequal(obj.AddConfidenceBand, false)
                 level = obj.AddConfidenceBand;
                 if islogical(level)

@@ -79,7 +79,7 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
         end
         function data = getData(obj)
             data = struct('X',obj.Axis,'Y',obj.Values,'BandLower',[],'BandUpper',[],'NStd',[]);
-            % false hides the band like []; up to 0.18 false drew it.
+            % false hides the band like [].
             if ~isempty(obj.AddConfidenceBand) && ~isequal(obj.AddConfidenceBand, false)
                 multiple = obj.AddConfidenceBand;
                 if islogical(multiple)

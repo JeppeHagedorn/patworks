@@ -16,8 +16,22 @@ classdef IntensityConverter < patworks.Transformer
     %       OutputUnit - "transmittance" (default) or another unit of a pair above
     %
     %   Notes:
-    %       Values outside the physical range (e.g. T <= 0) give a warning and
-    %       become NaN or Inf; nothing is clipped.
+    %       Nothing is clipped. Out-of-range input is handled per direction:
+    %       - absorbance to transmittance (and pseudoabsorbance to
+    %         reflectance): no check; a negative A gives T > 1.
+    %       - transmittance to absorbance (and reflectance to
+    %         pseudoabsorbance): any value <= 0 warns
+    %         (patworks:preprocessing:NonPhysicalInput); 0 gives Inf and a
+    %         negative value NaN. Values above 1 give negative absorbance
+    %         without a warning.
+    %       - reflectance to kubelka_munk: any R <= 0 warns; R = 0 gives Inf
+    %         and a negative R a finite negative F. R above 1 is not flagged.
+    %       - kubelka_munk to reflectance: any F < 0 warns; -2 < F < 0
+    %         gives NaN, F <= -2 a finite value.
+    %
+    %   References:
+    %       Kubelka, P. and Munk, F. (1931). Ein Beitrag zur Optik der
+    %         Farbanstriche. Z. Tech. Phys. 12, 593-601.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

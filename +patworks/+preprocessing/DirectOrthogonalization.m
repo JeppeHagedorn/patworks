@@ -13,7 +13,8 @@ classdef DirectOrthogonalization < patworks.Transformer
     %
     %   Properties:
     %       MeanX, MeanY          - calibration means
-    %       XLoadingsOrth         - p-by-K removed directions (XWeightsOrth is equal)
+    %       XLoadingsOrth         - p-by-K removed directions (orthonormal, so
+    %                               XWeightsOrth, the map to scores, is equal)
     %       XScoresOrth           - calibration scores on those directions
     %       RemovedVarianceRatio  - fraction of centered calibration variance removed
     %       RetainedVarianceRatio - 1 - RemovedVarianceRatio
@@ -22,6 +23,14 @@ classdef DirectOrthogonalization < patworks.Transformer
     %       It learns from the responses: fit it inside the cross-validation
     %       folds (in a Pipeline), or the CV error is optimistic. Too many
     %       components also remove response-related variation.
+    %
+    %   References:
+    %       Andersson, C.A. (1999). Direct orthogonalization. Chemom. Intell.
+    %         Lab. Syst. 47, 51-63.
+    %       It follows the paper: the directions are the leading principal
+    %       components of centred X with its least-squares fit on Y removed, and
+    %       the removed scores are those of X itself, so the removed part need
+    %       not be exactly orthogonal to Y.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

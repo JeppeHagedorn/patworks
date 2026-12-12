@@ -19,7 +19,6 @@ classdef GaussianBroadening < patworks.augmentation.Augmenter
     %   Notes:
     %       A zero width (Sigma=0, or a drawn width of exactly 0) leaves the
     %       spectrum unchanged: the limit of a Gaussian of vanishing width.
-    %       Up to 0.18 it raised patworks:augmentation:ZeroGaussianWidth.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

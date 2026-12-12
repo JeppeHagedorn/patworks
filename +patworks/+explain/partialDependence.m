@@ -33,6 +33,14 @@ function result=partialDependence(model,X,options)
     %       The curves describe the fitted model under intervention, not causal
     %       effects. Guide: docs/EXPLAINABILITY.md.
     %
+    %   References:
+    %       Friedman, J.H. (2001). Greedy function approximation: a gradient
+    %         boosting machine. Ann. Stat. 29, 1189-1232 (partial dependence).
+    %       Goldstein, A., Kapelner, A., Bleich, J. and Pitkin, E. (2015).
+    %         Peeking inside the black box: visualizing statistical learning with
+    %         plots of individual conditional expectation. J. Comput. Graph. Stat.
+    %         24, 44-65 (ICE).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

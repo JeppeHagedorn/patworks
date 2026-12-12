@@ -21,9 +21,7 @@ classdef FractionalShift < patworks.augmentation.Augmenter
     %
     %   Notes:
     %       Only positions moved outside the spectrum are padded; a zero shift
-    %       returns the spectrum unchanged. Up to 0.18 the last variable was
-    %       always padded and positive shifts moved bands the other way, so
-    %       seeded results differ from those versions.
+    %       returns the spectrum unchanged.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

@@ -19,7 +19,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %                      freedom is used up (true)
     %
     %   Properties (after fit):
-    %       CriticalValue - limit, sqrt(F(Confidence; P-A, (N-A-A0)*(P-A)))
+    %       CriticalValue - limit, sqrt(F^-1(Confidence; P-A, (N-A-A0)*(P-A)))
     %                       for P model-input variables, A components,
     %                       A0 = MeanCentered, N = CalibrationRows
     %       TrainSSE      - calibration sum of squared residuals
@@ -39,15 +39,11 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
     %
     %   Notes:
     %       P is the number of variables the model sees (after a pipeline
-    %       prefix such as RangeSelector), where the residual lives; up to
-    %       0.18 it was the raw width passed to fit, which gave a wrong limit
-    %       when the prefix kept fewer variables. N is the number of rows
-    %       of XCAL, the spectra whose residuals make TrainSSE; up to 0.20
-    %       it was the model's calibration count NumSamples, so an XCAL with
-    %       more or fewer rows than the model's calibration set gave a
-    %       pooled SD too large or too small. Up to 0.20 calibration rows
-    %       had no workset correction, so their DModX was about
-    %       sqrt((N-A-A0)/N) (0.89 for N = 20, A = 3). The correction
+    %       prefix such as RangeSelector), where the residual lives. N is
+    %       the number of rows of XCAL, the spectra whose residuals make
+    %       TrainSSE. Without the workset correction the DModX of
+    %       calibration rows would be about sqrt((N-A-A0)/N) times too small
+    %       (0.89 for N = 20, A = 3). The correction
     %       assumes XCAL is the set the model was fitted on (Eriksson et al.,
     %       Multi- and Megavariate Data Analysis, Umetrics 2006). Rows are
     %       not recognised by content: pass Workset=true for them.

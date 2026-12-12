@@ -20,6 +20,12 @@ function model=fitResponseSurface(schema,runs,y,options)
     %       All model terms must be estimable (error otherwise). Replicates are
     %       separate rows. Blocks are not fitted unless you add them as factors.
     %
+    %   References:
+    %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
+    %         of optimum conditions. J. R. Stat. Soc. B 13, 1-45.
+    %       Myers, R.H., Montgomery, D.C. and Anderson-Cook, C.M. (2016).
+    %         Response Surface Methodology, 4th ed. Wiley.
+    %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
     %       plan = patworks.doe.design(factors, Replicates=2);

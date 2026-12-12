@@ -10,7 +10,9 @@ Supplemental Software once the repository root is on the path.
     python3 tools/buildDocs.py --check   # exit 1 if doc/html is out of date
 
 It first regenerates the method catalogue (docs/methods, see
-tools/methodCatalogue.py) from the help text, so both stay current together.
+tools/methodCatalogue.py) from the help text and the error and warning
+identifier page (docs/ERROR_IDS.md, see tools/errorIdReference.py) from the
+source, so they and their HTML stay current together.
 
 Standard library only. The converter covers the markdown the guides use:
 ATX headings, paragraphs, nested lists, fenced code, pipe tables, block
@@ -30,6 +32,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import methodCatalogue  # noqa: E402  (tools/methodCatalogue.py)
+import errorIdReference  # noqa: E402  (tools/errorIdReference.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -573,10 +576,16 @@ def main(argv: list[str] | None = None) -> int:
     except methodCatalogue.CatalogueError as err:
         print(err, file=sys.stderr)
         return 2
+    identifiers = errorIdReference.generate()
     if args.check:
         stale = methodCatalogue.differences(catalogue)
         if stale:
             print("docs/methods is out of date; run python3 tools/buildDocs.py", file=sys.stderr)
+            print("\n".join(stale), file=sys.stderr)
+            return 1
+        stale = errorIdReference.differences(identifiers)
+        if stale:
+            print("docs/ERROR_IDS.md is out of date; run python3 tools/buildDocs.py", file=sys.stderr)
             print("\n".join(stale), file=sys.stderr)
             return 1
         with tempfile.TemporaryDirectory() as scratch:
@@ -590,6 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         print("doc/html is up to date")
         return 0
     methodCatalogue.write(catalogue)
+    errorIdReference.write(identifiers)
     build(OUTPUT)
     print(f"Wrote {sum(1 for p in OUTPUT.rglob('*.html'))} pages to {OUTPUT.relative_to(ROOT)}")
     return 0

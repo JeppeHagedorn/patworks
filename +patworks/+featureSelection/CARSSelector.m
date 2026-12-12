@@ -42,8 +42,7 @@ classdef CARSSelector < patworks.featureSelection.internal.Selector
     %       Pipeline it never sees the outer test folds. Each round's RMSECV
     %       is the lowest over 1..NumComponents LVs. Without StopIteration the
     %       schedule stops early when a late round has no usable draw.
-    %       Up to 0.18 the default was StopIteration=1 (round 1 only, which
-    %       keeps most wavelengths). The same Seed gives the same rounds.
+    %       The same Seed gives the same rounds.
     %       Wavelengths are drawn with replacement, so a round can keep fewer
     %       than its target. One response only. MATLAB's global random
     %       stream is not used.

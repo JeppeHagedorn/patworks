@@ -17,6 +17,13 @@ classdef SubsetSNV < patworks.Transformer
     %       Uses the sample standard deviation (divide by |I| - 1); SNV divides
     %       by p.
     %
+    %   References:
+    %       Barnes, R.J., Dhanoa, M.S. and Lister, S.J. (1989). Standard normal
+    %         variate transformation and de-trending of near-infrared diffuse
+    %         reflectance spectra. Appl. Spectrosc. 43, 772-777.
+    %       Taking the mean and SD over a subset of variables is a variant; the
+    %       paper uses all variables.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

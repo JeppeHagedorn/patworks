@@ -36,6 +36,14 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
     %       Guide: docs/DIAGNOSTICS.md.
     %       Limit is the same as CriticalValue.
     %
+    %   References:
+    %       Jackson, J.E. and Mudholkar, G.S. (1979). Control procedures for
+    %         residuals associated with principal component analysis.
+    %         Technometrics 21, 341-349.
+    %       Box, G.E.P. (1954). Some theorems on quadratic forms applied in the
+    %         study of analysis of variance problems, I. Ann. Math. Stat. 25,
+    %         290-302 (scaled chi-square).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

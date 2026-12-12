@@ -11,8 +11,8 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %   Options:
     %       Lambda                - baseline stiffness (default 1e4); larger = smoother
     %       MaxIterations         - reweighting iterations per spectrum (default 100)
-    %       MaxIterationsAfterWarmStart - accepted for compatibility; no effect
-    %                               since 1.0 (there is no warm start)
+    %       MaxIterationsAfterWarmStart - accepted and ignored (default 20);
+    %                               there is no warm start
     %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing
@@ -21,8 +21,14 @@ classdef AirPLS < patworks.preprocessing.internal.ReweightedWhittaker
     %   Notes:
     %       Each spectrum gets its own baseline, from unit weights, so a
     %       corrected spectrum depends only on itself (row-wise; screening
-    %       applies it once to all rows). Up to 0.20 transform started from
-    %       the weights fitted on the first calibration spectrum.
+    %       applies it once to all rows).
+    %       Weights follow Zhang et al. (2010): points above the baseline get
+    %       0, points below it exp(t*|d|/sum|d_neg|), the two end points the
+    %       largest of these, and iteration stops when sum|d_neg| falls
+    %       below 0.001*sum|x|. Unlike the paper, t counts from 0 (as in
+    %       chemotools), so the first reweighting gives every point below
+    %       the baseline weight 1 and the paper's t = 1 weights come one
+    %       pass later.
     %       Lambda acts on variable position, not axis units.
     %
     %   Example:

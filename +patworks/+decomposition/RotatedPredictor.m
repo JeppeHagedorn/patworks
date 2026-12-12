@@ -27,6 +27,10 @@ classdef RotatedPredictor
     %   diagnostics(X) (QResiduals, HotellingT2). fit errors: refit BASE and
     %   rotate again.
     %
+    %   References:
+    %       Kaiser, H.F. (1958). The varimax criterion for analytic rotation in
+    %         factor analysis. Psychometrika 23, 187-200.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       pls = fit(patworks.regression.PLS(NumComponents=4, Scale=false), d.role("calibration"));

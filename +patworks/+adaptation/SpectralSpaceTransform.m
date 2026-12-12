@@ -37,6 +37,12 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
+    %   References:
+    %       Du, W., Chen, Z.-P., Zhong, L.-J., Wang, S.-X., Yu, R.-Q., Nordon,
+    %         A., Littlejohn, D. and Holden, M. (2011). Maintaining the predictive
+    %         abilities of multivariate calibration models by spectral space
+    %         transformation. Anal. Chim. Acta 690, 64-70.
+    %
     %   Example:
     %       d = patworks.datasets.load("tablets");
     %       tr = d.role("transfer");               % 40 tablets on both instruments

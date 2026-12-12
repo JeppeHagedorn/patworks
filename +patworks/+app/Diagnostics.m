@@ -183,7 +183,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       sampleDiagnostics with A = 2). RobustPLS defines T² robustly:
     %       one ellipse for every row, its robust score centre and
     %       covariance of the pair (ScoreCenter, ScoreCovariance) with the
-    %       cutoff χ²(C; 2) (Hubert & Vanden Branden 2003, as its score
+    %       cutoff χ²^-1(C; 2) (Hubert & Vanden Branden 2003, as its score
     %       distance). KernelPLS has no T² (sampleDiagnosticsSupport): no
     %       ellipse, and the info line says why.
     %
@@ -3724,7 +3724,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function [aids, info] = scoreEllipses(obj, calScores, pair, aids)
             % The T² ellipses of a score pair, as the model defines its T²:
             % RobustPLS the robust score-distance cutoff of the pair (its
-            % robust centre and covariance, chi2(C; 2); Hubert & Vanden
+            % robust centre and covariance, chi2^-1(C; 2); Hubert & Vanden
             % Branden 2003), the same for every row; a model whose T² is not
             % defined (KernelPLS) none; otherwise the 2-component Hotelling
             % ellipses: the calibration limit (dashed, for the calibration

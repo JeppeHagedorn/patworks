@@ -38,12 +38,39 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       ShowControls - popup menus and Previous/Next buttons in the
     %       scores figures that change the plotted components ([] = only
     %       when Visible is "on"; true or false decides explicitly)
-    %   Options of the interactive views: Components, InitialComponent,
-    %   SampleIDs, OriginalRows, TestOriginalRows, ValidationOriginalRows
-    %   (sample labels and source rows), Colors, Colormap, Columns and
-    %   ShareYLim (layout), YScoreMode (inner relations), Method and NJobs
-    %   (Cook's distance), ViewMode and AnnotateFlagged (outlier triage),
-    %   Seed and NumBootstraps (getValidationStatistics), Visible, FigSize.
+    %   Options of the interactive views (create...Plot and get... methods):
+    %       Components       - component numbers or LV counts shown
+    %                          ([] = all fitted)
+    %       InitialComponent - LV count shown first by
+    %                          createInfluenceExplorer ([] = the fitted count)
+    %       SampleIDs, OriginalRows, TestOriginalRows, ValidationOriginalRows
+    %                        - sample labels and source rows ([] = the
+    %                          inspector's labels and rows 1..N)
+    %       Colors, Colormap - colours ([] = the PATworks style)
+    %       Columns          - panels per row in createInnerRelationsPlot
+    %                          (default 0 = automatic)
+    %       ShareYLim        - one y-range for every inner-relation panel
+    %                          (default [] = true only for "direct-scores")
+    %       YScoreMode       - inner-relation y scores: "deflated" (default),
+    %                          "unit-direction", "direct-scores" or "projection"
+    %       IncludeTest, IncludeValidation - overlay the test and validation
+    %                          sets (default true)
+    %       Method           - Cook's distance: "conditional" (default; LVs and
+    %                          preprocessing fixed, the classical formula) or
+    %                          "refit" (refit without each sample); see
+    %                          patworks.outliers.CooksDistance
+    %       NJobs            - workers for Method="refit" (default "auto")
+    %       ViewMode         - outlier triage view: "2d" (default) or "3d"
+    %       AnnotateFlagged  - label the flagged samples in the triage view
+    %                          (default true)
+    %       Seed, NumBootstraps - getValidationStatistics batch bootstrap:
+    %                          seed (default 2300) and number of resamples
+    %                          (default 0 = no intervals)
+    %       Visible          - "on" (default) or "off"
+    %       FigSize          - [width height] in inches (defaults: [9.2 6.4]
+    %                          triage, [12 6] influence explorer, [6 6] or
+    %                          [8 4] single plots, [] = automatic for inner
+    %                          relations)
     %
     %   Properties: RMSETrain, RMSETest, RMSEVal, R2..., SEP..., Syx...,
     %   Slope... (per dataset), HotellingT2Limit, QResidualsLimit, Model,

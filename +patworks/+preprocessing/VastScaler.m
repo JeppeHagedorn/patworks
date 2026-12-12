@@ -22,6 +22,14 @@ classdef VastScaler < patworks.preprocessing.internal.ColumnAffine
     %       Scale        - divisors (zero divisors become 1)
     %   inverseTransform(FITTED,Z) restores the original units.
     %
+    %   Notes:
+    %       Spreads come from the uncentred calibration data. "iqr" uses
+    %       linear-interpolation quantiles at position 1 + (n-1)*q
+    %       (Hyndman and Fan type 7, as numpy's default). "level" divides
+    %       by the mean, so a variable with a negative mean changes sign;
+    %       "vast" divides by SD^2/mean, likewise signed, and a variable
+    %       with mean 0 gets divisor 1. Any divisor of exactly 0 becomes 1.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

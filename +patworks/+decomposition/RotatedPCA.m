@@ -39,6 +39,12 @@ classdef RotatedPCA < patworks.Transformer
     %       their sum of squared loadings, and the sign is chosen so that
     %       the large loadings are positive.
     %
+    %   References:
+    %       Kaiser, H.F. (1958). The varimax criterion for analytic rotation in
+    %         factor analysis. Psychometrika 23, 187-200.
+    %       Clarkson, D.B. and Jennrich, R.I. (1988). Quartic rotation criteria
+    %         and algorithms. Psychometrika 53, 251-259.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration");

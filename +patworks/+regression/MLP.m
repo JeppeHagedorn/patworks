@@ -77,6 +77,14 @@ classdef MLP < patworks.regression.internal.NativeRegressorBase & patworks.inter
     %       network: the early-stopping rows come from the training fold.
     %       Guide: docs/MODELS.md (neural networks).
     %
+    %   References:
+    %       Rumelhart, D.E., Hinton, G.E. and Williams, R.J. (1986). Learning
+    %         representations by back-propagating errors. Nature 323, 533-536.
+    %       Kingma, D.P. and Ba, J. (2015). Adam: a method for stochastic
+    %         optimization. ICLR 2015.
+    %       Loshchilov, I. and Hutter, F. (2019). Decoupled weight decay
+    %         regularization. ICLR 2019 (AdamW).
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");

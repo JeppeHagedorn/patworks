@@ -33,6 +33,14 @@ classdef StreamingRX
     %       at the first call; a different band count later is an error. Create
     %       a new detector for a new acquisition.
     %
+    %   References:
+    %       Reed, I.S. and Yu, X. (1990). Adaptive multiple-band CFAR detection
+    %         of an optical pattern with unknown spectral distribution. IEEE
+    %         Trans. Acoust. Speech Signal Process. 38, 1760-1770.
+    %       The exponentially weighted background, the sparse random projection
+    %       and UpdateLimit are PATworks additions; the paper uses a local
+    %       window.
+    %
     %   Example:
     %       rng(2); lines = randn(30, 40, 20);
     %       lines(20, 10, :) = lines(20, 10, :) + 5;

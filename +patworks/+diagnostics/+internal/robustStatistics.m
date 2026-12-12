@@ -11,7 +11,7 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %   Definitions (Hubert & Vanden Branden 2003, sec. 5; RSIMPLS):
     %       ScoreDistance      SD = sqrt((t-mu)'*inv(Sigma)*(t-mu)), mu and
     %                          Sigma the robust centre and covariance of the
-    %                          scores; cutoff sqrt(chi2(C; A)).
+    %                          scores; cutoff sqrt(chi2^-1(C; A)).
     %       OrthogonalDistance OD = ||x - mx - P*t||; cutoff (m + s*z_C)^(3/2)
     %                          with m and s the univariate MCD location and
     %                          scale of OD^(2/3) of the training rows (subset
@@ -20,7 +20,7 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %                          Branden 2005).
     %       StandardizedResidual r/sigma_K, sigma_K^2 the robust residual
     %                          variance of response K; cutoff
-    %                          sqrt(chi2(C; 1)).
+    %                          sqrt(chi2^-1(C; 1)).
     %       T2 = SD^2 and Q = OD^2, with the squared cutoffs as limits (the
     %       same for calibration and new rows), so
     %       ReducedT2 and ReducedQ exceed 1 exactly where SD and OD exceed

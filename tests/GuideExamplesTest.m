@@ -65,7 +65,8 @@ classdef GuideExamplesTest < matlab.unittest.TestCase
             % be placed in context by at least one guide or concept page.
             files = [dir(fullfile(testCase.Root, "docs", "*.md")); ...
                 dir(fullfile(testCase.Root, "docs", "concepts", "*.md"))];
-            files = files(~strcmp({files.name}, 'METHODS_COVERAGE.md'));
+            % Generated catalogues list every name without placing it.
+            files = files(~ismember({files.name}, {'METHODS_COVERAGE.md', 'ERROR_IDS.md'}));
             text = strjoin(string(arrayfun(@(f) fileread(fullfile(f.folder, f.name)), files, ...
                 UniformOutput=false)), newline);
             sources = dir(fullfile(testCase.Root, "+patworks", "**", "*.m"));

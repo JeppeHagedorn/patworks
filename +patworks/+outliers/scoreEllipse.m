@@ -6,7 +6,7 @@ function ellipse = scoreEllipse(scores, options)
     %   PLS): the region in which a new sample from the calibration
     %   population falls with 95 % probability. Its boundary is the
     %   Hotelling T² limit for k = 2 components and a new sample,
-    %   k(n²-1)/(n(n-k))·F(Confidence; k, n-k), around the mean and the
+    %   k(n²-1)/(n(n-k))·F^-1(Confidence; k, n-k), around the mean and the
     %   covariance (n-1 divisor) of the plotted calibration scores, so the
     %   ellipse is rotated when the scores are correlated (RotatedPCA,
     %   SparsePCA). Use it to draw the limit on a scores plot (what
@@ -40,6 +40,13 @@ function ellipse = scoreEllipse(scores, options)
     %       The limit is for a new sample; calibration samples have a
     %       slightly lower exact limit (HotellingT2.CalibrationLimit).
     %       Guide: docs/DIAGNOSTICS.md.
+    %
+    %   References:
+    %       Hotelling, H. (1931). The generalization of Student's ratio. Ann.
+    %         Math. Stat. 2, 360-378.
+    %       Tracy, N.D., Young, J.C. and Mason, R.L. (1992). Multivariate
+    %         control charts for individual observations. J. Qual. Technol. 24,
+    %         88-95.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

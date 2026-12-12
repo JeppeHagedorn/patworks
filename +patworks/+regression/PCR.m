@@ -35,6 +35,12 @@ classdef PCR < patworks.regression.internal.LinearRegressor
     %       small but predictive component can come late.
     %       Guide: docs/MODELS.md (PLS, PCR and MLR).
     %
+    %   References:
+    %       Massy, W.F. (1965). Principal components regression in exploratory
+    %         statistical research. J. Am. Stat. Assoc. 60, 234-256.
+    %       Jolliffe, I.T. (1982). A note on the use of principal components in
+    %         regression. Appl. Stat. 31, 300-303.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       model = fit(patworks.regression.PCR(NumComponents=6), d.role("calibration"));

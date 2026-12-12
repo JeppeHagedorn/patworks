@@ -42,6 +42,14 @@ function result=permutationShapley(model,X,background,options)
     %       many variables must be grouped explicitly; nothing is subsampled.
     %       Guide: docs/EXPLAINABILITY.md.
     %
+    %   References:
+    %       Shapley, L.S. (1953). A value for n-person games. In: Kuhn, H.W. and
+    %         Tucker, A.W. (eds.), Contributions to the Theory of Games II,
+    %         Princeton University Press, 307-317.
+    %       Strumbelj, E. and Kononenko, I. (2014). Explaining prediction models
+    %         and individual predictions with feature contributions. Knowl. Inf.
+    %         Syst. 41, 647-665.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       cal = d.role("calibration"); test = d.role("test");

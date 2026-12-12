@@ -22,11 +22,10 @@ classdef AddNoise < patworks.augmentation.Augmenter
     %
     %   Notes:
     %       Exponential noise is centred (draw - Scale), so like Gaussian noise
-    %       it does not raise the baseline; up to 0.18 it was the raw positive
-    %       draw (mean Scale). Poisson noise is centred too (counts minus their
-    %       mean X); up to 0.20 it was Scale*N, which scaled every spectrum by
-    %       1 + Scale on average (as chemotools). Each transform draws new noise, also with Scale=0 (the
-    %       stream still advances). See Augmenter for use in pipelines.
+    %       it does not raise the baseline. Poisson noise is centred too
+    %       (counts minus their mean X), so it does not scale the spectrum.
+    %       Each transform draws new noise, also with Scale=0 (the stream
+    %       still advances). See Augmenter for use in pipelines.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

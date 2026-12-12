@@ -84,9 +84,9 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                             the fit has no deletion influence)
     %       ReducedT2           - T2 over the limit of its cohort: training
     %                             rows the exact calibration limit
-    %                             (N-1)^2/N*Beta(C; A/2, (N-A-1)/2), other
+    %                             (N-1)^2/N*Beta^-1(C; A/2, (N-A-1)/2), other
     %                             rows the new-row limit
-    %                             A(N^2-1)/(N(N-A))*F(C; A, N-A) (Tracy, Young
+    %                             A(N^2-1)/(N(N-A))*F^-1(C; A, N-A) (Tracy, Young
     %                             & Mason 1992); comparable across models
     %       ReducedQ, NormalizedCooksD - Q and CooksDistance divided by their
     %                             limits (above 1 = above)
@@ -110,8 +110,8 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                   (residual over the robust residual SD)
     %
     %   Result LIMITS (struct): T2CalibrationLimit and T2PredictionLimit
-    %   (the T² limits of training and other rows; T2Critical, kept for
-    %   callers of 0.20, equals T2CalibrationLimit), QCritical, CooksDCutoff
+    %   (the T² limits of training and other rows; T2Critical equals
+    %   T2CalibrationLimit), QCritical, CooksDCutoff
     %   (4/N, a screening line), StudentizedCutoff (2), Confidence,
     %   Response, Method, NumTraining, NumComponents, ModelKind, Unavailable
     %   (table of the columns that are NaN and why), TrainingOnly (table of
@@ -121,11 +121,11 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %   rank-deficient X; T² and its limits, leverage, the studentized
     %   residual and Cook's distance then all use those) and References;
     %   PLSDA adds
-    %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2(C;A))),
+    %   Classes and Class; RobustPLS adds ScoreCutoff (sqrt(chi2^-1(C; A))),
     %   OrthogonalCutoff ((m + s*z_C)^(3/2), univariate MCD of OD^(2/3) of
     %   the training rows; an OD at its row's rounding level is 0, as
     %   RobustPLS counts it, so a rank-A X gives a cutoff of 0) and
-    %   StandardizedResidualCutoff (sqrt(chi2(C;1))).
+    %   StandardizedResidualCutoff (sqrt(chi2^-1(C; 1))).
     %   Limits a model does not define are NaN.
     %
     %   Notes:

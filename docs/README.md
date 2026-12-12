@@ -81,6 +81,7 @@ PATworks** (desktop MATLAB).
 | [Handoff expansion](HANDOFF_EXPANSION.md) | Input identity checks, physical registration and model handoff |
 | [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
 | [Performance](PERFORMANCE.md) | Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off |
+| [Error and warning identifiers](ERROR_IDS.md) | Catch or silence one error or warning: every identifier with its message and the functions that raise it |
 | [Visual style](VISUAL_STYLE.md) | The palette, typography and interaction rules every figure follows |
 | [Continuous integration](CI.md) | How the test suite runs on GitHub Actions |
 

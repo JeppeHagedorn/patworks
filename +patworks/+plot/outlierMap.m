@@ -15,12 +15,12 @@ function h = outlierMap(model, data, options)
     %
     %   Both statistics are plotted on their own (squared) scale. T² uses
     %   patworks.outliers.HotellingT2 with its limit for new samples,
-    %   A(n²-1)/(n(n-A))·F (PredictionLimit; calibration samples have the
-    %   slightly lower exact limit in H.Info.T2CalibrationLimit), and Q uses
-    %   patworks.outliers.QResiduals (Jackson-Mudholkar limit by default),
-    %   in the units of the model input (after preprocessing). The limits
-    %   are set on the Calibration data; by default the rows of D with
-    %   Role "calibration", or all of D when it has none.
+    %   A(n²-1)/(n(n-A))·F^-1(PredictionLimit; A, n-A) (calibration samples
+    %   have the slightly lower exact limit in H.Info.T2CalibrationLimit),
+    %   and Q uses patworks.outliers.QResiduals (Jackson-Mudholkar limit by
+    %   default), in the units of the model input (after preprocessing). The
+    %   limits are set on the Calibration data; by default the rows of D
+    %   with Role "calibration", or all of D when it has none.
     %
     %   Options:
     %       Calibration - SpectralData or matrix that sets the limits
