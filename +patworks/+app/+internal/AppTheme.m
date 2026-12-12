@@ -92,6 +92,13 @@ classdef AppTheme
                 return
             end
             margin = [40 70];   % room for a menu bar, dock or task bar
+            if isOnline()
+                % MATLAB Online lists its figures in a column right of the
+                % window (about 150 px on an iPad): leave room for it, or
+                % the right edge of the window (Redo, a panel's buttons) is
+                % cut off.
+                margin(1) = 170;
+            end
             windowSize = min(windowSize, screen(3:4) - margin);
             corner = screen(1:2) + max(0, floor((screen(3:4) - windowSize) / 2));
             position = [corner windowSize];
@@ -122,5 +129,15 @@ classdef AppTheme
             T = patworks.app.internal.AppTheme;
             set(button, 'BackgroundColor', T.Accent, 'FontColor', [1 1 1], 'FontWeight', 'bold');
         end
+    end
+end
+
+function tf = isOnline()
+    % True in MATLAB Online (false where that cannot be told).
+    tf = false;
+    try
+        tf = logical(matlab.internal.environment.context.isMATLABOnline);
+    catch
+        % An internal function that moved or is missing: a desktop session.
     end
 end

@@ -171,6 +171,101 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(w.Removed, 2);
         end
 
+        function commandWorksAsControl(testCase)
+            % iPad check 2026-12-12: an iPad keyboard sends Command
+            % (MATLAB: "command"; a browser may say "meta"). Every
+            % shortcut takes it as it takes Ctrl.
+            w = testCase.launch();
+            w.setCount(1);
+            w.setCount(2);
+            w.setCount(3);
+            press(w, 'z', {'command'});
+            testCase.verifyEqual(w.count(), 2);
+            press(w, 'z', {'shift', 'command'});
+            testCase.verifyEqual(w.count(), 3);
+            press(w, 'z', {'meta'});
+            testCase.verifyEqual(w.count(), 2);
+            press(w, 'y', {'command'});
+            testCase.verifyEqual(w.count(), 3);
+            press(w, 'c', {'command'});
+            testCase.verifyTrue(startsWith(w.Status, ["Code copied", "No clipboard"]));
+            testCase.verifyEqual(w.LastKey, "command+c");
+            testCase.verifyEmpty(w.Keys, 'Command shortcuts never reach onKey.');
+        end
+
+        function commandPeriodAndClearDoWhatEscDoes(testCase)
+            % No Esc key on an iPad: Cmd+. (Ctrl+.) and the Clear button
+            % of the status bar hide the help and reach onKey as Esc.
+            w = testCase.launch();
+            w.showHelp(true);
+            press(w, 'period', {'command'});
+            testCase.verifyFalse(w.HelpShown);
+            testCase.verifyEqual(w.Keys, "escape");
+            press(w, 'period', {'control'});
+            testCase.verifyEqual(w.Keys, ["escape", "escape"]);
+            w.showHelp(true);
+            clear = control(w, 'ClearSelection');
+            testCase.verifyEqual(string(clear.Text), "Clear");
+            click(clear);
+            testCase.verifyFalse(w.HelpShown);
+            testCase.verifyEqual(w.Keys, ["escape", "escape", "escape"]);
+            % A plain period is no shortcut.
+            press(w, 'period', {});
+            testCase.verifyEqual(w.Keys(end), "period");
+            % No long runs here: no Stop button.
+            stop = control(w, 'StopRun');
+            testCase.verifyEqual(string(stop.Visible), "off");
+            texts = string(get(findall(control(w, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
+            testCase.verifyTrue(all(ismember(["Cmd+.", "Shift+arrows", "0", "Toolbar"], texts)));
+        end
+
+        function plotsZoomAndPanFromKeysAndToolbar(testCase)
+            % A trackpad in MATLAB Online on an iPad may deliver no scroll
+            % or drag to a plot: + - 0 and Shift+arrows, and the axes
+            % toolbar, zoom and pan the plot (PlotNavigation).
+            w = testCase.launch();
+            P = patworks.app.internal.PlotNavigation;
+            fig = uifigure('Visible', 'off');
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig, 'XLim', [0 10], 'YLim', [0 4]);
+            w.navigatePlot("in", ax);
+            testCase.verifyEqual(ax.XLim, [2.5 7.5], AbsTol=1e-12);
+            testCase.verifyEqual(ax.YLim, [1 3], AbsTol=1e-12);
+            w.navigatePlot("right", ax);
+            testCase.verifyEqual(ax.XLim, [3.75 8.75], AbsTol=1e-12);
+            w.navigatePlot("down", ax);
+            testCase.verifyEqual(ax.YLim, [0.5 2.5], AbsTol=1e-12);
+            w.navigatePlot("out", ax);
+            testCase.verifyEqual(diff(ax.XLim), 10, AbsTol=1e-12);
+            w.navigatePlot("reset", ax);
+            testCase.verifyEqual(ax.XLim, [0 10]);
+            testCase.verifyEqual(ax.YLim, [0 4]);
+            % Along the axis only, with the view's own reset.
+            resets = containers.Map('KeyType', 'char', 'ValueType', 'double');
+            resets('n') = 0;
+            P.configure(ax, "x", @() bump(resets));
+            w.navigatePlot("in", ax);
+            testCase.verifyEqual(ax.XLim, [2.5 7.5], AbsTol=1e-12);
+            testCase.verifyEqual(ax.YLim, [0 4]);
+            w.navigatePlot("up", ax);
+            testCase.verifyEqual(ax.YLim, [0 4]);
+            w.navigatePlot("reset", ax);
+            testCase.verifyEqual(resets('n'), 1);
+            % The toolbar: zoom in, zoom out, pan, reset as push buttons.
+            P.install(ax, @(action) w.navigatePlot(action, ax));
+            tags = string(get(ax.Toolbar.Children, 'Tag'));
+            testCase.verifyTrue(all(ismember(["PATworksNavin", "PATworksNavout", "PATworksNavleft", ...
+                "PATworksNavright", "PATworksNavreset"], tags)));
+            zoomIn = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavin');
+            before = diff(ax.XLim);
+            zoomIn.ButtonPushedFcn(zoomIn, []);
+            testCase.verifyEqual(diff(ax.XLim), before / 2, AbsTol=1e-9);
+            % A window without plots leaves + - 0 to onKey.
+            press(w, 'equal', {});
+            press(w, '0', {});
+            testCase.verifyEqual(w.Keys, ["equal", "0"]);
+        end
+
         function helpOverlayHasAFrameAndACloseButton(testCase)
             w = testCase.launch();
             w.showHelp(true);
@@ -396,6 +491,10 @@ end
 
 function recordInto(store, data)
     store(double(store.Count) + 1) = data;
+end
+
+function bump(counter)
+    counter('n') = counter('n') + 1;
 end
 
 function click(button)

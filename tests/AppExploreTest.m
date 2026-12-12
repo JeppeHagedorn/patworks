@@ -106,6 +106,31 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Samples.Occurrence, [1; 1]);
         end
 
+        function scatterTilesZoomAndPanWithoutDragging(testCase)
+            % iPad check 2026-12-12: drag-to-pan worked in the lower plot
+            % only. Every tile has toolbar buttons (both axes in a scatter
+            % tile) and the keys act on the plot under the pointer; the
+            % selection is untouched.
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            ax = app.Plots.Map.Axes;
+            x = ax.XLim;
+            y = ax.YLim;
+            app.navigatePlot("in", ax);
+            testCase.verifyEqual(diff(ax.XLim), diff(x) / 2, RelTol=1e-9);
+            testCase.verifyEqual(diff(ax.YLim), diff(y) / 2, RelTol=1e-9);
+            app.navigatePlot("up", ax);
+            testCase.verifyEqual(mean(ax.YLim), mean(y) + diff(y) / 8, RelTol=1e-9);
+            for view = [app.Plots.Map, app.Plots.Diagnostics]
+                buttons = string(get(view.Axes.Toolbar.Children, 'Tag'));
+                testCase.verifyTrue(all(ismember(["PATworksNavin", "PATworksNavout", ...
+                    "PATworksNavup", "PATworksNavdown", "PATworksNavreset"], buttons)));
+            end
+            testCase.verifyEmpty(app.Selection);
+            app.navigatePlot("reset", ax);
+            testCase.verifyEqual(ax.XLim, x, RelTol=1e-9);
+        end
+
         function umapIsComputedOnDemandAndPlacesTheTestRows(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()}));

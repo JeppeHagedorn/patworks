@@ -867,6 +867,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.IsRunning = true;
             obj.CancelRequested = false;
+            obj.showRunning(true);
             running = onCleanup(@() obj.endRun());
             stopwatch = tic;
             done = zeros(0, 1);
@@ -1379,6 +1380,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if any(ismember(rows, obj.State.FlagRows))
                 obj.unflag(rows);
             end
+        end
+
+        function tf = hasRuns(~)
+            % Long runs: the status bar has Stop.
+            tf = true;
+        end
+
+        function stopRun(obj)
+            obj.cancelRun();
         end
 
         function handled = onKey(obj, event)
@@ -2344,6 +2354,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.IsRunning = true;
             obj.CancelRequested = false;
+            obj.showRunning(true);
             running = onCleanup(@() obj.endRun());
             for g = 1:count
                 if ~isempty(parts{g})
@@ -2458,6 +2469,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.IsRunning = true;
             obj.CancelRequested = false;
+            obj.showRunning(true);
             running = onCleanup(@() obj.endRun());
             for k = 1:count
                 if finished(k)
@@ -3178,6 +3190,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if isvalid(obj)
                 obj.IsRunning = false;
                 obj.CancelRequested = false;
+                obj.showRunning(false);
             end
         end
 
@@ -3188,10 +3201,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, row, heading, 'fit', row, ...
-                heading, 2 * T.RowHeight, row, '1x'};
+            % The compute buttons take two rows (five full labels did not
+            % fit a 340 px sidebar); the sample text has four lines and
+            % wraps; the sidebar scrolls when the window is too short for
+            % it (an iPad), so the flag row and list are never squeezed
+            % away.
+            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, row, heading, 'fit', ...
+                2 * row + T.Spacing / 2, heading, 4 * 16, row, 5 * row};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
+            side.Scrollable = 'on';
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
 
             summary = obj.dataSummary();
@@ -3257,7 +3276,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Form = patworks.app.internal.SettingsForm(side, ...
                 Callback=@(name, value) obj.guarded(@() obj.onExplainEdited(name, value)), EmptyText="");
             obj.own(obj.Form);
-            computeRow = uigridlayout(side, [1 5], 'ColumnWidth', {'1x', '1x', '1x', '1x', '1x'}, plain{:});
+            computeRow = uigridlayout(side, [2 3], 'ColumnWidth', {'1x', '1x', '1x'}, ...
+                'RowHeight', {row, row}, 'RowSpacing', T.Spacing / 2, plain{:});
             obj.UI.CV = uibutton(computeRow, 'Text', 'CV', 'Tag', 'RunCV', ...
                 'Tooltip', 'Run cross-validation (R)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.runCrossValidation()));
@@ -3303,10 +3323,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             holder = uipanel(area, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
             layout = tiledlayout(holder, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
             obj.Layout.Stack = layout;
+            % Each upper tile keeps its legend inside its own axes, where
+            % the points leave room ("best"): two legends above the tiles
+            % ran into each other in a narrow window.
             obj.Views.Map = patworks.app.internal.ScatterView(nexttile(layout, 1), Title="Sample map", ...
-                Tag="MapPlot", MaxLabels=1, FixedHeader=true);
+                Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="best");
             obj.Views.Predictions = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
-                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true);
+                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true, LegendLocation="best");
             obj.Axes.Map = obj.Views.Map.Axes;
             obj.Axes.Predictions = obj.Views.Predictions.Axes;
             for view = [obj.Views.Map, obj.Views.Predictions]
@@ -3568,22 +3591,27 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     aids.X = calLimit;
                     aids.Y = L.QCritical;
-                    aids.Name = sprintf('%g %% limits (T² of the calibration rows, Q)', 100 * L.Confidence);
+                    % The legend names the limits in a few words; their
+                    % values go to the info line (a long legend entry ran
+                    % into the next tile's legend).
+                    aids.Name = sprintf('%g %% limits', 100 * L.Confidence);
+                    limitText = string(sprintf('%g %% limits · T² %.3g calibration', 100 * L.Confidence, calLimit));
                     if isfinite(newLimit) && abs(newLimit - calLimit) > 1e-9 * max(abs(calLimit), realmin)
                         top = max([y; L.QCritical; 0]) * 1.05;
                         aids.CurveX = [newLimit newLimit];
                         aids.CurveY = [0 top];
-                        aids.CurveName = sprintf(['%g %% limits: T² %.3g for calibration rows, %.3g ' ...
-                            '(prediction) for new rows; Q %.3g'], 100 * L.Confidence, calLimit, newLimit, ...
-                            L.QCritical);
+                        aids.CurveName = aids.Name;
+                        limitText = limitText + sprintf(', %.3g new rows', newLimit);
                     end
-                    labels = [label + " T²", label + " Q", "Hotelling T² against Q of this model"];
+                    % Short enough for a tile of a 1024 px window.
+                    limitText = limitText + sprintf(' · Q %.3g', L.QCritical);
+                    labels = [label + " T²", label + " Q", limitText];
                     if obj.triageKind() == "robustpls"
                         labels = [label + " T² (squared robust score distance)", ...
                             label + " Q (squared orthogonal distance)", ...
                             "Robust distances of RSIMPLS (Hubert & Vanden Branden 2003) and their cutoffs"];
                     elseif obj.triageKind() == "plsda"
-                        labels(3) = "Hotelling T² against Q of the PLS-DA latent space";
+                        labels(3) = "PLS-DA · " + limitText;
                     end
                 case "cooks"
                     % Cook's distance is a deletion statistic of the

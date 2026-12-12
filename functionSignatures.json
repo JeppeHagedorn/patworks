@@ -1136,6 +1136,12 @@
       {"name": "value", "kind": "required", "type": ["numeric", "scalar", ">=0", "<=1"]}
     ]
   },
+  "patworks.app.VariableSelection.showComparison": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},
+      {"name": "kind", "kind": "required", "type": ["choices={'cv','runs'}"]}
+    ]
+  },
   "patworks.app.VariableSelection.selectRun": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.VariableSelection"]},

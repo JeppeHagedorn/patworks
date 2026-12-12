@@ -49,7 +49,8 @@ classdef ScatterView < handle
     %                   text the tiled layout does not measure, so changing
     %                   it never changes the layout (default false)
     %       LegendLocation - "northoutside" (default: one row above the
-    %                   plot) or a corner inside it ("northwest", ...)
+    %                   plot), a corner inside it ("northwest", ...) or
+    %                   "best" (inside, where the points leave room)
     %
     %   Methods:
     %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
@@ -164,7 +165,7 @@ classdef ScatterView < handle
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
                 options.FixedHeader (1,1) logical = false
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
-                    ["northoutside", "northwest", "northeast", "southwest", "southeast"])} = "northoutside"
+                    ["northoutside", "northwest", "northeast", "southwest", "southeast", "best"])} = "northoutside"
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
@@ -180,6 +181,9 @@ classdef ScatterView < handle
             end
             ax.Interactions = [panInteraction, zoomInteraction];
             ax.TitleHorizontalAlignment = 'left';
+            % The window's toolbar buttons and keys (PlotNavigation) reset
+            % the view as a double-click does.
+            patworks.app.internal.PlotNavigation.configure(ax, "xy", @() obj.resetByUser());
             if options.FixedHeader
                 % Title and info as text the tiled layout does not measure
                 % (TileHeader): changing them never changes the layout.
@@ -543,6 +547,15 @@ classdef ScatterView < handle
             obj.LegendHeld = held;
             if ~held && obj.LegendStale
                 obj.drawLegend();
+            end
+        end
+
+        function resetByUser(obj)
+            %resetByUser - What a double-click does: ResetFcn, else resetView
+            if isempty(obj.ResetFcn)
+                obj.resetView();
+            else
+                feval(obj.ResetFcn);
             end
         end
 

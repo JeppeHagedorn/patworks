@@ -896,6 +896,15 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.stepValue(-offset);
         end
 
+        function tf = hasRuns(~)
+            % Long runs: the status bar has Stop.
+            tf = true;
+        end
+
+        function stopRun(obj)
+            obj.cancelRun();
+        end
+
         function handled = onKey(obj, event)
             % ← → step through the grid; R runs; Esc stops a run, else clears the mark.
             handled = false;
@@ -1737,6 +1746,7 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function syncRunButton(obj)
             T = patworks.app.internal.AppTheme;
+            obj.showRunning(obj.IsRunning);
             if obj.IsRunning
                 set(obj.UI.Run, 'Text', 'Cancel', 'Tooltip', 'Stop after the current value', ...
                     'FontColor', T.Error);

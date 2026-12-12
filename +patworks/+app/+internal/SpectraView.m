@@ -256,6 +256,9 @@ classdef SpectraView < handle
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
             ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
+            % The window's toolbar buttons and keys (PlotNavigation) reset
+            % the view as a double-click does.
+            patworks.app.internal.PlotNavigation.configure(ax, "x", @() obj.resetByUser());
             try
                 ax.Toolbar.Visible = 'off';   % it floats over the data; Reset view is in the window
             catch
@@ -662,6 +665,15 @@ classdef SpectraView < handle
             % the tick labels again.
             if ax.YLimMode ~= "manual" || ~isequal(ax.YLim, target)
                 ax.YLim = target;
+            end
+        end
+
+        function resetByUser(obj)
+            %resetByUser - What a double-click does: ResetFcn, else resetView
+            if isempty(obj.ResetFcn)
+                obj.resetView();
+            else
+                feval(obj.ResetFcn);
             end
         end
 

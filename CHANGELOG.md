@@ -5,6 +5,36 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Apps on an iPad (the owner's check of 2026-12-12 in MATLAB Online with
+  trackpad and keyboard; docs/APPS.md, "On a tablet"):
+  - Cmd works as Ctrl in every shortcut (`command` and `meta`; undo, redo
+    with Cmd+Shift+Z or Cmd+Y, copy), also in read-only script areas.
+  - Esc has a second key, Cmd+. (Ctrl+.), and on-screen controls: a
+    **Clear** button in the status bar of every window (what Esc does),
+    a **Stop** button in windows with long runs (Model, Classification,
+    VariableSelection, Diagnostics importance, Shapley and refit Cook's),
+    on while a run is in progress; the help overlay keeps its × button.
+  - Every data plot zooms and pans without a scroll or drag: push buttons
+    in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
+    resizes) and + - 0 and Shift+arrows on the plot under the pointer
+    (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
+    Click and drag selection are unchanged.
+  - `patworks.app.VariableSelection`: the selection frequency is half the
+    upper stack with readable ticks and the threshold line; the per-run
+    heat map moved to the lower plot (**Compare the runs by**: CV error or
+    Selection per run, V, `showComparison`), at most seven rows of about
+    16 px with a note naming the rows shown, its colour bar beside it; the
+    proposed-regions panel is 280 px wide and fits a 1024 px window. New
+    gallery state `vs-runs-heatmap`.
+  - `patworks.app.Diagnostics`: each upper tile has its own legend inside
+    its plot (`LegendLocation="best"`) with short entries; the T² and Q
+    limit values moved to the info line; the Explain buttons are in two
+    rows; the sample text wraps over four lines; the sidebar scrolls.
+  - In MATLAB Online a window leaves room for the figure list on its right
+    (its right edge was cut off).
+  - `examples/ipadCheck.m`: `Windows="Keys"` opens a probe that lists the
+    keys, scrolls and presses MATLAB receives; the help and docs give an
+    `addpath` that works from any folder.
 - Pre-v1.0 review of the apps, metrics and docs:
   - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
     the two cross-validations whenever both are given, also on

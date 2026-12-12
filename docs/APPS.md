@@ -234,23 +234,29 @@ window: open it without `Classes=`).
 ## Keyboard and mouse
 
 Shortcuts work while the focus is not in a text field (keys typed into a
-field are the field's own). In a read-only script area (the code pane of
+field are the field's own). Cmd works as Ctrl in every shortcut (Mac and
+iPad keyboards; MATLAB reports the modifier as `command`, a browser may say
+`meta`; all three are accepted). In a read-only script area (the code pane of
 CVScheme, Explore and Preprocessing, the Workbench script) only undo, redo
-and F1 work, plus the Workbench stage keys (↑ ↓, 1-8); arrows, Esc, Delete
-and Enter stay the script's, so reading or copying it never changes the
+(Ctrl or Cmd) and F1 work, plus the Workbench stage keys (↑ ↓, 1-8);
+arrows, Esc (and Cmd+.), Delete, Enter and + - 0 stay the script's, so reading or copying it never changes the
 selection, and Ctrl+C copies the text selected in it. F1 shows the
 shortcuts, and the mouse actions, in an overlay at the top right of the
 plots, with a button that opens this guide.
 
 | Key | Action |
 | --- | --- |
-| Ctrl+Z (Cmd+Z) | Undo |
-| Ctrl+Shift+Z or Ctrl+Y | Redo |
+| Ctrl+Z or Cmd+Z | Undo |
+| Ctrl+Shift+Z, Ctrl+Y (Cmd+Shift+Z, Cmd+Y) | Redo |
 | ↑ ↓ | Select the previous or next item (a step in Preprocessing) |
 | Delete | Remove the selected item |
-| Ctrl+C | Copy as code |
-| F1 | Show or hide the help |
-| Esc | Hide the help; clear the named spectrum; in Data also clear the selection and end **Brush to cut**; in Model, Classification and VariableSelection stop a run |
+| Ctrl+C or Cmd+C | Copy as code |
+| F1 | Show or hide the help (its × button closes it) |
+| Esc, or Cmd+. (Ctrl+.) | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics). The **Clear** button of the status bar does the same, and **Stop** stops a run |
+| + (=), - | Zoom in or out on the plot under the pointer, about the centre of its view (spectra along the axis) |
+| Shift+← → (↑ ↓) | Pan that plot by a quarter of its view (↑ ↓ in scatter plots only) |
+| 0 | Reset that plot's view (as a double-click) |
+| V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
 | B | Preprocessing: spectra before or after the selected step |
 | A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
 | X, Y (Shift: back) | Diagnostics: the next component on x or y of the scores map |
@@ -264,6 +270,7 @@ plots, with a button that opens this guide.
 | Drag | Pan along the axis (Data with **Brush to cut** on: cut the range) |
 | Scroll | Zoom along the axis |
 | Double-click | Reset the view (the **Reset view** button does the same) |
+| Toolbar (top right of a plot, on hover) | Zoom in, zoom out, pan left and right (up and down in scatter plots), reset the view |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
 
 Every window names a sample the same way: its SampleID and row (*S017 ·
@@ -275,6 +282,38 @@ adds what it knows (cohort, reference, prediction). In the scatter plots of
 Explore, Model and Classification a click acts on release and only when
 the pointer moved at most 3 pixels, so a drag pans and never selects; a
 click on empty space clears the selection.
+
+### On a tablet (MATLAB Online on an iPad)
+
+The iPad check of 2026-12-12 (MATLAB Online in Safari, iPad with trackpad
+and keyboard) showed what such a setup does not deliver: an iPad keyboard
+has no Esc key and sends Command for shortcuts; a two-finger scroll did not
+zoom a plot and a drag panned only some plots; a pinch is the browser's
+own page zoom, which MATLAB never receives. So every action now has a way
+that needs neither Esc nor a gesture:
+
+- Cmd works as Ctrl (Cmd+Z, Cmd+Shift+Z, Cmd+Y, Cmd+C).
+- Cmd+. (the Apple convention for cancel; Ctrl+. too) is Esc. The status
+  bar's **Clear** button does what Esc does; its **Stop** button (in the
+  windows with long runs: Model, Classification, VariableSelection,
+  Diagnostics) is on while a run is in progress and stops it after the
+  current step; the help overlay has a × button.
+- Every data plot of Data, Preprocessing, VariableSelection, Model,
+  Explore, Classification, Diagnostics and Validation has push buttons in
+  its axes toolbar (zoom in, zoom out, pan, reset; shown while the pointer
+  is over the plot, floating over it, so no tile changes size), and the
+  keys + - 0 and Shift+arrows act on the plot under the pointer. They are
+  push buttons, not modes: a click still selects and Shift+drag still
+  brushes.
+- In MATLAB Online (as MATLAB reports it) a window leaves room on its right for MATLAB Online's
+  list of figures, so its right edge (Redo, the regions panel) is not cut
+  off.
+- `ipadCheck(Windows="Keys")` opens a probe window that lists every key,
+  scroll and press it receives: what a keyboard and trackpad send.
+
+Diagnostics' cross-validation is one `crossValidate` call and cannot be
+stopped part-way (about a second on the bundled data); its importance,
+Shapley values and refit Cook's distance stop between steps.
 
 ## Every spectrum stays visible
 
@@ -531,8 +570,8 @@ fits recipe + selector + PLS on the training rows of every fold with
 `crossValidate`, keeps each fold's selection and turns the masks into
 selection frequencies with `selectionStability` (its `Resamples` are the
 training rows of the folds). Runs are slow by nature: the status bar shows
-the fold and the time, **Cancel** (Esc) stops at the next fold with nothing
-changed, and every run is cached by selector, settings and LVs, so undo,
+the fold and the time, **Cancel** (or **Stop** in the status bar, Esc,
+Cmd+.) stops at the next fold with nothing changed, and every run is cached by selector, settings and LVs, so undo,
 redo and switching runs never compute again. Spectra and samples are never
 subsampled for speed.
 
@@ -551,16 +590,24 @@ subsampled for speed.
   y label and the legend name it. Without a recipe it is the raw
   calibration mean.
 - **Frequency:** how often each variable was selected over the training
-  folds by the shown run, with the threshold (coral, dashed). With K folds
-  frequencies come in steps of 1/K; they describe the procedure and are not
-  p-values.
-- **Strips:** one row per run on the same axis (viridis, 0 to 1), so several
-  selectors compare at a glance; click a strip to show that run.
-- **CV error:** RMSE of every fold (dots) and the pooled RMSECV (bar, with
-  its value) of the PLS model without the selection and with each run, all
-  on the same folds.
-- **Proposed regions:** consecutive variables selected in at least the
-  threshold share of the folds (default 0.8). They are a proposal and are
+  folds by the shown run, with the threshold (coral, dashed). It takes the
+  lower half of the upper stack, under the spectrum on the same axis. With
+  K folds frequencies come in steps of 1/K; they describe the procedure and
+  are not p-values.
+- **Compare the runs by** (lower left; V switches): **CV error**, the RMSE
+  of every fold (dots) and the pooled RMSECV (bar, with its value) of the
+  PLS model without the selection and with each run, all on the same folds;
+  or **Selection per run**, a heat map with one labelled row per run over
+  the axis (viridis, 0 to 1, the colour bar beside it), so several
+  selectors compare at a glance; click a row to show that run. At most
+  seven rows are drawn (about 16 px each, never squeezed): the last seven,
+  or from the shown run when it is older, and the line under the title
+  names them (*Runs 2 to 8 of 9*); ↑ ↓ and the run list reach the others.
+  `showComparison(app, "runs")` does the same; the choice is a view setting
+  (kept by `Restore`, not part of the result).
+- **Proposed regions** (lower right, 280 px, so **Dismiss** and **Accept as
+  ranges** fit a 1024 px window): consecutive variables selected in at
+  least the threshold share of the folds (default 0.8). They are a proposal and are
   never applied by themselves. **Accept as step** appends the selector to
   the recipe (`result(app).Recipe`): it is refitted wherever the recipe is
   fitted, so cross-validation stays leak-free. **Accept as ranges** appends
@@ -1093,6 +1140,14 @@ modelling (PCA); Diagnostics is *one supervised model*, so its latent space
 is labelled with the model (*PLS · 4 LV T²*, *PCR · 5 PC T²*), never as a
 PCA.
 
+The two upper tiles each keep their legend inside their own plot, where
+the points leave room, with short entries (*95 % limits*); the values of
+the limits are in the line under the tile title (*95 % limits · T² 8.82
+calibration, 11.7 new rows · Q 0.235*; the new rows' limit is the
+prediction limit). The sample text in the sidebar wraps over four lines (its
+tooltip has all of it), and the sidebar scrolls when the window is too
+short for it.
+
 The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (`app.Available`),
 nothing is hidden:
@@ -1127,7 +1182,9 @@ nothing is hidden:
   column of the group **Interval** of the form, over the calibration rows
   only, with **GridPoints** and **Bins** (a classifier: the score of its
   class); `result(app)` holds them as `PartialDependence` and `ALE`.
-  Nothing of this runs before you press it. Esc stops Shapley between
+  Nothing of this runs before you press it (the five buttons CV,
+  Importance, Shapley, Effects and Reset view sit in two rows). **Stop** in
+  the status bar (or Esc, Cmd+.) stops Shapley between
   samples and importance between groups (one `permutationImportance` call
   per group; the shuffles come from the seed before any group, so the
   groups together equal the one call the code writes, and pressing I again
@@ -1373,10 +1430,14 @@ checklists are printed. Every window is closed again.
 <!-- not run -->
 ```matlab
 patworks.setup
-addpath('examples')
+root = fileparts(fileparts(which('patworks.setup'))); addpath(fullfile(root,'examples'))
+report = ipadCheck(Windows="Keys");                  % what the keyboard and trackpad send
 report = ipadCheck;                                  % one window at a time
 report = ipadCheck(Windows=["Diagnostics" "Model"]); % only these
 ```
+
+The `addpath` line works from any folder (`examples` is not on the path
+that `patworks.setup` adds).
 
 With `PATWORKS_DEMO_STEPS=echo` (or `PauseBetweenSteps="echo"`) it prints
 the checklists and the table without waiting. It is a development check

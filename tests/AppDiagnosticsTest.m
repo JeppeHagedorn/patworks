@@ -487,6 +487,38 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.computeImportance(), 'patworks:explain:Budget');
         end
 
+        function stopButtonAndCommandPeriodStopARun(testCase)
+            % iPad check 2026-12-12: no Esc key. The Stop button of the
+            % status bar is on while a run is in progress (off otherwise)
+            % and stops it, as Cmd+. does; the compute buttons take two
+            % rows and the sample text wraps in a sidebar that scrolls.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            stop = control(app, 'StopRun');
+            testCase.verifyEqual(string(stop.Visible), "on");
+            testCase.verifyEqual(string(stop.Enable), "off");
+            app.setExplain("Intervals", 5);
+            app.setExplain("Repeats", 3);
+            states = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            app.ProgressFcn = @(a, k, ~) stopAt(a, k, 2, states);
+            app.computeImportance();
+            testCase.verifyEqual(states(2), "on", 'Stop is on during the run.');
+            testCase.verifyFalse(app.IsRunning);
+            testCase.verifyEqual(string(stop.Enable), "off");
+            testCase.verifyEmpty(app.result().Importance, 'Stopped: nothing shown.');
+            testCase.verifySubstring(string(app.Status), "Stopped");
+            app.ProgressFcn = @(a, k, ~) commandPeriodAt(a, k, 3);   % groups 1 and 2 are kept
+            app.computeImportance();
+            testCase.verifyEmpty(app.result().Importance, 'Cmd+. stops it too.');
+            app.ProgressFcn = [];
+            % The sidebar: two rows of compute buttons, the sample text in
+            % a taller row, and it scrolls.
+            importance = control(app, 'ComputeImportance');
+            testCase.verifyEqual(importance.Parent.GridSize, [2 3]);
+            testCase.verifyEqual(string(importance.Parent.Parent.Scrollable), "on");
+            testCase.verifyEqual(string(control(app, 'SampleText').WordWrap), "on");
+        end
+
         function escStopsARefitCooksDistanceThatEqualsTheSingleCall(testCase)
             % Item: Cook's distance "refit" one deleted row at a time; Esc
             % stops between rows, choosing Refit again resumes, and the
@@ -541,9 +573,15 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(vertical.Value, L.T2CalibrationLimit, RelTol=1e-12);
             curve = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
             testCase.verifyEqual(curve.XData, [L.T2PredictionLimit L.T2PredictionLimit], RelTol=1e-12);
+            % The legend names the limits briefly; the info line has their values.
             key = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
-            testCase.verifySubstring(string(key.DisplayName), "for calibration rows");
-            testCase.verifySubstring(string(key.DisplayName), "for new rows");
+            testCase.verifyEqual(string(key.DisplayName), "95 % limits");
+            info = string(app.Views.Map.InfoString);
+            testCase.verifySubstring(info, sprintf('T² %.3g calibration', L.T2CalibrationLimit));
+            testCase.verifySubstring(info, sprintf('%.3g new rows', L.T2PredictionLimit));
+            % Each upper tile has its own legend, inside its axes.
+            testCase.verifyEqual(string(app.Axes.Map.Legend.Location), "best");
+            testCase.verifyEqual(string(app.Axes.Predictions.Legend.Location), "best");
             % Without new rows there is one limit, the calibration one.
             cal = d.role("calibration");
             only = testCase.launch(fitted, cal);
@@ -1541,6 +1579,21 @@ function escapeAt(app, k, at)
     % Press Esc during a run, after step AT.
     if k == at
         key(app, 'escape');
+    end
+end
+
+function stopAt(app, k, at, states)
+    % Press the Stop button during a run, after step AT; note its Enable.
+    if k == at
+        stop = findall(app.Figure, 'Tag', 'StopRun');
+        states(k) = string(stop.Enable);
+        stop.ButtonPushedFcn(stop, []);
+    end
+end
+
+function commandPeriodAt(app, k, at)
+    if k == at
+        key(app, 'period', {'command'});
     end
 end
 

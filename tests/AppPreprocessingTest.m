@@ -345,6 +345,21 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             end
             key(app, 'z', {'control'});
             testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "MeanCenter"]);
+            % Command undoes and redoes there too (an iPad keyboard), and
+            % Cmd+. is Esc: it hides the help and changes nothing else.
+            key(app, 'z', {'command', 'shift'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
+            key(app, 'z', {'command'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol", "MeanCenter"]);
+            key(app, 'y', {'command'});
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
+            limits = app.Views.Raw.Axes.XLim;
+            key(app, 'equal');   % + belongs to the script area: no zoom
+            testCase.verifyEqual(app.Views.Raw.Axes.XLim, limits);
+            app.showHelp(true);
+            key(app, 'period', {'command'});
+            testCase.verifyFalse(app.HelpShown);
+            testCase.verifyEqual([app.Steps.Name], ["SNV", "SavGol"]);
         end
 
         function keysEditTheRecipe(testCase)
