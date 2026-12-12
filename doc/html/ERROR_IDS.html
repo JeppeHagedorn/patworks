@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1247 identifiers (1213 errors, 35 warnings).</p>
+build: 1249 identifiers (1215 errors, 35 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -356,6 +356,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).</p>
 <tr><td><code>patworks:datasets:StudyFormat</code></td><td>error</td><td>The bundled study must contain one numeric-data struct. <em>(+1 other message)</em></td><td><code>patworks.datasets.loadStudy</code></td></tr>
 <tr><td><code>patworks:datasets:StudyResponses</code></td><td>error</td><td>Study responses must align with observation rows. <em>(+2 other messages)</em></td><td><code>patworks.datasets.loadStudy</code></td></tr>
 <tr><td><code>patworks:datasets:StudyRows</code></td><td>error</td><td>Original row identities must be positive integers for each row.</td><td><code>patworks.datasets.loadStudy</code></td></tr>
+<tr><td><code>patworks:datasets:UnknownDataset</code></td><td>error</td><td>Unknown bundled data set "%s". Use "coffee", "train" or "test".</td><td><code>patworks.datasets.internal.loadData</code></td></tr>
 <tr><td><code>patworks:datasets:UnknownStudy</code></td><td>error</td><td>Choose beer, corn, tablets, barley, straw, glucose or iris. <em>(+1 other message)</em></td><td><code>patworks.datasets.load</code>, <code>patworks.datasets.loadStudy</code></td></tr>
 <tr><td><code>patworks:datasets:Variable</code></td><td>error</td><td>Missing named variable %s.</td><td><code>patworks.datasets.loadBjerringGranules</code></td></tr>
 </tbody>
@@ -718,7 +719,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).</p>
 <tr><td><code>patworks:io:OPUSCompact</code></td><td>error</td><td>Compact OPUS data blocks are unsupported.</td><td><code>patworks.io.internal.opusParse</code></td></tr>
 <tr><td><code>patworks:io:OPUSDataFormat</code></td><td>error</td><td>Supported OPUS DPF values are 1 (float32) and 2 (int32).</td><td><code>patworks.io.internal.opusParse</code></td></tr>
 <tr><td><code>patworks:io:OPUSDataStatus</code></td><td>error</td><td>A data block has no unused matching data-status parameter block. <em>(+1 other message)</em></td><td><code>patworks.io.internal.opusParse</code></td></tr>
-<tr><td><code>patworks:io:OPUSDataType</code></td><td>error</td><td>Only unsupported complex, derivative, multichannel or qualified auxiliary data were found.</td><td><code>patworks.io.internal.opusParse</code></td></tr>
+<tr><td><code>patworks:io:OPUSDataType</code></td><td>error</td><td>Only unsupported complex, derivative, multichannel or qualified auxiliary data were found. <em>(+1 other message)</em></td><td><code>patworks.io.internal.opusParse</code></td></tr>
 <tr><td><code>patworks:io:OPUSDirectory</code></td><td>error</td><td>An OPUS payload overlaps the active block directory.</td><td><code>patworks.io.internal.opusParse</code></td></tr>
 <tr><td><code>patworks:io:OPUSHeader</code></td><td>error</td><td>Invalid OPUS version, directory location or entry count.</td><td><code>patworks.io.internal.opusParse</code></td></tr>
 <tr><td><code>patworks:io:OPUSNoData</code></td><td>error</td><td>No supported one-dimensional OPUS data blocks were found. <em>(+1 other message)</em></td><td><code>patworks.io.internal.opusParse</code></td></tr>
@@ -818,7 +819,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).</p>
 <tr><td><code>patworks:modelSelection:BlockLength</code></td><td>error</td><td>BlockLength must be an integer &gt;= 2 and &lt; size(X,1). <em>(+1 other message)</em></td><td><code>patworks.modelSelection.internal.runLatentBootstrap</code></td></tr>
 <tr><td><code>patworks:modelSelection:Components</code></td><td>error</td><td>Bootstrap requires a fixed positive integer component count.</td><td><code>patworks.modelSelection.internal.runLatentBootstrap</code></td></tr>
 <tr><td><code>patworks:modelSelection:ConflictingFolds</code></td><td>error</td><td>Rows in one group cannot be locked to different folds. <em>(+1 other message)</em></td><td><code>patworks.modelSelection.makeSplits</code></td></tr>
-<tr><td><code>patworks:modelSelection:DegenerateAlignment</code></td><td>error</td><td>A requested Procrustes block has zero or nonfinite norm.</td><td><code>patworks.modelSelection.internal.bootstrapReplicateTask</code></td></tr>
+<tr><td><code>patworks:modelSelection:DegenerateAlignment</code></td><td>error</td><td>A requested Procrustes block has zero or nonfinite norm.</td><td><code>patworks.modelSelection.internal.alignLatentFactors</code></td></tr>
 <tr><td><code>patworks:modelSelection:DirectionConflict</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.modelSelection.internal.checkDirection</code></td></tr>
 <tr><td><code>patworks:modelSelection:DuplicateComponents</code></td><td>error</td><td>Component counts must be distinct.</td><td><code>patworks.modelSelection.internal.componentPathSearch</code>, <code>patworks.modelSelection.internal.runScreen</code></td></tr>
 <tr><td><code>patworks:modelSelection:DuplicateLabel</code></td><td>error</td><td>Stage "%s" names two different options "%s".</td><td><code>patworks.modelSelection.screeningPlan</code></td></tr>
@@ -1263,6 +1264,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).</p>
 <tr><td><code>patworks:preprocessing:NormalizationVariables</code></td><td>error</td><td>A logical mask must match the input width. <em>(+3 other messages)</em></td><td><code>patworks.preprocessing.SubsetSNV</code>, <code>patworks.preprocessing.internal.normalizationVariables</code></td></tr>
 <tr><td><code>patworks:preprocessing:NumericalRange</code></td><td>error</td><td>Fitted column statistics exceed floating-point range. Rescale the input units. <em>(+5 other messages)</em></td><td><code>patworks.preprocessing.FeatureModeScaler</code>, <code>patworks.preprocessing.GroupCenter</code>, <code>patworks.preprocessing.PoissonScaler</code>, <code>patworks.preprocessing.VastScaler</code>, <code>patworks.preprocessing.internal.ColumnAffine</code></td></tr>
 <tr><td><code>patworks:preprocessing:OutsideAxis</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.preprocessing.internal.axisPoint</code></td></tr>
+<tr><td><code>patworks:preprocessing:PaddingMode</code></td><td>error</td><td>Unsupported padding mode "%s".</td><td><code>patworks.preprocessing.internal.padRows</code></td></tr>
 <tr><td><code>patworks:preprocessing:PairedReferenceRequired</code></td><td>error</td><td>Paired mode requires Metadata.XReference.</td><td><code>patworks.preprocessing.GLSW</code></td></tr>
 <tr><td><code>patworks:preprocessing:PairedReferenceSize</code></td><td>error</td><td>XReference must match every paired nuisance row and variable.</td><td><code>patworks.preprocessing.GLSW</code></td></tr>
 <tr><td><code>patworks:preprocessing:PointOutOfRange</code></td><td>error</td><td>Point must be scalar. <em>(+1 other message)</em></td><td><code>patworks.preprocessing.PeakNormalizer</code></td></tr>

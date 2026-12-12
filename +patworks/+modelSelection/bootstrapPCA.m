@@ -21,7 +21,7 @@ function [results, model] = bootstrapPCA(template, X, options)
     %                         "moving-block" (consecutive rows, for time series)
     %       Groups          - group per row, for Resample="groups"
     %       BlockLength     - "moving-block": rows per block (default
-    %                         round(n^(1/3)), at least 2)
+    %                         round(n^(1/3)), at least 2 and at most n-1)
     %       Quantities      - "loadings" and/or "scores" (default both)
     %       ExtraComponents - extra components fitted in each replicate so that
     %                         components that swap order can be matched (default 1)

@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1247 identifiers (1213 errors, 35 warnings).
+build: 1249 identifiers (1215 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -350,6 +350,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).
 | `patworks:datasets:StudyFormat` | error | The bundled study must contain one numeric-data struct. *(+1 other message)* | `patworks.datasets.loadStudy` |
 | `patworks:datasets:StudyResponses` | error | Study responses must align with observation rows. *(+2 other messages)* | `patworks.datasets.loadStudy` |
 | `patworks:datasets:StudyRows` | error | Original row identities must be positive integers for each row. | `patworks.datasets.loadStudy` |
+| `patworks:datasets:UnknownDataset` | error | Unknown bundled data set "%s". Use "coffee", "train" or "test". | `patworks.datasets.internal.loadData` |
 | `patworks:datasets:UnknownStudy` | error | Choose beer, corn, tablets, barley, straw, glucose or iris. *(+1 other message)* | `patworks.datasets.load`, `patworks.datasets.loadStudy` |
 | `patworks:datasets:Variable` | error | Missing named variable %s. | `patworks.datasets.loadBjerringGranules` |
 
@@ -703,7 +704,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).
 | `patworks:io:OPUSCompact` | error | Compact OPUS data blocks are unsupported. | `patworks.io.internal.opusParse` |
 | `patworks:io:OPUSDataFormat` | error | Supported OPUS DPF values are 1 (float32) and 2 (int32). | `patworks.io.internal.opusParse` |
 | `patworks:io:OPUSDataStatus` | error | A data block has no unused matching data-status parameter block. *(+1 other message)* | `patworks.io.internal.opusParse` |
-| `patworks:io:OPUSDataType` | error | Only unsupported complex, derivative, multichannel or qualified auxiliary data were found. | `patworks.io.internal.opusParse` |
+| `patworks:io:OPUSDataType` | error | Only unsupported complex, derivative, multichannel or qualified auxiliary data were found. *(+1 other message)* | `patworks.io.internal.opusParse` |
 | `patworks:io:OPUSDirectory` | error | An OPUS payload overlaps the active block directory. | `patworks.io.internal.opusParse` |
 | `patworks:io:OPUSHeader` | error | Invalid OPUS version, directory location or entry count. | `patworks.io.internal.opusParse` |
 | `patworks:io:OPUSNoData` | error | No supported one-dimensional OPUS data blocks were found. *(+1 other message)* | `patworks.io.internal.opusParse` |
@@ -800,7 +801,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).
 | `patworks:modelSelection:BlockLength` | error | BlockLength must be an integer \>= 2 and \< size(X,1). *(+1 other message)* | `patworks.modelSelection.internal.runLatentBootstrap` |
 | `patworks:modelSelection:Components` | error | Bootstrap requires a fixed positive integer component count. | `patworks.modelSelection.internal.runLatentBootstrap` |
 | `patworks:modelSelection:ConflictingFolds` | error | Rows in one group cannot be locked to different folds. *(+1 other message)* | `patworks.modelSelection.makeSplits` |
-| `patworks:modelSelection:DegenerateAlignment` | error | A requested Procrustes block has zero or nonfinite norm. | `patworks.modelSelection.internal.bootstrapReplicateTask` |
+| `patworks:modelSelection:DegenerateAlignment` | error | A requested Procrustes block has zero or nonfinite norm. | `patworks.modelSelection.internal.alignLatentFactors` |
 | `patworks:modelSelection:DirectionConflict` | error | *(built at run time)* | `patworks.modelSelection.internal.checkDirection` |
 | `patworks:modelSelection:DuplicateComponents` | error | Component counts must be distinct. | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen` |
 | `patworks:modelSelection:DuplicateLabel` | error | Stage "%s" names two different options "%s". | `patworks.modelSelection.screeningPlan` |
@@ -1237,6 +1238,7 @@ build: 1247 identifiers (1213 errors, 35 warnings).
 | `patworks:preprocessing:NormalizationVariables` | error | A logical mask must match the input width. *(+3 other messages)* | `patworks.preprocessing.SubsetSNV`, `patworks.preprocessing.internal.normalizationVariables` |
 | `patworks:preprocessing:NumericalRange` | error | Fitted column statistics exceed floating-point range. Rescale the input units. *(+5 other messages)* | `patworks.preprocessing.FeatureModeScaler`, `patworks.preprocessing.GroupCenter`, `patworks.preprocessing.PoissonScaler`, `patworks.preprocessing.VastScaler`, `patworks.preprocessing.internal.ColumnAffine` |
 | `patworks:preprocessing:OutsideAxis` | error | *(built at run time)* | `patworks.preprocessing.internal.axisPoint` |
+| `patworks:preprocessing:PaddingMode` | error | Unsupported padding mode "%s". | `patworks.preprocessing.internal.padRows` |
 | `patworks:preprocessing:PairedReferenceRequired` | error | Paired mode requires Metadata.XReference. | `patworks.preprocessing.GLSW` |
 | `patworks:preprocessing:PairedReferenceSize` | error | XReference must match every paired nuisance row and variable. | `patworks.preprocessing.GLSW` |
 | `patworks:preprocessing:PointOutOfRange` | error | Point must be scalar. *(+1 other message)* | `patworks.preprocessing.PeakNormalizer` |

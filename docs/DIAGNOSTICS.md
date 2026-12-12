@@ -309,10 +309,10 @@ distance are those of the informative design `[1 T(:,1:StableComponents)]`
   is `NaN`. Labels come from the data's class column, or `Labels=` for a
   matrix.
 - **RobustPLS** (RSIMPLS) reports the diagnostics of Hubert & Vanden Branden
-  (2003, section 5): the robust score distance with cutoff √χ²(C; A), the
+  (2003, section 5): the robust score distance with cutoff √χ²⁻¹(C; A), the
   orthogonal distance with cutoff (m + s·z_C)^(3/2) from the univariate MCD
   of OD^(2/3) of the training rows, and the residual over the robust
-  residual SD with cutoff √χ²(C; 1). `T2` and `Q` hold the squared distances,
+  residual SD with cutoff √χ²⁻¹(C; 1). `T2` and `Q` hold the squared distances,
   so `ReducedT2` and `ReducedQ` exceed 1 exactly where the distances exceed
   their cutoffs. `Archetype` follows the robust outlier maps: "vertical-outlier"
   (large standardized residual, regular score distance), "bad-leverage"
@@ -471,7 +471,7 @@ figure has a title. For a PLS inspector:
 
 - `scores_k`: one score pair per view, with the dashed Hotelling T² ellipse
   of the two plotted components: the limit for a new sample,
-  2(n² − 1)/(n(n − 2)) · F(`Confidence`; 2, n − 2), around the mean and
+  2(n² − 1)/(n(n − 2)) · F⁻¹(`Confidence`; 2, n − 2), around the mean and
   covariance of the n calibration scores (the convention of
   `patworks.plot.scores`). Visible figures carry a menu per axis and
   Previous/Next buttons that step through the components;
@@ -552,9 +552,9 @@ score distance" — not Hotelling inference.
 
 Limits:
 
-- `HotellingT2`: `PredictionLimit` = A(n²−1)/(n(n−A)) · F(Confidence;
+- `HotellingT2`: `PredictionLimit` = A(n²−1)/(n(n−A)) · F⁻¹(Confidence;
   A, n−A) is exact for a new sample and `CalibrationLimit` = (n−1)²/n ·
-  Beta(Confidence; A/2, (n−A−1)/2) for one of the n calibration samples
+  Beta⁻¹(Confidence; A/2, (n−A−1)/2) for one of the n calibration samples
   (Tracy, Young & Mason 1992), with A components; under multivariate
   normality about 1 − Confidence of the samples of each cohort exceed
   their limit. `CriticalValue` (and `Limit`) equal `PredictionLimit`, the
@@ -588,7 +588,7 @@ everywhere. The tools differ only in the limit they compare it with:
 | `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
 | `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
-| `RobustPLS`/`RobustPCA` in `sampleDiagnostics` | squared robust score distance against χ²(C; A) | robust distances, not Hotelling's T² |
+| `RobustPLS`/`RobustPCA` in `sampleDiagnostics` | squared robust score distance against χ²⁻¹(C; A) | robust distances, not Hotelling's T² |
 
 With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of
 `tests/fixtures/sample_diagnostics_reference.json`) the calibration limit

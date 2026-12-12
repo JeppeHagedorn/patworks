@@ -51,6 +51,7 @@ in that choice.
 | Components that are easier to name | Varimax and related rotations of PCA, PLS or PCR loadings | `decomposition.orthomax(model)`, which returns a `RotatedPCA` for a PCA |
 | One response from smooth spectra and few samples, as an alternative to PLS | Predictor envelope | `regression.PredictorEnvelope(Dimension=2)` |
 | Many specimens measured two ways (two instruments or modes), few assayed | Paired encoder (Barlow Twins) | `regression.PairedBarlowRegressor(Dimension=4)`, then `fitPaired(model, X1, X2, y)` |
+| The same, with one linear model whose predictions agree between the views | Co-regularised or self-trained ridge | `regression.ConsistencyRegressor(Method="paired")`, then `fitPaired(model, X1, X2, y)` ([details](#details)) |
 | Use MATLAB's SVM or tree ensembles | MatlabEstimator (Statistics Toolbox) | `compose.MatlabEstimator(Task="regression", Method="svm")` |
 
 All names are under `patworks.`. Models for calibration transfer
@@ -90,6 +91,29 @@ only (`Scale=false`), the usual choice for spectra; `Scale=true` autoscales
 both blocks by their sample SDs (the default up to 0.18), for variables in
 different units. PLS-DA, MC-UVE and every model that builds a PLS internally
 follow the same default. `DType="single"` computes in single precision.
+
+The algorithms differ in the scale of the scores. `"simpls"` and `"dspls"`
+return orthonormal scores (T'T = I); `"ikpls1"` and `"ikpls2"` return
+unnormalised scores (T'T diagonal, each score in the units of X, its norm
+the spread of that LV), and `XLoadings`, `YLoadings` and `XRotations` scale
+inversely. For one response all four give the same coefficients,
+predictions, Q residuals, Hotelling T², VIP and `XWeights` (the NIPALS
+weights; for `"simpls"` de Jong's directions orthonormalised in order).
+What depends on the scale:
+
+- score plots and anything read from the raw `XScores` or `XLoadings`
+  (the axes of an IKPLS score plot are in X units, those of a SIMPLS plot
+  have unit sum of squares), so compare such values only between models
+  fitted with the same `Algorithm`;
+- PLS-DA, which takes `Algorithm` 1 or 2 only: its nearest-centroid rule
+  measures plain Euclidean distances between unnormalised scores, so the
+  LVs with the largest score spread dominate the assignment (with
+  orthonormal scores every LV would count equally, and some assignments
+  would change).
+
+For several responses `"simpls"` is a slightly different model (it deflates
+X'Y by a projection on the loadings, de Jong 1993), so its coefficients and
+predictions differ a little from the other three.
 
 ```matlab
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
@@ -1630,6 +1654,19 @@ mean estimation are not supported. Heterogeneous fits are local.
 **SPORT.** Each later view is regressed on the earlier training scores; for a
 new spectrum its earlier scores and that regression give its residual block.
 `contribution` columns are in response units.
+
+**ConsistencyRegressor.** `fitPaired(model, X1, X2, y)` takes two views of
+the same specimens, row by row, and `y` with NaN for the unassayed rows.
+`Method="paired"` (default) solves one ridge problem with a penalty on the
+disagreement of the two views' predictions (co-regularisation), so one set of
+`Coefficients` and `Intercept` predicts both views and `ViewOffset` is 0.
+`Method="teacher"` refits on pseudo-labels, the first view's predictions
+of the unassayed pairs, and fits a constant offset c of the second view
+with the same ridge penalty: `Coefficients` and `Intercept` predict
+first-view spectra, and second-view spectra are predicted by
+`predict(model, X2) + model.ViewOffset`. Other properties after fit:
+`Center`, `LabeledCount`, `PairCount`, `PseudoLabelCounts` (accepted
+pseudo-labels per round) and `SyntheticCountUsed`.
 
 **PLS-DA, SIMCA and SVM-DA.**
 - SIMCA's `NumComponents` is capped at rank, class size − 2 and variables − 1

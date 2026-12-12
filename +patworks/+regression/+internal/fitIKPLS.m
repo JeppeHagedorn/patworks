@@ -64,9 +64,9 @@ function state = fitIKPLS(X, Y, count, scale, algorithm, dataType, computeVarian
     % The stopping tests are relative to the initial cross-covariance
     % magnitude S0 = ||X'Y||_F: ||X'y_a|| <= eps*S0 (q = 1, q < p) and
     % lambda_max(S*S') <= eps*S0*||X'Y||_F (q >= p), so rescaling X or Y does not
-    % change the number of stable components. Up to 0.20 they compared
-    % with an absolute eps (as IKPLS), and data in small units (around
-    % 1e-5 with several responses) got zero components. S0 is at least
+    % change the number of stable components (an absolute eps would give
+    % data in small units, around 1e-5 with several responses, zero
+    % components). S0 is at least
     % 4*sqrt(n)*||X||_F*||mean(Y)./std(Y)||, the size of X'Y when the
     % centred Y is only rounding error (a constant response), which scales
     % with the data in the same way. For q >= p the test is on the

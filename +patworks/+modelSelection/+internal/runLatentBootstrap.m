@@ -15,9 +15,14 @@ function [result, model] = runLatentBootstrap(kind, template, X, Y, options)
     %         - "moving-block": blocks of L consecutive rows with random
     %           starts (Künsch 1989), wrapped around the end of the series,
     %           i.e. the circular variant (Politis & Romano 1992), so every
-    %           row is equally likely to be drawn. Default L is round(n^(1/3)),
-    %           kept in 2..n-1, the rate Hall, Horowitz & Jing (1995) found optimal for
-    %           variance estimation.
+    %           row is equally likely to be drawn. Default L is
+    %           max(2, min(n-1, round(n^(1/3)))): the n^(1/3) rate Hall,
+    %           Horowitz & Jing (1995) found optimal for variance and bias
+    %           estimation, with constant 1 (the theory fixes only the
+    %           rate; the optimal constant depends on the unknown
+    %           autocorrelation, Politis & White 2004), rounded to the
+    %           nearest integer and kept in 2..n-1 (a block of one row is
+    %           the ordinary bootstrap; a block of n rows is the series).
     %         - "wild-rademacher" / "wild-mammen": X fixed, responses
     %           Yhat + v.*e with the full model's raw residuals e and
     %           independent multipliers v of mean 0 and variance 1: Rademacher
@@ -42,7 +47,7 @@ function [result, model] = runLatentBootstrap(kind, template, X, Y, options)
     %         (Kim, Xu & Barber 2020).
     %       Alignment of the replicate latent vectors to the full model
     %         (sign, order, optional Procrustes rotation) is in
-    %         bootstrapReplicateTask (alignLatentFactors).
+    %         alignLatentFactors, called by bootstrapReplicateTask.
     %
     %   References:
     %       Efron, B. (1987). Better bootstrap confidence intervals. Journal
@@ -68,6 +73,9 @@ function [result, model] = runLatentBootstrap(kind, template, X, Y, options)
     %       Montiel Olea, J.L., Plagborg-Møller, M. (2019). Simultaneous
     %       confidence bands: theory, implementation, and an application to
     %       SVARs. Journal of Applied Econometrics 34, 1-17.
+    %       Politis, D.N., White, H. (2004). Automatic block-length
+    %       selection for the dependent bootstrap. Econometric Reviews 23,
+    %       53-70.
     %       Kim, B., Xu, C., Barber, R.F. (2020). Predictive inference is
     %       free with the jackknife+-after-bootstrap. Advances in Neural
     %       Information Processing Systems 33.
@@ -1019,10 +1027,17 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
         %   interval   = [floor(alpha*(n+1))-th smallest of mu_{-i}(x) - R_i,
         %                 ceil((1-alpha)*(n+1))-th smallest of mu_{-i}(x) + R_i]
         % over the samples i with an OOB prediction. The paper guarantees
-        % coverage of at least 1-2*alpha (with a random number of draws);
-        % in practice it is near 1-alpha. When alpha*(n+1) < 1 the paper's
-        % limits are infinite; here the ranks are clamped to 1..n, which
-        % gives finite limits without that guarantee.
+        % coverage of at least 1-2*alpha when the number of draws is
+        % random (Binomial, so that the leave-one-out sets are
+        % exchangeable); here the number of draws is fixed (NumBootstraps),
+        % the usual practice, for which the guarantee is not proved but the
+        % coverage is near 1-alpha in the paper's experiments. When
+        % alpha*(n+1) < 1 there is no such order statistic: the limits are
+        % -Inf and +Inf, as in the paper (a finite interval would carry no
+        % coverage guarantee). The ceil((1-alpha)*(n+1))-th smallest is
+        % the (n+1-floor(alpha*(n+1)))-th; computing both ranks from one
+        % floor keeps them consistent when alpha*(n+1) is an integer up to
+        % round-off.
         alpha = 1 - confidence;
         for col = 1:q
             muMinusI = nan(nQ, n);
@@ -1038,10 +1053,14 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
                 resAct = oobRes(activeI, col).';
                 lowerCand = sort(muMinusI(:, activeI) - resAct, 2);
                 upperCand = sort(muMinusI(:, activeI) + resAct, 2);
-                kLo = max(1, floor(alpha * (nAct + 1)));
-                kHi = min(nAct, ceil((1 - alpha) * (nAct + 1)));
-                jabLo(:, col) = lowerCand(:, kLo);
-                jabHi(:, col) = upperCand(:, kHi);
+                kLo = floor(alpha * (nAct + 1) * (1 + 4 * eps));
+                if kLo < 1
+                    jabLo(:, col) = -Inf;
+                    jabHi(:, col) = Inf;
+                else
+                    jabLo(:, col) = lowerCand(:, kLo);
+                    jabHi(:, col) = upperCand(:, nAct + 1 - kLo);
+                end
             end
         end
         querySummary = struct( ...

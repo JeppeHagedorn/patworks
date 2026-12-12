@@ -89,7 +89,7 @@ Choose the resampling unit to match the data (`Resample`):
 | --- | --- |
 | `"samples"` (default) | Rows are independent |
 | `"groups"` with `Groups=g` | Replicate scans of specimens, vials or batches: whole groups are drawn |
-| `"moving-block"` with `BlockLength=L` | An autocorrelated inline stream; circular blocks of L consecutive scans (default max(2, ⌊n^(1/3)⌋)) |
+| `"moving-block"` with `BlockLength=L` | An autocorrelated inline stream; circular blocks of L consecutive scans (default max(2, min(n−1, round(n^(1/3)))), the n^(1/3) rate of Hall, Horowitz & Jing 1995) |
 | `"wild-rademacher"` (PLS only) | Heteroscedastic, symmetric reference errors; residuals are flipped in sign, X stays fixed; `Groups` gives one multiplier per cluster |
 | `"wild-mammen"` (PLS only) | Heteroscedastic and skewed reference errors (Mammen two-point multipliers) |
 
@@ -139,9 +139,20 @@ for the application.
 intervals (`Lower`, `Upper`, `Nominal`, `BootstrapMean`). For each
 calibration sample it aggregates the predictions of the bootstrap models
 that did not draw that sample, so all calibration samples still train the
-model — useful when n is small. `OOBPrediction` holds out-of-bag predictions
-for the calibration samples and their `RMSE`. Use `Resample="groups"` when
-scans belong to specimens. Not available with the wild bootstraps.
+model — useful when n is small. The limits are the ⌊α(n+1)⌋-th smallest of
+μ₋ᵢ(x) − Rᵢ and the ⌈(1−α)(n+1)⌉-th smallest of μ₋ᵢ(x) + Rᵢ over the n
+calibration samples with an out-of-bag prediction (α = 1 − `Confidence`,
+Rᵢ the out-of-bag residual, μ₋ᵢ the median prediction of the draws without
+sample i). When α(n+1) < 1 (fewer than 19 such samples at 95 %) these ranks
+do not exist and the limits are −Inf and +Inf, as in Kim, Xu & Barber
+(2020): with so few samples no finite interval has the guarantee. Their
+guarantee (coverage at least 1 − 2α) assumes a random, binomial number of
+draws; `bootstrapPLS` uses the fixed `NumBootstraps`, as is usual in
+practice, so the guarantee is not formally proved, though coverage is near
+1 − α in the paper's experiments. `OOBPrediction` holds out-of-bag
+predictions for the calibration samples and their `RMSE`. Use
+`Resample="groups"` when scans belong to specimens. Not available with the
+wild bootstraps.
 
 ### Which instrument error limits the model?
 
@@ -514,6 +525,8 @@ band_j = θ̂_j ± c · σ*_j.
 - Künsch, H.R. (1989). The jackknife and the bootstrap for general
   stationary observations. *Annals of Statistics* 17, 1217–1241.
   [doi:10.1214/aos/1176347265](https://doi.org/10.1214/aos/1176347265)
+- Hall, P., Horowitz, J.L., Jing, B.-Y. (1995). On blocking rules for the
+  bootstrap with dependent data. *Biometrika* 82, 561–574.
 - Mammen, E. (1993). Bootstrap and wild bootstrap for high dimensional
   linear models. *Annals of Statistics* 21, 255–285.
   [doi:10.1214/aos/1176349025](https://doi.org/10.1214/aos/1176349025)

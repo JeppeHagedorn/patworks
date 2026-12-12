@@ -22,6 +22,12 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
     %   Notes:
     %       X must have the width of the data the final PLS saw (after the
     %       pipeline's preprocessing); VIP itself uses only the model.
+    %       VIP_j = sqrt(p * sum_a SSY_a w_ja^2 / sum_a SSY_a), with w_a the
+    %       unit NIPALS weights (XWeights, the same for every PLS Algorithm,
+    %       "simpls" included) and SSY_a = ||q_a||^2 t_a't_a the response
+    %       sum of squares the LV explains, which does not depend on the
+    %       score scale; for one response VIP is the same for all four
+    %       algorithms.
     %       MODEL was fitted on all its data, so CV of a pipeline containing
     %       this selector leaks; searches reject it.
     %       transform warns (patworks:featureSelection:NoFeaturesSelected) when nothing is kept.

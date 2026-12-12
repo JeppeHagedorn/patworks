@@ -78,8 +78,7 @@ classdef PLSDA < patworks.regression.PLS
     %       column named by ClassColumn), never from the numeric responses D.Y;
     %       without one they raise patworks:data:NoClassLabels.
     %       Scale defaults to false (mean centring only), as for PLS; pass
-    %       Scale=true for variables in different units (the default up to
-    %       0.18).
+    %       Scale=true for variables in different units.
     %       With more LVs than the data support, the PLS fit warns
     %       patworks:regression:UnstableComponents (see
     %       patworks.regression.PLS); the extra score columns are zero and
@@ -93,6 +92,9 @@ classdef PLSDA < patworks.regression.PLS
     %       patworks.plot.confusion(model, d);
     %
     %   References:
+    %       Ståhle, L., Wold, S. (1987). Partial least squares analysis with
+    %       cross-validation for the two-class problem: a Monte Carlo
+    %       study. Journal of Chemometrics 1, 185-196.
     %       Barker, M., Rayens, W. (2003). Partial least squares for
     %       discrimination. Journal of Chemometrics 17, 166-173.
     %       Brereton, R.G., Lloyd, G.R. (2014). Partial least squares
@@ -278,7 +280,7 @@ classdef PLSDA < patworks.regression.PLS
         function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return latent scores, predictions and Q residuals
             %   Class labels stored in a patworks.SpectralData are not used
-            %   as regression targets; pass Y explicitly as before.
+            %   as regression targets; pass Y explicitly.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
                 X {patworks.internal.mustBeDataInput}

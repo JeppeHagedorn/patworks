@@ -86,7 +86,7 @@ preprocessing are fixed, not re-selected per draw.</li>
 <tbody>
 <tr><td><code>&quot;samples&quot;</code> (default)</td><td>Rows are independent</td></tr>
 <tr><td><code>&quot;groups&quot;</code> with <code>Groups=g</code></td><td>Replicate scans of specimens, vials or batches: whole groups are drawn</td></tr>
-<tr><td><code>&quot;moving-block&quot;</code> with <code>BlockLength=L</code></td><td>An autocorrelated inline stream; circular blocks of L consecutive scans (default max(2, ⌊n^(1/3)⌋))</td></tr>
+<tr><td><code>&quot;moving-block&quot;</code> with <code>BlockLength=L</code></td><td>An autocorrelated inline stream; circular blocks of L consecutive scans (default max(2, min(n−1, round(n^(1/3)))), the n^(1/3) rate of Hall, Horowitz &amp; Jing 1995)</td></tr>
 <tr><td><code>&quot;wild-rademacher&quot;</code> (PLS only)</td><td>Heteroscedastic, symmetric reference errors; residuals are flipped in sign, X stays fixed; <code>Groups</code> gives one multiplier per cluster</td></tr>
 <tr><td><code>&quot;wild-mammen&quot;</code> (PLS only)</td><td>Heteroscedastic and skewed reference errors (Mammen two-point multipliers)</td></tr>
 </tbody>
@@ -130,9 +130,20 @@ instrument change.</li>
 intervals (<code>Lower</code>, <code>Upper</code>, <code>Nominal</code>, <code>BootstrapMean</code>). For each
 calibration sample it aggregates the predictions of the bootstrap models
 that did not draw that sample, so all calibration samples still train the
-model — useful when n is small. <code>OOBPrediction</code> holds out-of-bag predictions
-for the calibration samples and their <code>RMSE</code>. Use <code>Resample=&quot;groups&quot;</code> when
-scans belong to specimens. Not available with the wild bootstraps.</p>
+model — useful when n is small. The limits are the ⌊α(n+1)⌋-th smallest of
+μ₋ᵢ(x) − Rᵢ and the ⌈(1−α)(n+1)⌉-th smallest of μ₋ᵢ(x) + Rᵢ over the n
+calibration samples with an out-of-bag prediction (α = 1 − <code>Confidence</code>,
+Rᵢ the out-of-bag residual, μ₋ᵢ the median prediction of the draws without
+sample i). When α(n+1) &lt; 1 (fewer than 19 such samples at 95 %) these ranks
+do not exist and the limits are −Inf and +Inf, as in Kim, Xu &amp; Barber
+(2020): with so few samples no finite interval has the guarantee. Their
+guarantee (coverage at least 1 − 2α) assumes a random, binomial number of
+draws; <code>bootstrapPLS</code> uses the fixed <code>NumBootstraps</code>, as is usual in
+practice, so the guarantee is not formally proved, though coverage is near
+1 − α in the paper's experiments. <code>OOBPrediction</code> holds out-of-bag
+predictions for the calibration samples and their <code>RMSE</code>. Use
+<code>Resample=&quot;groups&quot;</code> when scans belong to specimens. Not available with the
+wild bootstraps.</p>
 <h3 id="which-instrument-error-limits-the-model">Which instrument error limits the model?</h3>
 <p>`patworks.validation.propagateSpectralUncertainty(model, X, NoiseSD=...,
 ShiftSD=..., BaselineOffsetSD=..., MultiplicativeSD=...)` perturbs each
@@ -452,6 +463,8 @@ American Statistical Association</em> 82, 171–185.
 <li>Künsch, H.R. (1989). The jackknife and the bootstrap for general
 stationary observations. <em>Annals of Statistics</em> 17, 1217–1241.
 <a href="https://doi.org/10.1214/aos/1176347265">doi:10.1214/aos/1176347265</a></li>
+<li>Hall, P., Horowitz, J.L., Jing, B.-Y. (1995). On blocking rules for the
+bootstrap with dependent data. <em>Biometrika</em> 82, 561–574.</li>
 <li>Mammen, E. (1993). Bootstrap and wild bootstrap for high dimensional
 linear models. <em>Annals of Statistics</em> 21, 255–285.
 <a href="https://doi.org/10.1214/aos/1176349025">doi:10.1214/aos/1176349025</a></li>

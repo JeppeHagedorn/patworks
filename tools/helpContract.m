@@ -160,7 +160,7 @@ function names = uncitedFiles()
     % selection), wrappers and apply/score helpers of a cited fit function,
     % and plumbing. RubberbandBaseline, SpectralRegistration,
     % PiecewiseSpectralRegistration and ConsistencyRegressor have no single
-    % published source. PLSDA is listed only until its References land.
+    % published source.
     names = [
         "patworks.preprocessing.BandNormalizer"
         "patworks.preprocessing.CenteredVectorNormalizer"
@@ -189,7 +189,6 @@ function names = uncitedFiles()
         "patworks.regression.ConsistencyRegressor"
         "patworks.regression.PredictionEnsemble"
         "patworks.regression.correctBias"
-        "patworks.classification.PLSDA"
         "patworks.detection.applyNetAnalyteSignal"
         "patworks.detection.applyTargetDetection"
         "patworks.detection.scoreTargetTiles"

@@ -58,6 +58,7 @@ in that choice.</p>
 <tr><td>Components that are easier to name</td><td>Varimax and related rotations of PCA, PLS or PCR loadings</td><td><code>decomposition.orthomax(model)</code>, which returns a <code>RotatedPCA</code> for a PCA</td></tr>
 <tr><td>One response from smooth spectra and few samples, as an alternative to PLS</td><td>Predictor envelope</td><td><code>regression.PredictorEnvelope(Dimension=2)</code></td></tr>
 <tr><td>Many specimens measured two ways (two instruments or modes), few assayed</td><td>Paired encoder (Barlow Twins)</td><td><code>regression.PairedBarlowRegressor(Dimension=4)</code>, then <code>fitPaired(model, X1, X2, y)</code></td></tr>
+<tr><td>The same, with one linear model whose predictions agree between the views</td><td>Co-regularised or self-trained ridge</td><td><code>regression.ConsistencyRegressor(Method=&quot;paired&quot;)</code>, then <code>fitPaired(model, X1, X2, y)</code> (<a href="#details">details</a>)</td></tr>
 <tr><td>Use MATLAB's SVM or tree ensembles</td><td>MatlabEstimator (Statistics Toolbox)</td><td><code>compose.MatlabEstimator(Task=&quot;regression&quot;, Method=&quot;svm&quot;)</code></td></tr>
 </tbody>
 </table>
@@ -90,6 +91,28 @@ only (<code>Scale=false</code>), the usual choice for spectra; <code>Scale=true<
 both blocks by their sample SDs (the default up to 0.18), for variables in
 different units. PLS-DA, MC-UVE and every model that builds a PLS internally
 follow the same default. <code>DType=&quot;single&quot;</code> computes in single precision.</p>
+<p>The algorithms differ in the scale of the scores. <code>&quot;simpls&quot;</code> and <code>&quot;dspls&quot;</code>
+return orthonormal scores (T'T = I); <code>&quot;ikpls1&quot;</code> and <code>&quot;ikpls2&quot;</code> return
+unnormalised scores (T'T diagonal, each score in the units of X, its norm
+the spread of that LV), and <code>XLoadings</code>, <code>YLoadings</code> and <code>XRotations</code> scale
+inversely. For one response all four give the same coefficients,
+predictions, Q residuals, Hotelling T², VIP and <code>XWeights</code> (the NIPALS
+weights; for <code>&quot;simpls&quot;</code> de Jong's directions orthonormalised in order).
+What depends on the scale:</p>
+<ul>
+<li>score plots and anything read from the raw <code>XScores</code> or <code>XLoadings</code>
+(the axes of an IKPLS score plot are in X units, those of a SIMPLS plot
+have unit sum of squares), so compare such values only between models
+fitted with the same <code>Algorithm</code>;</li>
+<li>PLS-DA, which takes <code>Algorithm</code> 1 or 2 only: its nearest-centroid rule
+measures plain Euclidean distances between unnormalised scores, so the
+LVs with the largest score spread dominate the assignment (with
+orthonormal scores every LV would count equally, and some assignments
+would change).</li>
+</ul>
+<p>For several responses <code>&quot;simpls&quot;</code> is a slightly different model (it deflates
+X'Y by a projection on the loadings, de Jong 1993), so its coefficients and
+predictions differ a little from the other three.</p>
 <pre><code class="language-matlab">template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=4)});
 model = fit(template, cal);
@@ -1402,6 +1425,18 @@ mean estimation are not supported. Heterogeneous fits are local.
 <p><strong>SPORT.</strong> Each later view is regressed on the earlier training scores; for a
 new spectrum its earlier scores and that regression give its residual block.
 <code>contribution</code> columns are in response units.</p>
+<p><strong>ConsistencyRegressor.</strong> <code>fitPaired(model, X1, X2, y)</code> takes two views of
+the same specimens, row by row, and <code>y</code> with NaN for the unassayed rows.
+<code>Method=&quot;paired&quot;</code> (default) solves one ridge problem with a penalty on the
+disagreement of the two views' predictions (co-regularisation), so one set of
+<code>Coefficients</code> and <code>Intercept</code> predicts both views and <code>ViewOffset</code> is 0.
+<code>Method=&quot;teacher&quot;</code> refits on pseudo-labels, the first view's predictions
+of the unassayed pairs, and fits a constant offset c of the second view
+with the same ridge penalty: <code>Coefficients</code> and <code>Intercept</code> predict
+first-view spectra, and second-view spectra are predicted by
+<code>predict(model, X2) + model.ViewOffset</code>. Other properties after fit:
+<code>Center</code>, <code>LabeledCount</code>, <code>PairCount</code>, <code>PseudoLabelCounts</code> (accepted
+pseudo-labels per round) and <code>SyntheticCountUsed</code>.</p>
 <p><strong>PLS-DA, SIMCA and SVM-DA.</strong></p>
 <ul>
 <li>SIMCA's <code>NumComponents</code> is capped at rank, class size − 2 and variables − 1

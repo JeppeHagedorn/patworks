@@ -25,13 +25,14 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %
     %   Properties (after fit):
     %       PredictionLimit  - exact limit for a new sample, independent of the
-    %                          calibration: A*(N^2-1)/(N*(N-A))*F(Confidence;
-    %                          A, N-A) (Tracy, Young & Mason 1992; Jackson
-    %                          1991; Nomikos & MacGregor 1995)
+    %                          calibration: A*(N^2-1)/(N*(N-A)) *
+    %                          F^-1(Confidence; A, N-A) (Tracy, Young &
+    %                          Mason 1992; Jackson 1991; Nomikos &
+    %                          MacGregor 1995)
     %       CalibrationLimit - exact limit for a calibration sample (one of the
     %                          N that set the scores): (N-1)^2/N *
-    %                          Beta(Confidence; A/2, (N-A-1)/2) (Tracy, Young &
-    %                          Mason 1992); NaN when N-A-1 < 1
+    %                          Beta^-1(Confidence; A/2, (N-A-1)/2) (Tracy,
+    %                          Young & Mason 1992); NaN when N-A-1 < 1
     %       CriticalValue    - the limit predict uses by default: the same as
     %                          PredictionLimit (Limit is the same too)
     %       NumComponents, NumSamples, Estimator, Preprocessing, IsFitted
@@ -58,8 +59,6 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %       PCAInspector (calibration rows against CalibrationLimit, other
     %       rows against PredictionLimit); patworks.plot.outlierMap and
     %       patworks.plot.distances draw PredictionLimit for every row.
-    %       Until 0.20 PLS T² used an N
-    %       divisor and CriticalValue was A*(N-1)/(N-A)*F(Confidence; A, N-A).
     %       Guide: docs/DIAGNOSTICS.md (which tool uses which T² limit).
     %
     %   References:

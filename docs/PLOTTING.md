@@ -272,7 +272,7 @@ inspectors and HTML reports are in [Visual style](VISUAL_STYLE.md).
   out-of-fold predictions from `crossValidate`. Name the set
   `"cross-validation"` to label its error RMSECV.
 - T² limits use the F distribution in the form for new samples,
-  A(n²−1)/(n(n−A))·F (`HotellingT2.PredictionLimit`); the `scores` ellipse
+  A(n²−1)/(n(n−A))·F⁻¹(C; A, n−A) (`HotellingT2.PredictionLimit`); the `scores` ellipse
   is the same limit for the two plotted components, around the covariance
   of the calibration scores. Q limits use Jackson–Mudholkar by default;
   both are in the units of the model input, after preprocessing. Cook's

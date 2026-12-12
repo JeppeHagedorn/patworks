@@ -790,6 +790,37 @@ All notable changes to **PATworks** are documented in this file.
   enforces per-namespace coverage floors (`tools/coverageFloors.json`) where
   `buildtool` only reports coverage, and the full help contract (Options,
   Example, References). `docs/CI.md` says the same about coverage.
+- `io.readOPUS` internals (`opusParse`): the help documents the header and
+  directory layout, the six type-word fields, the parameter records,
+  status pairing, block priority and what is unsupported, citing the
+  brukeropus format description; decoding is unchanged.
+  `ConsistencyRegressor` help states both objectives with references.
+- `regression.PLS` and `docs/MODELS.md` ("Predict a property") state the
+  score scale of each `Algorithm`: orthonormal scores (T'T = I) for
+  `"simpls"` and `"dspls"`, unnormalised scores (T'T diagonal, in X units)
+  for `"ikpls1"`/`"ikpls2"`, and what depends on it: score plots, raw
+  `XScores` and `XLoadings` compared across algorithms, and the
+  nearest-centroid distances of PLS-DA (IKPLS only, so LVs with a large
+  score spread dominate). Coefficients, predictions, Q, T² and VIP do not.
+- `docs/UNCERTAINTY.md`: the default moving-block length is
+  max(2, min(n−1, round(n^(1/3)))), as the code computes (it said
+  max(2, ⌊n^(1/3)⌋)); `bootstrapPLS`/`bootstrapPCA` help add "at most n−1".
+  The code is kept: Hall, Horowitz & Jing (1995) fix only the n^(1/3) rate
+  of the optimal block length, not its constant or rounding (the constant
+  depends on the autocorrelation; Politis & White 2004), so rounding is as
+  justified as the floor, and L ≤ n−1 keeps a block shorter than the
+  series. The JaB+ section states the ranks of the limits, the infinite
+  limits for small n and the fixed number of draws (see Fixed).
+- `docs/MODELS.md` documents `ConsistencyRegressor` (a "Which one do I
+  use?" row and a Details paragraph), including its `ViewOffset` property.
+- Help: quantile notation (`F^-1`, `Beta^-1`, `chi2^-1`) also in
+  `HotellingT2`, `plot.outlierMap` and the inspector score ellipse, and
+  `F⁻¹`, `Beta⁻¹`, `χ²⁻¹` in `docs/DIAGNOSTICS.md`, `docs/APPS.md` and
+  `docs/PLOTTING.md`. Version-history remarks are removed from the help of
+  `PLS`, `PLSDA`, `PLSInspector`, `HotellingT2` and the IKPLS/SIMPLS
+  engines. `PLSDA` cites Ståhle & Wold (1987) and is no longer exempt from
+  the help contract's References rule. The `patworks-dev` skill points
+  contributors to `docs/ARCHITECTURE.md`.
 - `README.md` rewritten for 1.0: what sets PATworks apart (leak-free
   validation, no vendor runtime, value classes, apps that write the exact
   script, independent reference tests), two quick starts (the Workbench on
@@ -910,8 +941,8 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:diagnostics:InvalidTarget` and `MissingTestResponses` (were
   `patworks:plotting:*`), and `patworks.inspect` raises
   `patworks:estimator:UnsupportedModel` (was `patworks:inspector:UnsupportedModel`). The
-  reasons are unchanged; the rename table is in
-  [`docs/design/ERROR_IDS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/ERROR_IDS.md).
+  reasons are unchanged; the new identifiers are listed under "diagnostics"
+  in [`docs/ERROR_IDS.md`](docs/ERROR_IDS.md#diagnostics).
 - `validation.writeModelReport` no longer builds a hidden `PLSInspector`:
   it computes the same numbers directly. A model or input it cannot use now
   errors with `patworks:validation:InvalidModel`, `FeatureMismatch`,
@@ -1538,6 +1569,48 @@ Each of these changes numbers a careful user would call wrong before.
   [1.373 0.371 0.666] -> [1.991 −0.360 0.981]; `Intercept` 1.259 -> 1.939;
   `ViewOffset` −1.160 (the view bias −shift·b is −1.160). The "paired"
   method is unchanged.
+- `regression.PLS(Algorithm="simpls")`: `XWeights` are the NIPALS
+  weights, which act on the deflated X, as for the other three algorithms:
+  de Jong's directions r_a orthonormalised in order (exact, since
+  span(r_1..r_a) = span(w_1..w_a); the r_a stay in `XRotations`). They
+  were the unit r_a, which act on the undeflated X, so VIP, defined on the
+  NIPALS weights (Wold et al. 1993; Chong & Jun 2005), depended on
+  `Algorithm`. Now `featureSelection.VIPSelector` (and `FoldPLSSelector`
+  with `Method="vip"`), the VIP of `bootstrapPLS`, the `"weights"` loading
+  plots and the bootstrapped `Weights` of a SIMPLS model equal those of
+  IKPLS and DSPLS for one response (`PLSVIPAlgorithmTest`). Other
+  algorithms, coefficients, predictions, scores and loadings are
+  unchanged. On `tests/fixtures/pls_vip_reference.json` (16 rows, 12
+  variables, 3 LVs) the SIMPLS `XWeights` column 1 is unchanged, column 2
+  moves by up to 0.037 and column 3 by up to 0.005; VIP of variables 6-9:
+  0.8505 -> 0.8522, 0.4096 -> 0.4123, 0.3667 -> 0.3686, 0.3283 -> 0.3297
+  (largest change 0.0027; the variables with VIP > 1 are the same).
+- `bootstrapPLS` and `bootstrapPCA` with `Alignment="procrustes"`,
+  `AllowReflection=false` and as many replicate as reference components
+  (every PLS, and PCA with `ExtraComponents=0`): each replicate is first
+  matched to the reference by signed correlation, then rotated by the
+  proper Procrustes rotation. Without the matching a component whose sign
+  merely flipped was a reflection the proper rotation could not undo, so
+  the weakest direction was flipped instead and stayed reversed: with
+  reference loadings of norms 3, 2 and 1 and component 2 negated in the
+  replicate, the aligned loadings correlated [1 1 −1] with the reference;
+  now [1 1 1] (`NativeBootstrapTest/properProcrustesUndoesASingleSignFlip`).
+  Intervals of loadings and weights change for draws with an odd number
+  of flipped components; `RotationDeterminant` stays positive. The
+  alignment moved to `modelSelection.internal.alignLatentFactors`.
+- `bootstrapPLS(..., QueryX=)`: jackknife+-after-bootstrap limits are
+  −Inf and +Inf when α(n+1) < 1 (α = 1 − `Confidence`, n the calibration
+  samples with an out-of-bag prediction), as in Kim, Xu & Barber (2020);
+  the ranks were clamped to 1..n, giving finite limits (the smallest lower
+  and largest upper candidate) without the paper's guarantee. At 95 % this
+  is n ≤ 18: the 18-row test case had finite limits and now has ±Inf; at
+  90 % (α(n+1) = 1.9) and from n = 19 at 95 % they are finite and
+  unchanged. The upper rank is computed as n + 1 − ⌊α(n+1)⌋, equal to
+  ⌈(1−α)(n+1)⌉, with a 4·eps guard so that α(n+1) = 1 (n = 9 at 90 %,
+  where 0.1·10 rounds below 1) is not taken as < 1. The number of draws
+  stays fixed (`NumBootstraps`); the help and `docs/UNCERTAINTY.md` now
+  say that the paper's coverage guarantee assumes a random (binomial)
+  number of draws.
 
 ### Fixed: errors instead of silent wrong results
 - `screenPLS` and `screeningPlan` with a `CovSelSelector` stage: the
@@ -1548,11 +1621,6 @@ Each of these changes numbers a careful user would call wrong before.
   undefined-variable error; the shared padding kernel of the filters
   raises `patworks:preprocessing:PaddingMode` for an unknown mode, and the
   OPUS reader `patworks:io:OPUSDataType` for an unnamed data type.
-- `io.readOPUS` internals (`opusParse`): the help documents the header and
-  directory layout, the six type-word fields, the parameter records,
-  status pairing, block priority and what is unsupported, citing the
-  brukeropus format description; decoding is unchanged.
-  `ConsistencyRegressor` help states both objectives with references.
 - `gridSearch`, `randomSearch`, the PLS/PLS-DA path searches, interval
   searches and `explain.permutationImportance` raise
   `patworks:modelSelection:MissingDirection` (`patworks:explain:Direction`)

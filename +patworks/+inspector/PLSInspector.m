@@ -787,10 +787,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   (t-tbar)*inv(Tc'*Tc)*(t-tbar)'; "train" rows e/(s*sqrt(1-h))
             %   when they are the model's own calibration set, every other
             %   row (test, validation, or a "train" split that is only part
-            %   of the calibration set) e/(s*sqrt(1+h)).
-            %   Up to 0.20 the inspector used n-A, no 1/n and each split's
-            %   own SSE and T'T. Leverages is still the batch-local score
-            %   leverage of LeverageDetector (no 1/n).
+            %   of the calibration set) e/(s*sqrt(1+h)). Leverages is the
+            %   batch-local score leverage of LeverageDetector (no 1/n).
             %
             %   See also StudentizedDetector, LeverageDetector, getPredictions
             arguments

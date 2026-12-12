@@ -535,7 +535,7 @@ classdef ModelInspector < handle
             %   Multiple datasets share the same axes in each score view.
             %   The dashed coral ellipse of a pair view is the Hotelling T²
             %   limit of the two plotted components for a new sample,
-            %   2(n²-1)/(n(n-2))·F(Confidence; 2, n-2), around the mean and
+            %   2(n²-1)/(n(n-2))·F^-1(Confidence; 2, n-2), around the mean and
             %   covariance of the n calibration scores.
             %
             %   ShowControls adds, to every pair view, a popup menu per axis
@@ -1701,7 +1701,7 @@ classdef ModelInspector < handle
 
         function [curve,geometry] = scoreEllipse(obj, pair)
             %scoreEllipse - Hotelling T² limit curve of two score components
-            %   The limit for a new sample, 2(n²-1)/(n(n-2))·F(Confidence;
+            %   The limit for a new sample, 2(n²-1)/(n(n-2))·F^-1(Confidence;
             %   2, n-2), around the mean and covariance (n-1) of the n
             %   calibration scores: the convention of patworks.plot.scores.
             training = obj.getLatentScores('train');

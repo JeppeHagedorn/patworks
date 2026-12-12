@@ -25,14 +25,14 @@ classdef PLS < patworks.Transformer
     %                       scores). See "Score scale" below.
     %       DType         - "double" (default) or "single" precision
     %       MissingY      - calibration rows with a missing response (NaN):
-    %                       "error" (default; MATLAB:validators:mustBeFinite,
-    %                       as before) or "omit" (drop every row with a NaN
+    %                       "error" (default; MATLAB:validators:mustBeFinite)
+    %                       or "omit" (drop every row with a NaN
     %                       in any response before fitting; NumOmittedRows)
     %       StoreCovariance - keep a compact factor of the calibration
     %                       X covariance (CovarianceFactor), needed by
     %                       MissingX="tsr" (false)
     %       MissingX      - calibration spectra with missing values (NaN):
-    %                       "error" (default; NaN is an error, as before) or
+    %                       "error" (default; NaN is an error) or
     %                       "em" (iterative imputation, see below)
     %       MaxIterations - imputation iterations of MissingX="em" (500)
     %       Tolerance     - MissingX="em" stops when the imputed values
@@ -41,10 +41,13 @@ classdef PLS < patworks.Transformer
     %   Properties (after fit):
     %       Coef           - q-by-p regression coefficients in original units
     %       Intercept      - 1-by-q intercept, y = X*Coef.' + Intercept, i.e.
-    %                        YMean - XMean*Coef.' (before 0.18 it held YMean)
+    %                        YMean - XMean*Coef.'
     %       XScores        - n-by-A calibration scores (orthogonal; their
     %                        norm depends on Algorithm, see "Score scale")
-    %       XLoadings, XWeights - p-by-A loadings and unit-norm weights
+    %       XLoadings      - p-by-A X loadings
+    %       XWeights       - p-by-A unit-norm NIPALS weights, which act on
+    %                        the deflated X (the same for every Algorithm;
+    %                        see "Score scale")
     %       YLoadings      - q-by-A response loadings
     %       XRotations     - p-by-A map from scaled X to scores
     %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - 1-by-A share of
@@ -81,7 +84,7 @@ classdef PLS < patworks.Transformer
     %   Missing predictor values: predict, predictAllComponents, transform
     %   and diagnostics take MissingX=M for new samples with NaN variables:
     %       "error" - (default, unless fitted with MissingX="em") NaN is an
-    %                 error, as before
+    %                 error
     %       "tsr"   - trimmed score regression (Arteaga & Ferrer 2002;
     %                 recommended; the default for input with NaN when the
     %                 model was fitted with MissingX="em"); needs
@@ -116,7 +119,7 @@ classdef PLS < patworks.Transformer
     %       Scale defaults to false (mean centring only), the usual choice for
     %       spectra in the same units; autoscaling would give noisy, low-signal
     %       wavelengths the same weight as strong bands. Pass Scale=true when
-    %       variables have different units (the default up to 0.18).
+    %       variables have different units.
     %       Centring is done internally; do not add a centring step before PLS.
     %       As a step of a Pipeline, PLS is fitted with the pipeline's
     %       responses on the training rows and hands its X scores (columns
@@ -133,10 +136,12 @@ classdef PLS < patworks.Transformer
     %   diagonal, scores in the units of X), "simpls" and "dspls"
     %   orthonormal scores (T'*T = I). XLoadings and YLoadings scale
     %   inversely, so Coef, predictions, Q residuals, Hotelling T2 and VIP
-    %   do not depend on it, but score plots, score values and loadings
-    %   compared across algorithms do. XWeights of "simpls" are de Jong's R
-    %   directions (on the undeflated X); the other algorithms store the
-    %   NIPALS weights of the deflated X, so VIP of "simpls" differs.
+    %   do not depend on it, but score plots, raw XScores, XLoadings and
+    %   PLS-DA centroid distances compared across algorithms do. XWeights
+    %   are the NIPALS weights for every algorithm: for "simpls" they are
+    %   de Jong's directions R orthonormalised in order (the R themselves,
+    %   which act on the undeflated X, are XRotations up to scale), so
+    %   XWeights and VIP agree across the four algorithms for one response.
     %
     %   Unstable components: fit warns patworks:regression:UnstableComponents
     %   ("Only k components are numerically stable") when fewer than

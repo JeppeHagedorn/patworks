@@ -1349,7 +1349,7 @@ nothing is hidden:
   first. These are the T² limits of `sampleDiagnostics` with A = 2 for
   PLS, PCR and PLS-DA. RobustPLS defines its T² robustly, so it gets one
   robust ellipse for every row: its `ScoreCenter` and `ScoreCovariance` of
-  the pair with the cutoff χ²(C; 2) (Hubert & Vanden Branden 2003).
+  the pair with the cutoff χ²⁻¹(C; 2) (Hubert & Vanden Branden 2003).
   KernelPLS has no T², so no ellipse (the info line says why). The axis
   labels give the X variance of each component. A rank-deficient PLS is
   labelled with its stable components (*PLS · 3 LV (2 stable)*,

@@ -10,6 +10,9 @@ code change and points to the detail you need for specific kinds of change.
 
 ## 1. Orient before editing
 
+- Read [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md) once: the
+  value-class contract, the shared internal patterns, the app layer and the
+  ordered "Adding a public method" checklist.
 - Read the guide for the area in `docs/` (e.g. `docs/MODELS.md`,
   `docs/MODEL_SELECTION.md`) and the existing tests for the class or function
   you are changing (`grep -l "<ClassName>" tests/*Test.m`).

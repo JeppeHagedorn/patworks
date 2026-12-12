@@ -267,7 +267,7 @@ precomputed predictions (one row per sample) instead of a model, e.g.
 out-of-fold predictions from <code>crossValidate</code>. Name the set
 <code>&quot;cross-validation&quot;</code> to label its error RMSECV.</li>
 <li>T² limits use the F distribution in the form for new samples,
-A(n²−1)/(n(n−A))·F (<code>HotellingT2.PredictionLimit</code>); the <code>scores</code> ellipse
+A(n²−1)/(n(n−A))·F⁻¹(C; A, n−A) (<code>HotellingT2.PredictionLimit</code>); the <code>scores</code> ellipse
 is the same limit for the two plotted components, around the covariance
 of the calibration scores. Q limits use Jackson–Mudholkar by default;
 both are in the units of the model input, after preprocessing. Cook's

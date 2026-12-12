@@ -170,6 +170,72 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
                 result.Diagnostics.AlignmentObjectiveBefore(ok)+1e-12);
             testCase.verifyGreaterThan(result.Diagnostics.RotationDeterminant(ok),0);
         end
+        function properProcrustesUndoesASingleSignFlip(testCase)
+            % Orthogonal loadings with distinct norms 3, 2, 1; the replicate
+            % is the reference with component 2 negated (m = k, no extra
+            % components). A flip is a reflection: up to 1.0 a proper
+            % rotation (AllowReflection=false) could not undo it and
+            % flipped the weakest direction instead, leaving component 3
+            % reversed (correlations after alignment [1 1 -1]). Signed
+            % matching now resolves the flip before the rotation.
+            stream=RandStream('mt19937ar','Seed',5);
+            [basis,~]=qr(randn(stream,10,3),0);
+            reference=basis*diag([3 2 1]);
+            replicate=reference*diag([1 -1 1]);
+            for mode=["loadings","scores","both"]
+                [Q,info]=patworks.modelSelection.internal.alignLatentFactors( ...
+                    reference,replicate,"procrustes",reference,replicate,mode,false);
+                testCase.verifyEqual(replicate*Q,reference,'AbsTol',1e-12,mode);
+                testCase.verifyEqual(Q,diag([1 -1 1]),'AbsTol',1e-12,mode);
+                testCase.verifyEqual(info.CorrelationsAfter,[1 1 1],'AbsTol',1e-12,mode);
+                testCase.verifyEqual(info.RotationDeterminant,1,'AbsTol',1e-12,mode);
+                testCase.verifyEqual(info.AlignmentObjectiveAfter,0,'AbsTol',1e-20,mode);
+            end
+            % A genuine rotation of the subspace is still taken up by the
+            % proper rotation after the signs are resolved.
+            angle=0.3;
+            G=[cos(angle) -sin(angle) 0;sin(angle) cos(angle) 0;0 0 1];
+            rotated=reference*G*diag([1 1 -1]);
+            [Q,info]=patworks.modelSelection.internal.alignLatentFactors( ...
+                reference,rotated,"procrustes",[],[],"loadings",false);
+            testCase.verifyGreaterThan(info.RotationDeterminant,0);
+            testCase.verifyGreaterThan(info.CorrelationsAfter,0.9);
+            testCase.verifyLessThan(norm(rotated*Q-reference,'fro'), ...
+                norm(rotated*diag([1 1 -1])-reference,'fro'));
+            % Reflections allowed: unchanged, Q is the reflection itself.
+            [Q,~]=patworks.modelSelection.internal.alignLatentFactors( ...
+                reference,replicate,"procrustes",[],[],"loadings",true);
+            testCase.verifyEqual(Q,diag([1 -1 1]),AbsTol=1e-12);
+        end
+        function jackknifePlusLimitsAreInfiniteWhenTheRankDoesNotExist(testCase)
+            % Kim, Xu & Barber (2020): the lower limit is the
+            % floor(alpha*(n+1))-th smallest candidate, which does not exist
+            % when alpha*(n+1) < 1; the limits are then -Inf and +Inf (up to
+            % 1.0 the rank was clamped to 1, giving finite limits). With the
+            % 18 rows of data() at Confidence 0.95, alpha*(n+1) = 0.95; at
+            % 0.9 it is 1.9 and the limits are finite.
+            [X,Y]=data();query=X(1:3,:)+0.01;
+            wide=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
+                Method="percentile",Confidence=0.95,QueryX=query,Seed=21,NJobs=1);
+            testCase.assertEqual(size(X,1),18);
+            testCase.verifyEqual(wide.QueryPrediction.Lower,-inf(3,2));
+            testCase.verifyEqual(wide.QueryPrediction.Upper,inf(3,2));
+            narrow=patworks.modelSelection.bootstrapPLS(2,X,Y,NumBootstraps=50, ...
+                Method="percentile",Confidence=0.9,QueryX=query,Seed=21,NJobs=1);
+            testCase.verifyTrue(all(isfinite(narrow.QueryPrediction.Lower),'all'));
+            testCase.verifyTrue(all(isfinite(narrow.QueryPrediction.Upper),'all'));
+            testCase.verifyTrue(all(narrow.QueryPrediction.Lower<narrow.QueryPrediction.Upper,'all'));
+            % 19 rows at 0.95: alpha*(n+1) = 1 exactly (1.0000000000000009
+            % in floating point; 0.1*10 rounds below 1), the smallest
+            % candidate, finite.
+            stream=RandStream('mt19937ar','Seed',318);
+            X19=[X;X(1,:)+0.01*randn(stream,1,size(X,2))];
+            Y19=[Y;Y(1,:)];
+            edge=patworks.modelSelection.bootstrapPLS(2,X19,Y19,NumBootstraps=50, ...
+                Method="percentile",Confidence=0.95,QueryX=query,Seed=21,NJobs=1);
+            testCase.verifyTrue(all(isfinite(edge.QueryPrediction.Lower),'all'));
+            testCase.verifyTrue(all(isfinite(edge.QueryPrediction.Upper),'all'));
+        end
         function rankDeficientReplicatesAreRecordedAndNotRethrown(testCase)
             X=[zeros(4,3);ones(4,3)];groups=repelem(["a";"b"],4);
             result=patworks.modelSelection.bootstrapPCA(1,X,NumBootstraps=50, ...

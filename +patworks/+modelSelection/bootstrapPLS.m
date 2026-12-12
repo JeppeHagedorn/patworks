@@ -27,7 +27,7 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %                       bootstrap)
     %       Groups        - group per row, for "groups" or wild resampling
     %       BlockLength   - "moving-block": rows per block (default
-    %                       round(n^(1/3)), at least 2)
+    %                       round(n^(1/3)), at least 2 and at most n-1)
     %       QueryX        - new spectra; adds jackknife+-after-bootstrap prediction
     %                       intervals in R.QueryPrediction
     %       QueryMetadata - metadata passed when predicting QueryX
@@ -54,6 +54,11 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       OOBPrediction - out-of-bag Mean, Median, Lower, Upper and RMSE per sample
     %                       (also as OutOfBagPredictions)
     %       QueryPrediction - Nominal, Lower, Upper for QueryX
+    %                       (jackknife+-after-bootstrap, Kim, Xu & Barber
+    %                       2020; -Inf and +Inf when (1-Confidence)*(n+1) < 1,
+    %                       n the samples with an out-of-bag prediction; the
+    %                       paper's coverage guarantee assumes a random
+    %                       number of draws, here NumBootstraps is fixed)
     %       Method        - method actually used (MethodFallback says why it changed)
     %       NumValid, NumFailed, Jackknife, Diagnostics, XAxis, Execution, Time,
     %       Seconds (= Time.Total), Seed
