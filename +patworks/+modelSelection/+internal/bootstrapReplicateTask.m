@@ -50,6 +50,11 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult, pr
 
             yr = [];
             if context.Kind == "pls"
+                % Wild bootstrap: y* = yhat + v.*e with the raw residuals e
+                % of the full model (no leverage or HC rescaling), X fixed.
+                % Raw residuals are slightly too small on average (by the
+                % model's degrees of freedom); for PLS those have no simple
+                % closed form, so no correction is applied.
                 if ~isempty(wildMult)
                     yr = context.YHat + wildMult .* context.YResiduals;
                 else
@@ -95,6 +100,9 @@ function out = bootstrapReplicateTask(context, index, rows, offset, wildMult, pr
             end
         end
 
+        % Each row's first appearance in the draw: duplicates carry the same
+        % score, and the full-model scores of the same samples are the
+        % target of a scores-based Procrustes alignment.
         [~, uniquePosition] = unique(rows, 'stable');
         referenceScores = [];
         replicateScores = [];
@@ -150,6 +158,47 @@ end
 
 function [Q, info] = alignLatentFactors( ...
         reference, replicate, method, Treference, Treplicate, mode, allowReflection)
+    % Align the replicate's latent vectors to the full model's. The order
+    % and sign of PCA and PLS components are arbitrary (a component and its
+    % negative fit equally well, and near-equal components can swap), so
+    % without alignment the replicate spread of a loading would mix those
+    % arbitrary choices into every interval. Returns the k-by-k (or m-by-k)
+    % matrix Q applied as Loadings*Q, Weights*Q and Scores*Q.
+    %   METHOD = "correlation": greedy matching. For reference component
+    %     1, 2, ..., k in turn, take the unused replicate component with the
+    %     largest |Pearson correlation| of the loading vectors (over
+    %     variables) and give it the sign of that correlation. Greedy rather
+    %     than an optimal (Hungarian) assignment: the components are ordered
+    %     by importance, so the leading, best-determined ones choose first,
+    %     and k is small. Q is a signed permutation, so each aligned
+    %     loading is still one of the replicate's own loadings.
+    %   METHOD = "procrustes": orthogonal Procrustes rotation (Schönemann
+    %     1966), Q = argmin ||B*Q - A||_F over orthogonal Q, with A the
+    %     reference and B the replicate block (scores, loadings, or both
+    %     stacked: MODE). Solution: B'*A = U*S*V', Q = U*V'. With
+    %     ALLOWREFLECTION false, Q is restricted to rotations (det Q = +1)
+    %     by flipping the last singular direction, U*diag(1,..,1,-1)*V'.
+    %     This is the bootstrap PCA alignment discussed by Babamoradi, van
+    %     den Berg & Rinnan (2013). The rotation mixes components, so an
+    %     aligned loading is a combination of the replicate's loadings; the
+    %     intervals then describe the subspace more than single components.
+    %     If the replicate has extra components (m > k, PCA
+    %     ExtraComponents), the greedy matching first picks k of them;
+    %     with m = k there is no matching and Q alone must absorb order and
+    %     sign. A single flipped sign is a reflection (det -1), so with
+    %     ALLOWREFLECTION false it cannot be undone and is absorbed by
+    %     flipping the weakest common direction instead.
+    %     There is no translation term: replicate and reference scores are
+    %     each centred on their own calibration means.
+    %   METHOD = "none": Q = I.
+    % Regression coefficients and VIP do not depend on the sign or rotation
+    % of the components and are never aligned.
+    %
+    % References: Schönemann, P.H. (1966). A generalized solution of the
+    % orthogonal Procrustes problem. Psychometrika 31, 1-10. Babamoradi,
+    % H., van den Berg, F., Rinnan, Å. (2013). Bootstrap based confidence
+    % limits in principal component analysis - a case study. Chemometrics
+    % and Intelligent Laboratory Systems 120, 97-105.
     k = size(reference, 2);
     m = size(replicate, 2);
     C = columnCorrelations(reference, replicate);
@@ -184,6 +233,10 @@ function [Q, info] = alignLatentFactors( ...
     end
     rotation = eye(k);
     if method == "procrustes"
+        % Each block is scaled to unit Frobenius norm. For one block this
+        % does not change Q (only the reported objective); for "both" it
+        % weighs scores (n-by-k, units of the scores) and loadings (p-by-k)
+        % equally whatever their sizes and units.
         switch mode
             case "scores"
                 A = normalizeBlock(Treference);
@@ -218,6 +271,8 @@ function [Q, info] = alignLatentFactors( ...
 end
 
 function C = columnCorrelations(A, B)
+    % Pearson correlations between the columns of A and B (centred over
+    % rows); a zero column gets correlation 0 instead of NaN.
     A = A - mean(A, 1);
     B = B - mean(B, 1);
     na = sqrt(sum(A.^2, 1));

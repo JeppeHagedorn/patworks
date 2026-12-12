@@ -24,6 +24,9 @@ classdef SavGol < patworks.Transformer
     %       Derivatives are per variable step, not per axis unit; divide by
     %       the axis step to the power D for axis units. An even window with a
     %       derivative is centred half a step to the right.
+    %       With PaddingMode="interp", data shorter than Window are smoothed
+    %       (Derivative = 0) with "nearest" padding instead; a derivative
+    %       then raises patworks:preprocessing:WindowTooLong.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -71,6 +74,10 @@ classdef SavGol < patworks.Transformer
             if obj.Dimension == 1
                 X = X.';
             end
+            % Smoothing only: a spectrum shorter than Window in "interp"
+            % mode falls back to "nearest" padding (derivatives raise
+            % WindowTooLong), and the smoothing coefficients, which sum to
+            % 1, are renormalised to remove round-off.
             shortInterp = (obj.Derivative == 0);
             Y = patworks.preprocessing.internal.savitzkyGolayCore( ...
                 X, obj.Window, obj.PolyOrder, obj.Derivative, obj.PaddingMode, shortInterp);

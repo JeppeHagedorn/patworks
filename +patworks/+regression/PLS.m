@@ -16,7 +16,13 @@ classdef PLS < patworks.Transformer
     %                       and response by its standard deviation
     %       Algorithm     - 1 or "ikpls1" (default), 2 or "ikpls2" (forms
     %                       X'X; faster when samples far outnumber variables),
-    %                       "simpls" (de Jong 1993) or "dspls" (Andersson 2009)
+    %                       both Improved Kernel PLS (Dayal & MacGregor 1997,
+    %                       algorithms 1 and 2), "simpls" (de Jong 1993) or
+    %                       "dspls" (Andersson 2009). All four give the same
+    %                       predictions for one response; "simpls" differs
+    %                       slightly for several responses (it deflates X'Y
+    %                       by a projection on the loadings, not by the
+    %                       scores). See "Score scale" below.
     %       DType         - "double" (default) or "single" precision
     %       MissingY      - calibration rows with a missing response (NaN):
     %                       "error" (default; MATLAB:validators:mustBeFinite,
@@ -36,16 +42,19 @@ classdef PLS < patworks.Transformer
     %       Coef           - q-by-p regression coefficients in original units
     %       Intercept      - 1-by-q intercept, y = X*Coef.' + Intercept, i.e.
     %                        YMean - XMean*Coef.' (before 0.18 it held YMean)
-    %       XScores        - n-by-A calibration scores
-    %       XLoadings, XWeights - p-by-A loadings and weights
+    %       XScores        - n-by-A calibration scores (orthogonal; their
+    %                        norm depends on Algorithm, see "Score scale")
+    %       XLoadings, XWeights - p-by-A loadings and unit-norm weights
     %       YLoadings      - q-by-A response loadings
     %       XRotations     - p-by-A map from scaled X to scores
     %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - 1-by-A share of
     %                        X and response variance explained by each LV
     %       XMean, XStd, YMean, YStd - centring and scaling used (Std is ones
     %                        when Scale=false)
-    %       MaxStableComponents - LVs that could be extracted before the
-    %                        data ran out of rank
+    %       MaxStableComponents - LVs extracted before a stopping rule
+    %                        fired (see "Unstable components"); equals
+    %                        NumComponents unless the data ran out of rank
+    %                        or the responses were already fitted exactly
     %       NumOmittedRows - calibration rows dropped by MissingY="omit"
     %       CovarianceFactor - p-by-r F with F*F' the covariance of the
     %                        centred (and scaled) calibration X, r <=
@@ -120,6 +129,34 @@ classdef PLS < patworks.Transformer
     %       Guide: docs/MODELS.md (PLS, PCR and MLR; Missing values).
     %       XScale is the same as XStd (the name HuberPLS and SVMDA use).
     %
+    %   Score scale: "ikpls1" and "ikpls2" return unnormalised scores (T'*T
+    %   diagonal, scores in the units of X), "simpls" and "dspls"
+    %   orthonormal scores (T'*T = I). XLoadings and YLoadings scale
+    %   inversely, so Coef, predictions, Q residuals, Hotelling T2 and VIP
+    %   do not depend on it, but score plots, score values and loadings
+    %   compared across algorithms do. XWeights of "simpls" are de Jong's R
+    %   directions (on the undeflated X); the other algorithms store the
+    %   NIPALS weights of the deflated X, so VIP of "simpls" differs.
+    %
+    %   Unstable components: fit warns patworks:regression:UnstableComponents
+    %   ("Only k components are numerically stable") when fewer than
+    %   NumComponents LVs can be extracted. Component a is refused when the
+    %   largest singular value of X'Y of the deflated data is below eps
+    %   times S0 = max(||X'Y||_F, 4*sqrt(n)*||X||_F*||mean(Y)./YStd||) of
+    %   the centred (scaled) data (about sqrt(eps)*S0 with at least as many
+    %   responses as variables), i.e. nothing is left to explain, or when
+    %   its score t'*t is below eps times the largest so far, i.e. X has no
+    %   rank left (NumComponents above the rank of the centred X, which is
+    %   at most n-1). The rule is relative, so rescaling X or Y does not
+    %   change it. MaxStableComponents then holds the number extracted;
+    %   later scores, loadings and weights are zero, the coefficients (and
+    %   predictAllComponents) for more LVs repeat that fit, and predict uses
+    %   it. Typical causes: too many LVs for the samples or the rank, a
+    %   constant response, or a response that is an exact linear function of
+    %   X. Lower NumComponents to MaxStableComponents or below; in a
+    %   deliberate component search, warning("off",
+    %   "patworks:regression:UnstableComponents") silences it.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer");
     %       model = patworks.regression.PLS(NumComponents=4, StoreCovariance=true);
@@ -134,6 +171,18 @@ classdef PLS < patworks.Transformer
     %       Xcal(2:4, 30:60) = NaN;                   % gaps in the calibration
     %       em = fit(patworks.regression.PLS(NumComponents=4, MissingX="em"), Xcal, cal.Y);
     %       yhat = predict(em, Xnew);                 % TSR for the gapped row
+    %
+    %   References:
+    %       Dayal, B.S., MacGregor, J.F. (1997). Improved PLS algorithms.
+    %       Journal of Chemometrics 11, 73-85. (Algorithm 1 and 2, default.)
+    %       de Jong, S. (1993). SIMPLS: an alternative approach to partial
+    %       least squares regression. Chemometrics and Intelligent
+    %       Laboratory Systems 18, 251-263.
+    %       Andersson, M. (2009). A comparison of nine PLS1 algorithms.
+    %       Journal of Chemometrics 23, 518-529.
+    %       Wold, S., Sjöström, M., Eriksson, L. (2001). PLS-regression: a
+    %       basic tool of chemometrics. Chemometrics and Intelligent
+    %       Laboratory Systems 58, 109-130.
     %
     %   See also patworks.regression.PCR, patworks.regression.MLR,
     %   patworks.regression.RobustPLS, patworks.classification.PLSDA,

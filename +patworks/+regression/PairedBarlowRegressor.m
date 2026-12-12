@@ -28,6 +28,19 @@ classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
     %
     %   Notes:
     %       One response only. Call fitPaired, not fit.
+    %       Fit: both views are projected on the leading NumBasis principal
+    %       components of the stacked views, whitened to unit variance; the
+    %       encoder W (NumBasis-by-D) then minimises
+    %           sum_i (1 - C_ii)^2 + Redundancy * sum_{i~=j} C_ij^2
+    %           + SupervisedWeight * (mean squared error of a ridge head)
+    %       with C the D-by-D cross-correlation of the two views' encodings
+    %       (Zbontar et al. 2021), by gradient descent with backtracking.
+    %
+    %   Reference:
+    %       Zbontar, J., Jing, L., Misra, I., LeCun, Y., Deny, S. (2021).
+    %       Barlow Twins: self-supervised learning via redundancy
+    %       reduction. Proceedings of the 38th International Conference on
+    %       Machine Learning, PMLR 139, 12310-12320.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -79,6 +92,9 @@ classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
                     'Embedding dimension exceeds the retained spectral rank.');
             end
 
+            % PCA whitening: scores on the r leading components divided by
+            % their standard deviation s_k/sqrt(N-1), so every retained
+            % direction starts on the same scale.
             projection = V(:, 1:r) .* (sqrt(size(stacked, 1) - 1) ./ singular(1:r))';
             a = (x - obj.Center) * projection;
             b = (v - obj.Center) * projection;
@@ -99,6 +115,10 @@ classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
             [loss, g, head] = evaluate(W, a, b, h, target, obj);
             obj.Loss = loss;
 
+            % Gradient descent with backtracking: the first trial moves W by
+            % at most unit Frobenius length (step 1/||g|| when ||g|| > 1),
+            % halved up to 20 times until the loss decreases by more than
+            % 1e-12; if no trial does, W has converged and the loop stops.
             for epoch = 1:obj.Epochs
                 step = 1 / max(1, norm(g, 'fro'));
                 accepted = false;
@@ -129,6 +149,12 @@ classdef PairedBarlowRegressor < patworks.regression.internal.PairedRegressor
 end
 
 function [loss, grad, head] = evaluate(w, a, b, h, y, obj)
+    % Loss and gradient in W. A and B are the column-centred whitened views,
+    % so dividing each encoded column by its norm makes za'*zb the Pearson
+    % cross-correlation matrix C of Barlow Twins (the paper standardises
+    % over the batch, which gives the same C). C - I weighted by PENALTY
+    % (1 on the diagonal, Redundancy off it) gives the paper's
+    % invariance + lambda*redundancy terms.
     za = a * w;
     zb = b * w;
     na = max(vecnorm(za), eps);
@@ -142,11 +168,18 @@ function [loss, grad, head] = evaluate(w, a, b, h, y, obj)
     weighted = c .* penalty;
     da = 2 * zb * weighted';
     db = 2 * za * weighted;
+    % da, db: gradient of sum(PENALTY.*(C-I).^2) in the normalised columns;
+    % (I - z*z')/||z|| per column is the chain rule through the
+    % normalisation, and A'*(.) through the encoding a*W.
     grad = a' * ((da - za .* sum(za .* da, 1)) ./ na) + ...
            b' * ((db - zb .* sum(zb .* db, 1)) ./ nb);
 
     features = h * w;
     n = numel(y);
+    % Ridge head on the assayed pairs; the tiny ridge only keeps the solve
+    % well posed when encoded features are collinear. HEAD is the exact
+    % minimiser for this W, so by the envelope theorem the gradient of the
+    % supervised loss in W treats HEAD as fixed: (2/n)*h'*e*head'.
     ridge = 1e-6;
     head = (features' * features / n + ridge * eye(d)) \ (features' * y / n);
     e = features * head - y;

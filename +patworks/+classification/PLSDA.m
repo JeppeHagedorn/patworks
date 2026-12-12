@@ -47,6 +47,31 @@ classdef PLSDA < patworks.regression.PLS
     %   calibration spectra imputed as in PLS; class centroids from the
     %   scores of the completed data) defaults to "tsr" for input with NaN.
     %
+    %   Decision rule: the labels are coded as an n-by-C 0/1 indicator
+    %   matrix (one column per class) and fitted by PLS2 with Improved
+    %   Kernel PLS (Barker & Rayens 2003). Each class's centroid is the mean
+    %   of its calibration X-scores. A sample is assigned to the class whose
+    %   centroid is nearest in plain Euclidean distance over the A score
+    %   columns, d_c = ||t - centroid_c||. The predicted indicators Y-hat
+    %   are not used: this is neither the largest-Y-hat rule nor a 0.5 (or
+    %   Bayes) threshold on Y-hat, rules many implementations use (see
+    %   Brereton & Lloyd 2014), so results can differ from those.
+    %   Implications:
+    %       - The scores are not whitened (no Mahalanobis distance, no
+    %         pooled within-class covariance as in LDA). Improved Kernel PLS
+    %         scores are unnormalised, so each LV counts with its score
+    %         spread: early LVs, which usually have the largest spread,
+    %         dominate the distance and late LVs contribute little.
+    %       - The distances are in the units of the scores, i.e. of X
+    %         (after Scale). Multiplying X by a constant changes no
+    %         assignment, but it sharpens or flattens predictProba, whose
+    %         softmax of minus the distances is not a calibrated
+    %         probability.
+    %       - Class sizes (priors) are ignored. With two classes the
+    %         boundary is the hyperplane in score space halfway between,
+    %         and perpendicular to, the line joining the two centroids.
+    %       - Ties go to the first class in sorted order.
+    %
     %   Notes:
     %       With SpectralData D and no LABELS, fit and score take the labels
     %       from D's class column (D.classLabels(): Samples.Class, or the
@@ -55,6 +80,10 @@ classdef PLSDA < patworks.regression.PLS
     %       Scale defaults to false (mean centring only), as for PLS; pass
     %       Scale=true for variables in different units (the default up to
     %       0.18).
+    %       With more LVs than the data support, the PLS fit warns
+    %       patworks:regression:UnstableComponents (see
+    %       patworks.regression.PLS); the extra score columns are zero and
+    %       do not change the distances.
     %       Guide: docs/MODELS.md (classification).
     %
     %   Example:
@@ -62,6 +91,13 @@ classdef PLSDA < patworks.regression.PLS
     %       model = fit(patworks.classification.PLSDA(NumComponents=3), d);  % labels: d.Samples.Class
     %       fprintf("Accuracy %.3f\n", score(model, d));
     %       patworks.plot.confusion(model, d);
+    %
+    %   References:
+    %       Barker, M., Rayens, W. (2003). Partial least squares for
+    %       discrimination. Journal of Chemometrics 17, 166-173.
+    %       Brereton, R.G., Lloyd, G.R. (2014). Partial least squares
+    %       discriminant analysis: taking the magic away. Journal of
+    %       Chemometrics 28, 213-225.
     %
     %   See also patworks.classification.SIMCA, patworks.classification.SVMDA,
     %   patworks.regression.PLS, patworks.modelSelection.plsdaPathSearch,
@@ -293,6 +329,10 @@ classdef PLSDA < patworks.regression.PLS
 end
 
 function distances = scoreDistances(scores, centroids)
+    % Euclidean distance from every row of SCORES to every centroid, in the
+    % unwhitened score space (see "Decision rule" in the class help), from
+    % ||t||^2 + ||c||^2 - 2*t*c' in one matrix product. Cancellation can make
+    % the squared distance slightly negative; it is clamped at 0.
     squared = sum(scores.^2, 2) + sum(centroids.^2, 2).' - 2 * (scores * centroids.');
     distances = sqrt(max(squared, 0));
 end

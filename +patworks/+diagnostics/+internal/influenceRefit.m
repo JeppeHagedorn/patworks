@@ -6,6 +6,29 @@ function data=influenceRefit(data,context,nJobs,rows)
     %   other row is NaN with status "not-requested". Each deleted fit is
     %   independent of the others, so a row's value does not depend on ROWS.
     %
+    %   The value is the deletion form of Cook's distance (Cook 1977):
+    %       D_i = ||yhat - yhat_(i)||^2 / (p*s^2),  s^2 = SSE/df,
+    %   per response, with yhat_(i) the predictions for all n rows of the
+    %   model refitted without row i (preprocessing included), p the rank
+    %   of the regression design (DesignRank) and df = n - p. For ordinary
+    %   least squares without preprocessing it equals the classical
+    %   leverage form e_i^2/(p*s^2) * h_i/(1-h_i)^2 (Cook & Weisberg 1982)
+    %   computed by regressionInfluence (ExactClassicalCook). For PCR and
+    %   PLS, p is the rank of the score design of A components (plus the
+    %   intercept), the same normaliser as the fixed-score Cook's distance,
+    %   but the refit also re-estimates the scores, so this is a Cook-style
+    %   measure of the whole calibration, not the classical identity.
+    %   regressionInfluence stores ResidualScale = max|e| and
+    %   ScaledResidualEnergy = sum((e/max|e|).^2) = SSE/max|e|^2; both the
+    %   numerator and the denominator below are divided by max|e|^2, which
+    %   cancels and only keeps squared sums away from overflow and underflow.
+    %
+    %   References:
+    %       Cook, R.D. (1977). Detection of influential observation in linear
+    %       regression. Technometrics 19, 15-18.
+    %       Cook, R.D., Weisberg, S. (1982). Residuals and Influence in
+    %       Regression. Chapman & Hall.
+    %
     %   See also patworks.diagnostics.regressionInfluence
     n=size(context.RawX,1);paths=numel(context.Counts);q=size(context.Y,2);
     if nargin<4,rows=(1:n).';end
@@ -28,6 +51,7 @@ function data=influenceRefit(data,context,nJobs,rows)
     execution=patworks.internal.parallelPlan(numel(rows),NJobs=nJobs, ...
         WorkEstimate=double(numel(rows))*numel(context.RawX)*max(context.Counts), ...
         TaskName="deleted-case regression influence");
+    % Denominator = p*(SSE/max|e|^2)/df = p*s^2/max|e|^2 (see the header).
     reference=struct('Predictions',data.ModelPredictions,'ResidualScale',data.ResidualScale, ...
         'Denominator',reshape(data.DesignRank,1,1,[]).*data.ScaledResidualEnergy./reshape(data.ResidualDF,1,1,[]));
     parts=patworks.internal.executeTasks(@(task)deletedFit(rows(task),context,reference),execution);
@@ -38,6 +62,10 @@ function data=influenceRefit(data,context,nJobs,rows)
         for path=1:paths
             status(row,path)=part.Status(path);identifiers(row,path)=part.Identifier(path);messages(row,path)=part.Message(path);
             if part.Status(path)~="ok",continue;end
+            % h_i = 1 to round-off: row i alone determines a direction of
+            % the design, so the model without it is not estimable in that
+            % direction and D_i is undefined (as in the leverage form),
+            % even if the refit itself ran.
             if data.HighLeverage(row,path)
                 status(row,path)="deleted-design-not-estimable";continue
             end
@@ -57,9 +85,14 @@ function data=influenceRefit(data,context,nJobs,rows)
 end
 
 function result=deletedFit(row,context,reference)
+    % Refit without ROW (prefix steps and model) and return D_i for every
+    % component count; failures are recorded, not thrown.
     paths=numel(context.Counts);n=size(context.RawX,1);q=size(context.Y,2);
     result=struct('Distance',NaN(1,q,paths),'Status',repmat("failed",1,paths), ...
         'Identifier',strings(1,paths),'Message',strings(1,paths));
+    % A refit may draw random numbers (randomised steps or solvers): the
+    % caller's global stream is restored, so results do not depend on
+    % the order or worker of the refits.
     stream=RandStream.getGlobalStream();state=stream.State;
     randomCleanup=onCleanup(@()restoreRandom(stream,state)); %#ok<NASGU>
     serialCleanup=patworks.internal.serialExecutionScope(1); %#ok<NASGU>
@@ -109,6 +142,7 @@ function result=deletedFit(row,context,reference)
 end
 
 function value=predictionChange(prediction,reference,path)
+    % D_i = sum((yhat - yhat_(i)).^2)/(p*s^2), both parts scaled by max|e|^2.
     if any(~isfinite(prediction),'all')
         error('patworks:diagnostics:InfluenceNumerics','Deleted-fit predictions must remain finite.');
     end
@@ -118,6 +152,11 @@ function value=predictionChange(prediction,reference,path)
 end
 
 function model=terminalTemplate(context)
+    % An unfitted copy of the final estimator with the user's settings and
+    % the largest requested component count: one refit per deleted row
+    % gives every smaller count (predictAllComponents, or the leading PCR
+    % scores). NJobs=1 because the deleted fits already run in parallel;
+    % PLS has no FitIntercept or NJobs option (it always centres).
     original=context.Estimator;
     if context.IsMLR
         model=patworks.regression.MLR(FitIntercept=original.FitIntercept,Scale=original.Scale,NJobs=1);
@@ -131,6 +170,7 @@ function model=terminalTemplate(context)
 end
 
 function metadata=metadataFor(context,rows)
+    % Static Metadata plus SampleMetadata sliced to ROWS.
     metadata=context.Metadata;names=fieldnames(context.SampleMetadata);
     for index=1:numel(names)
         value=context.SampleMetadata.(names{index});subscripts=repmat({':'},1,ndims(value));
@@ -139,5 +179,6 @@ function metadata=metadataFor(context,rows)
 end
 
 function restoreRandom(stream,state)
+    % Reinstate the caller's global stream and its state.
     RandStream.setGlobalStream(stream);stream.State=state;
 end

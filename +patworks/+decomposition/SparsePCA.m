@@ -15,9 +15,14 @@ classdef SparsePCA < patworks.Transformer
     %                          between 1 (one variable) and sqrt(p) (no
     %                          sparsity); [] = max(1, sqrt(p)/2)
     %       Algorithm        - "deflation" (default; one component at a
-    %                          time) or "als" (all components together)
+    %                          time, the SPC algorithm of Witten et al.
+    %                          2009) or "als" (all components together by
+    %                          alternating least squares); "defl" and
+    %                          "asls" are accepted aliases of the two
     %       Nonnegative      - force loadings >= 0 (false)
-    %       OrthogonalScores - keep the algorithm's scores orthogonal (false)
+    %       OrthogonalScores - keep the algorithm's scores orthogonal
+    %                          (false); a heuristic, not a published
+    %                          orthogonal-score sparse PCA
     %       Center           - subtract the column means (true)
     %       Scale            - divide by column standard deviations (false)
     %       InitialLoadings  - p-by-A start ([] = leading PCA loadings)
@@ -48,6 +53,12 @@ classdef SparsePCA < patworks.Transformer
     %       model = fit(patworks.decomposition.SparsePCA(NumComponents=2, L1Bound=3), cal);
     %       disp(model.NonzeroLoadings)
     %       patworks.plot.loadings(model, cal);
+    %
+    %   Reference:
+    %       Witten, D.M., Tibshirani, R., Hastie, T. (2009). A penalized
+    %       matrix decomposition, with applications to sparse principal
+    %       components and canonical correlation analysis. Biostatistics
+    %       10, 515-534.
     %
     %   See also patworks.decomposition.PCA, patworks.decomposition.RotatedPCA,
     %   patworks.featureSelection.VIPSelector
