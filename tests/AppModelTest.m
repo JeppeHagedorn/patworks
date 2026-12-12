@@ -72,9 +72,18 @@ classdef AppModelTest < matlab.unittest.TestCase
             catch problem
                 testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
             end
+            drawnow;
+            % A hidden window on some runners does not keep a CurrentPoint
+            % set from code; the keys then have no pointer to follow.
+            point = double(app.Figure.CurrentPoint);
+            testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, AbsTol=1, ...
+                "The figure did not keep the CurrentPoint set from code: " + mat2str(point));
             before = {residuals.XLim, predicted.XLim};
             highlighted = app.Highlighted;
             key(app, 'equal');
+            fprintf("zoom keys: pointer %s, residuals %s -> %s, predicted %s -> %s\n", mat2str(point), ...
+                mat2str(before{1}, 4), mat2str(residuals.XLim, 4), mat2str(before{2}, 4), ...
+                mat2str(predicted.XLim, 4));
             testCase.verifyEqual(diff(residuals.XLim), diff(before{1}) / 2, RelTol=1e-9);
             testCase.verifyEqual(predicted.XLim, before{2});
             testCase.verifyEqual(app.Highlighted, highlighted);

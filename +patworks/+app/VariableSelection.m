@@ -1615,6 +1615,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             ylabel(frequency, 'Frequency');
             xlabel(frequency, label);
             frequency.Tag = 'FrequencyAxes';
+            % Title and info line as text the tiled layout does not measure
+            % (TileHeader): the info line changes with every run, and a
+            % measured subtitle that changed while a hidden window got its
+            % first size left the stack laid out differently from a
+            % resized window.
+            obj.Plots.FrequencyHeader = patworks.app.internal.TileHeader(frequency, ...
+                Title="Selection frequency over the CV training folds", Tag="Frequency");
             % The legend sits inside the plot, in the headroom above 1 that
             % no frequency reaches: a legend outside the axes is measured
             % by the tiled layout, and its text changes with every run, so
@@ -1928,16 +1935,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 subtitle = sprintf('%s · %d LVs · selected in ≥ %s of %d folds: %d variables', ...
                     runs(selected).Name, runs(selected).NumComponents, percent(threshold), ...
                     stability.SuccessfulResamples, numel(stability.StableIndices));
-                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", ...
-                    subtitle, 'FontSize', 12);
+                setInfo(obj.Plots.FrequencyHeader, string(subtitle));
             else
                 set(obj.Plots.Area, 'XData', NaN, 'YData', NaN, 'DisplayName', 'Selection frequency');
-                title(obj.Plots.Frequency, "Selection frequency over the CV training folds", " ", ...
-                    'FontSize', 12);
+                setInfo(obj.Plots.FrequencyHeader, "");
             end
-            obj.Plots.Frequency.Subtitle.Color = patworks.app.internal.AppTheme.MutedText;
-            obj.Plots.Frequency.Subtitle.FontWeight = 'normal';
-            obj.Plots.Frequency.Subtitle.FontSize = 11;
             obj.Plots.FrequencyLegend.Visible = matlab.lang.OnOffSwitchState(selected > 0);
 
             % Proposed regions: bands behind the spectrum and the frequency

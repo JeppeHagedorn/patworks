@@ -1035,7 +1035,10 @@ All notable changes to **PATworks** are documented in this file.
   Titles and info lines that change are now drawn by
   `patworks.app.internal.TileHeader` (text the layout does not measure; the
   axes keep one blank title and subtitle line), so changing them never changes
-  the layout.
+  the layout. The same holds for the title and info line of
+  `patworks.app.VariableSelection`'s selection frequency, and the legend of
+  the Model window's residual plot now sits inside the plot (its entries
+  change with the selected sample).
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says

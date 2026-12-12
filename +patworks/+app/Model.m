@@ -1391,7 +1391,10 @@ classdef Model < patworks.app.internal.AppWindow
                 LegendLocation="northwest");   % inside, as before: two rows of outside legends upset the layout
             obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 4), ...
                 Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.ResponseUnits), ...
-                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true);
+                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true, ...
+                LegendLocation="northeast");   % inside too: an outside legend is measured by the
+            % tiled layout and its entries change (the selected sample), so a window opened
+            % at its size sometimes kept a two-row legend band that a resize removed
             obj.Views.Predicted.setDiagonal(true);
             obj.Views.Residuals.setZeroLines(true, "y");
             obj.Axes.Predicted = obj.Views.Predicted.Axes;

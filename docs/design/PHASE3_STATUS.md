@@ -437,8 +437,6 @@ Workbench drives windows only through it and `WorkflowState`:
   (horizontal, no width taken); two scatter views side by side still
   cannot each reach 480 px in a 1024 px window, and the map's info line
   can run into the influence plot's there.
-- VariableSelection's selection-frequency title and info line change
-  through `title()` (§7.1 asks for `TileHeader`).
 - Validation: no "hold current model for comparison"; Esc cannot interrupt
   a running `assessMethodPerformance`.
 - PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),
