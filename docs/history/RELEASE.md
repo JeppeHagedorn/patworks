@@ -1,5 +1,42 @@
 # PATworks Releases
 
+## 1.0.0 (MATLAB R2026b)
+
+- **First stable release.** The numerical core was audited twice before
+  1.0, and a final review followed; results can differ from 0.20 (see the
+  three "Fixed: numerical results change" sections of the 1.0.0 entry in
+  [CHANGELOG.md](../../CHANGELOG.md)). The app windows and the Workbench
+  ship as experimental; every window writes a script that reproduces its
+  result. `sampleDiagnostics` covers PCA, PLS, PCR, PLS-DA, RobustPLS and
+  KernelPLS; classifier validation adds MCC and McNemar's test;
+  `BatchMonitor` limits are cross-validated with the preprocessing refitted
+  in each held-out fit.
+- **Validation status:** hosted CI (`.github/workflows/matlab.yml`,
+  `tools/ciValidate.m`, base-path profile) on MATLAB R2026b, Windows Server
+  2022 and Ubuntu 24.04: Code Analyzer over the package, examples, tools and
+  tests with zero errors, every explicit test class, line coverage against
+  `tools/coverageFloors.json`. The PCT and Statistics profiles run in the
+  weekly workflow and on manual dispatch.
+  - Release-preparation run (branch `claude/v1-release-prep`, commit
+    TODO): run TODO. Windows TODO, Ubuntu TODO (N tests, coverage TODO %);
+    package TODO; plot gallery TODO; app gallery TODO.
+  - Version commit on `main` (TODO sha): run TODO, all jobs TODO.
+  - Optional profiles (`workflow_dispatch` with `parallel_toolbox` and
+    `statistics_toolbox`, or weekly run): run TODO.
+  - Tag `v1.0.0`: run TODO; `package` built
+    `PATworks_MATLAB_1.0.0.mltbx` and smoke-tested the extracted copy on a
+    factory path; `attach` uploaded it to the GitHub release (SHA-256 TODO,
+    from the job summary).
+- **What was validated:** the source tree at the tag on both platforms
+  without the optional toolboxes; the `.mltbx` built from the
+  `buildUtilities/tbxManifest.m` allowlist (now with `doc/html`,
+  `docs/methods`, the plot gallery, the usage skill and `CITATION.cff`, and
+  without `docs/design`), installed into a fresh session by
+  `tools/smokePackagedToolbox.m`; the app windows rendered by the app
+  gallery job and checked by the owner on a real display
+  (`tools/ownerCheckApps`) and on a tablet (`examples/ipadCheck.m`): TODO.
+  Not validated: macOS, releases other than R2026b.
+
 ## 0.18.0 (MATLAB R2026b)
 
 - **Combinatorial Pipeline Screening (`screenPLS`), `SEP`/`Syx`/`Slope` Metrics & Full `ProcessPool` Scaling:** Adds `stepGrid`, `intervalSteps`, `screenPLS`, `reconstructScreenedPipeline`, `ScreeningRatioPlot`, and `ScreeningInspector` (`demoPipelineScreening`), standalone `sep`/`syx`/`slope` metrics across models/inspectors/reports, full 20-worker `Processes` pool scaling with `poolConstant` and LPT straggler elimination, four new bundled public studies (`"tablets"`, `"barley"`, `"straw"`, `"glucose"`), and the executed plain-text R2026b Live Script `examples/tabletsChemometricWalkthrough.m`.

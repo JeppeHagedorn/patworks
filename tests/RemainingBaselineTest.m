@@ -11,7 +11,7 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
 
     methods (Test)
         function iterativeResultDoesNotDependOnTheFittedSpectra(testCase, iterativeCase)
-            % Since 0.21 every spectrum starts from unit weights. Up to 0.20
+            % Since 1.0 every spectrum starts from unit weights. Up to 0.20
             % transform warm-started from the first fitted spectrum, so the
             % same spectrum was corrected differently after another fit.
             X = positiveSpectra();

@@ -22,7 +22,7 @@ classdef InnerRelationsInspectorTest < matlab.unittest.TestCase
             projection = inspector.getInnerRelations(YScoreMode='projection');
             % Y is fitted exactly by two components here: the third is
             % rounding error (||X'Y|| about 6e-16 of its start), unstable
-            % since 0.21, and has no projection score.
+            % since 1.0, and has no projection score.
             valid = projection.ValidComponents;
             testCase.verifyEqual(valid,[true true false]);
             testCase.verifyEqual(projection.YScores(:,valid),before(:,valid),AbsTol=1e-12);

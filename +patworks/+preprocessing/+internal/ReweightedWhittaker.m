@@ -11,10 +11,10 @@ classdef (Abstract) ReweightedWhittaker < patworks.Transformer
     properties (SetAccess = protected)
         Lambda = 1e4
         MaxIterations = 100
-        MaxIterationsAfterWarmStart = 20   % no effect since 0.21 (no warm start)
+        MaxIterationsAfterWarmStart = 20   % no effect since 1.0 (no warm start)
         Solver = "banded"
         NJobs = "auto"
-        InitialWeights_ = []               % empty since 0.21 (no warm start)
+        InitialWeights_ = []               % empty since 1.0 (no warm start)
     end
 
     properties (Access = private)

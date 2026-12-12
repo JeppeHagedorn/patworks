@@ -1,12 +1,12 @@
 % PATworks Toolbox
-% Version 0.20.0 (R2026b) 07-Dec-2026
+% Version 1.0.0 (R2026b) 12-Dec-2026
 %
 % Native chemometrics, spectral preprocessing, model validation,
 % analytical method performance, and interactive R2026b diagnostics.
 %
 % Core Workflow & Composition
 %   patworks.setup                  - Add PATworks to the MATLAB path for this session
-%   patworks.version                - PATworks version as text, for example "0.20.0"
+%   patworks.version                - PATworks version as text, for example "1.0.0"
 %   patworks.GettingStarted         - Run the introductory preprocessing and PLS selection walkthrough
 %   patworks.Transformer            - Base class for preprocessing steps: fit once, then transform
 %   patworks.Pipeline               - Chain preprocessing steps and an optional final model

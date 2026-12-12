@@ -13,7 +13,7 @@ classdef AsLS < patworks.preprocessing.internal.ReweightedWhittaker
     %                               (default 0.01; typical 0.001 to 0.05)
     %       MaxIterations         - reweighting iterations per spectrum (default 100)
     %       MaxIterationsAfterWarmStart - accepted for compatibility; no effect
-    %                               since 0.21 (there is no warm start)
+    %                               since 1.0 (there is no warm start)
     %       Solver                - "banded" (Cholesky, default) or "sparse" (LU)
     %       NJobs                 - workers over spectra: "auto" (default; a
     %                               thread pool only if Parallel Computing

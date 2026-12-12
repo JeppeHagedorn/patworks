@@ -128,7 +128,7 @@ classdef FiltersTest < matlab.unittest.TestCase
         end
 
         function airPlsDoesNotLearnFromTheFittedSpectra(testCase)
-            % Since 0.21 nothing is learned from the spectra: every one
+            % Since 1.0 nothing is learned from the spectra: every one
             % starts from unit weights.
             transformer = patworks.preprocessing.AirPLS(Lambda=1, MaxIterations=1);
             fittedFirst = fit(transformer, [0 1 0]);
@@ -141,7 +141,7 @@ classdef FiltersTest < matlab.unittest.TestCase
         function airPlsOneIterationIsTheUnitWeightWhittakerFit(testCase)
             % One iteration from unit weights: baseline (I + D'D) \ x =
             % [2 3 2]/7 for x = [0 1 0]. MaxIterationsAfterWarmStart has no
-            % effect since 0.21 (up to 0.20 transform warm-started and
+            % effect since 1.0 (up to 0.20 transform warm-started and
             % returned [0 1 0]).
             transformer = patworks.preprocessing.AirPLS( ...
                 Lambda=1, MaxIterations=1, MaxIterationsAfterWarmStart=20);

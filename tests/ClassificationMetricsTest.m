@@ -197,7 +197,7 @@ classdef ClassificationMetricsTest < matlab.unittest.TestCase
         function scoringAliasesSelectTheRightComparison(testCase)
             % The task of a run comes from patworks.metrics.definition, so
             % every alias it accepts is refused by the comparison of the
-            % other task (before 0.21 only the literal names were).
+            % other task (before 1.0 only the literal names were).
             [X, y, folds] = ClassificationMetricsTest.iris();
             [~, ~, codes] = unique(y);   % numeric class codes 1/2/3
             model = patworks.classification.PLSDA(NumComponents=2);

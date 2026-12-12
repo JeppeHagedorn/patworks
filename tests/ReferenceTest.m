@@ -59,7 +59,7 @@ classdef ReferenceTest < matlab.unittest.TestCase
                 Metadata=externalLabels(referenceCase.predictionMetadata));
             if startsWith(string(referenceCase.name), ["airpls_", "arpls_", "asls_"])
                 % chemotools starts every spectrum from the weights fitted
-                % on the first calibration spectrum; PATworks (since 0.21)
+                % on the first calibration spectrum; PATworks (since 1.0)
                 % corrects each spectrum on its own from unit weights, so
                 % the pinned numbers no longer apply. Check that each row
                 % depends only on itself (RemainingBaselineTest checks the

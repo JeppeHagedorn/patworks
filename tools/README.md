@@ -1,6 +1,6 @@
 # Developer verification
 
-PATworks `0.20.0` uses native MATLAB R2026b algorithms and bundled credited
+PATworks `1.0.0` uses native MATLAB R2026b algorithms and bundled credited
 numeric studies. No PLS_Toolbox or DataSet provider is needed
 by the maintained runtime, examples or tests. Python supports development
 references, static inventories and archive inspection; ordinary toolbox use

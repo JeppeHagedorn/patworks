@@ -167,7 +167,7 @@ classdef FastPLS1EngineTest < matlab.unittest.TestCase
         function constantAndOffsetResponsesAgreeOnStable(testCase, scale)
             % fitIKPLS stops at eps*max(||X'y||, 4*sqrt(n)*||X||_F*|mean/std|):
             % a response constant up to rounding gets 0 components. Up to
-            % the first 0.21 draft the batched engines ignored that floor
+            % the first 1.0 draft the batched engines ignored that floor
             % and reported Stable = A with Doubtful = false.
             [X, base] = syntheticData(40, 15, 21);
             n = size(X, 1);

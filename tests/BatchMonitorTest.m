@@ -113,7 +113,7 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             testCase.verifyEqual(monitor.LimitT2,t2,RelTol=1e-9,AbsTol=1e-12);
             q=sort(q); position=ceil(.8*(n+1));
             testCase.verifyEqual(monitor.QLimit,q(position),RelTol=1e-9);
-            % MSC fitted once on all rows (the rule before 0.21) gives
+            % MSC fitted once on all rows (the rule before 1.0) gives
             % different held-out distances: the test would see the leak.
             [qLeak,~]=heldOutMSC(X,A,false);
             testCase.verifyGreaterThan(max(abs(qLeak-monitor.LimitQ)./monitor.LimitQ),5e-4);
@@ -123,7 +123,7 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
         function heldOutFitsSliceRowMetadataToTheirRows(testCase)
             % GLSW(Mode="grouped") reads one SampleID per fitted row. With a
             % SpectralData of triplicates, every leave-one-out fit must see
-            % the IDs of its own 14 rows (before 0.21 it received all 15
+            % the IDs of its own 14 rows (before 1.0 it received all 15
             % and raised patworks:preprocessing:SampleIDsSize). Reference:
             % GLSW fitted by hand on each fold with the sliced IDs, then
             % standardisation and PCA (SVD) as above.

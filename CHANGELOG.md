@@ -4,6 +4,44 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
+### Highlights
+- **Numbers change.** Two numerical audits of the core (and a final pre-1.0
+  review) corrected statistics in PLS, OSC, Whittaker baselines, DModX,
+  studentized residuals, sample diagnostics, BatchMonitor limits,
+  bayesianCLS, limit of detection, design-space Monte Carlo and more.
+  Results computed with 0.20 can differ: read the three sections
+  "Fixed: numerical results change" below before comparing old and new
+  numbers.
+- App windows (experimental) for each step of a calibration: Data, Explore,
+  CV scheme, Preprocessing, Variable selection, Model, Classification,
+  Diagnostics and Validation. Every window writes a MATLAB script that
+  reproduces its result.
+- `patworks.app.Workbench` (experimental) joins the windows into one
+  workflow, marks stages made stale by an upstream change, and assembles one
+  script that rebuilds the whole analysis (`generateCode`).
+- Diagnostics for every model: `diagnostics.sampleDiagnostics` now takes
+  PCR, PLS-DA, RobustPLS and KernelPLS as well as PCA and PLS, with only the
+  statistics defined for each; `sampleDiagnosticsSupport` says which and why.
+- Classifier validation: the Matthews correlation coefficient
+  (`metrics.matthewsCorrelation`, `Scoring="mcc"`) and McNemar's test of two
+  classifiers on the same held-out samples
+  (`metrics.pairedClassifierComparison`), also in the Validation window.
+- Leak-free `monitoring.BatchMonitor`: Q and T² limits are cross-validated
+  by default, and the preprocessing is refitted inside each held-out fit.
+  Limits are higher than in 0.20; `LimitMethod="resubstitution"` gives the
+  old rule.
+- Packaging: the `.mltbx` ships the MATLAB documentation browser pages, the
+  method catalogue, the plot gallery and the usage skill, and no longer
+  ships contributor design notes; CI checks the allowlist on every push and
+  attaches the toolbox to each GitHub release.
+- Upgrading: no option or property was removed since 0.20, and the names
+  deprecated in 0.20 still work and warn once per session. The diagnostic
+  functions moved from `patworks.inspector` to `patworks.diagnostics` (the
+  old names still work), and code that catches their errors must use the
+  new `patworks:diagnostics:<Reason>` identifiers (see Changed).
+
 ### Fixed
 - Pre-v1.0 review of the apps, metrics and docs:
   - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
@@ -113,6 +151,9 @@ All notable changes to **PATworks** are documented in this file.
   replace.
 
 ### Added
+- `CITATION.cff` (Citation File Format 1.2.0) gives the title, version,
+  release date, licence and repository for citing PATworks; it ships in the
+  toolbox next to `LICENSE`.
 - `examples/ipadCheck.m`: a manual check of every app window with a
   trackpad and keyboard (MATLAB Online on an iPad). It opens each window on
   a bundled data set, times open and first draw against the 3 s budget,
