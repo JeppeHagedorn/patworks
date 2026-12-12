@@ -11,6 +11,109 @@
 <p>PATworks apps are small windows that each do one job visually and hand back
 ordinary PATworks objects, so you return to your script with a result rather
 than a session.</p>
+<h2 id="which-window-do-i-use">Which window do I use?</h2>
+<table>
+<thead><tr><th>Task</th><th>Window</th><th>What it hands on</th></tr></thead>
+<tbody>
+<tr><td>Run a whole calibration in windows, with one script at the end</td><td><code>patworks.app.Workbench(d)</code></td><td>a <code>WorkflowState</code> holding every stage, and <code>generateCode(wb)</code></td></tr>
+<tr><td>Look at the spectra, cut ranges, leave out failed scans</td><td><code>patworks.app.Data(d)</code></td><td>the curated data and its <code>Curation</code> (to every later window)</td></tr>
+<tr><td>See the structure: PCA scores, maps, T² vs Q</td><td><code>patworks.app.Explore(d)</code></td><td>the PCA model, its limits and the selected scans</td></tr>
+<tr><td>Choose the cross-validation design and check it for leakage</td><td><code>patworks.app.CVScheme(d)</code></td><td><code>Splits=</code> for Variable selection, Model and Classification</td></tr>
+<tr><td>Build the preprocessing recipe</td><td><code>patworks.app.Preprocessing(d)</code></td><td><code>Recipe=</code> for Variable selection, Model and Classification</td></tr>
+<tr><td>Select wavelengths inside the folds</td><td><code>patworks.app.VariableSelection(d)</code></td><td>the recipe ending in the selector</td></tr>
+<tr><td>Choose a regression model and its number of LVs</td><td><code>patworks.app.Model(d)</code></td><td>the unfitted and fitted model and its CV (to Diagnostics and Validation)</td></tr>
+<tr><td>Choose a classifier and its tuning value</td><td><code>patworks.app.Classification(d)</code></td><td>the same, for a classifier</td></tr>
+<tr><td>Find unusual or influential samples and see why</td><td><code>patworks.app.Diagnostics(fitted, d)</code></td><td>flags and a <code>Curation</code> proposal (back to Data, never applied)</td></tr>
+<tr><td>Report the model: statistics per cohort, comparison, method performance</td><td><code>patworks.app.Validation(fitted, d)</code></td><td>the statistics, the comparison and the reports written</td></tr>
+<tr><td>Work without windows</td><td><code>patworks.app.WorkflowState(d)</code></td><td>the same chain of decisions, from code</td></tr>
+</tbody>
+</table>
+<p>Each window can be opened on its own from the command line; the Workbench
+opens them for you and passes each one the inputs of its stage.</p>
+<h2 id="worked-example-a-calibration-in-the-workbench">Worked example: a calibration in the Workbench</h2>
+<p>The README quick start opens the Workbench on the bundled beer data. Here is
+a whole session from there, stage by stage. Each step says what to press in
+the window; the code block below makes the same calls, because every button
+and key calls a public method of the window (run it as it is to replay the
+session without a screen, or leave out <code>Visible=&quot;off&quot;</code> to watch it).</p>
+<ol>
+<li><strong>Open the Workbench.</strong> <code>wb = patworks.app.Workbench(d)</code>. The sidebar
+lists the eight stages, all <em>not started</em>; the main area is the
+assembled script, empty for now. Choose a stage with ↑ ↓ (or 1-8) and
+press Enter, or click its <strong>Open</strong>.</li>
+<li><strong>Data.</strong> Above about 1330 nm water absorbs nearly all light. Type 1330
+and 2250 under the cut range and press <strong>Cut</strong> (or drag over the range
+with the right mouse button). Press <strong>Use data</strong>. The stage shows
+<em>done</em> with a summary such as <em>1 cut</em>.</li>
+<li><strong>CV scheme.</strong> The window opens on the default design, venetian blinds
+with 5 splits; the map shows which beers each split tests and the
+integrity panel says no group or replicate leaks. Press <strong>Use splits</strong>.</li>
+<li><strong>Preprocessing.</strong> Choose SNV in the <strong>Add a step …</strong> list. The lower
+plot shows the spectra after SNV, test beers included (transformed by
+the calibration fit). Press <strong>Use recipe</strong>.</li>
+<li><strong>Model.</strong> PLS is selected. Set the tuning grid to 1-8 components and
+press <strong>Run cross-validation</strong> (R). The CV curve shows RMSECV and RMSEC
+for every component count; press <strong>Use</strong> beside van der Voet's
+suggestion (or ← → to step through the grid). Press <strong>Use model</strong>.</li>
+<li><strong>Diagnostics.</strong> The sample map (Williams plot: leverage against
+studentized residual) and the predictions open on the fitted model.
+Click a point to name the beer; F flags the selected samples with a
+reason. Press <strong>Use</strong> to keep the flags in the workflow.</li>
+<li><strong>Validation.</strong> One row of statistics per cohort (RMSEC, RMSECV, RMSEP,
+bias, SEP, R²). Under <strong>Reports</strong>, <strong>Model report</strong> writes the HTML
+report of the PLS model into a new folder. Press <strong>Use results</strong>.</li>
+<li><strong>The script.</strong> The main area of the Workbench now holds one script that
+rebuilds every stage from Data to Model (<code>generateCode(wb)</code>); Ctrl+C
+copies the selected text. <strong>Save…</strong> keeps the workflow in a MAT file,
+and <strong>Open…</strong> (or <code>patworks.app.Workbench(Workflow=ws)</code>) reopens it.</li>
+</ol>
+<p>Change an earlier stage, for example exclude a scan in Data, and the CV
+scheme and everything after it turn <em>stale</em> (coral): nothing is recomputed
+until you reopen those stages. Ctrl+Z in the Workbench takes back the last
+hand-off.</p>
+<pre><code class="language-matlab">d  = patworks.datasets.load(&quot;beer&quot;);
+wb = patworks.app.Workbench(d, Visible=&quot;off&quot;);   % 1  leave out Visible=&quot;off&quot; to see it
+
+app = open(wb, &quot;data&quot;);                          % 2  Data
+cutRange(app, 1330, 2250);                       %    Cut
+commit(app);                                     %    Use data
+
+app = open(wb, &quot;splits&quot;);                        % 3  CV scheme: venetian, 5 splits
+commit(app);                                     %    Use splits
+
+app = open(wb, &quot;recipe&quot;);                        % 4  Preprocessing
+addStep(app, &quot;SNV&quot;);                             %    Add a step: SNV
+commit(app);                                     %    Use recipe
+
+app = open(wb, &quot;model&quot;);                         % 5  Model (PLS)
+setGrid(app, 1, 8);
+runCrossValidation(app);                         %    R
+useSuggestion(app, &quot;vanDerVoet&quot;);                %    Use beside van der Voet
+commit(app);                                     %    Use model
+
+app = open(wb, &quot;diagnostics&quot;);                   % 6  Diagnostics
+showMap(app, &quot;williams&quot;);
+commit(app);
+
+app = open(wb, &quot;validation&quot;);                    % 7  Validation
+disp(app.Statistics)                             %    RMSEC, RMSECV, RMSEP per cohort
+writeReport(app, &quot;model&quot;, fullfile(pwd, &quot;beer-model-report&quot;));   % Model report
+commit(app);                                     %    Use results
+
+overview(wb)                                     % 8  the sidebar as a table: every stage done
+code = generateCode(wb);                         %    the assembled script
+save(wb, fullfile(pwd, &quot;beer-workflow.mat&quot;));    %    Save…
+close(wb)                                        %    closes every window it opened
+
+ws = patworks.app.WorkflowState.load(fullfile(pwd, &quot;beer-workflow.mat&quot;));
+staleStages(ws)                                  % empty: every stage is current</code></pre>
+<p><code>eval(code)</code> with <code>d</code> in the workspace makes <code>curated</code>, <code>cal</code>, <code>splits</code>,
+<code>recipe</code>, <code>model</code>, <code>fitted</code> and <code>cv</code> again, each <code>isequal</code> to the stage in
+<code>ws</code>; the Diagnostics and Validation stages are comments in it (their own
+<strong>Copy as code</strong> writes their tables). The rest of this guide is the
+reference for each window: the <a href="#workflow-state">workflow state</a> and the
+<a href="#workbench">Workbench</a> near the end describe the stages in full.</p>
+<h2 id="the-windows-at-a-glance">The windows at a glance</h2>
 <table>
 <thead><tr><th>App</th><th>Job</th><th>Returns</th></tr></thead>
 <tbody>

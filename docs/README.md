@@ -11,6 +11,11 @@
   [Concepts](concepts/README.md): spectra and their axis, pipelines,
   leakage, the optimism of choosing, latent variables and orthogonal
   filters, each in a page with a runnable example.
+- **Prefer windows?** [Apps](APPS.md) opens with a worked Workbench session
+  on the beer data: nine windows, one per stage, and one script at the end.
+- **Met an unfamiliar word?** The [Glossary](GLOSSARY.md) defines the
+  statistics (T², Q, DModX, RMSECV, SEP, MCC, ...) and the PATworks terms
+  (recipe, curation, hand-off, stale stage, Restore, ...).
 - **Looking for a method?** The [Method catalogue](methods/README.md) lists
   every public class and function by namespace, with a one-line summary and
   its options. The "Which one do I use?" table at the top of each guide below
@@ -44,7 +49,8 @@ PATworks** (desktop MATLAB).
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
 | [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
-| [Apps](APPS.md) | Work in a window: build a preprocessing recipe on live spectra, then hand back the `Pipeline` and its code |
+| [Apps](APPS.md) | Work in windows: the Workbench and nine windows (data, explore, CV scheme, preprocessing, variable selection, model, classification, diagnostics, validation), each handing back ordinary objects and the script that makes them |
+| [Glossary](GLOSSARY.md) | Look up a chemometric statistic or a PATworks term, with its formula and the guide that uses it |
 | [Method catalogue](methods/README.md) | Look up any class or function: what it does, its options, where its source is |
 
 ## Building a calibration
@@ -78,11 +84,12 @@ PATworks** (desktop MATLAB).
 | Guide | Read it when you want to |
 | --- | --- |
 | [Design of experiments](DOE.md) | Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA) |
-| [Handoff expansion](HANDOFF_EXPANSION.md) | Input identity checks, physical registration and model handoff |
+| [Handoff](HANDOFF_EXPANSION.md) | Refuse spectra with another axis, order or units (`FeatureSchema`), correct axis shifts, import files, write a model report |
 | [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
 | [Performance](PERFORMANCE.md) | Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off |
 | [Visual style](VISUAL_STYLE.md) | The palette, typography and interaction rules every figure follows |
 | [Continuous integration](CI.md) | How the test suite runs on GitHub Actions |
+| [Architecture](ARCHITECTURE.md) | For contributors: the base classes, the shared internal patterns, the app layer and how to add a public method |
 
 ## Elsewhere in the repository
 

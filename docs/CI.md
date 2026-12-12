@@ -23,6 +23,8 @@ classes (`tests/App*Test.m`, `CurationTest`, `GuiIndependenceTest`) and checks
 only the `app` coverage floor, plus the app gallery job. It is for iterating
 on a GUI branch; `main` only ever moves to a commit whose **full** run passed
 (a `[full-ci]` push, a manual run of the workflow, or any other branch).
+External contributors open a pull request, which always gets the full run;
+see [CONTRIBUTING](../CONTRIBUTING.md#commits-and-pull-requests).
 
 ## Worked example
 
@@ -64,10 +66,11 @@ runs all discovered cases and writes separate artifacts under
 | `code-issues.sarif` | Analyzer errors, warnings and informational findings |
 
 Analysis errors, failed tests, missing/empty test classes, malformed coverage
-and unexpected incomplete tests fail the gate. Available failure reports are
-written before the error propagates. Warnings and information are retained
-without inventing a zero-warning claim or an unmeasured coverage threshold.
-Branch coverage is not measured.
+and unexpected incomplete tests fail the gate, and so, in the base profile,
+does a namespace below its coverage floor ([Coverage floors](#coverage-floors)).
+Available failure reports are written before the error propagates. Code
+Analyzer warnings and information are recorded but do not fail the gate.
+Line coverage is measured; branch coverage is not.
 
 The Windows-only tests exercise native file sharing and .NET file hashing.
 The CI profile records their assumption skips on other operating systems.

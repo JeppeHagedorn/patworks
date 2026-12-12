@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glossary | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="glossary">Glossary</h1>
+<p>The chemometric terms and the PATworks words the guides, the apps and the
+reports use, each with a short definition, the formula where one helps, and
+the guide where it is used. Notation: n calibration samples, A latent
+variables (components), e a residual (predicted − observed), h leverage.</p>
+<h2 id="which-one-do-i-use">Which one do I use?</h2>
+<table>
+<thead><tr><th>You met the word</th><th>In</th><th>Section</th></tr></thead>
+<tbody>
+<tr><td>Scores, loadings, VIP, latent variable</td><td>model plots, <code>PLS</code>, <code>PCA</code></td><td><a href="#models-and-latent-variables">Models and latent variables</a></td></tr>
+<tr><td>T², Q, DModX, leverage, Cook's distance</td><td>outlier maps, <code>sampleDiagnostics</code>, the Diagnostics window</td><td><a href="#sample-diagnostics">Sample diagnostics</a></td></tr>
+<tr><td>RMSEC, RMSECV, RMSEP, SEP, bias</td><td><code>crossValidate</code>, <code>regressionStatistics</code>, reports</td><td><a href="#errors-and-statistics">Errors and statistics</a></td></tr>
+<tr><td>MCC, McNemar</td><td>classifier validation</td><td><a href="#classification">Classification</a></td></tr>
+<tr><td>Venetian, contiguous, grouped, nested</td><td><code>makeSplits</code>, the CV scheme window</td><td><a href="#cross-validation">Cross-validation</a></td></tr>
+<tr><td>Recipe, curation, scan key, cohort</td><td><code>Pipeline</code>, <code>Curation</code>, <code>SpectralData</code></td><td><a href="#patworks-data-and-workflow">PATworks data and workflow</a></td></tr>
+<tr><td>Hand-off, stale stage, Restore</td><td>the app windows and the Workbench</td><td><a href="#apps-and-the-workbench">Apps and the Workbench</a></td></tr>
+</tbody>
+</table>
+<h2 id="worked-example">Worked example</h2>
+<p>Most of the statistics below come out of three calls on the bundled beer
+data:</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;); test = d.role(&quot;test&quot;);
+template = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)});
+model = fit(template, cal);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method=&quot;venetian&quot;, NumFolds=5);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+stats = patworks.metrics.regressionStatistics([cal.Y; cal.Y; test.Y], ...
+    [predict(model, cal); cv.OutOfFoldPredictions; predict(model, test)], ...
+    Cohorts=[repmat(&quot;Calibration&quot;, cal.NumSamples, 1); ...
+             repmat(&quot;CV&quot;, cal.NumSamples, 1); repmat(&quot;Test&quot;, test.NumSamples, 1)]);
+stats.Summary(:, [&quot;Cohort&quot; &quot;N&quot; &quot;RMSE&quot; &quot;SEP&quot; &quot;Bias&quot; &quot;R2&quot;])   % RMSEC, RMSECV, RMSEP rows
+samples = patworks.diagnostics.sampleDiagnostics(model, d); % leverage, T², Q, Cook&#x27;s distance per sample</code></pre>
+<h2 id="models-and-latent-variables">Models and latent variables</h2>
+<p><strong>Latent variable (LV, component).</strong> A direction in the spectra, a weighted
+sum of the variables, that a model such as PCA or PLS uses in place of the
+hundreds of original variables. PCA chooses the directions of largest
+variance in X; PLS those of largest covariance between X and y. The number
+of LVs is the main tuning value. <a href="concepts/LATENT_VARIABLES.html">Latent variables</a></p>
+<p><strong>Scores (T).</strong> The coordinates of each sample on the latent variables,
+t = x W (one row per sample). Samples close together in a score plot have
+similar spectra. <a href="concepts/LATENT_VARIABLES.html">Latent variables</a></p>
+<p><strong>Loadings (P).</strong> How strongly each original variable contributes to a
+latent variable, so that X ≈ T Pᵀ. Plotted against the axis they read like
+spectra. <a href="concepts/LATENT_VARIABLES.html">Latent variables</a></p>
+<p><strong>Regression coefficients (b).</strong> The vector that turns a preprocessed
+spectrum into a prediction, ŷ = x b + b₀. Their size depends on the scale of
+each variable. <a href="MODELS.html">Models</a></p>
+<p><strong>VIP (variable importance in projection).</strong> A PLS score per variable that
+weights each LV's loading weights by the y-variance it explains:
+VIP_j = √(p Σ_a SS_a (w_ja/‖w_a‖)² / Σ_a SS_a), with p variables and SS_a
+the y sum of squares of LV a. The mean of VIP² is 1, so VIP &gt; 1 is the usual
+"important" cut-off. <a href="MODEL_SELECTION.html">Model selection</a></p>
+<p><strong>Preprocessing.</strong> Steps applied to the spectra before the model (SNV, MSC,
+derivatives, baselines, centring, scaling). In PATworks they are steps of a
+<code>Pipeline</code> and are refitted inside every training fold. <a href="PREPROCESSING.html">Preprocessing</a></p>
+<h2 id="sample-diagnostics">Sample diagnostics</h2>
+<p><strong>Hotelling T².</strong> The distance of a sample from the centre of the
+calibration scores, in units of the score covariance:
+T²_i = (t_i − t̄) C⁻¹ (t_i − t̄)ᵀ over the first A scores. A large T² is an
+extreme sample that the model still describes. <a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+<p><strong>Q residual (SPE, squared prediction error).</strong> The part of a spectrum the
+model does not describe: Q_i = ‖x_i − x̂_i‖², the squared reconstruction
+residual after A components. A large Q is a sample with something the
+calibration did not contain. <a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+<p><strong>DModX (distance to the model in X).</strong> A normalised residual standard
+deviation, √(Q_i / (p − A)) divided by its pooled calibration value, with an
+F-distribution limit; the SIMCA form of Q. Calibration rows get the workset
+factor √(N/(N−A−A₀)). <a href="DIAGNOSTICS.html">Diagnostics</a></p>
+<p><strong>Leverage (h).</strong> How far a sample lies from the others in score space, and
+so how much it pulls the regression: h_i = 1/n + t_i (TᵀT)⁻¹ t_iᵀ for a
+centred model. The average leverage is (A + 1)/n; values above two or three
+times that deserve a look. <a href="DIAGNOSTICS.html">Diagnostics</a></p>
+<p><strong>Studentized residual.</strong> The y-residual divided by its own standard error,
+e/(s√(1 − h)) for a calibration sample and e/(s√(1 + h)) for a new one, with
+s² = SSE/(n − A − 1). Values beyond ±2 to 3 are unusual. <a href="DIAGNOSTICS.html">Diagnostics</a></p>
+<p><strong>Cook's distance.</strong> How much all predictions would change if the sample
+were left out of the calibration:
+D_i = e_i²/(r s²) · h_i/(1 − h_i)², with r the model rank. Large D means an
+influential sample, a large residual at high leverage. Defined for
+calibration samples only. <a href="DIAGNOSTICS.html#cooks-distance">Diagnostics</a></p>
+<p><strong>Calibration limit and prediction limit.</strong> A T² limit depends on whether
+the sample helped fit the model. A calibration sample is compared with
+(n−1)²/n · Beta(1−α; A/2, (n−A−1)/2) (<code>T2CalibrationLimit</code>); a new sample
+with A(n²−1)/(n(n−A)) · F(1−α; A, n−A) (<code>T2PredictionLimit</code>), which is
+larger. PATworks plots the prediction form for new samples.
+<a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+<p><strong>Contributions.</strong> The share of each variable in a sample's T² or Q, used
+to see <em>why</em> a sample is unusual. <a href="DIAGNOSTICS.html#explain-an-unusual-sample">Diagnostics</a></p>
+<h2 id="errors-and-statistics">Errors and statistics</h2>
+<p><strong>RMSEC.</strong> Root mean squared error of the final model on its own
+calibration samples, √(Σ e²/n). Always optimistic: it measures fit, not
+prediction. <a href="VALIDATION.html#report-rmsec-rmsecv-and-rmsep">Validation</a></p>
+<p><strong>RMSECV.</strong> The same formula over the out-of-fold predictions of
+cross-validation: each calibration sample predicted by a model that did not
+see it. PATworks reports the pooled value by default. <a href="VALIDATION.html#report-rmsec-rmsecv-and-rmsep">Validation</a></p>
+<p><strong>RMSEP.</strong> The same formula over an independent test set predicted by the
+final model. The honest estimate of future error, if the test set was used
+once. <a href="VALIDATION.html#report-rmsec-rmsecv-and-rmsep">Validation</a></p>
+<p><strong>Bias.</strong> The mean residual, mean(predicted − observed); positive means
+the model over-predicts. A systematic offset. <a href="UNCERTAINTY.html#report-regression-statistics">Uncertainty</a></p>
+<p><strong>SEP (standard error of prediction).</strong> The standard deviation of the
+residuals about their mean, the bias-corrected error:
+SEP = √(Σ (e − ē)²/(n − 1)), so RMSE² = bias² + (n−1)/n · SEP².
+<a href="UNCERTAINTY.html#report-regression-statistics">Uncertainty</a></p>
+<p><strong>Syx, slope.</strong> The slope of predicted on observed and the standard
+deviation of the predictions about that line (n − 2 degrees of freedom,
+ASTM E1655). <a href="UNCERTAINTY.html#report-regression-statistics">Uncertainty</a></p>
+<p><strong>R².</strong> 1 − Σ e²/Σ (y − ȳ)²; for a test set it can be negative.
+<a href="VALIDATION.html">Validation</a></p>
+<p><strong>Optimism.</strong> The gap between the error of the model you chose and its
+error on new samples, which grows with the number of choices made on the
+same data. <a href="concepts/OPTIMISM.html">Optimism</a></p>
+<h2 id="classification">Classification</h2>
+<p><strong>Accuracy and balanced accuracy.</strong> The share of samples classified
+correctly; balanced accuracy is the mean recall over the classes, so a large
+class cannot dominate it. <a href="MODELS.html">Models</a></p>
+<p><strong>MCC (Matthews correlation coefficient).</strong> One number from the whole
+confusion table, 1 for perfect, 0 for chance:
+MCC = (TP·TN − FP·FN)/√((TP+FP)(TP+FN)(TN+FP)(TN+FN)) for two classes and
+Gorodkin's R_K for more. NaN when all predictions (or all labels) fall in one
+class. <code>patworks.metrics.matthewsCorrelation</code>, <code>Scoring=&quot;mcc&quot;</code>.
+<a href="PAIRED_MODEL_COMPARISON.html#compare-two-classifiers-mcnemars-test">Paired comparison</a></p>
+<p><strong>McNemar's test.</strong> A test of whether two classifiers have the same error
+rate on the same samples. It counts b, the samples only A gets right, and c,
+those only B gets right; under equal error rates min(b, c) ~ Binomial(b + c, ½).
+<code>patworks.metrics.pairedClassifierComparison</code>.
+<a href="PAIRED_MODEL_COMPARISON.html#compare-two-classifiers-mcnemars-test">Paired comparison</a></p>
+<p><strong>Confusion matrix.</strong> Counts of true classes (rows) against predicted
+classes (columns). <a href="PLOTTING.html">Plotting</a></p>
+<h2 id="cross-validation">Cross-validation</h2>
+<p><strong>Cross-validation (CV), fold, split.</strong> The calibration samples are divided
+into folds; each fold is predicted once by a model fitted on the others. A
+<em>split</em> is one training/test pair. <code>patworks.modelSelection.makeSplits</code>.
+<a href="VALIDATION.html#choose-a-cv-design">Validation</a></p>
+<p><strong>Venetian blinds.</strong> Sample i goes to fold mod(i − 1, k) + 1, so every fold
+spans the whole sample order. The default design of the app windows (5
+folds). <a href="VALIDATION.html#choose-a-cv-design">Validation</a></p>
+<p><strong>Contiguous blocks.</strong> Each fold is one block of consecutive samples; use it
+when neighbouring samples are similar (time order, replicates in sequence).
+<a href="VALIDATION.html#choose-a-cv-design">Validation</a></p>
+<p><strong>Grouped CV.</strong> All samples of a group (specimen, batch, lot) stay in the
+same fold (<code>Method=&quot;group&quot;</code>, or <code>Groups=</code>), so replicate scans of one
+specimen never sit on both sides of a split. <a href="VALIDATION.html#choose-a-cv-design">Validation</a></p>
+<p><strong>Leakage.</strong> Anything that learned from the test samples of a split
+(centring, scaling, variable selection, tuning) and so makes the CV error
+too optimistic. <a href="concepts/LEAKAGE.html">Leakage</a></p>
+<p><strong>Nested CV.</strong> An outer CV that scores a whole tuning procedure, with the
+tuning repeated inside each outer training set.
+<a href="VALIDATION.html#estimate-the-error-of-a-tuned-model-nested-cv">Validation</a></p>
+<p><strong>Test set.</strong> Samples kept out of every choice and predicted once at the
+end (<code>Role</code> "test" in the bundled studies). <a href="VALIDATION.html#choose-a-test-set">Validation</a></p>
+<h2 id="patworks-data-and-workflow">PATworks data and workflow</h2>
+<p><strong>SpectralData.</strong> The spectra with their axis, units, responses and a
+sample table (<code>SampleID</code>, <code>Role</code>, <code>Batch</code>, ...), passed to every fit,
+prediction and plot. <a href="DATA.html">Data</a></p>
+<p><strong>Cohort.</strong> A named group of rows reported together, normally the <code>Role</code>
+of a <code>SpectralData</code> (Calibration, Test, Validation). The apps and
+<code>regressionStatistics</code> report one row of statistics per cohort.
+<a href="DATA.html">Data</a>, <a href="APPS.html">Apps</a></p>
+<p><strong>Recipe.</strong> An unfitted preprocessing <code>Pipeline</code>: the steps and their
+settings, but nothing learned yet. It is fitted inside every training fold
+and on the calibration rows. <a href="concepts/PIPELINES.html">Pipelines</a></p>
+<p><strong>Pipeline.</strong> Preprocessing steps followed (optionally) by a model, fitted
+and applied as one value: <code>fitted = fit(template, cal)</code>.
+<a href="concepts/PIPELINES.html">Pipelines</a></p>
+<p><strong>Template and fitted object.</strong> The unfitted value you configure and the
+value <code>fit</code> returns; <code>fit</code> never changes the template.
+<a href="GETTING_STARTED.html#fit-and-predict">Getting started</a></p>
+<p><strong>Curation.</strong> A <code>patworks.Curation</code> record of excluded scans (each with a
+reason) and cut axis ranges. It is kept apart from the data and applied with
+<code>apply(c, d)</code>, so the original is never changed. <a href="DATA.html#record-curation-decisions">Data</a></p>
+<p><strong>Scan key.</strong> How PATworks names one scan: its <code>SampleID</code> plus its
+<code>Occurrence</code>, the count of that SampleID up to the row (1 for the first
+scan). It is counted over the original data, so it stays the same after
+other rows are removed. <a href="DATA.html#record-curation-decisions">Data</a></p>
+<p><strong>Reportable unit.</strong> The thing a result is reported for (a tablet, a lot, a
+specimen), which may hold several scans. Errors and tests should be computed
+per reportable unit. <a href="PAT_DEVELOPMENT_WORKFLOW.html">PAT development workflow</a></p>
+<p><strong>Feature schema.</strong> A <code>patworks.io.FeatureSchema</code> first step that learns
+the calibration axis, order and units and stops prediction on spectra that
+differ. <a href="HANDOFF_EXPANSION.html">Handoff</a></p>
+<h2 id="apps-and-the-workbench">Apps and the Workbench</h2>
+<p><strong>Window.</strong> One of the <code>patworks.app</code> windows (Data, Explore, CV scheme,
+Preprocessing, Variable selection, Model, Classification, Diagnostics,
+Validation). Each does one job and hands back ordinary PATworks objects.
+<a href="APPS.html">Apps</a></p>
+<p><strong>Hand-off.</strong> Pressing a window's primary button (<strong>Use recipe</strong>, <strong>Use
+splits</strong>, ...), or calling <code>commit(app)</code>: the window fires <code>Committed</code> with
+<code>result(app)</code>, and the Workbench stores it in the stage. <a href="APPS.html">Apps</a></p>
+<p><strong>Stage.</strong> One step of a workflow in the Workbench and in
+<code>patworks.app.WorkflowState</code>: data, explore, splits, recipe, selection,
+model, diagnostics, validation. <a href="APPS.html#workflow-state">Apps</a></p>
+<p><strong>Stale stage.</strong> A stage set before one of its inputs changed (for example
+the splits after a scan was excluded). Nothing is recomputed: reopen the
+stage and hand it back again. Everything after a stale stage is stale too.
+<code>staleStages(ws)</code>. <a href="APPS.html#workflow-state">Apps</a></p>
+<p><strong>Input stamp.</strong> The number a <code>WorkflowState</code> gives each stage when it is
+set; a window keeps the stamps of its inputs from when it opened
+(<code>inputStamps</code>), so a result handed back after an upstream change is marked
+stale at once. <a href="APPS.html#workflow-state">Apps</a></p>
+<p><strong>Restore.</strong> The <code>Restore</code> field of every window's result: a plain struct
+that reopens the window as it was (<code>Restore=</code>), keeping what it computed
+when the inputs are unchanged. <a href="APPS.html#reopening-a-window-as-it-was">Apps</a></p>
+<p><strong>Generated code (Copy as code).</strong> <code>generateCode(app)</code> is a script of public
+calls whose result is <code>isequal</code> to <code>result(app)</code>; the Workbench assembles
+one script for the whole workflow. <a href="APPS.html#the-gui-is-optional">Apps</a></p>
+<p><strong>Proposal.</strong> A <code>Curation</code> that the Diagnostics window suggests (the flagged
+scans with their reasons). It is never applied: only the Data window curates
+(<strong>Review flags in Data</strong>). <a href="APPS.html#workbench">Apps</a></p>
+<p><strong>TestSeen.</strong> The record that a model was chosen after its predictions of
+the test rows were shown; the script and the Validation window mark it.
+<a href="APPS.html#workflow-state">Apps</a></p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="GETTING_STARTED.html">Getting started</a> and the <a href="index.html">guide index</a>.</li>
+<li><a href="concepts/index.html">Concepts</a>: pipelines, leakage, optimism and latent
+variables, each with a runnable example.</li>
+<li><a href="methods/index.html">Method catalogue</a>: every public class and function.</li>
+</ul>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/GLOSSARY.md">docs/GLOSSARY.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

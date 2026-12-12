@@ -18,6 +18,11 @@ plots in about ten minutes.</li>
 <a href="concepts/index.html">Concepts</a>: spectra and their axis, pipelines,
 leakage, the optimism of choosing, latent variables and orthogonal
 filters, each in a page with a runnable example.</li>
+<li><strong>Prefer windows?</strong> <a href="APPS.html">Apps</a> opens with a worked Workbench session
+on the beer data: nine windows, one per stage, and one script at the end.</li>
+<li><strong>Met an unfamiliar word?</strong> The <a href="GLOSSARY.html">Glossary</a> defines the
+statistics (T², Q, DModX, RMSECV, SEP, MCC, ...) and the PATworks terms
+(recipe, curation, hand-off, stale stage, Restore, ...).</li>
 <li><strong>Looking for a method?</strong> The <a href="methods/index.html">Method catalogue</a> lists
 every public class and function by namespace, with a one-line summary and
 its options. The "Which one do I use?" table at the top of each guide below
@@ -51,7 +56,8 @@ PATworks</strong> (desktop MATLAB).</p>
 <tr><td><a href="INSTALLATION.html">Installation</a></td><td>Install the toolbox or run from a checkout; names removed since 0.19</td></tr>
 <tr><td><a href="DATA.html">Data</a></td><td>Load bundled studies, wrap your own spectra in <code>SpectralData</code>, read SPC/OPUS/text files</td></tr>
 <tr><td><a href="PLOTTING.html">Plotting</a></td><td>Find the <code>patworks.plot</code> function for your question, combine and save figures</td></tr>
-<tr><td><a href="APPS.html">Apps</a></td><td>Work in a window: build a preprocessing recipe on live spectra, then hand back the <code>Pipeline</code> and its code</td></tr>
+<tr><td><a href="APPS.html">Apps</a></td><td>Work in windows: the Workbench and nine windows (data, explore, CV scheme, preprocessing, variable selection, model, classification, diagnostics, validation), each handing back ordinary objects and the script that makes them</td></tr>
+<tr><td><a href="GLOSSARY.html">Glossary</a></td><td>Look up a chemometric statistic or a PATworks term, with its formula and the guide that uses it</td></tr>
 <tr><td><a href="methods/index.html">Method catalogue</a></td><td>Look up any class or function: what it does, its options, where its source is</td></tr>
 </tbody>
 </table>
@@ -88,11 +94,12 @@ PATworks</strong> (desktop MATLAB).</p>
 <thead><tr><th>Guide</th><th>Read it when you want to</th></tr></thead>
 <tbody>
 <tr><td><a href="DOE.html">Design of experiments</a></td><td>Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA)</td></tr>
-<tr><td><a href="HANDOFF_EXPANSION.html">Handoff expansion</a></td><td>Input identity checks, physical registration and model handoff</td></tr>
+<tr><td><a href="HANDOFF_EXPANSION.html">Handoff</a></td><td>Refuse spectra with another axis, order or units (<code>FeatureSchema</code>), correct axis shifts, import files, write a model report</td></tr>
 <tr><td><a href="PARALLEL_EXECUTION.html">Parallel execution</a></td><td>Run searches and CV in parallel, or force serial runs</td></tr>
 <tr><td><a href="PERFORMANCE.html">Performance</a></td><td>Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off</td></tr>
 <tr><td><a href="VISUAL_STYLE.html">Visual style</a></td><td>The palette, typography and interaction rules every figure follows</td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/CI.md">Continuous integration</a></td><td>How the test suite runs on GitHub Actions</td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/ARCHITECTURE.md">Architecture</a></td><td>For contributors: the base classes, the shared internal patterns, the app layer and how to add a public method</td></tr>
 </tbody>
 </table>
 <h2 id="elsewhere-in-the-repository">Elsewhere in the repository</h2>

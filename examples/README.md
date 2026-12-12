@@ -56,6 +56,8 @@ section-by-section documents, open the [Learn lessons](learn/README.md).
 | `demoASCADesign` | Material, temperature and interaction effects along the wavelength axis in a balanced experiment |
 | [demoPipelineAnatomy](demoPipelineAnatomy.m) | A fitted SavGol, SNV, range, centring and PLS pipeline as a step table and a diagram with thumbnails; a `screenPLS` search path; a nested recipe drawn under its bracket |
 | [demoCalibrationReport](demoCalibrationReport.m) | `crossValidate`, then `patworks.report.calibration` to one self-contained HTML file, then a two-section `patworks.report.Report` saved as Markdown and JSON, all under `tempdir` |
+| [demoWorkbench](demoWorkbench.m) | The window route on the beer data: the Workbench drives Data (cut the water band), CV scheme, Preprocessing (SNV), Model (van der Voet's suggestion), Diagnostics and Validation through their public methods, then runs the assembled script and checks that it rebuilds the same model. `Visible="on"` shows each window; `KeepOpen=true` leaves them open. [Apps](../docs/APPS.md#worked-example-a-calibration-in-the-workbench) |
+| [demoClassifierComparison](demoClassifierComparison.m) | Why MCC is reported next to accuracy (a two-class example), two coffee PLS-DA recipes cross-validated on the same class-balanced splits with `Scoring="mcc"`, and McNemar's test of their paired held-out predictions (`pairedClassifierComparison`). [Paired comparison](../docs/PAIRED_MODEL_COMPARISON.md#compare-two-classifiers-mcnemars-test) |
 
 ```matlab
 addpath('examples')

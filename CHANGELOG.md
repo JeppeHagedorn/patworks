@@ -679,8 +679,59 @@ All notable changes to **PATworks** are documented in this file.
   the cohort's statistics are not independent. `result` is `isequal` to
   `eval(generateCode)`; `Restore=` reopens it as it was. See
   `docs/APPS.md`.
+- `docs/GLOSSARY.md`: one- to three-sentence definitions, with formulas, of
+  the chemometric statistics (latent variable, scores, loadings, VIP, T²,
+  Q/SPE, DModX, leverage, studentized residual, Cook's distance, calibration
+  and prediction limits, RMSEC/RMSECV/RMSEP, SEP, bias, MCC, McNemar's test,
+  venetian, contiguous and grouped CV) and the PATworks terms (cohort,
+  curation, scan key, recipe, hand-off, stage, stale stage, input stamp,
+  Restore, proposal, TestSeen), each linked to the guide that uses it.
+  Linked from the guide index and Getting started.
+- `docs/ARCHITECTURE.md` for contributors: the value-class contract of
+  `Transformer`, `Pipeline` and the estimator bases (what a subclass
+  implements, what `ConformanceTest` probes), the shared internal patterns
+  (error identifiers, seeded substreams, `parallelPlan`/`executeTasks`/
+  `serialExecutionScope`, the batched PLS1 engines), the app layer
+  (`AppWindow`, `transact` and undo, `Restore`, the `generateCode`
+  contract, `WorkflowState` and the Workbench), where tests and fixtures
+  live, and an ordered "Adding a public method" checklist naming the test
+  that fails for each missed gate. It ships as Markdown and is left out of
+  the documentation browser, like `docs/CI.md`.
+- Demos `demoWorkbench` (a beer calibration driven through every Workbench
+  stage by the windows' public methods, then the assembled script checked
+  to rebuild the same model) and `demoClassifierComparison` (why MCC is
+  reported next to accuracy; two coffee PLS-DA recipes cross-validated with
+  `Scoring="mcc"` and compared with `pairedClassifierComparison`). No new
+  Learn Live Script: the plain-text Live Script format and its saved
+  layout are authored and checked in MATLAB.
+- `docs/APPS.md` opens with a "Which window do I use?" table (task, window,
+  what it hands on) and a worked Workbench session on the beer data, step
+  by step with the buttons and keys, that also runs headless.
 
 ### Changed
+- `docs/GETTING_STARTED.md` adds the window route (the Workbench) next to
+  the script route, a "Hand over the model" section (`report.calibration`,
+  `writeModelReport`, `writeValidationReport`) and rows for Apps, Reports,
+  classifier comparison, handoff, concepts and the glossary under "Where to
+  go next".
+- `docs/HANDOFF_EXPANSION.md` follows the guide template: a user-facing
+  opening, a "Which one do I use?" table, a runnable worked example
+  (`FeatureSchema` refusing reversed and relabelled beer spectra, then
+  `Alignment="reorder"`) and See also; the port history and the
+  test-development notes are gone.
+- `docs/INSTALLATION.md` no longer carries release history or build notes
+  (the 0.16.1 installer, `release/<version>/`, the add-on identifier, the
+  build gates); earlier installers are on the GitHub releases page.
+- `docs/METHODS_COVERAGE.md` and `.json`, the generated audit of the
+  original method port, are no longer shipped in the toolbox (the method
+  catalogue replaces them for users); the five broken links in the page are
+  replaced by the links `tools/auditMethods.py` now writes.
+- `CONTRIBUTING.md` states both workflows (pull requests from contributors;
+  the maintainer and agents on `main` after a full green run), the
+  `[full-ci]` and `[package]` conventions and the GUI fast lane, that CI
+  enforces per-namespace coverage floors (`tools/coverageFloors.json`) where
+  `buildtool` only reports coverage, and the full help contract (Options,
+  Example, References). `docs/CI.md` says the same about coverage.
 - `README.md` rewritten for 1.0: what sets PATworks apart (leak-free
   validation, no vendor runtime, value classes, apps that write the exact
   script, independent reference tests), two quick starts (the Workbench on

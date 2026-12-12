@@ -16,6 +16,7 @@
         <tocitem target="DATA.html">Data</tocitem>
         <tocitem target="PLOTTING.html">Plotting</tocitem>
         <tocitem target="APPS.html">Apps</tocitem>
+        <tocitem target="GLOSSARY.html">Glossary</tocitem>
         <tocitem target="methods/index.html">Method catalogue
             <tocitem target="methods/plot-gallery.html">plot gallery</tocitem>
             <tocitem target="methods/core.html">Core objects</tocitem>
@@ -69,7 +70,7 @@
     </tocitem>
     <tocitem target="index.html#design-extensions-and-running">Design, extensions and running
         <tocitem target="DOE.html">Design of experiments</tocitem>
-        <tocitem target="HANDOFF_EXPANSION.html">Handoff expansion</tocitem>
+        <tocitem target="HANDOFF_EXPANSION.html">Handoff</tocitem>
         <tocitem target="PARALLEL_EXECUTION.html">Parallel execution</tocitem>
         <tocitem target="PERFORMANCE.html">Performance</tocitem>
         <tocitem target="VISUAL_STYLE.html">Visual style</tocitem>

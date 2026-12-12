@@ -27,8 +27,17 @@ checkout, run <code>patworks.setup</code> once per session in the repository roo
 <tr><td>Choose preprocessing and LVs</td><td>You have a few candidate recipes and want the number of LVs</td><td><code>patworks.modelSelection.plsPathSearch</code></td></tr>
 <tr><td>Estimate the error of a fixed model</td><td>The settings are decided; you want RMSECV</td><td><code>patworks.modelSelection.crossValidate</code></td></tr>
 <tr><td>Plot</td><td>You want one figure that answers one question</td><td><code>patworks.plot.&lt;name&gt;(model, d)</code></td></tr>
+<tr><td>Work in windows</td><td>You prefer to look and click; every window writes the script it ran</td><td><code>wb = patworks.app.Workbench(d)</code></td></tr>
+<tr><td>Hand over the model</td><td>Someone else must read and check the calibration</td><td><code>patworks.report.calibration(model, cal, test)</code></td></tr>
 </tbody>
 </table>
+<p>There are two routes to the same objects. The <strong>script route</strong> (the worked
+example below) calls the functions directly. The <strong>window route</strong> opens the
+<a href="APPS.html#worked-example-a-calibration-in-the-workbench">Workbench</a>, which
+takes you through data, cross-validation scheme, preprocessing, model,
+diagnostics and validation in windows and assembles the equivalent script
+as you go. You can switch at any point: each window hands back ordinary
+PATworks objects, and its <strong>Copy as code</strong> reproduces them.</p>
 <h2 id="worked-example">Worked example</h2>
 <p>Beer: visible/NIR spectra of 60 beers (400–2250 nm) with original extract in
 % Plato, split by the authors into 40 calibration and 20 test beers.</p>
@@ -103,6 +112,37 @@ the number of variables on the arrows, the calibration spectra after each step
 underneath, and RMSEC and RMSECV next to the model. After a search,
 <code>patworks.plot.searchPath(search)</code> shows which options led to the chosen
 recipe. See <a href="PLOTTING.html#how-the-model-was-built">Plotting</a>.</p>
+<h2 id="work-in-windows-instead">Work in windows instead</h2>
+<p>The same calibration in the app windows. Open the Workbench on the data,
+<strong>Open</strong> a stage, work in its window and press its primary button to hand
+the result back:</p>
+<pre><code class="language-matlab">wb = patworks.app.Workbench(d, Visible=&quot;off&quot;);   % leave out Visible=&quot;off&quot; to see it
+app = open(wb, &quot;recipe&quot;);                         % the Preprocessing window
+addStep(app, &quot;SNV&quot;);
+commit(app);                                      % what Use recipe does
+app = open(wb, &quot;model&quot;);                          % the Model window, on that recipe
+setGrid(app, 1, 8);
+runCrossValidation(app);                          % R in the window
+setValue(app, 4);
+commit(app);
+overview(wb)                                      % every stage, its status and summary
+code = generateCode(wb);                          % the script that rebuilds the workflow
+close(wb)</code></pre>
+<p>Every call above is what a button or key does in the window, so the block
+also runs without a screen. The <a href="APPS.html">Apps</a> guide walks through a whole
+session, stage by stage, with the keys and buttons.</p>
+<h2 id="hand-over-the-model">Hand over the model</h2>
+<p>A fitted model and its cross-validation become one self-contained HTML
+report, with the summary card, the checks and their flags, diagnostics and
+provenance. The report never refits the model you pass:</p>
+<pre><code class="language-matlab">[r, files] = patworks.report.calibration(model, cal, test, CrossValidation=cv, ...
+    OutputFile=fullfile(pwd, &quot;beer-calibration.html&quot;));
+web(files.HTMLFile)</code></pre>
+<p><code>patworks.validation.writeModelReport</code> writes the older PLS-only folder
+report (HTML, JSON and PNG), <code>writeValidationReport</code> the fold-level evidence
+of a cross-validation run, and the Validation window writes the same reports
+from its <strong>Reports</strong> section. See <a href="REPORTS.html">Reports</a> and
+<a href="VALIDATION_REPORTS.html">Validation reports</a>.</p>
 <h2 id="where-to-go-next">Where to go next</h2>
 <table>
 <thead><tr><th>Question</th><th>Guide</th></tr></thead>
@@ -118,6 +158,12 @@ recipe. See <a href="PLOTTING.html#how-the-model-was-built">Plotting</a>.</p>
 <tr><td>Has the process or the prediction drifted? Which sample to assay next?</td><td><a href="MONITORING.html">Monitoring</a></td></tr>
 <tr><td>Which bands reflect a designed factor (ASCA)?</td><td><a href="DOE.html">Design of experiments</a></td></tr>
 <tr><td>Which plot answers my question?</td><td><a href="PLOTTING.html">Plotting</a></td></tr>
+<tr><td>Can I do all this in windows, and get the script back?</td><td><a href="APPS.html">Apps</a></td></tr>
+<tr><td>How do I hand the calibration over to someone who must check it?</td><td><a href="REPORTS.html">Reports</a>, <a href="VALIDATION_REPORTS.html">Validation reports</a></td></tr>
+<tr><td>Which classifier, and is the new one really better (MCC, McNemar)?</td><td><a href="MODELS.html">Models</a>, <a href="PAIRED_MODEL_COMPARISON.html#compare-two-classifiers-mcnemars-test">Paired model comparison</a></td></tr>
+<tr><td>Do new spectra have the calibration axis and units?</td><td><a href="HANDOFF_EXPANSION.html">Handoff</a></td></tr>
+<tr><td>Why is CV error optimistic, and what leaks?</td><td><a href="concepts/index.html">Concepts</a></td></tr>
+<tr><td>What does RMSECV, T², DModX or "stale stage" mean?</td><td><a href="GLOSSARY.html">Glossary</a></td></tr>
 </tbody>
 </table>
 <p>A complete PAT calibration, from reportable units to handoff, is in the
@@ -199,12 +245,15 @@ ME (2005). ANOVA-simultaneous component analysis (ASCA). <em>Bioinformatics</em>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="DATA.html">Data</a>, <a href="PREPROCESSING.html">Preprocessing</a>, <a href="PLOTTING.html">Plotting</a>,
-and the <a href="index.html">guide index</a>.</li>
+<a href="APPS.html">Apps</a>, <a href="REPORTS.html">Reports</a>, the <a href="GLOSSARY.html">glossary</a> and
+the <a href="index.html">guide index</a>.</li>
 <li>Learn lessons (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md">examples/learn</a>):
 <code>exploreDatasets</code>, <code>beerPreprocessing</code>, <code>beerPLSCalibration</code>.</li>
 <li>Demos (<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/README.md">examples</a>): <code>tabletsChemometricWalkthrough</code>
 (every step on the IDRC 2002 tablets), <code>demoPATDevelopment</code>,
-<code>demoPlotGallery</code>. <code>patworks.GettingStarted</code> runs a guided tuning workflow.</li>
+<code>demoPlotGallery</code>, <code>demoWorkbench</code> (the window route, scripted) and
+<code>demoClassifierComparison</code> (MCC and McNemar's test).
+<code>patworks.GettingStarted</code> runs a guided tuning workflow.</li>
 </ul>
 <footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/GETTING_STARTED.md">docs/GETTING_STARTED.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
 </body>
