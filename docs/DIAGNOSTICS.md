@@ -500,8 +500,8 @@ figure has a title. For a PLS inspector:
 
 ## Classic inspectors and the app windows
 
-The inspectors on this page are the *classic* inspectors. The experimental
-app windows (see [APPS.md](APPS.md)) cover many of the same tasks.
+The inspectors on this page are the *classic* inspectors. The app windows
+(see [APPS.md](APPS.md)) cover many of the same tasks.
 **Nothing is deprecated.** Every classic inspector keeps working unchanged,
 and none of them warns. Use whichever suits the task.
 

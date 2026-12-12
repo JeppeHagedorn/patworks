@@ -33,9 +33,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %        length scales, SIMCA class distances and limits, and the fitted
     %        hyperparameters (the sidebar lists them).
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   Nothing is computed that you did not ask for beyond the table: the
     %   cross-validation, the importance, the Shapley values and the effects
     %   run only on Run cross-validation (R), Compute importance (I),

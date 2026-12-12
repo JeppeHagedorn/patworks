@@ -3,12 +3,12 @@
 ## 1.0.0 (MATLAB R2026b)
 
 - **First stable release.** The numerical core was audited twice before
-  1.0, and a final review followed; results can differ from 0.20 (see the
-  three "Fixed: numerical results change" sections of the 1.0.0 entry in
-  [CHANGELOG.md](../../CHANGELOG.md)). The app windows and the Workbench
-  ship as experimental; every window writes a script that reproduces its
-  result. `sampleDiagnostics` covers PCA, PLS, PCR, PLS-DA, RobustPLS and
-  KernelPLS; classifier validation adds MCC and McNemar's test;
+  1.0, and a final review followed; results can differ from 0.20 (see
+  "Fixed: numerical results change" in the 1.0.0 entry of
+  [CHANGELOG.md](../../CHANGELOG.md)). Nine app windows and the Workbench
+  ship as a supported part of the toolbox; every window writes a script
+  that reproduces its result. `sampleDiagnostics` covers PLS, PCR, PLS-DA,
+  RobustPLS and KernelPLS; classifier validation adds MCC and McNemar's test;
   `BatchMonitor` limits are cross-validated with the preprocessing refitted
   in each held-out fit.
 - **Validation status:** hosted CI (`.github/workflows/matlab.yml`,

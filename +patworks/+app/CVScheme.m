@@ -11,9 +11,6 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   with its checks and the makeSplits options (Scheme); generateCode
     %   writes that makeSplits call.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   The splits index the rows cross-validation runs on: for a
     %   SpectralData with a Role column, the calibration rows
     %   (D.role("calibration"), see Rows); with Curation=C, the rows of

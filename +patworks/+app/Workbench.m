@@ -15,9 +15,6 @@ classdef Workbench < patworks.app.internal.AppWindow
     %   patworks.app.WorkflowState WS, for example one read back with
     %   patworks.app.WorkflowState.load.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   The workbench decides nothing. It fits, transforms, predicts and
     %   scores nothing; it never opens the next stage by itself, never
     %   reruns a stale stage (it shows it in coral: reopen the stage) and

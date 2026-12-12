@@ -48,9 +48,6 @@ classdef Validation < patworks.app.internal.AppWindow
     %   performance is for continuous results only; the CV report is the one
     %   report for classifiers.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   The rows with Role "calibration" are the rows the model was fitted
     %   on; every other role (test, validation, ...) is a cohort of its own.
     %   Cohort= picks the cohort the comparison and the method performance

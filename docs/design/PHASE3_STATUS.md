@@ -8,26 +8,30 @@ and land on `main`. Read it together with `CLAUDE.md`, `CONTRIBUTING.md`,
 `docs/design/GUI_SPEC.md`, `docs/design/REVIEW_LOOP.md`, `docs/APPS.md` and
 the historical design `docs/design/PHASE3_DESIGN.md`.
 
-Status as of 2026-12-11, `main` at `b4bc428`.
+Status as of 2026-12-12: release state. Every branch of the GUI programme
+and the pre-v1.0 work is merged into the release branch `claude/v1-release`
+(from `main` at `6003b14`), which carries version 1.0.0. `main` moves to it
+once its full CI run passes on every job.
 
 ## 1. Resume in ten minutes
 
-1. `git fetch origin` and compare `origin/main` with the commit above.
-2. For every branch in section 3, check its head and its latest CI run:
+1. `git fetch origin` and check whether `origin/main` already contains
+   `origin/claude/v1-release` (`git merge-base --is-ancestor`).
+2. If not, read the latest run of the release branch:
 
    ```bash
-   gh api "repos/JeppeHagedorn/patworks/actions/runs?branch=claude/<name>&per_page=3" \
+   gh api "repos/JeppeHagedorn/patworks/actions/runs?branch=claude/v1-release&per_page=3" \
      --jq '.workflow_runs[]|"\(.id) \(.head_sha[0:7]) \(.status) \(.conclusion)"'
    ```
 
-3. A branch whose latest full run passed on every job and that contains
-   `origin/main` can be landed (section 6.6). Everything else is resumed by
-   a subagent with the brief in section 3 (section 6.2).
-4. Do not redo finished work: the review results that drove each open fix
-   are summarised in section 3, and the owner's decisions in section 4 are
-   final unless the owner reopens them.
+   A run that passed on every job can be landed (section 6.6); a failure
+   is fixed on the release branch, never on `main`.
+3. Nothing else is in flight: no feature branch is open (section 3). What
+   remains is in section 5: the owner's iPad retest and the release tag.
+4. The owner's decisions in section 4 are final unless the owner reopens
+   them.
 
-## 2. Landed on `main`
+## 2. Landed (on `main`, or in `claude/v1-release`)
 
 | Area | What |
 | --- | --- |
@@ -42,24 +46,31 @@ Status as of 2026-12-11, `main` at `b4bc428`.
 | Pre-v1.0 audit 2 | BatchMonitor cross-validated limits (`LimitMethod`), reference-run replay on the library support, StudentizedResiduals (calibration vs prediction form, `Workset=`), DModX workset factor, LOD noise dof, designSpaceMC joint draws, XAxisInterpolator other widths |
 | Inspectors | `ScreeningInspector.recipeOf(ID)`, `docs/design/INSPECTOR_PARITY.md`, inspector section in `docs/DIAGNOSTICS.md` (`ea43e6f`) |
 | Phase 3 review fixes | WorkflowState (7: scheme columns as `cal.Samples.<name>`, selection depends on the task, class-column check, undecided VariableSelection sets no stage, `y` only when needed, recipe/splits checks on hand-back, setters clear `Restores`); Validation (3: reports record their cohort and settings, `TestSeen=` names cohorts, CV point status text) |
+| Workbench | `patworks.app.Workbench` with Diagnostics and Validation plugged in, and its review fixes (unique stamps, flags-only proposal, refused hand-offs) |
+| Diagnostics numerics | `sampleDiagnostics` for PCR, PLS-DA, RobustPLS and KernelPLS, `sampleDiagnosticsSupport`, one studentized-residual definition, the T² calibration and prediction limits, Cook's distance NaN for new rows |
+| Diagnostics window | Triage for every supported model, SIMCA per-class contributions, SIMCA and k-NN class scores, PDP/ALE, Esc for importance and refit Cook's; the four PLSInspector features (explained variance per LV, any score pair with T² ellipses, multi-select, residual Q-Q plot) |
+| Metrics | MCC (`matthewsCorrelation`, `Scoring="mcc"`), McNemar (`pairedClassifierComparison`), both in the Validation window; BatchMonitor refits its preprocessing per fold; CVScheme replicate-leak wording |
+| Pre-v1.0 review | Final review fixes (`cd442a3`): BatchMonitor fold metadata, rank-deficient PLS triage, Validation CV McNemar, script-area keys |
+| Robust cutoff | `RobustPLS` and `sampleDiagnostics`: one orthogonal rounding level (`OrthogonalRoundingLevel`) for the fit, `InlierMask` and the triage; fixes the flaky robust test (`claude/v1-robust-cutoff-fix`) |
+| iPad fixes | Owner's iPad check of 2026-12-12 (section 4.1): Cmd shortcuts, Cmd+. and Clear/Stop for Esc, plot toolbars and zoom keys, VariableSelection and Diagnostics layout, MATLAB Online placement (`claude/gui-ipad-fixes`) |
+| Release | README for 1.0 with its quick starts run in CI (`ReadmeExamplesTest`); version 1.0.0; CHANGELOG `[1.0.0]` with Highlights; `CITATION.cff`; `docs/history/RELEASE.md`; refreshed plot gallery; the apps no longer labelled experimental |
 
 Every numerical change is listed in `CHANGELOG.md` under "Fixed: numerical
 results change".
 
-## 3. Open branches (resume these)
+## 3. Open branches
 
-| Branch | Purpose | State at handover | Next action |
-| --- | --- | --- | --- |
-| `claude/diagnostics-numerics2` | `sampleDiagnostics` for PCR, PLS-DA, RobustPLS, KernelPLS; `sampleDiagnosticsSupport(model)`; one studentized-residual definition (inspector, triage and detector agree) | Fixing confirmed review findings (below) | Finish, full CI, land; tell the owner the changed numbers |
-| `claude/gui-phase3-diagnostics2` | Diagnostics gaps: triage for the new models, SIMCA per-class contributions, class scores for SIMCA/k-NN via `PredictionGateway`, PDP/ALE on Compute, Esc for refit Cook's and importance (chunked, must equal the single call), plus 4 review fixes | In progress | Merge `diagnostics-numerics2` when it lands, full CI, review, land |
-| `claude/gui-phase3-workbench` | `patworks.app.Workbench` | In progress | Merge main and the fix branches, plug in Diagnostics and Validation, full CI, review, land |
+None. Every branch below is merged into `claude/v1-release`:
+`claude/diagnostics-numerics2`, `claude/gui-phase3-diagnostics2`,
+`claude/gui-phase3-workbench`, `claude/v1-metrics`,
+`claude/gui-validation-mcc`, `claude/gui-diagnostics-parity`,
+`claude/gui-ipad-fixes`, `claude/v1-robust-cutoff-fix`,
+`claude/v1-readme` and `claude/v1-release-prep`. Earlier superseded
+branches: `gui-phase3-base`, `-contract`, `-state`, `-validation`,
+`-diagnostics`, `-integration`, `-galleryflake`, `-numerics`,
+`core-audit-fixes`, `core-audit2-fixes`, and all Phase 0-2 branches.
 
-Superseded branches (already in `main`, safe to ignore): `gui-phase3-base`,
-`-contract`, `-state`, `-validation`, `-diagnostics`, `-integration`,
-`-galleryflake`, `-numerics`, `core-audit-fixes`, `core-audit2-fixes`, and
-all Phase 0-2 branches.
-
-### 3.1 Review findings being fixed
+### 3.1 Review findings (all fixed)
 
 **diagnostics-numerics2** (some PLS numbers change on purpose; record each):
 
@@ -142,6 +153,13 @@ Made on 2026-12-11 (all of the previously open questions accepted):
 - CVScheme replicate-leak wording drafted; the owner edits it at the final
   review.
 
+Made on 2026-12-12:
+
+- The apps drop the "experimental" label for v1.0: window help, `Contents.m`,
+  `docs/APPS.md`, the usage skill and the README.
+- The README's scripted quick start runs in CI (`ReadmeExamplesTest`; the
+  Workbench quick start runs hidden and is closed afterwards).
+
 ### 4.1 iPad check 2026-12-12
 
 The owner ran `examples/ipadCheck.m` (main 6003b14) in MATLAB Online on an
@@ -178,22 +196,21 @@ a clipped heat-map note; all fixed on the same branch.
 
 ## 5. Remaining work, in order
 
-1. Done: inspectors, Validation and WorkflowState fixes, Workbench and its
-   review fixes, usage skill, packaging check and `examples/ipadCheck.m`,
-   backlog items in Explore/VariableSelection/Preprocessing/CVScheme.
-2. Land `claude/gui-phase3-diagnostics2` (it contains `diagnostics-numerics2`
-   and the fixes of its review); recheck the five skill sentences that
-   describe it (`skills/patworks-matlab/references/diagnostics.md` and
-   `apps-workflow.md`).
-3. Land `claude/v1-metrics` (MCC, McNemar, BatchMonitor per fold, CVScheme
-   wording), then `claude/gui-validation-mcc` (MCC and McNemar in the
-   Validation window).
-4. Diagnostics: the four PLSInspector features (section 4), after step 2.
-5. Owner runs `ipadCheck` in MATLAB Online on the iPad.
-6. Final review workflow over everything since the last review; fix; land.
-7. v1.0: version bump, consolidated CHANGELOG, full run on `main` including
-   the plot gallery and package jobs (`[package]` in the message also runs
-   the package job on a branch), release.
+Everything in the plan is done and merged into `claude/v1-release`:
+inspectors, Validation, WorkflowState, the Workbench, Diagnostics with its
+numerics and the four PLSInspector features, MCC and McNemar, the
+pre-v1.0 review fixes, the robust cutoff fix, the iPad fixes, the usage
+skill, packaging, the README and the release preparation (version 1.0.0,
+CHANGELOG, `CITATION.cff`, plot gallery). What remains:
+
+1. Land `claude/v1-release` on `main` after a full run passes on every job
+   (section 6.6).
+2. Owner retests the windows on the iPad with `examples/ipadCheck.m` (the
+   fixes of section 4.1), and fills in the tablet line of
+   `docs/history/RELEASE.md`.
+3. Release: the owner creates the tag `v1.0.0` and the GitHub release; the
+   tag's CI run builds the `.mltbx`, smoke-tests it and attaches it. Fill
+   in the run ids of `docs/history/RELEASE.md`.
 
 Rough cost from the work so far: a builder or fixer run is 300-700k subagent
 tokens; a review workflow (3 reviewers + 3 verifiers) is 0.5-0.8M and 5-10
@@ -428,5 +445,3 @@ Workbench drives windows only through it and `WorkflowState`:
   PCAInspector gaps (a window that accepts an already fitted PCA, PCA
   contributions, Q/T² over the component count, Explore confidence fixed at
   95 %).
-- No paired statistical test for classifiers in `patworks.validation`
-  (Validation's Compare view shows confusion matrices only).

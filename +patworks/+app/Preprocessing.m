@@ -10,9 +10,6 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %   to try recipes on your spectra; use PreprocessingInspector to review
     %   a pipeline that is already fitted.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   APP = patworks.app.Preprocessing() opens the calibration spectra of
     %   the bundled beer data.
     %

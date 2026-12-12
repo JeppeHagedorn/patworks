@@ -10,9 +10,6 @@ classdef Data < patworks.app.internal.AppWindow
     %   patworks.Curation record of the decisions; the original is never
     %   changed or lost.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   APP = patworks.app.Data() opens the bundled beer data (calibration
     %   and test spectra).
     %

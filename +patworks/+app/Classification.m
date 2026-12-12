@@ -15,9 +15,6 @@ classdef Classification < patworks.app.internal.AppWindow
     %   the unfitted Pipeline (recipe + classifier), the Pipeline fitted on
     %   the calibration rows, the CV result and the reports.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   The classifier is fitted on the rows with Role "calibration" only.
     %   Rows with another role (test, validation, ...) are predicted by the
     %   classifier fitted on the calibration rows; nothing is fitted on them.

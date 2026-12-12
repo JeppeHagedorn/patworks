@@ -1,6 +1,6 @@
 # Apps
 
-`patworks.app`: Windows that do one job visually and hand back PATworks objects (experimental).
+`patworks.app`: Windows that do one job visually and hand back PATworks objects.
 
 Guides: [Apps](../APPS.md), [Choosing and validating preprocessing](../PREPROCESSING.md).
 

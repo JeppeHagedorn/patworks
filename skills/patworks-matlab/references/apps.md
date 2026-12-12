@@ -1,6 +1,6 @@
 # Apps: windows for looking and deciding by hand
 
-The `patworks.app` windows (experimental) let a person choose by eye and
+The `patworks.app` windows let a person choose by eye and
 hand back ordinary PATworks objects. Unattended scripts use the plain
 calls of the other modules.
 

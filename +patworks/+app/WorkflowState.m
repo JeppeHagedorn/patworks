@@ -10,9 +10,6 @@ classdef WorkflowState
     %   (or from your own call), and generateCode(WS) writes one script of
     %   public API calls that makes them again.
     %
-    %   Experimental: names may change until the apps are released
-    %   (docs/APPS.md).
-    %
     %   The original data is kept as given; Data is always
     %   apply(Curation, Original), never stored twice. Everything learned
     %   from data is learned on the calibration rows (Role "calibration",

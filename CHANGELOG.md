@@ -7,23 +7,25 @@ All notable changes to **PATworks** are documented in this file.
 ## [1.0.0] - 2026-12-12
 
 ### Highlights
-- **Numbers change.** Two numerical audits of the core (and a final pre-1.0
-  review) corrected statistics in PLS, OSC, Whittaker baselines, DModX,
+- **Numbers change.** Two numerical audits of the core and a final review
+  corrected statistics in PLS, OSC, Whittaker baselines, DModX,
   studentized residuals, sample diagnostics, BatchMonitor limits,
   bayesianCLS, limit of detection, design-space Monte Carlo and more.
-  Results computed with 0.20 can differ: read the three sections
-  "Fixed: numerical results change" below before comparing old and new
-  numbers.
-- App windows (experimental) for each step of a calibration: Data, Explore,
-  CV scheme, Preprocessing, Variable selection, Model, Classification,
-  Diagnostics and Validation. Every window writes a MATLAB script that
-  reproduces its result.
-- `patworks.app.Workbench` (experimental) joins the windows into one
+  Results computed with 0.20 can differ: read "Fixed: numerical results
+  change" below before comparing old and new numbers.
+- Nine app windows plus the Workbench. One window for each step of a
+  calibration: Data, Explore, CV scheme, Preprocessing, Variable selection,
+  Model, Classification, Diagnostics and Validation. Every window writes a
+  MATLAB script that reproduces its result, and has keys and on-screen
+  controls for a tablet with a trackpad and keyboard (MATLAB Online on an
+  iPad).
+- `patworks.app.Workbench` joins the windows into one
   workflow, marks stages made stale by an upstream change, and assembles one
   script that rebuilds the whole analysis (`generateCode`).
-- Diagnostics for every model: `diagnostics.sampleDiagnostics` now takes
-  PCR, PLS-DA, RobustPLS and KernelPLS as well as PCA and PLS, with only the
-  statistics defined for each; `sampleDiagnosticsSupport` says which and why.
+- Sample diagnostics: `diagnostics.sampleDiagnostics` gives the leverage,
+  residuals, T², Q and Cook's distance of every sample, with their limits,
+  for PLS, PCR, PLS-DA, RobustPLS and KernelPLS (only the statistics
+  defined for each); `sampleDiagnosticsSupport` says which and why.
 - Classifier validation: the Matthews correlation coefficient
   (`metrics.matthewsCorrelation`, `Scoring="mcc"`) and McNemar's test of two
   classifiers on the same held-out samples
@@ -34,180 +36,18 @@ All notable changes to **PATworks** are documented in this file.
   old rule.
 - Packaging: the `.mltbx` ships the MATLAB documentation browser pages, the
   method catalogue, the plot gallery and the usage skill, and no longer
-  ships contributor design notes; CI checks the allowlist on every push and
-  attaches the toolbox to each GitHub release.
+  ships contributor design notes. Each GitHub release has the toolbox
+  attached.
 - Upgrading: no option or property was removed since 0.20, and the names
   deprecated in 0.20 still work and warn once per session. The diagnostic
   functions moved from `patworks.inspector` to `patworks.diagnostics` (the
   old names still work), and code that catches their errors must use the
   new `patworks:diagnostics:<Reason>` identifiers (see Changed).
 
-### Fixed
-- Apps on an iPad (the owner's check of 2026-12-12 in MATLAB Online with
-  trackpad and keyboard; docs/APPS.md, "On a tablet"):
-  - Cmd works as Ctrl in every shortcut (`command` and `meta`; undo, redo
-    with Cmd+Shift+Z or Cmd+Y, copy), also in read-only script areas.
-  - Esc has a second key, Cmd+. (Ctrl+.), and on-screen controls: a
-    **Clear** button in the status bar of every window (what Esc does),
-    a **Stop** button in windows with long runs (Model, Classification,
-    VariableSelection, Diagnostics importance, Shapley and refit Cook's),
-    on while a run is in progress; the help overlay keeps its × button.
-  - Every data plot zooms and pans without a scroll or drag: push buttons
-    in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
-    resizes) and + - 0 and Shift+arrows on the plot under the pointer
-    (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
-    Every window keeps an empty motion callback so that MATLAB tracks the
-    pointer: no click is needed to aim the keys. Plots redrawn with
-    `cla reset` (Validation's method performance) get their buttons back;
-    a redraw with new limits drops the saved view; the toolbars count in
-    `StartupSeconds`. Click and drag selection are unchanged.
-  - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
-    Shift+arrows (VariableSelection also V and the heat-map rows); keys
-    typed into an editable table (Validation's criteria) stay the table's.
-  - `patworks.app.VariableSelection`: the selection frequency is half the
-    upper stack with readable ticks and the threshold line; the per-run
-    heat map moved to the lower plot (**Compare the runs by**: CV error or
-    Selection per run, V, `showComparison`), at most seven rows of about
-    16 px with a note naming the rows shown, its colour bar beside it; the
-    proposed-regions panel is 280 px wide and fits a 1024 px window. New
-    gallery state `vs-runs-heatmap`.
-  - `patworks.app.Diagnostics`: each upper tile has its own legend inside
-    its plot (`LegendLocation="best"`) with short entries; the T² and Q
-    limit values moved to the info line; the Explain buttons are in two
-    rows; the sample text wraps over four lines; the sidebar scrolls.
-  - In MATLAB Online a window is centred left of the figure list (170 px
-    kept free on its right; its right edge was cut off), 1024 px or wider
-    when the screen allows, else as wide as fits with a note in the status
-    bar (`AppTheme.windowPosition` returns it).
-  - `examples/ipadCheck.m`: `Windows="Keys"` opens a probe that lists the
-    keys, scrolls and presses MATLAB receives; the help and docs give an
-    `addpath` that works from any folder.
-- Pre-v1.0 review of the apps, metrics and docs:
-  - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
-    the two cross-validations whenever both are given, also on
-    calibration-only data and when the chosen cohort has no known class
-    (it showed only "no test rows" and `result(app).Comparison` was
-    `[]`). `Baseline` and `Candidate` are then `[]` and `Message`, the
-    Compare note and the generated code say why the cohort was not
-    compared.
-  - Read-only script areas (CVScheme, Explore, Preprocessing, Workbench):
-    while one has focus only Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y, F1 and the
-    window's own `scriptAreaKeys` keep their window meaning, so arrows,
-    Esc, Delete or Enter pressed while reading the script no longer
-    replace or clear the Explore selection (which has no undo) or remove
-    a Preprocessing step. The Workbench stage keys (arrows, 1-8) still
-    work from its script; Ctrl+C copies the text selected there.
-  - `patworks.app.VariableSelection`: with a recipe that centres every
-    variable (`MeanCenter`, `StandardScaler`, `ParetoScaler`, ...) the
-    plotted calibration mean left the centring step out (the other steps
-    refitted, same axis) and the title, info line, y label and legend say
-    so; after centring the mean was round-off noise around 0.
-  - The MCC tooltips of Classification and Validation name every reason
-    for "–" (a class never assigned or never present, all assignments or
-    all samples in one class), not only "all assignments in one class".
-  - `metrics.pairedModelComparison` and `pairedClassifierComparison` take
-    the task of a run's `Scoring` from `metrics.definition`, so every
-    alias (`"matthewsCorrelation"`, `"balanced_accuracy"`, `"r_2"`, ...)
-    is refused by the comparison of the other task; a PLS-DA run on
-    numeric class codes scored with an alias was compared as a regression.
-  - `monitoring.BatchMonitor`: the per-fold refit of `Preprocessing`
-    slices per-row metadata (the `SampleIDs` of a `SpectralData`, any
-    column with one entry per row) to each fold's rows, as `crossValidate`
-    does. `GLSW(Mode="grouped")` on a `SpectralData` raised
-    `patworks:preprocessing:SampleIDsSize` in the first held-out fit (the
-    default `LimitMethod="crossvalidated"`), and an `EPO`/`GLSW` with an
-    external block as tall as the calibration used the calibration IDs as
-    external group labels in the folds only.
-  - The skill's "Flag samples" recipe flags with `sampleDiagnostics`
-    (`ReducedT2`, `ReducedQ`: each row against its own limit) and says
-    that the outlier map's T² line is the new-sample limit; it held
-    calibration rows to the prediction limit.
-  - `functionSignatures.json` lists `patworks.app.Validation`'s
-    `BaselineCV=` and `BaselineCVName=`.
-  - Shipped guides (`docs/INSTALLATION.md`, `DIAGNOSTICS.md`,
-    `PERFORMANCE.md`, `docs/README.md`, `README.md`, `CONTRIBUTING.md`,
-    `SKILLS.md`, this changelog) link to `docs/design`, `tools`, `.claude`,
-    `.github` and other files that do not ship by their GitHub URL;
-    `PackagingManifestTest` now fails on any relative link from a shipped
-    guide to a file or folder that does not ship (no `docs/design`
-    exemption).
-  - docs/APPS.md: `ipadCheck` returns a table with a `Data` column and
-    prints it only when the step mode is not off.
-- `patworks.app.Workbench` and `WorkflowState` (review of the Workbench):
-  stamps are never handed out twice in a session (revisions start from the
-  clock and only increase, also after an undo or a load), so a window
-  opened before an undo and handed back after a new change is stale, not
-  current. A second hand-off from a Model, Classification or Variable
-  selection window that set the splits stage on its first is current.
-  `wb.Proposal` is only the scans Diagnostics flagged (not the curation it
-  was opened with), so Review flags in Data never excludes again a scan you
-  have taken back; flags of a stale Diagnostics stage are not offered
-  (`patworks:app:StaleProposal`); the counts say "N flagged", as the stage
-  summary; `reviewFlags(wb, c)` keeps `c` as `wb.Proposal` until Data hands
-  back. A hand-off the workflow refuses leaves the window dirty with the
-  error in its status bar (`rejectHandOff`), not "Handed back". "Close all"
-  in the close prompt still asks about the workbench's own changes.
-  Diagnostics opens with `Model=` the workflow's model (its CV refits that
-  model, also outside the app catalogue) and that model's own recipe.
-  Validation gains `Curation=` (scan labels only, counted over the original
-  data), which the workbench passes. The stage keys work while the
-  read-only script has focus (in every window, a read-only text area no
-  longer blocks the shortcuts; Ctrl+C there copies its selection). The
-  help and docs state that the script rebuilds the stages up to the model
-  and only notes Diagnostics and Validation.
-- Packaging (`buildUtilities/tbxManifest.m`): `docs/design` (contributor
-  design notes) no longer ships; the plot gallery PNGs in
-  `docs/figures/gallery` that `docs/methods/plot-gallery.md` shows now do;
-  two allowlisted figures that do not exist were dropped. Files allowed by
-  exact path are one list, `manifest.named`. `smokePackagedToolbox` also
-  requires `info.xml`, `doc/html` (contents, index, Apps), the study
-  catalogue, the app windows, `sampleDiagnostics` and the skill, and
-  rejects `docs/design` and `.claude` in the package.
-- App windows, pre-v1.0 backlog: `patworks.app.VariableSelection` shows the
-  mean calibration spectrum after the recipe (fitted on the calibration
-  rows) on the axis the selectors select on, and says so in its title, info
-  line, y label and legend; a recipe that keeps the width but changes the
-  axis (`XAxisInterpolator`) now also gives the masks and the regions that
-  axis. `patworks.app.Explore` draws its colour bar horizontally above the
-  two scatter views, so it no longer takes their width (and the loadings')
-  at 1024 px. The `patworks.app.Preprocessing` data summary wraps (the name
-  on its own line) in a row tall enough for it, never cut.
-  `patworks.app.CVScheme(d, Rows="all")` opens data where only some rows
-  have a `Role` (they are counted as *No role*; the calibration rows are
-  still refused with `patworks:app:MissingRole`), and `patworks:app:ClassSize`
-  names its remedy (docs/APPS.md, Default cross-validation). A gallery
-  comment named the beer recipe's 1100-1850 nm range Vis-NIR.
-- `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
-  split scheme grouped or stratified by a `Samples` column (categorical,
-  datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),
-  and reads `y` only when the scheme is stratified by it, so spectra
-  without responses work. The selection stage depends on the task and
-  response. `accept` keeps the class column of a Classification result and
-  refuses one fitted on another column, checks a VariableSelection result
-  and a model's recipe against `ws.Splits` and `ws.Recipe` (refused while
-  current, stale otherwise), and leaves the selection stage untouched when
-  nothing was decided. The setters empty the `Restore` of the stage they
-  replace.
-
 ### Added
 - `CITATION.cff` (Citation File Format 1.2.0) gives the title, version,
   release date, licence and repository for citing PATworks; it ships in the
   toolbox next to `LICENSE`.
-- `examples/ipadCheck.m`: a manual check of every app window with a
-  trackpad and keyboard (MATLAB Online on an iPad). It opens each window on
-  a bundled data set, times open and first draw against the 3 s budget,
-  prints a checklist of keys and gestures per window and collects the
-  timings and notes in a table to paste back; `PATWORKS_DEMO_STEPS=echo`
-  runs it without waiting (docs/APPS.md, "Checking the windows on a
-  tablet"). Development only, not packaged.
-- `tests/PackagingManifestTest.m` checks `buildUtilities/tbxManifest.m`
-  against the tree on every push (the package job runs only for tags,
-  `[package]` pushes and on request): every allowlisted and every
-  path-named file exists, every runtime resource under `+patworks`, the
-  app windows and helpers, `+diagnostics`, `+inspector`, `doc/html`,
-  `docs/methods`, `third_party` and `skills/patworks-matlab` ship, shipped
-  guides link only to shipped files, and `docs/design`, `tests` and
-  `tools` never ship.
 - `patworks.metrics.matthewsCorrelation`: the Matthews correlation
   coefficient of class predictions, (TP·TN − FP·FN) /
   √((TP+FP)(TP+FN)(TN+FP)(TN+FN)) for two classes (Matthews 1975) and
@@ -276,7 +116,7 @@ All notable changes to **PATworks** are documented in this file.
   fills, and the reason for each column it leaves empty, without computing
   anything or raising an error; for the Diagnostics window. See
   `docs/DIAGNOSTICS.md`.
-- `patworks.app.Workbench` (experimental): one workflow across the app
+- `patworks.app.Workbench`: one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
   Preprocessing, Variable selection, Model / Classification, Diagnostics
   and Validation) with their status (not started, done,
@@ -307,17 +147,14 @@ All notable changes to **PATworks** are documented in this file.
   Pass it to `patworks.app.Model(cal, Recipe=recipe)` to continue from a
   screen in the Model window. Refitted on the calibration rows, it gives
   exactly the preprocessed spectra of `fitModel(inspector, ID)`.
-- `docs/design/INSPECTOR_PARITY.md` lists every public getter, view and
-  action of `PLSInspector`, `PCAInspector` and
-  `patworks.validation.methodPerformanceApp`. Each gets its counterpart in
-  the app windows (Explore, Diagnostics, Validation) or in the
-  `patworks.diagnostics` and `patworks.metrics` functions, and the gaps are
-  marked. `docs/DIAGNOSTICS.md` has a new section, "Classic inspectors and
-  the app windows". It says which window covers which inspector task.
-  Nothing is deprecated: every classic inspector keeps working unchanged
-  and none of them warns.
-- `patworks.app.WorkflowState` (experimental): the graphics-free record of
-  an app workflow for the coming Workbench. It keeps the original data and
+- `docs/DIAGNOSTICS.md` has a new section, "Classic inspectors and the app
+  windows". It says which window (Explore, Diagnostics, Validation) or
+  `patworks.diagnostics` and `patworks.metrics` function covers which task of
+  `PLSInspector`, `PCAInspector` and
+  `patworks.validation.methodPerformanceApp`. Nothing is deprecated: every
+  classic inspector keeps working unchanged and none of them warns.
+- `patworks.app.WorkflowState`: the graphics-free record of an app
+  workflow, the state behind the Workbench. It keeps the original data and
   its `Curation` (`Data` derived, never stored twice), the splits and their
   `makeSplits` options, the preprocessing recipe and the variable selection
   separately, the task and the model with its fit and CV, stores window
@@ -326,7 +163,7 @@ All notable changes to **PATworks** are documented in this file.
   nothing. `generateCode` writes one script that reproduces every current
   stage (`isequal`), with seeds written out; `save` and `load` use a MAT
   file. See `docs/APPS.md`.
-- `patworks.app.Diagnostics` (experimental): a window on one fitted model
+- `patworks.app.Diagnostics`: a window on one fitted model
   and its data that shows what the model can show and says why a view is
   missing. Any model: predicted vs reference and residuals (classifiers: the
   score of one class), cross-validation on request (`Model=`, or `Recipe=`
@@ -355,14 +192,14 @@ All notable changes to **PATworks** are documented in this file.
   importance between groups and a refit Cook's distance between deleted
   rows, and pressing again resumes. Both run in chunks whose combined
   result is identical to the single call the generated code makes.
-  Review fixes: a single-response model on data with several responses
+  A single-response model on data with several responses
   opens (the triage gets the model's own response, `d.response(k)`);
   cross-validation refits on every response the model was fitted on (a
   PLS2 as a PLS2); a classifier's CV toggle is off and says why (no
   out-of-fold class scores); permutation importance says which rows it
   uses (`result(app).ImportanceOn`, *training data: optimistic* without
   held-out rows) and leaves out held-out rows without a class label.
-  Second review: a model whose outputs do not match the data's responses
+  A model whose outputs do not match the data's responses
   is refused (`patworks:app:ResponseMismatch`) instead of pairing them by
   position; the table order counts the prediction-form |studentized| / 2
   of rows without Cook's distance and RobustPLS's standardized residual;
@@ -455,15 +292,13 @@ All notable changes to **PATworks** are documented in this file.
 - Usage skill: a module `references/apps.md` (routed from `SKILL.md`) on
   when to open the Data and Preprocessing windows, how they hand back
   results (`pick`, `result`, Use), that `generateCode` reproduces the
-  result exactly, and headless use with `Visible="off"`; a skill-trial
-  task for it.
+  result exactly, and headless use with `Visible="off"`.
 - Usage skill: a module `references/apps-modelling.md` on the CVScheme,
   VariableSelection, Model, Explore and Classification windows: what each
   returns, the shared default folds, and the `Splits=` / `Recipe=` hand-off
-  between windows, with a headless example checked against `generateCode`
-  (`SkillExamplesTest` runs it and asserts its `isequal(...)   % true`
-  lines).
-- `patworks.app.CVScheme` (experimental): a small window to choose and
+  between windows, with a headless example checked against
+  `generateCode`.
+- `patworks.app.CVScheme`: a small window to choose and
   inspect a cross-validation scheme before it is used. It opens a
   `SpectralData` (its calibration rows, or `Rows="all"`; excluded scans of a
   `Curation=` are in no split) or a vector of responses with optional
@@ -480,7 +315,7 @@ All notable changes to **PATworks** are documented in this file.
   and cached. A strip of stacked bars above the map and a "Held out per
   split" line show the share of rows each split holds out (*25 % (10 of 40
   rows) · training 75 %*). See `docs/APPS.md`.
-- `patworks.app.VariableSelection` (experimental): a window that runs
+- `patworks.app.VariableSelection`: a window that runs
   variable selectors (VIP, iPLS, CARS, MC-UVE; SPA, CovSel and recursive PLS
   under More) inside the cross-validation folds after an optional recipe,
   and shows the selection frequency over the mean spectrum, one strip per
@@ -492,9 +327,8 @@ All notable changes to **PATworks** are documented in this file.
   the leakage caveat), or dismiss them. Runs are explicit, show their fold
   and time, can be cancelled between folds and are cached, so undo and redo
   are instant. The numbers come from `crossValidate` and
-  `selectionStability`; `generateCode` reproduces `result`. Gallery states
-  `vs-vip-stability`, `vs-compare` and `vs-accepted-ranges`.
-- `patworks.app.Model` (experimental): choose a regressor and the value of
+  `selectionStability`; `generateCode` reproduces `result`.
+- `patworks.app.Model`: choose a regressor and the value of
   its main tuning parameter by cross-validation. Any catalogue model (PLS,
   PCR, LS-SVM and k-NN to start; one descriptor each in
   `patworks.app.internal.EstimatorCatalogue`, shared with Classification)
@@ -505,7 +339,7 @@ All notable changes to **PATworks** are documented in this file.
   rows predicted by the calibration model), residuals, statistics from
   `patworks.metrics`, click to name a sample, cached runs with cancel, undo,
   `result` identical to `eval(generateCode())`. See `docs/APPS.md`.
-- `patworks.app.Explore` (experimental): a window for a first exploratory
+- `patworks.app.Explore`: a window for a first exploratory
   look at a data set. A PCA model of the calibration rows (test and
   validation rows projected) drives three linked views: the scores of two
   chosen components with the 95 % Hotelling T² ellipse (or a UMAP or t-SNE
@@ -521,13 +355,12 @@ All notable changes to **PATworks** are documented in this file.
   `HotellingT2` and `QResiduals` and the map; `generateCode()` reproduces
   them (isequal). Takes a `Curation` and an unfitted `Recipe`. New shared
   `patworks.app.internal.ScatterView` (sample scatter with cohort markers,
-  colour keys, limits, linked selection and gestures). Gallery states
-  `explore-pca-scores`, `explore-umap-classes`, `explore-selection`.
+  colour keys, limits, linked selection and gestures).
 - `patworks.outliers.scoreEllipse`: the Hotelling T² confidence ellipse of
   one or two score components (limit, centre, covariance, radii, boundary
   curve, which points lie outside). `patworks.plot.scores` now draws its
   ellipse from it; its numbers are unchanged.
-- `patworks.app.Classification` (experimental): choose a classifier and
+- `patworks.app.Classification`: choose a classifier and
   the value of its main tuning parameter by cross-validation. PLS-DA,
   SIMCA, SVM-DA and k-NN to start, one descriptor each in
   `patworks.app.internal.EstimatorCatalogue` (the same descriptor fields as
@@ -586,10 +419,8 @@ All notable changes to **PATworks** are documented in this file.
   The status-bar time is amber above its budget (edit 300 ms, selection
   150 ms) and coral above twice it (`AppWindow.timingColor`). The Data
   summary fits the sidebar at 1024 × 768 ("beer · 60 × 926 → 58 × 740",
-  in full in its tooltip). Density edits set only what changed. The CI app
-  gallery adds a resize check and a relative `benchmarkPreprocessingApp`
-  run.
-- App review (Data and the shared base): excluded spectra are grey dashed
+  in full in its tooltip). Density edits set only what changed.
+- App windows (Data and the shared base): excluded spectra are grey dashed
   lines on top of the others (#6B7280), counted in the subtitle ("58
   included · 2 excluded (dashed)") and the legend (cohorts count their
   included spectra, plus "Excluded · 2"); the legend sits in one row above
@@ -612,7 +443,7 @@ All notable changes to **PATworks** are documented in this file.
   fit. Without an included calibration spectrum the window stays on the
   raw view and says so. `SpectraView.rankAtypical(X, REFERENCE)` takes the
   reference rows.
-- `patworks.app.Data` (experimental): a window to look at spectra before
+- `patworks.app.Data`: a window to look at spectra before
   modelling, cut axis ranges (typed, right-drag or **Brush to cut**; shaded
   and listed) and exclude exactly the spectra picked by click, Shift+click,
   Shift+drag or list, with a reason (excluded spectra stay visible, muted,
@@ -622,9 +453,7 @@ All notable changes to **PATworks** are documented in this file.
   line and an atypical-first sort are aids that select nothing.
   `result(app)` returns `Data`, `Curation`, `Original` and
   `SuggestedFirstStep`; `generateCode` reproduces it exactly; `pick`, undo,
-  F1 help and scriptable methods as in every app. The app gallery adds the
-  states `data-default`, `data-curated`, `data-snv-view` and `data-dense`,
-  and `tools/ownerCheckApps` checks the Data window's layout.
+  F1 help and scriptable methods as in every app.
 - App base (`+patworks/+app/+internal`): `SpectraView` selects on click
   release (a pan no longer selects), adds to the selection with
   Shift+click and Shift+drag (`SpectraEventData.Additive`), brushes ranges
@@ -642,20 +471,8 @@ All notable changes to **PATworks** are documented in this file.
   everything on to the new functions). `patworks.outliers` holds fitted
   detector objects with limits that flag samples (`fit`/`predict`);
   `patworks.diagnostics` holds functions that return diagnostic numbers for
-  a fitted model. `GuiIndependenceTest` checks that no file outside the GUI
-  namespaces refers to the inspectors, the apps or UI components, and calls
-  every non-GUI entry of the option-contract fixture with a trap that fails
-  the test if it creates a figure.
-- App gallery in CI: `tools/renderAppGallery.m` opens every window state
-  registered in `tools/appGalleryStates.m` (the preprocessing app as it
-  opens, with a three-step recipe, with preview, with a rejected setting, on
-  the tablets data and on 500 x 2000 spectra; `patworks.inspect` and
-  `PreprocessingInspector` on beer) with a hidden window and saves PNGs at
-  1280x800 and 1024x768, the plot area, `timings.csv`, `manifest.json` and an
-  `index.html` contact sheet. The new `app-gallery` job runs it on every push
-  and uploads the `app-gallery` artifact, so the GUIs can be reviewed without
-  a screen (`docs/design/REVIEW_LOOP.md`, `docs/CI.md`). Its timings are
-  relative only (hidden windows, software rendering).
+  a fitted model. No function outside the GUI namespaces uses the
+  inspectors, the apps or UI components, or creates a figure unasked.
 - `SpectralData.response(names)` keeps the named responses (names or column
   numbers) with their units, for modelling one constituent of several:
   `corn.response("Moisture")`. Before, this took a full constructor call.
@@ -677,13 +494,10 @@ All notable changes to **PATworks** are documented in this file.
   a table that sends a task to one stand-alone module in `references/`
   (data, import-files, plotting, preprocessing, calibration, validation,
   model-selection, diagnostics, exploration, reporting, advanced,
-  readable-scripts). No module needs the source or `docs/`.
-  `SkillExamplesTest` runs every example of the skill, checks every
-  `patworks.*` name and option it mentions and holds each file to a size
-  budget. `tools/runSkillTrial.py` has a small model write scripts for the
-  tasks in `tests/fixtures/skillTrials` from the skill alone and records
-  what it read; `SkillTrialScriptsTest` runs those scripts.
-- `patworks.app.Preprocessing` (experimental): a window to build a
+  readable-scripts). No module needs the source or `docs/`. Every example
+  of the skill is run as a test, and every `patworks.*` name and option it
+  mentions is checked.
+- `patworks.app.Preprocessing`: a window to build a
   preprocessing recipe on calibration spectra. Add, reorder and remove steps
   from a catalogue of 15 and edit their settings; the raw and preprocessed
   spectra are redrawn after every change (only the edited step and the later
@@ -707,9 +521,7 @@ All notable changes to **PATworks** are documented in this file.
   you passed (`VariableName`). `Axis=` goes with a matrix only: a
   `SpectralData` carries its own axis (`patworks:app:AxisWithData`).
   `patworks.app.Preprocessing.pick(cal)` opens
-  the window, waits and returns the result (`[]` when closed).
-  `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on
-  500 x 2000 generated spectra in the density and the all-lines view. The
+  the window, waits and returns the result (`[]` when closed). The
   window is built on a shared app base (status bar with compute and draw
   times, coral when over budget, and `Timings` with the update part of the
   draw time, `UpdateMs`, and a row for each idle settle, the last 500
@@ -720,7 +532,7 @@ All notable changes to **PATworks** are documented in this file.
   with cohorts, click and brush events and data tips by sample; a settings
   form built once per kind of step, with the reason for a rejected value
   under it) that later windows reuse. New guide [Apps](docs/APPS.md).
-- `patworks.app.Preprocessing`, Phase 1: test and validation spectra are
+- `patworks.app.Preprocessing`: test and validation spectra are
   shown transformed by the recipe fitted on the calibration rows only (a
   `SpectralData` is split by `Samples.Role`; a matrix takes `Test=` and
   `TestY=`), as cohorts of their own, and `result(app).Test` holds them;
@@ -758,16 +570,12 @@ All notable changes to **PATworks** are documented in this file.
   that sample in every open view (Shift-click adds or removes it).
   `select`, `clearSelection`, `Selection` and the `SelectionChanged` event do
   the same from code.
-- `GuideExamplesTest` runs the code examples of every guide in `docs/` in
-  order, as the concept pages already were, so a renamed option or changed
-  output breaks the build instead of the user's copy. Blocks written for the
-  user's own data are marked `<!-- not run -->` and skipped; blocks that need
-  the Statistics and Machine Learning Toolbox are marked
-  `<!-- needs Statistics -->` and run only where it is licensed. Two broken
-  examples were fixed (DIAGNOSTICS contributions by SampleID; the OPLEC
-  example, which now uses path-length data instead of the beer spectra). The test also
-  requires every public class and function to be mentioned in at least one
-  guide.
+- The code examples of every guide in `docs/` are run as tests, as the
+  concept pages already were, so a renamed option or changed output is
+  caught before release. Two broken examples were fixed (DIAGNOSTICS
+  contributions by SampleID; the OPLEC example, which now uses path-length
+  data instead of the beer spectra). Every public class and function is
+  mentioned in at least one guide.
 - Guides now mention the public names they lacked: simple per-call
   corrections (`subtractReference`, `divideByReference`, `addOffset`,
   `scaleByFactor`, `checkMetadataFunction`), `LinearBaseline`,
@@ -790,36 +598,29 @@ All notable changes to **PATworks** are documented in this file.
   `NumNeighbors` and `MinDist` and t-SNE's `Perplexity`, and scores every map
   by trustworthiness and continuity as well as purity.
 - Plot gallery (`docs/methods/plot-gallery.md`): every `patworks.plot`
-  function with the example from its help text, and its picture once
-  `tools/renderPlotGallery.m` has rendered it (CI job for pushes tagged
-  `[gallery]`; images in `docs/figures/gallery`).
+  function with the example from its help text and its picture.
 - Method catalogue (`docs/methods/`): every public class and function, by
   namespace, with its one-line summary, its options and a link to its source;
   preprocessing, regression and model selection are grouped by purpose.
-  Generated from the help text by `tools/methodCatalogue.py` (run by
-  `tools/buildDocs.py`); `MethodCatalogueTest` checks that every public file
-  is listed exactly once.
-- Every Learn lesson ends with a Recap section before "Try this";
-  `LearnSheetStructureTest` checks the outline of every lesson (title,
-  introduction, outline, numbered sections, Recap, Try this). Try this is
+  Generated from the help text, so it lists every public file once.
+- Every Learn lesson ends with a Recap section before "Try this", with
+  one outline (title, introduction, outline, numbered sections, Recap, Try
+  this). Try this is
   now text only in every lesson: the `learnResult` code of 13 lessons moved
   above the Recap.
 - Concept pages (`docs/concepts/`): spectra and their axis, pipelines and
   fitted steps, leakage, the optimism of choosing the best of many, reading a
   latent-variable model, and why orthogonal filters (OPLS) reorganise a model
-  rather than improve its predictions. Each has a runnable example
-  that `ConceptPagesTest` executes, checking what the page claims.
+  rather than improve its predictions. Each has a runnable example, run
+  as a test that checks what the page claims.
 - `docs/README.md` opens with a workflow map (`docs/figures/workflow-map.svg`),
   three entry points and a stage-by-stage table of guides and concepts;
   `PREPROCESSING.md` opens with a flowchart from five questions to a short
   list for `screenPLS`.
 - The guides are also MATLAB documentation browser pages (`doc`, then
-  **Supplemental Software > PATworks**; desktop MATLAB only). `doc/html` is
-  generated from `docs/*.md` by `tools/buildDocs.py`, registered by
-  `info.xml`, shipped in the toolbox and checked by
-  `DocumentationBrowserTest`. Packaging builds the search index
-  (`builddocsearchdb`), so the documentation browser's search finds them in
-  the installed toolbox.
+  **Supplemental Software > PATworks**; desktop MATLAB only), shipped in
+  the toolbox with a search index, so the documentation browser's search
+  finds them in the installed toolbox.
 - `modelSelection.screenPLSDA` screens preprocessing pipelines for PLS-DA with
   the same stages, plans, `Exclude`, `Labels` and `Choose` as `screenPLS`. It
   ranks by the cross-validated balanced error rate (`ErrorTolerance`, absolute
@@ -853,7 +654,7 @@ All notable changes to **PATworks** are documented in this file.
 - A `Transformer` subclass can declare that it treats each row on its own
   (Hidden method `isRowWise` returning true); `screenPLS` then applies it once
   to all rows instead of per fold.
-- `patworks.app.Validation` (experimental): a window on a fitted
+- `patworks.app.Validation`: a window on a fitted
   regression model (`result(...).Fitted` of the Model window, or any fitted
   regressor or `Pipeline`) and its data with roles. It fits nothing. Three
   views: **Prediction** (predicted vs reference per cohort with the 1:1 line,
@@ -876,9 +677,8 @@ All notable changes to **PATworks** are documented in this file.
   it in `result(app).Reports`; the generated code writes the same reports
   under `outputRoot`. `TestSeen=true` says in the window and the code that
   the cohort's statistics are not independent. `result` is `isequal` to
-  `eval(generateCode)`; `Restore=` reopens it as it was. Gallery states
-  `validation-prediction`, `validation-compare` and
-  `validation-method-performance`. See `docs/APPS.md`.
+  `eval(generateCode)`; `Restore=` reopens it as it was. See
+  `docs/APPS.md`.
 
 ### Changed
 - `README.md` rewritten for 1.0: what sets PATworks apart (leak-free
@@ -890,20 +690,18 @@ All notable changes to **PATworks** are documented in this file.
   citing, and licence and provenance. The chemotools origin moves to the
   provenance section.
 - Usage skill (`skills/patworks-matlab`): a module
-  `references/apps-workflow.md` (routed from `SKILL.md`) on Phase 3: data
-  to a validated model in `patworks.app.Workbench`; the same chain by
-  script with `WorkflowState` (`inputStamps`, then `accept`,
-  `generateCode`, `save` and `load`); the Diagnostics window (T² limit per
-  cohort, Cook's distance for calibration rows only, flags as a proposal
-  Data applies); Validation statistics per cohort with `TestSeen=` cohort
-  names. `references/diagnostics.md` teaches `sampleDiagnostics` and its
-  limits: calibration and prediction T² limits, Cook's distance only for
-  calibration rows, the two studentized-residual forms, the supported
-  models. To stay within the 60k-character budget, `apps.md`,
-  `apps-modelling.md`, `diagnostics.md`, `validation.md` and `SKILL.md`
-  were condensed (no facts dropped that a script needs); the Validation
-  and Workbench paragraphs moved from `apps-modelling.md` to the new
-  module.
+  `references/apps-workflow.md` (routed from `SKILL.md`): data to a validated
+  model in `patworks.app.Workbench`; the same chain by script with
+  `WorkflowState` (`inputStamps`, then `accept`, `generateCode`, `save` and
+  `load`); the Diagnostics window (T² limit per cohort, Cook's distance for
+  calibration rows only, flags as a proposal Data applies); Validation
+  statistics per cohort with `TestSeen=` cohort names.
+  `references/diagnostics.md` teaches `sampleDiagnostics` and its limits:
+  calibration and prediction T² limits, Cook's distance only for calibration
+  rows, the two studentized-residual forms, the supported models. `apps.md`,
+  `apps-modelling.md`, `diagnostics.md`, `validation.md` and `SKILL.md` were
+  condensed (no facts dropped that a script needs); the Validation and
+  Workbench paragraphs moved from `apps-modelling.md` to the new module.
 - `patworks.app.CVScheme`: the replicate-leak message now reads "Replicate
   scans of N SampleIDs (...) are split across training and test, so
   cross-validation will look better than it is; group the folds by
@@ -915,7 +713,7 @@ All notable changes to **PATworks** are documented in this file.
   PATworks models to the Method performance view of `patworks.app.Validation`;
   `methodPerformanceApp` remains supported for study tables from any method
   (`docs/APPS.md`, "Moving from `methodPerformanceApp` to Validation").
-- Apps (experimental): one hand-off contract across the windows, so the
+- Apps: one hand-off contract across the windows, so the
   result of one is the input of the next (`docs/APPS.md`, "Handing results
   from one window to the next"). Breaking for scripts that read the old
   fields:
@@ -1017,8 +815,7 @@ All notable changes to **PATworks** are documented in this file.
   root mean square pooled over all responses. RMSE, R² and bias come from
   the same per-response metrics as the reports; single-response values are
   unchanged up to rounding, and R² and bias were already per-response
-  means. The inspector reference fixture's multi-response RMSE values
-  were updated to this definition (`tools/reference_inspectors.py`).
+  means.
 - Inspector legends name the cohorts Train, Test and Validation in every
   view (some said train/test, the diagnostic scatter Calibration).
 - The PLS inspector's X-vs-Y score views are one window, `x_vs_y_scores`
@@ -1083,10 +880,139 @@ All notable changes to **PATworks** are documented in this file.
   selectors and a fixed cut below the noisy region. The beer screening demo and
   learn page use named stages, one stacked plan for the step-order comparison
   and `BestModelID`.
-- CI attaches the packaged `.mltbx` to the GitHub release of a version tag once
-  the package job and every test job of that tag have passed.
+- The packaged `.mltbx` is attached to the GitHub release of each version,
+  once every test of that version has passed.
 
 ### Fixed
+- Apps on a tablet (MATLAB Online on an iPad with a trackpad and keyboard;
+  docs/APPS.md, "On a tablet"):
+  - Cmd works as Ctrl in every shortcut (`command` and `meta`; undo, redo
+    with Cmd+Shift+Z or Cmd+Y, copy), also in read-only script areas.
+  - Esc has a second key, Cmd+. (Ctrl+.), and on-screen controls: a
+    **Clear** button in the status bar of every window (what Esc does),
+    a **Stop** button in windows with long runs (Model, Classification,
+    VariableSelection, Diagnostics importance, Shapley and refit Cook's),
+    on while a run is in progress; the help overlay keeps its × button.
+  - Every data plot zooms and pans without a scroll or drag: push buttons
+    in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
+    resizes) and + - 0 and Shift+arrows on the plot under the pointer
+    (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
+    Every window keeps an empty motion callback so that MATLAB tracks the
+    pointer: no click is needed to aim the keys. Plots redrawn with
+    `cla reset` (Validation's method performance) get their buttons back;
+    a redraw with new limits drops the saved view; the toolbars count in
+    `StartupSeconds`. Click and drag selection are unchanged.
+  - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
+    Shift+arrows (VariableSelection also V and the heat-map rows); keys
+    typed into an editable table (Validation's criteria) stay the table's.
+  - `patworks.app.VariableSelection`: the selection frequency is half the
+    upper stack with readable ticks and the threshold line; the per-run
+    heat map moved to the lower plot (**Compare the runs by**: CV error or
+    Selection per run, V, `showComparison`), at most seven rows of about
+    16 px with a note naming the rows shown, its colour bar beside it; the
+    proposed-regions panel is 280 px wide and fits a 1024 px window.
+  - `patworks.app.Diagnostics`: each upper tile has its own legend inside
+    its plot (`LegendLocation="best"`) with short entries; the T² and Q
+    limit values moved to the info line; the Explain buttons are in two
+    rows; the sample text wraps over four lines; the sidebar scrolls.
+  - In MATLAB Online a window is centred left of the figure list (170 px
+    kept free on its right; its right edge was cut off), 1024 px or wider
+    when the screen allows, else as wide as fits with a note in the status
+    bar (`AppTheme.windowPosition` returns it).
+- Apps, metrics and docs:
+  - `patworks.app.Validation` with `BaselineCV=` runs McNemar's test of
+    the two cross-validations whenever both are given, also on
+    calibration-only data and when the chosen cohort has no known class
+    (it showed only "no test rows" and `result(app).Comparison` was
+    `[]`). `Baseline` and `Candidate` are then `[]` and `Message`, the
+    Compare note and the generated code say why the cohort was not
+    compared.
+  - Read-only script areas (CVScheme, Explore, Preprocessing, Workbench):
+    while one has focus only Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y, F1 and the
+    window's own `scriptAreaKeys` keep their window meaning, so arrows,
+    Esc, Delete or Enter pressed while reading the script no longer
+    replace or clear the Explore selection (which has no undo) or remove
+    a Preprocessing step. The Workbench stage keys (arrows, 1-8) still
+    work from its script; Ctrl+C copies the text selected there.
+  - `patworks.app.VariableSelection`: with a recipe that centres every
+    variable (`MeanCenter`, `StandardScaler`, `ParetoScaler`, ...) the
+    plotted calibration mean left the centring step out (the other steps
+    refitted, same axis) and the title, info line, y label and legend say
+    so; after centring the mean was round-off noise around 0.
+  - The MCC tooltips of Classification and Validation name every reason
+    for "–" (a class never assigned or never present, all assignments or
+    all samples in one class), not only "all assignments in one class".
+  - `metrics.pairedModelComparison` and `pairedClassifierComparison` take
+    the task of a run's `Scoring` from `metrics.definition`, so every
+    alias (`"matthewsCorrelation"`, `"balanced_accuracy"`, `"r_2"`, ...)
+    is refused by the comparison of the other task; a PLS-DA run on
+    numeric class codes scored with an alias was compared as a regression.
+  - `monitoring.BatchMonitor`: the per-fold refit of `Preprocessing`
+    slices per-row metadata (the `SampleIDs` of a `SpectralData`, any
+    column with one entry per row) to each fold's rows, as `crossValidate`
+    does. `GLSW(Mode="grouped")` on a `SpectralData` raised
+    `patworks:preprocessing:SampleIDsSize` in the first held-out fit (the
+    default `LimitMethod="crossvalidated"`), and an `EPO`/`GLSW` with an
+    external block as tall as the calibration used the calibration IDs as
+    external group labels in the folds only.
+  - The skill's "Flag samples" recipe flags with `sampleDiagnostics`
+    (`ReducedT2`, `ReducedQ`: each row against its own limit) and says
+    that the outlier map's T² line is the new-sample limit; it held
+    calibration rows to the prediction limit.
+  - `functionSignatures.json` lists `patworks.app.Validation`'s
+    `BaselineCV=` and `BaselineCVName=`.
+  - Shipped guides (`docs/INSTALLATION.md`, `DIAGNOSTICS.md`,
+    `PERFORMANCE.md`, `docs/README.md`, `README.md`, `CONTRIBUTING.md`,
+    `SKILLS.md`, this changelog) link to files that do not ship in the
+    toolbox (design notes, tools, CI) by their GitHub URL, so the links
+    work in the installed toolbox.
+- `patworks.app.Workbench` and `WorkflowState`: stamps are never handed out
+  twice in a session (revisions start from the clock and only increase, also
+  after an undo or a load), so a window opened before an undo and handed back
+  after a new change is stale, not current. A second hand-off from a Model,
+  Classification or Variable selection window that set the splits stage on its
+  first is current. `wb.Proposal` is only the scans Diagnostics flagged (not
+  the curation it was opened with), so Review flags in Data never excludes
+  again a scan you have taken back; flags of a stale Diagnostics stage are not
+  offered (`patworks:app:StaleProposal`); the counts say "N flagged", as the
+  stage summary; `reviewFlags(wb, c)` keeps `c` as `wb.Proposal` until Data
+  hands back. A hand-off the workflow refuses leaves the window dirty with the
+  error in its status bar (`rejectHandOff`), not "Handed back". "Close all" in
+  the close prompt still asks about the workbench's own changes. Diagnostics
+  opens with `Model=` the workflow's model (its CV refits that model, also
+  outside the app catalogue) and that model's own recipe. Validation gains
+  `Curation=` (scan labels only, counted over the original data), which the
+  workbench passes. The stage keys work while the read-only script has focus
+  (in every window, a read-only text area no longer blocks the shortcuts;
+  Ctrl+C there copies its selection). The help and docs state that the script
+  rebuilds the stages up to the model and only notes Diagnostics and
+  Validation.
+- Packaging: the contributor design notes (`docs/design`) no longer ship;
+  the plot gallery images that `docs/methods/plot-gallery.md` shows now do.
+- App windows: `patworks.app.VariableSelection` shows the
+  mean calibration spectrum after the recipe (fitted on the calibration
+  rows) on the axis the selectors select on, and says so in its title, info
+  line, y label and legend; a recipe that keeps the width but changes the
+  axis (`XAxisInterpolator`) now also gives the masks and the regions that
+  axis. `patworks.app.Explore` draws its colour bar horizontally above the
+  two scatter views, so it no longer takes their width (and the loadings')
+  at 1024 px. The `patworks.app.Preprocessing` data summary wraps (the name
+  on its own line) in a row tall enough for it, never cut.
+  `patworks.app.CVScheme(d, Rows="all")` opens data where only some rows
+  have a `Role` (they are counted as *No role*; the calibration rows are
+  still refused with `patworks:app:MissingRole`), and `patworks:app:ClassSize`
+  names its remedy (docs/APPS.md, Default cross-validation).
+- `patworks.app.WorkflowState`: `generateCode` writes a
+  split scheme grouped or stratified by a `Samples` column (categorical,
+  datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),
+  and reads `y` only when the scheme is stratified by it, so spectra
+  without responses work. The selection stage depends on the task and
+  response. `accept` keeps the class column of a Classification result and
+  refuses one fitted on another column, checks a VariableSelection result
+  and a model's recipe against `ws.Splits` and `ws.Recipe` (refused while
+  current, stale otherwise), and leaves the selection stage untouched when
+  nothing was decided. The setters empty the `Restore` of the stage they
+  replace.
 - `patworks.app.Validation`: a report written before the cohort or the
   method-performance settings changed made the generated script fail with
   an undefined `comparison` or `assessment`, or write another report into
@@ -1101,19 +1027,15 @@ All notable changes to **PATworks** are documented in this file.
   cohort.
 - `patworks.app.Validation`: with `CV=`, a clicked calibration point names
   its cross-validated prediction, as plotted (*(CV)*), not the fit.
-- CI: a test job may run for 150 minutes instead of 100. Windows needs
-  85-100, and one run was cut seconds after all its tests had passed.
 - Model and Classification opened directly at a small size (1024×768)
   sometimes showed a band of about 30 px under a plot title that resizing
-  removed (the intermittent app gallery resize failure, about one open in
-  four). A hidden window's plot panel starts at a placeholder size, and a
-  tile title or subtitle that changed while the window received its real
-  size left the tiled layout with a stale measurement. Titles and info
-  lines that change are now drawn by `patworks.app.internal.TileHeader`
-  (text the layout does not measure; the axes keep one blank title and
-  subtitle line), so changing them never changes the layout.
-  `tools/probeAppLayout` reproduces the check in a loop and
-  `AppLayoutStabilityTest` runs it.
+  removed (about one open in four). A hidden window's plot panel starts at a
+  placeholder size, and a tile title or subtitle that changed while the window
+  received its real size left the tiled layout with a stale measurement.
+  Titles and info lines that change are now drawn by
+  `patworks.app.internal.TileHeader` (text the layout does not measure; the
+  axes keep one blank title and subtitle line), so changing them never changes
+  the layout.
 - `PreprocessingInspector` labelled every axis "Wavenumber (cm⁻¹)", also
   the beer spectra (Vis-NIR, 400-2250 nm). It now names the axis from
   `Metadata.XAxisUnits` ("Wavelength (nm)", "Wavenumber (cm⁻¹)") and says
@@ -1124,7 +1046,7 @@ All notable changes to **PATworks** are documented in this file.
   (`drawnow`). MATLAB otherwise renders figures only when a script pauses or
   ends, so in a long walkthrough a figure could stay empty while later
   sections computed.
-- App windows (review of the Phase 2 windows):
+- App windows:
   - Model: the van der Voet suggestion passes `Groups=` the calibration
     SampleIDs to `randomizationTest` when they repeat, so replicate scans
     are one unit (as in the folds), not independent samples.
@@ -1162,8 +1084,10 @@ All notable changes to **PATworks** are documented in this file.
   - The method catalogue lists options that share a help line and the
     CVScheme options.
 
-### Fixed: numerical results change (pre-1.0 core audit)
+### Fixed: numerical results change
 Each of these changes numbers a careful user would call wrong before.
+
+#### First audit of the core
 - Per-sample triage (`sampleDiagnostics`, `OutlierTriagePlot`, the outlier
   triage of `summarizeWorkflow`), PLS models; every change is pinned in
   `tests/fixtures/sample_diagnostics_reference.json` against scipy/NumPy
@@ -1296,7 +1220,7 @@ Each of these changes numbers a careful user would call wrong before.
   `InitialWeights_` is empty. The chemotools reference cases for these
   steps now check that each row depends only on itself.
 
-### Fixed: numerical results change (second pre-1.0 audit)
+#### Second audit of the core
 - `monitoring.replayReferenceRun(SpectralMethod="centered-gradient")`: the
   library and the scans go through one operator on the library channels
   only. The measured difference is taken at `LibraryVariables`, then both
@@ -1385,7 +1309,7 @@ Each of these changes numbers a careful user would call wrong before.
   `patworks:estimator:FeatureMismatch` for spectra from an instrument with
   a different grid, the case it exists for. No numbers change.
 
-### Fixed: numerical results change (pre-v1.0 review)
+#### Final review
 - `diagnostics.sampleDiagnostics`, `OutlierTriagePlot` and
   `summarizeWorkflow` on a PLS with fewer stable components than
   `NumComponents` (a rank-deficient X): T², its two limits, the leverage,
@@ -1410,8 +1334,7 @@ Each of these changes numbers a careful user would call wrong before.
   conditioning of the robust scatter): on exact rank-A data some training
   ODs exceeded it, by up to about 12x in simulations of the test case,
   differently on different machines, so `sampleDiagnostics` labelled
-  rounding noise "spectral-residual" (`SampleDiagnosticsTest` failed on
-  some CI runners and not others at the same commit). `InlierMask` now
+  rounding noise "spectral-residual". `InlierMask` now
   counts a row an orthogonal inlier when its OD, zeroed at that level, is
   at most `OrthogonalCutoff` (was OD ≤ cutoff + tolerance; rows differ
   only within the rounding level of the cutoff). `sampleDiagnostics` no

@@ -2,8 +2,7 @@
 
 PATworks apps are small windows that each do one job visually and hand back
 ordinary PATworks objects, so you return to your script with a result rather
-than a session. They are **experimental**: names and layout may change until
-they are released.
+than a session.
 
 | App | Job | Returns |
 | --- | --- | --- |
@@ -431,7 +430,7 @@ spectra above and the preprocessed spectra below. The summary at the top
 of the sidebar (the data's name on its own line, then the spectra and
 variables) wraps in a row as tall as it needs, so a long name is never cut;
 see
-[Preprocessing](PREPROCESSING.md#try-recipes-interactively-experimental) for
+[Preprocessing](PREPROCESSING.md#try-recipes-interactively) for
 what it does and `help patworks.app.Preprocessing` for every method.
 
 **Test and validation spectra.** Pass the whole data set and the recipe is

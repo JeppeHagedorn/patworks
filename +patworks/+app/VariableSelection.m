@@ -14,9 +14,6 @@ classdef VariableSelection < patworks.app.internal.AppWindow
     %   every calibration sample, so a CV of them is optimistic), or dismiss
     %   it. "Use selection" hands the result back (result, Committed event).
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   APP = patworks.app.VariableSelection() opens the calibration spectra
     %   of the bundled beer data.
     %

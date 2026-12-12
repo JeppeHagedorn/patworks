@@ -122,8 +122,7 @@ function with its options.
 
 The apps are optional. Each window calls only the public API, hands back
 ordinary PATworks objects and writes the script that reproduces its result;
-base MATLAB runs everything without them. They are marked experimental in this
-release: window names and layout may still change. See [Apps](docs/APPS.md).
+base MATLAB runs everything without them. See [Apps](docs/APPS.md).
 
 | Window | What it does |
 | --- | --- |
@@ -188,6 +187,7 @@ names removed since 0.19. Check the installed copy with `patworks.version`.
 
 From the repository root:
 
+<!-- not run: runs the whole suite (tests/ReadmeExamplesTest.m runs the quick starts) -->
 ```matlab
 patworks.setup
 runPATworksTests      % unit, reference and contract tests

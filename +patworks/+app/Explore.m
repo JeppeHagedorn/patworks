@@ -12,9 +12,6 @@ classdef Explore < patworks.app.internal.AppWindow
     %   model (unfitted and fitted), the map and the selection (result,
     %   Committed event).
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   APP = patworks.app.Explore() opens the bundled beer data
     %   (calibration and test rows).
     %

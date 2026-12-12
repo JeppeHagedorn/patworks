@@ -136,7 +136,7 @@ covariance.
 component X*w with w = X'*t* is not orthogonal to y, so it can remove a large
 part of the X–y covariance. Prefer `"wold"` or `"fearn"` when that matters.
 
-## Try recipes interactively (experimental)
+## Try recipes interactively
 
 <!-- not run -->
 ```matlab

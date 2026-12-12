@@ -9,9 +9,6 @@ classdef Model < patworks.app.internal.AppWindow
     %   model" hands back the unfitted Pipeline (recipe + model), the
     %   Pipeline fitted on the calibration rows and the CV result.
     %
-    %   Experimental: names and layout may change until the apps are
-    %   released (docs/APPS.md).
-    %
     %   The model is fitted on the rows with Role "calibration" only. Rows
     %   with another role (test, validation, ...) are predicted by the model
     %   fitted on the calibration rows and drawn as cohorts of their own;

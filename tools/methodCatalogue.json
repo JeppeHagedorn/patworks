@@ -226,7 +226,7 @@
     },
     "app": {
       "title": "Apps",
-      "summary": "Windows that do one job visually and hand back PATworks objects (experimental).",
+      "summary": "Windows that do one job visually and hand back PATworks objects.",
       "guides": ["APPS.md", "PREPROCESSING.md"]
     },
     "explain": {
