@@ -225,8 +225,8 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isfinite(narrow.QueryPrediction.Lower),'all'));
             testCase.verifyTrue(all(isfinite(narrow.QueryPrediction.Upper),'all'));
             testCase.verifyTrue(all(narrow.QueryPrediction.Lower<narrow.QueryPrediction.Upper,'all'));
-            % 19 rows at 0.95: alpha*(n+1) = 1 exactly (1.0000000000000009
-            % in floating point; 0.1*10 rounds below 1), the smallest
+            % 19 rows at 0.95: alpha*(n+1) = 1 (1.0000000000000009 in
+            % floating point, as 1 - 0.95 rounds up), the smallest
             % candidate, finite.
             stream=RandStream('mt19937ar','Seed',318);
             X19=[X;X(1,:)+0.01*randn(stream,1,size(X,2))];
@@ -235,6 +235,22 @@ classdef NativeBootstrapTest < matlab.unittest.TestCase
                 Method="percentile",Confidence=0.95,QueryX=query,Seed=21,NJobs=1);
             testCase.verifyTrue(all(isfinite(edge.QueryPrediction.Lower),'all'));
             testCase.verifyTrue(all(isfinite(edge.QueryPrediction.Upper),'all'));
+        end
+        function jackknifePlusRanksAreTheExactOrderStatistics(testCase)
+            % Ranks floor(alpha*(n+1)) and ceil((1-alpha)*(n+1)) computed in
+            % exact decimal arithmetic (independent of 1 - C in binary).
+            % Up to 1.0 the lower rank was one too small where alpha*(n+1)
+            % is an integer that 1 - C rounds below: C = 0.9, n = 19 gave
+            % (1, 18), C = 0.8, n = 9 gave (1, 8).
+            cases=[ ...  % n, C*100, lower, upper (0 0: limits are -Inf, +Inf)
+                18 95 0 0; 19 95 1 19; 39 95 2 38; ...
+                8 90 0 0; 9 90 1 9; 18 90 1 18; 19 90 2 18; 29 90 3 27; 39 90 4 36; ...
+                4 80 1 4; 9 80 2 8; 14 80 3 12; 19 80 4 16; ...
+                98 99 0 0; 99 99 1 99; 199 99 2 198];
+            for k=1:size(cases,1)
+                [lo,hi]=patworks.modelSelection.internal.jackknifePlusRanks(cases(k,1),cases(k,2)/100);
+                testCase.verifyEqual([lo hi],cases(k,3:4),sprintf('n = %d, C = %g',cases(k,1),cases(k,2)/100));
+            end
         end
         function rankDeficientReplicatesAreRecordedAndNotRethrown(testCase)
             X=[zeros(4,3);ones(4,3)];groups=repelem(["a";"b"],4);

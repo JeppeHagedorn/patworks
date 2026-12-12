@@ -22,8 +22,9 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
     %
     %   Normalisation against fitIKPLS: here t_a has unit norm (T'*T = I),
     %   while fitIKPLS leaves t_a unnormalised (T'*T diagonal). With c_a =
-    %   ||t_a|| of the IKPLS score: T = T_ikpls./c, and P, Q (the X and Y
-    %   loadings) and the rotations scale by c and 1/c. The coefficients
+    %   ||t_a|| of the IKPLS score: T = T_ikpls./c and R = R_ikpls./c (T =
+    %   X*R), while P and Q (the X and Y loadings) are multiplied by c. The
+    %   coefficients
     %   B = sum_a r_a*q_a' are unchanged by any rescaling of t_a (r_a and q_a
     %   scale inversely), so predictions do not depend on the score scale:
     %   "dspls", "ikpls1" and "ikpls2" give the same predictions for any q,
@@ -42,14 +43,14 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
     %   X (T = X*R, stored in XRotations); for "simpls" w_a is r_a
     %   orthonormalised against w_1..w_{a-1} (Gram-Schmidt, sign w_a'*r_a
     %   > 0). This is exact for any PLS model with orthogonal scores: with
-    %   P'*R = I, W'*P is lower triangular with unit diagonal (X_{a-1}*w_b
-    %   = 0 for b < a), so R = W*inv(P'*W) with P'*W unit upper
+    %   P'*R = I, W'*P is lower triangular with a positive diagonal
+    %   (X_{a-1}*w_b = 0 for b < a), so R = W*inv(P'*W) with P'*W upper
     %   triangular, i.e. span(r_1..r_a) = span(w_1..w_a) for every a, and
     %   the orthonormal W with r_a'*w_a > 0 is unique (de Jong 1993;
-    %   Helland 1988). For one response r_a and t_a are those of
-    %   NIPALS, so all four algorithms store the same w_a and give the same
-    %   VIP; for several responses "simpls" is a different model and its
-    %   w_a are that model's deflation weights.
+    %   Helland 1988). For one response r_a and t_a are those of NIPALS up
+    %   to scale, so all four algorithms store the same w_a and give the
+    %   same VIP; for several responses "simpls" is a different model and
+    %   its w_a are that model's deflation weights.
     %
     %   The stopping rules are those of fitIKPLS (see there).
     %

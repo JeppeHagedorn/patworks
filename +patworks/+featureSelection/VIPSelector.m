@@ -23,11 +23,16 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
     %       X must have the width of the data the final PLS saw (after the
     %       pipeline's preprocessing); VIP itself uses only the model.
     %       VIP_j = sqrt(p * sum_a SSY_a w_ja^2 / sum_a SSY_a), with w_a the
-    %       unit NIPALS weights (XWeights, the same for every PLS Algorithm,
-    %       "simpls" included) and SSY_a = ||q_a||^2 t_a't_a the response
-    %       sum of squares the LV explains, which does not depend on the
-    %       score scale; for one response VIP is the same for all four
-    %       algorithms.
+    %       unit NIPALS weights (XWeights, for every PLS Algorithm) and
+    %       SSY_a = ||q_a||^2 t_a't_a the response sum of squares the LV
+    %       explains, which does not depend on the score scale; for one
+    %       response VIP is the same for all four algorithms. With several
+    %       responses (PLS2, PLS-DA) SSY_a is pooled over the responses
+    %       (sum_k q_ak^2 t_a't_a), so there is one VIP per variable, the
+    %       definition of Wold, Johansson & Cocchi (1993); bootstrapPLS
+    %       instead reports one VIP per response (SSY_ak = q_ak^2 t_a't_a,
+    %       the single-response form of Chong & Jun 2005), so for several
+    %       responses its VIP.Original does not equal FeatureScores.
     %       MODEL was fitted on all its data, so CV of a pipeline containing
     %       this selector leaks; searches reject it.
     %       transform warns (patworks:featureSelection:NoFeaturesSelected) when nothing is kept.
@@ -40,7 +45,7 @@ classdef VIPSelector < patworks.featureSelection.internal.Selector
     %         selection methods when multicollinearity is present. Chemom. Intell.
     %         Lab. Syst. 78, 103-112.
     %       With several responses each LV is weighted by the sum of its squared
-    %       Y loadings times its score sum of squares.
+    %       Y loadings times its score sum of squares (pooled VIP; see Notes).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

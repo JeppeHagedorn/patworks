@@ -95,10 +95,13 @@ follow the same default. `DType="single"` computes in single precision.
 The algorithms differ in the scale of the scores. `"simpls"` and `"dspls"`
 return orthonormal scores (T'T = I); `"ikpls1"` and `"ikpls2"` return
 unnormalised scores (T'T diagonal, each score in the units of X, its norm
-the spread of that LV), and `XLoadings`, `YLoadings` and `XRotations` scale
-inversely. For one response all four give the same coefficients,
-predictions, Q residuals, Hotelling T², VIP and `XWeights` (the NIPALS
-weights; for `"simpls"` de Jong's directions orthonormalised in order).
+the spread of that LV). `XRotations` scale like the scores (T = X·R), and
+`XLoadings` and `YLoadings` inversely, so their products do not change. For
+one response all four give the same coefficients, predictions, Q residuals,
+Hotelling T², VIP and `XWeights` (the NIPALS weights; for `"simpls"` de
+Jong's directions orthonormalised in order). With several responses
+`"simpls"` is a different model, so its `XWeights` (that model's NIPALS
+weights) and VIP differ from the other three from the second LV on.
 What depends on the scale:
 
 - score plots and anything read from the raw `XScores` or `XLoadings`

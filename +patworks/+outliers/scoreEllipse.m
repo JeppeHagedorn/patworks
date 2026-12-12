@@ -38,7 +38,7 @@ function ellipse = scoreEllipse(scores, options)
     %
     %   Notes:
     %       The limit is for a new sample; calibration samples have a
-    %       slightly lower exact limit (HotellingT2.CalibrationLimit).
+    %       slightly lower limit (HotellingT2.CalibrationLimit).
     %       Guide: docs/DIAGNOSTICS.md.
     %
     %   References:

@@ -28,7 +28,15 @@ function [results, model] = bootstrapPCA(template, X, options)
     %       Alignment       - match each refit to the original: "correlation"
     %                         (default: sign flips), "procrustes" or "none"
     %       ProcrustesMode  - "both" (default), "scores" or "loadings"
-    %       AllowReflection - allow reflections in Procrustes (default true)
+    %       AllowReflection - "procrustes" only. true (default): one orthogonal
+    %                         Procrustes Q, which may include a reflection.
+    %                         false: each replicate component is first matched
+    %                         to the original by signed correlation (order and
+    %                         sign flips are always resolved, so the overall Q
+    %                         can still reverse a component, and
+    %                         Diagnostics.Reflection can be true), then only a
+    %                         proper rotation (det +1, RotationDeterminant) is
+    %                         applied to what remains
     %       Jackknife       - "auto" (default: on up to 2000 units), "on" or "off";
     %                         without it "bca" falls back to "bc"
     %       KeepBootstraps  - keep every replicate (default false; memory)

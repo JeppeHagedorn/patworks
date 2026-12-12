@@ -813,6 +813,36 @@ All notable changes to **PATworks** are documented in this file.
   limits for small n and the fixed number of draws (see Fixed).
 - `docs/MODELS.md` documents `ConsistencyRegressor` (a "Which one do I
   use?" row and a Details paragraph), including its `ViewOffset` property.
+- Hotelling T² limits are no longer called exact for latent scores: the
+  help of `HotellingT2`, `sampleDiagnostics`, the plots and the
+  calibration report, and `docs/DIAGNOSTICS.md` say that the Tracy, Young
+  & Mason limits are exact for T² of fixed variables under normality and
+  the standard approximation for PCA or PLS scores fitted on the same
+  data (A < P). The report caption reads "the T² limit for calibration
+  samples" (was "the T² limit that is exact for them"). The "Which limit
+  each tool uses" table adds the Explore window (the prediction limit for
+  every row). `plot.outlierMap` and `plot.distances` help write the limit
+  as F⁻¹(Confidence; A, n − A) (outlierMap had `PredictionLimit` in place
+  of the level).
+- `regression.PLS` help and `docs/MODELS.md`: `XRotations` scale like the
+  scores (T = X·R; the guide said inversely); `XWeights` are the same for
+  the four algorithms for one response, while with several responses
+  `"simpls"` fits a different model whose weights differ from the second
+  LV on (the first is the same).
+- VIP with several responses: `VIPSelector` pools the responses into one
+  VIP per variable (Wold, Johansson & Cocchi 1993), `bootstrapPLS` gives
+  one VIP per response (the single-response form, Chong & Jun 2005); both
+  helps state their definition and point to the other
+  (`PLSVIPAlgorithmTest/multiResponseVIPIsPooledInTheSelectorPerResponseInBootstrap`).
+- `bootstrapPLS`/`bootstrapPCA` help and `docs/UNCERTAINTY.md`:
+  `AllowReflection=false` matches components by signed correlation first
+  (sign flips are always undone, so the overall alignment can reverse a
+  component and `Diagnostics.Reflection` can be true) and keeps only the
+  remaining Procrustes rotation proper.
+- `docs/UNCERTAINTY.md`: level-bias intervals of `assessMethodPerformance`
+  need two independent units at the level (t with m − 1 degrees of
+  freedom), the slope and intercept intervals three, as the code computes
+  (it said three for both).
 - Help: quantile notation (`F^-1`, `Beta^-1`, `chi2^-1`) also in
   `HotellingT2`, `plot.outlierMap` and the inspector score ellipse, and
   `F⁻¹`, `Beta⁻¹`, `χ²⁻¹` in `docs/DIAGNOSTICS.md`, `docs/APPS.md` and
@@ -1517,8 +1547,10 @@ Each of these changes numbers a careful user would call wrong before.
     `CalibrationLimit` of a PLS lose their N/(N−1) factor (C = 0.95:
     9.713 -> 9.019 and 5.460 -> 5.070); flags against them are unchanged.
   - `HotellingT2.CriticalValue` (and `Limit`, used by `predict` and
-    `fitPredict`) is `PredictionLimit`, the exact new-row limit
-    A(N²−1)/(N(N−A))·F, for every model; it was the conventional
+    `fitPredict`) is `PredictionLimit`, the new-row limit
+    A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) of Tracy, Young & Mason (exact for
+    fixed variables under normality, the standard approximation for
+    fitted latent scores), for every model; it was the conventional
     A(N−1)/(N−A)·F, i.e. it grows by (N+1)/N (C = 0.95: 8.418 -> 9.019).
     New `predict(..., Cohort="calibration")` compares the model's own
     calibration rows with `CalibrationLimit`.
@@ -1545,10 +1577,12 @@ Each of these changes numbers a careful user would call wrong before.
     limit, for every row; their help now says so and that calibration
     rows between the two limits are flagged by the other tools only.
 - `plotting.QQPlot` (and `PLSInspector.createQQPlot`): the band drawn by
-  `AddConfidenceBand` is the pointwise normal order-statistic band of Fox
-  (2016), the band of `qqPlot` in R's car package:
+  `AddConfidenceBand` is a pointwise normal order-statistic band with the
+  standard error of Fox (2016), the formula of `qqPlot` in R's car package:
   se_i = (b/φ(q_i))·√(p_i(1 − p_i)/n) around the reference line a + b·q,
-  b its slope, p_i the Filliben positions. The old band,
+  b its least-squares slope, p_i the Filliben positions. car evaluates the
+  same formula at `ppoints(n)` around a quartile or robust line, so its
+  band differs for the same residuals. The old band,
   std(r,1)·√(1/n + q²/Σq²), matched no recognised band. The legend says
   "95% Pointwise Normal Band" (was "95% Confidence Band"); the band is
   pointwise, not simultaneous. The 12 residuals of the plotting fixture at
@@ -1569,6 +1603,27 @@ Each of these changes numbers a careful user would call wrong before.
   [1.373 0.371 0.666] -> [1.991 −0.360 0.981]; `Intercept` 1.259 -> 1.939;
   `ViewOffset` −1.160 (the view bias −shift·b is −1.160). The "paired"
   method is unchanged.
+- `outliers.HotellingT2` on a rank-deficient model sets its limits with
+  the components T² actually sums over (new property
+  `NumInformativeComponents`: components with a calibration score
+  variance below 1e-12 of the largest are left out of T² and of A), as
+  `sampleDiagnostics` already did with the stable components. It used
+  `NumComponents`, so a 2-degree-of-freedom T² was compared with a
+  3-component limit and calibration rows between the two limits were
+  flagged by `sampleDiagnostics` but not by `HotellingT2`,
+  `PLSInspector`/`PCAInspector` (whose limits come from it), PLS-DA
+  diagnostics or the Explore window. SNV on three variables with
+  `PLS(NumComponents=3)` (two stable components), C = 0.95:
+  `CalibrationLimit` 6.357 -> 5.070 and `PredictionLimit` 13.628 -> 9.019
+  with the 14 calibration rows of `sample_diagnostics_reference.json`
+  (`SampleDiagnosticsTest/rankDeficientPLSUsesItsStableComponentsThroughout`);
+  with N = 20, 6.820 -> 5.361 and 11.255 -> 7.879. PCA with the default
+  `NumComponents=[]` on N ≤ P data keeps N components, the last null: both
+  limits were NaN (N − A = 0) and nothing was flagged; now A = N − 1, so
+  `PredictionLimit` is finite (N = 6, C = 0.9: NaN -> 1669.5) and
+  `CalibrationLimit` stays NaN (N − A − 1 = 0)
+  (`SampleDiagnosticsTest/pcaWithANullComponentUsesItsRank`). Full-rank
+  models are unchanged.
 - `regression.PLS(Algorithm="simpls")`: `XWeights` are the NIPALS
   weights, which act on the deflated X, as for the other three algorithms:
   de Jong's directions r_a orthonormalised in order (exact, since
@@ -1598,21 +1653,38 @@ Each of these changes numbers a careful user would call wrong before.
   Intervals of loadings and weights change for draws with an odd number
   of flipped components; `RotationDeterminant` stays positive. The
   alignment moved to `modelSelection.internal.alignLatentFactors`.
-- `bootstrapPLS(..., QueryX=)`: jackknife+-after-bootstrap limits are
-  −Inf and +Inf when α(n+1) < 1 (α = 1 − `Confidence`, n the calibration
-  samples with an out-of-bag prediction), as in Kim, Xu & Barber (2020);
-  the ranks were clamped to 1..n, giving finite limits (the smallest lower
-  and largest upper candidate) without the paper's guarantee. At 95 % this
-  is n ≤ 18: the 18-row test case had finite limits and now has ±Inf; at
-  90 % (α(n+1) = 1.9) and from n = 19 at 95 % they are finite and
-  unchanged. The upper rank is computed as n + 1 − ⌊α(n+1)⌋, equal to
-  ⌈(1−α)(n+1)⌉, with a 4·eps guard so that α(n+1) = 1 (n = 9 at 90 %,
-  where 0.1·10 rounds below 1) is not taken as < 1. The number of draws
-  stays fixed (`NumBootstraps`); the help and `docs/UNCERTAINTY.md` now
-  say that the paper's coverage guarantee assumes a random (binomial)
-  number of draws.
+- `bootstrapPLS(..., QueryX=)`: the jackknife+-after-bootstrap limits are
+  the ⌊α(n+1)⌋-th smallest lower and the ⌈(1−α)(n+1)⌉-th smallest upper
+  candidate exactly (Kim, Xu & Barber 2020; α = 1 − `Confidence`, n the
+  calibration samples with an out-of-bag prediction), and −Inf and +Inf
+  when α(n+1) < 1. Two changes:
+  - α(n+1) < 1 (n ≤ 18 at 95 %, n ≤ 8 at 90 %, n ≤ 98 at 99 %): the
+    ranks were clamped to 1..n, so the limits were the smallest lower and
+    largest upper candidate, finite but without the paper's guarantee; now
+    −Inf and +Inf. The 18-row case of
+    `NativeBootstrapTest/jackknifePlusLimitsAreInfiniteWhenTheRankDoesNotExist`
+    at 95 % had finite limits and now has ±Inf.
+  - α(n+1) an integer that 1 − `Confidence` rounds below in binary
+    (1 − 0.9 = 0.09999999999999998): the plain floor gave a lower rank one
+    too small, so the lower limit was one candidate further out. Ranks
+    (lower, upper) before -> after: 90 %, n = 19: (1, 18) -> (2, 18);
+    n = 29: (2, 27) -> (3, 27); n = 39: (3, 36) -> (4, 36); 80 %, n = 9:
+    (1, 8) -> (2, 8); n = 14: (2, 12) -> (3, 12); n = 19: (3, 16) ->
+    (4, 16); and so on for every n + 1 that is a multiple of 10 from 20
+    (90 %) or of 5 from 10 (80 %). The upper ranks were right; 95 % and 99 % (where 1 − C rounds
+    up) are unchanged for n ≥ 19 and n ≥ 99. The ranks are now computed by
+    `modelSelection.internal.jackknifePlusRanks` with a 4·eps guard on the
+    floor and the upper rank n + 1 − (lower rank)
+    (`NativeBootstrapTest/jackknifePlusRanksAreTheExactOrderStatistics`).
+  The number of draws stays fixed (`NumBootstraps`); the help and
+  `docs/UNCERTAINTY.md` now say that the paper's coverage guarantee
+  assumes a random (binomial) number of draws.
 
 ### Fixed: errors instead of silent wrong results
+- `HotellingT2` `predict(..., Cohort="calibration")` raises
+  `patworks:outliers:NoCalibrationLimit` when `CalibrationLimit` is
+  undefined (N − A − 1 < 1, e.g. `PCA(NumComponents=4)` on 5 rows): every
+  comparison with NaN was false, so it reported no outliers.
 - `screenPLS` and `screeningPlan` with a `CovSelSelector` stage: the
   stage label reads `TopK` ("CovSel(5)"); it read a `NumVariables`
   property CovSel does not have, so the screen errored.

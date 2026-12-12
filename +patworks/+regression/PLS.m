@@ -46,8 +46,11 @@ classdef PLS < patworks.Transformer
     %                        norm depends on Algorithm, see "Score scale")
     %       XLoadings      - p-by-A X loadings
     %       XWeights       - p-by-A unit-norm NIPALS weights, which act on
-    %                        the deflated X (the same for every Algorithm;
-    %                        see "Score scale")
+    %                        the deflated X, for every Algorithm. For one
+    %                        response all four algorithms give the same
+    %                        values; with several, "simpls" is a different
+    %                        model and its weights (from the second LV on)
+    %                        differ from the others' (see "Score scale")
     %       YLoadings      - q-by-A response loadings
     %       XRotations     - p-by-A map from scaled X to scores
     %       ExplainedXVarianceRatio, ExplainedYVarianceRatio - 1-by-A share of
@@ -134,14 +137,17 @@ classdef PLS < patworks.Transformer
     %
     %   Score scale: "ikpls1" and "ikpls2" return unnormalised scores (T'*T
     %   diagonal, scores in the units of X), "simpls" and "dspls"
-    %   orthonormal scores (T'*T = I). XLoadings and YLoadings scale
-    %   inversely, so Coef, predictions, Q residuals, Hotelling T2 and VIP
-    %   do not depend on it, but score plots, raw XScores, XLoadings and
-    %   PLS-DA centroid distances compared across algorithms do. XWeights
-    %   are the NIPALS weights for every algorithm: for "simpls" they are
-    %   de Jong's directions R orthonormalised in order (the R themselves,
-    %   which act on the undeflated X, are XRotations up to scale), so
-    %   XWeights and VIP agree across the four algorithms for one response.
+    %   orthonormal scores (T'*T = I). XRotations scale like the scores
+    %   (T = X*R); XLoadings and YLoadings scale inversely, so Coef,
+    %   predictions, Q residuals, Hotelling T2 and VIP do not depend on
+    %   it, but score plots, raw XScores, XRotations, XLoadings and PLS-DA
+    %   centroid distances compared across algorithms do. XWeights are the
+    %   NIPALS weights for every algorithm: for "simpls" they are de Jong's
+    %   directions R orthonormalised in order (the R themselves, which act
+    %   on the undeflated X, are XRotations up to scale), so XWeights and
+    %   VIP agree across the four algorithms for one response. With
+    %   several responses "simpls" fits a different model (its weights and
+    %   VIP differ from the second LV on; the first weight is the same).
     %
     %   Unstable components: fit warns patworks:regression:UnstableComponents
     %   ("Only k components are numerically stable") when fewer than

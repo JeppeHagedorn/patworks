@@ -3578,7 +3578,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     x = T.T2;
                     y = T.Q;
                     % Each cohort against its own T² limit (as ReducedT2): the
-                    % exact calibration limit for the training rows and the
+                    % calibration limit for the training rows and the
                     % prediction limit for new rows (Tracy, Young & Mason
                     % 1992). Both are drawn (the second as the curve) and named.
                     calLimit = L.T2CalibrationLimit;

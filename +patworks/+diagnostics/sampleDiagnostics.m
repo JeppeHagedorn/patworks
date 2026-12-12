@@ -86,11 +86,14 @@ function [T, limits] = sampleDiagnostics(model, data, options)
     %                             of Method; other rows: NaN (a row outside
     %                             the fit has no deletion influence)
     %       ReducedT2           - T2 over the limit of its cohort: training
-    %                             rows the exact calibration limit
+    %                             rows the calibration limit
     %                             (N-1)^2/N*Beta^-1(C; A/2, (N-A-1)/2), other
     %                             rows the new-row limit
     %                             A(N^2-1)/(N(N-A))*F^-1(C; A, N-A) (Tracy, Young
-    %                             & Mason 1992); comparable across models
+    %                             & Mason 1992; exact for fixed variables
+    %                             under normality, the standard
+    %                             approximation for fitted latent scores);
+    %                             comparable across models
     %       ReducedQ, NormalizedCooksD - Q and CooksDistance divided by their
     %                             limits (above 1 = above)
     %       AbsStudentizedY     - abs(StudentizedResidual)

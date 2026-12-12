@@ -21,20 +21,25 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %       Cohort     - "new" (default): rows not used to fit the model,
     %                    compared with PredictionLimit; "calibration": the N
     %                    rows the model was fitted on, compared with
-    %                    CalibrationLimit
+    %                    CalibrationLimit (an error,
+    %                    patworks:outliers:NoCalibrationLimit, when that
+    %                    limit is undefined)
     %
     %   Properties (after fit):
-    %       PredictionLimit  - exact limit for a new sample, independent of the
+    %       PredictionLimit  - limit for a new sample, independent of the
     %                          calibration: A*(N^2-1)/(N*(N-A)) *
     %                          F^-1(Confidence; A, N-A) (Tracy, Young &
     %                          Mason 1992; Jackson 1991; Nomikos &
     %                          MacGregor 1995)
-    %       CalibrationLimit - exact limit for a calibration sample (one of the
+    %       CalibrationLimit - limit for a calibration sample (one of the
     %                          N that set the scores): (N-1)^2/N *
     %                          Beta^-1(Confidence; A/2, (N-A-1)/2) (Tracy,
     %                          Young & Mason 1992); NaN when N-A-1 < 1
     %       CriticalValue    - the limit predict uses by default: the same as
     %                          PredictionLimit (Limit is the same too)
+    %       NumInformativeComponents - A in the limits: the components T²
+    %                          sums over, i.e. NumComponents without the
+    %                          null ones of a rank-deficient model (see Notes)
     %       NumComponents, NumSamples, Estimator, Preprocessing, IsFitted
     %
     %   Methods: predict (1 / -1 labels), predictResiduals and scoreSamples
@@ -48,9 +53,23 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %       of the N calibration rows on an N-1 divisor, for every model (PCA
     %       sample eigenvalues, PLS and PLS-DA calibration scores); models
     %       with correlated scores (ScoreWhitening) use their whitening
-    %       matrix, also on an N-1 divisor. Under multivariate normality
-    %       about 1 - Confidence of the calibration rows exceed
-    %       CalibrationLimit and of new rows exceed PredictionLimit.
+    %       matrix, also on an N-1 divisor. The two limits are exact for
+    %       T² of A fixed variables (a fixed rotation, e.g. A = P) under
+    %       multivariate normality (Tracy, Young & Mason 1992): then about
+    %       1 - Confidence of the calibration rows exceed CalibrationLimit
+    %       and of new rows exceed PredictionLimit. For latent scores fitted
+    %       on the same data (PCA or PLS with A < P, whose directions are
+    %       chosen from the calibration rows, and for PLS also from y) they
+    %       are the standard approximation, not exact: the leading score
+    %       variances are biased upward, so the false-alarm rate of new
+    %       rows can differ from 1 - Confidence.
+    %       A is the number of informative components: components whose
+    %       calibration score variance is below 1e-12 times the largest
+    %       (PLS components past MaxStableComponents, PCA components above
+    %       the rank of the centred data, e.g. the last of N components
+    %       when N <= P) are null, add nothing to T², and are not counted,
+    %       as in sampleDiagnostics. CalibrationLimit is NaN when N-A-1 < 1,
+    %       PredictionLimit when N-A < 1.
     %       The limits depend only on A and N (the model's calibration rows,
     %       not the rows of XCAL); fit does not change the model.
     %       The same model and data give the same T², limits and flags in
@@ -82,8 +101,9 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
     %   patworks.plot.outlierMap, patworks.plot.distances
 
     properties (SetAccess = protected)
-        PredictionLimit = NaN % Exact T² limit for a new sample
-        CalibrationLimit = NaN % Exact T² limit for a calibration sample
+        PredictionLimit = NaN % T² limit for a new sample (Tracy, Young & Mason F form)
+        CalibrationLimit = NaN % T² limit for a calibration sample (Beta form)
+        NumInformativeComponents = 0 % Components T² sums over (non-null score variance)
     end
 
     methods
@@ -110,11 +130,18 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
                 options.Cohort {mustBeTextScalar, mustBeMember(options.Cohort, ["new", "calibration"])} = "new"
             end
-            values = obj.predictResiduals(X, y, Metadata=options.Metadata);
             limit = obj.PredictionLimit;
             if options.Cohort == "calibration"
                 limit = obj.CalibrationLimit;
+                if obj.IsFitted && ~isfinite(limit)
+                    error('patworks:outliers:NoCalibrationLimit', ...
+                        ['CalibrationLimit is undefined for %d calibration rows and %d ' ...
+                        'components (it needs N-A-1 >= 1): use fewer components or ' ...
+                        'compare with PredictionLimit (Cohort="new").'], ...
+                        obj.NumSamples, obj.NumInformativeComponents);
+                end
             end
+            values = obj.predictResiduals(X, y, Metadata=options.Metadata);
             labels = ones(size(values));
             labels(values > limit) = -1;
         end
@@ -122,12 +149,44 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
 
     methods (Access = protected)
         function obj = fitResidualsCore(obj, ~, ~)
-            % Exact limits for T² on N-1 score variances (Tracy, Young &
-            % Mason 1992); computeResidualsCore uses that divisor.
-            [obj.CalibrationLimit, obj.PredictionLimit] = ...
-                patworks.diagnostics.internal.hotellingLimits( ...
-                obj.NumSamples, obj.NumComponents, obj.Confidence);
+            % Limits for T² on N-1 score variances (Tracy, Young & Mason
+            % 1992); computeResidualsCore uses that divisor. A is the
+            % number of components T² actually sums over: a rank-deficient
+            % model (PLS past MaxStableComponents, PCA with more components
+            % than the centred rank) has null scores that add nothing to
+            % T², so its limits are those of the informative components,
+            % as in sampleDiagnostics (outlierTriage).
+            [~, informative] = obj.scoreVariances();
+            obj.NumInformativeComponents = nnz(informative);
+            obj.CalibrationLimit = NaN;
+            obj.PredictionLimit = NaN;
+            if obj.NumInformativeComponents > 0
+                [obj.CalibrationLimit, obj.PredictionLimit] = ...
+                    patworks.diagnostics.internal.hotellingLimits( ...
+                    obj.NumSamples, obj.NumInformativeComponents, obj.Confidence);
+            end
             obj.CriticalValue = obj.PredictionLimit;
+        end
+
+        function [variances, informative] = scoreVariances(obj)
+            % Calibration score variances on an N-1 divisor and the mask of
+            % components that are not numerically null (a count above the
+            % rank of the centred data: their variance is rounding noise).
+            % Models with correlated scores (ScoreWhitening) use all their
+            % components.
+            estimator = obj.Estimator;
+            if isprop(estimator, 'ScoreWhitening') && ~isempty(estimator.ScoreWhitening)
+                variances = [];
+                informative = true(1, size(estimator.ScoreWhitening, 2));
+                return
+            end
+            if patworks.outliers.internal.modelKind(estimator) == "pca"
+                variances = estimator.ExplainedVariance(:).';
+            else
+                variances = var(estimator.XScores, 0, 1);   % N-1 divisor, as PCA
+            end
+            scale = sqrt(variances);
+            informative = scale > 1e-12 * max([scale, 0]);
         end
 
         function values = computeResidualsCore(obj, X, ~)
@@ -142,15 +201,7 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
                 values = sum(whitened.^2, 2);
                 return
             end
-            if patworks.outliers.internal.modelKind(estimator) == "pca"
-                variances = estimator.ExplainedVariance(:).';
-            else
-                variances = var(estimator.XScores, 0, 1);   % N-1 divisor, as PCA
-            end
-            % Skip numerically null components (a count above the rank of
-            % the centred data): their variance is rounding noise.
-            scale = sqrt(variances);
-            informative = scale > 1e-12 * max([scale, 0]);
+            [variances, informative] = obj.scoreVariances();
             values = sum(scores(:, informative).^2 ./ variances(informative), 2);
         end
     end

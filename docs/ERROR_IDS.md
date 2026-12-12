@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1249 identifiers (1215 errors, 35 warnings).
+build: 1250 identifiers (1216 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -981,6 +981,7 @@ build: 1249 identifiers (1215 errors, 35 warnings).
 | `patworks:outliers:InvalidModel` | error | The final model must be a fitted native PCA/PLS estimator. | `patworks.outliers.internal.extractModel` |
 | `patworks:outliers:KernelScale` | error | KernelScale must be "auto" or a positive finite number. | `patworks.outliers.OneClassSVM` |
 | `patworks:outliers:MissingResponses` | error | Calibration responses are required. *(+1 other message)* | `patworks.outliers.CooksDistance`, `patworks.outliers.StudentizedResiduals` |
+| `patworks:outliers:NoCalibrationLimit` | error | *(built at run time)* | `patworks.outliers.HotellingT2` |
 | `patworks:outliers:NumericalRange` | error | One-class SVM arithmetic exceeded numeric range; rescale predictors. | `patworks.outliers.OneClassSVM` |
 | `patworks:outliers:NumericResponsesRequired` | error | StudentizedResiduals requires numeric observed responses and numeric predictions; string class labels cannot be subtracted. | `patworks.outliers.StudentizedResiduals` |
 | `patworks:outliers:PointsSize` | error | Points must have the score columns of the calibration scores (at least %d). | `patworks.outliers.scoreEllipse` |

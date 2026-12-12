@@ -1034,11 +1034,8 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
         % coverage is near 1-alpha in the paper's experiments. When
         % alpha*(n+1) < 1 there is no such order statistic: the limits are
         % -Inf and +Inf, as in the paper (a finite interval would carry no
-        % coverage guarantee). The ceil((1-alpha)*(n+1))-th smallest is
-        % the (n+1-floor(alpha*(n+1)))-th; computing both ranks from one
-        % floor keeps them consistent when alpha*(n+1) is an integer up to
-        % round-off.
-        alpha = 1 - confidence;
+        % coverage guarantee). The ranks, robust to the rounding of
+        % 1 - Confidence, are in jackknifePlusRanks.
         for col = 1:q
             muMinusI = nan(nQ, n);
             for i = 1:n
@@ -1053,13 +1050,14 @@ function [oobSummary, querySummary] = summarizeOOBAndJackknifePlus( ...
                 resAct = oobRes(activeI, col).';
                 lowerCand = sort(muMinusI(:, activeI) - resAct, 2);
                 upperCand = sort(muMinusI(:, activeI) + resAct, 2);
-                kLo = floor(alpha * (nAct + 1) * (1 + 4 * eps));
+                [kLo, kHi] = patworks.modelSelection.internal.jackknifePlusRanks( ...
+                    nAct, confidence);
                 if kLo < 1
                     jabLo(:, col) = -Inf;
                     jabHi(:, col) = Inf;
                 else
                     jabLo(:, col) = lowerCand(:, kLo);
-                    jabHi(:, col) = upperCand(:, nAct + 1 - kLo);
+                    jabHi(:, col) = upperCand(:, kHi);
                 end
             end
         end

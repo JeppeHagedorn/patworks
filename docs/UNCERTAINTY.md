@@ -424,7 +424,11 @@ constant variance.
   no criterion).
 - **Confidence intervals** for level bias and OLS coefficients use cluster
   sums over independent units with a finite-sample sandwich correction and
-  t critical values (at least three independent units).
+  t critical values with m − 1 degrees of freedom for m units: the level
+  bias (one parameter) needs at least two independent units at the level,
+  the slope and intercept (two parameters) at least three overall. With
+  two units the bias interval is valid but wide (t with 1 degree of
+  freedom, 12.7 at 95 %).
 - **Individual results**: `FutureLower`/`FutureUpper` are normal-theory
   prediction intervals including uncertainty in the mean (at least two
   independent reports per level). `ProjectedLower`/`ProjectedUpper` are
@@ -489,7 +493,10 @@ for that.
   (`MethodFallback` records it).
 - **Alignment.** Loadings and weights are aligned across draws
   (`Alignment="correlation"`: matching and sign flips; `"procrustes"`:
-  rotation, `ProcrustesMode`, `AllowReflection`; or `"none"`). Regression
+  rotation, `ProcrustesMode`, `AllowReflection`; or `"none"`). With
+  `AllowReflection=false` the components are first matched by signed
+  correlation (so sign flips are always undone) and only the rotation
+  applied after that is kept proper (det +1). Regression
   coefficients and VIP are taken before alignment, so they are not affected
   by sign or rotation.
 - **Failures and memory.** Failed draws are counted in `NumValid`,

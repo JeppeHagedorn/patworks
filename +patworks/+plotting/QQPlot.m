@@ -13,15 +13,19 @@ classdef QQPlot < patworks.plotting.BasePlot
     %   least-squares fit of the sorted residuals on q.
     %
     %   Band (AddConfidenceBand=LEVEL): a POINTWISE normal order-statistic
-    %   band around the reference line (Fox 2016; the band of qqPlot in R's
-    %   car package):
+    %   band around the reference line, with the order-statistic standard
+    %   error of Fox (2016), the formula qqPlot in R's car package uses:
     %       se_i = (b/phi(q_i)) * sqrt(p_i*(1 - p_i)/n)
     %       band_i = a + b*q_i -/+ z_{(1+LEVEL)/2} * se_i
     %   with phi the standard normal density and the slope b the estimate
     %   of sigma. It is the asymptotic standard error of the i-th order
     %   statistic of a normal sample, so each point has probability about
     %   LEVEL of falling inside at its own position; it is not a
-    %   simultaneous band, and some of n points outside is expected.
+    %   simultaneous band, and some of n points outside is expected. Only
+    %   the formula is shared with car::qqPlot: it evaluates it at
+    %   ppoints(n) positions around a quartile (or robust) line, this class
+    %   at the Filliben positions around the least-squares line, so the
+    %   plotted band differs from car's for the same residuals.
     %
     %   Options:
     %       Response          - response column when R is a matrix (default 1)
@@ -124,7 +128,8 @@ classdef QQPlot < patworks.plotting.BasePlot
                 if p>=0 && p<=1
                     z = -sqrt(2)*erfcinv(2*p);
                 end
-                % Pointwise order-statistic band (Fox 2016, car::qqPlot):
+                % Pointwise order-statistic band (Fox 2016; car::qqPlot's
+                % formula, at Filliben positions and the OLS line):
                 % se_i = (sigma/phi(q_i))*sqrt(p_i(1-p_i)/n), sigma
                 % estimated by the slope of the reference line.
                 q = obj.TheoreticalQuantiles;

@@ -230,12 +230,17 @@ distance uses `Method="conditional"` (the fitted LVs held fixed) unless you
 ask for `Method="refit"`.
 
 **T²** divides each score by its variance on an N−1 divisor, for every
-model. Training rows are compared with the exact limit of a calibration row,
+model. Training rows are compared with the limit of a calibration row,
 (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2), and other rows with the limit of a new
 row, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) (Tracy, Young & Mason 1992); the
 second output holds both (`T2CalibrationLimit`, `T2PredictionLimit`) and
 `ReducedT2` divides each row by the limit of its cohort, so it is comparable
-across models. These are `HotellingT2`'s `CalibrationLimit` and
+across models. Tracy, Young & Mason derived both limits for T² of a fixed
+set of variables under multivariate normality, where they are exact; for
+latent scores fitted on the same rows (PCA or PLS with A < P, directions
+chosen from the calibration data and, for PLS, from y) they are the
+standard approximation, and the false-alarm rate of new rows can differ
+from 1 − C. These are `HotellingT2`'s `CalibrationLimit` and
 `PredictionLimit`, and its T² values: one definition for every tool (see
 [Which limit each tool uses](#which-limit-each-tool-uses)).
 
@@ -282,7 +287,7 @@ A PLS that extracted fewer stable components than `NumComponents` (a
 rank-deficient X, for example SNV on three variables with three
 components) is still diagnosed, on its stable components only:
 `limits.StableComponents` gives their number (equal to `NumComponents`
-otherwise), and T² sums those scores, its two limits are the exact limits
+otherwise), and T² sums those scores, its two limits are the limits
 for that many components, and the leverage, studentized residual and Cook's
 distance are those of the informative design `[1 T(:,1:StableComponents)]`
 (the later scores are exactly zero).
@@ -553,14 +558,18 @@ score distance" — not Hotelling inference.
 Limits:
 
 - `HotellingT2`: `PredictionLimit` = A(n²−1)/(n(n−A)) · F⁻¹(Confidence;
-  A, n−A) is exact for a new sample and `CalibrationLimit` = (n−1)²/n ·
+  A, n−A) for a new sample and `CalibrationLimit` = (n−1)²/n ·
   Beta⁻¹(Confidence; A/2, (n−A−1)/2) for one of the n calibration samples
-  (Tracy, Young & Mason 1992), with A components; under multivariate
-  normality about 1 − Confidence of the samples of each cohort exceed
-  their limit. `CriticalValue` (and `Limit`) equal `PredictionLimit`, the
-  limit `predict` uses unless `Cohort="calibration"`. Until 0.20
-  `CriticalValue` was the conventional A(n−1)/(n−A) · F and PLS used an n
-  divisor.
+  (Tracy, Young & Mason 1992), with A the informative components
+  (`NumInformativeComponents`: components with a null score variance,
+  past a PLS's stable components or above the rank of the centred data,
+  are left out of T² and of A). For A fixed variables under multivariate
+  normality the limits are exact (about 1 − Confidence of the samples of
+  each cohort exceed their limit); for latent scores fitted on the same
+  data they are the standard approximation. `CriticalValue` (and `Limit`)
+  equal `PredictionLimit`, the limit `predict` uses unless
+  `Cohort="calibration"`; when `CalibrationLimit` is undefined (n − A − 1 <
+  1) that call is an error (`patworks:outliers:NoCalibrationLimit`).
 - `QResiduals`: Jackson-Mudholkar (default) from the residual eigenvalues;
   `"chi-square"` uses a scaled chi-square approximation; `"percentile"` the
   empirical percentile of the calibration Q.
@@ -585,6 +594,7 @@ everywhere. The tools differ only in the limit they compare it with:
 | `HotellingT2` `predict(..., Cohort="calibration")` | `CalibrationLimit`, (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) | the N calibration rows |
 | `sampleDiagnostics`, `OutlierTriagePlot`, `summarizeWorkflow`, the Diagnostics window | calibration limit for training rows, prediction limit for other rows (`ReducedT2` > 1) | each row against its cohort's limit |
 | `PLSInspector`, `PCAInspector` (`diagnostics`, `showDiagnostic`, the distance figure) | `HotellingT2CalibrationLimit` for the train cohort when it is the rows the model was fitted on, `HotellingT2Limit` (prediction limit) for test and validation rows | each cohort against its limit |
+| `patworks.app.Explore` (T² limit line and the count of rows beyond a limit) | the prediction limit for every row (`PredictionLimit`) | all rows, calibration included, as `outlierMap` |
 | `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
 | `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |

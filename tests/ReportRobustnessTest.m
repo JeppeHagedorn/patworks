@@ -444,7 +444,7 @@ function c = regressionCase(name)
                 "RMSEP on the test set estimates", "Scores of calibration and test samples", ...
                 "the test range lies inside the calibration range", ...
                 "limit for new samples, applied here to every sample", ...
-                "T² limit that is exact for them", ...
+                "T² limit for calibration samples (", ...
                 "The map under Diagnostics draws the T² limit for new samples"];
         case "pcr"
             c.Cal = cal;
@@ -1071,7 +1071,7 @@ function verifyLimitsAgree(testCase, r, c)
     testCase.verifyTrue(contains(check, "T² limit for new samples (" + forNew + ")"));
     block = findBlock(r, "Diagnostics", "table");
     testCase.verifyTrue(contains(block.Caption, "T² limit of the map (" + forNew + ": "));
-    testCase.verifyTrue(contains(block.Caption, "exact for them (" + forCalibration + ")"));
+    testCase.verifyTrue(contains(block.Caption, "limit for calibration samples (" + forCalibration + ")"));
 end
 
 function verifyOnlyFile(testCase, folder, expected)

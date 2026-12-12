@@ -4,8 +4,8 @@ function stats = bOutlierStats(model, d, reference, confidence, qMethod)
     %   patworks.outliers.QResiduals (Jackson-Mudholkar by default), both
     %   calibrated on REFERENCE without refitting MODEL. MODEL is a fitted
     %   PCA, PLS or pipeline ending in one. T2Limit is the HotellingT2
-    %   PredictionLimit (exact for samples not used to fit the model);
-    %   T2CalibrationLimit the CalibrationLimit (exact for the calibration
+    %   PredictionLimit (for samples not used to fit the model);
+    %   T2CalibrationLimit the CalibrationLimit (for the calibration
     %   samples themselves).
     arguments
         model

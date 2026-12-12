@@ -12,7 +12,7 @@ function latent = pcrLatent(model, XTrain, XTest, confidence, metadata)
     %   least squares on the scores, so T² and Q are those of that PCA:
     %       T² = sum_a t_a^2 / lambda_a, lambda_a = s_a^2/(N-1) the score
     %            variances (PCR ExplainedVariance), as HotellingT2 on a PCA;
-    %            exact limits for calibration and new rows (hotellingLimits,
+    %            limits for calibration and new rows (hotellingLimits,
     %            Tracy, Young & Mason 1992).
     %       Q  = ||x - xhat||^2 with xhat = (t*P') .* XScale + XMean, in the
     %            units of the model input (as QResiduals for PLS); limit of

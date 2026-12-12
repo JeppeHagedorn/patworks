@@ -201,12 +201,17 @@ disp(T(1:5, [&quot;Row&quot; &quot;SampleID&quot; &quot;Cohort&quot; &quot;Lever
 distance uses <code>Method=&quot;conditional&quot;</code> (the fitted LVs held fixed) unless you
 ask for <code>Method=&quot;refit&quot;</code>.</p>
 <p><strong>T²</strong> divides each score by its variance on an N−1 divisor, for every
-model. Training rows are compared with the exact limit of a calibration row,
+model. Training rows are compared with the limit of a calibration row,
 (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2), and other rows with the limit of a new
 row, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) (Tracy, Young &amp; Mason 1992); the
 second output holds both (<code>T2CalibrationLimit</code>, <code>T2PredictionLimit</code>) and
 <code>ReducedT2</code> divides each row by the limit of its cohort, so it is comparable
-across models. These are <code>HotellingT2</code>'s <code>CalibrationLimit</code> and
+across models. Tracy, Young &amp; Mason derived both limits for T² of a fixed
+set of variables under multivariate normality, where they are exact; for
+latent scores fitted on the same rows (PCA or PLS with A &lt; P, directions
+chosen from the calibration data and, for PLS, from y) they are the
+standard approximation, and the false-alarm rate of new rows can differ
+from 1 − C. These are <code>HotellingT2</code>'s <code>CalibrationLimit</code> and
 <code>PredictionLimit</code>, and its T² values: one definition for every tool (see
 <a href="#which-limit-each-tool-uses">Which limit each tool uses</a>).</p>
 <p><strong>The triage archetype</strong> of a training row flags a reference value as
@@ -244,7 +249,7 @@ not the model's calibration samples
 rank-deficient X, for example SNV on three variables with three
 components) is still diagnosed, on its stable components only:
 <code>limits.StableComponents</code> gives their number (equal to <code>NumComponents</code>
-otherwise), and T² sums those scores, its two limits are the exact limits
+otherwise), and T² sums those scores, its two limits are the limits
 for that many components, and the leverage, studentized residual and Cook's
 distance are those of the informative design <code>[1 T(:,1:StableComponents)]</code>
 (the later scores are exactly zero).</p>
@@ -494,14 +499,20 @@ score distance" — not Hotelling inference.</p>
 <p>Limits:</p>
 <ul>
 <li><code>HotellingT2</code>: <code>PredictionLimit</code> = A(n²−1)/(n(n−A)) · F⁻¹(Confidence;
-A, n−A) is exact for a new sample and <code>CalibrationLimit</code> = (n−1)²/n ·
+A, n−A) for a new sample and <code>CalibrationLimit</code> = (n−1)²/n ·
 Beta⁻¹(Confidence; A/2, (n−A−1)/2) for one of the n calibration samples
-(Tracy, Young &amp; Mason 1992), with A components; under multivariate
-normality about 1 − Confidence of the samples of each cohort exceed
-their limit. <code>CriticalValue</code> (and <code>Limit</code>) equal <code>PredictionLimit</code>, the
-limit <code>predict</code> uses unless <code>Cohort=&quot;calibration&quot;</code>. Until 0.20
-<code>CriticalValue</code> was the conventional A(n−1)/(n−A) · F and PLS used an n
-divisor.</li>
+(Tracy, Young &amp; Mason 1992), with A the informative components
+(<code>NumInformativeComponents</code>: components with a null score variance,
+past a PLS's stable components or above the rank of the centred data,
+are left out of T² and of A). For A fixed variables under multivariate
+normality the limits are exact (about 1 − Confidence of the samples of
+each cohort exceed their limit); for latent scores fitted on the same
+data they are the standard approximation. <code>CriticalValue</code> (and <code>Limit</code>)
+equal <code>PredictionLimit</code>, the limit <code>predict</code> uses unless
+<code>Cohort=&quot;calibration&quot;</code>; when <code>CalibrationLimit</code> is undefined (n − A − 1 &lt;
+<ol>
+<li>that call is an error (<code>patworks:outliers:NoCalibrationLimit</code>).</li>
+</ol></li>
 <li><code>QResiduals</code>: Jackson-Mudholkar (default) from the residual eigenvalues;
 <code>&quot;chi-square&quot;</code> uses a scaled chi-square approximation; <code>&quot;percentile&quot;</code> the
 empirical percentile of the calibration Q.</li>
@@ -524,6 +535,7 @@ everywhere. The tools differ only in the limit they compare it with:</p>
 <tr><td><code>HotellingT2</code> <code>predict(..., Cohort=&quot;calibration&quot;)</code></td><td><code>CalibrationLimit</code>, (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2)</td><td>the N calibration rows</td></tr>
 <tr><td><code>sampleDiagnostics</code>, <code>OutlierTriagePlot</code>, <code>summarizeWorkflow</code>, the Diagnostics window</td><td>calibration limit for training rows, prediction limit for other rows (<code>ReducedT2</code> &gt; 1)</td><td>each row against its cohort's limit</td></tr>
 <tr><td><code>PLSInspector</code>, <code>PCAInspector</code> (<code>diagnostics</code>, <code>showDiagnostic</code>, the distance figure)</td><td><code>HotellingT2CalibrationLimit</code> for the train cohort when it is the rows the model was fitted on, <code>HotellingT2Limit</code> (prediction limit) for test and validation rows</td><td>each cohort against its limit</td></tr>
+<tr><td><code>patworks.app.Explore</code> (T² limit line and the count of rows beyond a limit)</td><td>the prediction limit for every row (<code>PredictionLimit</code>)</td><td>all rows, calibration included, as <code>outlierMap</code></td></tr>
 <tr><td><code>patworks.plot.outlierMap</code>, <code>patworks.plot.distances</code></td><td>the prediction limit for every row (<code>Info.T2Limit</code>; <code>Info.T2CalibrationLimit</code> reported, not drawn)</td><td>all rows, calibration included: a calibration row between the two limits is not flagged here</td></tr>
 <tr><td><code>patworks.plot.scores</code>, <code>scoreEllipse</code>, inspector score views</td><td>prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2)</td><td>the ellipse of one component pair</td></tr>
 <tr><td><code>latentDiagnostics</code>, <code>createLatentDiagnosticsPlot</code></td><td>empirical C-percentile of the calibration T² at each component count</td><td>descriptive, no distributional claim</td></tr>

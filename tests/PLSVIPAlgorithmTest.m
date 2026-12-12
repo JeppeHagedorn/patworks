@@ -80,6 +80,35 @@ classdef PLSVIPAlgorithmTest < matlab.unittest.TestCase
             % VIP from these weights has mean square 1, like every VIP.
             selector = fit(patworks.featureSelection.VIPSelector(model), X);
             testCase.verifyEqual(mean(selector.FeatureScores.^2), 1, AbsTol=1e-12);
+            % Several responses: the first weight is the same as IKPLS's
+            % (the dominant left singular vector of X'Y), later ones are
+            % those of a different model.
+            ik = fit(patworks.regression.PLS(NumComponents=4, Algorithm="ikpls1"), X, Y);
+            testCase.verifyEqual(abs(W(:, 1).' * ik.XWeights(:, 1)), 1, AbsTol=1e-12);
+            testCase.verifyLessThan(abs(W(:, 2).' * ik.XWeights(:, 2)), 1 - 1e-8);
+        end
+
+        function multiResponseVIPIsPooledInTheSelectorPerResponseInBootstrap(testCase)
+            % VIPSelector pools the responses, SSY_a = sum_k q_ak^2 t_a't_a
+            % (Wold, Johansson & Cocchi 1993); bootstrapPLS reports one VIP
+            % per response, SSY_ak = q_ak^2 t_a't_a. Both from the NIPALS
+            % weights; closed forms from the fitted model.
+            stream = RandStream('mt19937ar', 'Seed', 4712);
+            X = randn(stream, 24, 10);
+            Y = X(:, [1 4 7]) * [1 0.2; -0.6 1; 0.3 -0.8] + 0.1 * randn(stream, 24, 2);
+            template = patworks.regression.PLS(NumComponents=3);
+            model = fit(template, X, Y);
+            W = model.XWeights; T = model.XScores; Q = model.YLoadings;
+            p = size(X, 2);
+            ssy = (Q.^2) .* sum(T.^2, 1);                 % q-by-A, per response
+            perResponse = sqrt(p * (W.^2 * ssy.') ./ sum(ssy, 2).');
+            pooled = sqrt(p * (W.^2 * sum(ssy, 1).') / sum(ssy, 'all'));
+            selector = fit(patworks.featureSelection.VIPSelector(model), X);
+            testCase.verifyEqual(selector.FeatureScores, pooled.', AbsTol=1e-12);
+            result = patworks.modelSelection.bootstrapPLS(template, X, Y, ...
+                NumBootstraps=50, Method="percentile", Quantities="vip", Seed=3, NJobs=1);
+            testCase.verifyEqual(result.VIP.Original, perResponse, AbsTol=1e-12);
+            testCase.verifyGreaterThan(max(abs(perResponse - pooled), [], 1), 1e-3);
         end
     end
 

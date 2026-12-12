@@ -36,7 +36,15 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       Alignment     - match each refit's latent vectors to the original:
     %                       "correlation" (default: sign flips), "procrustes" or "none"
     %       ProcrustesMode - "both" (default), "scores" or "loadings"
-    %       AllowReflection - allow reflections in Procrustes (default true)
+    %       AllowReflection - "procrustes" only. true (default): one orthogonal
+    %                       Procrustes Q, which may include a reflection.
+    %                       false: each replicate component is first matched
+    %                       to the original by signed correlation (order and
+    %                       sign flips are always resolved, so the overall Q
+    %                       can still reverse a component, and
+    %                       Diagnostics.Reflection can be true), then only a
+    %                       proper rotation (det +1, RotationDeterminant) is
+    %                       applied to what remains
     %       Jackknife     - "auto" (default: on when there are at most 2000 units),
     %                       "on" or "off"; without it "bca" falls back to "bc"
     %       KeepBootstraps - keep every replicate (default false; memory)
@@ -51,6 +59,15 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       RegressionCoefficients, VIP, Loadings, Weights - one block each with
     %                       Original, Lower, Upper, SimultaneousLower/Upper, Mean,
     %                       StandardDeviation, Bias
+    %                       VIP has one column per response: VIP_jk =
+    %                       sqrt(p*sum_a SSY_ak w_ja^2 / sum_a SSY_ak), with
+    %                       SSY_ak = q_ak^2 t_a't_a and w_a the NIPALS weights
+    %                       (XWeights) (Wold, Johansson & Cocchi 1993; Chong
+    %                       & Jun 2005, the single-response form). For one
+    %                       response it is VIPSelector's VIP; for several,
+    %                       VIPSelector pools the responses (sum_k SSY_ak)
+    %                       into one VIP per variable, which is none of
+    %                       these columns.
     %       OOBPrediction - out-of-bag Mean, Median, Lower, Upper and RMSE per sample
     %                       (also as OutOfBagPredictions)
     %       QueryPrediction - Nominal, Lower, Upper for QueryX

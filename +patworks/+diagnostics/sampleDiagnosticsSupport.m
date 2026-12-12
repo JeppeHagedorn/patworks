@@ -86,7 +86,7 @@ function S = sampleDiagnosticsSupport(model)
     S.Estimator = string(class(estimator));
     cook = "Cook (1977), Technometrics 19(1), 15-18, DOI 10.1080/00401706.1977.10489493";
     hotelling = "Jackson (1991), A User's Guide to Principal Components, Wiley (Hotelling T²); " + ...
-        "Tracy, Young & Mason (1992), J. Quality Technology 24(2), 88-95 (exact T² limits of calibration and new rows)";
+        "Tracy, Young & Mason (1992), J. Quality Technology 24(2), 88-95 (T² limits of calibration and new rows)";
     jackson = "Jackson & Mudholkar (1979), Technometrics 21(3), 341-349 (Q limit)";
     hat = "Hoaglin & Welsch (1978), The American Statistician 32(1), 17-22 (hat values)";
     switch S.Estimator

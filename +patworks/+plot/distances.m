@@ -33,10 +33,11 @@ function h = distances(model, data, options)
     %   and Color, ColorMissing with ColorBy; samples with a missing ColorBy
     %   value are drawn in grey). H.Info holds Statistic, Limit, LimitMethod,
     %   NumOutside and LimitReference. The T² limit is the limit for new
-    %   samples, A(n²-1)/(n(n-A)) F (patworks.outliers.HotellingT2
-    %   PredictionLimit), for every bar: calibration rows have a lower
-    %   exact limit (CalibrationLimit), which sampleDiagnostics and the
-    %   inspectors use for them (docs/DIAGNOSTICS.md).
+    %   samples, A(n²-1)/(n(n-A))·F^-1(Confidence; A, n-A)
+    %   (patworks.outliers.HotellingT2 PredictionLimit), for every bar:
+    %   calibration rows have a lower limit (CalibrationLimit), which
+    %   sampleDiagnostics and the inspectors use for them
+    %   (docs/DIAGNOSTICS.md).
     %
     %   To explore instead (step through components, click a sample to mark
     %   it in every view, plot any two diagnostics), use

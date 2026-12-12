@@ -1,5 +1,5 @@
 function [calibration, prediction] = hotellingLimits(n, A, confidence)
-    %hotellingLimits - Exact Hotelling T² limits for calibration and new rows
+    %hotellingLimits - Hotelling T² limits for calibration and new rows
     %   [CAL, PRED] = hotellingLimits(N, A, C) returns the C-quantile limits
     %   of T² = sum_a t_a^2/lambda_a, with lambda_a the score variances of
     %   the N calibration rows on an N-1 divisor and A components:
@@ -8,7 +8,11 @@ function [calibration, prediction] = hotellingLimits(n, A, confidence)
     %       PRED = A(N^2-1)/(N(N-A)) * F^-1(C; A, N-A), for a new row
     %              (Tracy, Young & Mason 1992; Jackson 1991).
     %   They are HotellingT2's CalibrationLimit and PredictionLimit with an
-    %   N-1 divisor. NaN where the degrees of freedom run out.
+    %   N-1 divisor. NaN where the degrees of freedom run out. Both are
+    %   exact under multivariate normality for T² of A fixed variables
+    %   (Tracy, Young & Mason 1992); for latent scores fitted on the same
+    %   rows (PCA or PLS with A < P) they are the standard approximation.
+    %   Pass A = the informative components T² sums over.
     %
     %   See also patworks.outliers.HotellingT2
     calibration = NaN;

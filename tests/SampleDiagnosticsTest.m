@@ -438,6 +438,45 @@ classdef SampleDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.CooksDistance(T.Training), cook, RelTol=1e-8);
             testCase.verifyEqual(T.Leverage(T.Training), h, RelTol=1e-8);
             testCase.verifyTrue(all(isnan(T.CooksDistance(~T.Training))));
+            % HotellingT2 and PLSInspector use the same two components for
+            % their limits (up to 1.0 they used A = 3 while T² summed 2).
+            detector = fit(patworks.outliers.HotellingT2(fitted), cal);
+            testCase.verifyEqual(detector.NumInformativeComponents, 2);
+            testCase.verifyEqual(detector.CalibrationLimit, limits.T2CalibrationLimit, RelTol=1e-12);
+            testCase.verifyEqual(detector.PredictionLimit, limits.T2PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(detector.predictResiduals(cal), t2, RelTol=1e-10);
+            testCase.verifyEqual(predict(detector, cal, Cohort="calibration") == -1, ...
+                T.ReducedT2(T.Training) > 1);
+            inspector = patworks.inspector.PLSInspector(fitted, cal.X, cal.Y);
+            testCase.addTeardown(@() inspector.closeFigures());
+            testCase.verifyEqual(inspector.HotellingT2CalibrationLimit, limits.T2CalibrationLimit, RelTol=1e-12);
+            testCase.verifyEqual(inspector.HotellingT2Limit, limits.T2PredictionLimit, RelTol=1e-12);
+        end
+
+        function pcaWithANullComponentUsesItsRank(testCase)
+            % PCA with the default NumComponents ([], all) on N <= P data
+            % keeps N components, the last null (the centred rank is
+            % N-1). T² sums the N-1 informative ones, and the limits are
+            % those of A = N-1: PredictionLimit finite (it was NaN with
+            % A = N), CalibrationLimit undefined (N-A-1 = 0), so
+            % Cohort="calibration" is an error instead of flagging nothing.
+            stream = RandStream('mt19937ar', 'Seed', 2027);
+            n = 6;
+            X = randn(stream, n, 9);
+            pca = fit(patworks.decomposition.PCA(), X);
+            testCase.assumeEqual(double(pca.NumComponentsFitted), n);
+            detector = fit(patworks.outliers.HotellingT2(pca, Confidence=0.9), X);
+            testCase.verifyEqual(detector.NumInformativeComponents, n - 1);
+            A = n - 1; c = 0.9;
+            x = betaincinv(c, A/2, (n-A)/2);
+            testCase.verifyEqual(detector.PredictionLimit, ...
+                A*(n^2-1)/(n*(n-A)) * (n-A) * x / (A * (1-x)), RelTol=1e-10);
+            testCase.verifyTrue(isnan(detector.CalibrationLimit));
+            testCase.verifyError(@() predict(detector, X, Cohort="calibration"), ...
+                'patworks:outliers:NoCalibrationLimit');
+            % T² of the calibration rows on N-1 informative components:
+            % the leverage identity sum = (N-1)*A over the rows.
+            testCase.verifyEqual(sum(detector.predictResiduals(X)), (n-1)*A, RelTol=1e-10);
         end
 
         function robustPLSDistancesAndCutoffs(testCase)

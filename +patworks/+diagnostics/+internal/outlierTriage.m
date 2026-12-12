@@ -53,7 +53,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     end
 
     % T² and Q of the calibration cohort. T² uses score variances with an
-    % N-1 divisor for every model, with the exact limit of a calibration
+    % N-1 divisor for every model, with the limit of a calibration
     % row for the calibration cohort and of a new row for the others
     % (Tracy, Young & Mason 1992): for PLS those of HotellingT2 (the same
     % definition), for PCR those of the PCA part (pcrLatent).
@@ -125,7 +125,7 @@ function result = outlierTriage(model, XTrain, YTrain, options)
     % Every statistic uses the same STABLE components (Limits.
     % StableComponents). When a PLS has fewer than it was asked for:
     % - T² sums the stable scores over their N-1 variances, against the
-    %   exact limits for STABLE components (hotellingLimits(N, STABLE, C)),
+    %   limits for STABLE components (hotellingLimits(N, STABLE, C)),
     %   not for NumComponents;
     % - Cook's distance is that of the informative design [1 T(:,1:STABLE)]
     %   (rank DesignRank): the null scores are exactly zero, so the fitted
