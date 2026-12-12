@@ -1073,7 +1073,8 @@ calibration rows (`Role` "calibration", or every row without a `Role`), and
 the other rows projected. With no input it opens the bundled beer data with
 a PLS model of 4 components. Explore is the unsupervised look *before*
 modelling (PCA); Diagnostics is *one supervised model*, so its latent space
-is labelled with the model (*PLS · 4 LV T²*), never as a PCA.
+is labelled with the model (*PLS · 4 LV T²*, *PCR · 5 PC T²*), never as a
+PCA.
 
 The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (`app.Available`),
@@ -1082,14 +1083,20 @@ nothing is hidden:
 - **Any model.** Predicted against reference and residuals (against the
   reference, the row or a numeric sample column), or for a classifier the
   score of one class (**Class**, `setClass(app, "virginica")`; the
-  `PredictionGateway` score, the k-NN vote share or the SIMCA reduced
-  distance). **CV** (R, `runCrossValidation(app)`) cross-validates the
+  `PredictionGateway` score: the PLS-DA margin or centroid distance, the
+  k-NN vote share, the negative SIMCA reduced distance
+  −√((Q/Q_lim)² + (T²/T²_lim)²)). **CV** (R, `runCrossValidation(app)`) cross-validates the
   unfitted model on the calibration rows: `Model=`, or `Recipe=` plus the
   catalogue estimator with the fitted settings, on `Splits=` (default: the
-  [shared design](#default-cross-validation)); its predictions can then be
-  shown. **Importance** (I) runs
+  [shared design](#default-cross-validation)), refitted on every response
+  the model was fitted on (a PLS2 as a PLS2); its predictions can then be
+  shown for a regression model (a classifier's out-of-fold labels are no
+  class scores, so its CV toggle stays off and says so). **Importance** (I) runs
   `patworks.explain.permutationImportance` on the rows that are not
-  calibration rows (labels and accuracy for a classifier) and **Shapley**
+  calibration rows and have a reference or label (labels and accuracy for
+  a classifier); without such rows it runs on the calibration rows and
+  says so: `result(app).ImportanceOn` and the plot read *40 calibration
+  rows (training data: optimistic)*. **Shapley**
   (S) `patworks.explain.permutationShapley` for the selected sample (or the
   first 8 rows of the table), drawn as steps over the axis with the mean
   |SHAP| of every explained row. Both group the variables into contiguous
@@ -1097,17 +1104,43 @@ nothing is hidden:
   default, at most 32), or **GroupBy** "ranges" when the model has a
   `RangeSelector`. The Shapley background is at most **Background** (32,
   at most 64) calibration rows drawn with **Seed**; **Permutations**,
-  **Repeats** and **MaxEvaluations** are in the form. Nothing of this
-  runs before you press it; Esc stops Shapley between samples.
-- **Latent-variable models.** For PLS regression the sample triage of
-  [`sampleDiagnostics`](DIAGNOSTICS.md): the Williams plot (leverage against
-  studentized residual, |2| lines), T² against Q with their limits and
-  Cook's distance (`"conditional"`, or `setMethod(app, "refit")`); for a
-  selected sample its Q and T² contributions over the axis against the
-  calibration range, its Q and T² for 1 to A components and the inner
-  relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
-  ...) show the scores and loadings of the fitted object; the triage views
-  say that `sampleDiagnostics` supports PLS regression only.
+  **Repeats** and **MaxEvaluations** are in the form. **Effects** (E,
+  `computeEffects(app)`) runs `patworks.explain.partialDependence` (with
+  the ICE curves) and `accumulatedLocalEffects` of one column, the middle
+  column of the group **Interval** of the form, over the calibration rows
+  only, with **GridPoints** and **Bins** (a classifier: the score of its
+  class); `result(app)` holds them as `PartialDependence` and `ALE`.
+  Nothing of this runs before you press it. Esc stops Shapley between
+  samples and importance between groups (one `permutationImportance` call
+  per group; the shuffles come from the seed before any group, so the
+  groups together equal the one call the code writes, and pressing I again
+  resumes).
+- **Latent-variable models.** For PLS, PCR, PLS-DA, RobustPLS and
+  KernelPLS the sample triage of [`sampleDiagnostics`](DIAGNOSTICS.md),
+  with the views each model defines
+  (`patworks.diagnostics.sampleDiagnosticsSupport`): the Williams plot
+  (leverage against studentized residual, |2| lines; PLS, PCR, KernelPLS),
+  T² against Q with their limits (PLS, PCR, PLS-DA, and the squared robust
+  distances of RobustPLS) and Cook's distance (PLS, PCR; `"conditional"`,
+  or `setMethod(app, "refit")`, one deleted row at a time so that Esc stops
+  it, with a table identical to `sampleDiagnostics(..., Method="refit")`).
+  RobustPLS has the robust outlier map of Hubert & Vanden Branden (2003)
+  instead of the Williams plot: score distance against standardized
+  residual with their cutoffs, the points coloured by region (regular,
+  vertical outlier, good and bad leverage point) and its T² and Q named as
+  the squared score and orthogonal distances. On T² vs Q each cohort is
+  held to its own T² limit (T2 / ReducedT2): when the prediction limit of
+  new rows differs from the calibration limit both are drawn and named.
+  Cook's distance is a statistic of the calibration rows only: new rows
+  have none (NaN; they are triaged on the prediction-form |studentized
+  residual| > 2), stay on the map in grey on the axis, keyed *not
+  applicable*, and the info line says how many. A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+  the class indicator of the selected **Class**. For a selected sample: its
+  Q and T² contributions over the axis against the calibration range (PLS,
+  PLS-DA; for SIMCA those of the selected class model,
+  `modelContributions(..., Class=)`), its Q and T² for 1 to A components
+  (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
+  latent model shows the scores and loadings of the fitted object.
 - **Parameters of the fitted object**, only where they exist: coefficients
   over the axis (MLR, PCR, PLS), dual coefficients with the support
   vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -1128,11 +1161,24 @@ rows, also when the curation removed an earlier scan): a **proposal** that this 
 never applies. Hand it to the [Data](#data) window (`Curation=`), which
 decides.
 
-`result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `Shapley` (one
-result per row of `ShapleyRows`), `Flags`, `Curation` and `Restore`;
+A model fitted on one response of data with several is diagnosed on that
+response only (`sampleDiagnostics(fitted, d.response(k), ...)` in the
+code), so a PLS1 on corn opens like one on beer. A model with another
+number of outputs than the data has responses is refused
+(`patworks:app:ResponseMismatch`): give the data with the model's
+responses only (`d.response(...)`), never paired by position. The table
+lists the most atypical rows first: T² and Q over their limits, Cook's
+distance over 4/N, and for a row without Cook's distance (a new row) its
+prediction-form |studentized residual| / 2 (RobustPLS: its |standardized
+residual| over the cutoff). With a matrix `X`, class labels `Y` may be
+numbers.
+
+`result(app)` returns `Table`, `Limits`, `CV`, `Importance`, `ImportanceOn`, `Shapley` (one
+result per row of `ShapleyRows`), `PartialDependence`, `ALE`, `Flags`,
+`Curation` and `Restore`;
 `generateCode(app)` writes the same calls (`sampleDiagnostics`, or `predict`
 and the table; the groups and the background explicitly) and reproduces
-them exactly (`isequal`). On 500 × 2000 spectra a PLS model opens within the
+them exactly (`isequaln`: Cook's distance is NaN for new rows). On 500 × 2000 spectra a PLS model opens within the
 3 s budget: the table and the maps are the only work done on opening.
 
 ```matlab
@@ -1142,7 +1188,7 @@ fitted = fit(patworks.regression.PLS(NumComponents=4), cal);
 app = patworks.app.Diagnostics(fitted, d, Visible="off");
 flag(app, 3, "check the cuvette");
 r = result(app);
-isequal(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true
+isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true (NaN where a statistic is not defined)
 close(app)
 ```
 

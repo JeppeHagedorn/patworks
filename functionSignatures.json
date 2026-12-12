@@ -848,7 +848,7 @@
   "patworks.app.Diagnostics.showDrill": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
-      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley'}"]}
+      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','spectrum','loadings','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale'}"]}
     ]
   },
   "patworks.app.Diagnostics.setMethod": {
@@ -1244,7 +1244,8 @@
       {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
       {"name": "Convention", "kind": "namevalue", "type": [["choices={'native','vendor'}"]]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
-      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]}
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Class", "kind": "namevalue"}
     ]
   },
   "patworks.diagnostics.regressionInfluence": {
@@ -1256,7 +1257,8 @@
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "SampleMetadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "Method", "kind": "namevalue", "type": [["choices={'conditional','refit'}"]]},
-      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+      {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
+      {"name": "RefitRows", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]}
     ]
   },
   "patworks.diagnostics.sampleDiagnostics": {
@@ -1264,12 +1266,18 @@
       {"name": "model", "kind": "required"},
       {"name": "data", "kind": "required"},
       {"name": "Y", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Labels", "kind": "namevalue"},
       {"name": "TrainingRows", "kind": "namevalue", "type": [["logical", "vector"], ["numeric", "vector", "integer", "positive"]]},
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Method", "kind": "namevalue", "type": [["choices={'conditional','refit'}"]]},
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]},
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.diagnostics.sampleDiagnosticsSupport": {
+    "inputs": [
+      {"name": "model", "kind": "required"}
     ]
   },
   "patworks.diagnostics.plsInnerRelations": {

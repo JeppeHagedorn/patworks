@@ -1,10 +1,15 @@
-function data=influenceRefit(data,context,nJobs)
+function data=influenceRefit(data,context,nJobs,rows)
     %influenceRefit - Measure explicit deleted-case prediction changes
     %   D = influenceRefit(D,C,J) refits fixed-setting native regression
     %   definitions independently after deleting each calibration row.
+    %   D = influenceRefit(D,C,J,ROWS) deletes and refits only ROWS; every
+    %   other row is NaN with status "not-requested". Each deleted fit is
+    %   independent of the others, so a row's value does not depend on ROWS.
     %
     %   See also patworks.diagnostics.regressionInfluence
     n=size(context.RawX,1);paths=numel(context.Counts);q=size(context.Y,2);
+    if nargin<4,rows=(1:n).';end
+    rows=reshape(rows,[],1);
     names=fieldnames(context.Metadata);
     featureFields=["XAxis","XAxisUnits","FeatureNames","FeatureUnits"];
     for index=1:numel(names)
@@ -20,16 +25,16 @@ function data=influenceRefit(data,context,nJobs)
                 'A prefix with a previously fitted model dependency needs an explicit fresh-fit definition; it cannot be silently reused during deletion.');
         end
     end
-    execution=patworks.internal.parallelPlan(n,NJobs=nJobs, ...
-        WorkEstimate=double(n)*numel(context.RawX)*max(context.Counts), ...
+    execution=patworks.internal.parallelPlan(numel(rows),NJobs=nJobs, ...
+        WorkEstimate=double(numel(rows))*numel(context.RawX)*max(context.Counts), ...
         TaskName="deleted-case regression influence");
     reference=struct('Predictions',data.ModelPredictions,'ResidualScale',data.ResidualScale, ...
         'Denominator',reshape(data.DesignRank,1,1,[]).*data.ScaledResidualEnergy./reshape(data.ResidualDF,1,1,[]));
-    parts=patworks.internal.executeTasks(@(row)deletedFit(row,context,reference),execution);
-    distance=NaN(n,q,paths);defined=false(n,q,paths);status=strings(n,paths);
+    parts=patworks.internal.executeTasks(@(task)deletedFit(rows(task),context,reference),execution);
+    distance=NaN(n,q,paths);defined=false(n,q,paths);status=repmat("not-requested",n,paths);
     identifiers=strings(n,paths);messages=strings(n,paths);
-    for row=1:n
-        part=parts{row};
+    for task=1:numel(rows)
+        row=rows(task);part=parts{task};
         for path=1:paths
             status(row,path)=part.Status(path);identifiers(row,path)=part.Identifier(path);messages(row,path)=part.Message(path);
             if part.Status(path)~="ok",continue;end
@@ -47,7 +52,7 @@ function data=influenceRefit(data,context,nJobs)
     data.ExactEndToEndRefit=true;data.ExactClassicalCook=context.IsMLR && isempty(context.Prefix);
     data.RefitStatus=status;data.RefitErrorIdentifier=identifiers;data.RefitMessage=messages;
     data.ComponentFitStrategy="one maximum-component model per deleted row";
-    data.PlannedDeletedFits=n;data.SuccessfulDeletedFits=nnz(cellfun(@(p)all(p.Status=="ok"),parts));
+    data.PlannedDeletedFits=numel(rows);data.SuccessfulDeletedFits=nnz(cellfun(@(p)all(p.Status=="ok"),parts));
     data.Execution=execution;
 end
 

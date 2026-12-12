@@ -114,6 +114,37 @@ All notable changes to **PATworks** are documented in this file.
   its message. `result(app).Comparison` gains `Test` "McNemar", `Paired`,
   `Message`, `CVPaired` and `CVMessage`, and the generated code makes the
   same calls. The confusion plots' headings use `TileHeader`.
+- `patworks.diagnostics.sampleDiagnostics` now also takes PCR, PLS-DA,
+  RobustPLS and KernelPLS (alone or ending a `Pipeline`), with only the
+  statistics that are defined for each: PCR has every column (T² and Q of
+  its PCA part, N−1 score variances; residuals, leverage and Cook's distance
+  of the regression on the scores; `FitIntercept=false` is refused);
+  PLS-DA has T², Q, leverage and the residual of the 0/1 indicator of class
+  `Response` plus `Class` and `PredictedClass` (no studentized residual, no
+  Cook's distance: no published definition applies); RobustPLS has the
+  robust score and orthogonal distances, their cutoffs (Hubert & Vanden
+  Branden 2003; recomputed at `Confidence` from the training rows) and a
+  standardized residual, also as `T2`/`Q` (squared distances); KernelPLS has
+  the exact feature-space leverage and studentized residual. Unavailable
+  columns are `NaN`; the limits gain `ModelKind`, `Unavailable` (column and
+  reason), `TrainingOnly` (columns defined for training rows only) and
+  `References`, and `T2CalibrationLimit` and `T2PredictionLimit` (see the
+  numerical changes; `T2Critical` is kept and equals `T2CalibrationLimit`). RobustPLS archetypes
+  follow the robust outlier maps ("vertical-outlier", "bad-leverage",
+  "good-leverage", "spectral-residual", "inlier"). Spectra with `NaN` or
+  `Inf` raise `patworks:diagnostics:MissingValues` (also for a PLS fitted
+  with `MissingX="em"`, which is supported on complete data). New `Labels=` gives the class labels of a
+  numeric matrix for PLS-DA. A Pipeline whose prefix is not deterministic
+  and row-preserving now raises `patworks:diagnostics:UnsupportedModel`
+  (was `patworks:diagnostics:InfluencePrefix`). PCR and PLS-DA are pinned
+  to independent NumPy references in
+  `tests/fixtures/sample_diagnostics_reference.json` (the PLS numbers are
+  unchanged). `OutlierTriagePlot` accepts PCR through the same kernel.
+- `patworks.diagnostics.sampleDiagnosticsSupport(model)`: whether
+  `sampleDiagnostics` accepts a model (fitted or not), which columns it
+  fills, and the reason for each column it leaves empty, without computing
+  anything or raising an error; for the Diagnostics window. See
+  `docs/DIAGNOSTICS.md`.
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
   Preprocessing, Variable selection, Model / Classification, Diagnostics
@@ -180,6 +211,54 @@ All notable changes to **PATworks** are documented in this file.
   class distances). Flags with a reason give a `patworks.Curation`
   proposal that is never applied. `Curation=`, `Estimator=`, `Restore=`;
   `result(app)` equals `eval(generateCode(app))`. See `docs/APPS.md`.
+- `patworks.app.Diagnostics` closes its gaps: the sample triage for PCR,
+  PLS-DA, RobustPLS and KernelPLS with the views each model defines
+  (`sampleDiagnosticsSupport`; Williams plot, T² vs Q, Cook's distance) and
+  the one-line reason for the others, the latent space labelled by model
+  (*PCR · 5 PC T²*), PLS-DA diagnosed for the selected class; SIMCA Q and
+  T² contributions of the selected class model; a real class score for
+  SIMCA and k-NN, so importance and Shapley values run on it; partial
+  dependence and ALE of a picked axis interval on the calibration rows
+  (Effects, E; `computeEffects`, `result(app).PartialDependence` and
+  `.ALE`, settings Interval, GridPoints, Bins); Esc stops permutation
+  importance between groups and a refit Cook's distance between deleted
+  rows, and pressing again resumes. Both run in chunks whose combined
+  result is identical to the single call the generated code makes.
+  Review fixes: a single-response model on data with several responses
+  opens (the triage gets the model's own response, `d.response(k)`);
+  cross-validation refits on every response the model was fitted on (a
+  PLS2 as a PLS2); a classifier's CV toggle is off and says why (no
+  out-of-fold class scores); permutation importance says which rows it
+  uses (`result(app).ImportanceOn`, *training data: optimistic* without
+  held-out rows) and leaves out held-out rows without a class label.
+  Second review: a model whose outputs do not match the data's responses
+  is refused (`patworks:app:ResponseMismatch`) instead of pairing them by
+  position; the table order counts the prediction-form |studentized| / 2
+  of rows without Cook's distance and RobustPLS's standardized residual;
+  a Restore with a refit Cook's distance it cannot reuse opens with
+  "conditional" (nothing computed on opening); R is ignored during a run;
+  importance of classifiers with numeric or categorical labels compares
+  the labels in the type `predict` returns; the T² contributions sum to
+  the table's (N−1) T²; a matrix with numeric class labels opens.
+- `patworks.diagnostics.sampleDiagnostics`: a rank-deficient PLS (fewer
+  stable components than `NumComponents`) is diagnosed with the closed-form
+  studentized residual on its stable components (`limits.StableComponents`)
+  instead of raising `patworks:outliers:SingularScores`; RobustPLS
+  orthogonal distances at rounding level are 0 (as RobustPLS counts them),
+  so a rank-A X has no orthogonal outliers and a readable `ReducedQ`.
+- `patworks.diagnostics.modelContributions(simca, X, Class=label)`: the Q
+  and T² contributions of one class model of a fitted SIMCA (its PCA in
+  class-centred, or autoscaled, units); new errors
+  `patworks:diagnostics:ClassRequired`, `UnknownClass`, `ClassOption`.
+- `patworks.diagnostics.regressionInfluence(..., Method="refit",
+  RefitRows=rows)`: refit only those calibration rows (others NaN, status
+  `"not-requested"`), each value equal to the one of a full refit.
+- `patworks.explain.PredictionGateway` scores SIMCA (the negative reduced
+  distance −√((Q/Q_lim)² + (T²/T²_lim)²) to the class model, the distance
+  of its `Rule="combined"` and `NearestClass`) and k-NN classifiers (the
+  weighted vote share, `predictProba`) with `ClassLabel=`; both raised
+  `patworks:explain:Prediction` or `ClassScoresUnavailable` before. Other
+  models are unchanged.
 - App catalogue: the `Diagnostics` field of an estimator descriptor also
   takes `"innerRelations"`, `"scores"`, `"loadings"`, `"coefficients"`,
   `"alphas"`, `"neighbors"`, `"importance"` and `"shapley"`; the four
@@ -913,6 +992,53 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change (pre-1.0 core audit)
 Each of these changes numbers a careful user would call wrong before.
+- Per-sample triage (`sampleDiagnostics`, `OutlierTriagePlot`, the outlier
+  triage of `summarizeWorkflow`), PLS models; every change is pinned in
+  `tests/fixtures/sample_diagnostics_reference.json` against scipy/NumPy
+  closed forms:
+  - `T2`: score variances on an N−1 divisor, as for PCA and PCR (was N
+    for PLS): every PLS T² value is multiplied by (N−1)/N (13/14 = 0.929 in
+    the fixture).
+  - `ReducedT2` and the T² limit: the single A(N−1)/(N−A)·F limit for every
+    row (`T2Critical`, which now equals `T2CalibrationLimit`) is replaced by
+    `T2CalibrationLimit`
+    = (N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2) for training rows and
+    `T2PredictionLimit` = A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) for new rows
+    (Tracy, Young & Mason 1992); `ReducedT2` divides each row by the limit
+    of its cohort (fixture, N=14, A=2, C=0.95: 5.0697 and 9.0194 on the
+    N−1 scale, was 8.4181 for every row against N-divisor T²), so the T²
+    part of `Archetype` can change.
+  - `CooksDistance` and `NormalizedCooksD` of non-training rows are `NaN`
+    (was e²h/((A+1)s²(1−h)²) with h capped at 0.95, not a deletion
+    statistic). The "influential-assay-suspect" class of a non-training row
+    now needs a prediction-form |studentized residual| > 2 (was Cook's
+    > 4/N and |studentized| > 2); the 3-D triage view draws test rows at
+    Cook's = 0.
+  - `Leverage` of non-training rows: 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the
+    calibration scores, not capped at 0.95 (was a least-squares
+    leverage-per-T² fit, capped), the same h as `StudentizedResidual`;
+    changes only rows with h > 0.95 (to rounding).
+  - `StudentizedResidual` of non-training rows uses that uncapped h (via
+    `StudentizedResiduals`); changes only rows with h > 0.95.
+  Training-row leverage, studentized residual, Cook's distance, Q and its
+  limit are unchanged.
+- `PLSInspector.getRegressionStats` on a "train" split that is not the
+  model's whole calibration set (for example a subset) now gives every row
+  the prediction form e/(s√(1+h)); the calibration form e/(s√(1−h)) is kept
+  for the model's own calibration rows only.
+- Studentized residuals have one definition across the library, that of
+  `patworks.outliers.StudentizedResiduals`: s² = SSE_cal/(N−A−1) and
+  h = 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the calibration scores; calibration
+  rows e/(s√(1−h)), new rows e/(s√(1+h)). `PLSInspector.getRegressionStats`
+  (and the inspector's studentized-versus-leverage view, its diagnostics
+  table and their limit) now returns the detector's values; it used N−A,
+  no 1/N and, for test and validation splits, that split's own SSE and
+  T'T, which gave values too large by about √((N−A)/(N−A−1)) and NaN for a
+  far new sample (h > 1). `sampleDiagnostics`, `OutlierTriagePlot` and
+  `summarizeWorkflow` also take the values from the detector for PLS (they
+  already used N−A−1 and 1/N, so only rows whose leverage was capped at
+  0.95 change; see the triage entry above).
+  `patworks.outliers.internal.leverage` is unchanged.
 - `preprocessing.OSC(Method="wold")` (the default) follows Wold et al.
   (1998): from the first principal component score t it iterates t* = t
   orthogonalised to y, w from a generalised inverse of X (X*w = t*) and

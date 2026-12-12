@@ -29,7 +29,8 @@ the reason.</p>
 <tr><td>How do T² and Q change with the LV count?</td><td>Cumulative Q/T² paths</td><td><code>patworks.diagnostics.latentDiagnostics(model, Xcal)</code></td></tr>
 <tr><td>Which samples predict badly whichever subset trains the model?</td><td>Monte Carlo CV outlier map</td><td><code>patworks.outliers.mccvOutlierMap(template, X, y)</code></td></tr>
 <tr><td>Flag new samples in code</td><td>Detector objects</td><td><code>patworks.outliers.QResiduals(model).fit(Xcal)</code></td></tr>
-<tr><td>Every per-sample statistic of a PLS model in one table</td><td>Sample diagnostics</td><td><code>patworks.diagnostics.sampleDiagnostics(model, d)</code></td></tr>
+<tr><td>Every per-sample statistic of a PLS, PCR, PLS-DA, robust or kernel PLS model in one table</td><td>Sample diagnostics</td><td><code>patworks.diagnostics.sampleDiagnostics(model, d)</code></td></tr>
+<tr><td>Which of those columns a model has, and why not the others</td><td>Support query</td><td><code>patworks.diagnostics.sampleDiagnosticsSupport(model)</code></td></tr>
 <tr><td>Explore linked views by clicking</td><td>Inspector</td><td><code>patworks.inspect(model, d)</code></td></tr>
 <tr><td>Plot any two diagnostics against each other</td><td>Diagnostic scatter</td><td><code>showDiagnostic(patworks.inspect(model, d))</code></td></tr>
 </tbody>
@@ -123,6 +124,12 @@ amplitudes (<code>QAmplitude</code>, <code>T2Amplitude</code>) and their squares
 amplitudes before summing. The T² split across variables uses the
 orthonormal polar factor of the loadings: it is one well-defined allocation,
 not a unique physical attribution.</p>
+<p>A fitted <code>SIMCA</code> has one PCA per class: `modelContributions(simca, X,
+Class="versicolor")` splits Q and T² of that class model (in its centred,
+and with <code>Scale=true</code> autoscaled, units), so the row sums are the
+<code>QResiduals</code> and <code>HotellingT2</code> columns of that class in
+<code>diagnostics(simca, X)</code>. <code>Class=</code> is required for SIMCA and refused for
+other models.</p>
 <h2 id="check-the-inner-relations">Check the inner relations</h2>
 <pre><code class="language-matlab">for a = 1:4
     patworks.plot.innerRelation(model, cal, Component=a);
@@ -164,6 +171,7 @@ and reports, and give the same values as the interactive views:</p>
 <tr><td><code>plsInnerRelations(model, X, Y)</code></td><td>X scores t and response scores u for each PLS LV</td></tr>
 <tr><td><code>regressionInfluence(model, Xcal, Ycal)</code></td><td>Cook's distance, leverage and residuals for every LV count</td></tr>
 <tr><td><code>sampleDiagnostics(model, d)</code></td><td>One table row per sample: reference, prediction, leverage, studentized residual, T², Q, Cook's distance, the same scaled by their limits, and the triage archetype</td></tr>
+<tr><td><code>sampleDiagnosticsSupport(model)</code></td><td>Whether <code>sampleDiagnostics</code> accepts a model, which columns it fills and why the others are empty, without computing anything</td></tr>
 <tr><td><code>summarizeWorkflow(model, Xcal, Ycal)</code></td><td>A struct and JSON summary: steps, metrics, outlier triage, warnings</td></tr>
 </tbody>
 </table>
@@ -171,16 +179,18 @@ and reports, and give the same values as the interactive views:</p>
 (<code>patworks.inspector.latentDiagnostics</code>, ...) still work and return the same
 result.</p>
 <h3 id="one-table-per-sample">One table per sample</h3>
-<p><code>sampleDiagnostics</code> takes a fitted PLS model (alone or at the end of a
-<code>Pipeline</code>) and the whole data set, and returns one row per row of the data,
-in its order, with <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (which scan with that ID,
-as <code>patworks.Curation</code> counts it) and <code>Cohort</code> first, so a row can be
+<p><code>sampleDiagnostics</code> takes a fitted PLS, PCR, PLS-DA, robust PLS or kernel
+PLS model (alone or at the end of a <code>Pipeline</code> of deterministic
+preprocessing) and the whole data set, and returns one row per row of the
+data, in its order, with <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (which scan with
+that ID, as <code>patworks.Curation</code> counts it) and <code>Cohort</code> first, so a row can be
 excluded with <code>Curation.excludeSamples(..., Occurrence=...)</code>. The training
 rows (by default those with <code>Role</code> "calibration") are the samples the model
 was fitted on: they alone set the T² and Q limits, the centring and the
 residual variance. Every other row is projected into the fitted model as a
-new sample; its leverage and Cook's distance are screening values, not
-deletion statistics.</p>
+new sample: its leverage is the hat value against the calibration scores,
+its studentized residual has the prediction form, and it has no Cook's
+distance (<code>NaN</code>: a row outside the fit has no deletion influence).</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 model = fit(patworks.regression.PLS(NumComponents=4), d.role(&quot;calibration&quot;));
 [T, limits] = patworks.diagnostics.sampleDiagnostics(model, d);
@@ -189,11 +199,99 @@ disp(T(1:5, [&quot;Row&quot; &quot;SampleID&quot; &quot;Cohort&quot; &quot;Lever
 <p>The numbers are those of the outlier triage plot
 (<code>patworks.plotting.OutlierTriagePlot</code>) and of <code>summarizeWorkflow</code>. Cook's
 distance uses <code>Method=&quot;conditional&quot;</code> (the fitted LVs held fixed) unless you
-ask for <code>Method=&quot;refit&quot;</code>. Only continuous PLS is supported; any other model
-raises <code>patworks:diagnostics:UnsupportedModel</code>. For PCR and MLR use
-<code>regressionInfluence</code> (leverage and Cook's distance), for PCA the
-<code>HotellingT2</code> and <code>QResiduals</code> detectors; non-latent models (LS-SVM, k-NN,
-...) have residuals only.</p>
+ask for <code>Method=&quot;refit&quot;</code>.</p>
+<p><strong>T²</strong> divides each score by its variance on an N−1 divisor, for every
+model. Training rows are compared with the exact limit of a calibration row,
+(N−1)²/N·Beta⁻¹(C; A/2, (N−A−1)/2), and other rows with the limit of a new
+row, A(N²−1)/(N(N−A))·F⁻¹(C; A, N−A) (Tracy, Young &amp; Mason 1992); the
+second output holds both (<code>T2CalibrationLimit</code>, <code>T2PredictionLimit</code>) and
+<code>ReducedT2</code> divides each row by the limit of its cohort, so it is comparable
+across models. These are <code>HotellingT2</code>'s <code>CalibrationLimit</code> and
+<code>PredictionLimit</code> (rescaled for its N divisor of PLS scores).</p>
+<p><strong>The triage archetype</strong> of a training row flags a reference value as
+"influential-assay-suspect" when Cook's distance is above 4/N and the
+studentized residual above 2; a new row has no Cook's distance, so its
+prediction-form studentized residual above 2 is the signal (leverage enters
+through √(1+h)).</p>
+<p><strong>The studentized residual</strong> counts the intercept as a parameter: with the
+residual variance of the training rows, s² = SSE/(N−A−1), and the leverage
+h = 1/N + (t−t̄)(Tc'Tc)⁻¹(t−t̄)' from the centred calibration scores, a
+training row gets e/(s√(1−h)) (the internally studentized residual, Cook &amp;
+Weisberg 1982) and any other row e/(s√(1+h)) (the prediction-error form,
+finite however far the sample lies). For PLS the values are those of
+<code>patworks.outliers.StudentizedResiduals</code> fitted on the training rows, as in
+<code>PLSInspector</code>; PCR and kernel PLS use the same formula.</p>
+<h3 id="which-models-which-columns">Which models, which columns</h3>
+<p>Not every statistic is defined for every model. A column a model does not
+define is <code>NaN</code> in every row, and <code>sampleDiagnosticsSupport</code> says why, before
+you call <code>sampleDiagnostics</code>:</p>
+<pre><code class="language-matlab">S = patworks.diagnostics.sampleDiagnosticsSupport(patworks.classification.PLSDA());
+S.Supported      % true
+S.Available      % columns with numbers
+S.Unavailable    % table: Column, Reason
+S.TrainingOnly   % table: columns with numbers for training rows only</code></pre>
+<p>It returns <code>Supported</code>, <code>ModelKind</code>, <code>Estimator</code>, <code>Reason</code> (the message of
+<code>patworks:diagnostics:UnsupportedModel</code> when not supported), <code>Columns</code>,
+<code>Available</code>, <code>Unavailable</code>, <code>TrainingOnly</code> (for PLS and PCR, Cook's
+distance), <code>Limits</code> (the fields of the second output) and <code>References</code>. It
+needs no fitted model and never raises an error. The data can still be
+refused: spectra with <code>NaN</code> or <code>Inf</code> raise <code>patworks:diagnostics:MissingValues</code>
+(also for a model fitted with <code>MissingX=&quot;em&quot;</code>), and training rows that are
+not the model's calibration samples
+<code>patworks:diagnostics:InfluenceCalibrationOnly</code>.</p>
+<p>A PLS that extracted fewer stable components than <code>NumComponents</code> (a
+rank-deficient X, for example SNV on three variables with three
+components) is still diagnosed: its studentized residual uses the closed
+form on the informative components only, and <code>limits.StableComponents</code>
+gives their number (equal to <code>NumComponents</code> otherwise).</p>
+<table>
+<thead><tr><th>Model</th><th>T², Q</th><th>Leverage</th><th>Residual</th><th>Studentized</th><th>Cook's distance</th><th>Extra columns</th></tr></thead>
+<tbody>
+<tr><td><code>PLS</code></td><td>Hotelling T² with the calibration and new-row limits; Q with the Jackson–Mudholkar limit</td><td>hat value of [1 T]</td><td>y</td><td>yes</td><td>Cook (1977), training rows</td><td></td></tr>
+<tr><td><code>PCR</code> (<code>FitIntercept=true</code>)</td><td>those of its PCA part, as <code>HotellingT2</code> and <code>QResiduals</code> on a PCA</td><td>hat value of [1 T]</td><td>y</td><td>yes</td><td>Cook (1977), training rows</td><td></td></tr>
+<tr><td><code>PLSDA</code></td><td>as PLS (PLS2 on class indicators)</td><td>hat value of [1 T]</td><td>class indicator of class <code>Response</code> (0/1) minus its fitted value</td><td>—</td><td>—</td><td><code>Class</code>, <code>PredictedClass</code></td></tr>
+<tr><td><code>RobustPLS</code></td><td>squared robust score and orthogonal distances, limits their squared cutoffs</td><td>—</td><td>y</td><td>— (see <code>StandardizedResidual</code>)</td><td>—</td><td><code>ScoreDistance</code>, <code>OrthogonalDistance</code>, <code>StandardizedResidual</code></td></tr>
+<tr><td><code>KernelPLS</code></td><td>—</td><td>exact, in feature space</td><td>y</td><td>yes</td><td>—</td><td></td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>PCR</strong> regresses y on the scores of a PCA of the spectra, so T² and Q are
+the PCA's and the regression statistics are those of least squares on
+[1 T] (<code>regressionInfluence</code>). Without an intercept the scores are not
+centred and T² is undefined, so <code>FitIntercept=false</code> is not supported.</li>
+<li><strong>PLS-DA</strong> is PLS2 on 0/1 class indicators (Barker &amp; Rayens 2003). T², Q
+and leverage come from its latent space. Give the class with <code>Response=</code>
+(an index into <code>model.Classes</code>): <code>Reference</code> is that class's indicator
+(<code>NaN</code> for a missing or unknown label), <code>Predicted</code> its fitted value and
+<code>Residual</code> the per-class score residual. A 0/1 response has no Gaussian
+error model, so there is no studentized residual, and no published Cook's
+distance applies to the nearest-centroid classifier, so <code>CooksDistance</code>
+is <code>NaN</code>. Labels come from the data's class column, or <code>Labels=</code> for a
+matrix.</li>
+<li><strong>RobustPLS</strong> (RSIMPLS) reports the diagnostics of Hubert &amp; Vanden Branden
+(2003, section 5): the robust score distance with cutoff √χ²(C; A), the
+orthogonal distance with cutoff (m + s·z_C)^(3/2) from the univariate MCD
+of OD^(2/3) of the training rows, and the residual over the robust
+residual SD with cutoff √χ²(C; 1). <code>T2</code> and <code>Q</code> hold the squared distances,
+so <code>ReducedT2</code> and <code>ReducedQ</code> exceed 1 exactly where the distances exceed
+their cutoffs. <code>Archetype</code> follows the robust outlier maps: "vertical-outlier"
+(large standardized residual, regular score distance), "bad-leverage"
+(both large), "good-leverage" (large score distance, regular residual),
+"spectral-residual" (large orthogonal distance, regular residual) or
+"inlier". <code>Confidence</code> (0.95 by default) sets the cutoffs; at the
+model's own <code>Confidence</code> they equal its <code>ScoreCutoff</code> and
+<code>OrthogonalCutoff</code>. Leverage, the studentized residual and Cook's
+distance are least-squares statistics and are left out.</li>
+<li><strong>KernelPLS</strong> fits Ŷ = TT'Y with orthonormal, centred scores (Rosipal &amp;
+Trejo 2001), so its hat matrix is exactly 11'/N + T(T'T)⁻¹T' in feature
+space: the leverage and studentized residual are exact. T², Q (no limit
+that is exact in feature space) and Cook's distance are not reported, and
+<code>Archetype</code> is "not-assessed".</li>
+</ul>
+<p>Any other model (MLR, PCA, HuberPLS, LocallyWeightedPLS, SIMCA, non-latent
+models) raises <code>patworks:diagnostics:UnsupportedModel</code> with the reason. For
+MLR use <code>regressionInfluence</code> (leverage and Cook's distance), for PCA the
+<code>HotellingT2</code> and <code>QResiduals</code> detectors.</p>
 <h2 id="flag-samples-in-code">Flag samples in code</h2>
 <p>The detectors in <code>patworks.outliers</code> wrap a fitted model, set their limit on
 calibration data and return <code>1</code> (inlier) or <code>-1</code> (outlier) from <code>predict</code>:</p>
@@ -407,7 +505,11 @@ residual e_iq, leverage h_ii and residual variance s²_q of response q:</p>
 responses × component count), <code>Leverage</code> (samples × component count),
 <code>Residuals</code> and <code>Predictions</code>; MLR has a single full-design path. With
 <code>Method=&quot;refit&quot;</code> read <code>Definition</code>, <code>ExactClassicalCook</code>, <code>Normalizer</code> and
-<code>RefitStatus</code> before interpreting failed deletions.</p>
+<code>RefitStatus</code> before interpreting failed deletions. <code>RefitRows=</code> refits only
+the listed calibration rows (the others are NaN with status
+<code>&quot;not-requested&quot;</code>); each deleted fit is independent, so running the rows a
+few at a time gives exactly the values of one run over every row (the
+Diagnostics window does this so that Esc can stop a refit).</p>
 <h3 id="inner-relation-scores">Inner-relation scores</h3>
 <p>Let T be the X scores, Q the effective response regression loadings and F₀
 the observed responses in the model's centered (and scaled) units. For
@@ -443,6 +545,21 @@ associated with principal component analysis. <em>Technometrics</em> 21,
 <li>Cook, R.D. (1977). Detection of influential observation in linear
 regression. <em>Technometrics</em> 19, 15–18.
 <a href="https://doi.org/10.1080/00401706.1977.10489493">doi:10.1080/00401706.1977.10489493</a></li>
+<li>Hubert, M., Vanden Branden, K. (2003). Robust methods for partial least
+squares regression. <em>Journal of Chemometrics</em> 17, 537–549. (Robust score
+and orthogonal distances and their cutoffs for RSIMPLS.)</li>
+<li>Barker, M., Rayens, W. (2003). Partial least squares for discrimination.
+<em>Journal of Chemometrics</em> 17, 166–173.</li>
+<li>Rosipal, R., Trejo, L.J. (2001). Kernel partial least squares regression
+in reproducing kernel Hilbert space. <em>Journal of Machine Learning
+Research</em> 2, 97–123.</li>
+<li>Hoaglin, D.C., Welsch, R.E. (1978). The hat matrix in regression and
+ANOVA. <em>The American Statistician</em> 32, 17–22.</li>
+<li>Tracy, N.D., Young, J.C., Mason, R.L. (1992). Multivariate control
+charts for individual observations. <em>Journal of Quality Technology</em> 24,
+88–95.</li>
+<li>Cook, R.D., Weisberg, S. (1982). <em>Residuals and Influence in Regression</em>.
+Chapman &amp; Hall. (Internally studentized residuals.)</li>
 <li>Hubert, M., Rousseeuw, P.J., Vanden Branden, K. (2005). ROBPCA: a new
 approach to robust principal component analysis. <em>Technometrics</em> 47,
 64–79. (The score-distance / orthogonal-distance outlier map.)</li>

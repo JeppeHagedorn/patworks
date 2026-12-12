@@ -442,6 +442,14 @@
       "dummy": false
     },
     {
+      "name": "patworks.diagnostics.sampleDiagnosticsSupport",
+      "args": [
+        "ctx.pls"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.diagnostics.plsInnerRelations",
       "args": [
         "ctx.pls",

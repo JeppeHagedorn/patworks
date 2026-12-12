@@ -979,7 +979,8 @@ calibration rows (<code>Role</code> "calibration", or every row without a <code>
 the other rows projected. With no input it opens the bundled beer data with
 a PLS model of 4 components. Explore is the unsupervised look <em>before</em>
 modelling (PCA); Diagnostics is <em>one supervised model</em>, so its latent space
-is labelled with the model (<em>PLS · 4 LV T²</em>), never as a PCA.</p>
+is labelled with the model (<em>PLS · 4 LV T²</em>, <em>PCR · 5 PC T²</em>), never as a
+PCA.</p>
 <p>The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (<code>app.Available</code>),
 nothing is hidden:</p>
@@ -987,14 +988,20 @@ nothing is hidden:</p>
 <li><strong>Any model.</strong> Predicted against reference and residuals (against the
 reference, the row or a numeric sample column), or for a classifier the
 score of one class (<strong>Class</strong>, <code>setClass(app, &quot;virginica&quot;)</code>; the
-<code>PredictionGateway</code> score, the k-NN vote share or the SIMCA reduced
-distance). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
+<code>PredictionGateway</code> score: the PLS-DA margin or centroid distance, the
+k-NN vote share, the negative SIMCA reduced distance
+−√((Q/Q_lim)² + (T²/T²_lim)²)). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
 unfitted model on the calibration rows: <code>Model=</code>, or <code>Recipe=</code> plus the
 catalogue estimator with the fitted settings, on <code>Splits=</code> (default: the
-<a href="#default-cross-validation">shared design</a>); its predictions can then be
-shown. <strong>Importance</strong> (I) runs
+<a href="#default-cross-validation">shared design</a>), refitted on every response
+the model was fitted on (a PLS2 as a PLS2); its predictions can then be
+shown for a regression model (a classifier's out-of-fold labels are no
+class scores, so its CV toggle stays off and says so). <strong>Importance</strong> (I) runs
 <code>patworks.explain.permutationImportance</code> on the rows that are not
-calibration rows (labels and accuracy for a classifier) and <strong>Shapley</strong>
+calibration rows and have a reference or label (labels and accuracy for
+a classifier); without such rows it runs on the calibration rows and
+says so: <code>result(app).ImportanceOn</code> and the plot read <em>40 calibration
+rows (training data: optimistic)</em>. <strong>Shapley</strong>
 (S) <code>patworks.explain.permutationShapley</code> for the selected sample (or the
 first 8 rows of the table), drawn as steps over the axis with the mean
 |SHAP| of every explained row. Both group the variables into contiguous
@@ -1002,17 +1009,43 @@ axis intervals named in axis units (<em>1100–1150 nm</em>): <strong>Intervals<
 default, at most 32), or <strong>GroupBy</strong> "ranges" when the model has a
 <code>RangeSelector</code>. The Shapley background is at most <strong>Background</strong> (32,
 at most 64) calibration rows drawn with <strong>Seed</strong>; <strong>Permutations</strong>,
-<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form. Nothing of this
-runs before you press it; Esc stops Shapley between samples.</li>
-<li><strong>Latent-variable models.</strong> For PLS regression the sample triage of
-<a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>: the Williams plot (leverage against
-studentized residual, |2| lines), T² against Q with their limits and
-Cook's distance (<code>&quot;conditional&quot;</code>, or <code>setMethod(app, &quot;refit&quot;)</code>); for a
-selected sample its Q and T² contributions over the axis against the
-calibration range, its Q and T² for 1 to A components and the inner
-relation of a component. Other latent models (PCR, PLS-DA, RobustPLS,
-...) show the scores and loadings of the fitted object; the triage views
-say that <code>sampleDiagnostics</code> supports PLS regression only.</li>
+<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form. <strong>Effects</strong> (E,
+<code>computeEffects(app)</code>) runs <code>patworks.explain.partialDependence</code> (with
+the ICE curves) and <code>accumulatedLocalEffects</code> of one column, the middle
+column of the group <strong>Interval</strong> of the form, over the calibration rows
+only, with <strong>GridPoints</strong> and <strong>Bins</strong> (a classifier: the score of its
+class); <code>result(app)</code> holds them as <code>PartialDependence</code> and <code>ALE</code>.
+Nothing of this runs before you press it. Esc stops Shapley between
+samples and importance between groups (one <code>permutationImportance</code> call
+per group; the shuffles come from the seed before any group, so the
+groups together equal the one call the code writes, and pressing I again
+resumes).</li>
+<li><strong>Latent-variable models.</strong> For PLS, PCR, PLS-DA, RobustPLS and
+KernelPLS the sample triage of <a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>,
+with the views each model defines
+(<code>patworks.diagnostics.sampleDiagnosticsSupport</code>): the Williams plot
+(leverage against studentized residual, |2| lines; PLS, PCR, KernelPLS),
+T² against Q with their limits (PLS, PCR, PLS-DA, and the squared robust
+distances of RobustPLS) and Cook's distance (PLS, PCR; <code>&quot;conditional&quot;</code>,
+or <code>setMethod(app, &quot;refit&quot;)</code>, one deleted row at a time so that Esc stops
+it, with a table identical to <code>sampleDiagnostics(..., Method=&quot;refit&quot;)</code>).
+RobustPLS has the robust outlier map of Hubert &amp; Vanden Branden (2003)
+instead of the Williams plot: score distance against standardized
+residual with their cutoffs, the points coloured by region (regular,
+vertical outlier, good and bad leverage point) and its T² and Q named as
+the squared score and orthogonal distances. On T² vs Q each cohort is
+held to its own T² limit (T2 / ReducedT2): when the prediction limit of
+new rows differs from the calibration limit both are drawn and named.
+Cook's distance is a statistic of the calibration rows only: new rows
+have none (NaN; they are triaged on the prediction-form |studentized
+residual| &gt; 2), stay on the map in grey on the axis, keyed <em>not
+applicable</em>, and the info line says how many. A view a model lacks keeps its one-line reason. PLS-DA is diagnosed for
+the class indicator of the selected <strong>Class</strong>. For a selected sample: its
+Q and T² contributions over the axis against the calibration range (PLS,
+PLS-DA; for SIMCA those of the selected class model,
+<code>modelContributions(..., Class=)</code>), its Q and T² for 1 to A components
+(PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
+latent model shows the scores and loadings of the fitted object.</li>
 <li><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
 over the axis (MLR, PCR, PLS), dual coefficients with the support
 vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
@@ -1032,11 +1065,23 @@ scan named by its <code>SampleID</code> and its <code>Occurrence</code> counted 
 rows, also when the curation removed an earlier scan): a <strong>proposal</strong> that this window
 never applies. Hand it to the <a href="#data">Data</a> window (<code>Curation=</code>), which
 decides.</p>
-<p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>Shapley</code> (one
-result per row of <code>ShapleyRows</code>), <code>Flags</code>, <code>Curation</code> and <code>Restore</code>;
+<p>A model fitted on one response of data with several is diagnosed on that
+response only (<code>sampleDiagnostics(fitted, d.response(k), ...)</code> in the
+code), so a PLS1 on corn opens like one on beer. A model with another
+number of outputs than the data has responses is refused
+(<code>patworks:app:ResponseMismatch</code>): give the data with the model's
+responses only (<code>d.response(...)</code>), never paired by position. The table
+lists the most atypical rows first: T² and Q over their limits, Cook's
+distance over 4/N, and for a row without Cook's distance (a new row) its
+prediction-form |studentized residual| / 2 (RobustPLS: its |standardized
+residual| over the cutoff). With a matrix <code>X</code>, class labels <code>Y</code> may be
+numbers.</p>
+<p><code>result(app)</code> returns <code>Table</code>, <code>Limits</code>, <code>CV</code>, <code>Importance</code>, <code>ImportanceOn</code>, <code>Shapley</code> (one
+result per row of <code>ShapleyRows</code>), <code>PartialDependence</code>, <code>ALE</code>, <code>Flags</code>,
+<code>Curation</code> and <code>Restore</code>;
 <code>generateCode(app)</code> writes the same calls (<code>sampleDiagnostics</code>, or <code>predict</code>
 and the table; the groups and the background explicitly) and reproduces
-them exactly (<code>isequal</code>). On 500 × 2000 spectra a PLS model opens within the
+them exactly (<code>isequaln</code>: Cook's distance is NaN for new rows). On 500 × 2000 spectra a PLS model opens within the
 3 s budget: the table and the maps are the only work done on opening.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 cal = d.role(&quot;calibration&quot;);
@@ -1044,7 +1089,7 @@ fitted = fit(patworks.regression.PLS(NumComponents=4), cal);
 app = patworks.app.Diagnostics(fitted, d, Visible=&quot;off&quot;);
 flag(app, 3, &quot;check the cuvette&quot;);
 r = result(app);
-isequal(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true
+isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true (NaN where a statistic is not defined)
 close(app)</code></pre>
 <h2 id="workbench">Workbench</h2>
 <p><code>patworks.app.Workbench(d)</code> runs a whole workflow on the <code>SpectralData</code> <code>d</code>;
