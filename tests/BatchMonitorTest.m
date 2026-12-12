@@ -100,6 +100,26 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             testCase.verifyEqual(monitor.ThresholdMethod,"empirical-crossvalidated");
             testCase.verifyEqual(monitor.LimitMethod,"crossvalidated");
         end
+        function crossValidatedLimitsRefitPreprocessingInEveryFold(testCase)
+            % MSC learns its reference spectrum (the mean) from the rows it
+            % is fitted on. Each held-out row must be corrected with the
+            % reference of the other rows, not of all rows. Reference:
+            % leave-one-out with MSC, standardisation and PCA (SVD) by hand.
+            X=scatterData(); n=size(X,1); A=2;
+            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=A,Confidence=.8, ...
+                Preprocessing=patworks.preprocessing.MSC()),X);
+            [q,t2]=heldOutMSC(X,A,true);
+            testCase.verifyEqual(monitor.LimitQ,q,RelTol=1e-9,AbsTol=1e-12);
+            testCase.verifyEqual(monitor.LimitT2,t2,RelTol=1e-9,AbsTol=1e-12);
+            q=sort(q); position=ceil(.8*(n+1));
+            testCase.verifyEqual(monitor.QLimit,q(position),RelTol=1e-9);
+            % MSC fitted once on all rows (the rule before 0.21) gives
+            % different held-out distances: the test would see the leak.
+            [qLeak,~]=heldOutMSC(X,A,false);
+            testCase.verifyGreaterThan(max(abs(qLeak-monitor.LimitQ)./monitor.LimitQ),5e-4);
+            % compare still uses the MSC fitted on all calibration rows.
+            testCase.verifyEqual(monitor.Preprocessing.ReferenceSpectrum,mean(X,1),AbsTol=1e-12);
+        end
         function crossValidatedLimitsHoldNominalFalseAlarmRate(testCase)
             % Simulation (fixed seed): 40 calibration rows of a 3-factor
             % model in 60 variables, Confidence 0.95, 30 calibrations x 500
@@ -171,3 +191,37 @@ end
 function X=data()
     rows=(1:16).'; X=[sin(rows),cos(rows),rows/8,sin(2*rows)];
 end
+
+function X=scatterData()
+    % Positive spectra with row-wise offset and scale (what MSC removes) and
+    % two chemical components.
+    rows=(1:14).'; j=1:8;
+    base=[1 2 3 2.5 1.5 1 .8 .6];
+    band=[0 .5 1 .5 0 -.2 -.1 0];
+    second=[.3 .1 0 -.2 .4 .2 0 .1];
+    X=(1+.2*cos(rows)).*(base+.3*sin(2.3*rows).*band+.2*cos(1.7*rows).*second) ...
+        +.1*sin(rows)+.01*sin(rows.*j);
+end
+
+function [q,t2]=heldOutMSC(X,A,perFold)
+    n=size(X,1); q=zeros(n,1); t2=zeros(n,1);
+    reference=mean(X,1);
+    for row=1:n
+        keep=[1:row-1 row+1:n];
+        if perFold, reference=mean(X(keep,:),1); end
+        corrected=msc(X,reference);
+        train=corrected(keep,:);
+        center=mean(train,1); scale=std(train,0,1);
+        Z=(train-center)./scale; [~,S,V]=svd(Z-mean(Z,1),'econ');
+        V=V(:,1:A); variance=diag(S(1:A,1:A)).^2/(n-2);
+        z=(corrected(row,:)-center)./scale-mean(Z,1); t=z*V;
+        q(row)=sum((z-t*V.').^2); t2(row)=sum(t.^2./variance.');
+    end
+end
+
+function Y=msc(X,reference)
+    design=[ones(numel(reference),1) reference(:)];
+    coefficients=design\X.';
+    Y=(X-coefficients(1,:).')./coefficients(2,:).';
+end
+

@@ -472,20 +472,20 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(control(app, 'ClassReport').Data), numel(testReport.PerClass.Class));
             testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Scores by true class");
             app.showReport("Calibration (CV)");
-            testCase.verifySubstring(string(app.Axes.Confusion.Title.String), "Calibration (CV)");
+            testCase.verifySubstring(app.Headers.Confusion.Title, "Calibration (CV)");
             % Reports: only the CV report takes a classifier.
             testCase.verifyEqual(string(control(app, 'ReportValidation').Enable), "on");
             testCase.verifySubstring(string(control(app, 'ReportModel').Tooltip), "regression");
             testCase.verifySubstring(string(control(app, 'ReportComparison').Tooltip), "confusion");
             testCase.verifyEqual(string(control(app, 'ViewMethodPerformance').Enable), "off");
-            % Compare: both confusion matrices on the test rows, no test.
+            % Compare: both confusion matrices on the test rows and McNemar's test.
             app.showView("compare");
             c = app.result().Comparison;
-            testCase.verifyEqual(c.Test, "none");
+            testCase.verifyEqual(c.Test, "McNemar");
             testCase.verifyEqual(c.Candidate.Accuracy, testReport.Accuracy, AbsTol=1e-12);
             testCase.verifyEqual(c.Baseline.Accuracy, patworks.metrics.accuracy(truthTest, ...
                 predict(baseline, test)), AbsTol=1e-12);
-            testCase.verifySubstring(string(control(app, 'CompareNote').Text), "No statistical test");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), "McNemar");
             % result() is the generated code, the CV report written again.
             app.writeReport("validation", fullfile(testCase.Folder, "first", "cv"));
             r = app.result();
@@ -508,6 +508,167 @@ classdef AppValidationTest < matlab.unittest.TestCase
             seen = testCase.launch(fitted, d, TestSeen=true);
             testCase.verifySubstring(string(control(seen, 'SeenNote').Text), "not an independent estimate");
             testCase.verifySubstring(seen.generateCode(), "% Note: the test rows were seen");
+        end
+
+        function classifierTablesShowMCC(testCase)
+            % PLS-DA: the MCC of every Statistics row and of every class,
+            % from classificationReport; SIMCA (membership): overall "–".
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            fitted = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)}), cal);
+            app = testCase.launch(fitted, d);
+            statistics = control(app, 'Statistics');
+            column = find(string(statistics.ColumnName) == "MCC");
+            testCase.assertNumElements(column, 1);
+            testCase.verifyEqual(column, find(string(statistics.ColumnName) == "Macro F1") + 1);
+            truthTest = string(test.classLabels());
+            predictedTest = string(predict(fitted, test));
+            expected = patworks.metrics.matthewsCorrelation(truthTest, predictedTest);
+            testRow = find(string(statistics.Data(:, 1)) == "Test");
+            testCase.verifyEqual(string(statistics.Data{testRow, column}), string(sprintf("%.3f", expected)));
+            calReport = patworks.metrics.classificationReport(string(cal.classLabels()), string(predict(fitted, cal)));
+            testCase.verifyEqual(string(statistics.Data{1, column}), string(sprintf("%.3f", calReport.MCC)));
+            report = control(app, 'ClassReport');
+            perClass = find(string(report.ColumnName) == "MCC");
+            testCase.assertNumElements(perClass, 1);
+            testCase.verifyEqual(perClass, find(string(report.ColumnName) == "F1") + 1);
+            testReport = patworks.metrics.classificationReport(truthTest, predictedTest);
+            shown = replace(compose("%.3f", testReport.PerClass.MCC), "NaN", "–");
+            testCase.verifyEqual(string(report.Data(:, perClass)), shown(:));
+            testCase.verifySubstring(string(control(app, 'StatisticsTitle').Tooltip), "Matthews correlation");
+
+            simca = fit(patworks.Pipeline({patworks.classification.SIMCA(NumComponents=2, NJobs=1)}), cal);
+            other = testCase.launch(simca, d);
+            statistics = control(other, 'Statistics');
+            column = find(string(statistics.ColumnName) == "MCC");
+            testCase.assertNumElements(column, 1);
+            testCase.verifyEqual(string(statistics.Data(:, column)), repmat("–", height(other.Statistics), 1));
+            report = control(other, 'ClassReport');
+            perClass = find(string(report.ColumnName) == "MCC");
+            testCase.assertNumElements(perClass, 1);
+            details = diagnostics(simca, test);
+            expected = patworks.metrics.classificationReport(truthTest, details.Membership, ...
+                Classes=simca.Steps{end}.Classes);
+            shown = replace(compose("%.3f", expected.PerClass.MCC), "NaN", "–");
+            testCase.verifyEqual(string(report.Data(:, perClass)), shown(:));
+        end
+
+        function classifierCompareRunsMcNemar(testCase)
+            % McNemar's test of the test rows equals a direct
+            % pairedClassifierComparison call; replicate scans make the
+            % specimen the unit; result() is the generated code.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            fitted = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)}), cal);
+            baseline = fit(patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)}), cal);
+            app = testCase.launch(fitted, d, Baseline=baseline);
+            testCase.verifyEqual(app.Computed.Comparisons, 0);
+            app.showView("compare");
+            c = app.result().Comparison;
+            truthTest = string(test.classLabels());
+            ids = string(test.SampleID);
+            a = table(ids, truthTest, string(predict(baseline, test)), ...
+                'VariableNames', {'SampleID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = string(predict(fitted, test));
+            expected = patworks.metrics.pairedClassifierComparison(a, b);
+            testCase.verifyEqual(c.Test, "McNemar");
+            testCase.verifyEqual(c.Paired.Unit, "sample");
+            names = ["OnlyACorrect" "OnlyBCorrect" "BothCorrect" "BothWrong" "PValueExact" "PValueMidP" ...
+                "Accuracy_A" "Accuracy_B" "DeltaAccuracy" "BalancedAccuracy_A" "BalancedAccuracy_B" ...
+                "DeltaBalancedAccuracy" "MCC_A" "MCC_B" "DeltaMCC"];
+            testCase.verifyEqual(c.Paired.Summary{1, names}, expected.Summary{1, names}, AbsTol=1e-12);
+            testCase.verifyEqual(c.Paired.ModelNames, ["Baseline"; "This model"]);
+            note = string(control(app, 'CompareNote').Text);
+            s = expected.Summary;
+            testCase.verifySubstring(note, "b = " + s.OnlyACorrect + " (only the baseline right)");
+            testCase.verifySubstring(note, "c = " + s.OnlyBCorrect + " (only this model right)");
+            testCase.verifySubstring(note, "exact p = ");
+            testCase.verifySubstring(note, "mid-p = ");
+            testCase.verifySubstring(note, "MCC ");
+            testCase.verifyFalse(contains(note, "unit: specimen"));
+            testCase.verifySubstring(string(control(app, 'CompareNote').Tooltip), "Fagerland");
+            comparisonTable = control(app, 'ComparisonTable');
+            testCase.verifyEqual(string(comparisonTable.ColumnName(5)), "MCC");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "patworks.metrics.pairedClassifierComparison(baselineRows, candidateRows");
+            testCase.verifyFalse(contains(code, "SpecimenID"));
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, baseline=baseline), decisions(app.result()));
+            % Restore keeps the test.
+            again = testCase.launch(fitted, d, Baseline=baseline, Restore=app.result().Restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.result().Comparison, c);
+            testCase.verifyEqual(again.Computed.Comparisons, 0);
+
+            % Replicate scans: test rows 10k share the SampleID of rows 10k - 5.
+            samples = d.Samples;
+            sampleIDs = "S" + (1:d.NumSamples).';
+            sampleIDs(10:10:end) = sampleIDs(5:10:end);
+            samples.SampleID = sampleIDs;
+            replicated = patworks.SpectralData(d.X, Axis=d.Axis, Samples=samples, Name="iris");
+            specimenApp = testCase.launch(fitted, replicated, Baseline=baseline);
+            specimenApp.showView("compare");
+            c = specimenApp.result().Comparison;
+            testCase.verifyEqual(c.Paired.Unit, "specimen");
+            testCase.verifyEqual(c.Paired.Summary.Units, numel(unique(sampleIDs(5:5:end))));
+            testCase.verifySubstring(string(control(specimenApp, 'CompareNote').Text), "unit: specimen");
+            code = specimenApp.generateCode();
+            testCase.verifySubstring(code, "evidence.SpecimenID = ids(pairRows);");
+            testCase.verifyEqual(runScript(code, data=replicated, fitted=fitted, baseline=baseline), ...
+                decisions(specimenApp.result()));
+        end
+
+        function repeatedCVIsRefusedWithItsMessage(testCase)
+            % BaselineCV=: McNemar's test of the two cross-validations; a
+            % repeated CV (each row held out twice) is refused and the
+            % window says why; the code does the same.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            smaller = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)});
+            fitted = fit(model, cal);
+            baseline = fit(smaller, cal);
+            labels = cal.classLabels();
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, labels, Splits=splits, NJobs=1);
+            baselineCV = patworks.modelSelection.crossValidate(smaller, cal, labels, Splits=splits, NJobs=1);
+            app = testCase.launch(fitted, d, CV=cv, Baseline=baseline, BaselineCV=baselineCV);
+            app.showView("compare");
+            c = app.result().Comparison;
+            expected = patworks.metrics.pairedClassifierComparison(baselineCV, cv);
+            testCase.verifyEqual(c.CVPaired.Summary{1, ["OnlyACorrect" "OnlyBCorrect" "PValueExact" "PValueMidP"]}, ...
+                expected.Summary{1, ["OnlyACorrect" "OnlyBCorrect" "PValueExact" "PValueMidP"]}, AbsTol=1e-12);
+            testCase.verifyEqual(c.CVMessage, "");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), "McNemar's test of the cross-validations");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "pairedClassifierComparison(baselineCV, cv, ModelNames=");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv, baseline=baseline, ...
+                baselineCV=baselineCV), decisions(app.result()));
+
+            repeated = patworks.modelSelection.makeSplits(cal.NumSamples, Method="kfold", NumFolds=5, ...
+                NumRepeats=2, Seed=3);
+            cv2 = patworks.modelSelection.crossValidate(model, cal, labels, Splits=repeated, NJobs=1);
+            baselineCV2 = patworks.modelSelection.crossValidate(smaller, cal, labels, Splits=repeated, NJobs=1);
+            testCase.verifyError(@() patworks.metrics.pairedClassifierComparison(baselineCV2, cv2), ...
+                'patworks:metrics:RepeatedAppearances');
+            refused = testCase.launch(fitted, d, CV=cv2, Baseline=baseline, BaselineCV=baselineCV2);
+            refused.showView("compare");
+            c = refused.result().Comparison;
+            testCase.verifyEmpty(c.CVPaired);
+            testCase.verifySubstring(c.CVMessage, "held out 2 times");
+            testCase.verifyEqual(c.Test, "McNemar");   % the test rows are still tested
+            note = string(control(refused, 'CompareNote').Text);
+            testCase.verifySubstring(note, "McNemar's test of the cross-validations was not run: ");
+            testCase.verifySubstring(note, "held out 2 times");
+            code = refused.generateCode();
+            testCase.verifySubstring(code, "comparison.CVMessage = ");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv2, baseline=baseline, ...
+                baselineCV=baselineCV2), decisions(refused.result()));
+            % BaselineCV needs CV= and Baseline=, and a classifier.
+            testCase.verifyError(@() patworks.app.Validation(fitted, d, BaselineCV=baselineCV, Visible="off"), ...
+                'patworks:app:CV');
         end
 
         function simcaIsJudgedPerClassModel(testCase)
@@ -763,6 +924,7 @@ function out = runScript(code, inputs)
         inputs.model = []
         inputs.cv = []
         inputs.baseline = []
+        inputs.baselineCV = []
         inputs.Xcal = []
         inputs.ycal = []
         inputs.Xtest = []
@@ -775,6 +937,7 @@ function out = runScript(code, inputs)
     model = inputs.model; %#ok<NASGU>
     cv = inputs.cv; %#ok<NASGU>
     baseline = inputs.baseline; %#ok<NASGU>
+    baselineCV = inputs.baselineCV; %#ok<NASGU>
     Xcal = inputs.Xcal; %#ok<NASGU>
     ycal = inputs.ycal; %#ok<NASGU>
     Xtest = inputs.Xtest; %#ok<NASGU>

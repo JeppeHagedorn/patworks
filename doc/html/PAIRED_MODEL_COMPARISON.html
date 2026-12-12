@@ -45,6 +45,48 @@ e.ByBatch</code></pre>
 <p>Each response uses the same positive-weight, finite pairs for both models. Repeated holdouts contribute repeated appearances. <code>Coverage</code> shows scans never held out, and <code>Appearances</code> records repeats, exclusions, weights and original indices. <code>BySpecimen</code> and <code>ByBatch</code> describe the scan errors within each unit. To evaluate the error of a reported specimen mean, aggregate both prediction tables and their references to that reporting unit before comparing.</p>
 <p>Choose a bootstrap unit that was independently sampled in the experiment. Every draw keeps both predictions and all scans and appearances of the resampled unit together. The intervals describe uncertainty conditional on the recorded fits and validation design. Retraining variability requires rerunning the full fitting and selection procedure. Ordinary fold scores share training data, so treating folds as independent replicates can understate uncertainty. <a href="https://www.jmlr.org/papers/v5/grandvalet04a.html">Bengio and Grandvalet on K-fold variance</a></p>
 <p>The HTML report includes the metrics, exclusions, interval bounds and eligible unit counts. Its linked CSVs preserve enough evidence to look up either prediction for a discrepant scan. Empty group tables are omitted. Use a fresh or empty output folder.</p>
+<h2 id="compare-two-classifiers-mcnemars-test">Compare two classifiers: McNemar's test</h2>
+<p><code>patworks.metrics.pairedClassifierComparison</code> is the counterpart for class
+predictions. It takes two <code>crossValidate</code> (or <code>nestedValidate</code>) results of
+classifiers on the same splits, or two tables with <code>SampleID</code>, <code>Observed</code> and
+<code>Predicted</code> (optional <code>SpecimenID</code>), pairs the held-out predictions sample by
+sample and counts the discordant samples: b classified correctly only by A,
+c only by B. McNemar's test (McNemar 1947) asks whether b and c differ more
+than chance allows: under equal error rates min(b, c) follows
+Binomial(b + c, 1/2).</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;iris&quot;); y = string(d.classLabels());
+folds = mod((0:numel(y)-1).&#x27;, 5) + 1;
+a = patworks.modelSelection.crossValidate(patworks.classification.PLSDA(NumComponents=1), d.X, y, FoldIDs=folds, NJobs=1);
+b = patworks.modelSelection.crossValidate(patworks.classification.PLSDA(NumComponents=3), d.X, y, FoldIDs=folds, NJobs=1);
+r = patworks.metrics.pairedClassifierComparison(a, b, ModelNames=[&quot;1 LV&quot; &quot;3 LV&quot;]);
+r.Summary(:, [&quot;OnlyACorrect&quot; &quot;OnlyBCorrect&quot; &quot;PValueExact&quot; &quot;PValueMidP&quot; &quot;DeltaAccuracy&quot; &quot;DeltaMCC&quot;])</code></pre>
+<table>
+<thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>OnlyACorrect</code>, <code>OnlyBCorrect</code></td><td>the discordant counts b and c</td></tr>
+<tr><td><code>PValueExact</code></td><td>exact two-sided binomial p-value, min(1, 2·P(X ≤ min(b, c)))</td></tr>
+<tr><td><code>PValueMidP</code></td><td>mid-p value, 2·P(X ≤ min(b, c)) − P(X = min(b, c)); recommended by Fagerland, Lydersen and Laake (2013, BMC Med. Res. Methodol. 13:91), because the exact test is conservative</td></tr>
+<tr><td><code>ChiSquareCC</code>, <code>PValueChiSquareCC</code></td><td>max(|b − c| − 1, 0)² / (b + c) with continuity correction and its chi-square (1 df) p-value, for reference only</td></tr>
+<tr><td><code>Accuracy_*</code>, <code>BalancedAccuracy_*</code>, <code>MCC_*</code>, <code>Delta*</code></td><td>both models and the difference B − A</td></tr>
+</tbody>
+</table>
+<p>Two rules keep the test honest:</p>
+<ul>
+<li><strong>One prediction per sample.</strong> The test assumes independent units. A
+sample held out several times (repeated or Monte-Carlo cross-validation)
+gives correlated predictions, so such a result is refused
+(<code>patworks:metrics:RepeatedAppearances</code>). Compare the runs of one repeat,
+or aggregate each sample's predictions yourself (for example a majority
+vote) into a table with one row per <code>SampleID</code>.</li>
+<li><strong>The specimen is the unit when it is known.</strong> With a <code>SpecimenID</code> (in the
+tables, or in <code>SampleInfo</code> for validation results) the replicate scans of a
+specimen are combined first: the specimen's class is the one most of its
+scans get (a tie gives no class and counts as wrong), and the test and the
+accuracy, balanced accuracy and MCC are computed over specimens.</li>
+</ul>
+<p>A small p-value says the two models' error rates on these samples differ;
+it does not say by how much (read <code>DeltaAccuracy</code>) and it is conditional on
+this calibration set.</p>
 <footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/PAIRED_MODEL_COMPARISON.md">docs/PAIRED_MODEL_COMPARISON.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
 </body>
 </html>

@@ -27,7 +27,7 @@ function [info,html] = validationDiagnostics(cv,options,labels,splits,truth,pred
     end
     namedRegression = any(scoring==["rmse","r2","mae","mse","sep","syx","slope"]);
     if ~(requested || namedRegression), return; end
-    if ~isnumeric(truth) || ~isnumeric(predicted) || any(scoring==["accuracy","balancedaccuracy"])
+    if ~isnumeric(truth) || ~isnumeric(predicted) || any(scoring==["accuracy","balancedaccuracy","mcc"])
         error('patworks:validation:RegressionDiagnostics', ...
             'Specimen statistics require numeric regression observations and predictions.');
     end

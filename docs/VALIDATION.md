@@ -313,10 +313,25 @@ quantity. In `plsPathSearch` and the interval searches `Scoring="auto"` and
 `Aggregation="auto"` are the spelled defaults and mean `"rmse"` and
 `"pooled"`.
 
+`Scoring="mcc"` ranks and validates classifiers by the Matthews correlation
+coefficient (`patworks.metrics.matthewsCorrelation`): 1 is perfect, 0 is
+chance, and it uses all four cells of each class's confusion table, so it
+stays honest with unequal classes. Two classes use (TP·TN − FP·FN) /
+√((TP+FP)(TP+FN)(TN+FP)(TN+FN)) (Matthews 1975); more classes use
+Gorodkin's R_K (2004), (c·s − Σ p_k t_k) / √((s² − Σ p_k²)(s² − Σ t_k²)) from
+the confusion matrix (c correct, s total, p_k predicted and t_k true counts
+of class k), which equals the binary formula for two classes. MCC is NaN
+when every prediction (or every true label) falls in one class: the
+correlation is then 0/0. scikit-learn's `matthews_corrcoef` returns 0 there;
+PATworks keeps the NaN, so a degenerate candidate cannot be ranked (it is
+recorded as failed in a search). Keep the default pooled aggregation with
+MCC: a small fold that predicts one class only has no MCC of its own.
+
 Per-class figures of merit:
 `patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions)`
-gives each class's support, sensitivity (recall), specificity, precision and F1, with
-accuracy, balanced accuracy and macro F1. A prediction `""` (a strict SIMCA
+gives each class's support, sensitivity (recall), specificity, precision, F1 and
+MCC (that class against all others), with accuracy, balanced accuracy, macro
+F1 and the overall MCC. A prediction `""` (a strict SIMCA
 model that accepts no class or several) counts as not assigned. For SIMCA,
 pass the acceptance matrix instead, `classificationReport(y, M,
 Classes=model.Classes)`, where `M` is the `Membership` field of

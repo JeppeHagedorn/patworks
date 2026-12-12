@@ -1890,8 +1890,8 @@ classdef Classification < patworks.app.internal.AppWindow
             ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
             cells = [cellstr(perClass.Class), num2cell(perClass.Support), ratio(perClass.Sensitivity), ...
                 ratio(perClass.Specificity), ratio(perClass.Precision), ratio(perClass.F1), ...
-                num2cell(perClass.NotAssigned)];
-            names = {'Class', 'N', 'Sensitivity', 'Specificity', 'Precision', 'F1', 'Not assigned'};
+                ratio(perClass.MCC), num2cell(perClass.NotAssigned)];
+            names = {'Class', 'N', 'Sensitivity', 'Specificity', 'Precision', 'F1', 'MCC', 'Not assigned'};
             if report.Mode == "membership"
                 cells = [cells, num2cell(perClass.Multiple)];
                 names{end+1} = 'Several';
@@ -1914,8 +1914,11 @@ classdef Classification < patworks.app.internal.AppWindow
                 heading = sprintf("%s · accuracy %.3f · mean class-model sensitivity %.3f · macro F1 %.3f", ...
                     kind, report.Accuracy, report.BalancedAccuracy, report.MacroF1);
             else
-                heading = sprintf("%s · accuracy %.3f · balanced %.3f · macro F1 %.3f", kind, ...
-                    report.Accuracy, report.BalancedAccuracy, report.MacroF1);
+                % MCC is undefined (NaN, shown as –) when every sample is
+                % assigned to one class.
+                heading = sprintf("%s · accuracy %.3f · balanced %.3f · macro F1 %.3f · MCC %s", kind, ...
+                    report.Accuracy, report.BalancedAccuracy, report.MacroF1, ...
+                    replace(sprintf("%.3f", report.MCC), "NaN", "–"));
             end
             if report.NumNotAssigned > 0 || report.Mode == "membership"
                 heading = heading + sprintf(" · no class %d", report.NumNotAssigned);
@@ -1924,7 +1927,9 @@ classdef Classification < patworks.app.internal.AppWindow
                 heading = heading + sprintf(" · several %d", report.NumMultiple);
             end
             obj.UI.ReportTitle.Text = char(heading);
-            obj.UI.ReportTitle.Tooltip = char(heading);
+            obj.UI.ReportTitle.Tooltip = char(heading + newline + ...
+                "MCC: Matthews correlation coefficient (1 perfect, 0 chance; per class: " + ...
+                "the class against all others). – means undefined: all assignments in one class");
             if report.Mode == "membership"
                 obj.UI.ReportTitle.Tooltip = char(heading + newline + ...
                     "Each class model on its own: sensitivity = own members accepted, " + ...

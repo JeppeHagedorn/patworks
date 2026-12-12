@@ -67,8 +67,11 @@ classdef BatchMonitor
     %       in ThresholdMethod. In-sample distances are smaller than a
     %       new spectrum's, so resubstitution limits are too tight (with
     %       n = 20, 3 PCs and Confidence 0.99, about 13% of new in-control
-    %       spectra exceed T2Limit). The Preprocessing step is fitted once on
-    %       all calibration rows. When NumComponents leaves no residual in a
+    %       spectra exceed T2Limit). With cross-validated limits the
+    %       Preprocessing step is refitted on the training rows of every
+    %       held-out fit, so the held-out row does not shape it (before 0.21
+    %       it was fitted once on all rows); compare uses the Preprocessing
+    %       fitted on all calibration rows. When NumComponents leaves no residual in a
     %       held-out fit (n < components + 2) the limits fall back to
     %       resubstitution, with a warning and ThresholdMethod saying so.
     %       The PSI and mean-shift thresholds are descriptive; none of the
@@ -159,6 +162,7 @@ classdef BatchMonitor
                 obj.Schema=[];
             end
             metadata=options.Metadata;
+            raw=X; template=obj.Preprocessing; rawMetadata=metadata;
             if ~isempty(obj.Preprocessing)
                 [X,obj.Preprocessing]=obj.Preprocessing.fitTransform(X,[],Metadata=metadata);
                 metadata=obj.Preprocessing.transformMetadata(metadata);
@@ -189,7 +193,10 @@ classdef BatchMonitor
                 method="resubstitution";
             end
             if method=="crossvalidated"
-                [obj.LimitQ,obj.LimitT2]=heldOutDistances(X,count,obj.DefinedT2);
+                % The preprocessing is refitted on the training rows of
+                % every held-out fit, so it learns nothing from the row
+                % being scored.
+                [obj.LimitQ,obj.LimitT2]=heldOutDistances(raw,template,rawMetadata,count,obj.DefinedT2);
                 position=min(n,ceil(double(obj.Confidence)*(n+1)));
                 obj.ThresholdMethod="empirical-crossvalidated";
             else
@@ -318,17 +325,29 @@ end
 function threshold=orderStatistic(values,position)
     values=sort(values); threshold=values(position);
 end
-function [q,t2]=heldOutDistances(X,count,definedT2)
-    % Q and T2 of each calibration row from a standardisation and PCA fitted
-    % without it: leave-one-out up to 200 rows, else 20 interleaved folds.
+function [q,t2]=heldOutDistances(X,template,metadata,count,definedT2)
+    % Q and T2 of each calibration row from a preprocessing, standardisation
+    % and PCA fitted without it: leave-one-out up to 200 rows, else 20
+    % interleaved folds. X holds the raw calibration rows; TEMPLATE (the
+    % unfitted Preprocessing, or []) is refitted on each fold's training rows.
     n=size(X,1);
     if n<=200, folds=(1:n).'; else, folds=mod((0:n-1).',20)+1; end
     q=zeros(n,1); t2=zeros(n,1);
+    hasPrefix=~isempty(template);
     for fold=1:max(folds)
-        out=folds==fold; train=X(~out,:);
+        out=folds==fold; train=X(~out,:); test=X(out,:);
+        if hasPrefix
+            [train,prefix]=template.fitTransform(train,[],Metadata=metadata);
+            test=prefix.transform(test,Metadata=metadata);
+            train=patworks.internal.matrix(train); test=patworks.internal.matrix(test);
+            if any(~isfinite(train),'all') || any(~isfinite(test),'all') || size(test,2)~=size(train,2)
+                error('patworks:monitoring:Prefix', ...
+                    'Preprocessing refitted in a held-out fit must retain finite rows.');
+            end
+        end
         center=mean(train,1); scale=std(train,0,1); scale(scale==0)=1;
-        model=fit(patworks.decomposition.PCA(NumComponents=count),(train-center)./scale);
-        [q(out),t2(out),defined]=distances(model,(X(out,:)-center)./scale);
+        model=fit(patworks.decomposition.PCA(NumComponents=min(count,size(train,2))),(train-center)./scale);
+        [q(out),t2(out),defined]=distances(model,(test-center)./scale);
         if definedT2 && ~defined
             % A held-out fit with a degenerate component cannot score
             % these rows: they are left out of the T2 limit (see fit).

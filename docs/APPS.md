@@ -476,8 +476,10 @@ scans are in no split: the splits index the rows of `apply(curation, d)`.
   (13–14 of 40 rows)*), *1 row (2.5 %)* for leave one out, and how many
   rows are never tested (holdout, time designs).
 - **Integrity.** A group or a `SampleID` with rows in training *and* test
-  of one split makes the CV error too optimistic: the window names them
-  in coral above the table and marks their rows with a coral strip beside
+  of one split makes the CV error too optimistic. For replicate scans the
+  window says: *Replicate scans of N SampleIDs (...) are split across
+  training and test, so cross-validation will look better than it is;
+  group the folds by SampleID.* It names them in coral above the table and marks their rows with a coral strip beside
   the map. Time designs on data with `Time=` are checked for time order.
   The table gives the scheme, how often each row is tested, the test rows
   per split, the groups, the replicates, the range of test-set medians of y
@@ -791,8 +793,11 @@ close(app)
   so), or of the test rows (**Confusion of**, `showReport(app, "test")`),
   with the per-class figures of merit of
   `patworks.metrics.classificationReport` under it: support, sensitivity,
-  specificity, precision, F1, and how many were assigned to no class. Click
-  a cell to list its samples.
+  specificity, precision, F1, MCC (the class against all others) and how
+  many were assigned to no class. The title adds the overall accuracy,
+  balanced accuracy, macro F1 and Matthews correlation coefficient (MCC;
+  "–" when it is undefined because every sample was assigned to one class).
+  Click a cell to list its samples.
 - **SIMCA** accepts or rejects every sample for every class model, so a
   sample may be accepted by several classes or by none; the window never
   forces it into one. The report judges each class model on its own (its
@@ -996,20 +1001,35 @@ is the reference, and the views are for classes:
   two classes from the drop-downs, `setClassPair(app, a, b)`), coloured by
   true class with each cohort's marker, and the confusion matrix and
   per-class report (`patworks.metrics.classificationReport`: support,
-  sensitivity, specificity, precision, F1, no class) of the cohort chosen
-  (**Confusion of**, `showReport(app, "Test")`). `Statistics` has one row
-  per cohort: the calibration fit, the CV (the pooled held-out predictions
-  of `CV=`), test and validation rows with a known class, with N, accuracy,
-  balanced accuracy, macro F1 and the rows given no class;
-  `result(app).ClassReports` holds each row's full report. SIMCA is judged
+  sensitivity, specificity, precision, F1, MCC, no class) of the cohort
+  chosen (**Confusion of**, `showReport(app, "Test")`). `Statistics` has one
+  row per cohort: the calibration fit, the CV (the pooled held-out
+  predictions of `CV=`), test and validation rows with a known class, with
+  N, accuracy, balanced accuracy, macro F1, MCC (Matthews correlation: 1
+  perfect, 0 chance; "–" where it is undefined, i.e. all assignments in one
+  class, and for SIMCA's membership) and the rows given no class;
+  `result(app).ClassReports` holds each row's full report (the MCC
+  included; `result(app).Statistics` keeps its columns). SIMCA is judged
   per class model, from its membership (`diagnostics(...).Membership`), as
   in the Classification window; its CV row comes from the pooled strict
   labels.
 - **Compare** shows the baseline's and this model's confusion matrices on
-  the same cohort rows, side by side, with the accuracy, balanced accuracy
-  and macro F1 of both. No statistical test is run (PATworks has no paired
-  test for classes, such as McNemar's, and the window does not invent one);
-  `Comparison` is the two reports, with `Test` "none".
+  the same cohort rows, side by side, with the accuracy, balanced accuracy,
+  macro F1 and MCC of both, and tests them with McNemar's paired test
+  (`patworks.metrics.pairedClassifierComparison`, run when the view is
+  computed, as the comparison is): b (rows only the baseline classifies
+  correctly) and c (only this model), the exact two-sided p-value and the
+  mid-p (Fagerland et al. 2013), and the accuracy, balanced accuracy and MCC
+  of both with their differences. When replicate scans share a SampleID the
+  specimen is the unit (majority vote per specimen; the note says *unit:
+  specimen*). With `BaselineCV=` (the baseline's `crossValidate` result on
+  the same splits as `CV=`) the two cross-validations are tested as well; a
+  repeated cross-validation, in which a row is held out more than once, is
+  refused (its predictions are not independent) and the note says why.
+  `Comparison` holds the two reports, `Test` ("McNemar", or "none" when the
+  test was refused), `Paired` (the full `pairedClassifierComparison`
+  result), `Message` (why it was refused) and `CVPaired`, `CVMessage` for
+  the cross-validations; the generated code makes the same calls.
 - **Method performance** is for continuous results and is off. Of the
   reports, the CV report takes a classifier; the model, comparison and
   method reports are off, with a tooltip that says why.
