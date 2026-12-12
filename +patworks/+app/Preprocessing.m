@@ -1432,7 +1432,8 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     strjoin(reshape(names, 1, []), "/") + " spectra × " + width + " variables";
             end
             if strlength(obj.DataName) > 0
-                text = obj.DataName + "  ·  " + text;
+                % The name on its own line: a long name never hides the counts.
+                text = obj.DataName + newline + text;
             end
         end
 
@@ -1474,14 +1475,19 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, row, heading, '1x', row, row, heading, 'fit', ...
+            summary = obj.dataSummary();
+            % The summary wraps, in a row tall enough for every line it
+            % wraps to, so it is never cut (the tooltip is not seen on
+            % touch screens). The sidebar has a fixed width, so the row
+            % height is known before the window is drawn.
+            side.RowHeight = {summaryHeight(summary, T), row, heading, '1x', row, row, heading, 'fit', ...
                 heading, row, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
 
-            summary = obj.dataSummary();
             obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
-                'FontColor', T.MutedText, 'Tag', 'Summary');
+                'FontColor', T.MutedText, 'Tag', 'Summary', 'WordWrap', 'on', ...
+                'VerticalAlignment', 'top');
             library = obj.Library;
             obj.UI.Add = uidropdown(side, 'Tag', 'AddStep', ...
                 'Items', cellstr(["Add a step …", [library.Group] + ":  " + [library.Name]]), ...
@@ -2076,4 +2082,17 @@ function setIfChanged(target, name, value)
     if ~isequal(target.(name), value)
         target.(name) = value;
     end
+end
+
+function height = summaryHeight(text, T)
+    % Pixel height of the wrapped summary: its lines at the sidebar's
+    % inner width (SidebarWidth less the 2 x 2 x Spacing padding), at a
+    % generous average character width so that a line is never cut.
+    width = T.SidebarWidth - 4 * T.Spacing;
+    charWidth = 0.62 * T.FontSize;        % Helvetica averages about 0.5 em
+    lineHeight = ceil(1.4 * T.FontSize);
+    parts = splitlines(string(text));
+    perLine = max(1, floor(width / charWidth));
+    count = sum(max(1, ceil(strlength(parts) / perLine)));
+    height = max(T.RowHeight, count * lineHeight + 4);
 end

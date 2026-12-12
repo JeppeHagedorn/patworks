@@ -123,41 +123,43 @@ Made (do not reopen):
   the real check is the owner's iPad (Phase 3c).
 - Per-scan keys count over the original data everywhere.
 
-Open (ask before v1.0; none blocks building):
+Made on 2026-12-11 (all of the previously open questions accepted):
 
-- van der Voet α fixed at 0.05?
-- Default tuning grids (components 1-10, LS-SVM Gamma 1e-2..1e4 in 13
-  steps, k-NN 1-15).
-- CVScheme replicate-leak wording.
-- Explore defaults (NumComponents min(5), linear scree, RotatedPCA and
-  SparsePCA in the catalogue).
+- van der Voet α = 0.05 (the label reads the property).
+- Default tuning grids: components 1-10 capped by rank, LS-SVM γ
+  1e-2..1e4 in 13 steps, k-NN 1-15.
+- Explore: NumComponents min(5), linear scree. RotatedPCA and SparsePCA
+  stay **out** of Explore for v1.0 (backlog).
 - VariableSelection stability threshold 0.8.
-- BatchMonitor: fit its `Preprocessing` per fold?
-- Which PLSInspector parity gaps go into Diagnostics before v1.0. Proposed:
-  explained variance per LV, choice of component pair with the T² ellipse,
-  multi-select, residual Q-Q plot.
+- BatchMonitor refits its `Preprocessing` inside each CV fold.
+- Diagnostics gets four PLSInspector features before v1.0: explained
+  variance per LV, a selectable component pair with the T² ellipse,
+  multi-select, residual Q-Q plot. Other parity gaps go to the backlog.
+- Cook's distance is NaN (blank) for non-training rows.
+- MCC (Matthews; Gorodkin R_K for K classes) for classifiers, NaN when
+  undefined (not sklearn's 0); McNemar paired test (exact and mid-p) in
+  v1.0, refusing repeated CV.
+- CVScheme replicate-leak wording drafted; the owner edits it at the final
+  review.
 
 ## 5. Remaining work, in order
 
-1. (Done: inspectors, Validation fixes, WorkflowState fixes.)
-2. Land `diagnostics-numerics2`, then `gui-phase3-diagnostics2`. Prefer one
-   integration branch for both (section 6.5) to save CI cycles.
-3. Merge those into `gui-phase3-workbench`; finish and land it.
-4. Final Phase 3 review workflow over the Workbench and the Diagnostics
-   follow-up (section 6.4); fix; land.
-5. Phase 3c:
-   - usage skill `skills/patworks-matlab` for Diagnostics, Validation,
-     WorkflowState and Workbench (budget: about 58.7k of 60k characters,
-     SKILL.md near its 6.5k limit, so trim first);
-   - packaging: every new shipped resource in `buildUtilities/tbxManifest.m`,
-     build the `.mltbx` on a run of `main`;
-   - owner check on MATLAB Online on an iPad (open times, trackpad and
-     keyboard), with a short script the owner runs.
-6. The parity gaps the owner picks (section 4).
-7. Backlog (section 8).
-8. Owner's open decisions (section 4).
-9. v1.0: version bump, consolidated CHANGELOG, full run on `main` including
-   the plot gallery and package jobs, release.
+1. Done: inspectors, Validation and WorkflowState fixes, Workbench and its
+   review fixes, usage skill, packaging check and `examples/ipadCheck.m`,
+   backlog items in Explore/VariableSelection/Preprocessing/CVScheme.
+2. Land `claude/gui-phase3-diagnostics2` (it contains `diagnostics-numerics2`
+   and the fixes of its review); recheck the five skill sentences that
+   describe it (`skills/patworks-matlab/references/diagnostics.md` and
+   `apps-workflow.md`).
+3. Land `claude/v1-metrics` (MCC, McNemar, BatchMonitor per fold, CVScheme
+   wording), then `claude/gui-validation-mcc` (MCC and McNemar in the
+   Validation window).
+4. Diagnostics: the four PLSInspector features (section 4), after step 2.
+5. Owner runs `ipadCheck` in MATLAB Online on the iPad.
+6. Final review workflow over everything since the last review; fix; land.
+7. v1.0: version bump, consolidated CHANGELOG, full run on `main` including
+   the plot gallery and package jobs (`[package]` in the message also runs
+   the package job on a branch), release.
 
 Rough cost from the work so far: a builder or fixer run is 300-700k subagent
 tokens; a review workflow (3 reviewers + 3 verifiers) is 0.5-0.8M and 5-10
@@ -375,14 +377,17 @@ Workbench drives windows only through it and `WorkflowState`:
 
 ## 8. Backlog
 
+- RotatedPCA and SparsePCA in Explore (post-v1.0, owner decision).
+- `docs/history` still ships in the `.mltbx`; shipped guides link to it, so
+  excluding it needs the link test exemption that `docs/design` has.
+
 - 2-D tuning grids in Model and Classification.
-- Explore scatter tiles narrower than the spec at 1024 px; colour bar width.
-- VariableSelection shows the raw mean spectrum while selecting on the
-  post-recipe axis (check recipes that change the variable count).
-- Preprocessing summary text may truncate.
-- A trial-script comment in the gallery tooling names the wrong range.
-- Stricter CVScheme errors since Phase 2 (`ClassSize`; `MissingRole` with
-  `Rows="all"`): document or relax.
+- Explore scatter tiles at 1024 px: the colour bar now sits above them
+  (horizontal, no width taken); two scatter views side by side still
+  cannot each reach 480 px in a 1024 px window, and the map's info line
+  can run into the influence plot's there.
+- VariableSelection's selection-frequency title and info line change
+  through `title()` (§7.1 asks for `TileHeader`).
 - Validation: no "hold current model for comparison"; Esc cannot interrupt
   a running `assessMethodPerformance`.
 - PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),

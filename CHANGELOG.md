@@ -27,6 +27,28 @@ All notable changes to **PATworks** are documented in this file.
   longer blocks the shortcuts; Ctrl+C there copies its selection). The
   help and docs state that the script rebuilds the stages up to the model
   and only notes Diagnostics and Validation.
+- Packaging (`buildUtilities/tbxManifest.m`): `docs/design` (contributor
+  design notes) no longer ships; the plot gallery PNGs in
+  `docs/figures/gallery` that `docs/methods/plot-gallery.md` shows now do;
+  two allowlisted figures that do not exist were dropped. Files allowed by
+  exact path are one list, `manifest.named`. `smokePackagedToolbox` also
+  requires `info.xml`, `doc/html` (contents, index, Apps), the study
+  catalogue, the app windows, `sampleDiagnostics` and the skill, and
+  rejects `docs/design` and `.claude` in the package.
+- App windows, pre-v1.0 backlog: `patworks.app.VariableSelection` shows the
+  mean calibration spectrum after the recipe (fitted on the calibration
+  rows) on the axis the selectors select on, and says so in its title, info
+  line, y label and legend; a recipe that keeps the width but changes the
+  axis (`XAxisInterpolator`) now also gives the masks and the regions that
+  axis. `patworks.app.Explore` draws its colour bar horizontally above the
+  two scatter views, so it no longer takes their width (and the loadings')
+  at 1024 px. The `patworks.app.Preprocessing` data summary wraps (the name
+  on its own line) in a row tall enough for it, never cut.
+  `patworks.app.CVScheme(d, Rows="all")` opens data where only some rows
+  have a `Role` (they are counted as *No role*; the calibration rows are
+  still refused with `patworks:app:MissingRole`), and `patworks:app:ClassSize`
+  names its remedy (docs/APPS.md, Default cross-validation). A gallery
+  comment named the beer recipe's 1100-1850 nm range Vis-NIR.
 - `patworks.app.WorkflowState` (review of Phase 3): `generateCode` writes a
   split scheme grouped or stratified by a `Samples` column (categorical,
   datetime, ...) as `cal.Samples.<name>` (it raised `patworks:app:NoCode`),
@@ -71,6 +93,21 @@ All notable changes to **PATworks** are documented in this file.
   fills, and the reason for each column it leaves empty, without computing
   anything or raising an error; for the Diagnostics window. See
   `docs/DIAGNOSTICS.md`.
+- `examples/ipadCheck.m`: a manual check of every app window with a
+  trackpad and keyboard (MATLAB Online on an iPad). It opens each window on
+  a bundled data set, times open and first draw against the 3 s budget,
+  prints a checklist of keys and gestures per window and collects the
+  timings and notes in a table to paste back; `PATWORKS_DEMO_STEPS=echo`
+  runs it without waiting (docs/APPS.md, "Checking the windows on a
+  tablet"). Development only, not packaged.
+- `tests/PackagingManifestTest.m` checks `buildUtilities/tbxManifest.m`
+  against the tree on every push (the package job runs only for tags,
+  `[package]` pushes and on request): every allowlisted and every
+  path-named file exists, every runtime resource under `+patworks`, the
+  app windows and helpers, `+diagnostics`, `+inspector`, `doc/html`,
+  `docs/methods`, `third_party` and `skills/patworks-matlab` ship, shipped
+  guides link only to shipped files, and `docs/design`, `tests` and
+  `tools` never ship.
 - `patworks.app.Workbench` (experimental): one workflow across the app
   windows. The sidebar lists the stages (Data, Explore, CV scheme,
   Preprocessing, Variable selection, Model / Classification, Diagnostics
@@ -643,6 +680,21 @@ All notable changes to **PATworks** are documented in this file.
   `validation-method-performance`. See `docs/APPS.md`.
 
 ### Changed
+- Usage skill (`skills/patworks-matlab`): a module
+  `references/apps-workflow.md` (routed from `SKILL.md`) on Phase 3: data
+  to a validated model in `patworks.app.Workbench`; the same chain by
+  script with `WorkflowState` (`inputStamps`, then `accept`,
+  `generateCode`, `save` and `load`); the Diagnostics window (T² limit per
+  cohort, Cook's distance for calibration rows only, flags as a proposal
+  Data applies); Validation statistics per cohort with `TestSeen=` cohort
+  names. `references/diagnostics.md` teaches `sampleDiagnostics` and its
+  limits: calibration and prediction T² limits, Cook's distance only for
+  calibration rows, the two studentized-residual forms, the supported
+  models. To stay within the 60k-character budget, `apps.md`,
+  `apps-modelling.md`, `diagnostics.md`, `validation.md` and `SKILL.md`
+  were condensed (no facts dropped that a script needs); the Validation
+  and Workbench paragraphs moved from `apps-modelling.md` to the new
+  module.
 - `patworks.validation.methodPerformanceApp`: its help and the guides point
   PATworks models to the Method performance view of `patworks.app.Validation`;
   `methodPerformanceApp` remains supported for study tables from any method

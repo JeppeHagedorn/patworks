@@ -129,6 +129,15 @@ the `MLM_LICENSE_TOKEN` secret, and without one the MATLAB jobs are skipped.
 Setup uses the maintained MathWorks actions
 ([setup-matlab](https://github.com/matlab-actions/setup-matlab)).
 
+The separate **package** job builds the `.mltbx` with `tools/buildToolbox.m`
+and smoke-tests the extracted copy with `tools/smokePackagedToolbox.m`. It
+runs only for version tags, on request (input `package`) and for pushes whose
+head commit message contains `[package]`. On every other push
+`tests/PackagingManifestTest.m` checks the allowlist
+(`buildUtilities/tbxManifest.m`) against the tree: allowlisted files exist,
+runtime resources, `doc/html` and the skill are listed, and `docs/design`,
+`tests` and `tools` are not.
+
 ## App gallery
 
 CI runners have no screen, so the GUIs are reviewed from screenshots. The

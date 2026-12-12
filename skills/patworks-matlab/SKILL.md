@@ -5,16 +5,14 @@ description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemome
 
 # PATworks MATLAB
 
-This file has the rules, the script template and a table that sends you to
-**one** module per task. Modules stand alone (each loads its data, plots and
-saves) and their examples run as written. **Copy names and options exactly;
-never invent one.**
+Rules, a script template, and a table that sends you to **one** module
+per task. Modules stand alone and their examples run as written. **Copy
+names and options exactly; never invent one.**
 
 ## 1. Read one module, rarely two
 
-Read the module in the row for the task's main aim; a second only for a part
-the first does not show. Do not read more "to be safe", and do not open the
-`scripts` folder: the extra text costs attention.
+Read the module for the main aim; a second only for a part the first
+does not show. Do not read more "to be safe" or open `scripts`.
 
 | Main task | Read | Add only when |
 | --- | --- | --- |
@@ -24,10 +22,11 @@ the first does not show. Do not read more "to be safe", and do not open the
 | PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) | no ready test set, batches or replicates: [validation](references/validation.md) |
 | Choose the number of latent variables; screen preprocessing | [model-selection](references/model-selection.md) | batches or replicates: [validation](references/validation.md) |
 | Make a test set; folds by batch, replicate or time; nested CV | [validation](references/validation.md) | |
-| Outliers, unusual samples, Hotelling T², Q residuals | [diagnostics](references/diagnostics.md) | |
+| Outliers, Hotelling T², Q residuals, Cook's distance | [diagnostics](references/diagnostics.md) | |
 | PCA, scores, loadings, grouping of samples | [exploration](references/exploration.md) | |
 | Look, cut ranges or try a recipe in a window (`patworks.app`) | [apps](references/apps.md) | |
 | CV splits, variables, model, classifier or PCA in a window | [apps-modelling](references/apps-modelling.md) | |
+| Workbench, WorkflowState; Diagnostics or Validation window | [apps-workflow](references/apps-workflow.md) | |
 | Report; save, reload or hand over a model | [reporting](references/reporting.md) | |
 | Bundled studies in detail; select samples or ranges; wrap a matrix | [data](references/data.md) | |
 | Classification, transfer, monitoring, uncertainty, other models | [advanced](references/advanced.md) | |
@@ -43,11 +42,9 @@ the first does not show. Do not read more "to be safe", and do not open the
    the same side of every split.
 4. Everything that learns from data (centring, scaling, MSC, variable
    selection, the model) goes inside one `patworks.Pipeline`; cross-validate
-   the **unfitted** pipeline. Never preprocess all samples first and
-   cross-validate afterwards.
+   the **unfitted** pipeline, never data preprocessed as a whole.
 5. RMSEC is the fit to calibration samples, RMSECV comes from
-   cross-validation, RMSEP from the test set. Name each correctly, with
-   response units.
+   cross-validation, RMSEP from the test set; name each, with units.
 6. Pass `Seed=` to every function that shuffles.
 7. Unusual samples are reported, not silently deleted.
 
@@ -65,9 +62,9 @@ any fit, results and figures saved.
 % Requires: MATLAB R2026b, PATworks
 
 %% Settings
-settings.NumComponents = 4;          % latent variables
-settings.NumFolds      = 5;          % cross-validation folds
-settings.Seed          = 1;          % seed for the folds
+settings.NumComponents = 4;   % latent variables
+settings.NumFolds      = 5;   % cross-validation folds
+settings.Seed          = 1;   % seed for the folds
 
 %% Load data and split (before anything is fitted)
 data = patworks.datasets.load("beer");
@@ -104,20 +101,18 @@ Bundled studies: `beer`, `tablets`, `corn`, `glucose`, `barley`, `straw`,
 column of `data.Samples`), `data.rows(mask)` and `data.window(low, high)`
 (axis units); calls chain.
 
-Write a plain script: no `clear`, `clc` or `close all`, no `try`/`catch`
-around analysis steps, no code the task does not need. Names say what a
-value is (`rmsecv`, `numComponents`), comments say why.
+Write a plain script: no `clear`, `clc`, `close all` or `try`/`catch`
+around analysis, nothing the task does not need. Names say what a value
+is (`rmsecv`), comments say why.
 
-Text pitfall: `["a " "b"]` is two strings, not one, so
-`sprintf(["a %d " "b %s"], n, s)` fails with "Invalid format". Join with `+`:
-`sprintf("a %d " + "b %s", n, s)` or `"RMSEP " + rmsep + " " + units`.
+Text pitfall: `["a %d " "b %s"]` is two strings, and `sprintf` on it fails
+("Invalid format"). Join with `+`: `sprintf("a %d " + "b %s", n, s)`.
 
 ## 4. Setup
 
-- An installed toolbox is on the path. From a downloaded folder, run
-  `patworks.setup` there once per session. Never use `addpath(genpath(...))`
+- An installed toolbox is on the path; from a downloaded folder run
+  `patworks.setup` there once per session. Never `addpath(genpath(...))`
   or `import patworks.*`; write full names.
-- Only MATLAB R2026b is required. `NJobs=1` forces serial execution where
-  Parallel Computing Toolbox would be used.
-- For anything not shown here, read the MATLAB help
-  (`help patworks.plot.predicted`) instead of guessing.
+- Only MATLAB R2026b is required. `NJobs=1` forces serial execution.
+- For anything not shown, read the help (`help patworks.plot.predicted`);
+  never guess.

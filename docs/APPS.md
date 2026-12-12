@@ -216,7 +216,20 @@ Every window reads the calibration rows by one rule, so splits made in one
 window index the same rows in another: the rows with `Role` "calibration";
 every row when there is no `Role` column or every `Role` is blank. Some
 blank roles among others are an error (`patworks:app:MissingRole`), never a
-guess.
+guess: give every row a `Role`, or pass `d.role("calibration")`. The CV
+scheme window opened with `Rows="all"` is the one exception: it splits every
+row whatever its role, so it needs no calibration rows and opens; the rows
+without a role are counted as *No role* in each test set, and switching to
+the calibration rows raises the same error.
+
+When the design balances classes (Classification, or the CV scheme window
+with `Classes=`), every class needs at least two samples (specimens:
+replicate scans of one `SampleID` count once): one sample could never be
+both trained on and tested, and `makeSplits` needs as many of each class as
+splits. A smaller class is an error (`patworks:app:ClassSize`) that names
+it. Merge it with another class or exclude it (in the [Data](#data)
+window), or pass `Splits=` that do not balance by class (in the CV scheme
+window: open it without `Classes=`).
 
 ## Keyboard and mouse
 
@@ -356,7 +369,10 @@ to `result(app)`. See `help patworks.app.Data` for every method.
 ## Preprocessing
 
 `patworks.app.Preprocessing(cal)` opens calibration spectra with the raw
-spectra above and the preprocessed spectra below; see
+spectra above and the preprocessed spectra below. The summary at the top
+of the sidebar (the data's name on its own line, then the spectra and
+variables) wraps in a row as tall as it needs, so a long name is never cut;
+see
 [Preprocessing](PREPROCESSING.md#try-recipes-interactively-experimental) for
 what it does and `help patworks.app.Preprocessing` for every method.
 
@@ -418,7 +434,9 @@ splits = r.Splits;                                   % the makeSplits struct, fo
 `patworks.app.CVScheme(d)` is a small viewer for choosing a cross-validation
 scheme and seeing whether it is honest before any model uses it. It takes a
 `SpectralData` (for data with a `Role` column, its calibration rows, as
-`d.role("calibration")`; **Rows** switches to every row), or a vector of
+`d.role("calibration")`; **Rows** switches to every row, and `Rows="all"`
+also opens data where only some rows have a `Role`, see [Default
+cross-validation](#default-cross-validation)), or a vector of
 responses `y` with optional `Groups=`, `SampleIDs=` and `Time=` vectors, or
 an existing split struct (`Splits=`, shown as the method **Supplied
 splits**). With no `Method=` it opens on the [default
@@ -509,8 +527,14 @@ changed, and every run is cached by selector, settings and LVs, so undo,
 redo and switching runs never compute again. Spectra and samples are never
 subsampled for speed.
 
-- **Top:** the mean calibration spectrum, with the proposed regions shaded
-  green.
+- **Top:** the mean calibration spectrum on the variables the selectors
+  select from, with the proposed regions shaded green. With `Recipe=` that
+  is the mean *after the recipe*, fitted on the calibration rows only, on
+  the axis the recipe leaves (a cropping derivative, a `RangeSelector` or an
+  `XAxisInterpolator` change it); the title (*Mean calibration spectrum
+  after the recipe*), the line under it (*SNV → SIMCADerivative, fitted on
+  the 40 calibration rows · 926 → 910 variables*), the y label and the
+  legend say so. Without a recipe it is the raw calibration mean.
 - **Frequency:** how often each variable was selected over the training
   folds by the shown run, with the threshold (coral, dashed). With K folds
   frequencies come in steps of 1/K; they describe the procedure and are not
@@ -663,8 +687,9 @@ look. Three linked views:
   **explained variance** per component with its cumulative sum.
 
 **Colour by** cohort, a response or a column of the sample table: classes
-take tab10 colours named in the legend, numbers a viridis scale with a colour
-bar; the marker always shows the cohort (calibration circles, test squares,
+take tab10 colours named in the legend, numbers a viridis scale with a
+horizontal colour bar above the two scatter views (so it takes no width from
+them or from the loadings); the marker always shows the cohort (calibration circles, test squares,
 validation triangles). **Click** a sample in any view to select it in every
 view (its name appears beside it and in the status bar with its T², Q and
 y); Shift+click adds or removes one, Shift+drag adds a box, a click on empty
@@ -1229,6 +1254,32 @@ overview(wb)                       % the sidebar as a table
 code = generateCode(wb);           % eval(code) makes recipe again (isequal); Diagnostics and Validation are comments
 close(wb)                          % closes the Preprocessing window too
 ```
+
+## Checking the windows on a tablet
+
+`examples/ipadCheck.m` is a manual check of every window with a trackpad
+and keyboard, for example in MATLAB Online on an iPad. It opens Data,
+Preprocessing, CV scheme, Variable selection, Model, Explore,
+Classification, Diagnostics, Validation and the Workbench in turn on the
+bundled beer data (iris for Classification), times the call to the first
+drawn window with `tic`/`toc` against the 3 s open budget, and prints a
+checklist of the keys and gestures above for that window. Work through
+it, type a note if something is off and press Return for the next window.
+At the end it prints a table (`Window`, `OpenSeconds`, `StartupSeconds`,
+`OpenedMs`, `Budget`, `WithinBudget`, `Note`) to paste back. Every window
+is closed again.
+
+<!-- not run -->
+```matlab
+patworks.setup
+addpath('examples')
+report = ipadCheck;                                  % one window at a time
+report = ipadCheck(Windows=["Diagnostics" "Model"]); % only these
+```
+
+With `PATWORKS_DEMO_STEPS=echo` (or `PauseBetweenSteps="echo"`) it prints
+the checklists and the table without waiting. It is a development check
+and is not part of the packaged toolbox.
 
 ## See also
 

@@ -229,6 +229,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.assertNumElements(scale, 1);
             testCase.verifyEqual(string(scale.Visible), "on");
             testCase.verifyEqual(string(scale.Label.String), "Batch");
+            % Horizontal above the two scatter views: it takes no width
+            % from them or from the loadings (narrow at 1024 px).
+            testCase.verifyEqual(string(scale.Layout.Tile), "north");
             testCase.verifyEmpty(findall(map.Axes, 'Tag', 'PATworksColorKey'));
             app.colorBy("response:y");
             testCase.verifyEqual(string(scale.Label.String), "y");

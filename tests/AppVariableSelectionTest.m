@@ -238,6 +238,58 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Summary').Text), "4 folds (given)");
         end
 
+        function theSpectrumIsShownOnTheSelectedAxisAfterTheRecipe(testCase)
+            % The selectors select on the variables after the recipe: the
+            % plot shows the calibration mean after the recipe (fitted on
+            % the calibration rows), on that axis, and says so.
+            [X, axisValues, y] = exampleSpectra();
+            cal = patworks.SpectralData(X, Y=y, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
+            % Same variables (SNV): the values change, the axis does not.
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            app = testCase.launch(cal, Recipe=recipe);
+            line = control(app, 'MeanSpectrum');
+            processed = transform(fit(recipe, cal), cal);
+            testCase.verifyEqual(line.YData, mean(processed.X, 1), AbsTol=1e-12);
+            testCase.verifyEqual(line.XData, axisValues, AbsTol=1e-12);
+            testCase.verifyEqual(string(app.Plots.Spectrum.Title.String), "Mean calibration spectrum after the recipe");
+            testCase.verifySubstring(string(app.Plots.Spectrum.Subtitle.String), "SNV, fitted on the 30 calibration rows");
+            testCase.verifySubstring(string(app.Plots.Spectrum.YLabel.String), "After the recipe");
+            testCase.verifyEqual(string(line.DisplayName), "Calibration mean after the recipe · 30");
+
+            % A cropping derivative: fewer variables, a shorter axis.
+            recipe = patworks.Pipeline({patworks.preprocessing.SIMCADerivative(Window=5)});
+            app = testCase.launch(cal, Recipe=recipe);
+            processed = transform(fit(recipe, cal), cal);
+            testCase.assertEqual(processed.NumVariables, 36);
+            line = control(app, 'MeanSpectrum');
+            testCase.verifyEqual(line.XData, reshape(double(processed.Axis), 1, []), AbsTol=1e-12);
+            testCase.verifyEqual(line.YData, mean(processed.X, 1), AbsTol=1e-12);
+            testCase.verifySubstring(string(app.Plots.Spectrum.Subtitle.String), "40 → 36 variables");
+            testCase.verifyEqual(app.Plots.FullRange, [min(processed.Axis), max(processed.Axis)], AbsTol=1e-12);
+
+            % XAxisInterpolator onto another grid of the same size: the
+            % width stays, the axis does not; masks and plot use the grid.
+            grid = linspace(1110, 2290, 40);
+            recipe = patworks.Pipeline({patworks.adaptation.XAxisInterpolator(CommonXAxis=grid, ...
+                Method="linear", NJobs=1)});
+            app = testCase.launch(cal, Recipe=recipe, Selector="CovSel");
+            line = control(app, 'MeanSpectrum');
+            testCase.verifyEqual(line.XData, grid, AbsTol=1e-9);
+            testCase.verifySubstring(string(app.Plots.Spectrum.Subtitle.String), "resampled axis");
+            app.setOption("TopK", 4);
+            app.run();
+            r = app.result();
+            testCase.verifyEqual(reshape(double(r.Runs(1).Stability.XAxis), 1, []), grid, AbsTol=1e-9);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "processed = transform(fit(recipe, cal), cal);");
+            testCase.verifyEqual(withoutRestore(r), runScript(code, [], [], [], cal, recipe));
+
+            % No recipe: the raw calibration mean, titled as before.
+            app = testCase.launch(cal);
+            testCase.verifyEqual(string(app.Plots.Spectrum.Title.String), "Mean calibration spectrum");
+            testCase.verifyEqual(control(app, 'MeanSpectrum').YData, mean(X, 1), AbsTol=1e-12);
+        end
+
         function undoAndRedoNeverRunAgain(testCase)
             [X, axisValues, y] = exampleSpectra();
             app = testCase.launch(X, y, Axis=axisValues, Selector="CovSel");

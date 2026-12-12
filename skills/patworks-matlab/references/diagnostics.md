@@ -1,15 +1,11 @@
 # Diagnostics: unusual and influential samples
 
-Find samples a fitted PLS or PCA model does not fit: calibration outliers,
-or new samples whose prediction should not be trusted.
-
-- **Hotelling T²**: distance from the calibration centre *inside* the
-  model. High T² = extreme sample; its prediction extrapolates.
-- **Q residual**: the part of the spectrum the model does *not* describe.
-  High Q = something new (interferent, fault, contamination).
-
-Limits are set on calibration samples at 95 % confidence: about one
-calibration sample in twenty exceeds each by chance.
+Find calibration outliers, or new samples whose prediction should not be
+trusted. **Hotelling T²**: distance from the calibration centre *inside*
+the model; high = extreme, the prediction extrapolates. **Q residual**:
+the part of the spectrum the model does *not* describe; high = something
+new (interferent, fault). Limits come from the calibration rows at 95 %:
+about one calibration sample in twenty exceeds each by chance.
 
 ## Flag samples
 
@@ -20,67 +16,64 @@ test = data.role("test");
 model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=4)}), cal);
 
-% T2 against Q for all samples; limits from the calibration rows.
-map = patworks.plot.outlierMap(model, data, ColorBy="role");
+map = patworks.plot.outlierMap(model, data, ColorBy="role");   % T2 vs Q, every row
 map.save("outlier-map.png");
-
-diagnostics = map.Data;   % SampleID, T2, Q, Quadrant: one row per sample
-diagnostics.Role = data.Samples.Role;   % same row order as data
-flagged = diagnostics(diagnostics.Quadrant ~= "regular", :);
-disp(flagged)
-fprintf("Limits: T2 %.2f, Q %.3g (%.0f %% confidence)\n", ...
-    map.Info.T2Limit, map.Info.QLimit, 100 * map.Info.Confidence);
-writetable(flagged, "flagged-samples.csv");
+flags = map.Data;   % SampleID, T2, Q, Quadrant, in the row order of data
+writetable(flags(flags.Quadrant ~= "regular", :), "flagged-samples.csv");
+[~, worst] = max(flags.Q);
+patworks.plot.contributions(model, data, flags.SampleID(worst));   % wavelengths carrying its Q
 ```
 
-| `Quadrant` | T² | Q | Meaning |
-| --- | --- | --- | --- |
-| `regular` | below | below | like the calibration samples |
-| `good leverage` | above | below | extreme but well described; often useful, at the range edge |
-| `orthogonal outlier` | below | above | contains variation the model lacks |
-| `bad leverage` | above | above | extreme and badly described; check first |
+`Quadrant`: `regular`; `good leverage` (T² above: extreme, well
+described, often at the range edge); `orthogonal outlier` (Q above);
+`bad leverage` (both: check first). Without `Role` pass `Calibration=cal`.
+A narrow contribution peak points to a band, a broad offset to baseline
+or scatter.
 
-With a `Role` column the limits are set on the calibration rows; without
-one, pass them: `patworks.plot.outlierMap(model, newData, Calibration=cal)`.
-
-## Why is a sample flagged?
+## One table per sample: sampleDiagnostics
 
 ```matlab
-[~, worst] = max(diagnostics.Q);
-worstID = diagnostics.SampleID(worst);
-patworks.plot.contributions(model, data, worstID);   % wavelengths carrying its Q
-patworks.plot.distances(model, data, Statistic="q", ColorBy="role");   % Q per sample as bars
+[T, limits] = patworks.diagnostics.sampleDiagnostics(model, data, NJobs=1);
+suspect = T(T.Archetype ~= "inlier", :);
+calRows = T(T.Training, :);
+influential = calRows(calRows.NormalizedCooksD > 1, ["SampleID" "CooksDistance"]);
+fprintf("Q limit %.3g, T2 limit %.3g\n", limits.QCritical, limits.T2Critical);
 ```
 
-A narrow contribution peak points to a band; a broad offset to baseline or
-scatter the preprocessing did not remove.
+One row per row of `data` (`Row`, `SampleID`, `Occurrence`, `Cohort`,
+`Training`, `Leverage`, `StudentizedResidual`, `T2`, `Q`, `CooksDistance`;
+scaled by their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
+1 = above; `Archetype`). Calibration rows alone set the limits; other rows
+are projected as new samples.
 
-## Influential calibration samples
+- **Two T² limits.** Calibration rows are held to
+  `limits.T2CalibrationLimit`, new rows to `limits.T2PredictionLimit`;
+  `ReducedT2` uses the row's own (`T2Critical` = the calibration one).
+- **Cook's distance** (line 4/N) is for calibration rows only (new rows
+  `NaN`). `Method="refit"` refits without each row (slow).
+- **Studentized residual**: calibration rows e/(s√(1−h)), new rows the
+  prediction form e/(s√(1+h)); the line is |2|. A new row above it is
+  `influential-assay-suspect`: check its reference value.
+- **Models**: PLS; also PCR, PLS-DA, RobustPLS, KernelPLS, with `NaN`
+  where a statistic is undefined (`sampleDiagnosticsSupport(model)` says
+  why). Others raise `patworks:diagnostics:UnsupportedModel`.
 
-```matlab
-cooks = patworks.plot.distances(model, cal, Statistic="cooks");
-influential = cooks.Data(cooks.Data.OutsideLimit, ["SampleID" "Value"]);
-```
-
-Cook's distance: how much predictions change when one calibration sample
-is left out. Its line (4/n) is a screening aid.
+In a window, with flags: [apps-workflow](apps-workflow.md).
 
 ## Check new samples without a plot
 
 ```matlab
 t2Detector = fit(patworks.outliers.HotellingT2(model), cal);
 qDetector  = fit(patworks.outliers.QResiduals(model), cal);
-t2 = predictResiduals(t2Detector, test);   % one T2 value per sample
-q  = predictResiduals(qDetector, test);   % one Q value per sample
-trusted = t2 <= t2Detector.PredictionLimit & q <= qDetector.CriticalValue;
-fprintf("%d of %d test samples are inside both limits\n", sum(trusted), numel(trusted));
+trusted = predictResiduals(t2Detector, test) <= t2Detector.PredictionLimit & ...
+    predictResiduals(qDetector, test) <= qDetector.CriticalValue;
 ```
 
 ## Mistakes to avoid
 
-- Deleting flagged samples without a stated reason. A flag is a question:
-  check the spectrum, reference value and sample history, then record the
-  decision in the script.
-- Reading Q and T² as facts about the sample: both change with the
-  preprocessing and the number of LVs.
+- Deleting flagged samples without a reason: a flag is a question; check
+  spectrum, reference and history, record the decision.
+- Reading Q and T² as facts: both change with preprocessing and LVs.
+- Judging a new row by Cook's distance, or a calibration row against the
+  prediction limit.
 - Using RMSEP after removing test samples that predicted badly.
