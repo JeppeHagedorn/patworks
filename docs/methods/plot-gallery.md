@@ -2,8 +2,6 @@
 
 Every `patworks.plot` function with the example from its help text, which runs on the bundled datasets. Paste an example into MATLAB to draw the figure; the [Plotting](../PLOTTING.md) guide says which plot answers which question.
 
-Pictures are shown for 41 of the 42 plots; the others appear here once `tools/renderPlotGallery.m` has rendered them.
-
 ## biplot
 
 Plot sample scores and variable loadings of two components together. [Source](../../+patworks/+plot/biplot.m).
@@ -561,6 +559,8 @@ patworks.plot.stability(result, cal);
 ## trajectory
 
 Plot predictions over time or sample order, per batch. [Source](../../+patworks/+plot/trajectory.m).
+
+![trajectory](../figures/gallery/trajectory.png)
 
 ```matlab
 d = patworks.datasets.load("glucose");
