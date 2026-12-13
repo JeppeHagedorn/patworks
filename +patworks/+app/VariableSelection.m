@@ -1560,20 +1560,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             for ax = stacked
                 hold(ax, 'on');
                 patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
-                ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
-                try
-                    ax.Toolbar.Visible = 'off';
-                catch
-                end
+                patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
                 ax.TitleHorizontalAlignment = 'left';
                 if reverse
                     ax.XDir = 'reverse';
                 end
                 ax.XAxis.LimitsChangedFcn = @(source, ~) obj.followRange(source);
                 ax.ButtonDownFcn = @(~, ~) obj.onAxesPress();
-                % Toolbar and keys: along the axis, all three together.
-                patworks.app.internal.PlotNavigation.configure(ax, "x", ...
-                    @() obj.guarded(@() obj.resetView()));
             end
             set(spectrum, 'XTickLabel', {});
             full = [min(axisValues), max(axisValues)];
@@ -1684,11 +1677,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             cvAxes = nexttile(cvLayout);
             hold(cvAxes, 'on');
             patworks.plotting.internal.styleAxes(cvAxes, Mode="scatter", Compact=true);
-            try
-                cvAxes.Toolbar.Visible = 'off';
-            catch
-            end
-            disableDefaultInteractivity(cvAxes);
+            patworks.app.internal.nativeNavigation(cvAxes);   % MATLAB's toolbar and default zoom and pan
             cvAxes.Tag = 'CVAxes';
             cvAxes.YDir = 'reverse';
             cvAxes.YGrid = 'off';

@@ -54,8 +54,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(v.Axes.XDir), "normal");
             testCase.verifyEqual(legendText(testCase), "Calibration · 12");
             testCase.verifyEqual(spectra.Color(1:3), validatecolor(patworks.plotting.Style.DatasetColors.train));
-            % The floating axes toolbar is off; the window offers Reset view.
-            testCase.verifyEqual(string(v.Axes.Toolbar.Visible), "off");
+            % MATLAB's own axes toolbar (it floats) and default interactions.
+            testCase.verifyEqual(string(v.Axes.Toolbar.Visible), "on");
+            testCase.verifyTrue(v.Interactive);
         end
 
         function aboveTheBudgetEverySpectrumIsInTheDensityImage(testCase)
@@ -458,12 +459,14 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyTrue(store('SpectraBrushed').Additive);
             testCase.verifyFalse(patworks.app.internal.SpectraEventData(1, []).Additive);
 
-            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+            testCase.verifyTrue(v.Interactive);
             v.setRangeMode(true);
             testCase.verifyTrue(v.RangeMode);
-            testCase.verifyEqual(numel(v.Axes.Interactions), 1);
+            testCase.verifyFalse(v.Interactive, 'A drag brushes: no native pan.');
+            testCase.verifyTrue(isappdata(v.Axes, 'PATworksInteractionsOff'));
             v.setRangeMode(false);
-            testCase.verifyEqual(numel(v.Axes.Interactions), 2);
+            testCase.verifyTrue(v.Interactive);
+            testCase.verifyFalse(isappdata(v.Axes, 'PATworksInteractionsOff'));
         end
 
         function mouseGesturesActOnRelease(testCase)
@@ -499,7 +502,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             box = findall(v.Axes, 'Tag', 'PATworksBrushBox');
             testCase.assertNumElements(box, 1);
             testCase.verifyEqual(string(box.Visible), "off", 'The box goes with the release.');
-            testCase.verifyEqual(numel(v.Axes.Interactions), 2, 'Panning is back after the gesture.');
+            testCase.verifyTrue(v.Interactive, 'Panning is back after the gesture.');
 
             % Right-drag brushes a range; a right click without a move does not.
             v.simulateGesture("alt", [1300, 0], [1500, 0]);
@@ -511,7 +514,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             v.setRangeMode(true);
             v.simulateGesture("normal", [1700, 0], [1600, 0]);
             testCase.verifyEqual(store('RangeBrushed').Range, [1600 1700]);
-            testCase.verifyEqual(numel(v.Axes.Interactions), 1);
+            testCase.verifyFalse(v.Interactive);
             v.setRangeMode();
             testCase.verifyTrue(v.RangeMode, 'The default is on.');
             v.setRangeMode(false);
@@ -521,7 +524,7 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(box.Visible), "on");
             testCase.verifyEqual(box.XData(:).', axisValues([1 10 10 1]));
             testCase.verifyEqual(box.YData(:).', [0 0 1 1]);
-            testCase.verifyEmpty(v.Axes.Interactions, 'No panning while brushing.');
+            testCase.verifyFalse(v.Interactive, 'No panning while brushing.');
             % A new press before the release arrived keeps the callbacks
             % saved by the first one; the band of a range spans the plot.
             v.simulateGesture("alt", [1000, 0], [1500, 0], Release=false);

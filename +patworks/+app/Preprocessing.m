@@ -151,8 +151,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
     %       While you edit, a change to step K refits steps K and later on
     %       the cached result of the earlier steps; result and Pipeline
     %       refit the whole recipe with Pipeline/fit, so they are identical
-    %       to what generateCode gives. Drag to pan and scroll to zoom along
-    %       the axis, double-click to see all of it again, click a spectrum
+    %       to what generateCode gives. Zoom and pan with MATLAB's own
+    %       plot toolbar, scroll, pinch or drag (the view is not part of
+    %       the result), double-click to see all of it again, click a spectrum
     %       to name it (Esc clears it); the vertical range follows the part
     %       of the axis that is visible. Keyboard shortcuts and mouse
     %       actions: F1 in the window.

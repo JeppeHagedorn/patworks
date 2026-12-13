@@ -339,14 +339,10 @@ classdef AppValidationTest < matlab.unittest.TestCase
             end
             if isequal(app.Figure.CurrentObject, criteria)
                 limits = app.Axes.Predicted.XLim;
-                app.navigatePlot("in", app.Axes.Predicted);
-                zoomed = app.Axes.Predicted.XLim;
                 key(app, 'hyphen');
                 key(app, '0');
-                testCase.verifyEqual(app.Axes.Predicted.XLim, zoomed);
+                testCase.verifyEqual(app.Axes.Predicted.XLim, limits);
                 app.Figure.CurrentObject = app.Axes.Predicted;
-                app.navigatePlot("reset", app.Axes.Predicted);
-                testCase.verifyEqual(app.Axes.Predicted.XLim, limits, RelTol=1e-6);
             end
 
             % A click on a test point names it in the status bar and rings it.
@@ -769,10 +765,11 @@ classdef AppValidationTest < matlab.unittest.TestCase
             first = fullfile(testCase.Folder, "first");
             app.showView("methodPerformance");
             app.assess();
-            % Review of 2026-12-12: the plots drawn with cla reset get their
-            % zoom toolbar back after the redraw.
+            % The plots drawn with cla reset get MATLAB's own toolbar and
+            % default interactions back after the redraw.
             for ax = [app.Axes.Error, app.Axes.Precision]
-                testCase.verifyTrue(patworks.app.internal.PlotNavigation.hasToolbar(ax));
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on");
+                testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'));
             end
             app.writeReport("methodPerformance", fullfile(first, "performance"));
             app.setStudyOption("ErrorLimit", 0.5);   % not assessed: no assessment in the script for it

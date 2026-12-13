@@ -106,31 +106,22 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Samples.Occurrence, [1; 1]);
         end
 
-        function scatterTilesZoomAndPanWithoutDragging(testCase)
-            % iPad check 2026-12-12: drag-to-pan worked in the lower plot
-            % only. Every tile has toolbar buttons (both axes in a scatter
-            % tile) and the keys act on the plot under the pointer; the
-            % selection is untouched.
+        function everyPlotUsesMatlabsOwnNavigation(testCase)
+            % iPad check 2026-12-13: MATLAB's own axes toolbar and default
+            % interactions on every tile (no PATworks push buttons); a
+            % zoom is view-only and leaves the selection and the code.
             d = patworks.datasets.load("beer");
             app = testCase.launch(d);
-            ax = app.Plots.Map.Axes;
-            x = ax.XLim;
-            y = ax.YLim;
-            app.navigatePlot("in", ax);
-            testCase.verifyEqual(diff(ax.XLim), diff(x) / 2, RelTol=1e-9);
-            % (the scores map keeps its aspect ratio, so y follows x)
-            testCase.verifyLessThan(diff(ax.YLim), diff(y));
-            before = mean(ax.YLim);
-            app.navigatePlot("up", ax);
-            testCase.verifyGreaterThan(mean(ax.YLim), before);
-            for view = [app.Plots.Map, app.Plots.Diagnostics]
-                buttons = string(get(view.Axes.Toolbar.Children, 'Tag'));
-                testCase.verifyTrue(all(ismember(["PATworksNavin", "PATworksNavout", ...
-                    "PATworksNavup", "PATworksNavdown", "PATworksNavreset"], buttons)));
+            for ax = [app.Plots.Map.Axes, app.Plots.Diagnostics.Axes, app.Plots.Lower.Axes]
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
+                testCase.verifyEmpty(findobj(ax.Toolbar.Children, '-regexp', 'Tag', '^PATworksNav'), string(ax.Tag));
+                testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'), string(ax.Tag));
             end
+            code = app.generateCode();
+            ax = app.Plots.Map.Axes;
+            ax.XLim = ax.XLim(1) + [0.25 0.75] * diff(ax.XLim);   % what a native zoom does
             testCase.verifyEmpty(app.Selection);
-            app.navigatePlot("reset", ax);
-            testCase.verifyEqual(ax.XLim, x, RelTol=1e-6);
+            testCase.verifyEqual(app.generateCode(), code);
         end
 
         function umapIsComputedOnDemandAndPlacesTheTestRows(testCase)

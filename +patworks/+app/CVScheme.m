@@ -676,7 +676,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
         end
 
         function rows = mouseActions(~)
-            rows = ["Click the map", "Name the sample and its role in that split"];
+            rows = ["Click the map", "Name the sample and its role in that split"; ...
+                "Drag", "Pan"; ...
+                "Scroll, pinch", "Zoom"];
         end
     end
 
@@ -2198,11 +2200,7 @@ function prepareAxes(ax, tag, titleText)
     hold(ax, 'on');
     patworks.plotting.internal.styleAxes(ax, Mode="image", Compact=true);
     ax.Tag = tag;
-    ax.Interactions = [];
-    try
-        ax.Toolbar.Visible = 'off';
-    catch
-    end
+    patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', titleText, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
     set(ax.Subtitle, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...

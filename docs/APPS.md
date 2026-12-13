@@ -343,12 +343,12 @@ window: open it without `Classes=`).
 ## Keyboard and mouse
 
 Shortcuts work while the focus is not in a text field (keys typed into a
-field are the field's own). Cmd works as Ctrl in every shortcut (Mac and
-iPad keyboards; MATLAB reports the modifier as `command`, a browser may say
-`meta`; all three are accepted). In a read-only script area (the code pane of
+field are the field's own). Cmd works as Ctrl in every shortcut but Ctrl+.
+(Mac and iPad keyboards; MATLAB reports the modifier as `command`, a browser
+may say `meta`; all three are accepted). In a read-only script area (the code pane of
 CVScheme, Explore and Preprocessing, the Workbench script) only undo, redo
 (Ctrl or Cmd) and F1 work, plus the Workbench stage keys (↑ ↓, 1-8);
-arrows, Esc (and Cmd+.), Delete, Enter and + - 0 stay the script's, so reading or copying it never changes the
+arrows, Esc (and Ctrl+.), Delete and Enter stay the script's, so reading or copying it never changes the
 selection, and Ctrl+C copies the text selected in it. F1 shows the
 shortcuts, and the mouse actions, in an overlay at the top right of the
 plots, with a button that opens this guide.
@@ -361,10 +361,7 @@ plots, with a button that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C or Cmd+C | Copy as code |
 | F1 | Show or hide the help (its × button closes it) |
-| Esc, or Cmd+. (Ctrl+.) | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics). The **Clear** button of the status bar does the same, and **Stop** stops a run |
-| + (=), - | Zoom in or out on the plot under the pointer, about the centre of its view (spectra along the axis) |
-| Shift+← → (↑ ↓) | Pan that plot by a quarter of its view (↑ ↓ in scatter plots only) |
-| 0 | Reset that plot's view (as a double-click) |
+| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
 | B | Preprocessing: spectra before or after the selected step |
 | A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
@@ -376,10 +373,10 @@ plots, with a button that opens this guide.
 | Shift+click | Add the nearest spectrum to the selection (Data); add or take out the nearest sample (Explore, Diagnostics) |
 | Shift+drag | Add the spectra crossing the box to the selection (Data); the samples in the box (Explore, Diagnostics) |
 | Right-drag | Cut the range dragged over (Data) |
-| Drag | Pan along the axis (Data with **Brush to cut** on: cut the range) |
-| Scroll | Zoom along the axis |
+| Drag | Pan, MATLAB's own (Data with **Brush to cut** on: cut the range) |
+| Scroll, pinch | Zoom, MATLAB's own |
 | Double-click | Reset the view (the **Reset view** button does the same) |
-| Toolbar (top right of a plot, on hover) | Zoom in, zoom out, pan left and right (up and down in scatter plots), reset the view |
+| Toolbar (top right of a plot, on hover) | MATLAB's own axes toolbar: zoom in, zoom out, pan, restore view and data tips, as MATLAB provides them |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
 
 Every window names a sample the same way: its SampleID and row (*S017 ·
@@ -392,45 +389,54 @@ Explore, Model and Classification a click acts on release and only when
 the pointer moved at most 3 pixels, so a drag pans and never selects; a
 click on empty space clears the selection.
 
+Zoom and pan are MATLAB's own, on every data plot of every window: the
+default axes toolbar (shown while the pointer is over a plot, floating over
+its top right corner, so no tile changes size) and the default interactions
+of a plot in a uifigure (scroll or pinch to zoom, drag to pan, double-click
+to restore). PATworks adds no zoom keys or buttons of its own. The selection
+works with them: a click (press and release without moving) still selects,
+because MATLAB passes it to the plot while the interactions are on, and a
+drag pans. Shift+drag draws a selection box in the spectra and scatter
+plots: on the Shift press the plot turns MATLAB's interactions off until
+the release, then on again. If a setup pans on a Shift+drag anyway (the
+pan runs in the browser before MATLAB hears of the press), select with
+Shift+click or the sample table instead. In Data, **Brush to cut** turns
+the interactions off while it is on, so a drag cuts a range; the toolbar
+still zooms. The view is never part of a window's state: zooming changes
+neither `result(app)`, `generateCode(app)` nor `Restore`, and undo skips
+it. A spectra plot fits its vertical range to the spectra in the visible
+axis range after every zoom or pan.
+
 ### On a tablet (MATLAB Online on an iPad)
 
-The iPad check of 2026-12-12 (MATLAB Online in Safari, iPad with trackpad
-and keyboard) showed what such a setup does not deliver: an iPad keyboard
-has no Esc key and sends Command for shortcuts; a two-finger scroll did not
-zoom a plot and a drag panned only some plots; a pinch is the browser's
-own page zoom, which MATLAB never receives. So every action now has a way
-that needs neither Esc nor a gesture:
+The iPad checks of 2026-12-12 and 2026-12-13 (MATLAB Online in Safari,
+iPad with trackpad and keyboard) showed what such a setup delivers: an iPad
+keyboard has no Esc key and sends Command for shortcuts, and MATLAB Online
+closes the figure on Cmd+.. So:
 
 - Cmd works as Ctrl (Cmd+Z, Cmd+Shift+Z, Cmd+Y, Cmd+C).
-- Cmd+. (the Apple convention for cancel; Ctrl+. too) is Esc. The status
-  bar's **Clear** button does what Esc does; its **Stop** button (in the
-  windows with long runs: Model, Classification, VariableSelection,
-  Diagnostics) is on while a run is in progress and stops it after the
-  current step; the help overlay has a × button.
-- Every data plot of Data, Preprocessing, VariableSelection, Model,
-  Explore, Classification, Diagnostics and Validation has push buttons in
-  its axes toolbar (zoom in, zoom out, pan, reset; shown while the pointer
-  is over the plot, floating over it, so no tile changes size), and the
-  keys + - 0 and Shift+arrows act on the plot under the pointer: every
-  window keeps a (empty) motion callback so that MATLAB tracks the
-  pointer, and no click is needed to aim them (with the pointer on no plot
-  they act on the plot zoomed last). They are push buttons, not modes: a
-  click still selects and Shift+drag still brushes. A plot its window
-  redraws from scratch gets its buttons back, and a redraw with new data
-  drops the view saved before the first zoom, so 0 never brings back
-  limits that hide new data. The F1 help of every window lists these keys
-  and the Clear and Stop buttons. Building the toolbars is part of the
-  open time (`StartupSeconds`).
+- Ctrl+. is Esc (the owner's key probe: it arrives as `period` with the
+  `control` modifier). Not Cmd+.: MATLAB Online closes the figure on it
+  (iPad check of 2026-12-13), before the window sees the key; PATworks
+  gives Cmd+. no meaning. The status bar's **Clear** button does what Esc
+  does; its **Stop** button (in the windows with long runs: Model,
+  Classification, VariableSelection, Diagnostics) is on while a run is in
+  progress and stops it after the current step; the help overlay has a ×
+  button.
+- Zoom and pan are MATLAB's own (see above): the axes toolbar on every
+  plot, and scroll, pinch and drag as MATLAB Online delivers them. The
+  owner found MATLAB's navigation better than the push buttons and zoom
+  keys of 1.0.0's first iPad fixes, which are gone.
 - In MATLAB Online (as MATLAB reports it) a window is centred in the room
   left of MATLAB Online's figure list (170 px kept free on the right), so
   its right edge (Redo, the regions panel) is not cut off. It keeps 1024 px
   or more when the screen has room; on a narrower screen it takes what
   fits and the status bar says so.
 - Keys typed into a field, an editable drop-down or an editable table
-  (Validation's criteria) stay the field's: - or 0 in a limit never zooms
-  or resets a plot.
+  (Validation's criteria) stay the field's.
 - `ipadCheck(Windows="Keys")` opens a probe window that lists every key,
-  scroll and press it receives: what a keyboard and trackpad send.
+  scroll and press it receives: what a keyboard and trackpad send. What it
+  received is reported even when the probe window was closed first.
 
 Diagnostics' cross-validation is one `crossValidate` call and cannot be
 stopped part-way (about a second on the bundled data); its importance,
@@ -692,7 +698,7 @@ fits recipe + selector + PLS on the training rows of every fold with
 selection frequencies with `selectionStability` (its `Resamples` are the
 training rows of the folds). Runs are slow by nature: the status bar shows
 the fold and the time, **Cancel** (or **Stop** in the status bar, Esc,
-Cmd+.) stops at the next fold with nothing changed, and every run is cached by selector, settings and LVs, so undo,
+Ctrl+.) stops at the next fold with nothing changed, and every run is cached by selector, settings and LVs, so undo,
 redo and switching runs never compute again. Spectra and samples are never
 subsampled for speed.
 
@@ -1305,7 +1311,7 @@ nothing is hidden:
   class); `result(app)` holds them as `PartialDependence` and `ALE`.
   Nothing of this runs before you press it (the five buttons CV,
   Importance, Shapley, Effects and Reset view sit in two rows). **Stop** in
-  the status bar (or Esc, Cmd+.) stops Shapley between
+  the status bar (or Esc, Ctrl+.) stops Shapley between
   samples and importance between groups (one `permutationImportance` call
   per group; the shuffles come from the seed before any group, so the
   groups together equal the one call the code writes, and pressing I again

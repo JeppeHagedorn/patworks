@@ -490,7 +490,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
         function stopButtonAndCommandPeriodStopARun(testCase)
             % iPad check 2026-12-12: no Esc key. The Stop button of the
             % status bar is on while a run is in progress (off otherwise)
-            % and stops it, as Cmd+. does; the compute buttons take two
+            % and stops it, as Ctrl+. does; the compute buttons take two
             % rows and the sample text wraps in a sidebar that scrolls.
             [d, fitted] = beerPLS();
             app = testCase.launch(fitted, d);
@@ -509,7 +509,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(app.Status), "Stopped");
             app.ProgressFcn = @(a, k, ~) commandPeriodAt(a, k, 3);   % groups 1 and 2 are kept
             app.computeImportance();
-            testCase.verifyEmpty(app.result().Importance, 'Cmd+. stops it too.');
+            testCase.verifyEmpty(app.result().Importance, 'Ctrl+. stops it too.');
             app.ProgressFcn = [];
             % The sidebar: two rows of compute buttons, the sample text in
             % a taller row, and it scrolls.
@@ -1593,8 +1593,10 @@ function stopAt(app, k, at, states)
 end
 
 function commandPeriodAt(app, k, at)
+    % Ctrl+. (Esc on a keyboard without one; not Cmd+., which closes the
+    % figure in MATLAB Online).
     if k == at
-        key(app, 'period', {'command'});
+        key(app, 'period', {'control'});
     end
 end
 

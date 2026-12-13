@@ -708,7 +708,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             % The help lists V and the keys every window has.
             app.showHelp(true);
             texts = string(get(findall(control(app, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
-            testCase.verifyTrue(all(ismember(["V", "Click a heat-map row", "Cmd+.", "Stop", "0"], texts)));
+            testCase.verifyTrue(all(ismember(["V", "Click a heat-map row", "Ctrl+.", "Stop", "Toolbar"], texts)));
             % An earlier run shown: the rows start at it; a click on a row
             % shows the run of that row.
             app.selectRun(1);

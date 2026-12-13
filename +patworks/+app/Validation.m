@@ -1081,7 +1081,7 @@ classdef Validation < patworks.app.internal.AppWindow
             rows = [ ...
                 "Click", "A point: name the sample, ring it in every plot (Esc or a click on empty space clears)"; ...
                 "Drag", "Pan a plot"; ...
-                "Scroll", "Zoom"; ...
+                "Scroll, pinch", "Zoom"; ...
                 "Double-click", "Show every point again (or Reset view)"];
         end
     end
@@ -2984,9 +2984,10 @@ classdef Validation < patworks.app.internal.AppWindow
             key = string(patworks.app.internal.AppWindow.fingerprint(state.Cohort, state.Study)) + "|" + condition;
             if key ~= obj.Drawn.Performance
                 obj.Drawn.Performance = key;
-                % cla reset inside takes the zoom toolbar away; the window
-                % puts it back after the redraw (AppWindow.ensureNavigation).
+                % cla reset inside resets the axes; MATLAB's toolbar and
+                % default interactions are set again after it.
                 patworks.validation.internal.drawPerformance(a, condition, obj.Axes.Error, obj.Axes.Precision);
+                patworks.app.internal.nativeNavigation([obj.Axes.Error, obj.Axes.Precision]);
             end
             evidence = a.(obj.EvidenceName);
             if ismember('Condition', evidence.Properties.VariableNames)
@@ -3165,12 +3166,7 @@ function ax = confusionAxes(ax, tag)
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'String', '', 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
     set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'Color', T.MutedText);
-    try
-        ax.Toolbar.Visible = 'off';
-    catch
-        % An axes without a toolbar.
-    end
-    disableDefaultInteractivity(ax);
+    patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
 end
 
 function drawConfusion(ax, header, report, heading, subtitle)

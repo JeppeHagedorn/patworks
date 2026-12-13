@@ -385,16 +385,17 @@ classdef AppDataTest < matlab.unittest.TestCase
             % A brushed range is a cut.
             view.brushRange([1700 1600]);
             testCase.verifyEqual(app.Curation.ExcludedRanges, [1600 1700]);
-            % Brush to cut switches the plot's left-drag from pan to range.
+            % Brush to cut switches the plot's left-drag from MATLAB's
+            % pan to a range: the default interactions are off meanwhile.
             press(control(app, 'CutMode'), true);
             testCase.verifyTrue(app.CutMode);
             testCase.verifyTrue(view.RangeMode);
-            testCase.verifyEqual(numel(view.Axes.Interactions), 1);
+            testCase.verifyFalse(view.Interactive);
             key(app, 'escape');
             testCase.verifyFalse(app.CutMode);
             testCase.verifyFalse(view.RangeMode);
             testCase.verifyEqual(app.Selected, zeros(1, 0), 'Esc clears the selection.');
-            testCase.verifyEqual(numel(view.Axes.Interactions), 2);
+            testCase.verifyTrue(view.Interactive);
         end
 
         function keysMoveSelectAndExclude(testCase)
@@ -416,39 +417,23 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Curation.ExcludedSamples.SampleID, "S01");
         end
 
-        function keysAndToolbarZoomTheSpectra(testCase)
-            % iPad check 2026-12-12: no scroll zoom from the trackpad.
-            % + and - zoom along the axis about the centre of the view, 
-            % Shift+arrows pan, 0 resets (as a double-click), and the axes
-            % toolbar has the same as buttons. Selection is unchanged.
+        function spectraUseMatlabsOwnNavigation(testCase)
+            % iPad check 2026-12-13: MATLAB's own axes toolbar and default
+            % interactions, no PATworks zoom keys. A zoom is view-only:
+            % it changes neither the result nor the generated code.
             d = exampleData();
             app = testCase.launch(d);
             ax = app.Views.Spectra.Axes;
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "on");
+            testCase.verifyEmpty(findobj(ax.Toolbar.Children, '-regexp', 'Tag', '^PATworksNav'));
+            testCase.verifyTrue(app.Views.Spectra.Interactive);
             full = ax.XLim;
-            aim = app.keyTarget();
-            fprintf("zoom keys: focus %s (text entry %d), %d nav axes (%d shown), target is the spectra %d\n", ...
-                aim.Focus, aim.TextEntry, aim.NavAxes, aim.Shown, isequal(aim.Target, ax));
+            code = app.generateCode();
             key(app, 'equal');
-            testCase.verifyEqual(diff(ax.XLim), diff(full) / 2, RelTol=1e-9);
-            testCase.verifyEqual(mean(ax.XLim), mean(full), RelTol=1e-9);
-            key(app, 'rightarrow', {'shift'});
-            testCase.verifyEqual(mean(ax.XLim), mean(full) + diff(full) / 8, RelTol=1e-9);
-            key(app, 'hyphen');
-            testCase.verifyEqual(diff(ax.XLim), diff(full), RelTol=1e-9);
+            testCase.verifyEqual(ax.XLim, full, 'The + key no longer zooms.');
+            ax.XLim = full(1) + [0.25 0.75] * diff(full);   % what a native zoom does
+            testCase.verifyEqual(app.generateCode(), code);
             testCase.verifyEmpty(app.Selected);
-            key(app, '0');
-            testCase.verifyEqual(string(ax.XLimMode), "auto");
-            testCase.verifyEqual(ax.XLim, full, RelTol=1e-9);
-            % The toolbar buttons do the same.
-            zoomIn = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavin');
-            testCase.assertNumElements(zoomIn, 1);
-            zoomIn.ButtonPushedFcn(zoomIn, []);
-            testCase.verifyEqual(diff(ax.XLim), diff(full) / 2, RelTol=1e-9);
-            reset = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavreset');
-            reset.ButtonPushedFcn(reset, []);
-            testCase.verifyEqual(ax.XLim, full, RelTol=1e-9);
-            % Spectra pan along the axis only: no up and down buttons.
-            testCase.verifyEmpty(findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavup'));
         end
 
         function viewsFitOnIncludedCalibrationSpectraOnly(testCase)

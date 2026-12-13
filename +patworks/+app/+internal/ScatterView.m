@@ -25,9 +25,13 @@ classdef ScatterView < handle
     %   the label of setCohortLabel) or per key, then the 1:1 line, the
     %   limit and the selection.
     %
+    %   Navigation is MATLAB's own (nativeNavigation): the axes toolbar
+    %   (zoom in and out, pan, restore view, data tips) floats over the top
+    %   right of the plot, and the default interactions zoom and pan.
+    %
     %   Mouse (a click is a press and release without moving):
-    %       drag          - pan
-    %       scroll        - zoom
+    %       drag          - pan (MATLAB's default interaction)
+    %       scroll, pinch - zoom (MATLAB's default interaction)
     %       double-click  - reset the view (ResetFcn, else resetView)
     %       click         - PointsClicked: the nearest point, if it lies
     %                       within 4 % of the axes (measured in log10 on
@@ -116,6 +120,7 @@ classdef ScatterView < handle
         Diagonal (1,1) logical = false     % The 1:1 line, one range for both axes
         FixedXLim = []                     % Limits resetView returns to ([] = automatic)
         FixedYLim = []
+        Interactive (1,1) logical = true   % MATLAB's default interactions are on (off while a box is dragged)
     end
 
     properties
@@ -175,15 +180,10 @@ classdef ScatterView < handle
             ax.Tag = options.Tag;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
-            try
-                ax.Toolbar.Visible = 'off';   % it floats over the data; double-click resets
-            catch
-            end
-            ax.Interactions = [panInteraction, zoomInteraction];
+            % MATLAB's own toolbar and default interactions (zoom, pan);
+            % the toolbar floats, so it takes no room from the tile.
+            patworks.app.internal.nativeNavigation(ax);
             ax.TitleHorizontalAlignment = 'left';
-            % The window's toolbar buttons and keys (PlotNavigation) reset
-            % the view as a double-click does.
-            patworks.app.internal.PlotNavigation.configure(ax, "xy", @() obj.resetByUser());
             if options.FixedHeader
                 % Title and info as text the tiled layout does not measure
                 % (TileHeader): changing them never changes the layout.
@@ -811,6 +811,14 @@ classdef ScatterView < handle
             end
         end
 
+        function setInteractive(obj, enabled)
+            % MATLAB's default interactions on or off (only on a change).
+            if obj.Interactive ~= enabled && isvalid(obj.Axes)
+                patworks.app.internal.nativeNavigation(obj.Axes, enabled);
+                obj.Interactive = enabled;
+            end
+        end
+
         function onPress(obj)
             fig = ancestor(obj.Axes, 'figure');
             if isempty(fig)
@@ -845,7 +853,7 @@ classdef ScatterView < handle
             obj.Brush = struct('Start', point, 'Pixel', pixel, 'Kind', gesture, ...
                 'UpFcn', saved(1), 'MotionFcn', saved(2));
             if gesture == "brush"
-                obj.Axes.Interactions = [];   % no panning while brushing
+                obj.setInteractive(false);   % no panning while brushing
                 fig.WindowButtonMotionFcn = @(~, ~) obj.onDrag();
             end
             fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
@@ -896,7 +904,7 @@ classdef ScatterView < handle
             if ~isempty(obj.BrushBox) && isvalid(obj.BrushBox)
                 set(obj.BrushBox, 'XData', NaN, 'YData', NaN, 'Visible', 'off');
             end
-            obj.Axes.Interactions = [panInteraction, zoomInteraction];
+            obj.setInteractive(true);
             start = gesture.Start;
             if isempty(start)
                 return

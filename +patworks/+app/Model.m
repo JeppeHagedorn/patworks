@@ -836,8 +836,8 @@ classdef Model < patworks.app.internal.AppWindow
         function rows = mouseActions(~)
             rows = [ ...
                 "Click", "A point: name the sample, ring it in both plots (Esc or a click on empty space clears)"; ...
-                "Drag", "Pan the predicted or residual plot"; ...
-                "Scroll", "Zoom"; ...
+                "Drag", "Pan a plot"; ...
+                "Scroll, pinch", "Zoom"; ...
                 "Double-click", "Show every point again (or Reset view)"];
         end
     end
@@ -1360,7 +1360,6 @@ classdef Model < patworks.app.internal.AppWindow
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
             obj.Headers.Curve = patworks.app.internal.TileHeader(ax, Title="Cross-validation", Tag="CurvePlot");
             obj.own(obj.Headers.Curve);
-            ax.Interactions = zoomInteraction('Dimensions', 'y');
             ax.ButtonDownFcn = @(~, ~) obj.onCurvePress(ax);
             g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
                 'Tag', 'FoldRange', common{:});
@@ -1789,10 +1788,7 @@ function ax = styledAxes(ax, tag, heading)
     % whose outside legends have neither, never did.
     set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
         'Color', T.MutedText);
-    try
-        ax.Toolbar.Visible = 'off';
-    catch
-    end
+    patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
 end
 
 function [label, button] = suggestionRow(parent, tag, callback)

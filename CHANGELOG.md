@@ -1058,25 +1058,27 @@ All notable changes to **PATworks** are documented in this file.
   docs/APPS.md, "On a tablet"):
   - Cmd works as Ctrl in every shortcut (`command` and `meta`; undo, redo
     with Cmd+Shift+Z or Cmd+Y, copy), also in read-only script areas.
-  - Esc has a second key, Cmd+. (Ctrl+.), and on-screen controls: a
-    **Clear** button in the status bar of every window (what Esc does),
-    a **Stop** button in windows with long runs (Model, Classification,
+  - Esc has a second key, Ctrl+., and on-screen controls: a **Clear**
+    button in the status bar of every window (what Esc does), a **Stop**
+    button in windows with long runs (Model, Classification,
     VariableSelection, Diagnostics importance, Shapley and refit Cook's),
     on while a run is in progress; the help overlay keeps its × button.
-  - Every data plot zooms and pans without a scroll or drag: push buttons
-    in its axes toolbar (zoom in and out, pan, reset; floating, so no tile
-    resizes) and + - 0 and Shift+arrows on the plot under the pointer
-    (`navigatePlot(app, action)`; `patworks.app.internal.PlotNavigation`).
-    Every window keeps an empty motion callback so that MATLAB tracks the
-    pointer: no click is needed to aim the keys. Plots redrawn with
-    `cla reset` (Validation's method performance) get their buttons back;
-    a redraw with new limits drops the saved view; the toolbars count in
-    `StartupSeconds`. Click and drag selection are unchanged. A plot with
-    no area (a window not laid out) is under no pointer
-    (`PlotNavigation.under`), so it never takes the keys from its neighbour.
-  - The F1 help of every window lists Cmd, Cmd+., Clear, Stop, + -, 0 and
-    Shift+arrows (VariableSelection also V and the heat-map rows); keys
+    Not Cmd+.: MATLAB Online closes the figure on it, so PATworks gives it
+    no meaning and the docs, the F1 help and the tooltips name Ctrl+.
+  - Every data plot of every window uses MATLAB's own navigation: the
+    default axes toolbar (zoom, pan, restore view, data tips; floating, so
+    no tile resizes) and the default interactions (scroll or pinch to zoom,
+    drag to pan), where plots used to turn them off or limit them to one
+    axis. Click and Shift+click still select; Shift+drag still draws a
+    selection box (the interactions are off from the Shift press to the
+    release), and **Brush to cut** in Data turns them off while it is on.
+    The view is not part of a window's state: `result`, `generateCode` and
+    `Restore` are unchanged by a zoom.
+  - The F1 help of every window lists Cmd, Ctrl+., Clear, Stop and MATLAB's
+    plot toolbar (VariableSelection also V and the heat-map rows); keys
     typed into an editable table (Validation's criteria) stay the table's.
+  - `ipadCheck(Windows="Keys")` keeps what its probe window received
+    outside the window, so it reports even when the window was closed.
   - `patworks.app.VariableSelection`: the selection frequency is half the
     upper stack with readable ticks and the threshold line; the per-run
     heat map moved to the lower plot (**Compare the runs by**: CV error or

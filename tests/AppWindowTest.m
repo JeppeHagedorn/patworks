@@ -193,22 +193,29 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEmpty(w.Keys, 'Command shortcuts never reach onKey.');
         end
 
-        function commandPeriodAndClearDoWhatEscDoes(testCase)
-            % No Esc key on an iPad: Cmd+. (Ctrl+.) and the Clear button
-            % of the status bar hide the help and reach onKey as Esc.
+        function controlPeriodAndClearDoWhatEscDoes(testCase)
+            % No Esc key on an iPad: Ctrl+. and the Clear button of the
+            % status bar hide the help and reach onKey as Esc. Cmd+. is
+            % not Esc: MATLAB Online closes the figure on it (iPad check
+            % 2026-12-13), so the window gives it no meaning and the help
+            % names Ctrl+. instead.
             w = testCase.launch();
             w.showHelp(true);
-            press(w, 'period', {'command'});
+            press(w, 'period', {'control'});
             testCase.verifyFalse(w.HelpShown);
             testCase.verifyEqual(w.Keys, "escape");
-            press(w, 'period', {'control'});
-            testCase.verifyEqual(w.Keys, ["escape", "escape"]);
             w.showHelp(true);
+            press(w, 'period', {'command'});
+            testCase.verifyTrue(w.HelpShown, 'Cmd+. is not Esc.');
+            testCase.verifyEqual(w.Keys, ["escape", "period"]);
+            testCase.verifyFalse(w.IsClosed, 'Cmd+. leaves the window open.');
+            testCase.verifyTrue(isvalid(w.Figure));
             clear = control(w, 'EscapeKey');
             testCase.verifyEqual(string(clear.Text), "Clear");
+            testCase.verifyFalse(contains(string(clear.Tooltip), "Cmd+."));
             click(clear);
             testCase.verifyFalse(w.HelpShown);
-            testCase.verifyEqual(w.Keys, ["escape", "escape", "escape"]);
+            testCase.verifyEqual(w.Keys, ["escape", "period", "escape"]);
             % A plain period is no shortcut.
             press(w, 'period', {});
             testCase.verifyEqual(w.Keys(end), "period");
@@ -216,85 +223,40 @@ classdef AppWindowTest < matlab.unittest.TestCase
             stop = control(w, 'StopRun');
             testCase.verifyEqual(string(stop.Visible), "off");
             texts = string(get(findall(control(w, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
-            testCase.verifyTrue(all(ismember(["Cmd+.", "Shift+arrows", "0", "Toolbar"], texts)));
+            testCase.verifyTrue(all(ismember(["Ctrl+.", "Clear", "Toolbar"], texts)));
+            testCase.verifyFalse(any(ismember(["Cmd+.", "Shift+arrows", "+  −", "0"], texts)), ...
+                'The help lists no custom zoom keys and no Cmd+.');
         end
 
-        function keysAimAtTheBoxUnderThePointer(testCase)
-            % PlotNavigation.under: the first plot whose area holds the
-            % pointer; a plot without area holds no pointer. On the Ubuntu
-            % runner a hidden Model window was not laid out: every plot
-            % had height 0, and the pointer at the centre of the residual
-            % plot lay on the bottom edge of the curve plot (run
-            % 48996118380), which took the keys.
-            P = patworks.app.internal.PlotNavigation;
-            boxes = [0 200 400 100; 0 0 200 190; 210 0 190 190];
-            testCase.verifyEqual(P.under([300 95], boxes), 3);
-            testCase.verifyEqual(P.under([100 50], boxes), 2);
-            testCase.verifyEqual(P.under([100 250], boxes), 1);
-            testCase.verifyEqual(P.under([205 95], boxes), 0);    % in the gap
-            testCase.verifyEqual(P.under([200 100], boxes), 2);   % edges belong to the plot
-            testCase.verifyEqual(P.under([500 500], boxes), 0);
-            testCase.verifyEqual(P.under([], boxes), 0);
-            testCase.verifyEqual(P.under([NaN 1], boxes), 0);
-            testCase.verifyEqual(P.under([1 1], zeros(0, 4)), 0);
-            degenerate = [89.7429 107.257 175.957 0; 151.8 107.257 175.957 0];
-            testCase.verifyEqual(P.under([239.753 107.257], degenerate), 0);
-        end
-
-        function plotsZoomAndPanFromKeysAndToolbar(testCase)
-            % A trackpad in MATLAB Online on an iPad may deliver no scroll
-            % or drag to a plot: + - 0 and Shift+arrows, and the axes
-            % toolbar, zoom and pan the plot (PlotNavigation).
-            w = testCase.launch();
-            P = patworks.app.internal.PlotNavigation;
+        function plotsUseMatlabsOwnNavigation(testCase)
+            % iPad check 2026-12-13: the owner prefers MATLAB's own zoom,
+            % pan and toolbar. nativeNavigation shows MATLAB's default
+            % axes toolbar and keeps the default interactions on, except
+            % while a view turns them off for a drag (Brush to cut); a
+            % later pass over the window keeps that.
             fig = uifigure('Visible', 'off');
             testCase.addTeardown(@() delete(fig));
-            ax = axes(fig, 'XLim', [0 10], 'YLim', [0 4]);
-            w.navigatePlot("in", ax);
-            testCase.verifyEqual(ax.XLim, [2.5 7.5], AbsTol=1e-12);
-            testCase.verifyEqual(ax.YLim, [1 3], AbsTol=1e-12);
-            w.navigatePlot("right", ax);
-            testCase.verifyEqual(ax.XLim, [3.75 8.75], AbsTol=1e-12);
-            w.navigatePlot("down", ax);
-            testCase.verifyEqual(ax.YLim, [0.5 2.5], AbsTol=1e-12);
-            w.navigatePlot("out", ax);
-            testCase.verifyEqual(diff(ax.XLim), 10, AbsTol=1e-12);
-            w.navigatePlot("reset", ax);
-            testCase.verifyEqual(ax.XLim, [0 10]);
-            testCase.verifyEqual(ax.YLim, [0 4]);
-            % A redraw with new limits forgets the saved view: reset then
-            % never brings back limits from before the data changed.
-            w.navigatePlot("in", ax);
-            ax.XLim = [0 20];   % the window redraws with new data
-            P.forgetHome(ax);
-            w.navigatePlot("reset", ax);
-            testCase.verifyEqual(ax.XLim, [0 20]);
-            ax.XLim = [0 10];
-            ax.YLim = [0 4];
-            % Along the axis only, with the view's own reset.
-            resets = containers.Map('KeyType', 'char', 'ValueType', 'double');
-            resets('n') = 0;
-            P.configure(ax, "x", @() bump(resets));
-            w.navigatePlot("in", ax);
-            testCase.verifyEqual(ax.XLim, [2.5 7.5], AbsTol=1e-12);
-            testCase.verifyEqual(ax.YLim, [0 4]);
-            w.navigatePlot("up", ax);
-            testCase.verifyEqual(ax.YLim, [0 4]);
-            w.navigatePlot("reset", ax);
-            testCase.verifyEqual(resets('n'), 1);
-            % The toolbar: zoom in, zoom out, pan, reset as push buttons.
-            P.install(ax, @(action) w.navigatePlot(action, ax));
-            tags = string(get(ax.Toolbar.Children, 'Tag'));
-            testCase.verifyTrue(all(ismember(["PATworksNavin", "PATworksNavout", "PATworksNavleft", ...
-                "PATworksNavright", "PATworksNavreset"], tags)));
-            zoomIn = findobj(ax.Toolbar.Children, 'Tag', 'PATworksNavin');
-            before = diff(ax.XLim);
-            zoomIn.ButtonPushedFcn(zoomIn, []);
-            testCase.verifyEqual(diff(ax.XLim), before / 2, AbsTol=1e-9);
-            % A window without plots leaves + - 0 to onKey.
+            ax = axes(fig);
+            ax.Toolbar.Visible = 'off';
+            patworks.app.internal.nativeNavigation(ax);
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "on");
+            testCase.verifyEmpty(findobj(ax.Toolbar.Children, '-regexp', 'Tag', '^PATworksNav'), ...
+                'No PATworks push buttons in the toolbar.');
+            testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'));
+            patworks.app.internal.nativeNavigation(ax, false);
+            testCase.verifyTrue(isappdata(ax, 'PATworksInteractionsOff'));
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "on", 'The toolbar stays.');
+            patworks.app.internal.nativeNavigation(ax);
+            testCase.verifyTrue(isappdata(ax, 'PATworksInteractionsOff'), 'As last set.');
+            patworks.app.internal.nativeNavigation(ax, true);
+            testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'));
+            % + - 0 are no zoom keys any more: they reach onKey, and the
+            % window keeps no pointer-tracking motion callback.
+            w = testCase.launch();
             press(w, 'equal', {});
             press(w, '0', {});
             testCase.verifyEqual(w.Keys, ["equal", "0"]);
+            testCase.verifyEmpty(w.Figure.WindowButtonMotionFcn);
         end
 
         function helpOverlayHasAFrameAndACloseButton(testCase)
@@ -338,7 +300,7 @@ classdef AppWindowTest < matlab.unittest.TestCase
             panel = control(w, 'HelpPanel');
             texts = string(get(findall(panel, 'Type', 'uilabel'), 'Text'));
             testCase.verifyTrue(all(ismember(["Ctrl+Z", "Ctrl+Shift+Z", "Delete", "F1", ...
-                "Drag", "Scroll", "Double-click"], texts)));
+                "Drag", "Scroll, pinch", "Double-click", "Toolbar"], texts)));
             % An overlay on the plots: it takes no width from them.
             testCase.verifyEqual(panel.Layout.Column, 2);
             testCase.verifyEqual(panel.Parent.ColumnWidth{2}, patworks.app.internal.AppTheme.HelpWidth);
@@ -539,10 +501,6 @@ end
 
 function recordInto(store, data)
     store(double(store.Count) + 1) = data;
-end
-
-function bump(counter)
-    counter('n') = counter('n') + 1;
 end
 
 function click(button)

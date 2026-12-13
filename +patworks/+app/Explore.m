@@ -788,7 +788,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 "Shift+click", "Add a sample to the selection, or take it out"; ...
                 "Shift+drag", "Add the samples in the box"; ...
                 "Drag", "Pan"; ...
-                "Scroll", "Zoom"; ...
+                "Scroll, pinch", "Zoom"; ...
                 "Double-click", "Reset the view"];
         end
     end
@@ -1740,11 +1740,7 @@ function lower = buildLower(ax)
     S = patworks.plotting.Style;
     hold(ax, 'on');
     patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
-    try
-        ax.Toolbar.Visible = 'off';
-    catch
-    end
-    ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
+    patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     ax.TitleHorizontalAlignment = 'left';
     set(ax.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text, 'Tag', 'LowerViewTitle');
     set(ax.Subtitle, 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', 'Color', T.MutedText, ...

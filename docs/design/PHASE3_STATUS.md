@@ -194,6 +194,33 @@ performance plots losing their toolbar after `cla reset`, the MATLAB
 Online window still centred under the figure list, stale reset limits and
 a clipped heat-map note; all fixed on the same branch.
 
+### 4.2 iPad check 2026-12-13
+
+The owner preferred MATLAB's own plot navigation to the push buttons and
+zoom keys of section 4.1 ("the native matlab plotting functionality is
+better. please revert to that"), and Cmd+. closed the window in MATLAB
+Online. On `claude/v1-native-nav`:
+
+- `PlotNavigation`, the + - 0 and Shift+arrow keys, `navigatePlot`,
+  `keyTarget` and the persistent empty motion callback are gone. Every
+  data plot of every window has MATLAB's default axes toolbar and default
+  interactions (`patworks.app.internal.nativeNavigation`; AppWindow
+  applies it to every axes once the window is built). The places that
+  hid the toolbar, set `Interactions` or called
+  `disableDefaultInteractivity` (ScatterView, SpectraView, CVScheme,
+  Model, Classification, Explore, Diagnostics, VariableSelection,
+  Validation) use it instead; Validation applies it again after
+  `drawPerformance` (`cla reset`).
+- Selection: the axes `ButtonDownFcn` still receives a click with the
+  interactions on; a click acts on release without movement. A Shift
+  press turns the interactions off until the release, so Shift+drag
+  draws a box; Brush to cut turns them off while it is on.
+- Ctrl+. is Esc (the key probe showed it as `period` with `control`); Cmd+.
+  has no meaning in PATworks and the docs say MATLAB Online closes the
+  figure on it.
+- `ipadCheck(Windows="Keys")` keeps the events outside the probe figure,
+  so closing it first no longer errors with "Invalid or deleted object".
+
 ## 5. Remaining work, in order
 
 Everything in the plan is done and merged into `claude/v1-release`:

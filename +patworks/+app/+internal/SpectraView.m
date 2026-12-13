@@ -52,9 +52,16 @@ classdef SpectraView < handle
     %   a guide line (setGuide) is "Guide · LEVEL". The legend sits in one
     %   row above the plot, never over the spectra.
     %
+    %   Navigation is MATLAB's own (nativeNavigation): the axes toolbar
+    %   (zoom in and out, pan, restore view, data tips) floats over the top
+    %   right of the plot, and the default interactions zoom (scroll,
+    %   pinch) and pan (drag). The vertical range follows the axis range
+    %   (fitY). In range mode the default interactions are off, so a drag
+    %   brushes; the toolbar still zooms.
+    %
     %   Mouse (a click is a press and release without moving):
-    %       drag            - pan along the axis (zoom only in range mode)
-    %       scroll          - zoom along the axis
+    %       drag            - pan (MATLAB's default interaction)
+    %       scroll, pinch   - zoom (MATLAB's default interaction)
     %       double-click    - reset the view (ResetFcn, else resetView)
     %       click           - SpectrumClicked, the nearest spectrum
     %       Shift+click     - SpectrumClicked with Additive true
@@ -161,6 +168,7 @@ classdef SpectraView < handle
         Guide (1,1) double = NaN            % Level of the guide line (NaN: none)
         ShadedRanges = zeros(0, 2)          % Axis ranges shaded (shadeRanges)
         RangeMode (1,1) logical = false     % A left-drag brushes an axis range
+        Interactive (1,1) logical = true    % MATLAB's default interactions are on (off in range mode and while a box or range is dragged)
         Density = struct('Counts', zeros(0, 0), 'XLimits', [NaN NaN], 'YLimits', [NaN NaN])
         NumSpectra (1,1) double = 0
         Cohorts (1,:) string = strings(1, 0)   % Cohort names, in legend order
@@ -255,14 +263,9 @@ classdef SpectraView < handle
             obj.Axes = ax;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
-            ax.Interactions = [panInteraction('Dimensions', 'x'), zoomInteraction('Dimensions', 'x')];
-            % The window's toolbar buttons and keys (PlotNavigation) reset
-            % the view as a double-click does.
-            patworks.app.internal.PlotNavigation.configure(ax, "x", @() obj.resetByUser());
-            try
-                ax.Toolbar.Visible = 'off';   % it floats over the data; Reset view is in the window
-            catch
-            end
+            % MATLAB's own toolbar and default interactions (zoom, pan);
+            % the toolbar floats, so it takes no room from the tile.
+            patworks.app.internal.nativeNavigation(ax);
             % Title (bold, left) and info (muted subtitle) are text of the axes.
             ax.TitleHorizontalAlignment = 'left';
             obj.TitleLabel = ax.Title;
@@ -574,16 +577,18 @@ classdef SpectraView < handle
         function setRangeMode(obj, enabled)
             %setRangeMode - A left-drag brushes an axis range instead of panning
             %   setRangeMode(V, true): dragging with the left button draws
-            %   a coral band and fires RangeBrushed on release (scroll
-            %   still zooms, a click selects nothing). setRangeMode(V,
-            %   false) restores panning.
+            %   a coral band and fires RangeBrushed on release (MATLAB's
+            %   default interactions are off, so the drag does not pan;
+            %   the axes toolbar still zooms; a click selects nothing).
+            %   setRangeMode(V, false) turns the default interactions
+            %   (pan, zoom) on again.
             arguments
                 obj
                 enabled (1,1) logical = true
             end
             obj.RangeMode = enabled;
             if obj.isDrawable() && obj.Brush.Kind == ""
-                obj.Axes.Interactions = obj.interactions();
+                obj.setInteractive(~enabled);
             end
         end
 
@@ -1360,11 +1365,11 @@ classdef SpectraView < handle
             end
         end
 
-        function value = interactions(obj)
-            % Zoom along the axis; pan too, unless a left-drag brushes ranges.
-            value = zoomInteraction('Dimensions', 'x');
-            if ~obj.RangeMode
-                value = [panInteraction('Dimensions', 'x'), value];
+        function setInteractive(obj, enabled)
+            % MATLAB's default interactions on or off (only on a change).
+            if obj.Interactive ~= enabled
+                patworks.app.internal.nativeNavigation(obj.Axes, enabled);
+                obj.Interactive = enabled;
             end
         end
 
@@ -1456,7 +1461,7 @@ classdef SpectraView < handle
             obj.Brush = struct('Start', point, 'Pixel', pixel, 'Kind', gesture, ...
                 'UpFcn', saved(1), 'MotionFcn', saved(2));
             if gesture ~= "click"
-                obj.Axes.Interactions = [];   % no panning while brushing
+                obj.setInteractive(false);   % no panning while brushing
                 fig.WindowButtonMotionFcn = @(~, ~) obj.onDrag();
             end
             fig.WindowButtonUpFcn = @(~, ~) obj.onRelease(fig);
@@ -1523,7 +1528,7 @@ classdef SpectraView < handle
             if ~isempty(obj.BrushBox) && isvalid(obj.BrushBox)
                 set(obj.BrushBox, 'XData', NaN, 'YData', NaN, 'Visible', 'off');
             end
-            obj.Axes.Interactions = obj.interactions();
+            obj.setInteractive(~obj.RangeMode);
             start = gesture.Start;
             moved = true;
             if numel(pixel) >= 2 && numel(gesture.Pixel) >= 2

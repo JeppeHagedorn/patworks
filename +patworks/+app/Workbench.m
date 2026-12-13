@@ -570,7 +570,7 @@ classdef Workbench < patworks.app.internal.AppWindow
         end
 
         function tf = hasPlots(~)
-            % No data plots: no zoom keys in the help.
+            % No data plots: no Toolbar row in the help.
             tf = false;
         end
 

@@ -1481,7 +1481,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 "Shift+drag", "Add the samples in the box (scatter plots)"; ...
                 "Click a row", "In the table: select that sample (Ctrl or Shift+click: several)"; ...
                 "Drag", "Pan"; ...
-                "Scroll", "Zoom"; ...
+                "Scroll, pinch", "Zoom"; ...
                 "Double-click", "Show every point again (or Reset view)"];
         end
     end
@@ -4570,11 +4570,7 @@ function g = buildDrill(ax, resetFcn)
     % Title and info line as text the tiled layout does not measure
     % (TileHeader), so changing them never changes the layout.
     g.Header = patworks.app.internal.TileHeader(ax, Title="Lower plot", Tag="DrillPlot");
-    try
-        ax.Toolbar.Visible = 'off';
-    catch
-    end
-    ax.Interactions = [panInteraction, zoomInteraction];
+    patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     ax.ButtonDownFcn = @(source, ~) onDrillPress(source, resetFcn);
     quiet = {'HitTest', 'off', 'PickableParts', 'none'};
     blue = validatecolor(S.DatasetColors.train);

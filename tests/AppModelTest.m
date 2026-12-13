@@ -55,115 +55,26 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  run cross-validation");
         end
 
-        function zoomKeysAimAtThePlotUnderThePointer(testCase)
-            % Review of 2026-12-12: the keys must follow the pointer, not
-            % the last click. The window keeps a motion callback, so
-            % CurrentPoint follows the pointer; here it is set as the
-            % pointer would set it. No click, so the selection is unchanged.
+        function plotsUseMatlabsOwnNavigation(testCase)
+            % iPad check 2026-12-13: every plot has MATLAB's own axes
+            % toolbar and default interactions; there are no PATworks zoom
+            % keys, and the window keeps no pointer-tracking callback.
             [X, ~, y] = exampleData();
             app = testCase.launch(X, y);
-            testCase.verifyNotEmpty(app.Figure.WindowButtonMotionFcn);
-            drawnow;
-            residuals = app.Views.Residuals.Axes;
-            predicted = app.Views.Predicted.Axes;
-            % No control has focus, as when the user has not clicked one.
-            try
-                app.Figure.CurrentObject = [];
-            catch
-                % Not settable here: the log below names the focus.
+            testCase.verifyEmpty(app.Figure.WindowButtonMotionFcn);
+            plots = [app.Axes.Curve, app.Views.Predicted.Axes, app.Views.Residuals.Axes];
+            for ax = plots
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
+                testCase.verifyEmpty(findobj(ax.Toolbar.Children, '-regexp', 'Tag', '^PATworksNav'), string(ax.Tag));
+                testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'), string(ax.Tag));
             end
-            % Aim at the centre of the residual plot once it is laid out
-            % and stays put. On the Ubuntu runner a hidden Model window is
-            % not laid out (every plot has height 0, run 48996118380): a
-            % pointer is then over no plot, and the keys act on the plot
-            % zoomed last, at first the top one (the curve). Which plot is
-            % under a pointer is checked without a window in
-            % AppWindowTest/keysAimAtTheBoxUnderThePointer.
-            box = getpixelposition(residuals, true);
-            for attempt = 1:20
-                drawnow;
-                previous = box;
-                box = getpixelposition(residuals, true);
-                if all(box(3:4) > 0) && isequal(box, previous)
-                    break
-                end
-                pause(0.1);
-            end
-            laidOut = all(box(3:4) > 0);
-            try
-                app.Figure.CurrentPoint = box(1:2) + box(3:4) / 2;
-            catch problem
-                testCase.assumeFail("CurrentPoint cannot be set here: " + string(problem.message));
-            end
-            drawnow;
-            % A hidden window on some runners does not keep a CurrentPoint
-            % set from code; the keys then have no pointer to follow.
-            point = double(app.Figure.CurrentPoint);
-            testCase.assumeEqual(point, box(1:2) + box(3:4) / 2, ...
-                "The figure did not keep the CurrentPoint set from code: " + mat2str(point), AbsTol=1);
-            aim = app.keyTarget();
-            fprintf("zoom keys: residual plot %s (laid out %d); %s\n", mat2str(box, 6), laidOut, ...
-                describeKeyTarget(aim, residuals, predicted));
-            testCase.verifyFalse(aim.TextEntry, "Focus on a text field: " + aim.Focus);
-            testCase.verifyEqual(aim.Shown, 3);
-            if laidOut
-                expected = residuals;
-            else
-                expected = app.Axes.Curve;
-            end
-            testCase.verifyTrue(isequal(aim.Target, expected), ...
-                "The keys aim at " + targetName(aim.Target, residuals, predicted) + ...
-                sprintf(" (laid out %d)", laidOut));
-            plots = [app.Axes.Curve, predicted, residuals];
-            others = plots(plots ~= expected);
-            before = expected.XLim;
-            untouched = get(others, {'XLim', 'YLim'});
+            before = get(plots, {'XLim', 'YLim'});
             highlighted = app.Highlighted;
-            key(app, 'equal');
-            fprintf("zoom keys: pointer %s, target %s -> %s\n", mat2str(point, 6), ...
-                mat2str(before, 4), mat2str(expected.XLim, 4));
-            testCase.verifyEqual(diff(expected.XLim), diff(before) / 2, RelTol=1e-9);
-            testCase.verifyEqual(get(others, {'XLim', 'YLim'}), untouched);
-            testCase.verifyEqual(app.Highlighted, highlighted);
-            key(app, '0');
-            testCase.verifyEqual(expected.XLim, before, RelTol=1e-6);
-        end
-
-        function zoomKeysTypedIntoAFieldDoNotZoom(testCase)
-            % With a numeric field focused, + - 0 are the field's own:
-            % typing into it never zooms or resets a plot.
-            [X, ~, y] = exampleData();
-            app = testCase.launch(X, y);
-            drawnow;
-            field = control(app, 'GridFrom');   % a spinner: typed digits and signs are its own
-            testCase.assertNumElements(field, 1);
-            try
-                app.Figure.CurrentObject = field;
-            catch problem
-                testCase.assumeFail("CurrentObject cannot be set here: " + string(problem.message));
-            end
-            testCase.assumeEqual(app.Figure.CurrentObject, field);
-            aim = app.keyTarget();
-            fprintf("zoom keys in a field: %s\n", describeKeyTarget(aim, app.Views.Residuals.Axes, ...
-                app.Views.Predicted.Axes));
-            testCase.verifyTrue(aim.TextEntry, "Not text entry: " + aim.Focus);
-            axesList = [app.Axes.Curve; app.Views.Predicted.Axes; app.Views.Residuals.Axes];
-            before = get(axesList, {'XLim', 'YLim'});
-            for name = ["equal" "add" "hyphen" "subtract" "0"]
+            for name = ["equal" "hyphen" "0"]
                 key(app, char(name));
-                testCase.verifyEqual(get(axesList, {'XLim', 'YLim'}), before, name);
             end
-            % Once the field has no focus, the same key zooms a plot again.
-            try
-                app.Figure.CurrentObject = [];
-            catch
-                % Not settable here: the rest of the check is skipped.
-            end
-            if isempty(app.Figure.CurrentObject)
-                key(app, 'equal');
-                testCase.verifyNotEqual(get(axesList, {'XLim', 'YLim'}), before, ...
-                    "No plot zoomed once the field lost focus");
-            end
+            testCase.verifyEqual(get(plots, {'XLim', 'YLim'}), before);
+            testCase.verifyEqual(app.Highlighted, highlighted);
         end
 
         function replicateScansStayInOneDefaultSplit(testCase)
@@ -797,29 +708,6 @@ end
 
 function press(button)
     button.ButtonPushedFcn(button, []);
-end
-
-function text = describeKeyTarget(aim, residuals, predicted)
-    % One line on where the zoom keys act: focus, plots and target.
-    focus = aim.Focus;
-    if focus == ""
-        focus = "none";
-    end
-    text = sprintf("focus %s (text entry %d), %d nav axes (%d shown), point %s, target %s", ...
-        focus, aim.TextEntry, aim.NavAxes, aim.Shown, mat2str(aim.Point, 6), ...
-        targetName(aim.Target, residuals, predicted));
-end
-
-function name = targetName(target, residuals, predicted)
-    if isempty(target)
-        name = "none";
-    elseif isequal(target, residuals)
-        name = "residuals";
-    elseif isequal(target, predicted)
-        name = "predicted";
-    else
-        name = "other axes " + mat2str(getpixelposition(target, true), 6);
-    end
 end
 
 function key(app, name, modifiers)
