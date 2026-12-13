@@ -422,10 +422,26 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             image = findall(app.Figure, 'Tag', 'SplitMap');
             testCase.verifyEqual(image.CData(1, :), codesOf(app.result().Splits, 12), 'Row 12 is the earliest.');
             app.sortRows("y");
-            % A click on the map names the sample and its role there.
+            % A click on the map names the sample and its role there; it
+            % acts on release, and a drag (it pans) names nothing.
+            before = app.Status;
             image.ButtonDownFcn(image, struct('IntersectionPoint', [1 1 0]));
+            testCase.verifyEqual(app.Status, before, 'Nothing on press.');
+            try
+                start = double(app.Figure.CurrentPoint);
+                app.Figure.CurrentPoint = start + [20 0];
+                moved = norm(double(app.Figure.CurrentPoint) - start) > 3;
+            catch
+                moved = false;   % CurrentPoint not settable here: the drag check is skipped
+            end
+            app.Figure.WindowButtonUpFcn(app.Figure, []);
+            testCase.verifyEmpty(app.Figure.WindowButtonUpFcn, 'The release restores the callback.');
+            if moved
+                testCase.verifyEqual(app.Status, before, 'A drag names nothing.');
+            end
+            clickOn(app, image, [1 1 0]);
             testCase.verifySubstring(app.Status, "2 · row 4 · y = 1 · groups B · split 1: test");
-            image.ButtonDownFcn(image, struct('IntersectionPoint', [99 1 0]));
+            clickOn(app, image, [99 1 0]);
             testCase.verifySubstring(app.Status, "split 1");
             % Bad vectors.
             testCase.verifyError(@() patworks.app.CVScheme(y, Groups=groups(1:3), Visible="off"), ...
@@ -510,9 +526,9 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             labels = findall(app.Figure, 'Tag', 'ShareLabel', 'Visible', 'on');
             testCase.verifyEqual(sort(string(get(labels, 'String'))), repmat("25 %", 4, 1));
             testCase.verifyTrue(all(app.Graphics.Map.YTick >= 1), 'No tick in the strip.');
-            test.ButtonDownFcn(test, struct('IntersectionPoint', [3 0 0]));
+            clickOn(app, test, [3 0 0]);
             testCase.verifyEqual(app.Status, "Split 3: 10 test (25 %), 30 training (75 %)");
-            test.ButtonDownFcn(test, struct('IntersectionPoint', [9 0 0]));
+            clickOn(app, test, [9 0 0]);
             testCase.verifyEqual(app.Status, "Split 3: 10 test (25 %), 30 training (75 %)");
 
             app.setMethod("kfold");
@@ -527,14 +543,14 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             app.setMethod("time");
             app.setOption("Gap", 2);
             testCase.verifyEqual(held(), "22.5 % (9 of 40 rows) · training 25–70 % · 13 never tested");
-            test.ButtonDownFcn(test, struct('IntersectionPoint', [1 0 0]));
+            clickOn(app, test, [1 0 0]);
             testCase.verifyEqual(app.Status, ...
                 "Split 1: 9 test (22.5 %), 10 training (25 %), 21 unused (52.5 %)");
             app.setMethod("group-time");
             app.setOption("Gap", 1);
             gap = findall(app.Figure, 'Tag', 'Share4');
             testCase.verifySize(gap.Faces, [3 4]);
-            test.ButtonDownFcn(test, struct('IntersectionPoint', [1 0 0]));
+            clickOn(app, test, [1 0 0]);
             testCase.verifyEqual(app.Status, ...
                 "Split 1: 5 test (12.5 %), 10 training (25 %), 20 unused (50 %), 5 gap (12.5 %)");
             % The held scheme keeps its line in the compare column.
@@ -734,4 +750,10 @@ function codes = codesOf(splits, row)
             codes(k) = 3;
         end
     end
+end
+
+function clickOn(app, target, point)
+    % A press on TARGET at POINT and its release without a move.
+    target.ButtonDownFcn(target, struct('IntersectionPoint', point));
+    app.Figure.WindowButtonUpFcn(app.Figure, []);
 end

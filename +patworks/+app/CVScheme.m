@@ -190,6 +190,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
         Current = struct()                % Splits, Checks of the state
         UI = struct()
         Form = []
+        Press = struct('Kind', "", 'Point', [], 'Pixel', [], 'UpFcn', [])   % A press on the map or strip, until its release
     end
 
     methods
@@ -1450,7 +1451,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             g.Colors = colors;
             g.Image = image(map, 'CData', zeros(1, 1, 'uint8'), 'CDataMapping', 'direct', ...
                 'XData', [1 1], 'YData', [1 1], 'Tag', 'SplitMap', ...
-                'ButtonDownFcn', @(~, event) obj.guarded(@() obj.onMapClick(event)));
+                'ButtonDownFcn', @(~, event) obj.guarded(@() obj.onPress("map", event)));
             quiet = {'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off'};
             g.GroupLines = line(map, NaN, NaN, 'Color', [1 1 1], 'LineWidth', 1.5, ...
                 'Tag', 'GroupSeparators', quiet{:});
@@ -1464,7 +1465,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             for k = 1:4
                 g.Shares(k) = patch(map, 'Faces', [], 'Vertices', zeros(0, 2), 'FaceColor', colors(k, :), ...
                     'EdgeColor', 'none', 'Tag', "Share" + k, 'HandleVisibility', 'off', ...
-                    'ButtonDownFcn', @(~, event) obj.guarded(@() obj.onShareClick(event)));
+                    'ButtonDownFcn', @(~, event) obj.guarded(@() obj.onPress("share", event)));
             end
             g.ShareLabels = gobjects(1, 0);
             names = ["Unused", "Training", "Test", "Gap"];
@@ -1855,6 +1856,47 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 end
             end
             obj.Graphics = g;
+        end
+
+        function onPress(obj, kind, event)
+            % A press on the map or the held-out strip acts on release, and
+            % only when the pointer moved at most 3 pixels: a drag pans
+            % (MATLAB's own) and never rewrites the status bar.
+            fig = obj.Figure;
+            if isempty(fig) || ~isvalid(fig) || string(fig.SelectionType) == "open"
+                return
+            end
+            saved = fig.WindowButtonUpFcn;
+            if obj.Press.Kind ~= ""
+                saved = obj.Press.UpFcn;   % a release that never arrived keeps what it saved
+            end
+            obj.Press = struct('Kind', kind, 'Point', event.IntersectionPoint, ...
+                'Pixel', double(fig.CurrentPoint), 'UpFcn', {saved});
+            fig.WindowButtonUpFcn = @(~, ~) obj.guarded(@() obj.onRelease());
+        end
+
+        function onRelease(obj)
+            % End of a press: restore the figure's callback, then act on a click.
+            press = obj.Press;
+            obj.Press = struct('Kind', "", 'Point', [], 'Pixel', [], 'UpFcn', []);
+            fig = obj.Figure;
+            if isempty(fig) || ~isvalid(fig)
+                return
+            end
+            fig.WindowButtonUpFcn = press.UpFcn;
+            if press.Kind == ""
+                return
+            end
+            pixel = double(fig.CurrentPoint);
+            if numel(pixel) >= 2 && numel(press.Pixel) >= 2 && norm(pixel(1:2) - press.Pixel(1:2)) > 3
+                return   % a drag: it panned
+            end
+            event = struct('IntersectionPoint', press.Point);
+            if press.Kind == "map"
+                obj.onMapClick(event);
+            else
+                obj.onShareClick(event);
+            end
         end
 
         function onShareClick(obj, event)

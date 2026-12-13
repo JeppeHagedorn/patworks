@@ -250,6 +250,18 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyTrue(isappdata(ax, 'PATworksInteractionsOff'), 'As last set.');
             patworks.app.internal.nativeNavigation(ax, true);
             testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'));
+            % rememberView makes the current limits the view MATLAB's
+            % Restore View returns to (zoom(ax,'out') is that return).
+            set(ax, 'XLim', [0 10], 'YLim', [0 4]);
+            patworks.app.internal.rememberView(ax);
+            set(ax, 'XLim', [2 3], 'YLim', [1 2]);
+            try
+                zoom(ax, 'out');
+            catch problem
+                testCase.assumeFail("zoom out is not available here: " + string(problem.message));
+            end
+            testCase.verifyEqual(ax.XLim, [0 10], AbsTol=1e-12);
+            testCase.verifyEqual(ax.YLim, [0 4], AbsTol=1e-12);
             % + - 0 are no zoom keys any more: they reach onKey, and the
             % window keeps no pointer-tracking motion callback.
             w = testCase.launch();

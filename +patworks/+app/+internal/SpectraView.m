@@ -673,15 +673,6 @@ classdef SpectraView < handle
             end
         end
 
-        function resetByUser(obj)
-            %resetByUser - What a double-click does: ResetFcn, else resetView
-            if isempty(obj.ResetFcn)
-                obj.resetView();
-            else
-                feval(obj.ResetFcn);
-            end
-        end
-
         function resetView(obj)
             %resetView - Show the full axis and fit the vertical range
             if obj.isDrawable()

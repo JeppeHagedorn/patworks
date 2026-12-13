@@ -15,7 +15,8 @@ classdef (Abstract) AppWindow < handle
     %   - MATLAB's own plot navigation on every data plot: the axes
     %     toolbar (zoom, pan, restore view, data tips) and the default
     %     interactions (scroll or pinch to zoom, drag to pan); the view is
-    %     never part of the state (nativeNavigation);
+    %     never part of the state (nativeNavigation), and a redraw with new
+    %     limits makes them the view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
     %     view, and IdleDelay seconds after the last edit one timer settles
@@ -198,6 +199,7 @@ classdef (Abstract) AppWindow < handle
         PhaseRows = cell(0, 3)    % Phases rows (cells), likewise
         RestoreNote (1,1) string = ""   % Why a Restore was not used (status bar after opening)
         SizeNote (1,1) string = ""      % Why the window is narrower than 1024 px (MATLAB Online)
+        PlotAxes = gobjects(0)    % The axes of the plot area (MATLAB's own navigation; rememberView after a redraw)
     end
 
     properties (Constant, Access = private)
@@ -743,6 +745,7 @@ classdef (Abstract) AppWindow < handle
             updated = 0;
             obj.PendingPhases = cell(0, 2);
             if obj.hasWindow()
+                views = viewKeys(obj.PlotAxes);   % the limits before the redraw
                 obj.PhaseStart = tic;
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
@@ -763,6 +766,15 @@ classdef (Abstract) AppWindow < handle
                 updated = toc(stopwatch);
                 drawnow;
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
+                % A redraw with new limits (set by the window, or automatic
+                % limits of new data) drops the view MATLAB stored at the
+                % user's first zoom: Restore View and double-click then
+                % return to the limits of the data drawn now. A zoom by the
+                % user happens outside this redraw and is kept.
+                changed = viewKeys(obj.PlotAxes) ~= views;
+                if any(changed)
+                    patworks.app.internal.rememberView(obj.PlotAxes(changed));
+                end
             end
             drawn = toc(stopwatch);
             total = 1000 * (compute + drawn);
@@ -1226,6 +1238,7 @@ classdef (Abstract) AppWindow < handle
                 return
             end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
+            obj.PlotAxes = reshape(found, 1, []);
             patworks.app.internal.nativeNavigation(found);
         end
 
@@ -1478,6 +1491,21 @@ function tf = isReadOnlyText(component)
     % window's scriptAreaKeys work in it; Ctrl+C copies its selection.
     tf = ~isempty(component) && isvalid(component) && ...
         isa(component, 'matlab.ui.control.TextArea') && ~logical(component.Editable);
+end
+
+function keys = viewKeys(axesList)
+    % One text per axes that changes when its limits or limit modes change.
+    % Read before a redraw and after its drawnow, when the limits are laid
+    % out already (reading them mid-update would lay out the figure).
+    keys = strings(1, numel(axesList));
+    for k = 1:numel(axesList)
+        ax = axesList(k);
+        if ~isvalid(ax)
+            continue
+        end
+        keys(k) = string(ax.XLimMode) + "|" + string(ax.YLimMode) + "|" + ...
+            strjoin(string(ax.XLim), ",") + "|" + strjoin(string(ax.YLim), ",");
+    end
 end
 
 function tf = movesItself(component)

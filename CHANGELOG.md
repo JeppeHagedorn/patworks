@@ -1073,7 +1073,11 @@ All notable changes to **PATworks** are documented in this file.
     selection box (the interactions are off from the Shift press to the
     release), and **Brush to cut** in Data turns them off while it is on.
     The view is not part of a window's state: `result`, `generateCode` and
-    `Restore` are unchanged by a zoom.
+    `Restore` are unchanged by a zoom. A redraw with new limits makes them
+    the view Restore View and double-click return to, so the view stored
+    before a zoom never brings back limits of the data shown before. In
+    CVScheme a click on the map or the held-out strip acts on release, so
+    a drag pans without naming a sample.
   - The F1 help of every window lists Cmd, Ctrl+., Clear, Stop and MATLAB's
     plot toolbar (VariableSelection also V and the heat-map rows); keys
     typed into an editable table (Validation's criteria) stay the table's.

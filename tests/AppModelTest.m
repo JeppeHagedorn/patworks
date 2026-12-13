@@ -77,6 +77,32 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Highlighted, highlighted);
         end
 
+        function restoreViewReturnsToTheLimitsOfTheDataDrawnNow(testCase)
+            % Review of 7ebe215: MATLAB stores the view from before the
+            % first zoom; a redraw with new limits (the 1:1 range of new
+            % predictions) must replace it, or Restore View and
+            % double-click bring back the limits of the old predictions.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            app.setGrid(1, 3);
+            app.runCrossValidation();
+            app.setValue(1);
+            ax = app.Views.Predicted.Axes;
+            first = ax.XLim;
+            try
+                zoom(ax, 'reset');   % what MATLAB stores at the user's first zoom
+            catch problem
+                testCase.assumeFail("zoom reset is not available here: " + string(problem.message));
+            end
+            ax.XLim = first(1) + [0.4 0.6] * diff(first);   % the user zooms
+            app.setValue(3);
+            drawn = ax.XLim;
+            testCase.assumeFalse(isequal(drawn, first), 'The 1:1 range did not change with the LVs.');
+            zoom(ax, 'out');   % Restore View
+            testCase.verifyEqual(ax.XLim, drawn, RelTol=1e-9);
+            testCase.verifyEqual(ax.YLim, drawn, RelTol=1e-9);
+        end
+
         function replicateScansStayInOneDefaultSplit(testCase)
             % The shared default design: venetian blinds, the two scans of
             % each specimen (one SampleID) in the same split.

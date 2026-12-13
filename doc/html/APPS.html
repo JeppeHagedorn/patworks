@@ -372,7 +372,11 @@ the interactions off while it is on, so a drag cuts a range; the toolbar
 still zooms. The view is never part of a window's state: zooming changes
 neither <code>result(app)</code>, <code>generateCode(app)</code> nor <code>Restore</code>, and undo skips
 it. A spectra plot fits its vertical range to the spectra in the visible
-axis range after every zoom or pan.</p>
+axis range after every zoom or pan. MATLAB keeps the view from before your
+first zoom for <strong>Restore View</strong>; when a window redraws a plot with new
+limits (new data, another component, the 1:1 range of new predictions), it
+makes those limits the view Restore View and a double-click return to, so
+they never bring back limits of the data shown before.</p>
 <h3 id="on-a-tablet-matlab-online-on-an-ipad">On a tablet (MATLAB Online on an iPad)</h3>
 <p>The iPad checks of 2026-12-12 and 2026-12-13 (MATLAB Online in Safari,
 iPad with trackpad and keyboard) showed what such a setup delivers: an iPad

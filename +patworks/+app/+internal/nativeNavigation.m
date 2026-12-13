@@ -20,7 +20,8 @@ function nativeNavigation(ax, enabled)
 %   interactions are on, so click and Shift+click selection keep working.
 %
 %   See also enableDefaultInteractivity, disableDefaultInteractivity,
-%       axtoolbar, patworks.app.internal.SpectraView,
+%       axtoolbar, patworks.app.internal.rememberView,
+%       patworks.app.internal.SpectraView,
 %       patworks.app.internal.ScatterView
 
     arguments
