@@ -87,7 +87,7 @@ function result = demoWorkbench(options)
     demoSupport.reviewStep(mode,7,"The assembled script rebuilds the model", ...
         "generateCode gives one script with fixed names (curated, cal, splits, recipe, model, fitted, cv). Run it on the original data: is its fitted model the one the Workbench holds?");
     % @demo 7
-    ws = result(wb);
+    ws = wb.result();   % the output variable "result" shadows the method name
     code = generateCode(wb);
     rebuilt = runScript(code, d);
     same = isequaln(rebuilt, ws.Fitted);
