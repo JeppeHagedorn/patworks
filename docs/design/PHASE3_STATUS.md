@@ -8,28 +8,25 @@ and land on `main`. Read it together with `CLAUDE.md`, `CONTRIBUTING.md`,
 `docs/design/GUI_SPEC.md`, `docs/design/REVIEW_LOOP.md`, `docs/APPS.md` and
 the historical design `docs/design/PHASE3_DESIGN.md`.
 
-Status as of 2026-12-12: release state. Every branch of the GUI programme
-and the pre-v1.0 work is merged into the release branch `claude/v1-release`
-(from `main` at `6003b14`), which carries version 1.0.0. `main` moves to it
-once its full CI run passes on every job.
+Status as of 2026-12-13: **v1.0.0 released.** The tag `v1.0.0` is on
+`main` at `4a248c6`; the GitHub release "PATworks 1.0.0" carries
+`PATworks_MATLAB_1.0.0.mltbx`, built and smoke-tested by the tag's CI run
+(49109259274). Every branch of the programme is merged and deleted; only
+`main` remains. The run ids and checksum are in `docs/history/RELEASE.md`.
 
 ## 1. Resume in ten minutes
 
-1. `git fetch origin` and check whether `origin/main` already contains
-   `origin/claude/v1-release` (`git merge-base --is-ancestor`).
-2. If not, read the latest run of the release branch:
-
-   ```bash
-   gh api "repos/JeppeHagedorn/patworks/actions/runs?branch=claude/v1-release&per_page=3" \
-     --jq '.workflow_runs[]|"\(.id) \(.head_sha[0:7]) \(.status) \(.conclusion)"'
-   ```
-
-   A run that passed on every job can be landed (section 6.6); a failure
-   is fixed on the release branch, never on `main`.
-3. Nothing else is in flight: no feature branch is open (section 3). What
-   remains is in section 5: the owner's iPad retest and the release tag.
-4. The owner's decisions in section 4 are final unless the owner reopens
-   them.
+1. `git fetch origin`; `main` is the only branch. Work after 1.0.0 goes on
+   `main` (or short-lived `claude/*` branches for parallel agents) and lands
+   after a full green run (section 6.6).
+2. The next work is the backlog (section 8), starting with the items marked
+   post-v1.0. Record a new release in `CHANGELOG.md` under `[Unreleased]`.
+3. The owner's decisions in section 4 stand unless the owner reopens them.
+4. MATLAB Online on MATLAB Drive: command-line `git` crashes there (bus
+   errors from memory-mapped files). The owner uses MATLAB's own git
+   (`gitrepo`, `fetch`, `merge`) on the checkout `/MATLAB Drive/patworks-v1`;
+   a file can arrive empty after an update (twice: `+app/Diagnostics.m`),
+   restored with `websave` from raw.githubusercontent.com and `copyfile`.
 
 ## 2. Landed (on `main`, or in `claude/v1-release`)
 
@@ -223,25 +220,13 @@ Online. On `claude/v1-native-nav`:
 
 ## 5. Remaining work, in order
 
-Everything in the plan is done and merged into `claude/v1-release`:
-inspectors, Validation, WorkflowState, the Workbench, Diagnostics with its
-numerics and the four PLSInspector features, MCC and McNemar, the
-pre-v1.0 review fixes, the robust cutoff fix, the iPad fixes, the usage
-skill, packaging, the README and the release preparation (version 1.0.0,
-CHANGELOG, `CITATION.cff`, plot gallery). What remains:
-
-1. Land `claude/v1-release` on `main` after a full run passes on every job
-   (section 6.6).
-2. Owner retests the windows on the iPad with `examples/ipadCheck.m` (the
-   fixes of section 4.1), and fills in the tablet line of
-   `docs/history/RELEASE.md`.
-3. Release: the owner creates the tag `v1.0.0` and the GitHub release; the
-   tag's CI run builds the `.mltbx`, smoke-tests it and attaches it. Fill
-   in the run ids of `docs/history/RELEASE.md`.
+Nothing for 1.0.0: it is released. Post-v1.0 work is the backlog in
+section 8, in the order the owner chooses.
 
 Rough cost from the work so far: a builder or fixer run is 300-700k subagent
 tokens; a review workflow (3 reviewers + 3 verifiers) is 0.5-0.8M and 5-10
-minutes; a full CI run is 90-120 minutes including queueing.
+minutes; a full CI run is 90-130 minutes including queueing (Windows is the
+slowest job; the test-job limit is 210 minutes).
 
 ## 6. Working method
 
@@ -454,6 +439,19 @@ Workbench drives windows only through it and `WorkflowState`:
   `third_party/CHEMOTOOLS_LICENSE.txt`.
 
 ## 8. Backlog
+
+Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
+
+- RobustPCA and robpca: the orthogonal-distance tolerance is still the old
+  `64*eps(max|x-mx|)*sqrt(p)`; on rank-A data it can flag rounding noise,
+  as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
+- CI speed: Windows base takes 95-130 minutes. Make the suite faster or
+  split it across parallel jobs.
+- Intermittent layout checks on Windows: `AppLayoutStabilityTest` for
+  `diagnostics-pls-triage` and `diagnostics-simca` failed once each and
+  passed on the next run.
+- MATLAB Online: whether Shift+drag selection also pans there (native
+  navigation) was not reported in the last iPad check.
 
 - RotatedPCA and SparsePCA in Explore (post-v1.0, owner decision).
 - `docs/history` still ships in the `.mltbx`; shipped guides link to it, so

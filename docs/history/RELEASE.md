@@ -17,16 +17,21 @@
   tests with zero errors, every explicit test class, line coverage against
   `tools/coverageFloors.json`. The PCT and Statistics profiles run in the
   weekly workflow and on manual dispatch.
-  - Release-preparation run (branch `claude/v1-release-prep`, commit
-    TODO): run TODO. Windows TODO, Ubuntu TODO (N tests, coverage TODO %);
-    package TODO; plot gallery TODO; app gallery TODO.
-  - Version commit on `main` (TODO sha): run TODO, all jobs TODO.
-  - Optional profiles (`workflow_dispatch` with `parallel_toolbox` and
-    `statistics_toolbox`, or weekly run): run TODO.
-  - Tag `v1.0.0`: run TODO; `package` built
-    `PATworks_MATLAB_1.0.0.mltbx` and smoke-tested the extracted copy on a
-    factory path; `attach` uploaded it to the GitHub release (SHA-256 TODO,
-    from the job summary).
+  - Release candidate `4a248c6` (branch `claude/v1-native-nav`): run
+    49092474004, every job green (Windows base, Ubuntu base, package, app
+    gallery).
+  - Same commit on `main`: run 49104628867, every job green. Ubuntu base:
+    11,651 tests passed, 0 failed, 170 optional skips; 91.6 % line coverage.
+  - Optional profiles (Parallel Computing, Statistics and both, on Windows
+    and Ubuntu): last dispatched on `main` at `6003b14`, run 48963277722.
+    Its only failures were the robust zero-cutoff test, fixed in `d1046a7`,
+    and one intermittent layout check; not rerun on `4a248c6` (owner's
+    decision: no change since then touches the optional-toolbox paths).
+  - Tag `v1.0.0` (`4a248c6`): run 49109259274, every job green. `package`
+    built `PATworks_MATLAB_1.0.0.mltbx` and smoke-tested the extracted copy
+    on a factory path; `attach` uploaded it to the GitHub release
+    (47,565,107 bytes, SHA-256
+    `fae13e3eaa7f618982c3c6a9ba74da93b9965ebccac310c8ee5f057ba7ea7655`).
 - **What was validated:** the source tree at the tag on both platforms
   without the optional toolboxes; the `.mltbx` built from the
   `buildUtilities/tbxManifest.m` allowlist (now with `doc/html`,
@@ -34,7 +39,10 @@
   without `docs/design`), installed into a fresh session by
   `tools/smokePackagedToolbox.m`; the app windows rendered by the app
   gallery job and checked by the owner on a real display
-  (`tools/ownerCheckApps`) and on a tablet (`examples/ipadCheck.m`): TODO.
+  (`tools/ownerCheckApps`) and on a tablet (`examples/ipadCheck.m`): the
+  owner checked all ten windows in MATLAB Online on an iPad with a trackpad
+  and keyboard on 2026-12-12 and 2026-12-13, the last pass with MATLAB's
+  native plot navigation.
   Not validated: macOS, releases other than R2026b.
 
 ## 0.18.0 (MATLAB R2026b)
