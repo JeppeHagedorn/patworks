@@ -859,6 +859,93 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(reopened.result().PCA, patworks.decomposition.RotatedPCA(NumComponents=5));
         end
 
+        function sparsePCAFollowsTheWidthAfterTheRecipe(testCase)
+            % A recipe that keeps 100 of the variables: SparsePCA sees 100,
+            % so L1Bound runs from 1 to sqrt(100) = 10 and starts at 5.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            p = cal.NumVariables;
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:100)});
+            app = testCase.launch(d, Recipe=recipe, Method="sparsepca", NumComponents=3);
+            testCase.verifyTrue(app.UseRecipe);
+            reference = fit(patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:100), ...
+                patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=5)}), cal);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Fitted, reference));
+            testCase.verifyEqual(r.PCA.Steps{end}.L1Bound, 5);
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d, Recipe=recipe)));
+            testCase.verifyEqual(control(app, 'option:L1Bound').Limits, [1 10]);
+            testCase.verifyError(@() app.setOption("L1Bound", 11), 'patworks:app:OptionValue');
+
+            % Without the recipe every variable: the default and the range follow.
+            app.useRecipe(false);
+            testCase.verifyEqual(app.result().PCA.L1Bound, max(1, sqrt(p) / 2));
+            testCase.verifyEqual(control(app, 'option:L1Bound').Limits, [1 sqrt(p)]);
+            app.setOption("L1Bound", 20);
+            % The recipe back on: 20 is clamped to 10, and the status says so.
+            app.useRecipe(true);
+            testCase.verifyTrue(app.UseRecipe);
+            testCase.verifyEqual(app.result().PCA.Steps{end}.L1Bound, 10);
+            testCase.verifySubstring(app.Status, "L1Bound 20 used as 10");
+            testCase.verifyTrue(isequal(withoutRestore(app.result()), ...
+                runScript(app.generateCode(), d, Recipe=recipe)));
+
+            % Opened on the PCA scores, switching to sparse PCA works too.
+            other = testCase.launch(d, Recipe=recipe);
+            other.setMethod("sparsepca");
+            testCase.verifyEqual(other.result().PCA.Steps{end}.L1Bound, 5);
+        end
+
+        function aRestoreOnNarrowerDataClampsTheL1Bound(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="sparsepca", NumComponents=3);
+            app.setOption("L1Bound", 20);
+            restore = app.result().Restore;
+            % Cut all but the first 100 variables.
+            curation = excludeRange(patworks.Curation(), d.Axis(101), d.Axis(end));
+            narrow = testCase.launch(d, Curation=curation, Restore=restore);
+            testCase.verifyEqual(narrow.Data.NumVariables, 100);
+            testCase.verifyEqual(narrow.Restored, "state");
+            testCase.verifyEqual(narrow.Method, "sparsepca");
+            testCase.verifyEqual(narrow.result().PCA.L1Bound, 10);
+            testCase.verifySubstring(narrow.Status, "L1Bound 20 used as 10");
+            testCase.verifyTrue(isequal(withoutRestore(narrow.result()), runScript(narrow.generateCode(), d)));
+        end
+
+        function gammaIsEditableOnlyForTheGammaRotation(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="rotatedpca");
+            gamma = control(app, 'option:Gamma');
+            testCase.verifyEqual(string(gamma.Enable), "off");
+            steps = app.CanUndo;
+            dirty = app.IsDirty;
+            testCase.verifyError(@() app.setOption("Gamma", 0.5), 'patworks:app:OptionValue');
+            testCase.verifyEqual(app.CanUndo, steps, 'A refused Gamma records no undo step.');
+            testCase.verifyEqual(app.IsDirty, dirty);
+            app.setOption("Rotation", "gamma");
+            testCase.verifyEqual(string(gamma.Enable), "on");
+            app.setOption("Gamma", 0.5);
+            testCase.verifyEqual(app.result().PCA.Gamma, 0.5);
+            % A choice takes one text value.
+            testCase.verifyError(@() app.setOption("Rotation", ["varimax" "quartimax"]), ...
+                'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Rotation", 3), 'patworks:app:OptionValue');
+        end
+
+        function workflowNamesTheLatentModelExploreHandedBack(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="rotatedpca", NumComponents=3);
+            ws = accept(patworks.app.WorkflowState(d), "Explore", app.result());
+            testCase.verifySubstring(generateCode(ws), "% Explore: the rotated PCA (RotatedPCA) looked at");
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() closeApp(wb));
+            summary = overview(wb).Summary;
+            testCase.verifySubstring(summary(2), "Rotated PCA 3 RC");
+            app.setMethod("sparsepca");
+            ws = accept(patworks.app.WorkflowState(d), "Explore", app.result());
+            testCase.verifySubstring(generateCode(ws), "% Explore: the sparse PCA (SparsePCA) looked at");
+        end
+
         function theMapsAreADataDrivenCatalogue(testCase)
             catalogue = patworks.app.Explore.maps();
             testCase.verifyEqual(catalogue.Key, ["pca"; "rotatedpca"; "sparsepca"; "umap"; "tsne"]);

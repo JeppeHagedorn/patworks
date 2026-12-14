@@ -821,10 +821,14 @@ embedding and the other views show the PCA.</p>
 <code>RotatedPCA</code> or <code>SparsePCA</code> (all views are defined for both). The settings
 under <strong>Method</strong> are the class options: for rotated PCA <strong>Rotation</strong>
 (varimax, quartimax, equamax, parsimax, or <code>gamma</code> for an orthomax weight
-<strong>Gamma</strong>, Kaiser 1958) and <strong>Normalize</strong> (Kaiser normalisation of the
-loading rows); for sparse PCA <strong>L1Bound</strong>, from 1 (one variable per
-component) to √p (no sparsity), starting at √p/2 (Witten, Tibshirani &amp;
-Hastie 2009). In code, <code>setOption(app, &quot;Rotation&quot;, &quot;quartimax&quot;)</code>,
+<strong>Gamma</strong>, Kaiser 1958; Gamma can be edited only with that rotation) and
+<strong>Normalize</strong> (Kaiser normalisation of the loading rows); for sparse PCA
+<strong>L1Bound</strong>, from 1 (one variable per component) to √p (no sparsity),
+starting at √p/2 (Witten, Tibshirani &amp; Hastie 2009). Here p is the number
+of variables the model is fitted on: after the recipe when it is on (a
+range or index selector narrows it). A bound that no longer fits, because
+the recipe was switched on or a Restore was opened on narrower data, is
+used as √p and the status bar says so. In code, <code>setOption(app, &quot;Rotation&quot;, &quot;quartimax&quot;)</code>,
 <code>setOption(app, &quot;Normalize&quot;, true)</code> and <code>setOption(app, &quot;L1Bound&quot;, 4)</code>.</p>
 <p><strong>Colour by</strong> cohort, a response or a column of the sample table: classes
 take tab10 colours named in the legend, numbers a viridis scale with a

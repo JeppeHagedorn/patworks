@@ -16,7 +16,11 @@ All notable changes to **PATworks** are documented in this file.
   of Shen & Huang (2008) that `SparsePCA.ExplainedVarianceRatio` gives.
   The settings form edits the rotation (`Rotation`: varimax, quartimax,
   equamax, parsimax or an orthomax `Gamma`; Kaiser `Normalize`) and the
-  sparsity (`L1Bound`); `setOption` takes text and true/false for them.
+  sparsity (`L1Bound`, 1 to √p of the variables the model is fitted on,
+  after the recipe; a bound too large for a narrower recipe or Restore is
+  clamped with a note in the status bar); `Gamma` is editable only with
+  `Rotation="gamma"`; `setOption` takes text and true/false for them. The
+  Workbench's Explore stage and its script name the rotated or sparse PCA.
   `result(app).PCA` and `Fitted` hold the RotatedPCA or SparsePCA, and
   `generateCode` writes it. `Explore.maps()` gains a `Latent` column.
   Explore's plot titles and info lines are now TileHeader text and its

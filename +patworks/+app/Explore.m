@@ -100,9 +100,11 @@ classdef Explore < patworks.app.internal.AppWindow
     %                                    maps): RotatedPCA Rotation
     %                                    ("varimax", "quartimax", "equamax",
     %                                    "parsimax" or "gamma"), Gamma (used
-    %                                    with Rotation "gamma") and
+    %                                    with Rotation "gamma" only) and
     %                                    Normalize (Kaiser); SparsePCA
-    %                                    L1Bound (1 to sqrt(variables));
+    %                                    L1Bound (1 to sqrt of the
+    %                                    variables after the recipe;
+    %                                    default [] = half of that);
     %                                    the UMAP and t-SNE settings
     %       compute(APP)               - fit the UMAP or t-SNE map now
     %       useRecipe(APP, TF)         - apply the Recipe or not
@@ -220,6 +222,7 @@ classdef Explore < patworks.app.internal.AppWindow
         Drawn = struct('Map', "", 'Diagnostics', "", 'Lower', "", 'Colors', "")
         UI = struct()             % Controls
         Form = []                 % SettingsForm of the settings of the method shown
+        RecipeWidth (1,1) double = NaN   % Variables the recipe hands the model (NaN: not yet known)
     end
 
     methods
@@ -289,6 +292,10 @@ classdef Explore < patworks.app.internal.AppWindow
                 rethrow(problem);
             end
             obj.showWindow(visible, started);
+            [~, clamped] = obj.latentSettings(obj.latentOf(obj.State), obj.State);
+            if strlength(clamped) > 0
+                obj.setStatus(extractAfter(clamped, " · "));   % e.g. a Restore on narrower data
+            end
         end
 
         function value = get.Method(obj)
@@ -330,7 +337,8 @@ classdef Explore < patworks.app.internal.AppWindow
             entry = obj.lookup(method);
             candidate = obj.State;
             candidate.Method = entry.Key;
-            obj.transact("Map: " + entry.Label, candidate);
+            [~, clamped] = obj.latentSettings(obj.latentOf(candidate), candidate);
+            obj.transact("Map: " + entry.Label + clamped, candidate);
         end
 
         function setNumComponents(obj, count)
@@ -374,7 +382,8 @@ classdef Explore < patworks.app.internal.AppWindow
             spec = entry.Options([entry.Options.Name] == name);
             switch spec.Kind
                 case "choice"
-                    if ~(isstring(value) || ischar(value)) || ~any(spec.Choices == string(value))
+                    if ~((isstring(value) && isscalar(value)) || (ischar(value) && isrow(value))) || ...
+                            ~any(spec.Choices == string(value))
                         error('patworks:app:OptionValue', '%s must be one of: %s.', name, ...
                             strjoin(spec.Choices, ", "));
                     end
@@ -394,6 +403,15 @@ classdef Explore < patworks.app.internal.AppWindow
                     value = double(value);
                     if spec.Kind == "integer" && value ~= fix(value)
                         error('patworks:app:OptionValue', '%s must be a whole number.', name);
+                    end
+                    if entry.Key == "sparsepca" && name == "L1Bound"
+                        % 1 to sqrt of the width the model is fitted on.
+                        [~, ~, top] = obj.latentSettings(entry, obj.State);
+                        spec.Limits = [1 top];
+                    elseif entry.Key == "rotatedpca" && name == "Gamma" && ...
+                            string(obj.State.Settings.rotatedpca.Rotation) ~= "gamma"
+                        error('patworks:app:OptionValue', ...
+                            'Gamma is the orthomax weight of Rotation "gamma": set Rotation to "gamma" first.');
                     end
                     if value < spec.Limits(1) || value > spec.Limits(2)
                         error('patworks:app:OptionValue', '%s must be between %g and %g.', name, ...
@@ -456,7 +474,8 @@ classdef Explore < patworks.app.internal.AppWindow
             if enabled
                 action = "Recipe on: " + obj.recipeText();
             end
-            obj.transact(action, candidate);
+            [~, clamped] = obj.latentSettings(obj.latentOf(candidate), candidate);
+            obj.transact(action + clamped, candidate);
         end
 
         function showComponents(obj, components)
@@ -1016,14 +1035,60 @@ classdef Explore < patworks.app.internal.AppWindow
             end
         end
 
+        function width = latentWidth(obj, state)
+            % Variables the latent model of STATE is fitted on: the
+            % calibration width, or what the recipe hands on when it is on
+            % (a range or index selector narrows it), found once.
+            width = obj.Cal.NumVariables;
+            if ~state.UseRecipe || isempty(obj.Recipe)
+                return
+            end
+            if isnan(obj.RecipeWidth)
+                prepared = transform(fit(obj.Recipe, obj.Cal), obj.Cal);
+                if isa(prepared, 'patworks.SpectralData')
+                    obj.RecipeWidth = prepared.NumVariables;
+                else
+                    obj.RecipeWidth = size(prepared, 2);
+                end
+            end
+            width = obj.RecipeWidth;
+        end
+
+        function [settings, note, top] = latentSettings(obj, spec, state)
+            % The settings the model of SPEC is fitted with in STATE.
+            % SparsePCA: L1Bound [] (the default) is max(1, sqrt(p)/2) of
+            % the fitted width p, as the class's own default; a stored
+            % bound outside [1, sqrt(p)] (the recipe or the data became
+            % narrower) is clamped, and NOTE says so.
+            settings = state.Settings.(spec.Key);
+            note = "";
+            top = NaN;
+            if spec.Key ~= "sparsepca"
+                return
+            end
+            width = obj.latentWidth(state);
+            top = sqrt(width);
+            stored = settings.L1Bound;
+            if isempty(stored)
+                settings.L1Bound = max(1, top / 2);
+                return
+            end
+            settings.L1Bound = min(max(stored, 1), top);
+            if settings.L1Bound ~= stored
+                note = sprintf(" · L1Bound %.4g used as %.4g, the largest for %d variables", ...
+                    stored, settings.L1Bound, width);
+            end
+        end
+
         function [template, code] = latentTemplate(obj, state)
             % The unfitted latent model of STATE, and its constructor call.
             spec = obj.latentOf(state);
-            [names, values] = modelArguments(spec, state.Settings.(spec.Key));
+            settings = obj.latentSettings(spec, state);
+            [names, values] = modelArguments(spec, settings);
             pairs = reshape([cellstr(names); values], 1, []);
             template = feval(char(spec.Class), 'NumComponents', state.NumComponents, pairs{:});
             code = spec.Class + "(NumComponents=" + state.NumComponents;
-            settings = optionText(spec, state.Settings.(spec.Key));
+            settings = optionText(spec, settings);
             if strlength(settings) > 0
                 code = code + ", " + settings;
             end
@@ -1038,7 +1103,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if spec.Key == "pca"
                 key = sprintf('%d|%d', state.NumComponents, state.UseRecipe);
             else
-                key = char(spec.Key + "|" + optionText(spec, state.Settings.(spec.Key)) + "|" + ...
+                key = char(spec.Key + "|" + optionText(spec, obj.latentSettings(spec, state)) + "|" + ...
                     state.NumComponents + "|" + double(state.UseRecipe));
             end
         end
@@ -1377,7 +1442,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 prefix = entry.Prefix;
                 view.setTitle(entry.Label);
                 info = prefix + components(1) + " vs " + prefix + components(2) + ...
-                    latentNote(entry, state.Settings.(entry.Key)) + " · mean-centred · fitted on " + ...
+                    latentNote(entry, obj.latentSettings(entry, state)) + " · mean-centred · fitted on " + ...
                     calCount + " calibration";
                 if others > 0
                     info = info + " · " + others + " projected";
@@ -1599,7 +1664,18 @@ classdef Explore < patworks.app.internal.AppWindow
             if isempty(entry.Options)
                 obj.Form.show("");
             else
-                obj.Form.show(entry.Key, entry.Options, state.Settings.(entry.Key));
+                [settings, ~, top] = obj.latentSettings(entry, state);
+                obj.Form.show(entry.Key, entry.Options, settings);
+                controls = obj.Form.Controls;
+                if entry.Key == "sparsepca"
+                    % The L1 bound runs to sqrt of the width the model is
+                    % fitted on (after the recipe when it is on).
+                    setIfChanged(controls.L1Bound, 'Limits', [1 top]);
+                elseif entry.Key == "rotatedpca"
+                    % Gamma is the orthomax weight of Rotation "gamma" only.
+                    setIfChanged(controls.Gamma, 'Enable', ...
+                        matlab.lang.OnOffSwitchState(string(settings.Rotation) == "gamma"));
+                end
             end
             computed = ~entry.Explicit || isKey(obj.MapCache, obj.mapKey(state));
             obj.UI.Compute.Enable = matlab.lang.OnOffSwitchState(entry.Explicit && ~computed);
@@ -1883,7 +1959,7 @@ function library = mapLibrary(count, width)
             struct('Rotation', "varimax", 'Gamma', 1, 'Normalize', false), true, false, true, "RC", "Rotated PCA")
         mapEntry("sparsepca", "Sparse PCA scores", "patworks.decomposition.SparsePCA", ...
             spec("L1Bound", "number", [1 bound], 0.5), ...
-            struct('L1Bound', max(1, bound / 2)), true, false, true, "SPC", "Sparse PCA")
+            struct('L1Bound', []), true, false, true, "SPC", "Sparse PCA")   % []: sqrt(p)/2 of the fitted width
         mapEntry("umap", "UMAP", "patworks.decomposition.UMAP", [ ...
             spec("NumNeighbors", "integer", [2 top], 1)
             spec("MinDist", "number", [0 1], 0.05)

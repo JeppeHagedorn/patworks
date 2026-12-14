@@ -897,10 +897,14 @@ Every number is the class's own: `XScores`, `XLoadings`,
 `RotatedPCA` or `SparsePCA` (all views are defined for both). The settings
 under **Method** are the class options: for rotated PCA **Rotation**
 (varimax, quartimax, equamax, parsimax, or `gamma` for an orthomax weight
-**Gamma**, Kaiser 1958) and **Normalize** (Kaiser normalisation of the
-loading rows); for sparse PCA **L1Bound**, from 1 (one variable per
-component) to √p (no sparsity), starting at √p/2 (Witten, Tibshirani &
-Hastie 2009). In code, `setOption(app, "Rotation", "quartimax")`,
+**Gamma**, Kaiser 1958; Gamma can be edited only with that rotation) and
+**Normalize** (Kaiser normalisation of the loading rows); for sparse PCA
+**L1Bound**, from 1 (one variable per component) to √p (no sparsity),
+starting at √p/2 (Witten, Tibshirani & Hastie 2009). Here p is the number
+of variables the model is fitted on: after the recipe when it is on (a
+range or index selector narrows it). A bound that no longer fits, because
+the recipe was switched on or a Restore was opened on narrower data, is
+used as √p and the status bar says so. In code, `setOption(app, "Rotation", "quartimax")`,
 `setOption(app, "Normalize", true)` and `setOption(app, "L1Bound", 4)`.
 
 **Colour by** cohort, a response or a column of the sample table: classes
