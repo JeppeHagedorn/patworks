@@ -13,11 +13,14 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   TileHeader, about one open in four differed by 4.6 % (a band of
     %   about 30 px under a tile title); 60 opens in a row then matched.
     %   On Windows, about one Diagnostics open in 140 still differs by
-    %   7-11 % with every MATLAB-side property the same: the browser
-    %   places the legends and axes toolbars differently (open in
-    %   docs/design/PHASE3_STATUS.md, section 8). A failing open lists
-    %   every property of the window that differs and saves both
-    %   captures to the CI job's artifact (layout/). Explore's selection
+    %   7-11 % with every MATLAB-side property the same: after the
+    %   resize the browser drew legends, tile text and axes toolbars
+    %   where they were at the detour size (docs/design/PHASE3_STATUS.md,
+    %   section 8). App legends are now placed in MATLAB (no "best") and
+    %   the probe hides the toolbars, which take no room. A failing open
+    %   lists every property of the window that differs and saves its
+    %   captures (opened, detour, resized) to the CI job's artifact
+    %   (layout/). Explore's selection
     %   state covers its wrapped selection text.
 
     properties (TestParameter)

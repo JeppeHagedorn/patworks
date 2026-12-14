@@ -1247,7 +1247,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyLessThanOrEqual(box(2) + box(4), height + 1, label);
                 % Showing the help changes no row: the table stays put.
                 app.showHelp(true);
-                testCase.verifyEqual(settledBox(sampleTable), box, AbsTol=1, label);
+                testCase.verifyEqual(settledBox(sampleTable), box, label, AbsTol=1);
                 closeApp(app);
             end
         end
