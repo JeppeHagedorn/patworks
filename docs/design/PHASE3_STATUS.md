@@ -416,11 +416,10 @@ makes the run pass.
   measurement when such text changes while a hidden window gets its real
   size (the gallery resize flake). `AppLayoutStabilityTest` opens each
   registered state several times; add new windows to it.
-- The same holds for wrapped labels in a sidebar: a `WordWrap` label never
-  sits in a `'fit'` row. Give its row `AppTheme.wrappedHeight(text)` and set
-  it with the text (Diagnostics model text, Explore selection text,
-  Preprocessing summary); a `'fit'` row measured while a hidden window got
-  its size moved every row under it on Windows.
+- A `WordWrap` label in a sidebar gets a fixed row,
+  `AppTheme.wrappedHeight(text)`, set with the text (Diagnostics model
+  text, Explore selection text, Preprocessing summary), not a `'fit'` row
+  sized by the browser's measurement.
 - Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
 
 ### 7.2 Hand-off contract
@@ -452,6 +451,16 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
 - CI speed: Windows base takes 95-130 minutes. Make the suite faster or
   split it across parallel jobs.
+- Intermittent layout checks on Windows: `AppLayoutStabilityTest` for the
+  Diagnostics states (triage, simca, qq, scores) differs by 7-11 % in about
+  one open in 140 while every MATLAB-side property is the same (limits,
+  ticks, texts, legend positions, components, grid rows, scroll
+  positions). The captures of run 49337089377 (artifact
+  `matlab-R2026b-windows-2022-base`, `layout/`) show the browser drew the
+  upper "best" legend in another corner, the lower plot's northeast legend
+  about 90 px further left, and the axes toolbars elsewhere: legend
+  placement and size and toolbar position computed client-side while the
+  hidden window got its size. Not fixed; the wrapped-text rows were not it.
 - App plot areas taller than the window: the hidden help overlay sits in
   a `'fit'` row that the plots span, so a long help list (Diagnostics,
   VariableSelection) makes the plots as tall as its wrapped text and the

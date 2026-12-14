@@ -12,14 +12,13 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   Before the titles and info lines that change were drawn by
     %   TileHeader, about one open in four differed by 4.6 % (a band of
     %   about 30 px under a tile title); 60 opens in a row then matched.
-    %   On Windows, 7 of 972 Diagnostics opens (one job in 8) still
-    %   differed by 7-11 % with every axes in place: the wrapped model
-    %   text sat in a 'fit' sidebar row, measured while the hidden window
-    %   got its size, so the rows under it could move at the resize.
-    %   Wrapped text now has a fixed row height (AppTheme.wrappedHeight).
-    %   A failing open lists every property of the window that differs
-    %   and saves both captures to the CI job's artifact. Explore's
-    %   selection state covers its wrapped selection text.
+    %   On Windows, about one Diagnostics open in 140 still differs by
+    %   7-11 % with every MATLAB-side property the same: the browser
+    %   places the legends and axes toolbars differently (open in
+    %   docs/design/PHASE3_STATUS.md, section 8). A failing open lists
+    %   every property of the window that differs and saves both
+    %   captures to the CI job's artifact (layout/). Explore's selection
+    %   state covers its wrapped selection text.
 
     properties (TestParameter)
         State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca", ...
