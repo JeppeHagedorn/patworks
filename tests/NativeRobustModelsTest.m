@@ -96,6 +96,7 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
                             testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
                             testCase.verifyGreaterThanOrEqual(model.OrthogonalRoundingLevel, 0, label);
                             testCase.verifyLessThan(model.OrthogonalRoundingLevel, 1e-10, label);
+                            testCase.verifySize(model.OrthogonalRoundingBasis, [p 2], label);
                             % A unit direction in the residual space.
                             L = model.XLoadings;
                             r = v - (v * L) * L.';
@@ -140,6 +141,7 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
                         UseMCD=seed ~= 2), X);
                     label = sprintf('magnitude %g, seed %d', magnitude, seed);
                     testCase.verifyEqual(model.OrthogonalRoundingLevel, 0, label);
+                    testCase.verifyEmpty(model.OrthogonalRoundingBasis, label);
                     D = diagnostics(model, X);
                     od = D.OrthogonalDistance;
                     testCase.verifyGreaterThan(min(od), 1e-6 * magnitude, label);
@@ -150,6 +152,45 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
                     testCase.verifyEqual(model.InlierMask, raw, label);
                     testCase.verifyEqual(D.InlierMask, model.InlierMask, label);
                     testCase.verifyFalse(any(model.InlierMask(1:4)), label);
+                end
+            end
+        end
+
+        function pcaProjectionPursuitKeepsAnExactFitMajority(testCase)
+            % 30 clean rows of exact rank 3, the third direction weak
+            % (relative scale down to 1e-6), and 5 rows far off their span:
+            % X has rank 6 > K, so projection pursuit refines the initial
+            % subspace from a subset of exact rank K. The clean rows' ODs
+            % (to the refinement subspace and to the final loadings, whose
+            % weak direction is accurate only to eps*cond^2) are rounding
+            % noise: no clean row leaves the refined subset or is an
+            % orthogonal outlier, the cutoff is 0, and every outlier is
+            % flagged. With the row-rounding tolerance alone the clean
+            % rows of the ill-conditioned fits were flagged.
+            p = 6;
+            for weak = [1 1e-2 1e-4 1e-6]
+                for offset = [0 5]
+                    for seed = 1:3
+                        stream = RandStream('mt19937ar', 'Seed', 700 + seed);
+                        [Q, ~] = qr(randn(stream, p));
+                        clean = (randn(stream, 30, 3) .* [1 0.5 weak]) * Q(:, 1:3).' + offset;
+                        typical = median(sqrt(sum((clean - mean(clean, 1)) .^ 2, 2)));
+                        outliers = (randn(stream, 5, 3) .* [1 0.5 weak]) * Q(:, 1:3).' + offset + ...
+                            10 * typical * (randn(stream, 5, 3) * Q(:, 4:6).') / sqrt(3);
+                        X = [clean; outliers];
+                        model = fit(patworks.decomposition.RobustPCA(NumComponents=3, UseMCD=false, ...
+                            Seed=seed), X);
+                        label = sprintf('weak %g, offset %g, seed %d', weak, offset, seed);
+                        testCase.verifyEqual(model.Metadata.Route, "projection-pursuit", label);
+                        testCase.verifyEqual(model.Rank, p, label);
+                        testCase.verifyEqual(model.HSubsets.Refined, (1:30)', label);
+                        testCase.verifySize(model.OrthogonalRoundingBasis, [p 3], label);
+                        testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
+                        D = diagnostics(model, X);
+                        scoreInlier = D.ScoreDistance <= model.ScoreCutoff;
+                        testCase.verifyEqual(model.InlierMask, [scoreInlier(1:30); false(5, 1)], label);
+                        testCase.verifyEqual(D.InlierMask, model.InlierMask, label);
+                    end
                 end
             end
         end

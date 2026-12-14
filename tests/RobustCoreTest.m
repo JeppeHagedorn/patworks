@@ -136,6 +136,66 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.Eigenvalues,diag(S(1:2,1:2)).^2/24,AbsTol=1e-10);
             testCase.verifyEqual(result.Route,"classical");
         end
+
+        function orthogonalRefinementKeepsAnExactFitSubsetAndExcludesOutliers(testCase)
+            % ROBPCA's refinement step on an initial subset of exact rank
+            % K = 3 whose third direction is weak (relative scale down to
+            % 1e-10), plus 5 rows 1% of the typical row norm off its span.
+            % Every clean row's OD is rounding noise and must pass; the
+            % outliers must not. Eigenvectors of the subset covariance are
+            % accurate only to eps*cond^2 in the weak direction: with
+            % them, a tolerance of 2*||E||*||d|| (E their projection error
+            % on the span, about 1) zeroed the outliers' OD and the
+            % refined subset took every row; without it the clean rows'
+            % noise exceeded the row rounding and some were dropped.
+            p = 6;
+            for weak = [1e-2 1e-6 1e-9 1e-10]
+                for offset = [0 5]
+                    for seed = 1:5
+                        stream = RandStream('mt19937ar', 'Seed', 300 + seed);
+                        [Q, ~] = qr(randn(stream, p));
+                        clean = (randn(stream, 30, 3) .* [1 0.5 weak]) * Q(:, 1:3).' + offset;
+                        typical = median(sqrt(sum((clean - mean(clean, 1)) .^ 2, 2)));
+                        outliers = (randn(stream, 5, 3) .* [1 0.5 weak]) * Q(:, 1:3).' + offset + ...
+                            0.01 * typical * (randn(stream, 5, 3) * Q(:, 4:6).') / sqrt(3);
+                        X = [clean; outliers];
+                        refined = patworks.internal.robust.orthogonalRefinement(X, (1:26)', 3, 26);
+                        label = sprintf('weak %g, offset %g, seed %d', weak, offset, seed);
+                        testCase.verifyEqual(refined, [true(30, 1); false(5, 1)], label);
+                    end
+                end
+            end
+        end
+
+        function orthogonalToleranceBoundsInSpanRowsAndNotRowsOffTheSpan(testCase)
+            % The per-row tolerance covers the projection error of a model
+            % whose weak direction is wrong (its second loading tilted 45
+            % degrees out of the span, as eigenvectors with an error of
+            % eps*cond^2 can be) on rows in the span, whose coordinate in
+            % that direction is small, but not a row 1% off the span: the
+            % worst-case level 2*||E||*||d|| (||E|| = 0.71) covers it.
+            stream = RandStream('mt19937ar', 'Seed', 31);
+            [Q, ~] = qr(randn(stream, 5));
+            X = (randn(stream, 40, 2) .* [1 1e-4]) * Q(:, 1:2).' + 2;
+            loadings = Q(:, 1:2);
+            loadings(:, 2) = (Q(:, 2) + Q(:, 4)) / sqrt(2);
+            rotations = loadings / (loadings.' * loadings);
+            [level, basis] = patworks.internal.robust.projectionRoundingLevel(X, 2, rotations, loadings);
+            testCase.verifyEqual(level, sqrt(0.5), RelTol=1e-8);
+            testCase.verifySize(basis, [5 2]);
+            center = mean(X, 1);
+            typical = median(sqrt(sum((X - center) .^ 2, 2)));
+            rows = [X; center + 0.01 * typical * Q(:, 5).'];
+            d = rows - center;
+            od = sqrt(sum((d - (d * rotations) * loadings.') .^ 2, 2));
+            tolerance = patworks.internal.robust.orthogonalTolerance(rows, center, rotations, loadings, basis);
+            testCase.verifyTrue(all(od(1:40) <= tolerance(1:40)));
+            testCase.verifyGreaterThan(od(41), 100 * tolerance(41));
+            testCase.verifyLessThan(od(41), 2 * level * norm(d(41, :)));
+            % Models saved by 1.0.0 (no basis) keep the scalar rule.
+            legacy = patworks.internal.robust.orthogonalTolerance(rows, center, rotations, loadings, [], level);
+            testCase.verifyGreaterThanOrEqual(legacy(41), od(41));
+        end
     end
 end
 

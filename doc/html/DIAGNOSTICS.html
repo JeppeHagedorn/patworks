@@ -290,10 +290,11 @@ their cutoffs. <code>Archetype</code> follows the robust outlier maps: "vertical
 "inlier". <code>Confidence</code> (0.95 by default) sets the cutoffs; at the
 model's own <code>Confidence</code> they equal its <code>ScoreCutoff</code> and
 <code>OrthogonalCutoff</code>. An orthogonal distance at most its row's rounding
-level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖, is 0, for
-training and new rows alike, as RobustPLS counts it (<code>InlierMask</code>,
-<code>diagnostics</code>); ρ is the model's <code>OrthogonalRoundingLevel</code>, its
-projection error on the span of X when X has rank A (0 otherwise). So a
+level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|))·(1 + ‖RP'‖₂) plus the model's
+projection error on the row's coordinates in the span of X when X has
+rank A (<code>OrthogonalRoundingBasis</code>; see the robust models in
+<a href="MODELS.html">MODELS.md</a>), is 0, for training and new rows alike, as
+RobustPLS counts it (<code>InlierMask</code>, <code>diagnostics</code>). So a
 training row is a "spectral-residual" exactly where <code>InlierMask</code> flags
 its OD. With X of rank A every training OD is 0 and so is
 <code>OrthogonalCutoff</code>; <code>QCritical</code> is then <code>realmin</code>, so <code>ReducedQ</code> is 0 for

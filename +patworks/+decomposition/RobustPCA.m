@@ -28,15 +28,19 @@ classdef RobustPCA < patworks.Transformer
     %       InlierMask         - n-by-1 true for calibration samples within
     %                            both limits
     %       ScoreCutoff, OrthogonalCutoff - the distance limits
-    %       OrthogonalRoundingLevel - relative orthogonal distance of rows in
-    %                            the span of X when X has centred rank
-    %                            NumComponentsFitted (0 otherwise). An OD at
-    %                            most 64*sqrt(p)*eps(max|x|,|x-mx|,|mx|) +
-    %                            2*OrthogonalRoundingLevel*||x-mx|| is
-    %                            rounding noise and counts as 0 (cutoff,
-    %                            InlierMask, diagnostics), so on such an X
-    %                            the cutoff is 0 and no row is an
-    %                            orthogonal outlier
+    %       OrthogonalRoundingBasis, OrthogonalRoundingLevel - when the
+    %                            rows that define the subspace have
+    %                            centred rank NumComponentsFitted, the
+    %                            p-by-A orthonormal basis B of their span
+    %                            and the model's worst-case relative
+    %                            projection error on it ([] and 0
+    %                            otherwise). An OD at most
+    %                            128*sqrt(p)*eps(max|x|,|x-mx|,|mx|) +
+    %                            2*||((x-mx)*B)*(B' - (B'*P)*P')|| (P the
+    %                            loadings) is rounding noise and counts as
+    %                            0 (cutoff, InlierMask, diagnostics): on
+    %                            data of rank A the cutoff is 0 and no row
+    %                            is an orthogonal outlier
     %       Rank, RobustSubsetSize, HSubsets, Metadata, Execution
     %
     %   Methods: transform (scores), inverseTransform, reconstruct(X,
@@ -75,6 +79,7 @@ classdef RobustPCA < patworks.Transformer
         ScoreCutoff = []
         OrthogonalCutoff = []
         OrthogonalRoundingLevel = 0
+        OrthogonalRoundingBasis = []
         RobustSubsetSize = 0
         HSubsets = struct()
         Metadata = struct()
@@ -133,7 +138,7 @@ classdef RobustPCA < patworks.Transformer
             %   Residuals, ScoreDistance, OrthogonalDistance (unrounded),
             %   the cutoffs and InlierMask: SD at most ScoreCutoff and OD,
             %   counted as 0 at most its row's rounding level (see
-            %   OrthogonalRoundingLevel), at most OrthogonalCutoff. On the
+            %   OrthogonalRoundingBasis), at most OrthogonalCutoff. On the
             %   calibration rows InlierMask equals the fitted InlierMask.
             X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
@@ -145,7 +150,8 @@ classdef RobustPCA < patworks.Transformer
             sd = sqrt(sum(T.^2 ./ obj.ExplainedVariance', 2));
             % An OD at the row's rounding level counts as 0 (as in fit).
             odInlier = od <= obj.OrthogonalCutoff | od <= patworks.internal.robust.orthogonalTolerance( ...
-                X, obj.Mean, obj.OrthogonalRoundingLevel);
+                X, obj.Mean, obj.XLoadings, obj.XLoadings, obj.OrthogonalRoundingBasis, ...
+                obj.OrthogonalRoundingLevel);
             inliers = sd <= obj.ScoreCutoff & odInlier;
             data = struct('Scores', T, 'Reconstruction', reconstruction, ...
                 'Residuals', residual, 'ScoreDistance', sd, 'OrthogonalDistance', od, ...
@@ -193,6 +199,7 @@ classdef RobustPCA < patworks.Transformer
             obj.ScoreCutoff = state.ScoreCutoff;
             obj.OrthogonalCutoff = state.OrthogonalCutoff;
             obj.OrthogonalRoundingLevel = state.OrthogonalRoundingLevel;
+            obj.OrthogonalRoundingBasis = state.OrthogonalRoundingBasis;
             obj.RobustSubsetSize = state.SubsetSize;
             obj.HSubsets = struct('Initial', state.InitialSubset, ...
                 'Refined', find(state.RefinedSubset), 'Reweighted', find(state.MCDWeights));

@@ -326,10 +326,11 @@ distance are those of the informative design `[1 T(:,1:StableComponents)]`
   "inlier". `Confidence` (0.95 by default) sets the cutoffs; at the
   model's own `Confidence` they equal its `ScoreCutoff` and
   `OrthogonalCutoff`. An orthogonal distance at most its row's rounding
-  level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖, is 0, for
-  training and new rows alike, as RobustPLS counts it (`InlierMask`,
-  `diagnostics`); ρ is the model's `OrthogonalRoundingLevel`, its
-  projection error on the span of X when X has rank A (0 otherwise). So a
+  level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|))·(1 + ‖RP'‖₂) plus the model's
+  projection error on the row's coordinates in the span of X when X has
+  rank A (`OrthogonalRoundingBasis`; see the robust models in
+  [MODELS.md](MODELS.md)), is 0, for training and new rows alike, as
+  RobustPLS counts it (`InlierMask`, `diagnostics`). So a
   training row is a "spectral-residual" exactly where `InlierMask` flags
   its OD. With X of rank A every training OD is 0 and so is
   `OrthogonalCutoff`; `QCritical` is then `realmin`, so `ReducedQ` is 0 for

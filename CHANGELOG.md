@@ -5,34 +5,71 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- `decomposition.RobustPCA`: `OrthogonalRoundingLevel` property, the
-  model's projection error on the span of X when X has centred rank
-  `NumComponentsFitted` (0 otherwise, and 0 for models saved by 1.0.0).
+- `decomposition.RobustPCA`: `OrthogonalRoundingBasis` and
+  `OrthogonalRoundingLevel` properties (see Fixed); `regression.RobustPLS`:
+  `OrthogonalRoundingBasis`. Models saved by 1.0.0 load with an empty basis
+  (and, for RobustPCA, a level of 0).
 
 ### Fixed: numerical results change
-- `decomposition.RobustPCA` (and the internal ROBPCA kernel): one rounding
-  level for orthogonal distances, the one `RobustPLS` uses since 1.0.0. An
-  OD at most 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) +
-  2·`OrthogonalRoundingLevel`·‖x − x̄‖ counts as 0 in the fit's
+- One rounding level for orthogonal distances (OD) in `RobustPCA`, the
+  internal ROBPCA kernel and `RobustPLS`. An OD at most
+  64·√p·eps(max(|x|, |d|, |x̄|))·(1 + ‖RP'‖₂) + 2·‖(dB)(B' − B'RP')‖
+  (d = x − x̄; R, P the rotations and loadings; B =
+  `OrthogonalRoundingBasis`, an orthonormal basis of the span the model
+  was fitted to when that span has exactly A dimensions, else empty)
+  counts as 0, then is compared with the cutoff: in the fit's
   `OrthogonalCutoff`, the fitted `InlierMask`, the `InlierMask` of
-  `diagnostics` and the projection-pursuit refinement, and a row is an
-  orthogonal inlier when that OD is at most the cutoff (was OD ≤ cutoff +
-  64·eps(max|x − x̄|)·√p). The old tolerance ignored the rounding of a row
-  far from the origin, so on exact rank-A data with an offset or a
-  poorly conditioned span the rounding noise of training rows exceeded
-  it: in simulations of the new test design (40 rows, 6 variables, rank
-  2, magnitudes 1e-3, 1 and 1e3, offsets up to 6 times the magnitude,
-  score SDs 2 and 0.01) training ODs reached 500 times the old tolerance
-  and up to 4 of 40 training rows were flagged as orthogonal outliers
-  (`InlierMask` false); they now reach at most 0.12 times the tolerance,
-  `OrthogonalCutoff` is 0 and no training row is flagged, while a new row
-  off the span by more than its rounding level is. Data of rank above A
-  (any real spectra): ODs lie far above either tolerance, so
-  `OrthogonalCutoff`, `InlierMask`, scores, loadings and distances are
-  unchanged. `diagnostics` still reports the unrounded
-  `OrthogonalDistance` (as `latentDiagnostics`). `RobustPLS` uses only
-  ROBPCA's centre, loadings and eigenvalues, which change only on
-  rank-deficient joint data through the refinement.
+  `diagnostics`, `sampleDiagnostics` and ROBPCA's projection-pursuit
+  refinement. `diagnostics` still reports the unrounded
+  `OrthogonalDistance` (as `latentDiagnostics`).
+  - `RobustPCA`: the tolerance was 64·eps(max|x − x̄|)·√p, which ignores
+    the rounding of a row far from the origin and the model's own
+    projection error, and a row was an orthogonal inlier when OD ≤ cutoff
+    + tolerance. On exact rank-A data with an offset or a poorly
+    conditioned span the rounding noise of training rows exceeded the
+    tolerance. In NumPy simulations of the new test design (40 rows, 6
+    variables, rank 2, magnitudes 1e-3, 1 and 1e3, offsets up to 6 times
+    the magnitude, score SDs 2 and 0.01), training ODs reached 500 times
+    the old tolerance and up to 4 of 40 training rows were flagged as
+    orthogonal outliers (`InlierMask` false). Now ODs reach at most 0.06
+    times the tolerance, `OrthogonalCutoff` is 0 and no training row is
+    flagged, while a row off the span by more than its rounding level is.
+    The same holds when only the rows that define the subspace (the MCD
+    reweighted rows or the refined subset) have rank A and other rows lie
+    off their span: those keep their OD and are flagged.
+  - ROBPCA projection-pursuit refinement: the initial subspace now comes
+    from the singular vectors of the centred initial subset, not the
+    eigenvectors of its covariance, which in a weak direction are accurate
+    only to eps·cond². In NumPy simulations (30 clean rows of exact rank 3
+    in 6 variables, third direction at 1e-9 to 1e-10 relative scale, 5
+    rows 1% off their span), the old tolerance dropped up to 2 clean rows
+    from the refined subset. A worst-case level 2·ρ·‖d‖ (ρ about 1 for
+    those vectors) would have taken all 5 outliers into it in 1 to 10 of
+    20 fits; that form was never released. Now every clean row stays and
+    no outlier is taken.
+  - `RobustPLS` (fixes 1.0.0): the second term was 2·ρ·‖d‖, with ρ =
+    `OrthogonalRoundingLevel` the worst-case projection error on the span
+    of a rank-A X. SIMPLS weights from a covariance matrix are accurate
+    only to eps·cond² in a weak direction, so ρ reaches 1 or more when the
+    last component's scale is small. Rows far off the span then counted as
+    OD 0 and were neither flagged in `InlierMask`/`diagnostics` nor
+    "spectral-residual" in `sampleDiagnostics` (`ReducedQ` 0). In NumPy
+    emulations of `RobustPLS(Alpha=1)` on rank-2 X (40 rows, 6 variables,
+    score SDs 2 and s), ρ was at most 2.2e-13 at s = 1, up to 3e-6 at s =
+    0.01, 0.01 to 8 at s = 1e-4 and 1e4 to 2e6 at s = 1e-6. A new row 1%
+    of the typical row norm off the span, with OD 2.1e-2, had tolerance
+    7.6e-2 (s = 1e-4) and up to 1e5 (s = 1e-6). The tolerance now uses the
+    row's own coordinates in the span, so such a row has a tolerance of
+    at most about 1e-7 and is flagged, and in-span training rows stay at
+    most half their tolerance. Training rows of a rank-A X were never orthogonal
+    outliers and are unchanged. Models saved by 1.0.0 keep the old rule
+    until refitted. The rounding term is now multiplied by 1 + ‖RP'‖₂.
+  - Data of rank above A (any real spectra), and the subspace estimates:
+    ODs lie far above either tolerance, so `OrthogonalCutoff`,
+    `InlierMask`, scores and distances are unchanged. ROBPCA's refined
+    subset and loadings, and the RobustPLS fits that use ROBPCA, change
+    only at rounding level (singular instead of eigen vectors for the
+    initial subspace), except on rank-deficient subsets as above.
 
 ## [1.0.0] - 2026-12-12
 

@@ -27,11 +27,16 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   (m + s*normalQuantile(CUTOFF))^(3/2), with (m,s) the univariate MCD
     %   of the training orthogonal distances raised to the power 2/3. An
     %   orthogonal distance at most its row's rounding level
-    %   (orthogonalTolerance, with R.OrthogonalRoundingLevel from
-    %   projectionRoundingLevel; nonzero only when X has centred rank K)
-    %   counts as 0, for the cutoff and for R.InlierMask (OD so counted at
-    %   most the cutoff), and in the projection-pursuit refinement: with X
-    %   of rank K every row is an orthogonal inlier and the cutoff is 0.
+    %   (orthogonalTolerance) counts as 0, for the cutoff and for
+    %   R.InlierMask (OD so counted at most the cutoff), and in the
+    %   projection-pursuit refinement. When the rows that define the
+    %   subspace (all rows, the MCD reweighted rows, or the refined subset)
+    %   have centred rank K, the level includes the model's projection
+    %   error on a row's coordinates in their span
+    %   (R.OrthogonalRoundingBasis, from projectionRoundingLevel; its
+    %   worst case is R.OrthogonalRoundingLevel): with X of rank K every
+    %   row is an orthogonal inlier and the cutoff is 0, and rows off that
+    %   span keep their distance.
     %
     %   Loadings are signed so that the entry of largest magnitude in each
     %   column is positive. STREAM is a RandStream and the only source of
@@ -84,6 +89,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
 
     route = "classical";
     h = n;
+    spanRows = true(n, 1);
     initialSubset = (1:n)';
     refinedSubset = true(n, 1);
     mcdWeights = true(n, 1);
@@ -104,35 +110,17 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             center = center0 + mcd.Center * V.';
             initialSubset = mcd.Subset;
             mcdWeights = mcd.Weights;
+            spanRows = logical(mcdWeights);
         else
             route = "projection-pursuit";
             [outlyingness, numDirections] = projectionOutlyingness(Z, h, numTrials, stream);
             [~, order] = sort(outlyingness);
             initialSubset = sort(order(1:h));
 
-            % Initial subspace from the least outlying points.
-            initialCenter = mean(Z(initialSubset, :), 1);
-            initialVectors = sortedEigen(cov(Z(initialSubset, :)));
-            initialVectors = initialVectors(:, 1:k);
-
-            % Orthogonal-distance reweighting.
-            deviations = Z - initialCenter;
+            % Initial subspace from the least outlying points, refined by
+            % the orthogonal distances to it.
             if k < spanRank
-                residual = deviations - (deviations * initialVectors) * initialVectors.';
-                od = sqrt(sum(residual .^ 2, 2));
-                % An OD at its row's rounding level is 0 (as for the final
-                % cutoff); with the initial subset of rank K that includes
-                % the projection error of the subspace on its own span.
-                subsetRank = patworks.internal.robust.centeredRank(Z(initialSubset, :));
-                level = patworks.internal.robust.projectionRoundingLevel( ...
-                    Z(initialSubset, :), subsetRank, initialVectors, initialVectors);
-                od(od <= patworks.internal.robust.orthogonalTolerance(Z, initialCenter, level)) = 0;
-                limit = orthogonalCutoff(od, h, 0.975);
-                refinedSubset = od <= limit;
-                if nnz(refinedSubset) <= k
-                    refinedSubset = false(n, 1);
-                    refinedSubset(initialSubset) = true;
-                end
+                refinedSubset = patworks.internal.robust.orthogonalRefinement(Z, initialSubset, k, h);
             end
             refinedCenter = mean(Z(refinedSubset, :), 1);
             refinedVectors = sortedEigen(cov(Z(refinedSubset, :)));
@@ -145,6 +133,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             loadings = V * (refinedVectors * W);
             center = center0 + (refinedCenter + mcd.Center * refinedVectors.') * V.';
             mcdWeights = mcd.Weights;
+            spanRows = refinedSubset;
         end
     end
 
@@ -166,12 +155,15 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     od = sqrt(sum(residual .^ 2, 2));
     sd = sqrt(sum(scores .^ 2 ./ eigenvalues.', 2));
     % An OD at its row's rounding level (row magnitude and the model's
-    % projection error on its own span) is 0, for the cutoff and for
-    % InlierMask: with X of rank K every OD, so the cutoff is 0.
-    roundingLevel = patworks.internal.robust.projectionRoundingLevel( ...
-        X, spanRank, loadings, loadings);
+    % projection error on the row's coordinates in the span of the rows
+    % that define the subspace, when those have rank K) is 0, for the
+    % cutoff and for InlierMask: with X of rank K every OD, so the cutoff
+    % is 0; rows off that span keep their OD.
+    [roundingLevel, roundingBasis] = patworks.internal.robust.projectionRoundingLevel( ...
+        X(spanRows, :), patworks.internal.robust.centeredRank(X(spanRows, :)), loadings, loadings);
     odForCutoff = od;
-    odForCutoff(od <= patworks.internal.robust.orthogonalTolerance(X, center, roundingLevel)) = 0;
+    odForCutoff(od <= patworks.internal.robust.orthogonalTolerance(X, center, ...
+        loadings, loadings, roundingBasis)) = 0;
     scoreLimit = sqrt(patworks.internal.robust.chi2Quantile(cutoff, k));
     odLimit = orthogonalCutoff(odForCutoff, h, cutoff);
     inliers = sd <= scoreLimit & odForCutoff <= odLimit;
@@ -182,7 +174,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
         'MCDWeights', mcdWeights, 'NumDirections', numDirections, ...
         'ScoreDistance', sd, 'OrthogonalDistance', od, 'ScoreCutoff', scoreLimit, ...
         'OrthogonalCutoff', odLimit, 'OrthogonalRoundingLevel', roundingLevel, ...
-        'InlierMask', inliers);
+        'OrthogonalRoundingBasis', roundingBasis, 'InlierMask', inliers);
 end
 
 function [outlyingness, used] = projectionOutlyingness(Z, h, numTrials, stream)

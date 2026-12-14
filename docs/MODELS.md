@@ -1589,16 +1589,26 @@ consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
 `Confidence` (default 0.975) sets the diagnostic cutoffs only; the internal
 reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
 approximation of distance^(2/3). For RobustPLS and RobustPCA an orthogonal
-distance at most its row's rounding level, 64·√p·eps(max(|x|, |x − x̄|,
-|x̄|)) + 2·`OrthogonalRoundingLevel`·‖x − x̄‖, counts as 0 for the cutoff,
-the fitted `InlierMask` and the `InlierMask` of `diagnostics` (which
-reports the unrounded distance); `OrthogonalRoundingLevel` is the model's
-projection error on the span of X when X has centred rank
-`NumComponentsFitted` (0 otherwise), so on such an X every row is an
-orthogonal inlier and the cutoff is 0, and a new row off that span by more
-than its rounding level is an orthogonal outlier. ROBPCA's
-projection-pursuit refinement counts orthogonal distances to its initial
-subspace the same way.
+distance at most its row's rounding level counts as 0 for the cutoff, the
+fitted `InlierMask` and the `InlierMask` of `diagnostics` (which reports the
+unrounded distance). For a row x with d = x − x̄, rotations R and loadings
+P (both the loadings for RobustPCA) the level is
+64·√p·eps(max(|x|, |d|, |x̄|))·(1 + ‖RP'‖₂) + 2·‖(dB)(B' − B'RP')‖: the
+rounding of the row carried through the projection, plus the model's
+projection error on the row's coordinates in the span the model was fitted
+to. B, `OrthogonalRoundingBasis`, is an orthonormal basis of that span when
+it has exactly `NumComponentsFitted` dimensions (all of X for RobustPLS;
+for RobustPCA the rows that define the subspace: all rows, the MCD
+reweighted rows or the refined subset), and empty otherwise. On data of
+rank A every such row is an orthogonal inlier and the cutoff is 0, and a
+row off that span by more than its rounding level keeps its distance and
+is an orthogonal outlier. `OrthogonalRoundingLevel` is ‖B' − B'RP'‖₂, the
+worst case over the span; it is reported but not used, because a weak
+direction can make it 1 or more (models saved by 1.0.0 have no basis and
+use 2·`OrthogonalRoundingLevel`·‖d‖). ROBPCA's projection-pursuit
+refinement takes its initial subspace from the singular vectors of the
+centred initial subset and counts orthogonal distances to it the same
+way.
 `RobustSubsetSize` reports the actual h.
 Errors: `patworks:robust:TooManyComponents` (above rank, or above
 floor(n/2) for `Alpha<1`), `ZeroRank`, `DegenerateSubset`, `TooFewInliers`,
