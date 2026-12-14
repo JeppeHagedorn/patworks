@@ -248,12 +248,12 @@ function lines = detailOf(fig)
     for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
         name = "axes " + string(ax.Tag);
         try
-            lines = [lines; axesDetail(ax, name)]; %#ok<AGROW>
+            lines = [lines(:); axesDetail(ax, name)]; %#ok<AGROW>
         catch problem
             lines(end+1) = name + ": not read (" + string(problem.message) + ")"; %#ok<AGROW>
         end
     end
-    lines = [lines; componentDetail(fig)];
+    lines = [lines(:); componentDetail(fig)];
 end
 
 function lines = axesDetail(ax, name)
@@ -284,6 +284,7 @@ function lines = axesDetail(ax, name)
             "Location = " + string(lgd.Location); ...
             "Position = " + mat2str(round(getpixelposition(lgd, true)))]]; %#ok<AGROW>
     end
+    lines = lines(:);
 end
 
 function lines = componentDetail(fig)
@@ -333,6 +334,7 @@ function lines = componentDetail(fig)
             end
         end
     end
+    lines = lines(:);
 end
 
 function text = valueText(value)
