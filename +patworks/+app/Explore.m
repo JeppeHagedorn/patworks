@@ -1,5 +1,5 @@
 classdef Explore < patworks.app.internal.AppWindow
-    %Explore - Exploratory look at a data set: PCA, rotated or sparse PCA scores, UMAP or t-SNE maps, T² and Q
+    %Explore - Exploratory look at data: PCA, rotated or sparse PCA, UMAP or t-SNE, T² and Q
     %   APP = patworks.app.Explore(D) opens a window on the
     %   patworks.SpectralData D. It fits a PCA model on the calibration rows
     %   and shows three linked views: a sample map (PCA scores with the 95 %
