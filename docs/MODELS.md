@@ -1600,9 +1600,12 @@ rows for `Alpha=1`; for RobustPCA the MCD reweighted rows (the raw
 h-subset when FAST-MCD keeps its raw estimate) or the ROBPCA refined
 subset; for RobustPLS those of the joint ROBPCA. The span is used only when
 the model agrees with it: its loadings' span (RobustPLS: of S_xx·R) within
-τ = 64·p·eps·(σ₁/σ_A)² of B, and its centre off the span by at most the
-rounding of a mean plus τ times its shift along it (Davis–Kahan bounds for
-loadings from a covariance matrix). Otherwise the model's own OD is used. The model's
+τ = 64·eps·(p·‖S‖/λ_A + √(Np)·M/σ_A) of B, and its centre off the span by
+at most the rounding of a mean plus τ times its shift along it. Here S is
+the scatter matrix the loadings came from (the joint [X Y] scatter for
+RobustPLS), λ_A = σ_A²/(N − 1) and M the largest entry of all the data
+used; the terms are the Davis–Kahan and Wedin bounds for the rounding of
+that scatter and of the data. Otherwise the model's own OD is used. The model's
 projector (P·P' for RobustPCA, R·P' for RobustPLS) is then the identity on
 span(B) in exact arithmetic, so the model's OD equals the distance to that
 affine span, and that is what is reported: ‖d − (dB)B'‖ with d = x − x̄. The

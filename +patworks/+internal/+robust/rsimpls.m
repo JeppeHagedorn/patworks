@@ -156,7 +156,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     % with it (consistentSpan).
     span = patworks.internal.robust.orthogonalSpan(X(spanRows, :), fitted);
     span = patworks.internal.robust.consistentSpan(span, Sxx * rotations, xCenter, ...
-        max(max(abs(X), [], 'all'), max(abs(xCenter))));
+        max([max(abs(joint), [], 'all'), max(abs(center))]), norm(scatter));
     if ~isempty(span)
         xCenter = span.Center + ((xCenter - span.Center) * span.Basis) * span.Basis.';
     end
