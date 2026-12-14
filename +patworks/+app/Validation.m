@@ -16,8 +16,9 @@ classdef Validation < patworks.app.internal.AppWindow
     %                           validation rows; N, RMSE (RMSEC, RMSECV,
     %                           RMSEP), bias, SEP, R², slope, intercept, Syx.
     %     Compare             - patworks.metrics.pairedModelComparison of
-    %                           this model against Baseline= on the rows of
-    %                           the cohort, sample by sample.
+    %                           this model against the baseline on the rows
+    %                           of the cohort, sample by sample: Baseline=,
+    %                           or a model held with holdModel (H).
     %     Method performance  - patworks.validation.assessMethodPerformance
     %                           of the cohort's predictions as a study
     %                           (Result = predicted, Reference, ReportID =
@@ -28,7 +29,9 @@ classdef Validation < patworks.app.internal.AppWindow
     %                           patworks.validation.methodPerformanceApp.
     %                           Point estimates (NumSimulations=0) are
     %                           assessed with each edit; the simulated
-    %                           intervals when you press Assess (A).
+    %                           intervals when you press Assess (A). Esc,
+    %                           Ctrl+. or Stop interrupt them; nothing of a
+    %                           stopped assessment is kept.
     %
     %   A classifier (PLS-DA, SIMCA, SVM-DA, k-NN, ...) gets the same views
     %   for classes: Prediction shows the class-score plot of the
@@ -53,6 +56,21 @@ classdef Validation < patworks.app.internal.AppWindow
     %   Cohort= picks the cohort the comparison and the method performance
     %   use. No choice is made here: the window has no tuning control and
     %   cannot exclude a row.
+    %
+    %   Hold and compare. holdModel(APP) (H, "Hold this model") makes the
+    %   model the window validates the baseline: a change you can undo,
+    %   kept in State and so in result(APP).Restore. Open the window on
+    %   another model of the same data with that Restore,
+    %       app2 = patworks.app.Validation(other, D, Restore=result(app).Restore)
+    %   and Compare pairs the held model with the new one on the same
+    %   cohort rows (and, for classifiers, the held model's CV with CV= on
+    %   the same splits: McNemar's test). The held model must come from a
+    %   window on the same data, response and cohorts, and its CV (if any)
+    %   from the same splits as CV=: otherwise the window refuses it
+    %   (patworks:app:HeldData, patworks:app:HeldSplits). The code reads
+    %   the held model as an input, under the name it had where it was
+    %   held (HeldName=; heldModel when that name is taken), as it reads
+    %   the fitted model: nothing is refitted.
     %
     %   APP = patworks.app.Validation(FITTED, X, Y, Name=Value) takes the
     %   calibration spectra X and reference values (or classes) Y as
@@ -113,6 +131,9 @@ classdef Validation < patworks.app.internal.AppWindow
     %                      you passed, else fitted)
     %       CVName, BaselineName, BaselineCVName - names of CV, Baseline
     %                      and BaselineCV (cv, baseline, baselineCV)
+    %       HeldName, HeldCVName - names of the held model and its CV in the
+    %                      code (default: their names where they were held;
+    %                      heldModel and heldCV when those are taken)
     %       YName        - name of the matrix Y (default: the variable you
     %                      passed, else ycal)
     %       Restore      - result(APP).Restore of an earlier Validation
@@ -137,6 +158,13 @@ classdef Validation < patworks.app.internal.AppWindow
     %                                         new or empty FOLDER
     %       assess(APP)                     - assess the method performance
     %                                         with the settings shown (A)
+    %       cancelRun(APP)                  - stop a running assessment after
+    %                                         its current simulation (Esc,
+    %                                         Ctrl+., Stop); nothing is kept
+    %       holdModel(APP)                  - hold this model as the baseline
+    %                                         of Compare (H; undo releases it)
+    %       releaseModel(APP)               - drop the held model (back to
+    %                                         Baseline=, or none)
     %       setClassPair(APP, A, B)         - classifier: the two classes of
     %                                         the class-score plot
     %       showReport(APP, NAME)           - classifier: the Statistics
@@ -150,7 +178,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %       Task ("regression" or "classification"), Cohort, Cohorts, Study,
     %       ViewName, Statistics, Highlighted, ResidualAxis, Condition,
     %       Evidence, ClassPair, ReportCohort, IsAssessing, Reports,
-    %       TestSeen, Status, IsDirty, Timings
+    %       TestSeen, Held (the model held as the baseline, or []), Status,
+    %       IsDirty, Timings
     %
     %   Notes:
     %       Each report is written when you ask for it and listed in
@@ -179,6 +208,7 @@ classdef Validation < patworks.app.internal.AppWindow
         Study        % Struct: the settings and criteria of assessMethodPerformance
         Statistics   % One row per cohort: regressionStatistics, or for a classifier the classificationReport summary
         Evidence     % Name of the assessment table shown
+        Held         % The model held as the baseline of Compare ([] = none)
     end
 
     properties (SetAccess = private)
@@ -220,6 +250,7 @@ classdef Validation < patworks.app.internal.AppWindow
 
     properties (Hidden)
         ReportFolderFcn = []   % FCN(KIND) returning the folder of a report pressed in the window (tests); [] = a folder dialog
+        ProgressFcn = []       % FCN(APP, DONE, TOTAL) at every check of a running assessment (tests)
     end
 
     properties (Access = private)
@@ -239,9 +270,8 @@ classdef Validation < patworks.app.internal.AppWindow
         Keys = patworks.app.internal.SampleSelection()
         YRef                      % Reference value of every row (column)
         Predicted                 % predict(FITTED, ...) of every row
-        BaselinePredicted = []
+        BaselineCache             % containers.Map: baseline key -> struct(Predicted, Column, Problem)
         PredColumn (1,1) double = 1
-        BaselineColumn (1,1) double = 1
         CVColumn (1,1) double = 1
         ResponseIndex (1,1) double = 1
         ResponseLabel (1,1) string = "y"
@@ -249,7 +279,8 @@ classdef Validation < patworks.app.internal.AppWindow
         DataName (1,1) string = ""
         StudyColumns = struct()
         IsPLS (1,1) logical = false
-        Names = struct('Data', "", 'Fitted', "", 'CV', "", 'Baseline', "", 'BaselineCV', "", 'Y', "")
+        Names = struct('Data', "", 'Fitted', "", 'CV', "", 'Baseline', "", 'BaselineCV', "", 'Y', "", ...
+            'Held', "", 'HeldCV', "")
         StatisticsTable = table()
         StampCache (1,1) string = ""
         AssessmentCache           % containers.Map: settings key -> struct(Value, Message)
@@ -268,10 +299,12 @@ classdef Validation < patworks.app.internal.AppWindow
         EstimatorName (1,1) string = ""
         FullData = []                             % Every row as a SpectralData (Coomans plot)
         ClassReportTable = []                     % Classifier: Cohort, Report (classificationReport)
-        BaselineReady (1,1) logical = false
-        BaselineProblem (1,1) string = ""
         ModelScores = []                          % Class-score plot values of every row
         ReportStates = {}                         % The state each report was written from
+        CancelRequested (1,1) logical = false     % Stop pressed (Esc, Ctrl+.) during an assessment
+        PollClock = []                            % tic of the last event poll of a running assessment
+        DataStampCache (1,1) string = ""          % fingerprint of the rows, references and cohorts
+        FittedStampCache (1,1) string = ""        % fingerprint of the fitted model
     end
 
     methods
@@ -312,6 +345,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 options.CVName {mustBeTextScalar} = "cv"
                 options.BaselineName {mustBeTextScalar} = "baseline"
                 options.BaselineCVName {mustBeTextScalar} = "baselineCV"
+                options.HeldName {mustBeTextScalar} = ""
+                options.HeldCVName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
                 options.Title {mustBeTextScalar} = "Validation"
                 options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
@@ -336,10 +371,13 @@ classdef Validation < patworks.app.internal.AppWindow
             names.CV = string(options.CVName);
             names.Baseline = string(options.BaselineName);
             names.BaselineCV = string(options.BaselineCVName);
+            names.Held = string(options.HeldName);
+            names.HeldCV = string(options.HeldCVName);
             obj.Names = names;
             visible = patworks.internal.onOff(options.Visible);
             obj.AssessmentCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.ComparisonCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.BaselineCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
 
             obj.readFitted(fitted);
             obj.readData(data, y, options);
@@ -367,7 +405,10 @@ classdef Validation < patworks.app.internal.AppWindow
 
             obj.TestSeen = obj.seenCohorts(options.TestSeen);
             candidate = struct('Cohort', obj.startCohort(string(options.Cohort)), ...
-                'Study', obj.startStudy(options));
+                'Study', obj.startStudy(options), 'Held', []);
+            % A held model that cannot be paired with this one is refused
+            % here, with its reason, not dropped with the Restore.
+            obj.checkRestoredHeld(options.Restore);
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
                 obj.State = candidate;
@@ -400,6 +441,13 @@ classdef Validation < patworks.app.internal.AppWindow
 
         function value = get.Evidence(obj)
             value = obj.EvidenceName;
+        end
+
+        function value = get.Held(obj)
+            value = [];
+            if isstruct(obj.State) && isfield(obj.State, 'Held') && ~isempty(obj.State.Held)
+                value = obj.State.Held.Model;
+            end
         end
 
         % ---- decisions (undo) ---------------------------------------------
@@ -454,6 +502,63 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.transact(name + " → " + valueText(value), candidate);
         end
 
+        function holdModel(obj)
+            %holdModel - Hold the model validated here as the baseline of Compare (H)
+            %   holdModel(APP) keeps the fitted model this window validates
+            %   (with its CV= for a classifier) as the baseline: Compare then
+            %   pairs it with the model validated, in place of Baseline=. A
+            %   change you can undo; nothing is computed until Compare is
+            %   shown. The held model travels in result(APP).Restore: open
+            %   the window on another model of the same data with that
+            %   Restore to compare the two on the same cohort rows and
+            %   splits. The generated code reads the held model as an input
+            %   (see HeldName=).
+            arguments
+                obj (1,1) patworks.app.Validation
+            end
+            obj.requireWindow();
+            held = obj.heldFromThis();
+            if ~isempty(obj.State.Held) && obj.State.Held.Stamp == held.Stamp
+                obj.setStatus("This model is already held as the baseline.");
+                return
+            end
+            candidate = obj.State;
+            candidate.Held = held;
+            obj.transact("Held this model (" + held.Label + ") as the baseline", candidate);
+        end
+
+        function releaseModel(obj)
+            %releaseModel - Drop the held model: Compare uses Baseline= again (or none)
+            %   A change you can undo.
+            arguments
+                obj (1,1) patworks.app.Validation
+            end
+            obj.requireWindow();
+            if isempty(obj.State.Held)
+                obj.setStatus("No model is held.");
+                return
+            end
+            candidate = obj.State;
+            candidate.Held = [];
+            obj.transact("Released the held model", candidate);
+        end
+
+        function cancelRun(obj)
+            %cancelRun - Stop a running assessment after its current simulation (Esc)
+            %   The Stop button of the status bar, Esc and Ctrl+. call it
+            %   while Assess runs. The assessment stops at its next check
+            %   (between bootstrap draws), nothing of it is kept, and the
+            %   status bar says it was stopped. Press Assess (A) to run it
+            %   again.
+            arguments
+                obj (1,1) patworks.app.Validation
+            end
+            if obj.IsAssessing
+                obj.CancelRequested = true;
+                obj.setStatus("Stopping the assessment …");
+            end
+        end
+
         % ---- view (not a change) -----------------------------------------
 
         function showView(obj, name)
@@ -466,7 +571,7 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.ViewName = string(name);
             stopwatch = tic;
             if obj.ViewName == "compare"
-                obj.comparisonFor(obj.State.Cohort);   % computed when first shown, then kept
+                obj.comparisonFor(obj.State);   % computed when first shown, then kept
             elseif obj.assessesOnEdit(obj.State)
                 obj.assessmentFor(obj.State);   % point estimates: quick
             end
@@ -526,19 +631,26 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             obj.IsAssessing = true;
+            obj.CancelRequested = false;
             busy = onCleanup(@() obj.endAssessing());
             pointer = '';
             if obj.hasWindow()
                 pointer = obj.Figure.Pointer;
                 obj.Figure.Pointer = 'watch';
                 obj.syncAssessButton();
+                obj.showRunning(true);
             end
-            obj.setStatus(sprintf('Assessing the %s rows (%d simulations) …', lower(obj.State.Cohort), ...
-                obj.State.Study.NumSimulations));
+            state = obj.State;
+            obj.setStatus(sprintf('Assessing the %s rows (%d simulations) … Esc or Stop stops it', ...
+                lower(state.Cohort), state.Study.NumSimulations));
             drawnow limitrate;
+            obj.PollClock = tic;
             stopwatch = tic;
-            entry = obj.assessmentFor(obj.State);
+            [entry, stopped] = obj.assessmentFor(state, true, @(done, total) obj.pollStop(done, total));
             seconds = toc(stopwatch);
+            if ~isvalid(obj)
+                return
+            end
             if obj.hasWindow() && ~isempty(pointer)
                 obj.Figure.Pointer = pointer;
             end
@@ -549,7 +661,10 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             obj.ViewName = "methodPerformance";
             action = sprintf('Assessed in %.1f s', seconds);
-            if isempty(entry.Value)
+            if stopped
+                action = sprintf(['Stopped: the assessment of the %s rows after %.1f s; nothing was kept ' ...
+                    '(press Assess (A) to run it again)'], lower(state.Cohort), seconds);
+            elseif isempty(entry.Value)
                 action = char(entry.Message);
             end
             obj.refreshView(string(action), seconds, Inf);
@@ -743,7 +858,7 @@ classdef Validation < patworks.app.internal.AppWindow
                     testPredicted = obj.Predicted(numel(obj.YRef) - size(obj.TestInput, 1) + 1:end, :);
                 end
             end
-            compared = obj.comparisonFor(state.Cohort, false);
+            compared = obj.comparisonFor(state, false);
             assessed = obj.assessmentFor(state, false);
             value = struct('Statistics', obj.StatisticsTable, 'ClassReports', [], ...
                 'Predictions', obj.predictionTable(), ...
@@ -817,15 +932,16 @@ classdef Validation < patworks.app.internal.AppWindow
                     "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
                 % Comparison with the baseline.
                 cohortText = textLiteral(state.Cohort);
-                compared = obj.comparisonFor(state.Cohort, false);
+                compared = obj.comparisonFor(state, false);
                 if ~isempty(compared.Value)
-                    lines = [lines, "", "% Paired comparison with the baseline on the " + lower(state.Cohort) + " rows"];
-                    lines(end+1) = obj.baselineLine(n, meta);
+                    lines = [lines, "", "% Paired comparison with the " + obj.baselineOf(state).Word + " on the " + ...
+                        lower(state.Cohort) + " rows"];
+                    lines(end+1) = obj.baselineLine(n, meta, state);
                     lines = [lines, "pairRows = find(cohort == " + cohortText + " & isfinite(y));", ...
                         "evidence = table(""row "" + pairRows, ids(pairRows), y(pairRows), " + ...
                             "VariableNames=[""SampleID"" ""SpecimenID"" ""Observed""]);", ...
                         "baselineRows = evidence;", ...
-                        "baselineRows.Predicted = baselinePredicted(pairRows, " + obj.BaselineColumn + ");", ...
+                        "baselineRows.Predicted = baselinePredicted(pairRows, " + obj.baselineColumn(state) + ");", ...
                         "candidateRows = evidence;", ...
                         "candidateRows.Predicted = predicted(pairRows, " + c + ");", ...
                         "comparison = patworks.metrics.pairedModelComparison(baselineRows, candidateRows, " + ...
@@ -917,12 +1033,19 @@ classdef Validation < patworks.app.internal.AppWindow
     methods (Access = protected)
         function apply(obj, candidate)
             % Check the candidate; compute what the shown view needs.
+            if obj.IsAssessing
+                error('patworks:app:Busy', ...
+                    'An assessment is running: wait for it, or stop it (Esc, Ctrl+. or Stop).');
+            end
             if candidate.Cohort ~= "" && ~ismember(candidate.Cohort, obj.Cohorts)
                 error('patworks:app:Cohort', 'The data has no %s rows.', lower(candidate.Cohort));
             end
             checkStudy(candidate.Study, obj.unitChoices());
+            if ~isempty(candidate.Held)
+                obj.checkHeld(candidate.Held);
+            end
             if obj.ViewName == "compare"
-                obj.comparisonFor(candidate.Cohort);
+                obj.comparisonFor(candidate);
             elseif obj.assessesOnEdit(candidate)
                 obj.assessmentFor(candidate);
             end
@@ -972,6 +1095,9 @@ classdef Validation < patworks.app.internal.AppWindow
                 refill(obj.ComparisonCache, fields, 'ComparisonKeys', 'Comparisons');
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if isstruct(state) && isscalar(state) && ~isfield(state, 'Held')
+                state.Held = [];   % a Restore made before models could be held
+            end
         end
 
         function stamp = inputStamp(obj)
@@ -1057,12 +1183,27 @@ classdef Validation < patworks.app.internal.AppWindow
                     if handled
                         obj.assess();
                     end
+                case "h"
+                    handled = true;
+                    obj.holdModel();
                 case "escape"
-                    handled = obj.Highlighted > 0;
-                    if handled
+                    if obj.IsAssessing
+                        handled = true;
+                        obj.cancelRun();
+                    elseif obj.Highlighted > 0
+                        handled = true;
                         obj.highlightSample(0);
                     end
             end
+        end
+
+        function tf = hasRuns(obj)
+            % Assess runs the simulations: the status bar has Stop (regression).
+            tf = obj.Task == "regression";
+        end
+
+        function stopRun(obj)
+            obj.cancelRun();
         end
 
         function rows = shortcuts(~)
@@ -1071,10 +1212,11 @@ classdef Validation < patworks.app.internal.AppWindow
                 "Ctrl+Shift+Z", "Redo"; ...
                 "1 2 3", "Prediction, Compare, Method performance"; ...
                 "A", "Assess the method performance with these settings"; ...
+                "H", "Hold this model as the baseline of Compare"; ...
                 "↑ ↓", "Mark the previous or next row"; ...
                 "Ctrl+C", "Copy the results as code"; ...
                 "F1", "Show or hide this help"; ...
-                "Esc", "Hide this help; clear the marked sample"];
+                "Esc", "Hide this help; stop an assessment; clear the marked sample"];
         end
 
         function rows = mouseActions(~)
@@ -1398,38 +1540,151 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.BaselineCV = cv;
         end
 
-        function ready = ensureBaseline(obj)
-            % The baseline's predictions of every row, made once, as the code makes them.
-            ready = obj.BaselineReady;
-            if ready || isempty(obj.Baseline) || obj.BaselineProblem ~= ""
+        function base = baselineOf(obj, state)
+            % The model Compare pairs with this one: the held model, else
+            % Baseline= (Model [] when there is none). Key names its
+            % predictions and comparisons in the caches ("" = Baseline=, so
+            % the caches of a Restore made before holding stay valid).
+            if isfield(state, 'Held') && ~isempty(state.Held)
+                cv = [];
+                if obj.Task == "classification" && ~isempty(obj.CV)
+                    cv = state.Held.CV;
+                end
+                base = struct('Model', state.Held.Model, 'CV', cv, 'Key', "held:" + state.Held.Stamp, ...
+                    'IsHeld', true, 'Word', "held model");
+            else
+                base = struct('Model', obj.Baseline, 'CV', obj.BaselineCV, 'Key', "", ...
+                    'IsHeld', false, 'Word', "baseline");
+            end
+        end
+
+        function entry = baselineFor(obj, base)
+            % The baseline's predictions of every row, made once per
+            % baseline, as the code makes them: Predicted, Column (the
+            % response column) and Problem ("" when it predicts them).
+            key = char("|" + base.Key);
+            if isKey(obj.BaselineCache, key)
+                entry = obj.BaselineCache(key);
                 return
             end
+            entry = struct('Predicted', [], 'Column', 1, 'Problem', "");
             try
-                baseline = obj.Baseline;
+                model = base.Model;
                 if obj.InputKind == "data"
-                    predicted = predict(baseline, obj.Data);
+                    predicted = predict(model, obj.Data);
                 elseif isempty(obj.TestInput)
-                    predicted = obj.predictWith(baseline, obj.Data);
+                    predicted = obj.predictWith(model, obj.Data);
                 else
-                    predicted = [obj.predictWith(baseline, obj.Data); obj.predictWith(baseline, obj.TestInput)];
+                    predicted = [obj.predictWith(model, obj.Data); obj.predictWith(model, obj.TestInput)];
                 end
             catch problem
-                obj.BaselineProblem = "The baseline does not predict these rows: " + string(problem.message);
+                entry.Problem = "The " + base.Word + " does not predict these rows: " + string(problem.message);
+                obj.BaselineCache(key) = entry;
                 return
             end
             obj.Computed.BaselinePredictions = obj.Computed.BaselinePredictions + 1;
             columns = size(predicted, 2);
             if obj.Task == "regression" && columns > 1
                 if obj.ResponseIndex > columns
-                    obj.BaselineProblem = sprintf('The baseline predicts %d responses; Response %d is not one of them.', ...
-                        columns, obj.ResponseIndex);
+                    entry.Problem = string(sprintf('The %s predicts %d responses; Response %d is not one of them.', ...
+                        base.Word, columns, obj.ResponseIndex));
+                    obj.BaselineCache(key) = entry;
                     return
                 end
-                obj.BaselineColumn = obj.ResponseIndex;
+                entry.Column = obj.ResponseIndex;
             end
-            obj.BaselinePredicted = predicted;
-            obj.BaselineReady = true;
-            ready = true;
+            entry.Predicted = predicted;
+            obj.BaselineCache(key) = entry;
+        end
+
+        % ---- hold and compare ----------------------------------------------
+
+        function held = heldFromThis(obj)
+            % This window's model as a held baseline: the model, its CV (a
+            % classifier's, for McNemar's test of the CVs), the names the
+            % code knows them by, and what it was validated on.
+            W = patworks.app.internal.WindowInput;
+            cv = [];
+            cvName = "";
+            if obj.Task == "classification" && ~isempty(obj.CV)
+                cv = obj.CV;
+                cvName = W.codeName(obj.Names.CV, "cv");
+            end
+            held = struct('Model', obj.Fitted, 'Name', W.codeName(obj.Names.Fitted, "fitted"), ...
+                'CV', cv, 'CVName', cvName, 'Label', obj.modelLabel(), 'Task', obj.Task, ...
+                'Data', obj.dataStamp(), 'Splits', obj.splitsStamp(obj.CV), ...
+                'Stamp', obj.fittedStamp());
+        end
+
+        function checkRestoredHeld(obj, restore)
+            % A Restore= whose state holds a model: refuse it when the held
+            % model cannot be paired with this one (checkHeld says why).
+            if isempty(restore) || ~isstruct(restore) || ~isscalar(restore) || ...
+                    ~isfield(restore, 'State') || ~isstruct(restore.State) || ...
+                    ~isfield(restore.State, 'Held') || isempty(restore.State.Held)
+                return
+            end
+            obj.checkHeld(restore.State.Held);
+        end
+
+        function checkHeld(obj, held)
+            % The held model must be of this kind, validated on these rows,
+            % references and cohorts, and its CV (if any) made on the splits
+            % of CV=, so that the comparison pairs the same rows and folds.
+            required = ["Model", "Name", "CV", "CVName", "Label", "Task", "Data", "Splits", "Stamp"];
+            if ~isstruct(held) || ~isscalar(held) || ~all(isfield(held, cellstr(required)))
+                error('patworks:app:HeldModel', ...
+                    'The held model must come from holdModel of a Validation window (State.Held of its Restore).');
+            end
+            if string(held.Task) ~= obj.Task
+                error('patworks:app:HeldModel', ...
+                    'The held model is a %s model; this window validates a %s model.', ...
+                    string(held.Task), obj.Task);
+            end
+            if string(held.Data) ~= obj.dataStamp()
+                error('patworks:app:HeldData', ['The held model (%s) was validated on other data: other ' ...
+                    'rows, references, response or cohorts than this window has. A paired comparison ' ...
+                    'needs the same cohort rows (and McNemar''s test the same samples): open this ' ...
+                    'window on the data the model was held with.'], held.Label);
+            end
+            here = obj.splitsStamp(obj.CV);
+            if string(held.Splits) ~= "" && here ~= "" && string(held.Splits) ~= here
+                error('patworks:app:HeldSplits', ['The held model (%s) was cross-validated on other splits ' ...
+                    'than CV= of this window: its CV and this one would not pair fold by fold (McNemar''s ' ...
+                    'test of the cross-validations needs the same splits). Pass a CV= made with the ' ...
+                    'splits of the held model''s CV.'], held.Label);
+            end
+        end
+
+        function stamp = splitsStamp(~, cv)
+            % Fingerprint of the splits of a crossValidate result ("" without one).
+            stamp = "";
+            if isempty(cv)
+                return
+            end
+            if isfield(cv, 'Splits') && ~isempty(cv.Splits)
+                stamp = patworks.app.internal.AppWindow.fingerprint(cv.Splits);
+            elseif isfield(cv, 'FoldIDs') && ~isempty(cv.FoldIDs)
+                stamp = patworks.app.internal.AppWindow.fingerprint(cv.FoldIDs);
+            end
+        end
+
+        function stamp = dataStamp(obj)
+            % What a paired comparison needs to be the same: rows, references, cohorts, response.
+            if obj.DataStampCache == ""
+                obj.DataStampCache = patworks.app.internal.AppWindow.fingerprint(obj.Data, obj.TestInput, ...
+                    obj.YRef, obj.Truth, obj.MetaArgs, obj.ResponseIndex, obj.IsCal, obj.CohortLabel, obj.SampleIDs);
+            end
+            stamp = obj.DataStampCache;
+        end
+
+        function text = modelLabel(obj)
+            % "SNV → PLS" (the steps of a Pipeline), else the class name.
+            text = string(regexprep(class(obj.Fitted), '^.*\.', ''));
+            if isa(obj.Fitted, 'patworks.Pipeline')
+                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), obj.Fitted.Steps);
+                text = strjoin(names, " → ");
+            end
         end
 
         function out = callRows(obj, method, model, rows)
@@ -1628,24 +1883,29 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
-        function entry = comparisonFor(obj, cohort, compute)
-            % The comparison with the baseline on the COHORT rows, computed
-            % once per cohort (COMPUTE false: only when it was computed).
+        function entry = comparisonFor(obj, state, compute)
+            % The comparison of the baseline (the held model, else
+            % Baseline=) with this model on the rows of the state's cohort,
+            % computed once per cohort and baseline (COMPUTE false: only
+            % when it was computed).
             arguments
                 obj
-                cohort (1,1) string
+                state (1,1) struct
                 compute (1,1) logical = true
             end
+            cohort = state.Cohort;
+            base = obj.baselineOf(state);
             entry = struct('Value', [], 'Message', "");
-            if isempty(obj.Baseline)
-                entry.Message = "Pass Baseline= (another fitted model) to compare it with this one on the same rows.";
+            if isempty(base.Model)
+                entry.Message = "Pass Baseline= (another fitted model) to compare it with this one on the same rows, " + ...
+                    "or hold this model (H) and open the window on another with its Restore.";
                 return
             end
-            % A classifier with BaselineCV= always gets McNemar's test of
+            % A classifier with a baseline CV always gets McNemar's test of
             % the two cross-validations, even when no cohort row can be
             % compared (calibration-only data, or no known class): its
             % Value then has no cohort reports and says why in Message.
-            cvOnly = obj.Task == "classification" && ~isempty(obj.BaselineCV);
+            cvOnly = obj.Task == "classification" && ~isempty(base.CV);
             noRows = "The data has no test or validation rows to compare the models on.";
             if cohort == "" && ~cvOnly
                 entry.Message = noRows;
@@ -1654,6 +1914,9 @@ classdef Validation < patworks.app.internal.AppWindow
             key = char(cohort);
             if cohort == ""
                 key = '|no cohort';
+            end
+            if base.IsHeld
+                key = char(key + "|" + base.Key);
             end
             if isKey(obj.ComparisonCache, key)
                 entry = obj.ComparisonCache(key);
@@ -1675,15 +1938,17 @@ classdef Validation < patworks.app.internal.AppWindow
                 end
                 value = struct('Baseline', [], 'Candidate', [], 'Test', "none", 'Paired', [], ...
                     'Message', why, 'CVPaired', [], 'CVMessage', "");
-                entry.Value = obj.pairedCVs(value);
+                entry.Value = obj.pairedCVs(value, base);
                 obj.ComparisonCache(key) = entry;
                 return
             end
-            if ~obj.ensureBaseline()
-                entry.Message = obj.BaselineProblem;
+            predictions = obj.baselineFor(base);
+            if predictions.Problem ~= ""
+                entry.Message = predictions.Problem;
                 obj.ComparisonCache(key) = entry;
                 return
             end
+            baselinePredicted = predictions.Predicted;
             obj.Computed.Comparisons = obj.Computed.Comparisons + 1;
             if obj.Task == "classification"
                 if isempty(pairRows)
@@ -1692,10 +1957,10 @@ classdef Validation < patworks.app.internal.AppWindow
                     truth = obj.Truth;
                     try
                         value = struct('Baseline', patworks.metrics.classificationReport(truth(pairRows), ...
-                            obj.BaselinePredicted(pairRows)), 'Candidate', ...
+                            baselinePredicted(pairRows)), 'Candidate', ...
                             patworks.metrics.classificationReport(truth(pairRows), obj.Predicted(pairRows)), ...
                             'Test', "none", 'Paired', [], 'Message', "", 'CVPaired', [], 'CVMessage', "");
-                        entry.Value = obj.pairedClasses(value, pairRows);
+                        entry.Value = obj.pairedClasses(value, pairRows, base, baselinePredicted);
                     catch problem
                         entry.Message = "Not compared: " + string(problem.message);
                     end
@@ -1708,7 +1973,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 evidence = table("row " + pairRows, ids(pairRows), y(pairRows), ...
                     'VariableNames', {'SampleID', 'SpecimenID', 'Observed'});
                 baselineRows = evidence;
-                baselineRows.Predicted = obj.BaselinePredicted(pairRows, obj.BaselineColumn);
+                baselineRows.Predicted = baselinePredicted(pairRows, predictions.Column);
                 candidateRows = evidence;
                 candidateRows.Predicted = obj.Predicted(pairRows, obj.PredColumn);
                 try
@@ -1721,18 +1986,18 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.ComparisonCache(key) = entry;
         end
 
-        function value = pairedClasses(obj, value, pairRows)
+        function value = pairedClasses(obj, value, pairRows, base, baselinePredicted)
             % McNemar's test (pairedClassifierComparison) of the baseline and
-            % this model on PAIRROWS, and of the two cross-validations with
-            % BaselineCV=, as the code runs it. A refusal is kept as its
-            % message (e.g. RepeatedAppearances for repeated CV).
+            % this model on PAIRROWS, and of the two cross-validations when
+            % the baseline has one, as the code runs it. A refusal is kept
+            % as its message (e.g. RepeatedAppearances for repeated CV).
             ids = obj.SampleIDs;
             evidence = table("row " + pairRows, obj.Truth(pairRows), 'VariableNames', {'SampleID', 'Observed'});
             if hasReplicates(ids(pairRows))
                 evidence.SpecimenID = ids(pairRows);   % replicate scans: the specimen is the unit
             end
             baselineRows = evidence;
-            baselineRows.Predicted = obj.BaselinePredicted(pairRows);
+            baselineRows.Predicted = baselinePredicted(pairRows);
             candidateRows = evidence;
             candidateRows.Predicted = obj.Predicted(pairRows);
             try
@@ -1742,13 +2007,14 @@ classdef Validation < patworks.app.internal.AppWindow
             catch problem
                 value.Message = string(problem.message);
             end
-            value = obj.pairedCVs(value);
+            value = obj.pairedCVs(value, base);
         end
 
-        function value = pairedCVs(obj, value)
-            % McNemar's test of the two cross-validations (BaselineCV= and
-            % CV=) into VALUE.CVPaired, or why it was refused in CVMessage.
-            if isempty(obj.BaselineCV)
+        function value = pairedCVs(obj, value, base)
+            % McNemar's test of the two cross-validations (the baseline's
+            % CV and CV=) into VALUE.CVPaired, or why it was refused in
+            % CVMessage.
+            if isempty(base.CV) || isempty(obj.CV)
                 return
             end
             ids = obj.SampleIDs;
@@ -1756,10 +2022,10 @@ classdef Validation < patworks.app.internal.AppWindow
             try
                 if hasReplicates(ids(calRows))
                     cvInfo = table("row " + calRows, ids(calRows), 'VariableNames', {'SampleID', 'SpecimenID'});
-                    value.CVPaired = patworks.metrics.pairedClassifierComparison(obj.BaselineCV, obj.CV, ...
+                    value.CVPaired = patworks.metrics.pairedClassifierComparison(base.CV, obj.CV, ...
                         'SampleInfo', cvInfo, 'ModelNames', ["Baseline" "This model"]);
                 else
-                    value.CVPaired = patworks.metrics.pairedClassifierComparison(obj.BaselineCV, obj.CV, ...
+                    value.CVPaired = patworks.metrics.pairedClassifierComparison(base.CV, obj.CV, ...
                         'ModelNames', ["Baseline" "This model"]);
                 end
             catch problem
@@ -1767,15 +2033,19 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
-        function entry = assessmentFor(obj, state, compute)
+        function [entry, stopped] = assessmentFor(obj, state, compute, interrupt)
             % assessMethodPerformance of the cohort with the state's
             % settings, computed once (COMPUTE false: only when it was).
+            % INTERRUPT: its InterruptFcn (Assess); STOPPED is true when it
+            % stopped the call, and then nothing is kept.
             arguments
                 obj
                 state
                 compute (1,1) logical = true
+                interrupt = []
             end
             entry = struct('Value', [], 'Message', "");
+            stopped = false;
             if obj.Task == "classification"
                 entry.Message = "Method performance assesses continuous results (assessMethodPerformance); " + ...
                     "a classifier has none. Its statistics are in the Prediction view.";
@@ -1795,7 +2065,6 @@ classdef Validation < patworks.app.internal.AppWindow
                     "(%d simulations for the precision intervals).", state.Study.NumSimulations);
                 return
             end
-            obj.Computed.Assessments = obj.Computed.Assessments + 1;
             studyRows = find(obj.CohortLabel == state.Cohort);
             study = table(obj.YRef(studyRows), obj.Predicted(studyRows, obj.PredColumn), ...
                 obj.SampleIDs(studyRows), 'VariableNames', {'Reference', 'Result', 'ReportID'});
@@ -1804,11 +2073,22 @@ classdef Validation < patworks.app.internal.AppWindow
                 study.(field) = column(studyRows);
             end
             args = obj.assessArguments(state.Study);
+            if ~isempty(interrupt)
+                % Not a setting: the results are the same without it, and
+                % the code (which never stops) does not pass it.
+                args = [args, {'InterruptFcn', interrupt}];
+            end
             try
                 entry.Value = patworks.validation.assessMethodPerformance(study, args{:});
             catch problem
+                if problem.identifier == "patworks:validation:Interrupted"
+                    stopped = true;
+                    entry.Message = "Stopped before the end: nothing was kept. Press Assess (A) to run it again.";
+                    return
+                end
                 entry.Message = "Not assessed: " + string(problem.message);
             end
+            obj.Computed.Assessments = obj.Computed.Assessments + 1;
             obj.AssessmentCache(key) = entry;
         end
 
@@ -1864,8 +2144,9 @@ classdef Validation < patworks.app.internal.AppWindow
                             "models; for classifiers the Compare view shows both confusion matrices and McNemar's test.");
                         return
                     end
-                    entry = obj.comparisonFor(obj.State.Cohort, compute);
-                    if isempty(entry.Value) && (compute || isempty(obj.Baseline) || obj.State.Cohort == "")
+                    entry = obj.comparisonFor(obj.State, compute);
+                    if isempty(entry.Value) && (compute || isempty(obj.baselineOf(obj.State).Model) || ...
+                            obj.State.Cohort == "")
                         [available, why] = deal(false, lowerFirst(entry.Message));
                     end
                 otherwise
@@ -1920,7 +2201,7 @@ classdef Validation < patworks.app.internal.AppWindow
                             OutputFolder=folder);
                     end
                 case "comparison"
-                    compared = obj.comparisonFor(state.Cohort);
+                    compared = obj.comparisonFor(state);
                     patworks.validation.writePairedModelReport(compared.Value, OutputFolder=folder);
                 otherwise
                     assessed = obj.assessmentFor(state);
@@ -1980,12 +2261,13 @@ classdef Validation < patworks.app.internal.AppWindow
                             ", y(isCal), " + test + "OutputFolder=folder);";
                     end
                 case "comparison"
-                    lines = [obj.baselineLine(n, meta), ...
+                    lines = [obj.baselineLine(n, meta, state), ...
                         name + "Rows = find(cohort == " + cohort + " & isfinite(y));", ...
                         name + "Evidence = table(""row "" + " + name + "Rows, ids(" + name + "Rows), y(" + name + ...
                             "Rows), VariableNames=[""SampleID"" ""SpecimenID"" ""Observed""]);", ...
                         name + "Baseline = " + name + "Evidence;", ...
-                        name + "Baseline.Predicted = baselinePredicted(" + name + "Rows, " + obj.BaselineColumn + ");", ...
+                        name + "Baseline.Predicted = baselinePredicted(" + name + "Rows, " + ...
+                            obj.baselineColumn(state) + ");", ...
                         name + "Candidate = " + name + "Evidence;", ...
                         name + "Candidate.Predicted = predicted(" + name + "Rows, " + c + ");", ...
                         name + "Comparison = patworks.metrics.pairedModelComparison(" + name + "Baseline, " + ...
@@ -2061,6 +2343,50 @@ classdef Validation < patworks.app.internal.AppWindow
             n.Y = "";
             if obj.InputKind ~= "data"
                 [n.Y, lines] = patworks.app.internal.scriptName(W.codeName(obj.Names.Y, "ycal"), lines, assigned);
+            end
+            % A model held in another window (Restore=): an input like the
+            % fitted model, under the name it had there (HeldName=), or
+            % heldModel when this script already reads that name.
+            n.Held = "";
+            n.HeldCV = "";
+            held = obj.otherHeld();
+            if ~isempty(held)
+                taken = [n.Data, n.Fitted, n.CV, n.Baseline, n.BaselineCV, n.Y];
+                given = obj.Names.Held;
+                if strlength(given) == 0
+                    given = held.Name;
+                end
+                n.Held = freeName(W.codeName(given, "heldModel"), "heldModel", taken);
+                [n.Held, lines] = patworks.app.internal.scriptName(n.Held, lines, assigned);
+                lines(end+1) = "% " + n.Held + ": the model held as the baseline (" + held.Label + ...
+                    "), as it was where it was held; result(...).Restore.State.Held.Model has it";
+                if ~isempty(held.CV) && ~isempty(obj.CV) && obj.Task == "classification"
+                    given = obj.Names.HeldCV;
+                    if strlength(given) == 0
+                        given = held.CVName;
+                    end
+                    n.HeldCV = freeName(W.codeName(given, "heldCV"), "heldCV", [taken, n.Held]);
+                    [n.HeldCV, lines] = patworks.app.internal.scriptName(n.HeldCV, lines, assigned);
+                    lines(end+1) = "% " + n.HeldCV + ": the held model's crossValidate result (the splits of " + ...
+                        n.CV + ")";
+                end
+            end
+        end
+
+        function held = otherHeld(obj)
+            % The held model the code reads as an input: one held in
+            % another window (this state's, or a comparison report's).
+            held = [];
+            states = [{obj.State}, obj.ReportStates];
+            for k = 1:numel(states)
+                if k > 1 && obj.Reports.Kind(k - 1) ~= "comparison"
+                    continue
+                end
+                candidate = states{k}.Held;
+                if ~isempty(candidate) && ~obj.isThisModel(candidate)
+                    held = candidate;
+                    return
+                end
             end
         end
 
@@ -2182,7 +2508,7 @@ classdef Validation < patworks.app.internal.AppWindow
                     "DimensionNames=[""Sample"" ""Variables""], ...", ...
                 "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Correct""]);"];
             state = obj.State;
-            compared = obj.comparisonFor(state.Cohort, false);
+            compared = obj.comparisonFor(state, false);
             if isempty(compared.Value)
                 return
             end
@@ -2193,11 +2519,11 @@ classdef Validation < patworks.app.internal.AppWindow
                 lines = [lines, "", "% No row to compare the models on: " + oneLine(c.Message), ...
                     "comparison = struct(""Baseline"", [], ""Candidate"", [], ""Test"", ""none"", ""Paired"", [], ...", ...
                     "    ""Message"", " + messageLiteral(c.Message) + ", ""CVPaired"", [], ""CVMessage"", """");"];
-                lines = [lines, obj.cvPairedLines(c, n, names)];
+                lines = [lines, obj.cvPairedLines(c, n, names, state)];
                 return
             end
-            lines = [lines, "", "% The baseline's and this model's confusion on the " + lower(state.Cohort) + ...
-                " rows and McNemar's paired test", obj.baselineLine(n, meta), ...
+            lines = [lines, "", "% The " + obj.baselineOf(state).Word + "'s and this model's confusion on the " + ...
+                lower(state.Cohort) + " rows and McNemar's paired test", obj.baselineLine(n, meta, state), ...
                 "pairRows = find(cohort == " + textLiteral(state.Cohort) + " & known);", ...
                 "comparison = struct(""Baseline"", patworks.metrics.classificationReport(truth(pairRows), " + ...
                     "baselinePredicted(pairRows)), ...", ...
@@ -2220,15 +2546,16 @@ classdef Validation < patworks.app.internal.AppWindow
                         "candidateRows, " + names + ");", ...
                     "comparison.Test = ""McNemar"";"];
             end
-            lines = [lines, obj.cvPairedLines(c, n, names)];
+            lines = [lines, obj.cvPairedLines(c, n, names, state)];
         end
 
-        function lines = cvPairedLines(obj, c, n, names)
+        function lines = cvPairedLines(obj, c, n, names, state)
             % The code of McNemar's test of the two cross-validations.
             lines = strings(1, 0);
-            if isempty(obj.BaselineCV)
+            if isempty(obj.baselineOf(state).CV)
                 return
             end
+            cvName = obj.baselineCVName(n, state);
             lines = [lines, "% McNemar's test of the two cross-validations (the same splits)"];
             if isempty(c.CVPaired)
                 lines = [lines, "% Refused: " + oneLine(c.CVMessage), ...
@@ -2236,11 +2563,11 @@ classdef Validation < patworks.app.internal.AppWindow
             elseif c.CVPaired.Unit == "specimen"
                 lines = [lines, "calRows = find(isCal);", ...
                     "cvInfo = table(""row "" + calRows, ids(calRows), VariableNames=[""SampleID"" ""SpecimenID""]);", ...
-                    "comparison.CVPaired = patworks.metrics.pairedClassifierComparison(" + n.BaselineCV + ", " + ...
+                    "comparison.CVPaired = patworks.metrics.pairedClassifierComparison(" + cvName + ", " + ...
                         n.CV + ", SampleInfo=cvInfo, " + names + ");"];
             else
                 lines(end+1) = "comparison.CVPaired = patworks.metrics.pairedClassifierComparison(" + ...
-                    n.BaselineCV + ", " + n.CV + ", " + names + ");";
+                    cvName + ", " + n.CV + ", " + names + ");";
             end
         end
 
@@ -2253,15 +2580,57 @@ classdef Validation < patworks.app.internal.AppWindow
             end
         end
 
-        function line = baselineLine(obj, n, meta)
+        function line = baselineLine(obj, n, meta, state)
+            % The baseline's predictions of every row: the held model, else Baseline=.
+            name = obj.baselineName(n, state);
             if obj.InputKind == "data"
-                line = "baselinePredicted = predict(" + n.Baseline + ", " + n.Data + ");";
+                line = "baselinePredicted = predict(" + name + ", " + n.Data + ");";
             elseif isempty(obj.TestInput)
-                line = "baselinePredicted = predict(" + n.Baseline + ", " + n.Data + meta + ");";
+                line = "baselinePredicted = predict(" + name + ", " + n.Data + meta + ");";
             else
-                line = "baselinePredicted = [predict(" + n.Baseline + ", " + n.Data + meta + ...
-                    "); predict(" + n.Baseline + ", Xtest" + meta + ")];";
+                line = "baselinePredicted = [predict(" + name + ", " + n.Data + meta + ...
+                    "); predict(" + name + ", Xtest" + meta + ")];";
             end
+        end
+
+        function column = baselineColumn(obj, state)
+            % The response column of the baseline's predictions (computed with the comparison).
+            column = obj.baselineFor(obj.baselineOf(state)).Column;
+        end
+
+        function name = baselineName(obj, n, state)
+            % The name the code reads the baseline of STATE by: Baseline=,
+            % the fitted model itself (held in this window), or the held model.
+            if isempty(state.Held)
+                name = n.Baseline;
+            elseif obj.isThisModel(state.Held)
+                name = n.Fitted;
+            else
+                name = n.Held;
+            end
+        end
+
+        function name = baselineCVName(obj, n, state)
+            % Likewise for the baseline's cross-validation.
+            if isempty(state.Held)
+                name = n.BaselineCV;
+            elseif obj.isThisModel(state.Held) && isequal(state.Held.CV, obj.CV)
+                name = n.CV;
+            else
+                name = n.HeldCV;
+            end
+        end
+
+        function tf = isThisModel(obj, held)
+            % The held model is the model this window validates (held here).
+            tf = string(held.Stamp) == obj.fittedStamp();
+        end
+
+        function stamp = fittedStamp(obj)
+            if obj.FittedStampCache == ""
+                obj.FittedStampCache = patworks.app.internal.AppWindow.fingerprint(obj.Fitted);
+            end
+            stamp = obj.FittedStampCache;
         end
 
         % ---- window -------------------------------------------------------
@@ -2271,7 +2640,7 @@ classdef Validation < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 'fit', 'fit', heading, row, heading, row, heading, row, ...
+            side.RowHeight = {row, 'fit', 'fit', heading, row, heading, row, heading, row, heading, row, ...
                 heading, 'fit', heading, 2 * row + T.Spacing / 2, 'fit', '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -2314,6 +2683,18 @@ classdef Validation < patworks.app.internal.AppWindow
                 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Cohorts)), ...
                 'Tooltip', 'The rows the comparison and the method performance use (by role)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setCohort(source.Value)));
+
+            % Hold this model as the baseline; reopen the window on
+            % another model with result(app).Restore to compare the two.
+            T.heading(side, 'Baseline (compared with)');
+            holdRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1.4x', '1x'}, plain{:});
+            obj.UI.Hold = uibutton(holdRow, 'Text', 'Hold this model', 'Tag', 'HoldModel', ...
+                'Tooltip', ['Hold this model as the baseline of Compare (H); open the window on ' ...
+                'another model with result(app).Restore to compare the two'], ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.holdModel()));
+            obj.UI.Release = uibutton(holdRow, 'Text', 'Release', 'Tag', 'ReleaseModel', ...
+                'Tooltip', 'Drop the held model (Compare uses Baseline= again)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.releaseModel()));
 
             T.heading(side, 'Prediction plots');
             if classifier
@@ -2465,7 +2846,8 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Views.Compare = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
                 Title="Absolute error: baseline vs this model", ...
                 XLabel="|Baseline − reference|" + unitsText(obj.Units), ...
-                YLabel="|This model − reference|" + unitsText(obj.Units), Tag="ComparePlot", MaxLabels=1);
+                YLabel="|This model − reference|" + unitsText(obj.Units), Tag="ComparePlot", MaxLabels=1, ...
+                FixedHeader=true);   % the title names the baseline or the held model
             obj.Views.Compare.setDiagonal(true, "Equal error");
             obj.UI.Comparison = uitable(panel, 'Tag', 'ComparisonTable', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
@@ -2592,6 +2974,13 @@ classdef Validation < patworks.app.internal.AppWindow
                 obj.Form.show("Study", obj.studySpecs(), shown);
             end
             obj.syncAssessButton();
+            held = ~isempty(state.Held);
+            obj.UI.Release.Enable = matlab.lang.OnOffSwitchState(held);
+            obj.UI.Hold.Enable = matlab.lang.OnOffSwitchState(~held || ~obj.isThisModel(state.Held));
+            inputs = obj.inputSummary();
+            if ~strcmp(obj.UI.Inputs.Text, inputs)
+                set(obj.UI.Inputs, 'Text', char(inputs), 'Tooltip', char(inputs));
+            end
             seen = obj.seenText();
             if seen ~= ""
                 seen = upper(extractBefore(seen, 2)) + extractAfter(seen, 1);
@@ -2636,10 +3025,36 @@ classdef Validation < patworks.app.internal.AppWindow
         function endAssessing(obj)
             if isvalid(obj)
                 obj.IsAssessing = false;
+                obj.CancelRequested = false;
+                obj.PollClock = [];
                 if obj.hasWindow()
+                    obj.showRunning(false);
                     obj.syncAssessButton();
                 end
             end
+        end
+
+        function stop = pollStop(obj, done, total)
+            % InterruptFcn of a running assessment: called before each
+            % condition and after every bootstrap draw. About ten times a
+            % second it shows the progress and lets MATLAB run the pending
+            % callbacks (Esc, Ctrl+., Stop), which set CancelRequested.
+            if ~isvalid(obj)
+                stop = true;
+                return
+            end
+            if ~isempty(obj.ProgressFcn)
+                obj.ProgressFcn(obj, done, total);
+            end
+            if isempty(obj.PollClock) || toc(obj.PollClock) > 0.1
+                obj.PollClock = tic;
+                if total > 0 && ~obj.CancelRequested
+                    obj.setStatus(sprintf('Assessing the %s rows: simulation %d of %d … Esc or Stop stops it', ...
+                        lower(obj.State.Cohort), done, total));
+                end
+                drawnow limitrate;
+            end
+            stop = ~isvalid(obj) || obj.CancelRequested || obj.IsClosed;
         end
 
         function [available, why] = reportAvailableShown(obj, kind)
@@ -2821,8 +3236,9 @@ classdef Validation < patworks.app.internal.AppWindow
 
         function drawClassComparison(obj)
             state = obj.State;
-            entry = obj.comparisonFor(state.Cohort, false);
-            key = state.Cohort + "|" + ~isempty(entry.Value);
+            entry = obj.comparisonFor(state, false);
+            base = obj.baselineOf(state);
+            key = state.Cohort + "|" + ~isempty(entry.Value) + "|" + base.Key;
             if key == obj.Drawn.Compare
                 return
             end
@@ -2849,13 +3265,13 @@ classdef Validation < patworks.app.internal.AppWindow
             c = entry.Value;
             rows = numel(obj.pairRows(state.Cohort));
             drawConfusion(obj.Axes.CompareBaseline, obj.Headers.CompareBaseline, c.Baseline, ...
-                "Baseline · " + state.Cohort, rows + " rows with a known class");
+                upperFirst(base.Word) + " · " + state.Cohort, rows + " rows with a known class");
             drawConfusion(obj.Axes.CompareCandidate, obj.Headers.CompareCandidate, c.Candidate, ...
                 "This model · " + state.Cohort, rows + " rows with a known class");
             obj.UI.CompareNote.Text = char(strjoin(mcnemarLines(c, lower(state.Cohort) + " rows"), newline));
             ratio = @(v) cellstr(replace(compose("%.3f", v), "NaN", "–"));
             reports = [c.Baseline; c.Candidate];
-            cells = [{'Baseline'; 'This model'}, ratio([reports.Accuracy].'), ratio([reports.BalancedAccuracy].'), ...
+            cells = [{char(upperFirst(base.Word)); 'This model'}, ratio([reports.Accuracy].'), ratio([reports.BalancedAccuracy].'), ...
                 ratio([reports.MacroF1].'), ratio([reports.MCC].'), num2cell([reports.NumNotAssigned].')];
             set(obj.UI.Comparison, 'Data', cells, 'ColumnName', ...
                 {'Model', 'Accuracy', 'Balanced', 'Macro F1', 'MCC', 'No class'});
@@ -2915,11 +3331,14 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             state = obj.State;
-            entry = obj.comparisonFor(state.Cohort, false);
+            entry = obj.comparisonFor(state, false);
+            base = obj.baselineOf(state);
             view = obj.Views.Compare;
-            key = state.Cohort + "|" + ~isempty(entry.Value);
+            key = state.Cohort + "|" + ~isempty(entry.Value) + "|" + base.Key;
             if key ~= obj.Drawn.Compare
                 obj.Drawn.Compare = key;
+                view.setTitle("Absolute error: " + base.Word + " vs this model");
+                view.Axes.XLabel.String = "|" + upperFirst(base.Word) + " − reference|" + unitsText(obj.Units);
                 if isempty(entry.Value)
                     view.setPrompt(entry.Message);
                     set(obj.UI.Comparison, 'Data', {}, 'ColumnName', {});
@@ -2927,7 +3346,8 @@ classdef Validation < patworks.app.internal.AppWindow
                     view.setPrompt("");
                     rows = obj.pairRows(state.Cohort);
                     y = obj.YRef(rows);
-                    view.setPoints(double(abs(obj.BaselinePredicted(rows, obj.BaselineColumn) - y)), ...
+                    predictions = obj.baselineFor(base);
+                    view.setPoints(double(abs(predictions.Predicted(rows, predictions.Column) - y)), ...
                         double(abs(obj.Predicted(rows, obj.PredColumn) - y)), obj.CohortLabel(rows), ...
                         obj.SampleIDs(rows));
                     s = entry.Value.Summary;
@@ -2937,9 +3357,10 @@ classdef Validation < patworks.app.internal.AppWindow
                         'Bias_A', 'Bias_B', 'DeltaBias'};
                     values = s{1, names};
                     cells = [num2cell(s.Pairs(1)), cellstr(compose("%.4g", values(2:end)))];
+                    word = char(extractBefore(base.Word + " ", " "));   % "baseline" or "held"
                     set(obj.UI.Comparison, 'Data', cells, 'ColumnName', ...
-                        {'Pairs', 'RMSE baseline', 'RMSE this', 'Δ RMSE', 'MAE baseline', 'MAE this', ...
-                        'Δ MAE', 'Bias baseline', 'Bias this', 'Δ bias'});
+                        {'Pairs', ['RMSE ' word], 'RMSE this', 'Δ RMSE', ['MAE ' word], 'MAE this', ...
+                        'Δ MAE', ['Bias ' word], 'Bias this', 'Δ bias'});
                 end
             end
             highlighted = zeros(1, 0);
@@ -3126,7 +3547,12 @@ classdef Validation < patworks.app.internal.AppWindow
                 cv = "CV: " + size(obj.CV.PooledTruth, 1) + " held-out predictions";
             end
             baseline = "Baseline: none";
-            if ~isempty(obj.Baseline)
+            if isstruct(obj.State) && isfield(obj.State, 'Held') && ~isempty(obj.State.Held)
+                baseline = "Baseline: held " + obj.State.Held.Label;
+                if obj.isThisModel(obj.State.Held)
+                    baseline = baseline + " (this model; reopen on another with Restore=)";
+                end
+            elseif ~isempty(obj.Baseline)
                 baseline = "Baseline: " + class(obj.Baseline);
             end
             target = "y: " + obj.ResponseLabel;
@@ -3151,6 +3577,17 @@ function [statistics, reports] = addClassReport(statistics, reports, name, repor
     statistics(end+1, :) = {name, report.NumSamples, report.Accuracy, report.BalancedAccuracy, ...
         report.MacroF1, report.NumNotAssigned};
     reports(end+1, :) = {name, {report}};
+end
+
+function name = freeName(name, fallback, taken)
+    % NAME, or FALLBACK (FALLBACK1, ...) when the script already reads NAME.
+    if ~ismember(name, taken)
+        return
+    end
+    name = fallback;
+    while ismember(name, taken)
+        name = name + "1";
+    end
 end
 
 function tf = hasReplicates(ids)
@@ -3467,6 +3904,13 @@ function text = viewTitle(name)
             text = "Compare";
         otherwise
             text = "Method performance";
+    end
+end
+
+function text = upperFirst(text)
+    text = string(text);
+    if strlength(text) > 0
+        text = upper(extractBefore(text, 2)) + extractAfter(text, 1);
     end
 end
 

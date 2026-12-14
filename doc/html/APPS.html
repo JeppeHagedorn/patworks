@@ -326,8 +326,9 @@ plots, with a button that opens this guide.</p>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C or Cmd+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help (its × button closes it)</td></tr>
-<tr><td>Esc, or Ctrl+.</td><td>Hide the help; clear the named spectrum or the selection; in Data also end <strong>Brush to cut</strong>; stop a run (Model, Classification, VariableSelection, Diagnostics). The <strong>Clear</strong> button of the status bar does the same, and <strong>Stop</strong> stops a run. Not Cmd+.: in MATLAB Online it closes the figure</td></tr>
+<tr><td>Esc, or Ctrl+.</td><td>Hide the help; clear the named spectrum or the selection; in Data also end <strong>Brush to cut</strong>; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The <strong>Clear</strong> button of the status bar does the same, and <strong>Stop</strong> stops a run. Not Cmd+.: in MATLAB Online it closes the figure</td></tr>
 <tr><td>V</td><td>VariableSelection: compare the runs by CV error or by their selection (heat map)</td></tr>
+<tr><td>H</td><td>Validation: hold this model as the baseline of Compare</td></tr>
 <tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
 <tr><td>A, Shift+A</td><td>Diagnostics: add the next or previous sample of the table to the selection</td></tr>
 <tr><td>X, Y (Shift: back)</td><td>Diagnostics: the next component on x or y of the scores map</td></tr>
@@ -389,7 +390,8 @@ closes the figure on Cmd+.. So:</p>
 (iPad check of 2026-12-13), before the window sees the key; PATworks
 gives Cmd+. no meaning. The status bar's <strong>Clear</strong> button does what Esc
 does; its <strong>Stop</strong> button (in the windows with long runs: Model,
-Classification, VariableSelection, Diagnostics) is on while a run is in
+Classification, VariableSelection, Diagnostics, Validation for a
+regression model) is on while a run is in
 progress and stops it after the current step; the help overlay has a ×
 button.</li>
 <li>Zoom and pan are MATLAB's own (see above): the axes toolbar on every
@@ -1014,7 +1016,7 @@ writeReport(app, &quot;methodPerformance&quot;, fullfile(tempname, &quot;perform
 code = generateCode(app);   % statistics, predictions, testPredicted, assessment, reports
 close(app)</code></pre>
 <ul>
-<li><strong>Prediction</strong> (1) shows predicted against reference per cohort with the
+<li><p><strong>Prediction</strong> (1) shows predicted against reference per cohort with the
 1:1 line (the calibration rows with their cross-validated predictions when
 <code>CV=</code> is given, else the fit, and the legend says which) and the residuals
 against the reference value or the row. Under the plots is the statistics
@@ -1022,13 +1024,37 @@ table of <code>patworks.metrics.regressionStatistics</code>: one row for the
 calibration fit (RMSEC), the cross-validation (RMSECV, from the held-out
 predictions of <code>CV=</code>) and each other cohort (RMSEP), with N, bias, SEP, R²,
 slope, intercept and Syx. Click a point to name the sample and ring it in
-every plot; ↑ ↓ move the mark, Esc clears it.</li>
-<li><strong>Compare</strong> (2) pairs this model with <code>Baseline=</code> (another fitted model)
+every plot; ↑ ↓ move the mark, Esc clears it.</p></li>
+<li><p><strong>Compare</strong> (2) pairs this model with <code>Baseline=</code> (another fitted model)
 on the cohort's rows with <code>patworks.metrics.pairedModelComparison</code>: the
 absolute error of the baseline against this model with the equal-error
 line (below it this model is closer) and the RMSE, MAE and bias of both
-with their differences.</li>
-<li><strong>Method performance</strong> (3) assesses the cohort's predictions as a method
+with their differences.</p></li>
+<li><p><strong>Hold this model</strong> (H, <code>holdModel(app)</code>) makes the model the window
+validates the baseline, in place of <code>Baseline=</code>; <strong>Release</strong>
+(<code>releaseModel(app)</code>) drops it. Both are changes you can undo, and
+nothing is computed until Compare is shown. The held model is part of
+the window's state, so <code>result(app).Restore</code> carries it: open the window
+on another model of the same data with that Restore and Compare pairs
+the two on the same cohort rows (for a classifier, the held model's CV
+with <code>CV=</code> as well, McNemar's test on the same folds). The held model
+must come from a window on the same rows, references, response and
+cohorts, and its CV from the same splits as <code>CV=</code>; otherwise the window
+refuses to open (<code>patworks:app:HeldData</code>, <code>patworks:app:HeldSplits</code>) and
+says why. The generated code reads the held model as an input, as it
+reads <code>fitted</code>: under the name it had where it was held, or <code>heldModel</code>
+(and <code>heldCV</code>) when the script already reads that name, or <code>HeldName=</code>
+(<code>HeldCVName=</code>). Nothing is refitted: the window fits nothing, and a
+refit would not be the model you held. The plot title and the tables say
+<em>held model</em> instead of <em>baseline</em>.</p>
+<pre><code class="language-matlab">first = patworks.app.Validation(fitted, d, NumSimulations=0, Visible=&quot;off&quot;);
+holdModel(first);                               % H: the PLS(4) model is the baseline
+pls6 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=6)}), cal);
+second = patworks.app.Validation(pls6, d, NumSimulations=0, Restore=result(first).Restore, Visible=&quot;off&quot;);
+showView(second, &quot;compare&quot;);                    % PLS(4) against PLS(6) on the same test rows
+code = generateCode(second);                    % reads pls6, and the held model as fitted
+close(first); close(second)</code></pre></li>
+<li><p><strong>Method performance</strong> (3) assesses the cohort's predictions as a method
 performance study with <code>patworks.validation.assessMethodPerformance</code>:
 <code>Result</code> is the prediction, <code>Reference</code> the reference value and
 <code>ReportID</code> the SampleID (replicate scans of one sample are averaged into
@@ -1043,13 +1069,18 @@ With <code>NumSimulations=0</code> (point estimates) the view assesses when show
 and with each edit. The simulated precision intervals (<code>NumSimulations</code>,
 200 by default, as <code>assessMethodPerformance</code> has it) run only when you
 press <strong>Assess</strong> (A, <code>assess(app)</code>): the window shows it is busy until
-they finish, and an edit never starts them. Every assessment is kept, so
+they finish, and an edit never starts them. <strong>Stop</strong> in the status bar,
+Esc or Ctrl+. (<code>cancelRun(app)</code>) interrupt them between bootstrap draws
+(<code>InterruptFcn=</code> of <code>assessMethodPerformance</code>): nothing of a stopped
+assessment is kept, the status bar says <em>Stopped</em>, and Assess runs it
+again from the start. While it runs, a change (an edit, undo, hold) is
+refused. Every assessment is kept, so
 going back (undo) to settings that were assessed is instant; <code>result</code> and
 the code hold the assessment of the settings shown once it was made
 (<code>[]</code> before). For PATworks models, use this view;
 <code>patworks.validation.methodPerformanceApp</code> remains supported for study
-tables from any method.</li>
-<li><strong>Reports</strong> are written only when you ask: <strong>CV report</strong>
+tables from any method.</p></li>
+<li><p><strong>Reports</strong> are written only when you ask: <strong>CV report</strong>
 (<code>writeValidationReport</code> of <code>CV=</code>), <strong>Model report</strong> (<code>writeModelReport</code>
 with the cohort as test set; PLS only, so the button is off with a
 tooltip for other models), <strong>Comparison report</strong>
@@ -1064,24 +1095,24 @@ under <code>outputRoot</code>, defined at the top of the script (point it at a n
 folder to write them again), each computed from its own cohort and
 settings under names of its own (<code>report1Study</code>, <code>report1Assessment</code>,
 <code>report2Comparison</code>, ...): a cohort or setting changed after a report was
-written changes neither that report nor the script that writes it.</li>
-<li><strong>Seen test rows.</strong> When rows of a cohort were looked at before the
+written changes neither that report nor the script that writes it.</p></li>
+<li><p><strong>Seen test rows.</strong> When rows of a cohort were looked at before the
 model was chosen, name that cohort: <code>TestSeen=&quot;Test&quot;</code> (or several,
 <code>TestSeen=[&quot;Test&quot; &quot;Validation&quot;]</code>; <code>true</code> means the default cohort, the
 test rows). Their rows of the statistics table are marked (<em>Test · seen</em>,
 in coral), and the window and the generated code say that their
 statistics are not an independent estimate, whichever cohort is
-selected; cohorts not named are not marked. Nothing is blocked.</li>
-<li><strong>Scan names.</strong> Given the curated data, pass the curation that made it as
+selected; cohorts not named are not marked. Nothing is blocked.</p></li>
+<li><p><strong>Scan names.</strong> Given the curated data, pass the curation that made it as
 <code>Curation=</code> (as for Model and Classification): the sample labels then
 count replicate scans over the original data ("S1 · row 1 · scan 2"), as
 <code>patworks.Curation</code> does. It only names the scans; the result and the
-code are the same.</li>
-<li><strong>Opening</strong> predicts every row and computes the statistics, nothing
+code are the same.</p></li>
+<li><p><strong>Opening</strong> predicts every row and computes the statistics, nothing
 more: the baseline is predicted and compared when the Compare view is
-first shown, and the method performance is assessed in its own view.</li>
-<li><strong>Use results</strong> hands back <code>result(app)</code>; <strong>Copy as code</strong> gives the
-script that reproduces every field but <code>Restore</code> exactly (<code>isequal</code>).</li>
+first shown, and the method performance is assessed in its own view.</p></li>
+<li><p><strong>Use results</strong> hands back <code>result(app)</code>; <strong>Copy as code</strong> gives the
+script that reproduces every field but <code>Restore</code> exactly (<code>isequal</code>).</p></li>
 </ul>
 <p><strong>Classifiers.</strong> For a fitted classifier (PLS-DA, SIMCA, SVM-DA, k-NN, or
 a <code>Pipeline</code> ending in one) the class column of the data (<code>d.classLabels()</code>)
@@ -1130,11 +1161,11 @@ the cross-validations; the generated code makes the same calls.</li>
 reports, the CV report takes a classifier; the model, comparison and
 method reports are off, with a tooltip that says why.</li>
 </ul>
-<p><strong>Known limitations.</strong> The window compares with a <code>Baseline=</code> passed when it
-opens; holding the current model for a later comparison (as CVScheme holds a
-scheme) is not offered yet. A running <code>assessMethodPerformance</code> call cannot be
-interrupted (it is one call); that is why the simulations run only on
-<strong>Assess</strong>.</p>
+<p><strong>Known limitations.</strong> A model is held for a comparison with another
+model in a second window opened with the first window's Restore; the
+window does not swap its model in place. The Workbench clears the
+Validation stage when the model changes, so it does not carry a held
+model to the next model's window.</p>
 <p><strong>Moving from <code>methodPerformanceApp</code> to Validation.</strong> For PATworks models,
 use <code>patworks.app.Validation</code>: the study table you would pass
 <code>patworks.validation.methodPerformanceApp</code> is what its Method performance

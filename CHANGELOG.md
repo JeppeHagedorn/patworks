@@ -4,6 +4,23 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Validation window: **Hold this model** (H, `holdModel(app)`,
+  `releaseModel(app)`) makes the model validated the baseline of Compare,
+  as an undoable change carried by `result(app).Restore`; reopen the
+  window on another model of the same data with that Restore to compare
+  the two on the same cohort rows (and, for classifiers, McNemar's test of
+  the two CVs on the same splits). A held model from other data or splits
+  is refused (`patworks:app:HeldData`, `patworks:app:HeldSplits`). The
+  generated code reads it as an input (`HeldName=`, `HeldCVName=`).
+- Validation window: **Stop**, Esc and Ctrl+. interrupt a running
+  assessment (`cancelRun(app)`) between bootstrap draws; nothing of it is
+  kept and the status bar says it stopped.
+- `validation.assessMethodPerformance(..., InterruptFcn=fcn)`: an optional
+  hook, asked before each condition and after every bootstrap draw, that
+  stops the call (`patworks:validation:Interrupted`). Without it, or with
+  one that never stops, the results are identical.
+
 ## [1.0.0] - 2026-12-12
 
 ### Highlights

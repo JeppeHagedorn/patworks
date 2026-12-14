@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1250 identifiers (1216 errors, 35 warnings).</p>
+build: 1255 identifiers (1221 errors, 35 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -92,7 +92,7 @@ build: 1250 identifiers (1216 errors, 35 warnings).</p>
 <tbody>
 <tr><td><code>patworks:app:AxisSize</code></td><td>error</td><td>The axis must hold one value per column of X. <em>(+1 other message)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Data</code>, <code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Model</code>, <code>patworks.app.Preprocessing</code>, <code>patworks.app.Validation</code>, <code>patworks.app.VariableSelection</code>, <code>patworks.app.internal.SpectraView</code></td></tr>
 <tr><td><code>patworks:app:AxisWithData</code></td><td>error</td><td>A SpectralData carries its own axis; pass Axis only with a matrix. <em>(+1 other message)</em></td><td><code>patworks.app.Data</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Preprocessing</code>, <code>patworks.app.VariableSelection</code></td></tr>
-<tr><td><code>patworks:app:Busy</code></td><td>error</td><td>A run is in progress: wait for it, or press Cancel (Esc).</td><td><code>patworks.app.VariableSelection</code></td></tr>
+<tr><td><code>patworks:app:Busy</code></td><td>error</td><td>An assessment is running: wait for it, or stop it (Esc, Ctrl+. or Stop). <em>(+1 other message)</em></td><td><code>patworks.app.Validation</code>, <code>patworks.app.VariableSelection</code></td></tr>
 <tr><td><code>patworks:app:Cancelled</code></td><td>error</td><td>The run was cancelled.</td><td><code>patworks.app.VariableSelection</code></td></tr>
 <tr><td><code>patworks:app:ClassLabels</code></td><td>error</td><td>Every calibration row needs a class. <em>(+2 other messages)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:ClassPair</code></td><td>error</td><td>Choose two different classes of the model (%s). <em>(+1 other message)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Validation</code></td></tr>
@@ -121,6 +121,9 @@ build: 1250 identifiers (1216 errors, 35 warnings).</p>
 <tr><td><code>patworks:app:Grid</code></td><td>error</td><td>A log grid needs 2 to 50 values. <em>(+3 other messages)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Model</code></td></tr>
 <tr><td><code>patworks:app:Groups</code></td><td>error</td><td>The ranges give %d groups; Shapley takes at most 32.</td><td><code>patworks.app.Diagnostics</code></td></tr>
 <tr><td><code>patworks:app:GuideLevel</code></td><td>error</td><td>The guide needs a finite level. <em>(+1 other message)</em></td><td><code>patworks.app.Data</code></td></tr>
+<tr><td><code>patworks:app:HeldData</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.Validation</code></td></tr>
+<tr><td><code>patworks:app:HeldModel</code></td><td>error</td><td>The held model must come from holdModel of a Validation window (State.Held of its Restore). <em>(+1 other message)</em></td><td><code>patworks.app.Validation</code></td></tr>
+<tr><td><code>patworks:app:HeldSplits</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:InputStamps</code></td><td>error</td><td>InputStamps must be inputStamps(WS, "%s"): a struct with fields %s.</td><td><code>patworks.app.WorkflowState</code></td></tr>
 <tr><td><code>patworks:app:LabelSize</code></td><td>error</td><td>LABELS must hold one class per row of X (%d). <em>(+1 other message)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:LabelsWithData</code></td><td>error</td><td>A SpectralData carries its classes in its class column (Samples.Class or ClassColumn).</td><td><code>patworks.app.Classification</code></td></tr>
@@ -1459,6 +1462,8 @@ build: 1250 identifiers (1216 errors, 35 warnings).</p>
 <tr><td><code>patworks:validation:FeatureMismatch</code></td><td>error</td><td>XTest must have the same number of variables as X.</td><td><code>patworks.validation.writeModelReport</code></td></tr>
 <tr><td><code>patworks:validation:Identity</code></td><td>error</td><td>%s requires a nonmissing ID per row. <em>(+1 other message)</em></td><td><code>patworks.validation.internal.prepareStudy</code></td></tr>
 <tr><td><code>patworks:validation:Input</code></td><td>error</td><td>Supply a study table or a table filename.</td><td><code>patworks.validation.internal.prepareStudy</code></td></tr>
+<tr><td><code>patworks:validation:Interrupted</code></td><td>error</td><td>The assessment was interrupted (InterruptFcn returned true); no result was made.</td><td><code>patworks.validation.internal.checkInterrupt</code></td></tr>
+<tr><td><code>patworks:validation:InterruptFcn</code></td><td>error</td><td>InterruptFcn must return true (stop) or false (go on). <em>(+1 other message)</em></td><td><code>patworks.validation.assessMethodPerformance</code>, <code>patworks.validation.internal.checkInterrupt</code></td></tr>
 <tr><td><code>patworks:validation:InvalidFeatureSchema</code></td><td>error</td><td>Supply a fitted FeatureSchema.</td><td><code>patworks.validation.writeModelReport</code></td></tr>
 <tr><td><code>patworks:validation:InvalidModel</code></td><td>error</td><td>writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one. <em>(+1 other message)</em></td><td><code>patworks.validation.writeModelReport</code></td></tr>
 <tr><td><code>patworks:validation:InvalidResponses</code></td><td>error</td><td>The report requires numeric continuous responses.</td><td><code>patworks.validation.writeModelReport</code></td></tr>

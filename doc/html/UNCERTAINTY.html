@@ -357,6 +357,13 @@ not touched), refitted the same way, and the (1 − <code>Confidence</code>)/2 a
 are approximate and conditional on the layout and on normality.
 <code>PrecisionByLevel=true</code> estimates precision per level instead of assuming
 constant variance.</p>
+<p>A long assessment can be stopped: <code>InterruptFcn=fcn</code> is called as
+<code>stop = fcn(done, total)</code> before each condition (<code>done</code> 0) and after every
+bootstrap draw (<code>done</code> of <code>total</code> = <code>NumSimulations</code>), and when it returns
+<code>true</code> the call stops with <code>patworks:validation:Interrupted</code> and returns
+nothing. The Validation window uses it for its <strong>Stop</strong> button, Esc and
+Ctrl+.. The hook draws no random number and is not kept in <code>Options</code>: a
+hook that never stops gives a result identical to the call without it.</p>
 <h3 id="bias-accuracy-and-linearity">Bias, accuracy and linearity</h3>
 <ul>
 <li><strong>Bias</strong> = result − reference; <strong>recovery</strong> = 100 · mean result /
