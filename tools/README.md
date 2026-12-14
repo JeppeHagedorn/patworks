@@ -41,6 +41,10 @@ coverage and callable product observations under `artifacts/ci/<profile>`.
 uninstall products or emulate absent licences. Missing optional MathWorks
 products can produce explicitly recorded assumption skips. Skips are not
 passing cases, and a release requiring those routes needs their own checks.
+Hosted CI splits the suite into shards (`ciValidate(Shard=K,ShardCount=N)`,
+partition by `ciShards` from the class times in `ciTestTimes.json`, refreshed
+with `ciTestTimes.py`) and enforces the coverage floors on the merged shards
+with `mergeCoverage.py`.
 See [CI.md](../docs/CI.md) for prepared hosted profiles and report semantics.
 
 A fresh-process `smokePackagedToolbox` run extracts the actual `.mltbx` and

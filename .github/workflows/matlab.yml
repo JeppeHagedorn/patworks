@@ -44,6 +44,8 @@ jobs:
       available: ${{ steps.check.outputs.available }}
       token: ${{ steps.check.outputs.token }}
       fast: ${{ steps.check.outputs.fast }}
+      shards: ${{ steps.check.outputs.shards }}
+      shard_list: ${{ steps.check.outputs.shard_list }}
     steps:
       - id: check
         env:
@@ -57,11 +59,18 @@ jobs:
           # on Ubuntu (analysis still covers everything). [full-ci] in the head
           # commit message, a manual dispatch or any other branch runs the full
           # suite, which main requires.
+          # The full suite runs in SHARDS parallel jobs per OS and profile
+          # (tools/ciShards.m partitions the test classes by measured time);
+          # the fast lane is a single job.
+          SHARDS=3
           if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/claude/gui-* ]] && [[ "$MESSAGE" != *"[full-ci]"* ]]; then
             echo "fast=true" >> "$GITHUB_OUTPUT"
+            SHARDS=1
           else
             echo "fast=false" >> "$GITHUB_OUTPUT"
           fi
+          echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
+          echo "shard_list=[$(seq -s, 1 "$SHARDS")]" >> "$GITHUB_OUTPUT"
           if [ -n "$TOKEN" ]; then echo "token=true" >> "$GITHUB_OUTPUT"; else echo "token=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$TOKEN" ] || [ "$PRIVATE" = "false" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
@@ -70,27 +79,35 @@ jobs:
             echo "::notice title=MATLAB skipped::Private repository without an MLM_LICENSE_TOKEN secret. Run reportPATworksTests in MATLAB instead (see CLAUDE.md)."
           fi
 
+  # The test suite, split per OS and profile into needs.licence.outputs.shards
+  # jobs: ciValidate(Shard=K,ShardCount=N) runs the test classes that
+  # tools/ciShards.m assigns to shard K (balanced by tools/ciTestTimes.json,
+  # every class in exactly one shard); Code Analyzer runs in shard 1 only.
+  # The coverage job below merges the shards' coverage and enforces the
+  # floors. The fast lane is one unsharded job that enforces its own floor.
   validate:
     needs: licence
     if: needs.licence.outputs.available == 'true'
-    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}${{ needs.licence.outputs.fast == 'true' && ' / fast lane (app tests)' || '' }}
+    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}${{ needs.licence.outputs.fast == 'true' && ' / fast lane (app tests)' || format(' / shard {0} of {1}', matrix.shard, needs.licence.outputs.shards) }}
     runs-on: ${{ matrix.os }}
-    # Windows runners need up to 120 min for the base suite and 129 min for
-    # the pct-statistics profile (December 2026); 210 leaves headroom for
-    # slow runners.
-    timeout-minutes: 210
+    # One shard of the base suite took 25-50 min on Windows when it was
+    # introduced (December 2026; the whole suite took 95-160 min in one job).
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.licence.outputs.fast == 'true' && '["ubuntu-24.04"]' || '["windows-2022","ubuntu-24.04"]') }}
         release: ${{ fromJSON(inputs.latest && '["R2026b","latest"]' || '["R2026b"]') }}
         profile: ${{ fromJSON(inputs.parallel_toolbox && inputs.statistics_toolbox && '["base","pct","statistics","pct-statistics"]' || inputs.parallel_toolbox && '["base","pct"]' || inputs.statistics_toolbox && '["base","statistics"]' || '["base"]') }}
+        shard: ${{ fromJSON(needs.licence.outputs.shard_list) }}
     env:
-      PATWORKS_CI_PROFILE: ${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}
+      PATWORKS_CI_PROFILE: ${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}${{ needs.licence.outputs.shards != '1' && format('-shard{0}of{1}', matrix.shard, needs.licence.outputs.shards) || '' }}
       PATWORKS_CI_MODE: ${{ matrix.profile == 'base' && 'base-path' || 'current' }}
       PATWORKS_CI_REQUIRE_PCT: ${{ contains(matrix.profile, 'pct') }}
       PATWORKS_CI_REQUIRE_STATISTICS: ${{ contains(matrix.profile, 'statistics') }}
       PATWORKS_CI_TESTS: ${{ needs.licence.outputs.fast == 'true' && 'app' || 'all' }}
+      PATWORKS_CI_SHARD: ${{ matrix.shard }}
+      PATWORKS_CI_SHARD_COUNT: ${{ needs.licence.outputs.shards }}
     steps:
       - name: Check out source and reference fixtures
         uses: actions/checkout@v4
@@ -103,7 +120,7 @@ jobs:
           release: ${{ matrix.release }}
           products: ${{ matrix.profile == 'pct-statistics' && 'Parallel_Computing_Toolbox Statistics_and_Machine_Learning_Toolbox' || matrix.profile == 'pct' && 'Parallel_Computing_Toolbox' || matrix.profile == 'statistics' && 'Statistics_and_Machine_Learning_Toolbox' || '' }}
 
-      - name: Analyze and run every explicit test class (batch licence token)
+      - name: Analyze and run this shard's test classes (batch licence token)
         if: needs.licence.outputs.token == 'true'
         uses: matlab-actions/run-command@v2
         env:
@@ -115,9 +132,11 @@ jobs:
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
             RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
-            Tests=getenv('PATWORKS_CI_TESTS'));
+            Tests=getenv('PATWORKS_CI_TESTS'),
+            Shard=str2double(getenv('PATWORKS_CI_SHARD')),
+            ShardCount=str2double(getenv('PATWORKS_CI_SHARD_COUNT')));
 
-      - name: Analyze and run every explicit test class (public repository licence)
+      - name: Analyze and run this shard's test classes (public repository licence)
         if: needs.licence.outputs.token != 'true'
         uses: matlab-actions/run-command@v2
         with:
@@ -127,7 +146,9 @@ jobs:
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
             RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
-            Tests=getenv('PATWORKS_CI_TESTS'));
+            Tests=getenv('PATWORKS_CI_TESTS'),
+            Shard=str2double(getenv('PATWORKS_CI_SHARD')),
+            ShardCount=str2double(getenv('PATWORKS_CI_SHARD_COUNT')));
 
       - name: Upload JUnit, coverage, analysis and environment reports
         if: always()
@@ -138,11 +159,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Merges the Cobertura reports of the shards of each OS and profile and
+  # enforces tools/coverageFloors.json on the merged base profiles
+  # (tools/mergeCoverage.py, no MATLAB): it also checks that every shard
+  # reported and that each test class ran in exactly one shard. Runs after
+  # every test job, also when one failed (the run fails anyway; the table
+  # helps). Unsharded jobs (fast lane) enforce their floors themselves.
+  coverage:
+    needs: [licence, validate]
+    if: ${{ !cancelled() && needs.licence.outputs.available == 'true' }}
+    name: Coverage floors (merged shards)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the merge script and the floors
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+
+      - name: Download the test reports of every shard
+        uses: actions/download-artifact@v4
+        with:
+          pattern: matlab-*
+          path: shards
+
+      - name: Merge coverage and enforce the floors
+        run: python3 tools/mergeCoverage.py shards --output artifacts/coverage
+
+      - name: Upload the merged coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-merged
+          path: artifacts/coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Packages the allowlisted toolbox and exercises the extracted .mltbx on a
   # factory path. Runs for version tags (v*), on request (input package) and
-  # for pushes whose head commit message contains [package].
+  # for pushes whose head commit message contains [package]. It waits for
+  # every test shard and the merged coverage gate, so nothing is packaged
+  # (or, below, attached) from a commit that failed any of them.
   package:
-    needs: licence
+    needs: [licence, validate, coverage]
     if: >-
       needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
       (startsWith(github.ref, 'refs/tags/v') ||
@@ -294,12 +354,13 @@ jobs:
           retention-days: 14
 
   # Attaches the packaged toolbox to the GitHub release of a version tag (v*),
-  # once the package job and every test job of that tag have passed. This is
-  # the only job that may write to the repository, and it runs no repository
-  # code: it downloads the package artifact and uploads the .mltbx. The release
-  # must exist; if it does not, create it and re-run this job.
+  # once the package job, every test shard and the coverage gate of that tag
+  # have passed. This is the only job that may write to the repository, and
+  # it runs no repository code: it downloads the package artifact and uploads
+  # the .mltbx. The release must exist; if it does not, create it and re-run
+  # this job.
   attach:
-    needs: [validate, package]
+    needs: [validate, coverage, package]
     if: startsWith(github.ref, 'refs/tags/v')
     name: Attach the .mltbx to the release
     runs-on: ubuntu-24.04

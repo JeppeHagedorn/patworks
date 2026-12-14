@@ -16,17 +16,26 @@ classdef HelpContractTest < matlab.unittest.TestCase
         GatedFile = HelpContractTest.gatedFiles()
     end
 
+    properties (Access = private)
+        % helpContract() of the repository, read once per class: it parses
+        % every public file (about 2 s), and the 780 parameterized cases
+        % each need one row of the same read-only table.
+        Report table
+    end
+
     methods (TestClassSetup)
-        function addPaths(testCase)
+        function addPathsAndReadHelp(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, 'tools')));
+            % One method, so the tools path is in place before the read.
+            testCase.Report = helpContract();
         end
     end
 
     methods (Test)
         function gatedHelpFollowsTheContract(testCase, GatedFile)
-            report = helpContract();
+            report = testCase.Report;
             row = report(report.File == GatedFile, :);
             testCase.assertEqual(height(row), 1);
             testCase.verifyTrue(row.Passes, sprintf('%s: %s', row.Name, row.Problems));
@@ -78,7 +87,7 @@ classdef HelpContractTest < matlab.unittest.TestCase
         end
 
         function reportCoversEveryNamespace(testCase)
-            report = helpContract();
+            report = testCase.Report;
             testCase.verifyGreaterThan(height(report), 200);
             summary = groupsummary(report, "Namespace", "sum", "Passes");
             root = fileparts(fileparts(mfilename('fullpath')));
@@ -96,7 +105,7 @@ classdef HelpContractTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'Graphics', 'HelpExamples'})
         function gatedExampleRuns(testCase, GatedFile)
-            report = helpContract();
+            report = testCase.Report;
             code = report.Example(report.File == GatedFile);
             testCase.assumeNotEmpty(char(code), 'No example to run.');
             if contains(code, "% Requires: Statistics")

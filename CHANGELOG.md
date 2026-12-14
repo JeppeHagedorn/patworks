@@ -4,6 +4,15 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- CI (developer tooling, not shipped): the full suite runs in three shards per
+  OS (`ciValidate(Shard=K,ShardCount=N)`, partitioned by `tools/ciShards.m`
+  from measured class times). Code Analyzer runs once per OS, and a final job
+  merges the shards' coverage and enforces the coverage floors
+  (`tools/mergeCoverage.py`). `HelpContractTest` reads the help contract once
+  per class instead of once per case (it re-parsed every public file 783
+  times, a third of the suite's time).
+
 ## [1.0.0] - 2026-12-12
 
 ### Highlights

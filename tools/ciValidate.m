@@ -31,6 +31,16 @@ function report = ciValidate(options)
     %   and only the app coverage floor is checked. It never replaces the
     %   full run that main requires.
     %
+    %   REPORT = ciValidate(Shard=K,ShardCount=N) runs only the test classes
+    %   that tools/ciShards assigns to shard K of N (balanced by the times
+    %   in tools/ciTestTimes.json; every class is in exactly one shard).
+    %   Code Analyzer runs in shard 1 only. A shard cannot judge coverage
+    %   on its own, so it records the floors as deferred
+    %   (CoverageFloorsDeferred) instead of enforcing them, and
+    %   summary.json lists the shard's classes and all classes; CI merges
+    %   the shards' Cobertura reports and enforces the floors with
+    %   tools/mergeCoverage.py. N=1 (default) is the unsharded gate.
+    %
     %   See also codeIssues, matlab.unittest.TestSuite.fromFile,
     %       matlab.unittest.plugins.CodeCoveragePlugin
     arguments
@@ -42,7 +52,14 @@ function report = ciValidate(options)
             mustBeInteger,mustBePositive} = 6
         options.CoverageFloors {mustBeMember(options.CoverageFloors,["auto","enforce","report"])} = "auto"
         options.Tests {mustBeMember(options.Tests,["all","app"])} = "all"
+        options.Shard (1,1) {mustBeNumeric,mustBeInteger,mustBePositive} = 1
+        options.ShardCount (1,1) {mustBeNumeric,mustBeInteger,mustBePositive} = 1
     end
+    if options.Shard>options.ShardCount
+        error('patworks:ci:InvalidShard','Shard %d does not exist in %d shards.', ...
+            options.Shard,options.ShardCount);
+    end
+    sharded = options.ShardCount>1;
     root = fileparts(fileparts(mfilename('fullpath')));
     originalPath = path;
     originalVisibility = get(groot,'DefaultFigureVisible');
@@ -112,15 +129,21 @@ function report = ciValidate(options)
             error('patworks:ci:RequiredProductUnavailable', ...
                 'A required optional product is not callable and licensed.');
         end
-        sources = sourceFiles(root);
-        issues = codeIssues(sources,CodeAnalyzerConfiguration="factory");
-        export(issues,files.Analysis,FileFormat="sarif",SourceRoot=root);
-        report.Analysis = struct('Files',numel(issues.Files), ...
-            'Errors',nnz(issues.Issues.Severity=="error"), ...
-            'Warnings',nnz(issues.Issues.Severity=="warning"), ...
-            'Information',nnz(issues.Issues.Severity=="info"));
-        if report.Analysis.Errors>0
-            error('patworks:ci:AnalysisErrors','Code analysis reported %d errors.',report.Analysis.Errors);
+        if options.Shard==1
+            sources = sourceFiles(root);
+            issues = codeIssues(sources,CodeAnalyzerConfiguration="factory");
+            export(issues,files.Analysis,FileFormat="sarif",SourceRoot=root);
+            report.Analysis = struct('Files',numel(issues.Files), ...
+                'Errors',nnz(issues.Issues.Severity=="error"), ...
+                'Warnings',nnz(issues.Issues.Severity=="warning"), ...
+                'Information',nnz(issues.Issues.Severity=="info"));
+            if report.Analysis.Errors>0
+                error('patworks:ci:AnalysisErrors','Code analysis reported %d errors.',report.Analysis.Errors);
+            end
+        else
+            % The whole source is analysed once per run, in shard 1.
+            report.Analysis = struct('RunInShard',1);
+            report.Artifacts.Analysis = "";
         end
         testFiles = dir(fullfile(root,'tests','**','*Test.m'));
         paths = sort(string(fullfile({testFiles.folder},{testFiles.name})));
@@ -132,6 +155,22 @@ function report = ciValidate(options)
         report.TestSelection = string(options.Tests);
         if isempty(paths)
             error('patworks:ci:NoTests','No explicit test-class files were found.');
+        end
+        [~,classes] = fileparts(paths);
+        classes = reshape(string(classes),1,[]);
+        report.Shard = struct('Index',options.Shard,'Count',options.ShardCount, ...
+            'AllClasses',classes,'Classes',classes);
+        if sharded
+            assigned = ciShards(classes,options.ShardCount);
+            mine = reshape(assigned==options.Shard,1,[]);
+            paths = paths(mine);
+            report.Shard.Classes = classes(mine);
+            fprintf('Shard %d of %d: %d of %d test classes.\n',options.Shard, ...
+                options.ShardCount,numel(paths),numel(classes));
+            if isempty(paths)
+                error('patworks:ci:NoTests','Shard %d of %d has no test classes.', ...
+                    options.Shard,options.ShardCount);
+            end
         end
         suites = cell(1,numel(paths));
         for index=1:numel(paths)
@@ -166,13 +205,19 @@ function report = ciValidate(options)
         report.BranchCoverageMeasured = false;
         [report.NamespaceCoverage,belowFloor] = compareFloors( ...
             namespaceCoverage(files.Coverage),fullfile(root,'tools','coverageFloors.json'));
+        if sharded
+            fprintf(['\nCoverage of shard %d of %d only; the floors are checked on the ' ...
+                'merged report of all shards.'],options.Shard,options.ShardCount);
+        end
         printCoverage(report.NamespaceCoverage);
         if options.Tests=="app"
             belowFloor = belowFloor(belowFloor=="app");
         end
         enforceFloors = options.CoverageFloors=="enforce" || ...
             options.CoverageFloors=="auto" && mode=="base-path";
-        report.CoverageFloorsEnforced = enforceFloors;
+        % A shard defers its floors to the merge of all shards.
+        report.CoverageFloorsEnforced = enforceFloors && ~sharded;
+        report.CoverageFloorsDeferred = enforceFloors && sharded;
         report.Status = "passed";
         if report.Tests.ExpectedOptionalSkips>0, report.Status = "passed-with-optional-skips"; end
         if report.Tests.Failed>0 || report.Tests.UnexpectedIncomplete>0 || ...
@@ -181,7 +226,7 @@ function report = ciValidate(options)
                 'CI recorded %d failures and %d unexpected incomplete tests.', ...
                 report.Tests.Failed,report.Tests.UnexpectedIncomplete);
         end
-        if enforceFloors && ~isempty(belowFloor)
+        if report.CoverageFloorsEnforced && ~isempty(belowFloor)
             error('patworks:ci:CoverageFloor', ...
                 'Line coverage dropped below its floor in: %s (see tools/coverageFloors.json).', ...
                 strjoin(belowFloor,', '));

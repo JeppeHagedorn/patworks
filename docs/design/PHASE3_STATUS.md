@@ -381,8 +381,11 @@ makes the run pass.
 - `.github/workflows/matlab.yml` with `tools/ciValidate.m`. Pushes to
   `claude/gui-*` use the fast lane (Ubuntu, app tests, about 8 minutes)
   unless the head commit message contains `[full-ci]`; other branches
-  always run the full suite (Windows and Ubuntu base plus the app gallery;
-  about 90-100 minutes on Windows).
+  always run the full suite: Windows and Ubuntu base, each in three shards
+  (`tools/ciShards.m`, Code Analyzer in shard 1), a `Coverage floors
+  (merged shards)` job that merges the shards' coverage and enforces
+  `tools/coverageFloors.json` (`tools/mergeCoverage.py`), and the app
+  gallery. See `docs/CI.md`, "Shards".
 - GitHub keeps one running and one pending run per branch; batch fixes.
 - Read failures: `gh api repos/JeppeHagedorn/patworks/actions/jobs/<id>/logs`;
   the MATLAB test summary is between "Failure Summary:" and "Totals"; code
@@ -445,8 +448,6 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 - RobustPCA and robpca: the orthogonal-distance tolerance is still the old
   `64*eps(max|x-mx|)*sqrt(p)`; on rank-A data it can flag rounding noise,
   as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
-- CI speed: Windows base takes 95-130 minutes. Make the suite faster or
-  split it across parallel jobs.
 - Intermittent layout checks on Windows: `AppLayoutStabilityTest` for
   `diagnostics-pls-triage` and `diagnostics-simca` failed once each and
   passed on the next run.

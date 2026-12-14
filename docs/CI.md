@@ -110,9 +110,9 @@ each profile has its own folder.
 ## Hosted matrix
 
 The workflow runs **R2026b on Windows 2022 and Ubuntu 24.04** with the
-base-path profile on every push and pull request; a test job may run for
-210 minutes (Windows needs up to 120 for the base profile and 130 with the
-optional toolboxes). Manual dispatch
+base-path profile on every push and pull request, each split into three
+test shards ([Shards](#shards)); a shard job may run for 120 minutes.
+Manual dispatch
 (`workflow_dispatch`) can add the latest stable release and the optional
 products:
 
@@ -124,8 +124,10 @@ products:
 | Both | base, pct, statistics, pct-statistics |
 
 Optional-product profiles require their products to be callable and
-licensed. Every job runs the same explicit suite and uploads its reports
-(`artifacts/ci/<profile>/`, kept 14 days) even after a failing gate; jobs have
+licensed, and are sharded like the base profile. Every shard runs its part
+of the same explicit suite and uploads its reports
+(`artifacts/ci/<profile>-shard<K>of<N>/`, kept 14 days) even after a failing
+gate; jobs have
 read-only repository permissions and do not package, publish or install the
 toolbox. MathWorks licenses MATLAB automatically for public repositories on
 GitHub-hosted runners; a private repository needs a batch licensing token in
@@ -141,6 +143,62 @@ head commit message contains `[package]`. On every other push
 (`buildUtilities/tbxManifest.m`) against the tree: allowlisted files exist,
 runtime resources, `doc/html` and the skill are listed, and `docs/design`,
 `tests` and `tools` are not.
+
+## Shards
+
+A full run splits each OS and profile into three jobs, named
+`R2026b / windows-2022 / base / shard 1 of 3` and so on, which run in
+parallel; the fast lane stays one job. The shard count is `SHARDS` in the
+`licence` job of `.github/workflows/matlab.yml`. Each shard calls
+`ciValidate(Shard=K,ShardCount=N)`:
+
+- **Partition.** `tools/ciShards.m` assigns every test class to exactly one
+  shard. Classes with a time in `tools/ciTestTimes.json` go first, longest
+  first, each to the shard with the least time so far; classes without a
+  time (new ones) follow in name order with the median time, so they never
+  move a measured class. The partition depends only on the class names, the
+  shard count and that file, so every shard on both OSes computes the same
+  one, and every test still runs on both OSes. `summary.json` lists the
+  shard's classes and all classes (`Shard`).
+- **Code Analyzer** runs in shard 1 only (about 30 s; its SARIF is in the
+  shard-1 artifact). The other shards record `Analysis.RunInShard = 1`.
+- **Coverage.** Each shard measures coverage of its own classes and records
+  the floors as deferred (`CoverageFloorsDeferred`) instead of enforcing
+  them. The `Coverage floors (merged shards)` job then downloads every
+  `matlab-*` artifact and runs `tools/mergeCoverage.py`. For each OS and
+  profile, it checks that shards 1..N all reported, that they listed the
+  same classes and that each class ran in exactly one shard. It then sums
+  the line hits of the shards' Cobertura reports, computes per-namespace
+  line coverage as `ciValidate` does, and fails on a namespace below its
+  floor wherever the shards deferred the floors (the base profiles). The
+  merged `coverage.xml` and a `summary.json` per profile are uploaded as
+  `coverage-merged`, and the tables appear in the job summary.
+  `tests/python/test_merge_coverage.py` covers the script. Merging was
+  chosen over enforcing the floors on an unsharded Ubuntu job because that
+  job would keep the full suite's 60-120 minutes on the critical path, and
+  the merge still checks the floors separately on Windows and Ubuntu, as
+  before.
+- **Dependencies.** The `package` and `attach` jobs need every shard and
+  the coverage job, so nothing is packaged or attached to a release unless
+  all of them passed.
+
+The times come from the JUnit reports of full runs (Windows, the slower
+runner). When the shard durations drift apart, download the `matlab-*`
+artifacts of a recent full run and regenerate the file:
+
+```bash
+gh run download <run> -p 'matlab-R2026b-windows-2022-base-*' -D runs/<run>
+python3 tools/ciTestTimes.py runs/*/*/tests.xml --source "Windows base of run <run>"
+```
+
+To reproduce one shard locally:
+`ciValidate(Profile="local-shard2", Mode="base-path", Shard=2, ShardCount=3)`.
+Its floors are not enforced; run without `Shard` for the complete gate.
+
+Durations when the shards were introduced (December 2026, Windows base):
+the unsharded job took 105-164 minutes (2 h-2 h 45 for the whole run);
+`HelpContractTest` alone took 28-51 minutes because each of its 783 cases
+re-read every public file's help, which it now does once per class.
 
 ## App gallery
 
@@ -252,7 +310,9 @@ namespace (files directly in `+patworks` are `(top-level)`) and compares it
 with `tools/coverageFloors.json`. In the base CI profile (`Mode="base-path"`)
 a namespace below its floor fails the gate with `patworks:ci:CoverageFloor`;
 other profiles print the table only (`CoverageFloors="enforce"` or
-`"report"` overrides this). The floors started at the last base run rounded
+`"report"` overrides this). A shard (`ShardCount>1`) defers the floors, and
+hosted CI enforces them on the merged coverage of all shards of each OS
+([Shards](#shards)). The floors started at the last base run rounded
 down to an integer percent, minus one. Raise a floor when coverage improves.
 
 ## Known bugs and generated option checks
