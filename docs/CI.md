@@ -195,10 +195,14 @@ To reproduce one shard locally:
 `ciValidate(Profile="local-shard2", Mode="base-path", Shard=2, ShardCount=3)`.
 Its floors are not enforced; run without `Shard` for the complete gate.
 
-Durations when the shards were introduced (December 2026, Windows base):
-the unsharded job took 105-164 minutes (2 h-2 h 45 for the whole run);
-`HelpContractTest` alone took 28-51 minutes because each of its 783 cases
-re-read every public file's help, which it now does once per class.
+Durations when the shards were introduced (December 2026). Before: one
+job per OS took 105-164 minutes on Windows and 90-127 on Ubuntu, so a full
+run took 1 h 45 to 2 h 45. `HelpContractTest` alone took 28-51 minutes,
+because each of its 783 cases re-read every public file's help; it now
+reads it once per class (3.5-7 minutes). First sharded run (49265606437):
+Windows shards 31-41 minutes of tests (35-47 minutes per job with MATLAB
+setup), Ubuntu shards 21-28 (24-32 per job), the coverage merge 16 seconds,
+and 47 minutes for the whole run.
 
 ## App gallery
 

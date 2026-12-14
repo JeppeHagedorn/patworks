@@ -225,8 +225,9 @@ section 8, in the order the owner chooses.
 
 Rough cost from the work so far: a builder or fixer run is 300-700k subagent
 tokens; a review workflow (3 reviewers + 3 verifiers) is 0.5-0.8M and 5-10
-minutes; a full CI run is 90-130 minutes including queueing (Windows is the
-slowest job; the test-job limit is 210 minutes).
+minutes; a full CI run is about 50 minutes including queueing since the
+suite was sharded (3 shards per OS; Windows shard 1 is the slowest job;
+the shard-job limit is 120 minutes).
 
 ## 6. Working method
 
