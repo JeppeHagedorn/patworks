@@ -27,16 +27,18 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   (m + s*normalQuantile(CUTOFF))^(3/2), with (m,s) the univariate MCD
     %   of the training orthogonal distances raised to the power 2/3. An
     %   orthogonal distance at most its row's rounding level
-    %   (orthogonalTolerance) counts as 0, for the cutoff and for
+    %   (orthogonalDistance) counts as 0, for the cutoff and for
     %   R.InlierMask (OD so counted at most the cutoff), and in the
-    %   projection-pursuit refinement. When the rows that define the
-    %   subspace (all rows, the MCD reweighted rows, or the refined subset)
-    %   have centred rank K, the level includes the model's projection
-    %   error on a row's coordinates in their span
-    %   (R.OrthogonalRoundingBasis, from projectionRoundingLevel; its
-    %   worst case is R.OrthogonalRoundingLevel): with X of rank K every
-    %   row is an orthogonal inlier and the cutoff is 0, and rows off that
-    %   span keep their distance.
+    %   projection-pursuit refinement. R.SubspaceRows are the rows that
+    %   define the subspace and centre (all rows, the MCD reweighted rows,
+    %   or the refined subset, with the MCD weighted rows if it has rank
+    %   below K). When they have rank K (orthogonalSpan), R.OrthogonalSpan
+    %   holds their span, the centre is put on it (a change at rounding
+    %   level) and R.OrthogonalDistance is the distance to that affine
+    %   span, the model's OD in exact arithmetic; R.OrthogonalRoundingLevel
+    %   is the loadings' projection error on it. Then every row in the span
+    %   is an orthogonal inlier, the cutoff is 0 for X of rank K, and rows
+    %   off the span keep their distance.
     %
     %   Loadings are signed so that the entry of largest magnitude in each
     %   column is positive. STREAM is a RandStream and the only source of
@@ -47,7 +49,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   ROBPCA: a new approach to robust principal component analysis,
     %   Technometrics 47(1), 64-79; patworks.internal.robust.fastMCD,
     %   patworks.internal.robust.uniMCD,
-    %   patworks.internal.robust.orthogonalTolerance
+    %   patworks.internal.robust.orthogonalDistance
     [n, p] = size(X);
     if n < 2
         error('patworks:robust:TooFewSamples', ...
@@ -86,10 +88,12 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     U = U .* signs;
     V = V .* signs;
     Z = U .* singularValues.';
+    % Z carries the rounding of the original rows and their mean.
+    magnitude = max(max(abs(X), [], 2), max(abs(center0)));
 
     route = "classical";
     h = n;
-    spanRows = true(n, 1);
+    subspaceRows = true(n, 1);
     initialSubset = (1:n)';
     refinedSubset = true(n, 1);
     mcdWeights = true(n, 1);
@@ -110,7 +114,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             center = center0 + mcd.Center * V.';
             initialSubset = mcd.Subset;
             mcdWeights = mcd.Weights;
-            spanRows = logical(mcdWeights);
+            subspaceRows = logical(mcdWeights);
         else
             route = "projection-pursuit";
             [outlyingness, numDirections] = projectionOutlyingness(Z, h, numTrials, stream);
@@ -120,7 +124,8 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             % Initial subspace from the least outlying points, refined by
             % the orthogonal distances to it.
             if k < spanRank
-                refinedSubset = patworks.internal.robust.orthogonalRefinement(Z, initialSubset, k, h);
+                refinedSubset = patworks.internal.robust.orthogonalRefinement( ...
+                    Z, initialSubset, k, h, magnitude);
             end
             refinedCenter = mean(Z(refinedSubset, :), 1);
             refinedVectors = sortedEigen(cov(Z(refinedSubset, :)));
@@ -133,7 +138,15 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             loadings = V * (refinedVectors * W);
             center = center0 + (refinedCenter + mcd.Center * refinedVectors.') * V.';
             mcdWeights = mcd.Weights;
-            spanRows = refinedSubset;
+            % The loadings span the refined rows' subspace when those have
+            % rank K or more; with fewer, the remaining directions carry
+            % the scatter of the MCD weighted rows' scores too.
+            subspaceRows = refinedSubset;
+            [~, refinedRank] = patworks.internal.robust.orthogonalSpan( ...
+                Z(refinedSubset, :), k, magnitude(refinedSubset));
+            if refinedRank < k
+                subspaceRows = refinedSubset | logical(mcdWeights);
+            end
         end
     end
 
@@ -148,22 +161,28 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     signs(signs == 0) = 1;
     loadings = loadings .* signs;
 
-    % Diagnostics and cutoffs.
+    % When the rows that define the subspace and centre have rank K, the
+    % model's span is theirs: its off-span rounding (the centre carries
+    % that of the mean over every row, gross outliers included) is removed
+    % by putting the centre on their affine span, a change at rounding
+    % level, and orthogonal distances are distances to that span.
+    [span, ~] = patworks.internal.robust.orthogonalSpan(X(subspaceRows, :), k);
+    roundingLevel = 0;
+    if ~isempty(span)
+        basis = span.Basis;
+        center = span.Center + ((center - span.Center) * basis) * basis.';
+        roundingLevel = norm(basis.' - (basis.' * loadings) * loadings.');
+    end
+
+    % Diagnostics and cutoffs. An OD at most its row's rounding level is 0,
+    % for the cutoff and for InlierMask: with X of rank K every OD, so the
+    % cutoff is 0; rows off the span keep their OD.
     deviations = X - center;
     scores = deviations * loadings;
-    residual = deviations - scores * loadings.';
-    od = sqrt(sum(residual .^ 2, 2));
     sd = sqrt(sum(scores .^ 2 ./ eigenvalues.', 2));
-    % An OD at its row's rounding level (row magnitude and the model's
-    % projection error on the row's coordinates in the span of the rows
-    % that define the subspace, when those have rank K) is 0, for the
-    % cutoff and for InlierMask: with X of rank K every OD, so the cutoff
-    % is 0; rows off that span keep their OD.
-    [roundingLevel, roundingBasis] = patworks.internal.robust.projectionRoundingLevel( ...
-        X(spanRows, :), patworks.internal.robust.centeredRank(X(spanRows, :)), loadings, loadings);
+    [od, tolerance] = patworks.internal.robust.orthogonalDistance(X, center, loadings, loadings, span);
     odForCutoff = od;
-    odForCutoff(od <= patworks.internal.robust.orthogonalTolerance(X, center, ...
-        loadings, loadings, roundingBasis)) = 0;
+    odForCutoff(od <= tolerance) = 0;
     scoreLimit = sqrt(patworks.internal.robust.chi2Quantile(cutoff, k));
     odLimit = orthogonalCutoff(odForCutoff, h, cutoff);
     inliers = sd <= scoreLimit & odForCutoff <= odLimit;
@@ -174,7 +193,7 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
         'MCDWeights', mcdWeights, 'NumDirections', numDirections, ...
         'ScoreDistance', sd, 'OrthogonalDistance', od, 'ScoreCutoff', scoreLimit, ...
         'OrthogonalCutoff', odLimit, 'OrthogonalRoundingLevel', roundingLevel, ...
-        'OrthogonalRoundingBasis', roundingBasis, 'InlierMask', inliers);
+        'OrthogonalSpan', span, 'SubspaceRows', subspaceRows, 'InlierMask', inliers);
 end
 
 function [outlyingness, used] = projectionOutlyingness(Z, h, numTrials, stream)

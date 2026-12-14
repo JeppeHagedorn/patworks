@@ -28,17 +28,24 @@ classdef RobustPLS < patworks.Transformer
     %       TrainingWeights  - n-by-1, 1 for samples used in the final robust
     %                          regression, 0 otherwise
     %       ScoreCutoff, OrthogonalCutoff, ResponseCutoff - outlier limits
-    %       OrthogonalRoundingBasis, OrthogonalRoundingLevel - when X has
-    %                          centred rank NumComponentsFitted, the p-by-A
-    %                          orthonormal basis B of its span and the
-    %                          model's worst-case relative projection error
-    %                          on it ([] and 0 otherwise). An OD at most
-    %                          64*sqrt(p)*eps(max|x|,|x-mx|,|mx|)*(1+||RP'||)
-    %                          + 2*||((x-mx)*B)*(B' - (B'*R)*P')|| (R, P
-    %                          rotations and loadings) is rounding noise and
-    %                          counts as 0 (InlierMask, diagnostics). Models
-    %                          saved by 1.0.0 have no basis and use
-    %                          2*OrthogonalRoundingLevel*||x-mx|| instead
+    %       OrthogonalSpan   - when the X part of the rows that define the
+    %                          robust scatter (all rows for Alpha=1, else
+    %                          the joint ROBPCA's reweighted or refined
+    %                          rows) has rank NumComponentsFitted: their
+    %                          span (Basis B, SingularValues, Center,
+    %                          Magnitude, NumRows); [] otherwise. XMean then
+    %                          lies on it, and OrthogonalDistance is the
+    %                          distance to that affine span,
+    %                          ||d - (d*B)*B'||, d = x - XMean, which equals
+    %                          the model's ||d - d*R*P'|| in exact
+    %                          arithmetic; without it, the model's. An OD
+    %                          at most its row's rounding level counts as 0
+    %                          (InlierMask, diagnostics, sampleDiagnostics)
+    %       OrthogonalRoundingLevel - ||B' - (B'*R)*P'||, the model's error on
+    %                          that span (0 without it). Models saved by
+    %                          1.0.0 have no span and add
+    %                          2*OrthogonalRoundingLevel*||d|| to the
+    %                          rounding level
     %       XMean, YMean     - robust centres; NumComponentsFitted,
     %       RobustComponentsFitted, TerminationReason, Metadata, Execution
     %
@@ -95,7 +102,7 @@ classdef RobustPLS < patworks.Transformer
         OrthogonalCutoff = []
         ResponseCutoff = []
         OrthogonalRoundingLevel = 0
-        OrthogonalRoundingBasis = []
+        OrthogonalSpan = []
         Metadata = struct()
         Execution = struct()
     end
@@ -177,6 +184,10 @@ classdef RobustPLS < patworks.Transformer
 
         function data = diagnostics(obj, X, Y)
             %DIAGNOSTICS - Evaluate fitted predictor and response distances
+            %   OrthogonalDistance is unrounded: with OrthogonalSpan the
+            %   distance to that span, otherwise the norm of Residuals (X
+            %   minus Reconstruction). An OD at most its row's rounding
+            %   level counts as 0 in InlierMask, as in fit.
             arguments
                 obj
                 X
@@ -187,12 +198,12 @@ classdef RobustPLS < patworks.Transformer
             centered = X - obj.XMean;
             T = centered * obj.XRotations;
             residual = centered - T * obj.XLoadings';
-            od = sqrt(sum(residual.^2, 2));
             sd = patworks.internal.robust.mahalanobis(T - obj.ScoreCenter, obj.ScoreCovariance);
-            % An OD at the row's rounding level counts as 0 (as in fit).
-            odInlier = od <= obj.OrthogonalCutoff | od <= patworks.internal.robust.orthogonalTolerance( ...
-                X, obj.XMean, obj.XRotations, obj.XLoadings, obj.OrthogonalRoundingBasis, ...
-                obj.OrthogonalRoundingLevel);
+            % The OD and its rounding level as in fit (models saved by
+            % 1.0.0: no span, the scalar OrthogonalRoundingLevel).
+            [od, tolerance] = patworks.internal.robust.orthogonalDistance(X, obj.XMean, ...
+                obj.XRotations, obj.XLoadings, obj.OrthogonalSpan, obj.OrthogonalRoundingLevel);
+            odInlier = od <= obj.OrthogonalCutoff | od <= tolerance;
             prediction = centered * obj.Coef' + obj.YMean;
 
             data = struct('Scores', T, 'Predictions', prediction, ...
@@ -279,7 +290,7 @@ classdef RobustPLS < patworks.Transformer
             obj.OrthogonalCutoff = state.OrthogonalCutoff;
             obj.ResponseCutoff = state.ResponseCutoff;
             obj.OrthogonalRoundingLevel = state.OrthogonalRoundingLevel;
-            obj.OrthogonalRoundingBasis = state.OrthogonalRoundingBasis;
+            obj.OrthogonalSpan = state.OrthogonalSpan;
             obj.Metadata = struct('Algorithm', "RSIMPLS", ...
                 'Source', "Hubert & Vanden Branden (2003); native PATworks implementation", ...
                 'Route', state.Route, 'Alpha', obj.Alpha, 'SubsetSize', state.SubsetSize, ...

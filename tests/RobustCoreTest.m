@@ -167,34 +167,57 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             end
         end
 
-        function orthogonalToleranceBoundsInSpanRowsAndNotRowsOffTheSpan(testCase)
-            % The per-row tolerance covers the projection error of a model
-            % whose weak direction is wrong (its second loading tilted 45
-            % degrees out of the span, as eigenvectors with an error of
-            % eps*cond^2 can be) on rows in the span, whose coordinate in
-            % that direction is small, but not a row 1% off the span: the
-            % worst-case level 2*||E||*||d|| (||E|| = 0.71) covers it.
+        function orthogonalDistanceIsTheDistanceToAnExactSpan(testCase)
+            % A model whose weak direction is wrong (its second loading
+            % tilted 45 degrees out of the span, as eigenvectors or SIMPLS
+            % weights with an error of eps*cond^2 can be). On data of rank
+            % 2 its projector is the identity on the span in exact
+            % arithmetic, so the OD is the distance to the span: 0 for rows
+            % in it, however large their weak coordinate, and the full
+            % deviation for a row 1% off it. A tolerance of
+            % 2*||E||*||d|| (||E|| = 0.71, the 1.0.0 rule) hides that row.
             stream = RandStream('mt19937ar', 'Seed', 31);
             [Q, ~] = qr(randn(stream, 5));
             X = (randn(stream, 40, 2) .* [1 1e-4]) * Q(:, 1:2).' + 2;
             loadings = Q(:, 1:2);
             loadings(:, 2) = (Q(:, 2) + Q(:, 4)) / sqrt(2);
             rotations = loadings / (loadings.' * loadings);
-            [level, basis] = patworks.internal.robust.projectionRoundingLevel(X, 2, rotations, loadings);
-            testCase.verifyEqual(level, sqrt(0.5), RelTol=1e-8);
-            testCase.verifySize(basis, [5 2]);
-            center = mean(X, 1);
+            [span, rank] = patworks.internal.robust.orthogonalSpan(X, 2);
+            testCase.verifyEqual(rank, 2);
+            testCase.verifySize(span.Basis, [5 2]);
+            center = span.Center;
             typical = median(sqrt(sum((X - center) .^ 2, 2)));
-            rows = [X; center + 0.01 * typical * Q(:, 5).'];
-            d = rows - center;
-            od = sqrt(sum((d - (d * rotations) * loadings.') .^ 2, 2));
-            tolerance = patworks.internal.robust.orthogonalTolerance(rows, center, rotations, loadings, basis);
-            testCase.verifyTrue(all(od(1:40) <= tolerance(1:40)));
-            testCase.verifyGreaterThan(od(41), 100 * tolerance(41));
-            testCase.verifyLessThan(od(41), 2 * level * norm(d(41, :)));
-            % Models saved by 1.0.0 (no basis) keep the scalar rule.
-            legacy = patworks.internal.robust.orthogonalTolerance(rows, center, rotations, loadings, [], level);
-            testCase.verifyGreaterThanOrEqual(legacy(41), od(41));
+            rows = [X; center + typical * Q(:, 2).'; center + typical * Q(:, 2).' + 0.01 * typical * Q(:, 5).'];
+            [od, tolerance] = patworks.internal.robust.orthogonalDistance(rows, center, rotations, loadings, span);
+            testCase.verifyTrue(all(od(1:41) <= tolerance(1:41)));
+            testCase.verifyEqual(od(42), 0.01 * typical, RelTol=1e-8);
+            testCase.verifyGreaterThan(od(42), 1e5 * tolerance(42));
+            % The model's own OD of the in-span row with a large weak
+            % coordinate is about 0.71 of its norm; the 1.0.0 rule (no span,
+            % level RHO) counts the off-span row as rounding.
+            [modelOD, legacy] = patworks.internal.robust.orthogonalDistance(rows, center, ...
+                rotations, loadings, [], norm(span.Basis.' - (span.Basis.' * rotations) * loadings.'));
+            testCase.verifyGreaterThan(modelOD(41), 0.5 * typical);
+            testCase.verifyGreaterThanOrEqual(legacy(42), modelOD(42));
+        end
+
+        function orthogonalSpanRankIgnoresTheRoundingOfOffsetEntries(testCase)
+            % Offset spectra (offset 1, variation 0.01) of exact rank 2: the
+            % storage and centring rounding of entries of size 1 is far
+            % above eps of the centred spread, so the threshold of
+            % centeredRank counts it as rank; orthogonalSpan's threshold
+            % covers it and finds the span.
+            for seed = 1:5
+                stream = RandStream('mt19937ar', 'Seed', 60 + seed);
+                X = 1 + 0.01 * (randn(stream, 40, 2) .* [2 1]) * randn(stream, 2, 50);
+                [span, rank] = patworks.internal.robust.orthogonalSpan(X, 2);
+                label = sprintf('seed %d', seed);
+                testCase.verifyEqual(rank, 2, label);
+                testCase.verifySize(span.Basis, [50 2], label);
+                [od, tolerance] = patworks.internal.robust.orthogonalDistance(X, span.Center, ...
+                    span.Basis, span.Basis, span);
+                testCase.verifyTrue(all(od <= tolerance), label);
+            end
         end
     end
 end

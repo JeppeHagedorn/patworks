@@ -28,9 +28,8 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     %       are NaN: they are least-squares statistics.
     %   At C equal to the model's Confidence the cutoffs equal the fitted
     %   ScoreCutoff and OrthogonalCutoff. An OD at most its row's rounding
-    %   level (patworks.internal.robust.orthogonalTolerance: the row's
-    %   rounding through the projection plus, for a rank-A X, the model's
-    %   projection error on the row's coordinates in the span of X), is
+    %   level (patworks.internal.robust.orthogonalDistance; with the
+    %   model's OrthogonalSpan the OD is the distance to that span) is
     %   reported as 0, for training and new rows
     %   alike, as RobustPLS counts it: a training row is then an orthogonal
     %   outlier here exactly where RobustPLS.InlierMask flags its OD. With
@@ -70,10 +69,6 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
 
     % Orthogonal-distance cutoff from the training rows (as rsimpls): an
     % OD at its row's rounding level is 0.
-    mx = double(estimator.XMean);
-    roundingArguments = {double(estimator.XRotations), double(estimator.XLoadings), ...
-        double(estimator.OrthogonalRoundingBasis), double(estimator.OrthogonalRoundingLevel)};
-    odCal(odCal <= patworks.internal.robust.orthogonalTolerance(Xp, mx, roundingArguments{:})) = 0;
     [location, scale] = patworks.internal.robust.uniMCD(odCal .^ (2/3), estimator.RobustSubsetSize);
     odCutoff = max(location + scale * patworks.internal.robust.normalQuantile(options.Confidence), 0) ^ (3/2);
     sdCutoff = sqrt(patworks.internal.robust.chi2Quantile(options.Confidence, A));
@@ -90,7 +85,6 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
     if ~isempty(XTest)
         Xt = double(patworks.outliers.internal.applyPrefix(XTest, prefix, options.Metadata));
         [sdTe, odTe] = distances(estimator, Xt);
-        odTe(odTe <= patworks.internal.robust.orthogonalTolerance(Xt, mx, roundingArguments{:})) = 0;
         sd = [sd; sdTe];
         od = [od; odTe];
         X = [X; Xt];
@@ -118,10 +112,14 @@ function R = robustStatistics(model, XTrain, YTrain, XTest, YTest, options)
 end
 
 function [sd, od, deviations] = distances(estimator, X)
+    % OD as RobustPLS computes it (the distance to OrthogonalSpan when the
+    % model has one), 0 at or below its row's rounding level.
     deviations = X - double(estimator.XMean);
     scores = deviations * double(estimator.XRotations);
-    residual = deviations - scores * double(estimator.XLoadings).';
-    od = sqrt(sum(residual.^2, 2));
+    [od, tolerance] = patworks.internal.robust.orthogonalDistance(X, double(estimator.XMean), ...
+        double(estimator.XRotations), double(estimator.XLoadings), estimator.OrthogonalSpan, ...
+        double(estimator.OrthogonalRoundingLevel));
+    od(od <= tolerance) = 0;
     sd = patworks.internal.robust.mahalanobis(scores - double(estimator.ScoreCenter), ...
         double(estimator.ScoreCovariance));
 end

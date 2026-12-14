@@ -176,7 +176,11 @@ sets, without refitting. A sample whose Q stays high as LVs are added has
 variation that no component captures. Supported for native PCA, PCR, PLS,
 RobustPCA and RobustPLS and pipelines ending in them. Its limits are
 descriptive percentiles of the calibration distances (`Confidence` sets the
-percentile), not F or Jackson-Mudholkar limits.
+percentile), not F or Jackson-Mudholkar limits. Its Q is the residual of
+each component prefix of the model; for a robust model with an
+`OrthogonalSpan` (see [MODELS.md](MODELS.md)) the robust OD of
+`diagnostics` and `sampleDiagnostics` is instead the distance to that span,
+equal in exact arithmetic to the full-count residual.
 
 ## Diagnostic numbers without a GUI
 
@@ -325,11 +329,11 @@ distance are those of the informative design `[1 T(:,1:StableComponents)]`
   "spectral-residual" (large orthogonal distance, regular residual) or
   "inlier". `Confidence` (0.95 by default) sets the cutoffs; at the
   model's own `Confidence` they equal its `ScoreCutoff` and
-  `OrthogonalCutoff`. An orthogonal distance at most its row's rounding
-  level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|))·(1 + ‖RP'‖₂) plus the model's
-  projection error on the row's coordinates in the span of X when X has
-  rank A (`OrthogonalRoundingBasis`; see the robust models in
-  [MODELS.md](MODELS.md)), is 0, for training and new rows alike, as
+  `OrthogonalCutoff`. When the model has an `OrthogonalSpan` (the rows
+  that define it have rank A) the orthogonal distance is the distance to
+  that span, as RobustPLS reports it. An orthogonal distance at most its
+  row's rounding level (see the robust models in [MODELS.md](MODELS.md)) is
+  0, for training and new rows alike, as
   RobustPLS counts it (`InlierMask`, `diagnostics`). So a
   training row is a "spectral-residual" exactly where `InlierMask` flags
   its OD. With X of rank A every training OD is 0 and so is

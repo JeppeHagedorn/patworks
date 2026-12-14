@@ -1589,26 +1589,42 @@ consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
 `Confidence` (default 0.975) sets the diagnostic cutoffs only; the internal
 reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
 approximation of distance^(2/3). For RobustPLS and RobustPCA an orthogonal
-distance at most its row's rounding level counts as 0 for the cutoff, the
-fitted `InlierMask` and the `InlierMask` of `diagnostics` (which reports the
-unrounded distance). For a row x with d = x − x̄, rotations R and loadings
-P (both the loadings for RobustPCA) the level is
-64·√p·eps(max(|x|, |d|, |x̄|))·(1 + ‖RP'‖₂) + 2·‖(dB)(B' − B'RP')‖: the
-rounding of the row carried through the projection, plus the model's
-projection error on the row's coordinates in the span the model was fitted
-to. B, `OrthogonalRoundingBasis`, is an orthonormal basis of that span when
-it has exactly `NumComponentsFitted` dimensions (all of X for RobustPLS;
-for RobustPCA the rows that define the subspace: all rows, the MCD
-reweighted rows or the refined subset), and empty otherwise. On data of
-rank A every such row is an orthogonal inlier and the cutoff is 0, and a
-row off that span by more than its rounding level keeps its distance and
-is an orthogonal outlier. `OrthogonalRoundingLevel` is ‖B' − B'RP'‖₂, the
-worst case over the span; it is reported but not used, because a weak
-direction can make it 1 or more (models saved by 1.0.0 have no basis and
-use 2·`OrthogonalRoundingLevel`·‖d‖). ROBPCA's projection-pursuit
-refinement takes its initial subspace from the singular vectors of the
-centred initial subset and counts orthogonal distances to it the same
-way.
+distance (OD) at most its row's rounding level counts as 0 for the cutoff,
+the fitted `InlierMask` and the `InlierMask` of `diagnostics`, which
+reports the unrounded OD.
+
+*Which OD.* When the rows that define the model's subspace and centre have
+rank exactly `NumComponentsFitted` (A), `OrthogonalSpan` holds their span:
+an orthonormal basis B with its singular values. The defining rows are all
+rows for `Alpha=1`; for RobustPCA the MCD reweighted rows or the ROBPCA
+refined subset; for RobustPLS those of the joint ROBPCA. The model's
+projector (P·P' for RobustPCA, R·P' for RobustPLS) is then the identity on
+span(B) in exact arithmetic, so the model's OD equals the distance to that
+affine span, and that is what is reported: ‖d − (dB)B'‖ with d = x − x̄. The
+centre x̄ (`Mean`, `XMean`) is put on the span, a change at rounding level
+that removes the rounding of a mean over every row, gross outliers
+included. Numerically the model's own projector can miss the span by
+eps·cond² in a weak direction (eigenvectors, SIMPLS weights); that error is
+not part of the reported OD, and a row off the span keeps its full
+distance. Without `OrthogonalSpan` (data of rank above A) the OD is the
+model's ‖d − dRP'‖ (the norm of `Residuals`).
+
+*Rounding level.* With `OrthogonalSpan` it is
+64·eps·(√p·m + s·Σⱼ|cⱼ|/σⱼ), with m the largest absolute entry of the row,
+of d, of x̄ and of the defining rows; c = dB the row's coordinates; σ the
+singular values of the defining rows; and s = σ₁ + √(Np)·max|x| the size of
+the backward error of their centring and SVD (N rows), which tilts basis
+vector j by about s·eps/σⱼ. Without it, the level is
+64·√p·eps(m)·(1 + ‖RP'‖₂). Models saved by 1.0.0 have no span and add
+2·`OrthogonalRoundingLevel`·‖d‖. The rank test for the span counts
+singular values above max(max(N,p)·eps(σ₁), 4·√(Np)·eps(max|x|)): the
+second term is the entries' own rounding, so offset spectra are not given
+extra rank. On data of rank A the cutoff is 0 and every row in the span is
+an orthogonal inlier. `OrthogonalRoundingLevel` is ‖B' − B'RP'‖₂, the
+model's projector error on the span, reported for information. ROBPCA's
+projection-pursuit refinement takes its initial subspace from the singular
+vectors of the centred initial subset and counts orthogonal distances the
+same way, with rounding levels sized from the original rows.
 `RobustSubsetSize` reports the actual h.
 Errors: `patworks:robust:TooManyComponents` (above rank, or above
 floor(n/2) for `Alpha<1`), `ZeroRank`, `DegenerateSubset`, `TooFewInliers`,
