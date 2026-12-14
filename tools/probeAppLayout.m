@@ -17,6 +17,16 @@ function report = probeAppLayout(stateName, options)
     %       Stages - for model-pls-cv and class-plsda-cv, build the state
     %                step by step and print the top TightInset and inner
     %                height of every titled axes after each step
+    %       Save   - folder: an open that differs by more than 2 % writes
+    %                its two captures there (<state>-open<k>-opened.png,
+    %                -resized.png) (default "": none)
+    %
+    %   An open that differs by more than 2 % also lists, under Moves,
+    %   where the pixels differ (bounding box) and every property of the
+    %   window's graphics that differs between the two captures: axes
+    %   limits and ticks, text strings, positions and extents, legend
+    %   entries, components' text and positions, grid row heights and
+    %   scroll positions, table column widths and first rows.
     %
     %   Example:
     %       r = probeAppLayout("model-pls-cv", Count=3);
@@ -29,6 +39,7 @@ function report = probeAppLayout(stateName, options)
         options.Size (1,2) double = [1024 768]
         options.Detour (1,2) double = [1280 800]
         options.Stages (1,1) logical = false
+        options.Save (1,1) string = ""
     end
     states = appGalleryStates();
     state = states([states.Name] == stateName);
@@ -53,6 +64,7 @@ function report = probeAppLayout(stateName, options)
             fprintf("  settled: %s\n", stageText(fig));
         end
         before = layoutOf(fig);
+        detailBefore = detailOf(fig);
         figBefore = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
         opened = imread(file);
         fig.Position = [80 60 options.Detour];
@@ -60,6 +72,7 @@ function report = probeAppLayout(stateName, options)
         fig.Position = [80 60 options.Size];
         settle(fig, file);
         after = layoutOf(fig);
+        detailAfter = detailOf(fig);
         figAfter = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
         resized = imread(file);
         changed = changedShare(opened, resized);
@@ -67,6 +80,18 @@ function report = probeAppLayout(stateName, options)
         if ~isequal(figBefore, figAfter)
             moves = newline + sprintf("    figure Position/Inner/Outer: %s -> %s", mat2str(figBefore), ...
                 mat2str(figAfter)) + moves;
+        end
+        if changed > 0.02
+            moves = moves + newline + "    pixels differ in " + changedBox(opened, resized) + ...
+                describeDetails(detailBefore, detailAfter);
+            if strlength(options.Save) > 0
+                if ~isfolder(options.Save)
+                    mkdir(options.Save);
+                end
+                stem = fullfile(options.Save, sprintf("%s-open%d", stateName, k));
+                imwrite(opened, stem + "-opened.png");
+                imwrite(resized, stem + "-resized.png");
+            end
         end
         rows(k, :) = {k, changed, before, after, moves};
         fprintf("%s open %d: %.2f %% changed%s\n", stateName, k, 100 * changed, rows{k, 5});
@@ -196,5 +221,141 @@ function text = describeMoves(before, after)
                     mat2str(a), mat2str(b));
             end
         end
+    end
+end
+
+function text = changedBox(a, b)
+    % "rows R1-R2, columns C1-C2 (top left = 1,1)" of the differing pixels.
+    text = "sizes " + mat2str(size(a)) + " and " + mat2str(size(b));
+    if isequal(size(a), size(b))
+        rows = 1:size(a, 1) - 40;
+        changed = any(abs(double(a(rows, :, :)) - double(b(rows, :, :))) > 24, 3);
+        [r, c] = find(changed);
+        if isempty(r)
+            text = "no pixels";
+        else
+            text = sprintf("rows %d-%d, columns %d-%d of %dx%d", min(r), max(r), min(c), max(c), ...
+                size(a, 1), size(a, 2));
+        end
+    end
+end
+
+function lines = detailOf(fig)
+    % One "path: property = value" line per graphics property that could
+    % make a capture differ while the axes boxes stay put.
+    lines = strings(0, 1);
+    drawnow;
+    for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
+        name = "axes " + string(ax.Tag);
+        try
+            lines = [lines; axesDetail(ax, name)]; %#ok<AGROW>
+        catch problem
+            lines(end+1) = name + ": not read (" + string(problem.message) + ")"; %#ok<AGROW>
+        end
+    end
+    lines = [lines; componentDetail(fig)];
+end
+
+function lines = axesDetail(ax, name)
+    % Limits, ticks, text and legend of one axes.
+    lines = [name + ": " + [ ...
+        "InnerPosition = " + mat2str(round(getpixelposition(ax, true))); ...
+        "Visible = " + string(ax.Visible); ...
+        "XLim = " + mat2str(ax.XLim, 6); "YLim = " + mat2str(ax.YLim, 6); ...
+        "XTick = " + mat2str(ax.XTick, 6); "YTick = " + mat2str(ax.YTick, 6); ...
+        "XTickLabel = " + joinText(ax.XTickLabel); ...
+        "YTickLabel = " + joinText(ax.YTickLabel)]];
+    if ~isempty(ax.Toolbar) && isvalid(ax.Toolbar)
+        lines(end+1) = name + ": Toolbar.Visible = " + string(ax.Toolbar.Visible); %#ok<AGROW>
+    end
+    texts = findall(ax, 'Type', 'text');
+    for k = 1:numel(texts)
+        t = texts(k);
+        label = name + " text " + string(t.Tag) + "#" + k;
+        lines = [lines; label + ": " + [ ...
+            "String = " + joinText(t.String); "Visible = " + string(t.Visible); ...
+            "Position = " + mat2str(double(t.Position), 4); ...
+            "Extent = " + mat2str(round(double(t.Extent), 3))]]; %#ok<AGROW>
+    end
+    if ~isempty(ax.Legend) && isvalid(ax.Legend)
+        lgd = ax.Legend;
+        lines = [lines; name + " legend: " + [ ...
+            "String = " + joinText(lgd.String); "Visible = " + string(lgd.Visible); ...
+            "Location = " + string(lgd.Location); ...
+            "Position = " + mat2str(round(getpixelposition(lgd, true)))]]; %#ok<AGROW>
+    end
+end
+
+function lines = componentDetail(fig)
+    % Position and text of every component, column widths and rows of tables.
+    lines = strings(0, 1);
+    parts = findall(fig, '-property', 'Layout');
+    for k = 1:numel(parts)
+        part = parts(k);
+        if isa(part, 'matlab.graphics.axis.Axes') || isa(part, 'matlab.graphics.layout.TiledChartLayout')
+            continue
+        end
+        label = string(class(part)) + " " + string(get(part, 'Tag')) + "#" + k;
+        try
+            lines(end+1) = label + ": Position = " + mat2str(round(getpixelposition(part, true))); %#ok<AGROW>
+        catch
+            % No pixel position (a grid layout's child of some kinds).
+        end
+        for property = ["Text", "Value", "Visible", "ColumnWidth", "RowHeight", "ScrollableViewportLocation"]
+            if ~isprop(part, property)
+                continue
+            end
+            try
+                value = get(part, property);
+                if isnumeric(value) || islogical(value)
+                    value = mat2str(value, 6);
+                elseif iscell(value)
+                    value = strjoin(cellfun(@valueText, reshape(value, 1, []), 'UniformOutput', false), ",");
+                else
+                    value = joinText(value);
+                end
+                lines(end+1) = label + ": " + property + " = " + value; %#ok<AGROW>
+            catch
+                % A value without a text form: not compared.
+            end
+        end
+        if isa(part, 'matlab.ui.control.Table')
+            lines(end+1) = label + ": Data size = " + mat2str(size(part.Data)); %#ok<AGROW>
+            try
+                lines(end+1) = label + ": Selection = " + mat2str(part.Selection); %#ok<AGROW>
+                data = part.Data;
+                if istable(data)
+                    data = table2cell(data);
+                end
+                lines(end+1) = label + ": first rows = " + joinText(string(data(1:min(3, end), :))); %#ok<AGROW>
+            catch
+                % Cells without a text form: not compared.
+            end
+        end
+    end
+end
+
+function text = valueText(value)
+    if isnumeric(value)
+        text = mat2str(value, 6);
+    else
+        text = char(joinText(value));
+    end
+end
+
+function text = joinText(value)
+    text = strjoin(reshape(string(value), 1, []), "|");
+end
+
+function text = describeDetails(before, after)
+    % The detail lines of one capture that the other lacks.
+    text = "";
+    gone = setdiff(before, after, 'stable');
+    added = setdiff(after, before, 'stable');
+    for k = 1:numel(gone)
+        text = text + newline + "    opened:  " + gone(k);
+    end
+    for k = 1:numel(added)
+        text = text + newline + "    resized: " + added(k);
     end
 end

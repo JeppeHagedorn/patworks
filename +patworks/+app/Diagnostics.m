@@ -3202,8 +3202,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % fit a 340 px sidebar); the sample text has four lines and
             % wraps; the sidebar scrolls when the window is too short for
             % it (an iPad), so the flag row and list are never squeezed
-            % away.
-            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, row, heading, 'fit', ...
+            % away. The model text wraps in a row of fixed height, set
+            % with the text (syncControls), never 'fit': a 'fit' row
+            % measured while the hidden window got its size moved every
+            % row under it (AppLayoutStabilityTest on Windows).
+            side.RowHeight = {row, row, heading, row, row, row, row, row, row, heading, 'fit', ...
                 2 * row + T.Spacing / 2, heading, 4 * 16, row, 5 * row};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -3354,6 +3357,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             modelText = char(obj.modelLabel() + newline + obj.parameterText());
             if ~strcmp(obj.UI.Model.Text, modelText)
                 obj.UI.Model.Text = modelText;
+                % Its row as tall as its wrapped lines (a scrolling
+                % sidebar: its scroll bar takes about 16 px of the width).
+                T = patworks.app.internal.AppTheme;
+                label = obj.UI.Model;
+                label.Parent.RowHeight{label.Layout.Row} = T.wrappedHeight(modelText, ...
+                    T.SidebarWidth - 4 * T.Spacing - 16);
             end
             setValue(obj.UI.Map, obj.MapKind);
             if obj.TaskName == "classification"

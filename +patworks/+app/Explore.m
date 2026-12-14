@@ -1362,8 +1362,13 @@ classdef Explore < patworks.app.internal.AppWindow
                 diagnostics.highlight(rows);
             end
             T = patworks.app.internal.AppTheme;
-            obj.UI.SelectionText.Text = obj.selectionText(rows);
-            obj.UI.SelectionText.FontColor = T.MutedText;
+            label = obj.UI.SelectionText;
+            text = char(obj.selectionText(rows));
+            if ~strcmp(label.Text, text)
+                label.Text = text;
+                label.Parent.RowHeight{label.Layout.Row} = T.wrappedHeight(text);
+            end
+            label.FontColor = T.MutedText;
             obj.UI.CopySelection.Enable = matlab.lang.OnOffSwitchState(~isempty(rows));
             obj.UI.ClearSelection.Enable = matlab.lang.OnOffSwitchState(~isempty(rows));
         end
@@ -1445,8 +1450,12 @@ classdef Explore < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
+            % The selection text wraps in a row of fixed height, set with
+            % the text (drawSelection), never 'fit': a 'fit' row is sized
+            % by the measured text, which a hidden window can take before
+            % it has its size (AppTheme.wrappedHeight).
             side.RowHeight = {row, heading, row, row, 'fit', row, row, heading, row, row, row, ...
-                heading, 'fit', row, heading, '1x'};
+                heading, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
 

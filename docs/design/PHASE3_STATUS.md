@@ -416,6 +416,12 @@ makes the run pass.
   measurement when such text changes while a hidden window gets its real
   size (the gallery resize flake). `AppLayoutStabilityTest` opens each
   registered state several times; add new windows to it.
+- The same holds for wrapped labels in a sidebar: a `WordWrap` label never
+  sits in a `'fit'` row. Give its row `AppTheme.wrappedHeight(text)` and set
+  it with the text (Diagnostics model text, Explore selection text,
+  Preprocessing summary); a `'fit'` row measured while a hidden window got
+  its size moved every row under it on Windows. Nothing hidden sizes the
+  plots: the help overlay sits in the plots' one `'1x'` row and scrolls.
 - Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
 
 ### 7.2 Hand-off contract
@@ -447,9 +453,6 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
 - CI speed: Windows base takes 95-130 minutes. Make the suite faster or
   split it across parallel jobs.
-- Intermittent layout checks on Windows: `AppLayoutStabilityTest` for
-  `diagnostics-pls-triage` and `diagnostics-simca` failed once each and
-  passed on the next run.
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 

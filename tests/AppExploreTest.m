@@ -486,6 +486,26 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.CanRedo);
         end
 
+        function theSelectionTextWrapsInARowOfFixedHeight(testCase)
+            % A wrapping label in a 'fit' row is sized by the browser's
+            % measurement, which a hidden window can take before it has
+            % its size: the selection text gets a pixel height for every
+            % line it wraps to, set with the text.
+            [X, axisValues, y] = exampleData();
+            app = testCase.launch(patworks.SpectralData(X, Axis=axisValues, Y=y), NumComponents=2);
+            label = control(app, 'SelectionText');
+            rowHeight = @() label.Parent.RowHeight{label.Layout.Row};
+            testCase.verifyEqual(rowHeight(), patworks.app.internal.AppTheme.RowHeight, ...
+                '"No sample selected" is one line.');
+            app.selectSamples(3);
+            text = string(label.Text);
+            testCase.verifySubstring(text, "T²");
+            testCase.verifyClass(rowHeight(), 'double', 'A pixel height, not ''fit''.');
+            testCase.verifyEqual(rowHeight(), patworks.app.internal.AppTheme.wrappedHeight(text));
+            app.clearSelection();
+            testCase.verifyEqual(rowHeight(), patworks.app.internal.AppTheme.RowHeight);
+        end
+
         function replicateScansAreNamedBySampleIDAndOccurrence(testCase)
             % Samples names each selected scan unambiguously (per-scan rule).
             [X, axisValues, y] = exampleData();

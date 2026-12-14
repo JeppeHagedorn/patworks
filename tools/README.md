@@ -203,7 +203,12 @@ benchmarkPreprocessingApp          % app startup and redraw; needs a visible win
 `probeAppLayout(STATE, Count=N)` opens one gallery state N times at
 1024×768 and compares each with itself after a resize to 1280×800 and back,
 printing which axes, title, subtitle or legend moved: the gallery resize
-check in a loop, for an intermittent layout difference.
+check in a loop, for an intermittent layout difference. An open that
+differs by more than 2 % also prints where the pixels differ and every
+property of the window that differs (axes limits and ticks, text strings
+and extents, legends, components' text and positions, tables), and with
+`Save=FOLDER` writes its two captures there; `AppLayoutStabilityTest`
+saves them to the CI job's artifact (`artifacts/ci/<profile>/layout`).
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`

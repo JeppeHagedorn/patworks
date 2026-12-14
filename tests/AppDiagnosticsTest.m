@@ -1224,6 +1224,32 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), app.ModelLabel + " scores 1");
         end
 
+        function theModelTextWrapsInARowOfFixedHeight(testCase)
+            % A wrapping label in a 'fit' row is sized by the browser's
+            % measurement, which a hidden window can take before it has
+            % its size and keep until a resize (the Windows flake of
+            % AppLayoutStabilityTest): the model text gets a pixel height
+            % for every line it wraps to.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            label = control(app, 'ModelText');
+            testCase.verifyEqual(string(label.WordWrap), "on");
+            height = label.Parent.RowHeight{label.Layout.Row};
+            testCase.verifyClass(height, 'double', 'A pixel height, not ''fit''.');
+            % "PLS · 4 LV" and the parameters: two lines of 12 pt text.
+            testCase.verifyGreaterThanOrEqual(height, 2 * 16);
+            % A classifier with more parameters wraps to more lines.
+            iris = irisWithTest();
+            cal = iris.role("calibration");
+            simca = fit(patworks.classification.SIMCA(NumComponents=2), cal, string(cal.classLabels()));
+            classifier = testCase.launch(simca, iris);
+            label = control(classifier, 'ModelText');
+            text = string(label.Text);
+            testCase.verifySubstring(text, "Confidence");
+            testCase.verifyGreaterThan(label.Parent.RowHeight{label.Layout.Row}, height, ...
+                "The row grows with the text: " + text);
+        end
+
         function severalFlagsKeepReasonsAndTypedText(testCase)
             % Review ui-1: flagging several with an empty reason never
             % replaces a reason given before. ui-2: a reason typed before

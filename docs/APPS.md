@@ -350,8 +350,9 @@ CVScheme, Explore and Preprocessing, the Workbench script) only undo, redo
 (Ctrl or Cmd) and F1 work, plus the Workbench stage keys (↑ ↓, 1-8);
 arrows, Esc (and Ctrl+.), Delete and Enter stay the script's, so reading or copying it never changes the
 selection, and Ctrl+C copies the text selected in it. F1 shows the
-shortcuts, and the mouse actions, in an overlay at the top right of the
-plots, with a button that opens this guide.
+shortcuts, and the mouse actions, in an overlay on the right of the
+plots (it scrolls when the list is longer than the window), with a button
+that opens this guide.
 
 | Key | Action |
 | --- | --- |
