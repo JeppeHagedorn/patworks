@@ -10,9 +10,10 @@ All notable changes to **PATworks** are documented in this file.
   as an undoable change carried by `result(app).Restore`; reopen the
   window on another model of the same data with that Restore to compare
   the two on the same cohort rows (and, for classifiers, McNemar's test of
-  the two CVs on the same splits). A held model from other data or splits
-  is refused (`patworks:app:HeldData`, `patworks:app:HeldSplits`). The
-  generated code reads it as an input (`HeldName=`, `HeldCVName=`).
+  the two CVs on the same splits; a held CV on other splits only refuses
+  that test, with its reason). A held model from other data, or of another
+  kind, is refused (`patworks:app:HeldData`, `patworks:app:HeldModel`).
+  The generated code reads it as an input (`HeldName=`, `HeldCVName=`).
 - Validation window: **Stop**, Esc and Ctrl+. interrupt a running
   assessment (`cancelRun(app)`) between bootstrap draws; nothing of it is
   kept and the status bar says it stopped.

@@ -1138,12 +1138,17 @@ close(app)
   the two on the same cohort rows (for a classifier, the held model's CV
   with `CV=` as well, McNemar's test on the same folds). The held model
   must come from a window on the same rows, references, response and
-  cohorts, and its CV from the same splits as `CV=`; otherwise the window
-  refuses to open (`patworks:app:HeldData`, `patworks:app:HeldSplits`) and
-  says why. The generated code reads the held model as an input, as it
-  reads `fitted`: under the name it had where it was held, or `heldModel`
-  (and `heldCV`) when the script already reads that name, or `HeldName=`
-  (`HeldCVName=`). Nothing is refitted: the window fits nothing, and a
+  cohorts, and be the same kind of model; otherwise the window refuses to
+  open (`patworks:app:HeldData`, `patworks:app:HeldModel`) and says why. A
+  regression comparison uses no CV, so `CV=` may be any. A classifier's
+  held CV on other splits than `CV=` does not stop the window either: the
+  cohort rows are still compared with McNemar's test, and only the test of
+  the two cross-validations is refused, with its reason in the note and in
+  `Comparison.CVMessage`. The generated code reads the held model as an
+  input, as it reads `fitted`: under the name it had where it was held, or
+  `heldModel` when the script already reads that name, or `HeldName=`. A
+  classifier's held CV is read as `heldCV` (or `HeldCVName=`) unless it is
+  `CV=` itself (this model held in this window). Nothing is refitted: the window fits nothing, and a
   refit would not be the model you held. The plot title and the tables say
   *held model* instead of *baseline*.
 

@@ -976,10 +976,12 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(second.Held, baseline);
         end
 
-        function aHeldModelOnOtherDataOrSplitsIsRefused(testCase)
+        function aHeldModelOnOtherDataIsRefusedOtherSplitsOnlyRefuseTheCVTest(testCase)
             % The held model must come from the same rows, references and
-            % cohorts, and its CV from the splits of CV=; for classifiers
-            % the two CVs are then tested with McNemar's test.
+            % cohorts (HeldData) and be of the same kind (HeldModel). A
+            % held CV on other splits opens the window: the cohort rows
+            % are compared and only McNemar's test of the CVs is refused,
+            % with its reason (review 2026-12-14).
             d = irisWithTest();
             cal = d.role("calibration");
             model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
@@ -995,8 +997,6 @@ classdef AppValidationTest < matlab.unittest.TestCase
             first = testCase.launch(baseline, d, CV=baselineCV);
             first.holdModel();
             restore = first.result().Restore;
-            testCase.verifyError(@() patworks.app.Validation(fitted, d, CV=cvOther, Restore=restore, ...
-                Visible="off"), 'patworks:app:HeldSplits');
             testCase.verifyError(@() patworks.app.Validation(fitted, cal, CV=cv, Restore=restore, ...
                 Visible="off"), 'patworks:app:HeldData');
             [data, pls] = study();
@@ -1023,6 +1023,82 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "pairedClassifierComparison(heldCV, cv, ModelNames=");
             testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv, heldModel=baseline, ...
                 heldCV=baselineCV), decisions(second.result()));
+
+            % Other splits: the window opens, the cohort rows are tested,
+            % the CV test is refused and says why; the code does the same.
+            split = testCase.launch(fitted, d, CV=cvOther, Restore=restore);
+            split.showView("compare");
+            c = split.result().Comparison;
+            testCase.verifyEqual(c.Test, "McNemar");
+            testCase.verifyEqual(c.Paired.Summary{1, names}, expected.Summary{1, names}, AbsTol=1e-12);
+            testCase.verifyEmpty(c.CVPaired);
+            testCase.verifySubstring(c.CVMessage, "same splits");
+            note = string(control(split, 'CompareNote').Text);
+            testCase.verifySubstring(note, "McNemar's test of the cross-validations was not run: ");
+            code = split.generateCode();
+            testCase.verifySubstring(code, "comparison.CVMessage = ");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cvOther, heldModel=baseline, ...
+                heldCV=baselineCV), decisions(split.result()));
+        end
+
+        function aRegressionHoldIgnoresTheCVSplits(testCase)
+            % A regression comparison uses no CV: a Restore holding a model
+            % opens in a window whose CV= is on other splits, and compares.
+            [data, fitted, baseline, cv] = study();
+            cal = data.role("calibration");
+            other = patworks.modelSelection.makeSplits(24, Method="venetian", NumFolds=3);
+            cvOther = patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS( ...
+                NumComponents=2)}), cal, cal.Y(:, 1), Splits=other, Scoring="rmse", NJobs=1);
+            first = testCase.launch(baseline, data, CV=cv, NumSimulations=0);
+            first.holdModel();
+            second = testCase.launch(fitted, data, CV=cvOther, NumSimulations=0, Restore=first.result().Restore);
+            testCase.verifyEqual(second.Held, baseline);
+            second.showView("compare");
+            rows = find(string(data.Samples.Role) == "test");
+            baselineAll = predict(baseline, data);
+            fittedAll = predict(fitted, data);
+            a = table("row " + rows, string(data.Samples.SampleID(rows)), data.Y(rows, 1), baselineAll(rows), ...
+                'VariableNames', {'SampleID', 'SpecimenID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = fittedAll(rows);
+            expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
+            testCase.verifyEqual(second.result().Comparison.Summary, expected.Summary);
+            code = second.generateCode();
+            testCase.verifyFalse(contains(code, "heldCV"));
+            testCase.verifyEqual(runScript(code, data=data, fitted=fitted, cv=cvOther, heldModel=baseline), ...
+                decisions(second.result()));
+        end
+
+        function thisModelHeldWithAnotherCVIsReadAsHeldCV(testCase)
+            % This window's model held with a CV that is not CV= (the same
+            % splits, another run): the code reads that CV as heldCV and
+            % reproduces result(); Hold stays on (it would hold CV=).
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), Splits=splits, NJobs=1);
+            rerun = cv;
+            rerun.Note = "another run on the same splits";   % not isequal to cv
+            first = testCase.launch(fitted, d, CV=cv);
+            first.holdModel();
+            second = testCase.launch(fitted, d, CV=rerun, Restore=first.result().Restore);
+            testCase.verifyEqual(second.Held, fitted);
+            testCase.verifyEqual(string(control(second, 'HoldModel').Enable), "on");
+            second.showView("compare");
+            c = second.result().Comparison;
+            testCase.verifyNotEmpty(c.CVPaired);
+            code = second.generateCode();
+            testCase.verifySubstring(code, "pairedClassifierComparison(heldCV, cv, ModelNames=");
+            testCase.verifySubstring(code, "baselinePredicted = predict(fitted, data);");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=rerun, heldCV=cv), ...
+                decisions(second.result()));
+            % In its own window the held CV is CV= itself.
+            first.showView("compare");
+            code = first.generateCode();
+            testCase.verifyFalse(contains(code, "heldCV"));
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv), decisions(first.result()));
         end
 
         function escStopsAnAssessmentAndKeepsNothing(testCase)

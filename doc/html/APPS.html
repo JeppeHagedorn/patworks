@@ -1039,12 +1039,17 @@ on another model of the same data with that Restore and Compare pairs
 the two on the same cohort rows (for a classifier, the held model's CV
 with <code>CV=</code> as well, McNemar's test on the same folds). The held model
 must come from a window on the same rows, references, response and
-cohorts, and its CV from the same splits as <code>CV=</code>; otherwise the window
-refuses to open (<code>patworks:app:HeldData</code>, <code>patworks:app:HeldSplits</code>) and
-says why. The generated code reads the held model as an input, as it
-reads <code>fitted</code>: under the name it had where it was held, or <code>heldModel</code>
-(and <code>heldCV</code>) when the script already reads that name, or <code>HeldName=</code>
-(<code>HeldCVName=</code>). Nothing is refitted: the window fits nothing, and a
+cohorts, and be the same kind of model; otherwise the window refuses to
+open (<code>patworks:app:HeldData</code>, <code>patworks:app:HeldModel</code>) and says why. A
+regression comparison uses no CV, so <code>CV=</code> may be any. A classifier's
+held CV on other splits than <code>CV=</code> does not stop the window either: the
+cohort rows are still compared with McNemar's test, and only the test of
+the two cross-validations is refused, with its reason in the note and in
+<code>Comparison.CVMessage</code>. The generated code reads the held model as an
+input, as it reads <code>fitted</code>: under the name it had where it was held, or
+<code>heldModel</code> when the script already reads that name, or <code>HeldName=</code>. A
+classifier's held CV is read as <code>heldCV</code> (or <code>HeldCVName=</code>) unless it is
+<code>CV=</code> itself (this model held in this window). Nothing is refitted: the window fits nothing, and a
 refit would not be the model you held. The plot title and the tables say
 <em>held model</em> instead of <em>baseline</em>.</p>
 <pre><code class="language-matlab">first = patworks.app.Validation(fitted, d, NumSimulations=0, Visible=&quot;off&quot;);

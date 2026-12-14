@@ -65,9 +65,11 @@ classdef Validation < patworks.app.internal.AppWindow
     %   and Compare pairs the held model with the new one on the same
     %   cohort rows (and, for classifiers, the held model's CV with CV= on
     %   the same splits: McNemar's test). The held model must come from a
-    %   window on the same data, response and cohorts, and its CV (if any)
-    %   from the same splits as CV=: otherwise the window refuses it
-    %   (patworks:app:HeldData, patworks:app:HeldSplits). The code reads
+    %   window on the same data, response and cohorts, otherwise the
+    %   window refuses it (patworks:app:HeldData, patworks:app:HeldModel).
+    %   A held CV on other splits than CV= does not stop the window: the
+    %   cohort rows are compared, and the test of the two CVs is refused
+    %   with its reason (result(APP).Comparison.CVMessage). The code reads
     %   the held model as an input, under the name it had where it was
     %   held (HeldName=; heldModel when that name is taken), as it reads
     %   the fitted model: nothing is refitted.
@@ -518,7 +520,7 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             held = obj.heldFromThis();
-            if ~isempty(obj.State.Held) && obj.State.Held.Stamp == held.Stamp
+            if ~isempty(obj.State.Held) && obj.isHeldHere(obj.State.Held)
                 obj.setStatus("This model is already held as the baseline.");
                 return
             end
@@ -1612,7 +1614,7 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             held = struct('Model', obj.Fitted, 'Name', W.codeName(obj.Names.Fitted, "fitted"), ...
                 'CV', cv, 'CVName', cvName, 'Label', obj.modelLabel(), 'Task', obj.Task, ...
-                'Data', obj.dataStamp(), 'Splits', obj.splitsStamp(obj.CV), ...
+                'Data', obj.dataStamp(), ...
                 'Stamp', obj.fittedStamp());
         end
 
@@ -1628,10 +1630,13 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function checkHeld(obj, held)
-            % The held model must be of this kind, validated on these rows,
-            % references and cohorts, and its CV (if any) made on the splits
-            % of CV=, so that the comparison pairs the same rows and folds.
-            required = ["Model", "Name", "CV", "CVName", "Label", "Task", "Data", "Splits", "Stamp"];
+            % The held model must be of this kind and validated on these
+            % rows, references and cohorts, so that the comparison pairs
+            % the same rows. A classifier's held CV on other splits than
+            % CV= is not refused here: the cohort rows are still compared,
+            % and McNemar's test of the two CVs is refused with its reason
+            % (pairedClassifierComparison, CVMessage).
+            required = ["Model", "Name", "CV", "CVName", "Label", "Task", "Data", "Stamp"];
             if ~isstruct(held) || ~isscalar(held) || ~all(isfield(held, cellstr(required)))
                 error('patworks:app:HeldModel', ...
                     'The held model must come from holdModel of a Validation window (State.Held of its Restore).');
@@ -1646,26 +1651,6 @@ classdef Validation < patworks.app.internal.AppWindow
                     'rows, references, response or cohorts than this window has. A paired comparison ' ...
                     'needs the same cohort rows (and McNemar''s test the same samples): open this ' ...
                     'window on the data the model was held with.'], held.Label);
-            end
-            here = obj.splitsStamp(obj.CV);
-            if string(held.Splits) ~= "" && here ~= "" && string(held.Splits) ~= here
-                error('patworks:app:HeldSplits', ['The held model (%s) was cross-validated on other splits ' ...
-                    'than CV= of this window: its CV and this one would not pair fold by fold (McNemar''s ' ...
-                    'test of the cross-validations needs the same splits). Pass a CV= made with the ' ...
-                    'splits of the held model''s CV.'], held.Label);
-            end
-        end
-
-        function stamp = splitsStamp(~, cv)
-            % Fingerprint of the splits of a crossValidate result ("" without one).
-            stamp = "";
-            if isempty(cv)
-                return
-            end
-            if isfield(cv, 'Splits') && ~isempty(cv.Splits)
-                stamp = patworks.app.internal.AppWindow.fingerprint(cv.Splits);
-            elseif isfield(cv, 'FoldIDs') && ~isempty(cv.FoldIDs)
-                stamp = patworks.app.internal.AppWindow.fingerprint(cv.FoldIDs);
             end
         end
 
@@ -2360,16 +2345,34 @@ classdef Validation < patworks.app.internal.AppWindow
                 [n.Held, lines] = patworks.app.internal.scriptName(n.Held, lines, assigned);
                 lines(end+1) = "% " + n.Held + ": the model held as the baseline (" + held.Label + ...
                     "), as it was where it was held; result(...).Restore.State.Held.Model has it";
-                if ~isempty(held.CV) && ~isempty(obj.CV) && obj.Task == "classification"
-                    given = obj.Names.HeldCV;
-                    if strlength(given) == 0
-                        given = held.CVName;
-                    end
-                    n.HeldCV = freeName(W.codeName(given, "heldCV"), "heldCV", [taken, n.Held]);
-                    [n.HeldCV, lines] = patworks.app.internal.scriptName(n.HeldCV, lines, assigned);
-                    lines(end+1) = "% " + n.HeldCV + ": the held model's crossValidate result (the splits of " + ...
-                        n.CV + ")";
+            end
+            % The held model's CV, when the code cannot use CV= in its place
+            % (held in another window, or this model held with another CV).
+            held = obj.State.Held;
+            if ~isempty(held) && obj.ownsHeldCV(held)
+                taken = [n.Data, n.Fitted, n.CV, n.Baseline, n.BaselineCV, n.Y, n.Held];
+                given = obj.Names.HeldCV;
+                if strlength(given) == 0
+                    given = held.CVName;
                 end
+                n.HeldCV = freeName(W.codeName(given, "heldCV"), "heldCV", taken);
+                [n.HeldCV, lines] = patworks.app.internal.scriptName(n.HeldCV, lines, assigned);
+                lines(end+1) = "% " + n.HeldCV + ": the held model's crossValidate result " + ...
+                    "(result(...).Restore.State.Held.CV has it)";
+            end
+        end
+
+        function tf = ownsHeldCV(obj, held)
+            % A classifier's held CV that Compare tests and that is not CV= itself.
+            tf = obj.Task == "classification" && ~isempty(obj.CV) && ~isempty(held.CV) && ...
+                ~(obj.isThisModel(held) && isequal(held.CV, obj.CV));
+        end
+
+        function tf = isHeldHere(obj, held)
+            % HELD is what holdModel would hold now: this model and, for a classifier, this CV=.
+            tf = obj.isThisModel(held);
+            if tf && obj.Task == "classification"
+                tf = isequal(held.CV, obj.CV);
             end
         end
 
@@ -2614,10 +2617,10 @@ classdef Validation < patworks.app.internal.AppWindow
             % Likewise for the baseline's cross-validation.
             if isempty(state.Held)
                 name = n.BaselineCV;
-            elseif obj.isThisModel(state.Held) && isequal(state.Held.CV, obj.CV)
-                name = n.CV;
-            else
+            elseif obj.ownsHeldCV(state.Held)
                 name = n.HeldCV;
+            else
+                name = n.CV;
             end
         end
 
@@ -2976,7 +2979,7 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.syncAssessButton();
             held = ~isempty(state.Held);
             obj.UI.Release.Enable = matlab.lang.OnOffSwitchState(held);
-            obj.UI.Hold.Enable = matlab.lang.OnOffSwitchState(~held || ~obj.isThisModel(state.Held));
+            obj.UI.Hold.Enable = matlab.lang.OnOffSwitchState(~held || ~obj.isHeldHere(state.Held));
             inputs = obj.inputSummary();
             if ~strcmp(obj.UI.Inputs.Text, inputs)
                 set(obj.UI.Inputs, 'Text', char(inputs), 'Tooltip', char(inputs));

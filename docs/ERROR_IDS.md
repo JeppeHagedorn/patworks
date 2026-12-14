@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1255 identifiers (1221 errors, 35 warnings).
+build: 1254 identifiers (1220 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -124,7 +124,6 @@ build: 1255 identifiers (1221 errors, 35 warnings).
 | `patworks:app:GuideLevel` | error | The guide needs a finite level. *(+1 other message)* | `patworks.app.Data` |
 | `patworks:app:HeldData` | error | *(built at run time)* | `patworks.app.Validation` |
 | `patworks:app:HeldModel` | error | The held model must come from holdModel of a Validation window (State.Held of its Restore). *(+1 other message)* | `patworks.app.Validation` |
-| `patworks:app:HeldSplits` | error | *(built at run time)* | `patworks.app.Validation` |
 | `patworks:app:InputStamps` | error | InputStamps must be inputStamps(WS, "%s"): a struct with fields %s. | `patworks.app.WorkflowState` |
 | `patworks:app:LabelSize` | error | LABELS must hold one class per row of X (%d). *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Validation` |
 | `patworks:app:LabelsWithData` | error | A SpectralData carries its classes in its class column (Samples.Class or ClassColumn). | `patworks.app.Classification` |
