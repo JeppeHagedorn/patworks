@@ -201,6 +201,47 @@ classdef RobustCoreTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(legacy(42), modelOD(42));
         end
 
+        function consistentSpanRejectsAModelOffTheSpan(testCase)
+            % A span is used only when the model's loadings and centre lie
+            % on it up to rounding: a tilt of 0.014 or a centre 0.029 off
+            % the span (a reweighted subset that differs from the rows the
+            % estimate used) drops it; a rotation within the span and a
+            % centre shifted along it keep it.
+            stream = RandStream('mt19937ar', 'Seed', 41);
+            [Q, ~] = qr(randn(stream, 6));
+            X = (randn(stream, 70, 2) .* [2 1]) * Q(:, 1:2).' + 5;
+            span = patworks.internal.robust.orthogonalSpan(X, 2);
+            testCase.assertNotEmpty(span);
+            M = max(abs(X), [], 'all');
+            rotation = [cos(0.3) -sin(0.3); sin(0.3) cos(0.3)];
+            inSpan = span.Basis * rotation;
+            testCase.verifyNotEmpty(patworks.internal.robust.consistentSpan(span, inSpan, ...
+                span.Center + 0.5 * Q(:, 1).', M));
+            tilted = inSpan;
+            tilted(:, 2) = cos(0.0138) * tilted(:, 2) + sin(0.0138) * Q(:, 3);
+            testCase.verifyEmpty(patworks.internal.robust.consistentSpan(span, tilted, span.Center, M));
+            testCase.verifyEmpty(patworks.internal.robust.consistentSpan(span, inSpan, ...
+                span.Center + 0.029 * Q(:, 3).', M));
+        end
+
+        function orthogonalSpanCoversTheRoundingOfLongMeans(testCase)
+            % 1000 rows of 1000 variables, offset 1e4, exact rank 2: the
+            % rounding of the column means adds a rank-one error that grows
+            % with the number of rows. The span is found; a genuine third
+            % direction whose row coefficients are 1e-10 of the largest
+            % entry still counts as rank.
+            stream = RandStream('mt19937ar', 'Seed', 43);
+            X = 1e4 + (randn(stream, 1000, 2) .* [2 1]) * randn(stream, 2, 1000);
+            [span, rank] = patworks.internal.robust.orthogonalSpan(X, 2);
+            testCase.verifyEqual(rank, 2);
+            testCase.verifyNotEmpty(span);
+            direction = randn(stream, 1, 1000);
+            direction = direction / norm(direction);
+            [~, rank] = patworks.internal.robust.orthogonalSpan( ...
+                X + 1e-6 * randn(stream, 1000, 1) * direction, 2);
+            testCase.verifyEqual(rank, 3);
+        end
+
         function orthogonalSpanRankIgnoresTheRoundingOfOffsetEntries(testCase)
             % Offset spectra (offset 1, variation 0.01) of exact rank 2: the
             % storage and centring rounding of entries of size 1 is far

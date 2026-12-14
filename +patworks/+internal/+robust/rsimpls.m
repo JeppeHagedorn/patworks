@@ -152,7 +152,11 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     else
         spanRows = jointModel.SubspaceRows;
     end
+    % The span is used only when the X loadings S_xx*R and the centre agree
+    % with it (consistentSpan).
     span = patworks.internal.robust.orthogonalSpan(X(spanRows, :), fitted);
+    span = patworks.internal.robust.consistentSpan(span, Sxx * rotations, xCenter, ...
+        max(max(abs(X), [], 'all'), max(abs(xCenter))));
     if ~isempty(span)
         xCenter = span.Center + ((xCenter - span.Center) * span.Basis) * span.Basis.';
     end

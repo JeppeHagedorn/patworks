@@ -114,7 +114,17 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             center = center0 + mcd.Center * V.';
             initialSubset = mcd.Subset;
             mcdWeights = mcd.Weights;
-            subspaceRows = logical(mcdWeights);
+            % The rows the estimate was computed from: the reweighted rows,
+            % or the raw H-subset when fastMCD kept the raw estimate (exact
+            % fit, or a singular reweighted covariance). Those may differ:
+            % the raw subset can hold rows off the plane that reweighting
+            % drops.
+            if isequal(mcd.Center, mcd.RawCenter)
+                subspaceRows = false(n, 1);
+                subspaceRows(mcd.Subset) = true;
+            else
+                subspaceRows = logical(mcdWeights);
+            end
         else
             route = "projection-pursuit";
             [outlyingness, numDirections] = projectionOutlyingness(Z, h, numTrials, stream);
@@ -141,6 +151,10 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             % The loadings span the refined rows' subspace when those have
             % rank K or more; with fewer, the remaining directions carry
             % the scatter of the MCD weighted rows' scores too.
+            % (Not reached in practice: with refined rows of rank below K
+            % their scores have a zero-variance direction and the MCD
+            % eigenvalue check raises DegenerateSubset. Kept so that the
+            % span check below sees every row the scatter depends on.)
             subspaceRows = refinedSubset;
             [~, refinedRank] = patworks.internal.robust.orthogonalSpan( ...
                 Z(refinedSubset, :), k, magnitude(refinedSubset));
@@ -166,7 +180,10 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     % that of the mean over every row, gross outliers included) is removed
     % by putting the centre on their affine span, a change at rounding
     % level, and orthogonal distances are distances to that span.
+    % The span is used only when the model agrees with it (consistentSpan).
     [span, ~] = patworks.internal.robust.orthogonalSpan(X(subspaceRows, :), k);
+    span = patworks.internal.robust.consistentSpan(span, loadings, center, ...
+        max(max(abs(X), [], 'all'), max(abs(center))));
     roundingLevel = 0;
     if ~isempty(span)
         basis = span.Basis;

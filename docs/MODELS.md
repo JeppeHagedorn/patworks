@@ -1596,8 +1596,13 @@ reports the unrounded OD.
 *Which OD.* When the rows that define the model's subspace and centre have
 rank exactly `NumComponentsFitted` (A), `OrthogonalSpan` holds their span:
 an orthonormal basis B with its singular values. The defining rows are all
-rows for `Alpha=1`; for RobustPCA the MCD reweighted rows or the ROBPCA
-refined subset; for RobustPLS those of the joint ROBPCA. The model's
+rows for `Alpha=1`; for RobustPCA the MCD reweighted rows (the raw
+h-subset when FAST-MCD keeps its raw estimate) or the ROBPCA refined
+subset; for RobustPLS those of the joint ROBPCA. The span is used only when
+the model agrees with it: its loadings' span (RobustPLS: of S_xx·R) within
+τ = 64·p·eps·(σ₁/σ_A)² of B, and its centre off the span by at most the
+rounding of a mean plus τ times its shift along it (Davis–Kahan bounds for
+loadings from a covariance matrix). Otherwise the model's own OD is used. The model's
 projector (P·P' for RobustPCA, R·P' for RobustPLS) is then the identity on
 span(B) in exact arithmetic, so the model's OD equals the distance to that
 affine span, and that is what is reported: ‖d − (dB)B'‖ with d = x − x̄. The
@@ -1617,9 +1622,10 @@ the backward error of their centring and SVD (N rows), which tilts basis
 vector j by about s·eps/σⱼ. Without it, the level is
 64·√p·eps(m)·(1 + ‖RP'‖₂). Models saved by 1.0.0 have no span and add
 2·`OrthogonalRoundingLevel`·‖d‖. The rank test for the span counts
-singular values above max(max(N,p)·eps(σ₁), 4·√(Np)·eps(max|x|)): the
-second term is the entries' own rounding, so offset spectra are not given
-extra rank. On data of rank A the cutoff is 0 and every row in the span is
+singular values above max(max(N,p)·eps(σ₁), (4 + 4·log₂N)·√(Np)·eps(max|x|)):
+the second term is the entries' own rounding and that of the column means,
+so offset spectra are not given extra rank, while a genuine direction with
+coefficients of 1e-10 of the largest entry still counts. On data of rank A the cutoff is 0 and every row in the span is
 an orthogonal inlier. `OrthogonalRoundingLevel` is ‖B' − B'RP'‖₂, the
 model's projector error on the span, reported for information. ROBPCA's
 projection-pursuit refinement takes its initial subspace from the singular

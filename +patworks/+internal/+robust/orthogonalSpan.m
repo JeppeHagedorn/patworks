@@ -18,15 +18,26 @@ function [span, rank] = orthogonalSpan(X, A, magnitude)
     %   max(abs(X), [], 2).
     %
     %   Rank threshold: singular values at most
-    %       max(max(n,p)*eps(s1), 4*sqrt(n*p)*eps(max(M)))
+    %       max(max(n,p)*eps(s1), (4 + 4*log2(n))*sqrt(n*p)*eps(max(M)))
     %   are rounding. The first term is the threshold of centeredRank (the
     %   backward error of the SVD). The second covers the entries' own
     %   rounding, which scales with their magnitude and not with the
-    %   centred spread: storage and centring perturb every entry by at most
-    %   about 1.5*eps(max(M)), a matrix of Frobenius norm at most
-    %   1.5*sqrt(n*p)*eps(max(M)), which by Weyl's inequality moves every
-    %   singular value by no more than that. Without it, offset spectra
-    %   (offset 1, variation 0.01) count that rounding as extra rank.
+    %   centred spread (without it, offset spectra with offset 1 and
+    %   variation 0.01 count that rounding as extra rank). Storage and the
+    %   centring subtraction perturb every entry by at most about
+    %   1.5*eps(max(M)), a matrix of Frobenius norm at most
+    %   1.5*sqrt(n*p)*eps(max(M)). The rounding delta of the column means
+    %   adds the rank-one matrix 1*delta' of norm sqrt(n)*||delta||; a sum
+    %   of n terms of size at most max(M) has relative error about
+    %   log2(n)*eps for pairwise summation and grows like sqrt(n)*eps for
+    %   a sequential one with random rounding, so ||delta|| is taken as at
+    %   most 4*log2(n)*sqrt(p)*eps(max(M)) (for n = 1000 that is 40, above
+    %   the 18 of a sequential sum). By Weyl's inequality these move every
+    %   singular value by no more than their norms. A genuine direction is
+    %   still counted unless it is this small: with n = p = 1000 and
+    %   max(M) = 1e4 the threshold is 8e-8, while a direction whose row
+    %   coefficients have size 1e-10*max(M) has a singular value of about
+    %   3e-5.
     %
     %   See also patworks.internal.robust.orthogonalDistance,
     %   patworks.internal.robust.centeredRank
@@ -46,7 +57,7 @@ function [span, rank] = orthogonalSpan(X, A, magnitude)
         return
     end
     largest = max(magnitude, [], 'all');
-    threshold = max(max(n, p) * eps(values(1)), 4 * sqrt(n * p) * eps(largest));
+    threshold = max(max(n, p) * eps(values(1)), (4 + 4 * log2(n)) * sqrt(n * p) * eps(largest));
     rank = nnz(values > threshold);
     if A < 1 || rank ~= A
         return

@@ -51,8 +51,18 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
   - Offset spectra (offset 1, variation 0.01, 50 variables): the rank test
     of the defining rows counted the entries' rounding as rank (3 or 4
     instead of 2 in 19 of 20 emulated sets), so no span was found. The
-    threshold now also covers 4·√(Np)·eps(max|x|); the span is found, the
-    cutoff is 0 and no row is flagged.
+    threshold now also covers (4 + 4·log₂N)·√(Np)·eps(max|x|), the
+    rounding of the entries and of the column means (with N = p = 1000
+    and offset 1e4 a sequentially summed mean gave σ₃ 1.3 to 2.3 times the
+    term without log₂N); the span is found, the cutoff is 0 and no row is
+    flagged.
+  - A span is used only when the model's loadings and centre agree with it
+    up to rounding (otherwise the model's own OD). With FAST-MCD keeping
+    its raw h-subset estimate, the reweighted rows (70 planar rows of 75,
+    5 off-plane rows dropped) gave a span 0.014 off the loadings and moved
+    the centre by 0.029, so in-span rows with a model residual of up to
+    0.11 were reported at OD 0; the defining rows are now the raw subset
+    in that case, and the agreement check catches any other mismatch.
   - ROBPCA projection-pursuit refinement: the initial subspace now comes
     from the singular vectors of the centred initial subset, not the
     eigenvectors of its covariance (accurate only to eps·cond² in a weak

@@ -223,6 +223,34 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             end
         end
 
+        function pcaReportedDistanceMatchesTheModelWhenMcdKeepsItsRawSubset(testCase)
+            % 70 rows on a plane (offset 5) and 30 rows off it by 0.3 to 3.
+            % FAST-MCD's raw subset can hold some off-plane rows that its
+            % reweighting drops; when the reweighted covariance is singular
+            % the raw estimate is kept, so the span of the reweighted rows
+            % is not the model's. The reported OD must then be the model's
+            % residual (the span is not used), and the centre is not moved.
+            p = 6;
+            for seed = 1:5
+                stream = RandStream('mt19937ar', 'Seed', 1100 + seed);
+                [Q, ~] = qr(randn(stream, p));
+                planar = (randn(stream, 70, 2) .* [2 1]) * Q(:, 1:2).' + 5;
+                offPlane = (randn(stream, 30, 2) .* [2 1]) * Q(:, 1:2).' + 5 + ...
+                    (0.3 + 2.7 * rand(stream, 30, 1)) .* (randn(stream, 30, 4) * Q(:, 3:6).') / 2;
+                X = [planar; offPlane];
+                model = fit(patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed), X);
+                label = sprintf('seed %d', seed);
+                D = diagnostics(model, X);
+                scale = max(abs(X), [], 'all');
+                testCase.verifyEqual(D.OrthogonalDistance, sqrt(sum(D.Residuals .^ 2, 2)), label, ...
+                    AbsTol=1e-9 * scale);
+                if ~isempty(model.OrthogonalSpan)
+                    B = model.OrthogonalSpan.Basis;
+                    testCase.verifyLessThan(norm(B.' - (B.' * model.XLoadings) * model.XLoadings.'), 1e-9, label);
+                end
+            end
+        end
+
         function pcaOffsetSpectraOfRankAHaveAZeroCutoff(testCase)
             % Spectra with offset 1 and variation 0.01, of exact rank 2:
             % the rounding of the entries counts as rank under a threshold
