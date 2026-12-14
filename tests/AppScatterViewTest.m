@@ -45,6 +45,21 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             inside.setPoints([1; 2], [1; 2], ["Calibration"; "Test"]);
             testCase.verifyEqual(string(inside.Axes.Legend.Location), "northwest");
             testCase.verifyEqual(string(inside.Axes.Legend.Orientation), "vertical");
+            % "corner": the corner the points leave clearest, chosen in
+            % MATLAB (MATLAB's "best" is placed by the browser); it moves
+            % when the points do.
+            corner = patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), LegendLocation="corner");
+            testCase.addTeardown(@() delete(corner));
+            x = [0.1; 0.15; 0.2; 0.9; 0.95; 1];
+            corner.setPoints(x, x, repmat("Calibration", 6, 1));
+            testCase.verifyTrue(ismember(string(corner.Axes.Legend.Location), ["northwest", "southeast"]));
+            first = string(corner.Axes.Legend.Location);
+            corner.setPoints(x, 1 - x, repmat("Calibration", 6, 1));
+            second = string(corner.Axes.Legend.Location);
+            testCase.verifyTrue(ismember(second, ["northeast", "southwest"]), second);
+            testCase.verifyNotEqual(second, first);
+            testCase.verifyError(@() patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), ...
+                LegendLocation="best"), 'MATLAB:validators:mustBeMember');
         end
 
         function aFixedHeaderNeverChangesTheAxesTitle(testCase)

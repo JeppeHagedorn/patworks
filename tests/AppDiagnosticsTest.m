@@ -580,9 +580,13 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             info = string(app.Views.Map.InfoString);
             testCase.verifySubstring(info, sprintf('T² %.3g calibration', L.T2CalibrationLimit));
             testCase.verifySubstring(info, sprintf('%.3g new rows', L.T2PredictionLimit));
-            % Each upper tile has its own legend, inside its axes.
-            testCase.verifyEqual(string(app.Axes.Map.Legend.Location), "best");
-            testCase.verifyEqual(string(app.Axes.Predictions.Legend.Location), "best");
+            % Each upper tile has its own legend, inside its axes, in the
+            % corner its points leave clearest as MATLAB works it out
+            % (never "best", which the browser places).
+            for ax = [app.Axes.Map, app.Axes.Predictions]
+                testCase.verifyEqual(string(ax.Legend.Location), ...
+                    patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.48 0.34]));
+            end
             % Without new rows there is one limit, the calibration one.
             cal = d.role("calibration");
             only = testCase.launch(fitted, cal);
@@ -1224,6 +1228,56 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), app.ModelLabel + " scores 1");
         end
 
+        function theSampleTableIsInsideTheWindow(testCase)
+            % The plot area is as high as the window at the usual sizes:
+            % the hidden help overlay sat in a 'fit' row the plots
+            % spanned, so its wrapped text made them taller than the
+            % window and the sample table fell below its edge. Its own
+            % least height (700 px) leaves a 1024x768 window unscrolled.
+            [d, fitted] = beerPLS();
+            for windowSize = [1024 768; 1280 800].'
+                app = testCase.launch(fitted, d, Position=[40 40 windowSize.']);
+                sampleTable = control(app, 'SampleTable');
+                box = settledBox(sampleTable);
+                height = app.Figure.Position(4);
+                label = sprintf('%dx%d (figure height %d): table at %s', windowSize(1), windowSize(2), ...
+                    round(height), mat2str(round(box)));
+                testCase.verifyGreaterThan(box(4), 100, label);
+                testCase.verifyGreaterThanOrEqual(box(2), patworks.app.internal.AppTheme.StatusHeight - 1, label);
+                testCase.verifyLessThanOrEqual(box(2) + box(4), height + 1, label);
+                % Showing the help changes no row: the table stays put.
+                app.showHelp(true);
+                testCase.verifyEqual(settledBox(sampleTable), box, AbsTol=1, label);
+                closeApp(app);
+            end
+        end
+
+        function legendsTakeTheirCornerInMatlab(testCase)
+            % The lower plot's legend is made once and gets its entries
+            % and its corner from MATLAB on every draw (a legend() call
+            % each draw rebuilt it with default sizes); no legend of the
+            % window is placed by the browser ("best").
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.selectSample(12);
+            first = app.Graphics.Legend;
+            corners = ["northeast", "northwest", "southeast", "southwest"];
+            for kind = ["variance", "coefficients", "qcontrib", "lvpath"]
+                app.showDrill(kind);
+                legendHandle = app.Axes.Drill.Legend;
+                testCase.verifySameHandle(legendHandle, first, kind);
+                testCase.verifyEqual(string(legendHandle.Visible), "on", kind);
+                testCase.verifyTrue(ismember(string(legendHandle.Location), corners), kind);
+                testCase.verifyEqual(string(legendHandle.Location), ...
+                    patworks.plotting.internal.chooseCorner(app.Axes.Drill, BoxSize=[0.4 0.34]), kind);
+            end
+            for ax = reshape(findall(app.Figure, 'Type', 'axes'), 1, [])
+                if ~isempty(ax.Legend)
+                    testCase.verifyNotEqual(string(ax.Legend.Location), "best", ax.Tag);
+                end
+            end
+        end
+
         function theModelTextWrapsInARowOfFixedHeight(testCase)
             % A wrapping label in a 'fit' row is sized by the browser's
             % measurement, which a hidden window can take before it has
@@ -1635,6 +1689,27 @@ end
 
 function remember(map, k)
     map(k) = true;
+end
+
+function box = settledBox(component)
+    % Pixel position of COMPONENT in its figure once the layout has stopped
+    % changing: a hidden window lays out after an exportapp capture, and
+    % asynchronously after drawnow returns (as AppPreprocessingTest).
+    fig = ancestor(component, 'figure');
+    file = [tempname '.png'];
+    exportapp(fig, file);
+    delete(file);
+    previous = NaN(1, 4);
+    started = tic;
+    while true
+        drawnow;
+        pause(0.1);
+        box = getpixelposition(component, true);
+        if all(abs(box - previous) < 0.5) || toc(started) > 3
+            return
+        end
+        previous = box;
+    end
 end
 
 function closeApp(app)

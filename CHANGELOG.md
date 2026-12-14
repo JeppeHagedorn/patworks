@@ -5,6 +5,23 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Diagnostics: the sample table is inside the window at 1024x768 and
+  1280x800. The hidden help overlay sat in a `'fit'` row that the plots
+  spanned, so its wrapped text made the plots taller than the window. The
+  overlay now lies over the right of the plots at their height, scrolls
+  when the list is long, and sets no row's size in any window. Diagnostics
+  and Variable selection keep a plot area at least 700 px high; a
+  shorter window scrolls it rather than shrinking the tiles until they
+  cannot be read.
+- Diagnostics legends are placed by MATLAB. The upper plots' legends used
+  MATLAB's `"best"`, which the browser placed while the window was being
+  sized. They now go in the corner that the points and curves leave
+  clearest, worked out in MATLAB from the data each time it changes. The
+  lower plot's legend is made once and gets its entries and corner on
+  each draw. Before, it was rebuilt with default sizes by a `legend` call
+  on every draw. Its Q and T² contribution axis label is shortened to
+  "Q amplitude" / "T² amplitude", because the long label was cut off; the
+  info line now says that the squares sum to the table's Q or T².
 - Diagnostics and Explore: the model text and the selection text wrap in
   rows of a fixed height that fits their lines, set with the text, rather
   than rows sized by the browser's measurement of the wrapped text.

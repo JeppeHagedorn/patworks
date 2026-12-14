@@ -977,6 +977,13 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             end
         end
 
+        function height = minimumPlotHeight(~)
+            % Two stacked tiles over the 250 px comparison row: below
+            % 700 px the run heatmap gets too small to read, so a shorter
+            % window scrolls (a 1024x768 window has 724 px, so it does not).
+            height = 700;
+        end
+
         function tf = hasRuns(~)
             % Long runs: the status bar has Stop.
             tf = true;

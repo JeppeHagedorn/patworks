@@ -165,7 +165,7 @@ Behaviour, enforced by a shared base `patworks.app.internal.AppWindow`
    update (compute / draw, ms).
 9. **Keyboard**: arrow keys move selection in lists; `Delete` removes;
    `Ctrl+C` copies code when no text field has focus; `F1` toggles a help
-   overlay (top right of the plots) that lists the shortcuts and mouse
+   overlay (right of the plots, scrolling) that lists the shortcuts and mouse
    actions and has an "Open the guide" button for the window's guide page.
 10. **Lifecycle**: `close(w)` / `delete(w)`; `isvalid` after close is false.
 11. **Timings**: `w.Timings` table (action, compute ms, draw ms), as in the

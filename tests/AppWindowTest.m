@@ -316,7 +316,25 @@ classdef AppWindowTest < matlab.unittest.TestCase
             % An overlay on the plots: it takes no width from them.
             testCase.verifyEqual(panel.Layout.Column, 2);
             testCase.verifyEqual(panel.Parent.ColumnWidth{2}, patworks.app.internal.AppTheme.HelpWidth);
-            testCase.verifyTrue(all(strcmp(panel.RowHeight, 'fit')));
+            % Its rows fit their text and scroll inside a frame the height
+            % of the plots (rows 1 and 2 of their cell): no row of the
+            % cell is 'fit', so the overlay, hidden or shown, never sets
+            % the plots' height (the Diagnostics sample table fell below
+            % the window when it did).
+            content = control(w, 'HelpContent');
+            testCase.verifyTrue(all(strcmp(content.RowHeight, 'fit')));
+            testCase.verifyEqual(string(content.Scrollable), "on");
+            testCase.verifyEqual(panel.Layout.Row, [1 2]);
+            area = panel.Parent;
+            testCase.verifyFalse(any(cellfun(@(h) isequal(h, 'fit'), area.RowHeight)));
+            % No least plot height in this window: the plots are the
+            % window's height and the cell does not scroll.
+            testCase.verifyEqual(area.RowHeight, {0, '1x'});
+            testCase.verifyEqual(string(area.Scrollable), "off");
+            cells = area.Children;
+            plots = cells(cells ~= panel);
+            testCase.verifyNumElements(plots, 1);
+            testCase.verifyEqual(plots.Layout.Row, [1 2]);
             testCase.verifyNotEmpty(findall(panel, 'Tag', 'OpenGuide'));
             w.showHelp(false);
             testCase.verifyFalse(w.HelpShown);

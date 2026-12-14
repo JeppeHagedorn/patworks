@@ -398,9 +398,11 @@ classdef (Abstract) AppWindow < handle
 
         function showHelp(obj, shown)
             %showHelp - Show or hide the help overlay (F1)
-            %   showHelp(W) toggles the overlay (300 px, top right of the
-            %   plots: keyboard shortcuts, mouse actions, "Open the
-            %   guide"); showHelp(W, TF) sets it.
+            %   showHelp(W) toggles the overlay (300 px on the right of
+            %   the plots, their height, scrolling when the list is longer:
+            %   keyboard shortcuts, mouse actions, "Open the guide");
+            %   showHelp(W, TF) sets it. Showing or hiding it changes no
+            %   row or column of the window.
             arguments
                 obj
                 shown (1,1) logical = ~obj.HelpShown
@@ -610,10 +612,17 @@ classdef (Abstract) AppWindow < handle
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.commit()));
             T.primary(obj.Chrome.Primary);
 
-            % The help overlay shares the top right cell with the plots.
+            % The plots fill the cell, at least minimumPlotHeight(W) high
+            % (row 1; the cell scrolls in a shorter window). The help
+            % overlay lies over their right side, the height of the
+            % plots, and takes part in no row's size: in a 'fit' row the
+            % hidden overlay made the plots as tall as its wrapped text
+            % (the Diagnostics sample table was below the window).
+            minimum = obj.minimumPlotHeight();
             area = uigridlayout(main, [2 2], 'ColumnWidth', {'1x', T.HelpWidth}, ...
-                'RowHeight', {'fit', '1x'}, 'Padding', [2 1 2 1] * T.Spacing, ...
-                'RowSpacing', 0, 'ColumnSpacing', 0, 'BackgroundColor', T.Background);
+                'RowHeight', {minimum, '1x'}, 'Padding', [2 1 2 1] * T.Spacing, ...
+                'RowSpacing', 0, 'ColumnSpacing', 0, 'BackgroundColor', T.Background, ...
+                'Scrollable', matlab.lang.OnOffSwitchState(minimum > 0));
             area.Layout.Row = 1;
             area.Layout.Column = 2;
             obj.Chrome.Area = area;
@@ -1025,6 +1034,17 @@ classdef (Abstract) AppWindow < handle
             tf = true;
         end
 
+        function height = minimumPlotHeight(~)
+            %minimumPlotHeight - Least height of the plot area in pixels (0: the window's)
+            %   A window whose tiles need more room than a short window
+            %   leaves returns a height: its plot area is never lower, and
+            %   scrolls in a window that has less. Keep it at most 724 (a
+            %   1024x768 window's plot area) so the usual sizes never
+            %   scroll. The default 0 makes the plots as high as the
+            %   window.
+            height = 0;
+        end
+
         function tf = hasRuns(~)
             %hasRuns - True for a window with long runs: its status bar has Stop
             %   A window whose runs can be stopped (cross-validation,
@@ -1243,10 +1263,12 @@ classdef (Abstract) AppWindow < handle
         end
 
         function buildHelp(obj, area)
-            % An overlay over the top right of the plots: rows fit their
-            % text. HelpPanel is a 1 px frame (a grid in the border colour
-            % with padding 1) around the content: a close button (×) at
-            % the top right, the keys, the mouse actions, "Open the guide".
+            % An overlay over the right of the plots, their height (rows 1
+            % and 2 of the cell, so it sets no row's size, shown or
+            % hidden): its rows fit their text and scroll inside it.
+            % HelpPanel is a 1 px frame (a grid in the border colour with
+            % padding 1) around the content: a close button (×) at the top
+            % right, the keys, the mouse actions, "Open the guide".
             T = patworks.app.internal.AppTheme;
             keys = obj.shortcuts();
             % Every window's list ends with the keys the base adds for
@@ -1260,15 +1282,15 @@ classdef (Abstract) AppWindow < handle
                     "MATLAB's own, top right of a plot: zoom, pan, restore view, data tips"];
             end
             count = size(keys, 1) + size(mouse, 1);
-            panel = uigridlayout(area, [1 1], 'RowHeight', {'fit'}, 'ColumnWidth', {'1x'}, ...
+            panel = uigridlayout(area, [1 1], 'RowHeight', {'1x'}, 'ColumnWidth', {'1x'}, ...
                 'Padding', [1 1 1 1], 'BackgroundColor', T.Border, 'Visible', 'off', ...
                 'Tag', 'HelpPanel');
-            panel.Layout.Row = 1;
+            panel.Layout.Row = [1 2];
             panel.Layout.Column = 2;
             content = uigridlayout(panel, [count + 3, 3], 'RowHeight', repmat({'fit'}, 1, count + 3), ...
                 'ColumnWidth', {96, '1x', T.RowHeight}, 'Padding', [2 1 1 2] * T.Spacing, ...
                 'RowSpacing', T.Spacing / 2, 'ColumnSpacing', T.Spacing, ...
-                'BackgroundColor', T.Sidebar, 'Tag', 'HelpContent');
+                'BackgroundColor', T.Sidebar, 'Scrollable', 'on', 'Tag', 'HelpContent');
             heading = T.heading(content, 'Keyboard');
             heading.Layout.Row = 1;
             heading.Layout.Column = [1 2];
