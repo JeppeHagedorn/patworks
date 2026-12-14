@@ -453,7 +453,6 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 
-- RotatedPCA and SparsePCA in Explore (post-v1.0, owner decision).
 - `docs/history` still ships in the `.mltbx`; shipped guides link to it, so
   excluding it needs the link test exemption that `docs/design` has.
 

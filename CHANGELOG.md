@@ -4,6 +4,27 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `patworks.app.Explore` offers RotatedPCA and SparsePCA next to PCA, UMAP
+  and t-SNE (`Method="rotatedpca"` or `"sparsepca"`, `setMethod`). The
+  chosen latent model drives every view: its scores with the 95 % T²
+  ellipse, its loadings (sparse loadings name their nonzero count), T² vs Q
+  (`HotellingT2` on the full covariance of the correlated scores; for a
+  rotation T² and Q equal the PCA's, the subspace is the same) and the
+  explained variance: per rotated component the variance of its scores
+  (the cumulative sum is the PCA's), for sparse PCA the adjusted variance
+  of Shen & Huang (2008) that `SparsePCA.ExplainedVarianceRatio` gives.
+  The settings form edits the rotation (`Rotation`: varimax, quartimax,
+  equamax, parsimax or an orthomax `Gamma`; Kaiser `Normalize`) and the
+  sparsity (`L1Bound`); `setOption` takes text and true/false for them.
+  `result(app).PCA` and `Fitted` hold the RotatedPCA or SparsePCA, and
+  `generateCode` writes it. `Explore.maps()` gains a `Latent` column.
+  Explore's plot titles and info lines are now TileHeader text and its
+  scatter legends sit inside the plots, so a title that follows the
+  method never moves the layout; `AppLayoutStabilityTest` checks the
+  `explore-sparse-pca` gallery state, and the gallery gains
+  `explore-rotated-pca`.
+
 ## [1.0.0] - 2026-12-12
 
 ### Highlights

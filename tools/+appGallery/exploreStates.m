@@ -21,6 +21,12 @@ function states = exploreStates()
         appGallery.entry("explore-selection", ...
             "Explore window on beer coloured by cohort, PC1 vs PC3, three samples selected (rings and names in both scatter views, the selection named in the sidebar and the status bar), explained variance with PC1 and PC3 highlighted.", ...
             "app", @appGallery.beerData, @(data, position) exploreSelectionState(data, position))
+        appGallery.entry("explore-rotated-pca", ...
+            "Explore window on beer: varimax-rotated PCA (4 components) of the 40 calibration spectra, 20 test spectra projected; RC1 vs RC2 rotated scores with the 95 % T² ellipse (rotated: the rotated scores correlate), T² vs Q (the PCA's: same subspace), and below the variance of each rotated score with the cumulative sum, which equals the PCA's.", ...
+            "app", @appGallery.beerData, @(data, position) exploreRotatedState(data, position))
+        appGallery.entry("explore-sparse-pca", ...
+            "Explore window on beer: sparse PCA (3 components, L1 bound 4) of the 40 calibration spectra coloured by the response (viridis); SPC1 vs SPC2 least-squares scores with the 95 % T² ellipse, T² on the full score covariance vs Q, and the sparse loadings over the wavelength axis with their nonzero counts in the info line.", ...
+            "app", @appGallery.beerData, @(data, position) exploreSparseState(data, position))
         appGallery.entry("explore-restored", ...
             "The explore-selection state reopened from its result's Restore (Restore=): PC1 vs PC3, the three samples selected and the explained variance view come back with the PCA fit, nothing fitted again.", ...
             "app", @appGallery.beerData, @(data, position) exploreRestoredState(data, position))
@@ -48,6 +54,17 @@ function app = exploreSelectionState(data, position)
     showComponents(app, [1 3]);
     selectSamples(app, [6 22 47]);
     showLower(app, "variance");
+end
+
+function app = exploreRotatedState(data, position)
+    app = openExplore(position, data, Method="rotatedpca", NumComponents=4);
+    showLower(app, "variance");
+end
+
+function app = exploreSparseState(data, position)
+    app = openExplore(position, data, Method="sparsepca", NumComponents=3, ...
+        ColorBy="response:" + data.ResponseNames(1));
+    setOption(app, "L1Bound", 4);
 end
 
 function app = exploreRestoredState(data, position)

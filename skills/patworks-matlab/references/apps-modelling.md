@@ -9,7 +9,7 @@ reopen a window as it was).
 | `patworks.app.CVScheme(d)` | choose splits; see groups in training and test | `Splits` (a `makeSplits` struct), `Checks`, `Scheme` |
 | `patworks.app.VariableSelection(cal)` | run a selector (VIP, iPLS, CARS, MC-UVE) inside every fold | `Runs`, `Regions`, `Decision`, `Selection`, `Recipe` |
 | `patworks.app.Model(d)` | regressor (PLS, PCR, LS-SVM, k-NN) and tuning value by CV | `Model` (unfitted), `Fitted`, `CV`, `Curve`, `TestPredicted` |
-| `patworks.app.Explore(d)` | PCA scores, UMAP or t-SNE, T² vs Q; select samples | `PCA`, `Fitted`, `T2`, `Q`, `Map`, `Samples` |
+| `patworks.app.Explore(d)` | PCA, rotated or sparse PCA, UMAP or t-SNE, T² vs Q; select samples | `PCA`, `Fitted`, `T2`, `Q`, `Map`, `Samples` |
 | `patworks.app.Classification(d)` | classifier (PLS-DA, SIMCA, SVM-DA, k-NN) by CV | `Model`, `Fitted`, `CV`, `Curve`, `Report`, `TestPredicted` |
 
 All fit on calibration rows only. Without `Splits=` every window uses
