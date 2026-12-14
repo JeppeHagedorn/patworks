@@ -442,9 +442,6 @@ Workbench drives windows only through it and `WorkflowState`:
 
 Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 
-- RobustPCA and robpca: the orthogonal-distance tolerance is still the old
-  `64*eps(max|x-mx|)*sqrt(p)`; on rank-A data it can flag rounding noise,
-  as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
 - CI speed: Windows base takes 95-130 minutes. Make the suite faster or
   split it across parallel jobs.
 - Intermittent layout checks on Windows: `AppLayoutStabilityTest` for

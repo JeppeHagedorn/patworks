@@ -25,7 +25,13 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   Diagnostics use CUTOFF: score distance cutoff
     %   sqrt(chi2Quantile(CUTOFF,K)) and orthogonal distance cutoff
     %   (m + s*normalQuantile(CUTOFF))^(3/2), with (m,s) the univariate MCD
-    %   of the training orthogonal distances raised to the power 2/3.
+    %   of the training orthogonal distances raised to the power 2/3. An
+    %   orthogonal distance at most its row's rounding level
+    %   (orthogonalTolerance, with R.OrthogonalRoundingLevel from
+    %   projectionRoundingLevel; nonzero only when X has centred rank K)
+    %   counts as 0, for the cutoff and for R.InlierMask (OD so counted at
+    %   most the cutoff), and in the projection-pursuit refinement: with X
+    %   of rank K every row is an orthogonal inlier and the cutoff is 0.
     %
     %   Loadings are signed so that the entry of largest magnitude in each
     %   column is positive. STREAM is a RandStream and the only source of
@@ -35,7 +41,8 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   See also Hubert, M., Rousseeuw, P.J. & Vanden Branden, K. (2005),
     %   ROBPCA: a new approach to robust principal component analysis,
     %   Technometrics 47(1), 64-79; patworks.internal.robust.fastMCD,
-    %   patworks.internal.robust.uniMCD
+    %   patworks.internal.robust.uniMCD,
+    %   patworks.internal.robust.orthogonalTolerance
     [n, p] = size(X);
     if n < 2
         error('patworks:robust:TooFewSamples', ...
@@ -113,10 +120,15 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
             if k < spanRank
                 residual = deviations - (deviations * initialVectors) * initialVectors.';
                 od = sqrt(sum(residual .^ 2, 2));
-                tolerance = roundoff(deviations);
-                od(od <= tolerance) = 0;
+                % An OD at its row's rounding level is 0 (as for the final
+                % cutoff); with the initial subset of rank K that includes
+                % the projection error of the subspace on its own span.
+                subsetRank = patworks.internal.robust.centeredRank(Z(initialSubset, :));
+                level = patworks.internal.robust.projectionRoundingLevel( ...
+                    Z(initialSubset, :), subsetRank, initialVectors, initialVectors);
+                od(od <= patworks.internal.robust.orthogonalTolerance(Z, initialCenter, level)) = 0;
                 limit = orthogonalCutoff(od, h, 0.975);
-                refinedSubset = od <= limit + tolerance;
+                refinedSubset = od <= limit;
                 if nnz(refinedSubset) <= k
                     refinedSubset = false(n, 1);
                     refinedSubset(initialSubset) = true;
@@ -153,19 +165,24 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     residual = deviations - scores * loadings.';
     od = sqrt(sum(residual .^ 2, 2));
     sd = sqrt(sum(scores .^ 2 ./ eigenvalues.', 2));
-    tolerance = roundoff(deviations);
+    % An OD at its row's rounding level (row magnitude and the model's
+    % projection error on its own span) is 0, for the cutoff and for
+    % InlierMask: with X of rank K every OD, so the cutoff is 0.
+    roundingLevel = patworks.internal.robust.projectionRoundingLevel( ...
+        X, spanRank, loadings, loadings);
     odForCutoff = od;
-    odForCutoff(od <= tolerance) = 0;
+    odForCutoff(od <= patworks.internal.robust.orthogonalTolerance(X, center, roundingLevel)) = 0;
     scoreLimit = sqrt(patworks.internal.robust.chi2Quantile(cutoff, k));
     odLimit = orthogonalCutoff(odForCutoff, h, cutoff);
-    inliers = sd <= scoreLimit & od <= odLimit + tolerance;
+    inliers = sd <= scoreLimit & odForCutoff <= odLimit;
 
     result = struct('Mean', center, 'Loadings', loadings, 'Eigenvalues', eigenvalues, ...
         'Scores', scores, 'Rank', spanRank, 'SubsetSize', h, 'Route', route, ...
         'InitialSubset', initialSubset, 'RefinedSubset', refinedSubset, ...
         'MCDWeights', mcdWeights, 'NumDirections', numDirections, ...
         'ScoreDistance', sd, 'OrthogonalDistance', od, 'ScoreCutoff', scoreLimit, ...
-        'OrthogonalCutoff', odLimit, 'InlierMask', inliers);
+        'OrthogonalCutoff', odLimit, 'OrthogonalRoundingLevel', roundingLevel, ...
+        'InlierMask', inliers);
 end
 
 function [outlyingness, used] = projectionOutlyingness(Z, h, numTrials, stream)
@@ -208,10 +225,6 @@ function limit = orthogonalCutoff(od, h, probability)
     transformed = od .^ (2 / 3);
     [location, scale] = patworks.internal.robust.uniMCD(transformed, h);
     limit = max(location + scale * patworks.internal.robust.normalQuantile(probability), 0) ^ (3 / 2);
-end
-
-function tolerance = roundoff(deviations)
-    tolerance = 64 * eps(max(abs(deviations), [], 2)) * sqrt(size(deviations, 2));
 end
 
 function [vectors, values] = sortedEigen(covariance)

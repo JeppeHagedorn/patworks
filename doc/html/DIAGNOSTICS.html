@@ -539,7 +539,7 @@ everywhere. The tools differ only in the limit they compare it with:</p>
 <tr><td><code>patworks.plot.outlierMap</code>, <code>patworks.plot.distances</code></td><td>the prediction limit for every row (<code>Info.T2Limit</code>; <code>Info.T2CalibrationLimit</code> reported, not drawn)</td><td>all rows, calibration included: a calibration row between the two limits is not flagged here</td></tr>
 <tr><td><code>patworks.plot.scores</code>, <code>scoreEllipse</code>, inspector score views</td><td>prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2)</td><td>the ellipse of one component pair</td></tr>
 <tr><td><code>latentDiagnostics</code>, <code>createLatentDiagnosticsPlot</code></td><td>empirical C-percentile of the calibration T² at each component count</td><td>descriptive, no distributional claim</td></tr>
-<tr><td><code>RobustPLS</code>/<code>RobustPCA</code> in <code>sampleDiagnostics</code></td><td>squared robust score distance against χ²⁻¹(C; A)</td><td>robust distances, not Hotelling's T²</td></tr>
+<tr><td><code>RobustPLS</code> in <code>sampleDiagnostics</code>, <code>RobustPCA.diagnostics</code></td><td>robust score distance against √χ²⁻¹(C; A) (<code>sampleDiagnostics</code> reports its square)</td><td>robust distances, not Hotelling's T²</td></tr>
 </tbody>
 </table>
 <p>With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of

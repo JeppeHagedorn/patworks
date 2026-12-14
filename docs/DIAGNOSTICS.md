@@ -598,7 +598,7 @@ everywhere. The tools differ only in the limit they compare it with:
 | `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
 | `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
-| `RobustPLS`/`RobustPCA` in `sampleDiagnostics` | squared robust score distance against χ²⁻¹(C; A) | robust distances, not Hotelling's T² |
+| `RobustPLS` in `sampleDiagnostics`, `RobustPCA.diagnostics` | robust score distance against √χ²⁻¹(C; A) (`sampleDiagnostics` reports its square) | robust distances, not Hotelling's T² |
 
 With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of
 `tests/fixtures/sample_diagnostics_reference.json`) the calibration limit

@@ -28,6 +28,15 @@ classdef RobustPCA < patworks.Transformer
     %       InlierMask         - n-by-1 true for calibration samples within
     %                            both limits
     %       ScoreCutoff, OrthogonalCutoff - the distance limits
+    %       OrthogonalRoundingLevel - relative orthogonal distance of rows in
+    %                            the span of X when X has centred rank
+    %                            NumComponentsFitted (0 otherwise). An OD at
+    %                            most 64*sqrt(p)*eps(max|x|,|x-mx|,|mx|) +
+    %                            2*OrthogonalRoundingLevel*||x-mx|| is
+    %                            rounding noise and counts as 0 (cutoff,
+    %                            InlierMask, diagnostics), so on such an X
+    %                            the cutoff is 0 and no row is an
+    %                            orthogonal outlier
     %       Rank, RobustSubsetSize, HSubsets, Metadata, Execution
     %
     %   Methods: transform (scores), inverseTransform, reconstruct(X,
@@ -65,6 +74,7 @@ classdef RobustPCA < patworks.Transformer
         InlierMask = []
         ScoreCutoff = []
         OrthogonalCutoff = []
+        OrthogonalRoundingLevel = 0
         RobustSubsetSize = 0
         HSubsets = struct()
         Metadata = struct()
@@ -119,6 +129,12 @@ classdef RobustPCA < patworks.Transformer
 
         function data = diagnostics(obj, X)
             %DIAGNOSTICS - Evaluate calibration score and orthogonal distances
+            %   D = diagnostics(OBJ,X) returns Scores, Reconstruction,
+            %   Residuals, ScoreDistance, OrthogonalDistance (unrounded),
+            %   the cutoffs and InlierMask: SD at most ScoreCutoff and OD,
+            %   counted as 0 at most its row's rounding level (see
+            %   OrthogonalRoundingLevel), at most OrthogonalCutoff. On the
+            %   calibration rows InlierMask equals the fitted InlierMask.
             X = patworks.internal.unwrapData(X);
             X = obj.validateTransformInput(X);
             centered = X - obj.Mean;
@@ -127,8 +143,10 @@ classdef RobustPCA < patworks.Transformer
             residual = centered - T * obj.XLoadings';
             od = sqrt(sum(residual.^2, 2));
             sd = sqrt(sum(T.^2 ./ obj.ExplainedVariance', 2));
-            tolerance = 64 * eps(max(abs(centered), [], 2)) * sqrt(size(X, 2));
-            inliers = sd <= obj.ScoreCutoff & od <= obj.OrthogonalCutoff + tolerance;
+            % An OD at the row's rounding level counts as 0 (as in fit).
+            odInlier = od <= obj.OrthogonalCutoff | od <= patworks.internal.robust.orthogonalTolerance( ...
+                X, obj.Mean, obj.OrthogonalRoundingLevel);
+            inliers = sd <= obj.ScoreCutoff & odInlier;
             data = struct('Scores', T, 'Reconstruction', reconstruction, ...
                 'Residuals', residual, 'ScoreDistance', sd, 'OrthogonalDistance', od, ...
                 'ScoreCutoff', obj.ScoreCutoff, 'OrthogonalCutoff', obj.OrthogonalCutoff, ...
@@ -174,6 +192,7 @@ classdef RobustPCA < patworks.Transformer
             obj.InlierMask = state.InlierMask;
             obj.ScoreCutoff = state.ScoreCutoff;
             obj.OrthogonalCutoff = state.OrthogonalCutoff;
+            obj.OrthogonalRoundingLevel = state.OrthogonalRoundingLevel;
             obj.RobustSubsetSize = state.SubsetSize;
             obj.HSubsets = struct('Initial', state.InitialSubset, ...
                 'Refined', find(state.RefinedSubset), 'Reweighted', find(state.MCDWeights));

@@ -1588,12 +1588,17 @@ consistency factor of the 0.975 trimming (Rousseeuw et al. 2004), so about
 (and, for PLS with Y, response residual distances) with `InlierMask`.
 `Confidence` (default 0.975) sets the diagnostic cutoffs only; the internal
 reweighting always uses 0.975. Orthogonal cutoffs use a robust normal
-approximation of distance^(2/3). For RobustPLS an orthogonal distance at
-most its row's rounding level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) +
-2·`OrthogonalRoundingLevel`·‖x − x̄‖, counts as 0 for the cutoff and for
-`InlierMask`; `OrthogonalRoundingLevel` is the model's projection error on
-the span of X when X has centred rank `NumComponentsFitted` (0 otherwise),
-so on such an X every row is an orthogonal inlier and the cutoff is 0.
+approximation of distance^(2/3). For RobustPLS and RobustPCA an orthogonal
+distance at most its row's rounding level, 64·√p·eps(max(|x|, |x − x̄|,
+|x̄|)) + 2·`OrthogonalRoundingLevel`·‖x − x̄‖, counts as 0 for the cutoff,
+the fitted `InlierMask` and the `InlierMask` of `diagnostics` (which
+reports the unrounded distance); `OrthogonalRoundingLevel` is the model's
+projection error on the span of X when X has centred rank
+`NumComponentsFitted` (0 otherwise), so on such an X every row is an
+orthogonal inlier and the cutoff is 0, and a new row off that span by more
+than its rounding level is an orthogonal outlier. ROBPCA's
+projection-pursuit refinement counts orthogonal distances to its initial
+subspace the same way.
 `RobustSubsetSize` reports the actual h.
 Errors: `patworks:robust:TooManyComponents` (above rank, or above
 floor(n/2) for `Alpha<1`), `ZeroRank`, `DegenerateSubset`, `TooFewInliers`,

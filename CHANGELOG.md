@@ -4,6 +4,36 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `decomposition.RobustPCA`: `OrthogonalRoundingLevel` property, the
+  model's projection error on the span of X when X has centred rank
+  `NumComponentsFitted` (0 otherwise, and 0 for models saved by 1.0.0).
+
+### Fixed: numerical results change
+- `decomposition.RobustPCA` (and the internal ROBPCA kernel): one rounding
+  level for orthogonal distances, the one `RobustPLS` uses since 1.0.0. An
+  OD at most 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) +
+  2·`OrthogonalRoundingLevel`·‖x − x̄‖ counts as 0 in the fit's
+  `OrthogonalCutoff`, the fitted `InlierMask`, the `InlierMask` of
+  `diagnostics` and the projection-pursuit refinement, and a row is an
+  orthogonal inlier when that OD is at most the cutoff (was OD ≤ cutoff +
+  64·eps(max|x − x̄|)·√p). The old tolerance ignored the rounding of a row
+  far from the origin, so on exact rank-A data with an offset or a
+  poorly conditioned span the rounding noise of training rows exceeded
+  it: in simulations of the new test design (40 rows, 6 variables, rank
+  2, magnitudes 1e-3, 1 and 1e3, offsets up to 6 times the magnitude,
+  score SDs 2 and 0.01) training ODs reached 500 times the old tolerance
+  and up to 4 of 40 training rows were flagged as orthogonal outliers
+  (`InlierMask` false); they now reach at most 0.12 times the tolerance,
+  `OrthogonalCutoff` is 0 and no training row is flagged, while a new row
+  off the span by more than its rounding level is. Data of rank above A
+  (any real spectra): ODs lie far above either tolerance, so
+  `OrthogonalCutoff`, `InlierMask`, scores, loadings and distances are
+  unchanged. `diagnostics` still reports the unrounded
+  `OrthogonalDistance` (as `latentDiagnostics`). `RobustPLS` uses only
+  ROBPCA's centre, loadings and eigenvalues, which change only on
+  rank-deficient joint data through the refinement.
+
 ## [1.0.0] - 2026-12-12
 
 ### Highlights

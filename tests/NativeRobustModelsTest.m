@@ -61,6 +61,99 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
             testCase.verifyEmpty(strtrim(output));
             testCase.verifyEqual(fitted.Execution.Method,"serial");
         end
+        function pcaRankADataHasZeroOrthogonalCutoff(testCase)
+            % Calibration spectra of exact rank 2 (A = 2): every training OD
+            % is rounding noise, so RobustPCA counts it as 0 and its
+            % orthogonal cutoff is 0. The noise follows the row magnitude
+            % (offsets), not only |x - mx|: with the tolerance
+            % 64*eps(max|x - mx|)*sqrt(p) alone, training rows of offset or
+            % ill-conditioned data were flagged as orthogonal outliers.
+            % Loops over magnitudes, offsets, conditioning, data seeds and
+            % the three routes (MCD, projection pursuit, classical).
+            testCase.verifyEqual(patworks.decomposition.RobustPCA().OrthogonalRoundingLevel, 0);
+            n = 40;
+            p = 6;
+            shape = linspace(1, 2, p);
+            v = [0.3 -0.7 0.5 0.4 -0.2 0.6];
+            for magnitude = [1e-3 1 1e3]
+                for offset = [0 3]
+                    for conditioning = [1 1e-2]
+                        for seed = 1:3
+                            stream = RandStream('mt19937ar', 'Seed', 1000 * seed + 10 * offset + round(log10(conditioning)));
+                            P = randn(stream, 2, p);
+                            X = magnitude * ((randn(stream, n, 2) .* [2 conditioning]) * P + offset * shape);
+                            switch seed
+                                case 1
+                                    template = patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed);
+                                case 2
+                                    template = patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed, UseMCD=false);
+                                otherwise
+                                    template = patworks.decomposition.RobustPCA(NumComponents=2, Alpha=1);
+                            end
+                            model = fit(template, X);
+                            label = sprintf('magnitude %g, offset %g, conditioning %g, seed %d', ...
+                                magnitude, offset, conditioning, seed);
+                            testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
+                            testCase.verifyGreaterThanOrEqual(model.OrthogonalRoundingLevel, 0, label);
+                            testCase.verifyLessThan(model.OrthogonalRoundingLevel, 1e-10, label);
+                            % A unit direction in the residual space.
+                            L = model.XLoadings;
+                            r = v - (v * L) * L.';
+                            r = r / norm(r);
+                            % New rows: in the span (midpoint of two rows and
+                            % a tenfold extrapolation) and off it by
+                            % 1e-10 and 1e-3 times the magnitude.
+                            Xnew = [(X(1, :) + X(2, :)) / 2; model.Mean + 10 * (X(3, :) - model.Mean); ...
+                                model.Mean + magnitude * [1e-10; 1e-3] * r];
+                            D = diagnostics(model, [X; Xnew]);
+                            scoreInlier = D.ScoreDistance <= model.ScoreCutoff;
+                            offSpan = [false(n + 2, 1); true; true];
+                            % No training row is an orthogonal outlier, in
+                            % fit and in diagnostics; off-span rows are.
+                            testCase.verifyEqual(model.InlierMask, scoreInlier(1:n), label);
+                            testCase.verifyEqual(D.InlierMask, scoreInlier & ~offSpan, label);
+                            testCase.verifyEqual(D.InlierMask(1:n), model.InlierMask, label);
+                            testCase.verifyEqual(D.OrthogonalDistance(n + 3:end), magnitude * [1e-10; 1e-3], ...
+                                label, RelTol=1e-4);
+                        end
+                    end
+                end
+            end
+        end
+
+        function pcaFullRankCutoffUsesTheRawDistances(testCase)
+            % Data of rank above A: every OD is far above its rounding
+            % level, so the cutoff is the Wilson-Hilferty cutoff of the raw
+            % training ODs (Hubert, Rousseeuw & Vanden Branden 2005) and
+            % InlierMask compares the raw distances with both cutoffs: the
+            % results of earlier releases, unchanged.
+            n = 60;
+            p = 8;
+            for magnitude = [1e-3 1 1e3]
+                for seed = 1:3
+                    stream = RandStream('mt19937ar', 'Seed', 500 + seed);
+                    [Q, ~] = qr(randn(stream, p));
+                    X = randn(stream, n, 2) * diag([3 1.5]) * Q(:, 1:2).' + 0.05 * randn(stream, n, p) + 4;
+                    X(1:4, :) = X(1:4, :) + 5 * Q(:, 3).';
+                    X = magnitude * X;
+                    model = fit(patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed, ...
+                        UseMCD=seed ~= 2), X);
+                    label = sprintf('magnitude %g, seed %d', magnitude, seed);
+                    testCase.verifyEqual(model.OrthogonalRoundingLevel, 0, label);
+                    D = diagnostics(model, X);
+                    od = D.OrthogonalDistance;
+                    testCase.verifyGreaterThan(min(od), 1e-6 * magnitude, label);
+                    [location, scale] = patworks.internal.robust.uniMCD(od .^ (2/3), model.RobustSubsetSize);
+                    expected = max(location + scale * patworks.internal.robust.normalQuantile(model.Confidence), 0) ^ (3/2);
+                    testCase.verifyEqual(model.OrthogonalCutoff, expected, label, RelTol=1e-10);
+                    raw = D.ScoreDistance <= model.ScoreCutoff & od <= model.OrthogonalCutoff;
+                    testCase.verifyEqual(model.InlierMask, raw, label);
+                    testCase.verifyEqual(D.InlierMask, model.InlierMask, label);
+                    testCase.verifyFalse(any(model.InlierMask(1:4)), label);
+                end
+            end
+        end
+
         function pcaRejectsConstantAndExcessiveComponents(testCase)
             testCase.verifyError(@() fit(patworks.decomposition.RobustPCA(),ones(20,4)), ...
                 'patworks:robust:ZeroRank');
