@@ -5,10 +5,6 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Fixed
-- Diagnostics window: the sample table is visible again. The hidden help
-  overlay sized the plot area to its own wrapped text, taller than the
-  window (the table sat below the window's edge); the overlay now spans the
-  plots' height and scrolls when the list is long, in every window.
 - Diagnostics and Explore: the model text and the selection text wrap in
   rows of a fixed height that fits their lines. Their rows were sized by
   the measured text, which a hidden window could take before it had its

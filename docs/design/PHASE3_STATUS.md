@@ -420,8 +420,7 @@ makes the run pass.
   sits in a `'fit'` row. Give its row `AppTheme.wrappedHeight(text)` and set
   it with the text (Diagnostics model text, Explore selection text,
   Preprocessing summary); a `'fit'` row measured while a hidden window got
-  its size moved every row under it on Windows. Nothing hidden sizes the
-  plots: the help overlay sits in the plots' one `'1x'` row and scrolls.
+  its size moved every row under it on Windows.
 - Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
 
 ### 7.2 Hand-off contract
@@ -453,6 +452,14 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   as RobustPLS did before `d1046a7`. Use the shared `orthogonalTolerance`.
 - CI speed: Windows base takes 95-130 minutes. Make the suite faster or
   split it across parallel jobs.
+- App plot areas taller than the window: the hidden help overlay sits in
+  a `'fit'` row that the plots span, so a long help list (Diagnostics,
+  VariableSelection) makes the plots as tall as its wrapped text and the
+  Diagnostics sample table falls below the window at 1024x768 and
+  1280x800. Giving the overlay a `'1x'` row (tried on
+  `claude/post1-layout-flake`, 2560355) shows the table, but at 900x650 on
+  Windows the Diagnostics and VariableSelection tiles then collapse (run
+  49288449472). Needs a minimum plot height or a scrolling plot area.
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 

@@ -398,9 +398,9 @@ classdef (Abstract) AppWindow < handle
 
         function showHelp(obj, shown)
             %showHelp - Show or hide the help overlay (F1)
-            %   showHelp(W) toggles the overlay (300 px, right of the
-            %   plots, scrolling when long: keyboard shortcuts, mouse
-            %   actions, "Open the guide"); showHelp(W, TF) sets it.
+            %   showHelp(W) toggles the overlay (300 px, top right of the
+            %   plots: keyboard shortcuts, mouse actions, "Open the
+            %   guide"); showHelp(W, TF) sets it.
             arguments
                 obj
                 shown (1,1) logical = ~obj.HelpShown
@@ -610,21 +610,16 @@ classdef (Abstract) AppWindow < handle
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.commit()));
             T.primary(obj.Chrome.Primary);
 
-            % The help overlay shares the right of the plots' cell. The
-            % cell has one row the height of the window: a 'fit' row for
-            % the overlay made the plots as tall as its wrapped text (the
-            % hidden overlay keeps its room), taller than the window when
-            % the list is long (Diagnostics: its sample table was below
-            % the window), and measured text then set the plots' height.
-            area = uigridlayout(main, [1 2], 'ColumnWidth', {'1x', T.HelpWidth}, ...
-                'RowHeight', {'1x'}, 'Padding', [2 1 2 1] * T.Spacing, ...
+            % The help overlay shares the top right cell with the plots.
+            area = uigridlayout(main, [2 2], 'ColumnWidth', {'1x', T.HelpWidth}, ...
+                'RowHeight', {'fit', '1x'}, 'Padding', [2 1 2 1] * T.Spacing, ...
                 'RowSpacing', 0, 'ColumnSpacing', 0, 'BackgroundColor', T.Background);
             area.Layout.Row = 1;
             area.Layout.Column = 2;
             obj.Chrome.Area = area;
             obj.Layout.Plots = uigridlayout(area, [1 1], 'Padding', [0 0 0 0], ...
                 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background);
-            obj.Layout.Plots.Layout.Row = 1;
+            obj.Layout.Plots.Layout.Row = [1 2];
             obj.Layout.Plots.Layout.Column = [1 2];
             obj.buildHelp(area);
 
@@ -1248,12 +1243,10 @@ classdef (Abstract) AppWindow < handle
         end
 
         function buildHelp(obj, area)
-            % An overlay over the right of the plots, the height of the
-            % plots: rows fit their text and the content scrolls when it
-            % is longer than the window. HelpPanel is a 1 px frame (a grid
-            % in the border colour with padding 1) around the content: a
-            % close button (×) at the top right, the keys, the mouse
-            % actions, "Open the guide".
+            % An overlay over the top right of the plots: rows fit their
+            % text. HelpPanel is a 1 px frame (a grid in the border colour
+            % with padding 1) around the content: a close button (×) at
+            % the top right, the keys, the mouse actions, "Open the guide".
             T = patworks.app.internal.AppTheme;
             keys = obj.shortcuts();
             % Every window's list ends with the keys the base adds for
@@ -1267,7 +1260,7 @@ classdef (Abstract) AppWindow < handle
                     "MATLAB's own, top right of a plot: zoom, pan, restore view, data tips"];
             end
             count = size(keys, 1) + size(mouse, 1);
-            panel = uigridlayout(area, [1 1], 'RowHeight', {'1x'}, 'ColumnWidth', {'1x'}, ...
+            panel = uigridlayout(area, [1 1], 'RowHeight', {'fit'}, 'ColumnWidth', {'1x'}, ...
                 'Padding', [1 1 1 1], 'BackgroundColor', T.Border, 'Visible', 'off', ...
                 'Tag', 'HelpPanel');
             panel.Layout.Row = 1;
@@ -1275,7 +1268,7 @@ classdef (Abstract) AppWindow < handle
             content = uigridlayout(panel, [count + 3, 3], 'RowHeight', repmat({'fit'}, 1, count + 3), ...
                 'ColumnWidth', {96, '1x', T.RowHeight}, 'Padding', [2 1 1 2] * T.Spacing, ...
                 'RowSpacing', T.Spacing / 2, 'ColumnSpacing', T.Spacing, ...
-                'BackgroundColor', T.Sidebar, 'Scrollable', 'on', 'Tag', 'HelpContent');
+                'BackgroundColor', T.Sidebar, 'Tag', 'HelpContent');
             heading = T.heading(content, 'Keyboard');
             heading.Layout.Row = 1;
             heading.Layout.Column = [1 2];
