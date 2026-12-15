@@ -1242,7 +1242,7 @@ short for it.</p>
 does not have stays in the lists and says why in one line (<code>app.Available</code>),
 nothing is hidden:</p>
 <ul>
-<li><strong>Any model.</strong> Predicted against reference and residuals (against the
+<li><p><strong>Any model.</strong> Predicted against reference and residuals (against the
 reference, the row or a numeric sample column), or for a classifier the
 score of one class (<strong>Class</strong>, <code>setClass(app, &quot;virginica&quot;)</code>; the
 <code>PredictionGateway</code> score: the PLS-DA margin or centroid distance, the
@@ -1278,8 +1278,8 @@ the status bar (or Esc, Ctrl+.) stops Shapley between
 samples and importance between groups (one <code>permutationImportance</code> call
 per group; the shuffles come from the seed before any group, so the
 groups together equal the one call the code writes, and pressing I again
-resumes).</li>
-<li><strong>Latent-variable models.</strong> For PLS, PCR, PLS-DA, RobustPLS and
+resumes).</p></li>
+<li><p><strong>Latent-variable models.</strong> For PLS, PCR, PLS-DA, RobustPLS and
 KernelPLS the sample triage of <a href="DIAGNOSTICS.html"><code>sampleDiagnostics</code></a>,
 with the views each model defines
 (<code>patworks.diagnostics.sampleDiagnosticsSupport</code>): the Williams plot
@@ -1304,8 +1304,8 @@ Q and T² contributions over the axis against the calibration range (PLS,
 PLS-DA; for SIMCA those of the selected class model,
 <code>modelContributions(..., Class=)</code>), its Q and T² for 1 to A components
 (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
-latent model shows the scores and loadings of the fitted object.</li>
-<li><strong>Scores of any component pair, with their T² ellipses.</strong> Map
+latent model shows the scores and loadings of the fitted object.</p></li>
+<li><p><strong>Scores of any component pair, with their T² ellipses.</strong> Map
 <em>Scores</em>, <strong>Score components</strong> x and y in the sidebar (X and Shift+X,
 Y and Shift+Y step them; <code>showComponents(app, [1 3])</code>). The ellipses are
 the Hotelling T² limits of that 2-D pair around the mean and covariance
@@ -1323,8 +1323,8 @@ KernelPLS has no T², so no ellipse (the info line says why). The axis
 labels give the X variance of each component. A rank-deficient PLS is
 labelled with its stable components (<em>PLS · 3 LV (2 stable)</em>,
 <code>Limits.StableComponents</code>), and the pair, the ellipses and the variance
-view offer only those: the others have zero scores.</li>
-<li><strong>Explained variance per latent variable</strong> (lower plot <em>Explained
+view offer only those: the others have zero scores.</p></li>
+<li><p><strong>Explained variance per latent variable</strong> (lower plot <em>Explained
 variance per LV</em>, <code>app.Variance</code>): the percentage of the calibration
 X and Y sum of squares each component removes,
 (‖E(a−1)‖² − ‖E(a)‖²)/‖E(0)‖² with E(a) = X0 − T(:,1:a)P(:,1:a)' (and
@@ -1338,8 +1338,8 @@ are orthogonal; b the <code>ScoreCoefficients</code>). Other models say why not
 (no latent variables: SVM, k-NN, LS-SVM; no such ratio: RobustPLS,
 KernelPLS; a rotated model, <code>RotatedPredictor</code>, whose ratios are the
 unrotated ones weighted by R² and are no share a rotated component
-removes: open its <code>BaseModel</code>).</li>
-<li><strong>Residual Q-Q plot</strong> (lower plot <em>Residual Q-Q plot</em>; regression models
+removes: open its <code>BaseModel</code>).</p></li>
+<li><p><strong>Residual Q-Q plot</strong> (lower plot <em>Residual Q-Q plot</em>; regression models
 with a studentized residual: PLS, PCR, KernelPLS). The studentized
 residuals e/(s√(1−h)) of the calibration rows (the <code>sampleDiagnostics</code>
 column; s² = SSE/(N−A−1)), sorted, against the standard normal quantiles
@@ -1348,14 +1348,61 @@ a reference line through the quartiles, (Φ⁻¹(0.25), Q1) and
 (Φ⁻¹(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at p = 0.25
 and 0.75. The selected calibration rows are ringed. New rows are not
 plotted (their form is e/(s√(1+h))). A classifier has no residual, and
-a model without leverage no studentized residual: both say so.</li>
-<li><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
+a model without leverage no studentized residual: both say so.</p></li>
+<li><p><strong>The views of PLSInspector</strong> that the window did not have before:</p>
+<ul>
+<li><strong>Inner relation of every cohort</strong> (lower plot <em>Inner relation</em>, PLS):
+t against u of the component (<strong>Component</strong>) for the calibration rows
+and, projected into the fitted model (nothing is fitted on them), the
+test and validation rows with a reference, each cohort in its marker;
+the line is the least-squares fit of u on t of the calibration rows
+only. <strong>Inner y scores</strong> (<code>setYScoreMode(app, &quot;projection&quot;)</code>) chooses
+the <code>YScoreMode</code> of <code>plsInnerRelations</code>: "deflated" (default),
+"unit-direction", "direct-scores" or "projection", the Y scores of
+<code>transform(estimator, X, Y)</code> (PLSInspector's <code>getYScores</code>).</li>
+<li><strong>X weights</strong> and <strong>X rotations</strong> (lower plots; PLS and PLS-DA, and
+the rotations of RobustPLS): the
+<code>XWeights</code> and <code>XRotations</code> of the component over the model input; the
+scores are the centred model input times the rotations.</li>
+<li><strong>Q vs y residual</strong> (sample map, regression models with Q): the Q of
+<code>sampleDiagnostics</code> against Reference − Predicted, with the Q limit;
+rows without a reference are left out and counted.</li>
+<li><strong>Cook's distance by components</strong> (lower plot, PLS and PCR): the
+selected calibration row's Cook's distance for 1 to A components
+(<code>regressionInfluence</code>, <code>Method=&quot;conditional&quot;</code>: the fitted components
+fixed), with the 4/N screening line. A new row has none and says so.</li>
+<li><strong>Residual distribution</strong> (lower plot, any regression model): a
+density histogram of the fitted residuals of the calibration rows
+(<code>histcounts</code>' automatic bins), the rows with a reference that are not
+calibration rows on the same bins (extended with the same width to
+cover them), and the normal curve of the calibration mean and SD
+(N−1 divisor).</li>
+<li><strong>Model-input spectra (every row)</strong> (lower plot): every spectrum as the
+model sees it, one legend entry per cohort (calibration solid, test
+dashed, validation dash-dot), the selected rows highlighted.</li>
+<li><strong>Free diagnostic scatter</strong> (sample map, the three x/y/colour lists
+under the score components; `showDiagnostic(app, "Leverage", "Q",
+"Residual")<code>): any two numeric columns of the table or of</code>d.Samples`
+(<code>app.DiagnosticColumns</code>), coloured by cohort or by a third column
+(viridis, low to high, with three keys). Rows without a value are left
+out and counted; no limits are drawn (the Reduced columns are over
+their limits: 1 is at the limit).</li>
+<li><strong>Summary</strong> (<code>summary(app)</code>): the model label, its steps (named with
+<code>StepNames=</code>, default the class), the variance per LV and its totals,
+the limits and <code>patworks.diagnostics.summarizeWorkflow</code> of the
+calibration rows with the other rows with a reference as its test
+rows (and the CV once run). Computed on request; not part of
+<code>result(app)</code>.</li>
+</ul>
+<p>These are views: <code>result(app)</code> and <code>generateCode(app)</code> are unchanged,
+and the <code>Restore</code> keeps the free scatter's columns and the y score mode.</p></li>
+<li><p><strong>Parameters of the fitted object</strong>, only where they exist: coefficients
 over the axis (MLR, PCR, PLS), dual coefficients with the support
 vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
 support vector), the k-NN neighbours of the selected sample, robust
 weights, tree importance and boosting loss, ARD length scales, SIMCA
 class distances with the class limits, and in the sidebar every fitted
-hyperparameter that is a single value.</li>
+hyperparameter that is a single value.</p></li>
 </ul>
 <p><strong>Select several.</strong> A click selects one sample; <strong>Shift+click</strong> adds one
 or takes a selected one out, <strong>Shift+drag</strong> adds the samples in a box (a

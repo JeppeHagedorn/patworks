@@ -5,6 +5,26 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Diagnostics window: the PLSInspector views not picked for v1.0
+  (`docs/design/INSPECTOR_PARITY.md`). The inner relation shows the test
+  and validation rows with a reference, projected into the fitted model,
+  and the least-squares line of the calibration rows; **Inner y scores**
+  (`setYScoreMode`) picks the `YScoreMode` of `plsInnerRelations`
+  ("projection" is the inspector's `getYScores`). New lower plots: X
+  weights and X rotations, the residual distribution (density histograms
+  on one set of bins, the normal curve of the calibration mean and SD),
+  Cook's distance of the selected calibration row for every number of
+  components (`regressionInfluence`, conditional) and every model-input
+  spectrum by cohort. New sample maps: Q against the y residual with the
+  Q limit, and a free scatter of any two numeric columns of the table or
+  the samples, coloured by a third (`showDiagnostic`,
+  `DiagnosticColumns`, `DiagnosticAxes`). `summary(app)` returns the
+  model, its steps (`StepNames=`), the variance per LV and its totals,
+  the limits and `summarizeWorkflow`. All are views: `result(app)` and
+  `generateCode(app)` are unchanged. Left out, with their reasons in the
+  parity table: the 3-D triage, the several-component inner-relation
+  grid, statistics by batch with bootstrap intervals (a Validation window
+  feature) and the one-call figure export.
 - Validation window: **Hold this model** (H, `holdModel(app)`,
   `releaseModel(app)`) makes the model validated the baseline of Compare,
   as an undoable change carried by `result(app).Restore`; reopen the

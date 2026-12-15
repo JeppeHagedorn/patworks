@@ -1458,6 +1458,52 @@ nothing is hidden:
   and 0.75. The selected calibration rows are ringed. New rows are not
   plotted (their form is e/(s√(1+h))). A classifier has no residual, and
   a model without leverage no studentized residual: both say so.
+- **The views of PLSInspector** that the window did not have before:
+  - **Inner relation of every cohort** (lower plot *Inner relation*, PLS):
+    t against u of the component (**Component**) for the calibration rows
+    and, projected into the fitted model (nothing is fitted on them), the
+    test and validation rows with a reference, each cohort in its marker;
+    the line is the least-squares fit of u on t of the calibration rows
+    only. **Inner y scores** (`setYScoreMode(app, "projection")`) chooses
+    the `YScoreMode` of `plsInnerRelations`: "deflated" (default),
+    "unit-direction", "direct-scores" or "projection", the Y scores of
+    `transform(estimator, X, Y)` (PLSInspector's `getYScores`).
+  - **X weights** and **X rotations** (lower plots; PLS and PLS-DA, and
+    the rotations of RobustPLS): the
+    `XWeights` and `XRotations` of the component over the model input; the
+    scores are the centred model input times the rotations.
+  - **Q vs y residual** (sample map, regression models with Q): the Q of
+    `sampleDiagnostics` against Reference − Predicted, with the Q limit;
+    rows without a reference are left out and counted.
+  - **Cook's distance by components** (lower plot, PLS and PCR): the
+    selected calibration row's Cook's distance for 1 to A components
+    (`regressionInfluence`, `Method="conditional"`: the fitted components
+    fixed), with the 4/N screening line. A new row has none and says so.
+  - **Residual distribution** (lower plot, any regression model): a
+    density histogram of the fitted residuals of the calibration rows
+    (`histcounts`' automatic bins), the rows with a reference that are not
+    calibration rows on the same bins (extended with the same width to
+    cover them), and the normal curve of the calibration mean and SD
+    (N−1 divisor).
+  - **Model-input spectra (every row)** (lower plot): every spectrum as the
+    model sees it, one legend entry per cohort (calibration solid, test
+    dashed, validation dash-dot), the selected rows highlighted.
+  - **Free diagnostic scatter** (sample map, the three x/y/colour lists
+    under the score components; `showDiagnostic(app, "Leverage", "Q",
+    "Residual")`): any two numeric columns of the table or of `d.Samples`
+    (`app.DiagnosticColumns`), coloured by cohort or by a third column
+    (viridis, low to high, with three keys). Rows without a value are left
+    out and counted; no limits are drawn (the Reduced columns are over
+    their limits: 1 is at the limit).
+  - **Summary** (`summary(app)`): the model label, its steps (named with
+    `StepNames=`, default the class), the variance per LV and its totals,
+    the limits and `patworks.diagnostics.summarizeWorkflow` of the
+    calibration rows with the other rows with a reference as its test
+    rows (and the CV once run). Computed on request; not part of
+    `result(app)`.
+
+  These are views: `result(app)` and `generateCode(app)` are unchanged,
+  and the `Restore` keeps the free scatter's columns and the y score mode.
 - **Parameters of the fitted object**, only where they exist: coefficients
   over the axis (MLR, PCR, PLS), dual coefficients with the support
   vectors (LS-SVM, SVR; for SVM-DA in how many binary machines a row is a
