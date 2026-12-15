@@ -231,11 +231,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                     main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
                     second = findall(app.Axes.Drill, 'Tag', 'DrillSecond');
                     testCase.verifyEqual(main.XData, 1:count, label);
-                    testCase.verifyEqual(main.YData, qRatio(j, :), RelTol=1e-6, label);
-                    testCase.verifyEqual(second.YData, t2Ratio(j, :), RelTol=1e-6, label);
-                    testCase.verifyEqual(main.YData(end), T.Q(rows(j)) / L.QCritical, RelTol=1e-7, label);
+                    testCase.verifyEqual(main.YData, qRatio(j, :), label, RelTol=1e-6);
+                    testCase.verifyEqual(second.YData, t2Ratio(j, :), label, RelTol=1e-6);
+                    testCase.verifyEqual(main.YData(end), T.Q(rows(j)) / L.QCritical, label, RelTol=1e-7);
                     testCase.verifyEqual(second.YData(end), T.T2(rows(j)) / L.T2PredictionLimit, ...
-                        RelTol=1e-7, label);
+                        label, RelTol=1e-7);
                     limit = findall(app.Axes.Drill, 'Tag', 'DrillLimit');
                     testCase.verifyEqual(string(limit.DisplayName), "95 % limit", label);
                     testCase.verifySubstring(string(app.Graphics.Header.Info), "Jackson-Mudholkar Q", label);
