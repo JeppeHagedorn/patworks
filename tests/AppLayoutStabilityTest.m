@@ -4,7 +4,8 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   Classification, Diagnostics, VariableSelection and Explore (tiled
     %   plots whose titles change; the VariableSelection heat map since the
     %   iPad check of 2026-12-12; Explore since its titles follow the
-    %   method, rotated and sparse PCA)
+    %   method, rotated and sparse PCA; the 2-D tuning heatmaps of Model
+    %   and Classification, whose colour bar comes and goes)
     %   gallery states are opened hidden at 1024x768 again
     %   and again (tools/probeAppLayout), each compared with itself after a
     %   resize to 1280x800 and back (900x650 and 800x600 on Windows). The layout of a window must not depend
@@ -25,7 +26,8 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   state covers its wrapped selection text.
 
     properties (TestParameter)
-        State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca", ...
+        State = {"model-pls-cv", "model-lssvm-2d", "class-plsda-cv", "class-svmda-2d", ...
+            "diagnostics-pls-triage", "diagnostics-simca", ...
             "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
             "explore-sparse-pca", "explore-selection"}
     end

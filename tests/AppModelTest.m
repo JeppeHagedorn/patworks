@@ -631,6 +631,143 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(grid.To, 3);
         end
 
+        function twoParametersAreTunedOverEveryPair(testCase)
+            % LS-SVM (rbf): Gamma × KernelScale. Every cell is crossValidate
+            % of the Pipeline, refitted in every fold; the heatmap shows
+            % the RMSECV, a click on a cell chooses the pair, and result()
+            % is identical to the generated code.
+            [data, cal] = beer();
+            y = cal.Y(:, 1);
+            app = testCase.launch(data, Estimator="LSSVM");
+            % The default stays one parameter (KernelScale "auto").
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEmpty(app.Grid2);
+            testCase.verifyTrue(isnan(app.Value2));
+            testCase.verifyEqual(app.TuningName2, "KernelScale");
+            testCase.verifyFalse(contains(app.generateCode(), "KernelScale"));
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'Grid2From').Parent.Visible), "off");
+
+            app.setTuning2D(true);
+            testCase.verifyTrue(app.Tuning2D);
+            % One decade either side of sqrt(p), in half decades, 9 values.
+            centre = round(log10(cal.NumVariables)) / 2;
+            testCase.verifyEqual(app.Grid2, logspace(centre - 1, centre + 1, 9));
+            testCase.verifyEqual(app.Value2, app.Grid2(5));
+            testCase.verifyEqual(app.Timings.Action(end), "2-D tuning: Gamma × KernelScale");
+            testCase.verifyEqual(string(control(app, 'TuningCells').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "on");
+            testCase.verifySubstring(string(control(app, 'CurvePrompt').String), "117 pairs of Gamma and KernelScale");
+
+            app.setGrid(-1, 1, 3);
+            app.setGrid2(0.5, 1.5, 2);
+            testCase.verifyEqual(app.Grid2, logspace(0.5, 1.5, 2));
+            progress = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(progress);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 6);
+            testCase.verifyTrue(startsWith(app.Status, "Cross-validated 6 pairs of Gamma and KernelScale"));
+
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            curve = app.Curve;
+            testCase.verifyEqual(curve.Properties.VariableNames, ...
+                {'Gamma', 'KernelScale', 'RMSECV', 'RMSEC', 'FoldRMSE'});
+            gammas = logspace(-1, 1, 3);
+            scales = logspace(0.5, 1.5, 2);
+            testCase.verifyEqual(curve.Gamma, repmat(gammas(:), 2, 1));
+            testCase.verifyEqual(curve.KernelScale, repelem(scales(:), 3));
+            for k = [1 5]
+                model = patworks.Pipeline({patworks.regression.LSSVM(Gamma=curve.Gamma(k), ...
+                    KernelScale=curve.KernelScale(k), Kernel="rbf", Scale=true)});
+                cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(curve.RMSECV(k), cv.Score);
+                testCase.verifyEqual(curve.FoldRMSE(k, :), cv.FoldScores.');
+                testCase.verifyEqual(curve.RMSEC(k), patworks.metrics.rmse(y, predict(fit(model, cal, y), cal)));
+            end
+
+            % The heatmap: the second value up, the first across; the
+            % chosen pair framed, the lowest marked, a colour bar.
+            cells = control(app, 'TuningCells');
+            testCase.verifyEqual(cells.CData, reshape(curve.RMSECV, 3, 2).');
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "off");
+            testCase.verifyNotEmpty(control(app, 'TuningColorbar'));
+            testCase.verifyNumElements(control(app, 'TuningCellText'), 6);
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ["Chosen" "Lowest RMSECV"]);
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.Location), "northoutside");
+            testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "Kernel scale s");
+            [~, best] = min(curve.RMSECV);
+            s = app.Suggestions;
+            testCase.verifyEqual([s.Lowest, s.Lowest2], [curve.Gamma(best), curve.KernelScale(best)]);
+            testCase.verifyTrue(isnan(s.VanDerVoet));
+            lowest = control(app, 'LowestCell');
+            testCase.verifyEqual([lowest.XData, lowest.YData], [mod(best - 1, 3) + 1, ceil(best / 3)]);
+
+            % A click on a cell chooses it; a drag (a pan) does not.
+            app.Heatmap.simulateClick([3.2 0.9]);
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(1)]);
+            chosen = control(app, 'ChosenCell');
+            testCase.verifyEqual(mean(chosen.XData(1:4)), 3);
+            testCase.verifyEqual(mean(chosen.YData(1:4)), 1);
+            app.Heatmap.simulateClick([1 2], Moved=true);
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(1)]);
+            key(app, 'uparrow');   % the second value
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(2)]);
+            key(app, 'leftarrow');   % the first value
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(2), scales(2)]);
+            testCase.verifySubstring(app.Headers.Curve.Info, "at Gamma = 1, KernelScale = 31.62");
+
+            % result() is a lookup and identical to the generated code.
+            r = app.result();
+            model = patworks.Pipeline({patworks.regression.LSSVM(Gamma=gammas(2), KernelScale=scales(2), ...
+                Kernel="rbf", Scale=true)});
+            testCase.verifyEqual(r.Model, model);
+            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, y, ...
+                Splits=splits, Scoring="rmse", NJobs=1)));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "makeModel = @(value, value2)");
+            testCase.verifySubstring(code, "grid2 = logspace(0.5, 1.5, 2);   % KernelScale");
+            testCase.verifySubstring(code, "model = makeModel(grid(2), grid2(2));");
+            testCase.verifyEqual(decisions(r), runScript(code, data));
+            app.useSuggestion("lowest");
+            testCase.verifyEqual([app.Value, app.Value2], [curve.Gamma(best), curve.KernelScale(best)]);
+
+            % Restore reopens the pair and its runs without computing again.
+            again = testCase.launch(data, Restore=app.result().Restore);
+            testCase.verifyTrue(again.Tuning2D);
+            testCase.verifyEqual(again.Curve, curve);
+            testCase.verifyEqual([again.Value, again.Value2], [app.Value, app.Value2]);
+
+            % A linear kernel has no kernel scale: 2-D tuning goes off, undo brings it back.
+            app.setSetting("Kernel", "linear");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(app.Timings.Action(end), "LSSVM Kernel → linear (2-D tuning off)");
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Enable), "off");
+            testCase.verifyEqual(string(control(app, 'TuningCells').Visible), "off");
+            testCase.verifyEmpty(control(app, 'TuningColorbar'));
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String(1)), "RMSECV");
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+            app.undo();
+            testCase.verifyTrue(app.Tuning2D);
+            testCase.verifyEqual(app.Curve, curve);
+
+            % The checkbox and the second grid's controls call the methods.
+            testCase.change(app, 'Grid2Count', 3);
+            testCase.verifyEqual(app.Grid2, logspace(0.5, 1.5, 3));
+            testCase.change(app, 'Tuning2D', false);
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(app.Value, curve.Gamma(best));   % the first value stays
+            testCase.verifyError(@() app.setValue(1, 10), 'patworks:app:NoTuning2D');
+            testCase.verifyError(@() app.setGrid2(0, 1), 'patworks:app:NoTuning2D');
+            testCase.change(app, 'Tuning2D', true);
+            testCase.verifyError(@() app.setValue(1, 1e5), 'patworks:app:NotInGrid');
+            testCase.verifyError(@() app.setGrid2(1, 0), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid2(0, 1, 1), 'patworks:app:Grid');
+            app.setModel("PLS");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Visible), "off");
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
@@ -651,6 +788,17 @@ classdef AppModelTest < matlab.unittest.TestCase
                     "leverage" "qresiduals" "cooks" "contributions" "lvPath" "innerRelations" ...
                     "scores" "loadings" "coefficients" "alphas" "neighbors" "importance" "shapley"])), entry.Name);
             end
+            % A second tuning parameter only where it acts (LS-SVM rbf).
+            lssvm = C.lookup("LSSVM", "regression");
+            testCase.verifyEqual(lssvm.Tuning2.Name, "KernelScale");
+            testCase.verifyTrue(C.hasTuning2(lssvm, C.defaults(lssvm)));
+            testCase.verifyFalse(C.hasTuning2(lssvm, struct('Kernel', "linear", 'Scale', true)));
+            testCase.verifyFalse(C.hasTuning2(C.lookup("PLS", "regression"), struct('Scale', false)));
+            testCase.verifyEqual(eval(C.constructorText(lssvm, "10", C.defaults(lssvm), "3")), ...
+                C.build(lssvm, 10, C.defaults(lssvm), 3));
+            testCase.verifyEqual(C.build(lssvm, 10, C.defaults(lssvm), NaN), C.build(lssvm, 10, C.defaults(lssvm)));
+            grid2 = lssvm.Tuning2.Grid(struct('NumTrain', 30, 'NumVariables', 100));
+            testCase.verifyEqual(C.gridValues(grid2), logspace(0, 2, 9));
             % One catalogue for both windows: the same descriptor fields,
             % and a name may exist in both tasks (KNN).
             testCase.verifyEqual(fieldnames(C.entries("regression")), fieldnames(C.entries("classification")));
