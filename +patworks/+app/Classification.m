@@ -82,7 +82,15 @@ classdef Classification < patworks.app.internal.AppWindow
     %                                        (FROM:TO, or COUNT values from
     %                                        10^FROM to 10^TO for "log")
     %       setValue(APP, VALUE)           - the chosen tuning value (a grid value)
+    %       setValue(APP, VALUE, VALUE2)   - the chosen pair (2-D tuning)
     %       stepValue(APP, OFFSET)         - previous (-1) or next (+1) value (← →)
+    %       setTuning2D(APP, TF)           - also tune the classifier's second
+    %                                        parameter (SVM-DA rbf: C ×
+    %                                        KernelScale), every pair of two
+    %                                        grids; false: back to one
+    %       setGrid2(APP, FROM, TO, COUNT) - the grid of the second parameter
+    %       stepValue2(APP, OFFSET)        - previous or next value of the
+    %                                        second parameter (↓ ↑)
     %       runCrossValidation(APP)        - cross-validate every grid value
     %                                        not yet computed (R)
     %       cancelRun(APP)                 - stop a run after the current value
@@ -100,7 +108,8 @@ classdef Classification < patworks.app.internal.AppWindow
     %
     %   Properties:
     %       ModelName, Settings, Grid, Value, TuningName, Curve (table, []
-    %       before a run), Suggestions, Classes, ErrorMetric, ReportCohort,
+    %       before a run), Suggestions, Tuning2D, Grid2, Value2, TuningName2
+    %       (the second parameter), Classes, ErrorMetric, ReportCohort,
     %       ClassPair, Highlighted, IsRunning, RunSeconds, Timings, Status,
     %       IsDirty
     %
@@ -108,7 +117,13 @@ classdef Classification < patworks.app.internal.AppWindow
     %       Nothing is chosen for you: the curve marks the lowest CV error
     %       (the first of ties: the fewest components), the value
     %       plsdaPathSearch would choose; "Use" beside it sets it, as a change
-    %       you can undo. Each grid value is cross-validated once and kept,
+    %       you can undo. 2-D tuning (setTuning2D; SVM-DA with the rbf
+    %       kernel tunes KernelScale beside the box constraint C)
+    %       cross-validates every pair of the two grids and shows the CV
+    %       error as a heatmap; a click on a cell chooses that pair. The
+    %       Curve then has one row per pair (the first value varying
+    %       fastest), and the lowest CV error is the first of ties in that
+    %       order. Each grid value is cross-validated once and kept,
     %       so changing the value, undo and redo, and going back to settings
     %       that were run are instant. Copy as code gives the script that
     %       reproduces result(APP) exactly. Guide: docs/APPS.md.
@@ -133,7 +148,11 @@ classdef Classification < patworks.app.internal.AppWindow
         Value        % The chosen tuning value
         TuningName   % Name of the tuning parameter ("NumComponents")
         Curve        % Table over the grid ([] before a run)
-        Suggestions  % Struct: Lowest (NaN before a run)
+        Suggestions  % Struct: Lowest, Lowest2 (NaN before a run, Lowest2 with one parameter)
+        Tuning2D     % Two parameters are tuned (every pair of Grid and Grid2)
+        Grid2        % Values of the second parameter ([] with one)
+        Value2       % The chosen value of the second parameter (NaN with one)
+        TuningName2  % Name of the classifier's second parameter ("" when it has none)
         Classes      % Classes of the fitted classifier (string column)
     end
 
@@ -151,6 +170,7 @@ classdef Classification < patworks.app.internal.AppWindow
         Views = struct('ModelView', [])   % ScatterView of the model plot
         Headers = struct('Curve', [], 'Confusion', [])   % TileHeader (title and info line) of the other plots
         Graphics = struct()      % Lines, cells and marks of the plots
+        Heatmap = []             % TuningHeatmap of 2-D tuning (in the CV curve's tile)
     end
 
     properties (Hidden)
@@ -188,6 +208,7 @@ classdef Classification < patworks.app.internal.AppWindow
         UI = struct()
         Form = []
         DrawnCurve (1,1) string = ""
+        PendingPick = []         % The last heatmap click's pick: struct(Mark, After), withdrawn by a double-click
         DrawnModelView (1,1) string = ""
         DrawnConfusion (1,1) string = ""
     end
@@ -282,6 +303,29 @@ classdef Classification < patworks.app.internal.AppWindow
             value = obj.suggestionsFor(obj.State);
         end
 
+        function tf = get.Tuning2D(obj)
+            tf = ~isempty(obj.State.Grid2);
+        end
+
+        function values = get.Grid2(obj)
+            values = [];
+            if ~isempty(obj.State.Grid2)
+                values = patworks.app.internal.EstimatorCatalogue.gridValues(obj.State.Grid2);
+            end
+        end
+
+        function value = get.Value2(obj)
+            value = obj.chosen2(obj.State);
+        end
+
+        function name = get.TuningName2(obj)
+            name = "";
+            entry = obj.entry();
+            if ~isempty(entry.Tuning2)
+                name = entry.Tuning2.Name;
+            end
+        end
+
         function value = get.Classes(obj)
             value = obj.View.Classes;
         end
@@ -327,8 +371,15 @@ classdef Classification < patworks.app.internal.AppWindow
             value = normalizeSetting(specs(match), value);
             candidate = obj.State;
             candidate.Settings.(name) = value;
-            obj.transact(entry.Name + " " + name + " → " + ...
-                erase(patworks.app.internal.EstimatorCatalogue.literal(value), """"), candidate);
+            action = entry.Name + " " + name + " → " + ...
+                erase(patworks.app.internal.EstimatorCatalogue.literal(value), """");
+            if ~isempty(candidate.Grid2) && ...
+                    ~patworks.app.internal.EstimatorCatalogue.hasTuning2(entry, candidate.Settings)
+                % The second parameter no longer acts (KernelScale of a linear kernel).
+                [candidate.Grid2, candidate.Index2] = deal([], 0);
+                action = action + " (2-D tuning off)";
+            end
+            obj.transact(action, candidate);
         end
 
         function setGrid(obj, from, to, count)
@@ -374,24 +425,31 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.transact("Grid → " + C.gridText(candidate.Grid), candidate);
         end
 
-        function setValue(obj, value)
+        function setValue(obj, value, value2)
             %setValue - Choose the tuning value (one of the grid values)
             %   setValue(APP, VALUE) chooses VALUE, which must be a value of
             %   the grid (patworks:app:NotInGrid). After a run nothing is
-            %   computed again.
+            %   computed again. With 2-D tuning, setValue(APP, VALUE,
+            %   VALUE2) chooses the pair (VALUE2 a value of Grid2); without
+            %   VALUE2 the second value stays.
             arguments
                 obj (1,1) patworks.app.Classification
                 value (1,1) double {mustBeReal}
+                value2 (1,1) double {mustBeReal} = NaN
             end
             obj.requireWindow();
-            grid = obj.Grid;
-            index = find(abs(grid - value) <= 1e-9 * max(1, abs(value)), 1);
-            if isempty(index)
-                error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', ...
-                    obj.TuningName, value, ...
-                    patworks.app.internal.EstimatorCatalogue.gridText(obj.State.Grid));
+            C = patworks.app.internal.EstimatorCatalogue;
+            index = gridIndex(obj.Grid, value, obj.TuningName, C.gridText(obj.State.Grid));
+            if isnan(value2)
+                obj.chooseIndex(index);
+                return
             end
-            obj.chooseIndex(index);
+            if ~obj.Tuning2D
+                error('patworks:app:NoTuning2D', ...
+                    'One parameter is tuned: setValue takes one value (setTuning2D turns on the second).');
+            end
+            index2 = gridIndex(obj.Grid2, value2, obj.TuningName2, C.gridText(obj.State.Grid2));
+            obj.chooseCell(index, index2);
         end
 
         function stepValue(obj, offset)
@@ -405,6 +463,92 @@ classdef Classification < patworks.app.internal.AppWindow
             if index ~= obj.State.Index
                 obj.chooseIndex(index);
             end
+        end
+
+        function stepValue2(obj, offset)
+            %stepValue2 - Choose the previous (-1) or next (+1) value of the second parameter (↓ ↑)
+            arguments
+                obj (1,1) patworks.app.Classification
+                offset (1,1) double {mustBeInteger}
+            end
+            obj.requireWindow();
+            if ~obj.Tuning2D
+                return
+            end
+            index2 = min(numel(obj.Grid2), max(1, obj.State.Index2 + offset));
+            if index2 ~= obj.State.Index2
+                obj.chooseCell(obj.State.Index, index2);
+            end
+        end
+
+        function setTuning2D(obj, tf)
+            %setTuning2D - Tune the classifier's second parameter too (every pair of two grids)
+            %   setTuning2D(APP, true) cross-validates the second tuning
+            %   parameter (TuningName2; SVM-DA with the rbf kernel:
+            %   KernelScale) together with the first, over every pair of
+            %   Grid and Grid2 (setGrid2; its default runs one decade either
+            %   side of sqrt(number of variables), where the "auto" median
+            %   heuristic lands for autoscaled data). The chosen second
+            %   value starts in the middle of its grid. setTuning2D(APP,
+            %   false) goes back to one parameter (the option at its
+            %   default). Classifiers with one parameter, or whose settings
+            %   leave the second one without effect (a linear kernel),
+            %   refuse true (patworks:app:NoTuning2D).
+            arguments
+                obj (1,1) patworks.app.Classification
+                tf (1,1) logical
+            end
+            obj.requireWindow();
+            C = patworks.app.internal.EstimatorCatalogue;
+            entry = obj.entry();
+            if tf == obj.Tuning2D
+                return
+            end
+            candidate = obj.State;
+            if tf
+                if isempty(entry.Tuning2)
+                    error('patworks:app:NoTuning2D', '%s has one tuning parameter (%s).', ...
+                        entry.Name, entry.Tuning.Name);
+                end
+                if ~C.hasTuning2(entry, candidate.Settings)
+                    need = entry.Tuning2.Requires;
+                    error('patworks:app:NoTuning2D', '%s acts only with %s "%s".', ...
+                        entry.Tuning2.Name, need.Setting, need.Value);
+                end
+                candidate.Grid2 = entry.Tuning2.Grid(obj.DataContext);
+                candidate.Index2 = ceil(numel(C.gridValues(candidate.Grid2)) / 2);
+                action = "2-D tuning: " + entry.Tuning.Name + " × " + entry.Tuning2.Name;
+            else
+                [candidate.Grid2, candidate.Index2] = deal([], 0);
+                action = "2-D tuning off";
+            end
+            obj.transact(action, candidate);
+        end
+
+        function setGrid2(obj, from, to, count)
+            %setGrid2 - Set the grid of the second tuning parameter (2-D tuning)
+            %   setGrid2(APP, FROM, TO, COUNT) takes COUNT values from
+            %   10^FROM to 10^TO (a log parameter; COUNT kept when omitted).
+            %   The chosen value moves to the nearest value of the new grid.
+            arguments
+                obj (1,1) patworks.app.Classification
+                from (1,1) double {mustBeReal, mustBeFinite}
+                to (1,1) double {mustBeReal, mustBeFinite}
+                count (1,1) double = NaN
+            end
+            obj.requireWindow();
+            if ~obj.Tuning2D
+                error('patworks:app:NoTuning2D', 'One parameter is tuned: setTuning2D(APP, true) first.');
+            end
+            C = patworks.app.internal.EstimatorCatalogue;
+            tuning = obj.entry().Tuning2;
+            if isnan(count)
+                count = obj.State.Grid2.Count;
+            end
+            candidate = obj.State;
+            candidate.Grid2 = C.checkGrid(tuning, from, to, count);
+            candidate.Index2 = nearestIndex(C.gridValues(candidate.Grid2), obj.Value2, tuning.Scale);
+            obj.transact("Grid of " + tuning.Name + " → " + C.gridText(candidate.Grid2), candidate);
         end
 
         function useSuggestion(obj, rule)
@@ -421,7 +565,7 @@ classdef Classification < patworks.app.internal.AppWindow
             if isnan(suggestions.Lowest)
                 error('patworks:app:NoSuggestion', 'No suggestion: run cross-validation first.');
             end
-            obj.setValue(suggestions.Lowest);
+            obj.setValue(suggestions.Lowest, suggestions.Lowest2);
         end
 
         % ---- runs and view ---------------------------------------------
@@ -443,12 +587,13 @@ classdef Classification < patworks.app.internal.AppWindow
                 return
             end
             state = obj.State;
-            grid = obj.Grid;
-            missing = find(arrayfun(@(v) ~obj.hasCV(state, v), grid));
+            [values, values2] = obj.cellValues(state);
+            missing = find(arrayfun(@(k) ~obj.hasCV(state, values(k), values2(k)), 1:numel(values)));
             if isempty(missing)
                 obj.refreshView("Already cross-validated: every grid value is kept", 0, obj.SelectBudgetMs);
                 return
             end
+            name2 = obj.TuningName2;
             obj.IsRunning = true;
             obj.CancelRequested = false;
             running = onCleanup(@() obj.endRun());
@@ -459,10 +604,13 @@ classdef Classification < patworks.app.internal.AppWindow
                 if obj.CancelRequested || obj.IsClosed
                     break
                 end
-                obj.setStatus(sprintf('Cross-validating %s = %s (%d of %d) …', obj.TuningName, ...
-                    shortNumber(grid(k)), done + 1, numel(missing)));
+                at = obj.TuningName + " = " + shortNumber(values(k));
+                if ~isnan(values2(k))
+                    at = at + ", " + name2 + " = " + shortNumber(values2(k));
+                end
+                obj.setStatus(sprintf('Cross-validating %s (%d of %d) …', at, done + 1, numel(missing)));
                 drawnow limitrate;
-                obj.computePoint(state, grid(k), true);
+                obj.computePoint(state, values(k), true, values2(k));
                 done = done + 1;
                 if ~isempty(obj.ProgressFcn)
                     obj.ProgressFcn(obj, done, numel(missing));
@@ -478,6 +626,10 @@ classdef Classification < patworks.app.internal.AppWindow
             end
             obj.apply(obj.State);
             action = sprintf('Cross-validated %d values of %s in %.1f s', done, obj.TuningName, seconds);
+            if ~isempty(state.Grid2)
+                action = sprintf('Cross-validated %d pairs of %s and %s in %.1f s', done, ...
+                    obj.TuningName, name2, seconds);
+            end
             if cancelled
                 action = sprintf('Cancelled: %d of %d values cross-validated (%.1f s); run again for the rest', ...
                     done, numel(missing), seconds);
@@ -575,6 +727,7 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.requireWindow();
             if obj.hasWindow()
                 obj.DrawnModelView = "";
+                obj.Heatmap.resetView();
                 obj.refreshView("View reset", 0, obj.SelectBudgetMs);
             end
         end
@@ -594,7 +747,9 @@ classdef Classification < patworks.app.internal.AppWindow
             %                    BalancedAccuracyCV, AccuracyCV,
             %                    BalancedAccuracyFit, AccuracyFit and
             %                    FoldBalancedAccuracy; [] until every grid
-            %                    value is run
+            %                    value is run. With 2-D tuning one row per
+            %                    pair: both tuning values, then the same
+            %                    columns
             %       Report     - classificationReport of the CV predictions
             %                    (SIMCA: of the folds' memberships); [] before
             %                    a run
@@ -621,8 +776,9 @@ classdef Classification < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Classification
             end
             state = obj.State;
-            point = obj.pointAt(state, obj.Value);
-            value = struct('Model', obj.makeModel(state, obj.Value), 'Fitted', point.Fitted, ...
+            value2 = obj.chosen2(state);
+            point = obj.pointAt(state, obj.Value, value2);
+            value = struct('Model', obj.makeModel(state, obj.Value, value2), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'Report', point.Report, ...
                 'TestPredicted', point.TestPredicted, 'TestReport', point.TestReport, ...
                 'Response', obj.responseSource(), 'Splits', [], 'CVOptions', obj.cvOptions(point), ...
@@ -635,9 +791,9 @@ classdef Classification < patworks.app.internal.AppWindow
             %   CODE = generateCode(APP) uses only public API. It reads the
             %   data you passed (see VariableName), recipe and splits (when
             %   you passed them; otherwise the splits are made with
-            %   makeSplits), and defines makeModel, grid, curve (after a
-            %   run), model, fitted, cv, report, testPredicted and
-            %   testReport, identical to result(APP).
+            %   makeSplits), and defines makeModel, grid (and grid2 with
+            %   2-D tuning), curve (after a run), model, fitted, cv, report,
+            %   testPredicted and testReport, identical to result(APP).
             arguments
                 obj (1,1) patworks.app.Classification
             end
@@ -645,35 +801,58 @@ classdef Classification < patworks.app.internal.AppWindow
             state = obj.State;
             entry = obj.entry();
             tuning = entry.Tuning.Name;
-            point = obj.pointAt(state, obj.Value);
+            point = obj.pointAt(state, obj.Value, obj.Value2);
             [calName, testName, lines] = obj.codeInputs();
             meta = "";
             if obj.InputKind == "matrix+axis"
                 meta = ", Metadata=context";
             end
-            estimator = C.constructorText(entry, "value", state.Settings);
+            twoD = ~isempty(state.Grid2);
+            inputs = "value";
+            if twoD
+                estimator = C.constructorText(entry, "value", state.Settings, "value2");
+                inputs = "value, value2";
+            else
+                estimator = C.constructorText(entry, "value", state.Settings);
+            end
             if isempty(obj.Recipe)
-                lines = [lines, "makeModel = @(value) patworks.Pipeline({ ...", ...
+                lines = [lines, "makeModel = @(" + inputs + ") patworks.Pipeline({ ...", ...
                     "    " + estimator + "});"];
             else
-                lines = [lines, "makeModel = @(value) patworks.Pipeline([recipe.Steps, { ...", ...
+                lines = [lines, "makeModel = @(" + inputs + ") patworks.Pipeline([recipe.Steps, { ...", ...
                     "    " + estimator + "}]);"];
             end
             grid = obj.Grid;
             count = numel(grid);
             lines(end+1) = "grid = " + C.gridText(state.Grid) + ";   % " + tuning;
+            % 1-D: the curve over grid(k); 2-D: over every pair (first(k), second(k)).
+            [values, names, loop, candidate] = deal("grid(:), ", """" + tuning + """", ...
+                "for k = 1:numel(grid)", "    candidate = makeModel(grid(k));");
+            if twoD
+                tuning2 = entry.Tuning2.Name;
+                lines(end+1) = "grid2 = " + C.gridText(state.Grid2) + ";   % " + tuning2;
+                count = count * numel(obj.Grid2);
+                [values, names, loop, candidate] = deal("first(:), second(:), ", ...
+                    """" + tuning + """ """ + tuning2 + """", "for k = 1:height(curve)", ...
+                    "    candidate = makeModel(first(k), second(k));");
+            end
             cvCall = "patworks.modelSelection.crossValidate(%s, " + calName + ", y, ...";
             cvArgs = "    Splits=splits, Scoring=""balancedAccuracy"", NJobs=1" + meta;
             if ~isempty(obj.curveFor(state))
                 folds = numel(obj.Splits);
                 nans = "nan(" + count + ", 1), ";
                 lines = [lines, "", ...
-                    "% Cross-validated and fitted scores over the grid", ...
-                    "curve = table(grid(:), " + nans + nans + nans + nans + ...
-                        "nan(" + count + ", " + folds + "), VariableNames=[""" + tuning + ...
-                        """ ""BalancedAccuracyCV"" ""AccuracyCV"" ""BalancedAccuracyFit"" ""AccuracyFit"" ""FoldBalancedAccuracy""]);", ...
-                    "for k = 1:numel(grid)", ...
-                    "    candidate = makeModel(grid(k));", ...
+                    "% Cross-validated and fitted scores over the grid"];
+                if twoD
+                    lines(end) = "% Cross-validated and fitted scores over every pair of the two grids";
+                    lines(end+1) = "[first, second] = ndgrid(grid, grid2);";
+                end
+                lines = [lines, ...
+                    "curve = table(" + values + nans + nans + nans + nans + ...
+                        "nan(" + count + ", " + folds + "), VariableNames=[" + names + ...
+                        " ""BalancedAccuracyCV"" ""AccuracyCV"" ""BalancedAccuracyFit"" ""AccuracyFit"" ""FoldBalancedAccuracy""]);", ...
+                    loop, ...
+                    candidate, ...
                     "    cvk = " + sprintf(cvCall, "candidate"), ...
                     "    " + cvArgs + ");", ...
                     "    curve.BalancedAccuracyCV(k) = cvk.Score;", ...
@@ -684,9 +863,13 @@ classdef Classification < patworks.app.internal.AppWindow
                     "    curve.AccuracyFit(k) = patworks.metrics.accuracy(y, calPredicted);", ...
                     "end"];
             end
-            lines = [lines, "", ...
-                "% The chosen classifier: " + tuning + " = " + shortNumber(obj.Value), ...
-                "model = makeModel(grid(" + state.Index + "));", ...
+            chosen = "% The chosen classifier: " + tuning + " = " + shortNumber(obj.Value);
+            make = "model = makeModel(grid(" + state.Index + "));";
+            if twoD
+                chosen = chosen + ", " + tuning2 + " = " + shortNumber(obj.Value2);
+                make = "model = makeModel(grid(" + state.Index + "), grid2(" + state.Index2 + "));";
+            end
+            lines = [lines, "", chosen, make, ...
                 "fitted = fit(model, " + calName + ", y" + meta + ");"];
             if ~isempty(point.CV)
                 returnModels = "";
@@ -792,8 +975,18 @@ classdef Classification < patworks.app.internal.AppWindow
             entry = C.lookup(candidate.Model, "classification");
             grid = C.gridValues(candidate.Grid);
             value = grid(candidate.Index);
-            point = obj.computePoint(candidate, value, false);
-            view = struct('Entry', entry, 'Grid', grid, 'Value', value, 'Point', point);
+            grid2 = [];
+            if ~isempty(candidate.Grid2)
+                if ~C.hasTuning2(entry, candidate.Settings)
+                    error('patworks:app:NoTuning2D', '%s has no second tuning parameter with these settings.', ...
+                        entry.Name);
+                end
+                grid2 = C.gridValues(candidate.Grid2);
+            end
+            value2 = obj.chosen2(candidate);
+            point = obj.computePoint(candidate, value, false, value2);
+            view = struct('Entry', entry, 'Grid', grid, 'Value', value, 'Point', point, ...
+                'Grid2', grid2, 'Value2', value2);
             view.Classes = reshape(string(point.Fitted.Steps{end}.Classes), [], 1);
             count = numel(obj.IsCal);
             view.Truth = strings(count, 1);
@@ -862,6 +1055,9 @@ classdef Classification < patworks.app.internal.AppWindow
                 refill(obj.Points, fields, 'PointKeys', 'Points');
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if isstruct(state) && ~isfield(state, 'Grid2')
+                [state.Grid2, state.Index2] = deal([], 0);   % a Restore from before 2-D tuning
+            end
         end
 
         function stamp = inputStamp(obj)
@@ -886,11 +1082,19 @@ classdef Classification < patworks.app.internal.AppWindow
         function text = describeResult(obj, ~)
             text = "the " + obj.ModelName + " classifier with " + obj.TuningName + " = " + ...
                 shortNumber(obj.Value);
+            if obj.Tuning2D
+                text = text + ", " + obj.TuningName2 + " = " + shortNumber(obj.Value2);
+            end
         end
 
         function navigate(obj, offset)
-            % ↑ chooses the next (larger) grid value, ↓ the previous one.
-            obj.stepValue(-offset);
+            % ↑ chooses the next (larger) grid value, ↓ the previous one;
+            % with 2-D tuning they step the second value (up the heatmap).
+            if obj.Tuning2D
+                obj.stepValue2(-offset);
+            else
+                obj.stepValue(-offset);
+            end
         end
 
         function tf = hasRuns(~)
@@ -936,6 +1140,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 "Ctrl+Z", "Undo"; ...
                 "Ctrl+Shift+Z", "Redo"; ...
                 "← → ↑ ↓", "Previous or next value of the grid"; ...
+                "↑ ↓ (2-D)", "Previous or next value of the second parameter"; ...
                 "R", "Run cross-validation"; ...
                 "Ctrl+C", "Copy the classifier as code"; ...
                 "F1", "Show or hide this help"; ...
@@ -946,6 +1151,7 @@ classdef Classification < patworks.app.internal.AppWindow
             rows = [ ...
                 "Click a point", "Name the sample, its true and predicted class (Esc or a click on empty space clears)"; ...
                 "Click a cell", "List the samples of a confusion-matrix cell"; ...
+                "Click a tuning cell", "2-D tuning: choose that pair of values"; ...
                 "Drag", "Pan a plot"; ...
                 "Scroll, pinch", "Zoom a plot"; ...
                 "Double-click", "Show every point again (or Reset view)"];
@@ -1186,7 +1392,8 @@ classdef Classification < patworks.app.internal.AppWindow
             grid = entry.Tuning.Grid(obj.DataContext);
             values = C.gridValues(grid);
             state = struct('Model', entry.Name, 'Settings', C.defaults(entry), ...
-                'Grid', grid, 'Index', nearestIndex(values, entry.Tuning.Start, entry.Tuning.Scale));
+                'Grid', grid, 'Index', nearestIndex(values, entry.Tuning.Start, entry.Tuning.Scale), ...
+                'Grid2', [], 'Index2', 0);
         end
 
         % ---- computation (public API only) ------------------------------
@@ -1199,10 +1406,13 @@ classdef Classification < patworks.app.internal.AppWindow
             tf = entry.Kind == "membership";
         end
 
-        function model = makeModel(obj, state, value)
-            % The Pipeline makeModel(value) of the generated code builds.
+        function model = makeModel(obj, state, value, value2)
+            % The Pipeline makeModel(value) (2-D: makeModel(value, value2)) of the generated code builds.
+            if nargin < 4
+                value2 = NaN;
+            end
             entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
-            estimator = patworks.app.internal.EstimatorCatalogue.build(entry, value, state.Settings);
+            estimator = patworks.app.internal.EstimatorCatalogue.build(entry, value, state.Settings, value2);
             if isempty(obj.Recipe)
                 model = patworks.Pipeline({estimator});
             else
@@ -1210,13 +1420,41 @@ classdef Classification < patworks.app.internal.AppWindow
             end
         end
 
-        function key = pointKey(~, state, value)
+        function key = pointKey(~, state, value, value2)
+            % One key per classifier, settings and tuning value(s); a pair
+            % of 2-D tuning adds its second value (one value: the key as before).
             settings = "";
             for name = string(fieldnames(state.Settings)).'
                 settings = settings + name + "=" + ...
                     patworks.app.internal.EstimatorCatalogue.literal(state.Settings.(name)) + ";";
             end
-            key = char(state.Model + "|" + settings + "|" + sprintf('%.17g', value));
+            key = state.Model + "|" + settings + "|" + sprintf('%.17g', value);
+            if nargin >= 4 && ~isnan(value2)
+                key = key + "|2=" + sprintf('%.17g', value2);
+            end
+            key = char(key);
+        end
+
+        function value = chosen2(~, state)
+            % The chosen second value (NaN with one tuning parameter).
+            value = NaN;
+            if ~isempty(state.Grid2)
+                values = patworks.app.internal.EstimatorCatalogue.gridValues(state.Grid2);
+                value = values(state.Index2);
+            end
+        end
+
+        function [values, values2] = cellValues(~, state)
+            % Every tuning value (2-D: every pair, the first varying
+            % fastest, as ndgrid of the code); VALUES2 NaN with one.
+            C = patworks.app.internal.EstimatorCatalogue;
+            values = reshape(C.gridValues(state.Grid), [], 1);
+            values2 = nan(size(values));
+            if ~isempty(state.Grid2)
+                [values, values2] = ndgrid(values, C.gridValues(state.Grid2));
+                values = values(:);
+                values2 = values2(:);
+            end
         end
 
         function out = callRows(obj, method, fitted, rows)
@@ -1228,25 +1466,34 @@ classdef Classification < patworks.app.internal.AppWindow
             end
         end
 
-        function tf = hasCV(obj, state, value)
-            key = obj.pointKey(state, value);
+        function tf = hasCV(obj, state, value, value2)
+            if nargin < 4
+                value2 = NaN;
+            end
+            key = obj.pointKey(state, value, value2);
             tf = isKey(obj.Points, key) && ~isempty(obj.Points(key).CV);
         end
 
-        function point = pointAt(obj, state, value)
-            point = obj.Points(obj.pointKey(state, value));
+        function point = pointAt(obj, state, value, value2)
+            if nargin < 4
+                value2 = NaN;
+            end
+            point = obj.Points(obj.pointKey(state, value, value2));
         end
 
-        function point = computePoint(obj, state, value, withCV)
+        function point = computePoint(obj, state, value, withCV, value2)
             % The fit on all calibration rows (and with WITHCV the CV), as
             % the generated code computes them; each is computed once.
-            key = obj.pointKey(state, value);
+            if nargin < 5
+                value2 = NaN;
+            end
+            key = obj.pointKey(state, value, value2);
             entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
             membership = obj.isMembership(entry);
             if isKey(obj.Points, key)
                 point = obj.Points(key);
             else
-                model = obj.makeModel(state, value);
+                model = obj.makeModel(state, value, value2);
                 fitted = fit(model, obj.CalInput, obj.YCal, obj.MetaArgs{:});
                 calPredicted = obj.callRows('predict', fitted, obj.CalInput);
                 point = struct('Fitted', fitted, 'CalPredicted', calPredicted, ...
@@ -1280,15 +1527,15 @@ classdef Classification < patworks.app.internal.AppWindow
                 end
             end
             if withCV && isempty(point.CV)
-                point = obj.crossValidatePoint(point, state, value, membership);
+                point = obj.crossValidatePoint(point, state, value, membership, value2);
             end
             obj.Points(key) = point;
         end
 
-        function point = crossValidatePoint(obj, point, state, value, membership)
+        function point = crossValidatePoint(obj, point, state, value, membership, value2)
             % crossValidate as the code calls it; SIMCA keeps the folds'
             % models to read every held-out row's membership.
-            model = obj.makeModel(state, value);
+            model = obj.makeModel(state, value, value2);
             returnModels = {};
             if membership
                 returnModels = {'ReturnModels', true};
@@ -1338,14 +1585,15 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function curve = curveFor(obj, state)
-            % The curve table of the generated code, when every grid value has its CV.
+            % The curve table of the generated code, when every grid value
+            % (2-D: every pair) has its CV.
             curve = [];
-            grid = patworks.app.internal.EstimatorCatalogue.gridValues(state.Grid);
+            [grid, grid2] = obj.cellValues(state);
             count = numel(grid);
             [balancedCV, accuracyCV, balancedFit, accuracyFit] = deal(nan(count, 1));
             foldScores = nan(count, numel(obj.Splits));
             for k = 1:count
-                key = obj.pointKey(state, grid(k));
+                key = obj.pointKey(state, grid(k), grid2(k));
                 if ~isKey(obj.Points, key) || isempty(obj.Points(key).CV)
                     return
                 end
@@ -1356,21 +1604,31 @@ classdef Classification < patworks.app.internal.AppWindow
                 balancedFit(k) = point.BalancedFit;
                 accuracyFit(k) = point.AccuracyFit;
             end
-            name = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification").Tuning.Name;
-            curve = table(grid(:), balancedCV, accuracyCV, balancedFit, accuracyFit, foldScores, ...
-                'VariableNames', [name, "BalancedAccuracyCV", "AccuracyCV", "BalancedAccuracyFit", ...
-                "AccuracyFit", "FoldBalancedAccuracy"]);
+            entry = patworks.app.internal.EstimatorCatalogue.lookup(state.Model, "classification");
+            scores = ["BalancedAccuracyCV", "AccuracyCV", "BalancedAccuracyFit", "AccuracyFit", ...
+                "FoldBalancedAccuracy"];
+            if isempty(state.Grid2)
+                curve = table(grid(:), balancedCV, accuracyCV, balancedFit, accuracyFit, foldScores, ...
+                    'VariableNames', [entry.Tuning.Name, scores]);
+            else
+                curve = table(grid, grid2, balancedCV, accuracyCV, balancedFit, accuracyFit, foldScores, ...
+                    'VariableNames', [entry.Tuning.Name, entry.Tuning2.Name, scores]);
+            end
         end
 
         function value = suggestionsFor(obj, state)
-            % The grid value with the lowest CV error of the shown metric (first of ties).
-            value = struct('Lowest', NaN);
+            % The grid value with the lowest CV error of the shown metric
+            % (first of ties); 2-D: the pair, first of ties in the curve's order.
+            value = struct('Lowest', NaN, 'Lowest2', NaN);
             curve = obj.curveFor(state);
             if isempty(curve)
                 return
             end
             [~, best] = max(curve.(obj.cvColumn()));
             value.Lowest = curve{best, 1};
+            if ~isempty(state.Grid2)
+                value.Lowest2 = curve{best, 2};
+            end
         end
 
         function name = cvColumn(obj)
@@ -1392,6 +1650,41 @@ classdef Classification < patworks.app.internal.AppWindow
             candidate.Index = index;
             grid = obj.Grid;
             obj.transact(obj.TuningName + " → " + shortNumber(grid(index)), candidate);
+        end
+
+        function pickCell(obj, index, index2)
+            % A click on a heatmap cell chooses the pair; the history before
+            % it is kept, because the first click of a double-click arrives
+            % as a click and the double-click withdraws it.
+            mark = obj.historyMark();
+            obj.PendingPick = [];
+            obj.chooseCell(index, index2);
+            if ~isequal(obj.State, mark.State)
+                obj.PendingPick = struct('Mark', mark, 'After', obj.State);
+            end
+        end
+
+        function onHeatmapDoubleClick(obj, picked)
+            % A double-click only shows every cell again: the pair its first
+            % click chose is withdrawn (state, undo history and the unsaved
+            % mark as before), as if that click had never happened.
+            pending = obj.PendingPick;
+            obj.PendingPick = [];
+            if picked && ~isempty(pending) && isequal(obj.State, pending.After)
+                obj.withdrawChange(pending.Mark, "Double-click: every cell shown, the pair unchanged");
+            end
+            obj.resetView();
+        end
+
+        function chooseCell(obj, index, index2)
+            % The pair of grid positions INDEX (first) and INDEX2 (second) of 2-D tuning.
+            candidate = obj.State;
+            candidate.Index = index;
+            candidate.Index2 = index2;
+            grid = obj.Grid;
+            grid2 = obj.Grid2;
+            obj.transact(obj.TuningName + " → " + shortNumber(grid(index)) + ", " + ...
+                obj.TuningName2 + " → " + shortNumber(grid2(index2)), candidate);
         end
 
         function endRun(obj)
@@ -1465,11 +1758,15 @@ classdef Classification < patworks.app.internal.AppWindow
             name = W.codeName(obj.VariableName, fallback);
             if obj.InputKind ~= "data" || isempty(obj.OtherInput)
                 % The data is read again after the script assigns these.
-                [name, lines] = patworks.app.internal.scriptName(name, lines, ["y", "testY", ...
+                taken = ["y", "testY", ...
                     "splits", "makeModel", "grid", "curve", "k", "f", "candidate", "cvk", "calFit", ...
                     "calPredicted", "foldDetails", "rows", "model", "fitted", "cv", "classes", ...
                     "membership", "report", "testPredicted", "testReport", "testDetails", "test", ...
-                    "context", "nans", "response", "cvOptions"]);
+                    "context", "nans", "response", "cvOptions"];
+                if ~isempty(obj.State.Grid2)
+                    taken = [taken, "grid2", "first", "second"];
+                end
+                [name, lines] = patworks.app.internal.scriptName(name, lines, taken);
             end
             calName = name;
             if obj.Bundled
@@ -1509,8 +1806,10 @@ classdef Classification < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {2 * row, 50, heading, row, 'fit', heading, row, row, heading, row, ...
-                row, heading, row, row, row, row, '1x'};
+            % Rows 8, 9 and 13 (2-D tuning) take room only for a classifier
+            % with a second parameter (8) and while it is tuned (9, 13).
+            side.RowHeight = {2 * row, 50, heading, row, 'fit', heading, row, 0, 0, row, heading, row, ...
+                0, row, heading, row, row, row, row, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
@@ -1550,6 +1849,22 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.UI.Count = uispinner(gridRow, 'Tag', 'GridCount', 'Limits', [2 50], ...
                 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', ...
                 'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGridEdited()));
+            obj.UI.Tune2D = uicheckbox(side, 'Tag', 'Tuning2D', 'Text', '2-D: also tune', ...
+                'FontColor', T.Text, 'Visible', 'off', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setTuning2D(source.Value)));
+            grid2Row = uigridlayout(side, [1 6], 'ColumnWidth', {'fit', '1x', 'fit', '1x', 'fit', '1x'}, ...
+                plain{:}, 'Visible', 'off');
+            uilabel(grid2Row, 'Text', 'log10 from', 'FontColor', T.Text);
+            obj.UI.From2 = uispinner(grid2Row, 'Tag', 'Grid2From', 'Limits', [-Inf Inf], 'Step', 0.5, ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGrid2Edited()));
+            uilabel(grid2Row, 'Text', 'to', 'FontColor', T.Text);
+            obj.UI.To2 = uispinner(grid2Row, 'Tag', 'Grid2To', 'Limits', [-Inf Inf], 'Step', 0.5, ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGrid2Edited()));
+            uilabel(grid2Row, 'Text', 'values', 'FontColor', T.Text);
+            obj.UI.Count2 = uispinner(grid2Row, 'Tag', 'Grid2Count', 'Limits', [2 50], ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onGrid2Edited()));
+            obj.UI.Grid2Row = grid2Row;
             runRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
             obj.UI.Run = uibutton(runRow, 'Text', 'Run cross-validation', 'Tag', 'Run', ...
                 'Tooltip', 'Cross-validate every grid value not yet computed (R)', ...
@@ -1568,6 +1883,19 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.UI.Next = uibutton(valueRow, 'Text', '▶', 'Tag', 'NextValue', ...
                 'Tooltip', 'Next grid value (→)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stepValue(1)));
+            value2Row = uigridlayout(side, [1 4], 'ColumnWidth', {'fit', '1x', 28, 28}, plain{:}, ...
+                'Visible', 'off');
+            obj.UI.Value2Label = uilabel(value2Row, 'Text', '', 'FontColor', T.Text, 'Tag', 'Value2Label');
+            obj.UI.Value2 = uidropdown(value2Row, 'Tag', 'Value2', 'Items', {''}, 'ItemsData', 1, ...
+                'Tooltip', 'The second value of the handed-back classifier (↓ ↑, or click a cell)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.chooseCell(obj.State.Index, source.Value)));
+            obj.UI.Previous2 = uibutton(value2Row, 'Text', '▼', 'Tag', 'PreviousValue2', ...
+                'Tooltip', 'Previous value of the second parameter (↓)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stepValue2(-1)));
+            obj.UI.Next2 = uibutton(value2Row, 'Text', '▲', 'Tag', 'NextValue2', ...
+                'Tooltip', 'Next value of the second parameter (↑)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.stepValue2(1)));
+            obj.UI.Value2Row = value2Row;
             suggestRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', 48}, plain{:});
             obj.UI.LowestText = uilabel(suggestRow, 'Text', '', 'FontColor', T.Text, 'Tag', 'SuggestionText');
             obj.UI.UseLowest = uibutton(suggestRow, 'Text', 'Use', 'Tag', 'UseLowest', 'Enable', 'off', ...
@@ -1640,6 +1968,12 @@ classdef Classification < patworks.app.internal.AppWindow
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'Box', 'off', ...
                 'AutoUpdate', 'off');
             patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
+            g.CurveHandles = [g.ErrorCV, g.ErrorFit, g.FoldRange, g.Chosen, g.Lowest];
+            % 2-D tuning: the CV error of every pair as cells in the same tile.
+            obj.Heatmap = patworks.app.internal.TuningHeatmap(ax);
+            obj.own(obj.Heatmap);
+            obj.Heatmap.CellClickedFcn = @(i, j) obj.guarded(@() obj.pickCell(i, j));
+            obj.Heatmap.ResetFcn = @(picked) obj.guarded(@() obj.onHeatmapDoubleClick(picked));
 
             % Confusion matrix: one cell per true and assigned class.
             ax = nexttile(layout, 3);
@@ -1713,15 +2047,26 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.UI.ValueLabel.Text = char(tuning.Name);
             obj.UI.Previous.Enable = matlab.lang.OnOffSwitchState(state.Index > 1);
             obj.UI.Next.Enable = matlab.lang.OnOffSwitchState(state.Index < numel(view.Grid));
+            obj.syncTuning2(entry, state);
             s = view.Suggestions;
+            twoD = ~isnan(view.Value2);
             lowest = "Lowest CV error: run cross-validation first";
             if ~isnan(s.Lowest)
                 lowest = "Lowest CV error: " + tuning.Name + " = " + shortNumber(s.Lowest);
+                if twoD
+                    lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
+                end
             end
             obj.UI.LowestText.Text = lowest;
-            obj.UI.LowestText.Tooltip = "The best cross-validated " + obj.metricName() + ...
+            tip = "The best cross-validated " + obj.metricName() + ...
                 " (the first of ties), as plsdaPathSearch chooses";
-            obj.UI.UseLowest.Enable = matlab.lang.OnOffSwitchState(~isnan(s.Lowest) && s.Lowest ~= view.Value);
+            if twoD
+                tip = lowest + ": the best cross-validated " + obj.metricName() + ...
+                    " (the first of ties, the first value varying fastest)";
+            end
+            obj.UI.LowestText.Tooltip = tip;
+            chosen = ~isnan(s.Lowest) && s.Lowest == view.Value && (~twoD || s.Lowest2 == view.Value2);
+            obj.UI.UseLowest.Enable = matlab.lang.OnOffSwitchState(~isnan(s.Lowest) && ~chosen);
             obj.syncRunButton();
             if ~strcmp(obj.UI.Metric.Value, obj.ErrorMetric)
                 obj.UI.Metric.Value = char(obj.ErrorMetric);
@@ -1738,6 +2083,63 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.UI.ClassB.Value = char(obj.ClassPair(2));
             set([obj.UI.ClassA, obj.UI.ClassB, obj.UI.PairLabel], ...
                 'Enable', matlab.lang.OnOffSwitchState(pairShown));
+        end
+
+        function syncTuning2(obj, entry, state)
+            % The 2-D rows: the switch for a classifier with a second
+            % parameter, its grid and its chosen value while it is tuned.
+            C = patworks.app.internal.EstimatorCatalogue;
+            has = ~isempty(entry.Tuning2);
+            on = ~isempty(state.Grid2);
+            obj.showRow(obj.UI.Tune2D, has);
+            obj.showRow(obj.UI.Grid2Row, on);
+            obj.showRow(obj.UI.Value2Row, on);
+            if has
+                tuning2 = entry.Tuning2;
+                available = C.hasTuning2(entry, state.Settings);
+                obj.UI.Tune2D.Text = char("2-D: also tune " + tuning2.Name);
+                tip = "Cross-validate every pair of " + entry.Tuning.Name + " and " + tuning2.Name + ...
+                    " (heatmap; click a cell to choose). The default " + tuning2.Name + ...
+                    " grid assumes autoscaled variables (Scale on): around sqrt(number of variables)";
+                if ~available
+                    tip = tuning2.Name + " acts only with " + tuning2.Requires.Setting + " """ + ...
+                        tuning2.Requires.Value + """";
+                end
+                set(obj.UI.Tune2D, 'Value', on, 'Enable', matlab.lang.OnOffSwitchState(available || on), ...
+                    'Tooltip', char(tip));
+            end
+            if ~on
+                return
+            end
+            grid2 = state.Grid2;
+            if obj.UI.From2.Value ~= grid2.From
+                obj.UI.From2.Value = grid2.From;
+            end
+            if obj.UI.To2.Value ~= grid2.To
+                obj.UI.To2.Value = grid2.To;
+            end
+            if obj.UI.Count2.Value ~= grid2.Count
+                obj.UI.Count2.Value = grid2.Count;
+            end
+            values2 = obj.View.Grid2;
+            items = cellstr(compose("%.4g", values2));
+            if ~isequal(obj.UI.Value2.Items, items)
+                set(obj.UI.Value2, 'Items', items, 'ItemsData', 1:numel(values2));
+            end
+            obj.UI.Value2.Value = state.Index2;
+            obj.UI.Value2Label.Text = char(entry.Tuning2.Name);
+            obj.UI.Previous2.Enable = matlab.lang.OnOffSwitchState(state.Index2 > 1);
+            obj.UI.Next2.Enable = matlab.lang.OnOffSwitchState(state.Index2 < numel(values2));
+        end
+
+        function showRow(obj, component, shown)
+            % A sidebar row that takes no room while it is hidden.
+            T = patworks.app.internal.AppTheme;
+            component.Visible = matlab.lang.OnOffSwitchState(shown);
+            index = component.Layout.Row;
+            if ~isequal(obj.Layout.Sidebar.RowHeight{index}, shown * T.RowHeight)
+                obj.Layout.Sidebar.RowHeight{index} = shown * T.RowHeight;
+            end
         end
 
         function syncRunButton(obj)
@@ -1760,9 +2162,19 @@ classdef Classification < patworks.app.internal.AppWindow
         function drawCurve(obj)
             % The axis and the curve change only with the model, its
             % settings, the grid or the metric; choosing a value moves the mark.
+            % Two tuned parameters: the heatmap instead (drawHeatmap).
             g = obj.Graphics;
             ax = obj.Axes.Curve;
             view = obj.View;
+            if ~isnan(view.Value2)
+                obj.drawHeatmap();
+                return
+            end
+            if obj.Heatmap.Shown
+                obj.Heatmap.hide();
+                obj.DrawnCurve = "";
+                g.Chosen.Visible = 'on';
+            end
             tuning = view.Entry.Tuning;
             grid = view.Grid;
             curve = view.Curve;
@@ -1774,9 +2186,9 @@ classdef Classification < patworks.app.internal.AppWindow
             if key ~= obj.DrawnCurve
                 obj.DrawnCurve = key;
                 drawCurveAxis(ax, tuning, grid);
-                names = g.CurveLegend.String;
-                names{3} = sprintf('Fold range (%d)', numel(obj.Splits));
-                g.CurveLegend.String = names;
+                obj.setCurveLegend(g.CurveHandles, {'CV error', 'Fit error', ...
+                    sprintf('Fold range (%d)', numel(obj.Splits)), 'Chosen', 'Lowest CV error'});
+                g = obj.Graphics;
                 ax.YLabel.String = "1 − " + obj.metricName();
                 if isempty(curve)
                     set([g.ErrorCV, g.ErrorFit, g.FoldRange, g.Lowest], 'XData', NaN, 'YData', NaN);
@@ -1818,13 +2230,74 @@ classdef Classification < patworks.app.internal.AppWindow
             obj.Headers.Curve.setInfo(subtitle);
         end
 
+        function drawHeatmap(obj)
+            % 2-D tuning: the CV error of every pair as cells, the chosen
+            % pair framed, the lowest marked; a click on a cell chooses it.
+            g = obj.Graphics;
+            view = obj.View;
+            entry = view.Entry;
+            C = patworks.app.internal.EstimatorCatalogue;
+            grid = view.Grid;
+            grid2 = view.Grid2;
+            curve = view.Curve;
+            s = view.Suggestions;
+            key = "2-D|" + string(obj.pointKey(obj.State, NaN)) + "|" + C.gridText(obj.State.Grid) + ...
+                "|" + C.gridText(obj.State.Grid2) + "|" + ~isempty(curve) + "|" + obj.ErrorMetric;
+            if key ~= obj.DrawnCurve
+                obj.DrawnCurve = key;
+                set([g.ErrorCV, g.ErrorFit, g.FoldRange, g.Lowest], 'XData', NaN, 'YData', NaN);
+                g.Chosen.Visible = 'off';
+                errors = nan(numel(grid2), numel(grid));
+                if isempty(curve)
+                    g.Prompt.String = sprintf('Run cross-validation (R) for the %d pairs of %s and %s', ...
+                        numel(errors), entry.Tuning.Name, entry.Tuning2.Name);
+                    g.Prompt.Visible = 'on';
+                else
+                    g.Prompt.Visible = 'off';
+                    errors = reshape(1 - curve.(obj.cvColumn()), numel(grid), numel(grid2)).';
+                end
+                obj.Heatmap.show(grid, grid2, errors, struct('X', entry.Tuning.Label, ...
+                    'Y', entry.Tuning2.Label, 'Score', "1 − " + obj.metricName() + " (CV)"));
+                obj.setCurveLegend([obj.Heatmap.Chosen, obj.Heatmap.Best], {'Chosen', 'Lowest CV error'});
+            end
+            best = [];
+            if ~isnan(s.Lowest)
+                best = [find(grid == s.Lowest, 1), find(grid2 == s.Lowest2, 1)];
+            end
+            obj.Heatmap.mark([obj.State.Index, obj.State.Index2], best);
+            % The pair as values only (the axes name them), and a note when
+            % the lowest pair is on an edge of a grid: widen that grid.
+            pair = shortNumber(view.Value) + " × " + shortNumber(view.Value2);
+            subtitle = entry.Name + " · " + numel(obj.Splits) + " splits · " + numel(grid) * numel(grid2) + ...
+                " pairs, not cross-validated yet";
+            if ~isempty(curve)
+                at = curve{:, 1} == view.Value & curve{:, 2} == view.Value2;
+                subtitle = entry.Name + " · " + numel(obj.Splits) + " splits · CV error " + ...
+                    shortNumber(1 - curve.(obj.cvColumn())(at)) + " at " + pair + edgeNote(entry, grid, grid2, s);
+            end
+            obj.Headers.Curve.setInfo(subtitle);
+        end
+
+        function setCurveLegend(obj, handles, labels)
+            % The legend of the curve tile names HANDLES (rebuilt only when they change).
+            g = obj.Graphics;
+            if ~isequal(g.CurveLegend.PlotChildren(:), handles(:))
+                g.CurveLegend = legend(obj.Axes.Curve, handles, labels, 'Location', 'northoutside', ...
+                    'Orientation', 'horizontal', 'Box', 'off', 'AutoUpdate', 'off');
+                patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
+                obj.Graphics = g;
+            else
+                g.CurveLegend.String = labels;
+            end
+        end
+
         function drawConfusion(obj)
             % Cells coloured by row share (viridis), with the count and the share.
             T = patworks.app.internal.AppTheme;
             g = obj.Graphics;
             ax = obj.Axes.Confusion;
             report = obj.shownReport();
-            key = string(obj.pointKey(obj.State, obj.View.Value)) + "|" + obj.ReportCohort + "|" + ...
+            key = string(obj.pointKey(obj.State, obj.View.Value, obj.View.Value2)) + "|" + obj.ReportCohort + "|" + ...
                 obj.View.Reports.CalibrationSource;
             if key == obj.DrawnConfusion
                 return
@@ -1950,7 +2423,7 @@ classdef Classification < patworks.app.internal.AppWindow
             % The model-specific plot; recomputed only when what it shows changes.
             view = obj.View;
             spec = view.Entry.View;
-            key = string(obj.pointKey(obj.State, view.Value)) + "|" + strjoin(obj.ClassPair, "|");
+            key = string(obj.pointKey(obj.State, view.Value, view.Value2)) + "|" + strjoin(obj.ClassPair, "|");
             target = obj.Views.ModelView;
             if key ~= obj.DrawnModelView
                 obj.DrawnModelView = key;
@@ -2140,6 +2613,10 @@ classdef Classification < patworks.app.internal.AppWindow
             end
         end
 
+        function onGrid2Edited(obj)
+            obj.setGrid2(obj.UI.From2.Value, obj.UI.To2.Value, obj.UI.Count2.Value);
+        end
+
         function onGridEdited(obj)
             count = NaN;
             if obj.entry().Tuning.Scale == "log"
@@ -2249,6 +2726,37 @@ function drawCurveAxis(ax, tuning, grid)
         ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
     end
     ax.XLabel.String = tuning.Label;
+end
+
+function text = edgeNote(entry, grid, grid2, s)
+    % " · lowest on the edge: Gamma high" when the lowest pair lies at an
+    % end of a grid (the best value may lie beyond it), else "".
+    text = "";
+    if isnan(s.Lowest)
+        return
+    end
+    names = [entry.Tuning.Name, entry.Tuning2.Name];
+    at = [find(grid == s.Lowest, 1), find(grid2 == s.Lowest2, 1)];
+    counts = [numel(grid), numel(grid2)];
+    ends = strings(1, 0);
+    for k = 1:2
+        if at(k) == counts(k)
+            ends(end+1) = names(k) + " high"; %#ok<AGROW>
+        elseif at(k) == 1
+            ends(end+1) = names(k) + " low"; %#ok<AGROW>
+        end
+    end
+    if ~isempty(ends)
+        text = " · lowest on the edge: " + strjoin(ends, ", ");
+    end
+end
+
+function index = gridIndex(grid, value, name, gridText)
+    % The position of VALUE in GRID (patworks:app:NotInGrid when it is not a grid value).
+    index = find(abs(grid - value) <= 1e-9 * max(1, abs(value)), 1);
+    if isempty(index)
+        error('patworks:app:NotInGrid', '%s = %g is not a value of the grid (%s).', name, value, gridText);
+    end
 end
 
 function index = nearestIndex(values, target, scale)

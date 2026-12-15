@@ -631,6 +631,209 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(grid.To, 3);
         end
 
+        function twoParametersAreTunedOverEveryPair(testCase)
+            % LS-SVM (rbf): Gamma × KernelScale. Every cell is crossValidate
+            % of the Pipeline, refitted in every fold; the heatmap shows
+            % the RMSECV, a click on a cell chooses the pair, and result()
+            % is identical to the generated code.
+            [data, cal] = beer();
+            y = cal.Y(:, 1);
+            app = testCase.launch(data, Estimator="LSSVM");
+            % The default stays one parameter (KernelScale "auto").
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEmpty(app.Grid2);
+            testCase.verifyTrue(isnan(app.Value2));
+            testCase.verifyEqual(app.TuningName2, "KernelScale");
+            testCase.verifyFalse(contains(app.generateCode(), "KernelScale"));
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'Grid2From').Parent.Visible), "off");
+
+            app.setTuning2D(true);
+            testCase.verifyTrue(app.Tuning2D);
+            % One decade either side of sqrt(p), in half decades, 9 values.
+            centre = round(log10(cal.NumVariables)) / 2;
+            testCase.verifyEqual(app.Grid2, logspace(centre - 1, centre + 1, 9));
+            testCase.verifyEqual(app.Value2, app.Grid2(5));
+            testCase.verifyEqual(app.Timings.Action(end), "2-D tuning: Gamma × KernelScale");
+            testCase.verifyEqual(string(control(app, 'TuningCells').Visible), "on");
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "on");
+            testCase.verifySubstring(string(control(app, 'CurvePrompt').String), "117 pairs of Gamma and KernelScale");
+
+            app.setGrid(-1, 1, 3);
+            app.setGrid2(0.5, 1.5, 2);
+            testCase.verifyEqual(app.Grid2, logspace(0.5, 1.5, 2));
+            progress = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(progress);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 6);
+            testCase.verifyTrue(startsWith(app.Status, "Cross-validated 6 pairs of Gamma and KernelScale"));
+
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            curve = app.Curve;
+            testCase.verifyEqual(curve.Properties.VariableNames, ...
+                {'Gamma', 'KernelScale', 'RMSECV', 'RMSEC', 'FoldRMSE'});
+            gammas = logspace(-1, 1, 3);
+            scales = logspace(0.5, 1.5, 2);
+            testCase.verifyEqual(curve.Gamma, repmat(gammas(:), 2, 1));
+            testCase.verifyEqual(curve.KernelScale, repelem(scales(:), 3));
+            for k = [1 5]
+                model = patworks.Pipeline({patworks.regression.LSSVM(Gamma=curve.Gamma(k), ...
+                    KernelScale=curve.KernelScale(k), Kernel="rbf", Scale=true)});
+                cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(curve.RMSECV(k), cv.Score);
+                testCase.verifyEqual(curve.FoldRMSE(k, :), cv.FoldScores.');
+                testCase.verifyEqual(curve.RMSEC(k), patworks.metrics.rmse(y, predict(fit(model, cal, y), cal)));
+            end
+
+            % The heatmap: the second value up, the first across; the
+            % chosen pair framed, the lowest marked, a colour bar.
+            cells = control(app, 'TuningCells');
+            testCase.verifyEqual(cells.CData, reshape(curve.RMSECV, 3, 2).');
+            testCase.verifyEqual(string(control(app, 'CurvePrompt').Visible), "off");
+            testCase.verifyNotEmpty(control(app, 'TuningColorbar'));
+            testCase.verifyNumElements(control(app, 'TuningCellText'), 6);
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ["Chosen" "Lowest RMSECV"]);
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.Location), "northoutside");
+            testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "Kernel scale s");
+            [~, best] = min(curve.RMSECV);
+            s = app.Suggestions;
+            testCase.verifyEqual([s.Lowest, s.Lowest2], [curve.Gamma(best), curve.KernelScale(best)]);
+            testCase.verifyTrue(isnan(s.VanDerVoet));
+            lowest = control(app, 'LowestCell');
+            % At the top of its cell: the cells show their values.
+            testCase.verifyEqual([lowest.XData, lowest.YData], [mod(best - 1, 3) + 1, ceil(best / 3) + 0.3]);
+
+            % A click on a cell chooses it; a drag (a pan) does not.
+            app.Heatmap.simulateClick([3.2 0.9]);
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(1)]);
+            chosen = control(app, 'ChosenCell');
+            testCase.verifyEqual(mean(chosen.XData(1:4)), 3);
+            testCase.verifyEqual(mean(chosen.YData(1:4)), 1);
+            app.Heatmap.simulateClick([1 2], Moved=true);
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(1)]);
+            key(app, 'uparrow');   % the second value
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(2)]);
+            key(app, 'leftarrow');   % the first value
+            testCase.verifyEqual([app.Value, app.Value2], [gammas(2), scales(2)]);
+            testCase.verifySubstring(app.Headers.Curve.Info, "at 1 × 31.62");
+            % Two KernelScale values: the lowest pair is on an edge of that
+            % grid, and the info line says so (the best may lie beyond it).
+            ends = ["KernelScale low", "KernelScale high"];
+            edge = ends(ceil(best / 3));
+            if mod(best - 1, 3) == 0
+                edge = "Gamma low, " + edge;
+            elseif mod(best - 1, 3) == 2
+                edge = "Gamma high, " + edge;
+            end
+            testCase.verifySubstring(app.Headers.Curve.Info, " · lowest on the edge: " + edge);
+            testCase.verifyEqual(app.Views.Predicted.TitleString, "Predicted vs reference · 1 × 31.62");
+
+            % result() is a lookup and identical to the generated code.
+            r = app.result();
+            model = patworks.Pipeline({patworks.regression.LSSVM(Gamma=gammas(2), KernelScale=scales(2), ...
+                Kernel="rbf", Scale=true)});
+            testCase.verifyEqual(r.Model, model);
+            testCase.verifyTrue(isequal(r.CV, patworks.modelSelection.crossValidate(model, cal, y, ...
+                Splits=splits, Scoring="rmse", NJobs=1)));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "makeModel = @(value, value2)");
+            testCase.verifySubstring(code, "grid2 = logspace(0.5, 1.5, 2);   % KernelScale");
+            testCase.verifySubstring(code, "model = makeModel(grid(2), grid2(2));");
+            testCase.verifyEqual(decisions(r), runScript(code, data));
+            app.useSuggestion("lowest");
+            testCase.verifyEqual([app.Value, app.Value2], [curve.Gamma(best), curve.KernelScale(best)]);
+
+            % A double-click only shows every cell again. Its first click
+            % arrives as a click and picks; the second press ("open")
+            % withdraws that pick: the pair, the undo history and the
+            % unsaved mark are as before.
+            app.commit();
+            other = [mod(best, 3) + 1, 1];   % a cell other than the chosen one
+            before = {app.Value, app.Value2, app.IsDirty, app.CanUndo, app.CanRedo, ...
+                string(control(app, 'Undo').Tooltip), string(control(app, 'Redo').Tooltip)};
+            testCase.verifyFalse(app.IsDirty);
+            app.Axes.Curve.XLim = [1 2];   % zoomed in
+            app.Heatmap.simulateClick(other);
+            testCase.verifyEqual(app.Value, gammas(other(1)), 'The first click alone picks.');
+            app.Heatmap.simulateClick(other, Kind="open");
+            after = {app.Value, app.Value2, app.IsDirty, app.CanUndo, app.CanRedo, ...
+                string(control(app, 'Undo').Tooltip), string(control(app, 'Redo').Tooltip)};
+            testCase.verifyEqual(after, before);
+            testCase.verifyEqual(app.result().Model, patworks.Pipeline({patworks.regression.LSSVM( ...
+                Gamma=curve.Gamma(best), KernelScale=curve.KernelScale(best), Kernel="rbf", Scale=true)}));
+            testCase.verifyEqual(app.Axes.Curve.XLim, [0.5 3.5]);
+            testCase.verifyEqual(app.Axes.Curve.YLim, [0.5 2.5]);
+            % A double-click whose first click was a pan withdraws nothing.
+            app.Heatmap.simulateClick(other);
+            app.Heatmap.simulateClick([1 1], Moved=true);
+            app.Heatmap.simulateClick([1 1], Kind="open");
+            testCase.verifyEqual(app.Value, gammas(other(1)));
+            testCase.verifyTrue(app.IsDirty);
+            app.undo();
+
+            % Restore reopens the pair and its runs without computing again.
+            again = testCase.launch(data, Restore=app.result().Restore);
+            testCase.verifyTrue(again.Tuning2D);
+            testCase.verifyEqual(again.Curve, curve);
+            testCase.verifyEqual([again.Value, again.Value2], [app.Value, app.Value2]);
+
+            % A linear kernel has no kernel scale: 2-D tuning goes off, undo brings it back.
+            app.setSetting("Kernel", "linear");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(app.Timings.Action(end), "LSSVM Kernel → linear (2-D tuning off)");
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Enable), "off");
+            testCase.verifyEmpty(control(app, 'TuningCells'));
+            testCase.verifyEmpty(control(app, 'TuningColorbar'));
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String(1)), "RMSECV");
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+            app.undo();
+            testCase.verifyTrue(app.Tuning2D);
+            testCase.verifyEqual(app.Curve, curve);
+
+            % The checkbox and the second grid's controls call the methods.
+            testCase.change(app, 'Grid2Count', 3);
+            testCase.verifyEqual(app.Grid2, logspace(0.5, 1.5, 3));
+            testCase.change(app, 'Tuning2D', false);
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(app.Value, curve.Gamma(best));   % the first value stays
+            testCase.verifyError(@() app.setValue(1, 10), 'patworks:app:NoTuning2D');
+            testCase.verifyError(@() app.setGrid2(0, 1), 'patworks:app:NoTuning2D');
+            testCase.change(app, 'Tuning2D', true);
+            testCase.verifyError(@() app.setValue(1, 1e5), 'patworks:app:NotInGrid');
+            testCase.verifyError(@() app.setGrid2(1, 0), 'patworks:app:Grid');
+            testCase.verifyError(@() app.setGrid2(0, 1, 1), 'patworks:app:Grid');
+            app.setModel("PLS");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEqual(string(control(app, 'Tuning2D').Visible), "off");
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+        end
+
+        function theHiddenHeatmapTakesNoPartInTheCurveLimits(testCase)
+            % Reset view fits the CV curve to its own lines: on PLS (2-D
+            % never on) and on LS-SVM after 2-D tuning was on and off,
+            % there are no heatmap cells in the axes, and the heatmap's
+            % marks (NaN) leave the limits as they are without them.
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.runCrossValidation();
+            testCase.verifyEmpty(findall(app.Axes.Curve, 'Type', 'image'));
+            [shown, alone] = curveLimits(app);
+            testCase.verifyEqual(shown, alone, RelTol=1e-12);
+
+            lssvm = testCase.launch(data, Estimator="LSSVM");
+            lssvm.setGrid(-1, 1, 3);
+            lssvm.setTuning2D(true);
+            lssvm.setGrid2(0.5, 1.5, 2);
+            lssvm.runCrossValidation();
+            testCase.verifyNumElements(findall(lssvm.Axes.Curve, 'Type', 'image'), 1);
+            lssvm.setTuning2D(false);
+            testCase.verifyEmpty(findall(lssvm.Axes.Curve, 'Type', 'image'));
+            testCase.verifyEmpty(control(lssvm, 'TuningColorbar'));
+            lssvm.runCrossValidation();
+            [shown, alone] = curveLimits(lssvm);
+            testCase.verifyEqual(shown, alone, RelTol=1e-12);
+        end
+
         function catalogueDescriptorsAreComplete(testCase)
             C = patworks.app.internal.EstimatorCatalogue;
             context = struct('NumTrain', 30, 'NumVariables', 100);
@@ -651,6 +854,17 @@ classdef AppModelTest < matlab.unittest.TestCase
                     "leverage" "qresiduals" "cooks" "contributions" "lvPath" "innerRelations" ...
                     "scores" "loadings" "coefficients" "alphas" "neighbors" "importance" "shapley"])), entry.Name);
             end
+            % A second tuning parameter only where it acts (LS-SVM rbf).
+            lssvm = C.lookup("LSSVM", "regression");
+            testCase.verifyEqual(lssvm.Tuning2.Name, "KernelScale");
+            testCase.verifyTrue(C.hasTuning2(lssvm, C.defaults(lssvm)));
+            testCase.verifyFalse(C.hasTuning2(lssvm, struct('Kernel', "linear", 'Scale', true)));
+            testCase.verifyFalse(C.hasTuning2(C.lookup("PLS", "regression"), struct('Scale', false)));
+            testCase.verifyEqual(eval(C.constructorText(lssvm, "10", C.defaults(lssvm), "3")), ...
+                C.build(lssvm, 10, C.defaults(lssvm), 3));
+            testCase.verifyEqual(C.build(lssvm, 10, C.defaults(lssvm), NaN), C.build(lssvm, 10, C.defaults(lssvm)));
+            grid2 = lssvm.Tuning2.Grid(struct('NumTrain', 30, 'NumVariables', 100));
+            testCase.verifyEqual(C.gridValues(grid2), logspace(0, 2, 9));
             % One catalogue for both windows: the same descriptor fields,
             % and a name may exist in both tasks (KNN).
             testCase.verifyEqual(fieldnames(C.entries("regression")), fieldnames(C.entries("classification")));
@@ -816,6 +1030,20 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted, ...
         'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
+end
+
+function [shown, alone] = curveLimits(app)
+    % SHOWN: the y limits Reset view gives the CV curve; ALONE: those it
+    % gives once every heatmap object is gone from the axes, the curve's
+    % own lines alone in the same axes (the padding of automatic limits
+    % depends on the axes' size, so other axes would not do). Deletes the
+    % heatmap's objects: call last.
+    app.resetView();
+    shown = app.Axes.Curve.YLim;
+    delete(findall(app.Axes.Curve, 'Tag', 'TuningCells', '-or', 'Tag', 'ChosenCell', ...
+        '-or', 'Tag', 'ChosenCellHalo', '-or', 'Tag', 'LowestCell'));
+    app.resetView();
+    alone = app.Axes.Curve.YLim;
 end
 
 function value = decisions(r)

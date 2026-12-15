@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1260 identifiers (1226 errors, 35 warnings).
+build: 1262 identifiers (1228 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -122,9 +122,10 @@ build: 1260 identifiers (1226 errors, 35 warnings).
 | `patworks:app:FittedModel` | error | Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). *(+2 other messages)* | `patworks.app.Validation` |
 | `patworks:app:FittedRecipe` | error | The recipe is fitted. Pass the unfitted Pipeline: %s. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
 | `patworks:app:GivenModel` | error | The model given has %d components: NumComponents=%d would refit it. *(+4 other messages)* | `patworks.app.Explore` |
-| `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model` |
+| `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model`, `patworks.app.internal.EstimatorCatalogue` |
 | `patworks:app:Groups` | error | The ranges give %d groups; Shapley takes at most 32. | `patworks.app.Diagnostics` |
 | `patworks:app:GuideLevel` | error | The guide needs a finite level. *(+1 other message)* | `patworks.app.Data` |
+| `patworks:app:HeatmapSize` | error | SCORES must be %d-by-%d. | `patworks.app.internal.TuningHeatmap` |
 | `patworks:app:HeldData` | error | *(built at run time)* | `patworks.app.Validation` |
 | `patworks:app:HeldModel` | error | The held model must come from holdModel of a Validation window (State.Held of its Restore). *(+1 other message)* | `patworks.app.Validation` |
 | `patworks:app:InputStamps` | error | InputStamps must be inputStamps(WS, "%s"): a struct with fields %s. | `patworks.app.WorkflowState` |
@@ -161,6 +162,7 @@ build: 1260 identifiers (1226 errors, 35 warnings).
 | `patworks:app:NotFitted` | error | The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. *(+3 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Validation` |
 | `patworks:app:NotForClassifier` | error | Method performance assesses continuous results; a classifier has none. | `patworks.app.Validation` |
 | `patworks:app:NotInGrid` | error | %s = %g is not a value of the grid (%s). | `patworks.app.Classification`, `patworks.app.Model` |
+| `patworks:app:NoTuning2D` | error | One parameter is tuned: setValue takes one value (setTuning2D turns on the second). *(+4 other messages)* | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:NoValues` | error | No row has a value of both %s and %s. | `patworks.app.Diagnostics` |
 | `patworks:app:OptionValue` | error | %s must be one of: %s. *(+15 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:OptionWithData` | error | A SpectralData carries its axis and test rows (Role); pass Axis, Test and TestLabels only with a matrix. *(+4 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation` |

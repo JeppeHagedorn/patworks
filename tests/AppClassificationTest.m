@@ -186,6 +186,106 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
         end
 
+        function twoParametersAreTunedOverEveryPair(testCase)
+            % SVM-DA (rbf): C × KernelScale. Every cell is crossValidate of
+            % the Pipeline, refitted in every fold; the heatmap shows the
+            % CV error, a click on a cell chooses the pair, and result()
+            % is identical to the generated code.
+            d = irisSubset();
+            y = string(d.classLabels());
+            app = testCase.launch(d, Estimator="SVMDA");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyFalse(contains(app.generateCode(), "KernelScale"));
+            app.setTuning2D(true);
+            % Iris: 4 variables, sqrt(4) = 2: logspace(-0.5, 1.5, 9).
+            testCase.verifyEqual(app.Grid2, logspace(-0.5, 1.5, 9));
+            app.setGrid(-1, 1, 2);
+            app.setGrid2(0, 1, 2);
+            progress = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(progress);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(progress), 4);
+            testCase.verifyTrue(startsWith(app.Status, "Cross-validated 4 pairs of BoxConstraint and KernelScale"));
+
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=5, Labels=y);
+            curve = app.Curve;
+            testCase.verifyEqual(curve.Properties.VariableNames, {'BoxConstraint', 'KernelScale', ...
+                'BalancedAccuracyCV', 'AccuracyCV', 'BalancedAccuracyFit', 'AccuracyFit', 'FoldBalancedAccuracy'});
+            boxes = logspace(-1, 1, 2);
+            scales = logspace(0, 1, 2);
+            testCase.verifyEqual(curve.BoxConstraint, boxes([1 2 1 2]).');
+            testCase.verifyEqual(curve.KernelScale, scales([1 1 2 2]).');
+            for k = [2 3]
+                model = patworks.Pipeline({patworks.classification.SVMDA(BoxConstraint=curve.BoxConstraint(k), ...
+                    KernelScale=curve.KernelScale(k), Kernel="rbf", Scale=true, NJobs=1)});
+                cv = patworks.modelSelection.crossValidate(model, d, y, Splits=splits, ...
+                    Scoring="balancedAccuracy", NJobs=1);
+                testCase.verifyEqual(curve.BalancedAccuracyCV(k), cv.Score);
+                testCase.verifyEqual(curve.FoldBalancedAccuracy(k, :), cv.FoldScores.');
+                testCase.verifyEqual(curve.AccuracyCV(k), patworks.metrics.accuracy(y, cv.OutOfFoldPredictions));
+            end
+
+            % The heatmap of the CV error; the metric switch redraws it.
+            cells = control(app, 'TuningCells');
+            testCase.verifyEqual(cells.CData, reshape(1 - curve.BalancedAccuracyCV, 2, 2).');
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ["Chosen" "Lowest CV error"]);
+            testCase.verifyEqual(string(control(app, 'TuningColorbar').Label.String), "1 − balanced accuracy (CV)");
+            app.setErrorMetric("accuracy");
+            testCase.verifyEqual(control(app, 'TuningCells').CData, reshape(1 - curve.AccuracyCV, 2, 2).');
+            [~, best] = max(curve.AccuracyCV);
+            testCase.verifyEqual([app.Suggestions.Lowest, app.Suggestions.Lowest2], ...
+                [curve.BoxConstraint(best), curve.KernelScale(best)]);
+            app.setErrorMetric("balanced");
+
+            % A click on a cell chooses the pair; the confusion and the
+            % model plot follow it.
+            app.Heatmap.simulateClick([2 2]);
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(2)]);
+            testCase.verifySubstring(app.Headers.Curve.Info, "at 10 × 10");
+            testCase.verifySubstring(app.Headers.Curve.Info, " · lowest on the edge: ");
+            % A double-click (a click, then "open") only resets the view.
+            tip = string(control(app, 'Undo').Tooltip);
+            app.Heatmap.simulateClick([1 1]);
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(1), scales(1)]);
+            app.Heatmap.simulateClick([1 1], Kind="open");
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(2)]);
+            testCase.verifyEqual(string(control(app, 'Undo').Tooltip), tip);
+            testCase.verifyFalse(app.CanRedo);
+            key(app, 'downarrow');
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(1)]);
+            r = app.result();
+            model = patworks.Pipeline({patworks.classification.SVMDA(BoxConstraint=boxes(2), KernelScale=scales(1), ...
+                Kernel="rbf", Scale=true, NJobs=1)});
+            testCase.verifyEqual(r.Model, model);
+            cv = patworks.modelSelection.crossValidate(model, d, y, Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1);
+            testCase.verifyTrue(isequal(r.CV, cv));
+            testCase.verifyEqual(r.Report, patworks.metrics.classificationReport(cv.PooledTruth, cv.PooledPredictions));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "[first, second] = ndgrid(grid, grid2);");
+            testCase.verifyEqual(decisions(r), runScript(code, cal=d));
+
+            % Undo and redo step through the pairs and the switch.
+            app.undo();
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(2)]);
+            app.redo();
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(1)]);
+            app.useSuggestion("lowest");
+            [~, best] = max(curve.BalancedAccuracyCV);
+            testCase.verifyEqual([app.Value, app.Value2], [curve.BoxConstraint(best), curve.KernelScale(best)]);
+            app.setSetting("Kernel", "linear");
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyEmpty(control(app, 'TuningCells'));
+            app.undo();
+            testCase.verifyTrue(app.Tuning2D);
+            app.redo();
+            testCase.verifyFalse(app.Tuning2D);
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+            app.setModel("PLSDA");
+            testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+            testCase.verifyError(@() app.setValue(1, 1), 'patworks:app:NoTuning2D');
+        end
+
         function replicatesAndClassesShapeTheDefaultSplits(testCase)
             % The shared default: venetian blinds within each class, the two
             % scans of a specimen (one SampleID) in the same split.

@@ -924,6 +924,20 @@
       {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
     ]
   },
+  "patworks.app.Classification.setGrid2": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Classification.setTuning2D": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
+      {"name": "tf", "kind": "required", "type": ["logical", "scalar"]}
+    ]
+  },
   "patworks.app.Classification.setErrorMetric": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Classification"]},
@@ -1129,6 +1143,20 @@
       {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
       {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
       {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Model.setGrid2": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Model"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Model.setTuning2D": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Model"]},
+      {"name": "tf", "kind": "required", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.app.Model.useSuggestion": {

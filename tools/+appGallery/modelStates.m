@@ -21,6 +21,9 @@ function states = modelStates()
         appGallery.entry("model-lssvm-cv", ...
             "Another kind of model from the same window: LS-SVM (rbf) on beer, RMSECV against Gamma on a log axis (13 values), no van der Voet row.", ...
             "app", @appGallery.beerData, @(data, position) modelLSSVMState(data, position))
+        appGallery.entry("model-lssvm-2d", ...
+            "2-D tuning: LS-SVM (rbf) on beer with Gamma × KernelScale (13 × 9 = 117 pairs) after Run cross-validation; heatmap of the RMSECV (viridis, colour bar), the lowest pair marked and chosen (framed), the Gamma axis across and the kernel scale up; the 2-D rows in the sidebar.", ...
+            "app", @appGallery.beerData, @(data, position) modelLSSVM2DState(data, position))
         ];
 end
 
@@ -47,4 +50,11 @@ end
 function app = modelLSSVMState(data, position)
     app = openModel(position, data, Estimator="LSSVM");
     runCrossValidation(app);
+end
+
+function app = modelLSSVM2DState(data, position)
+    app = openModel(position, data, Estimator="LSSVM");
+    setTuning2D(app, true);
+    runCrossValidation(app);
+    useSuggestion(app, "lowest");
 end

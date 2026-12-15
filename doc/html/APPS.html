@@ -323,7 +323,7 @@ that opens this guide.</p>
 <tbody>
 <tr><td>Ctrl+Z or Cmd+Z</td><td>Undo</td></tr>
 <tr><td>Ctrl+Shift+Z, Ctrl+Y (Cmd+Shift+Z, Cmd+Y)</td><td>Redo</td></tr>
-<tr><td>↑ ↓</td><td>Select the previous or next item (a step in Preprocessing)</td></tr>
+<tr><td>↑ ↓</td><td>Select the previous or next item (a step in Preprocessing); Model and Classification: the previous or next grid value, with 2-D tuning the second value</td></tr>
 <tr><td>Delete</td><td>Remove the selected item</td></tr>
 <tr><td>Ctrl+C or Cmd+C</td><td>Copy as code</td></tr>
 <tr><td>F1</td><td>Show or hide the help (its × button closes it)</td></tr>
@@ -344,6 +344,7 @@ that opens this guide.</p>
 <tr><td>Right-drag</td><td>Cut the range dragged over (Data)</td></tr>
 <tr><td>Drag</td><td>Pan, MATLAB's own (Data with <strong>Brush to cut</strong> on: cut the range)</td></tr>
 <tr><td>Scroll, pinch</td><td>Zoom, MATLAB's own</td></tr>
+<tr><td>Click a cell</td><td>Model and Classification with 2-D tuning: choose that pair of tuning values (on release, as a click on a point)</td></tr>
 <tr><td>Double-click</td><td>Reset the view (the <strong>Reset view</strong> button does the same)</td></tr>
 <tr><td>Toolbar (top right of a plot, on hover)</td><td>MATLAB's own axes toolbar: zoom in, zoom out, pan, restore view and data tips, as MATLAB provides them</td></tr>
 <tr><td>Click</td><td>Preprocessing: mark the spectrum in both plots and name it in the status bar (<em>S017 · row 17 · y = 12.3</em>)</td></tr>
@@ -748,6 +749,34 @@ the test takes the replicate scans of one SampleID as one unit
 chosen for you: <strong>Use</strong> beside
 an aid (<code>useSuggestion(app, &quot;vanDerVoet&quot;)</code>) sets it as a change you can
 undo.</li>
+<li><strong>2-D tuning.</strong> A model with a second natural tuning parameter offers
+<strong>2-D: also tune …</strong> under the grid (<code>setTuning2D(app, true)</code>): LS-SVM
+with the rbf kernel tunes the kernel scale <code>KernelScale</code> beside <code>Gamma</code>.
+<strong>Run cross-validation</strong> then cross-validates every pair of the two grids
+(<code>setGrid2(app, from, to, count)</code>; by default nine values in half decades
+one decade either side of √p, p the variables the model gets, where the
+<code>&quot;auto&quot;</code> median heuristic lands for autoscaled data; the grid uses only
+the data's width, never its values, so with <code>Scale</code> off set the grid
+yourself) and the CV curve becomes a heatmap
+of the RMSECV: the first parameter across, the second up, a colour bar,
+the value in each cell when there are at most 49, the lowest pair marked
+and the chosen pair framed. When the lowest pair lies on an edge of a
+grid, the info line says which (<em>lowest on the edge: Gamma high</em>): the
+best value may lie beyond it, so widen that grid. Click a cell (press and
+release without moving; a drag pans) or use `setValue(app, value,
+value2)`, the second value list, or ↓ ↑ to choose a pair; ← → still step
+the first value. A double-click only shows every cell again: the pair
+its first click chose is withdrawn, with the undo history and the
+unsaved mark as they were. The lowest RMSECV is the only aid (van der
+Voet compares component counts).
+<code>result(app).Curve</code> has one row per pair (both values, then RMSECV,
+RMSEC and FoldRMSE; the first value varies fastest, as
+<code>ndgrid(grid, grid2)</code>), and the code loops over the pairs with
+<code>makeModel(value, value2)</code>. A setting that leaves the second parameter
+without effect (a linear kernel) turns 2-D tuning off, as a change you
+can undo; models with one parameter keep the curve. Without 2-D tuning
+the option keeps its default (<code>KernelScale=&quot;auto&quot;</code>), so the 1-D window
+and its code are as before.</li>
 <li><strong>Predicted vs reference</strong> shows the cross-validated predictions of the
 calibration rows (the fitted ones before a run, labelled so) and the test
 rows predicted by the calibration model, with a 1:1 line; the residuals
@@ -764,6 +793,13 @@ runCrossValidation(app);
 setValue(app, 4);
 r = result(app);          % Model, Fitted, CV, Curve, TestPredicted, Response, Splits, CVOptions, Restore
 code = generateCode(app); % makeModel, grid, curve, model, fitted, cv, testPredicted, response, cvOptions
+close(app)
+
+app = patworks.app.Model(d, Estimator=&quot;LSSVM&quot;, Visible=&quot;off&quot;);
+setTuning2D(app, true);   % Gamma x KernelScale
+runCrossValidation(app);  % 13 x 9 pairs
+useSuggestion(app, &quot;lowest&quot;);
+r = result(app);          % r.Curve: Gamma, KernelScale, RMSECV, RMSEC, FoldRMSE (one row per pair)
 close(app)</code></pre>
 <p><strong>Adding a model.</strong> The window has no code for any particular model: each
 regressor is one descriptor in
@@ -772,7 +808,9 @@ help; the classifiers of the Classification window are the
 <code>&quot;classification&quot;</code> entries of the same catalogue, with the same fields). A descriptor names the class (<code>patworks.regression.X</code>), the
 main tuning parameter (constructor option, axis label, <code>&quot;integer&quot;</code> or
 <code>&quot;log&quot;</code> scale, start value, limits and a default grid computed from the
-number of training rows and variables), the other settings the window shows
+number of training rows and variables), optionally a second tuning
+parameter for 2-D tuning (<code>Tuning2</code>, with the setting value it needs to act,
+<code>Requires</code>), the other settings the window shows
 (in the <code>SettingsForm</code> format: name, kind, default, limits, choices) and the
 aids that apply (<code>&quot;vanDerVoet&quot;</code> only where smaller values are simpler
 models). The window builds the estimator, its <code>Pipeline</code>, the CV runs and the
@@ -987,6 +1025,14 @@ CV error, 1 − balanced accuracy (or 1 − accuracy, <strong>CV error</strong>,
 error of the fit to all calibration rows. The lowest CV error (the first
 of ties: the fewest components) is marked, as <code>plsdaPathSearch</code> chooses;
 nothing is applied until you press <strong>Use</strong> or pick a value.</li>
+<li><strong>2-D tuning</strong> works as in the <a href="#model">Model window</a>: SVM-DA with the
+rbf kernel tunes <code>KernelScale</code> beside the box constraint C
+(<code>setTuning2D(app, true)</code>, <strong>2-D: also tune KernelScale</strong>). The heatmap
+shows the CV error of the metric chosen under <strong>CV error</strong> for every
+pair; a click on a cell chooses it, and the confusion matrix, the report
+and the model plot follow the chosen pair. The lowest CV error is the
+first of ties in the curve's order (the first value varying fastest,
+then the second).</li>
 <li><strong>Confusion matrix and report.</strong> The confusion matrix of the
 cross-validated predictions (before a run: of the fit, and its title says
 so), or of the test rows (<strong>Confusion of</strong>, <code>showReport(app, &quot;test&quot;)</code>),

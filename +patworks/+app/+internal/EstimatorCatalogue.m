@@ -37,6 +37,17 @@ classdef EstimatorCatalogue
     %                                 classification, NumClasses and
     %                                 MinClassTrain (members of the smallest
     %                                 class in the smallest training fold)
+    %       Tuning2     - a second tuning parameter the window can
+    %                     cross-validate together with Tuning over a 2-D
+    %                     grid (every pair), or [] when the estimator has
+    %                     none; the fields of Tuning (Start is NaN: the
+    %                     window starts in the middle of the grid) and
+    %                       Requires - struct(Setting, Value): the setting
+    %                                  that must have that value for the
+    %                                  parameter to act (KernelScale only
+    %                                  with Kernel "rbf")
+    %                     Without 2-D tuning the option keeps its class
+    %                     default (KernelScale "auto").
     %       Settings    - the other options the window shows, in the
     %                     SettingsForm format (Name, Kind, Default, Limits,
     %                     Step, Choices); every option the window does not
@@ -101,9 +112,17 @@ classdef EstimatorCatalogue
     %       entries(TASK)                - every descriptor of TASK
     %       lookup(NAME, TASK)           - the descriptor of estimator NAME
     %       defaults(ENTRY)              - struct of the Settings defaults
-    %       build(ENTRY, VALUE, SETTINGS) - the unfitted estimator, built as
-    %                                      the generated code builds it
-    %       constructorText(ENTRY, VALUETEXT, SETTINGS) - its MATLAB call
+    %       build(ENTRY, VALUE, SETTINGS, VALUE2) - the unfitted estimator,
+    %                                      built as the generated code
+    %                                      builds it (VALUE2: the second
+    %                                      tuning value; omitted or NaN
+    %                                      for one parameter)
+    %       constructorText(ENTRY, VALUETEXT, SETTINGS, VALUE2TEXT) - its
+    %                                      MATLAB call
+    %       hasTuning2(ENTRY, SETTINGS)  - true when the second parameter
+    %                                      acts with these settings
+    %       checkGrid(TUNING, FROM, TO, COUNT) - the grid struct of
+    %                                      setGrid, or patworks:app:Grid
     %       gridValues(GRID)             - the tuning values of a grid
     %       gridText(GRID)               - the MATLAB expression of a grid
     %       literal(VALUE)               - MATLAB text that reads back as VALUE
@@ -158,12 +177,16 @@ classdef EstimatorCatalogue
             end
         end
 
-        function model = build(entry, value, settings)
+        function model = build(entry, value, settings, value2)
             %build - The unfitted estimator ENTRY with its tuning parameter at VALUE
             %   The arguments are those constructorText writes: the tuning
-            %   option, every setting in the descriptor's order, then the
+            %   option, the second tuning option (VALUE2, when given and
+            %   not NaN), every setting in the descriptor's order, then the
             %   Fixed options.
             pairs = {char(entry.Tuning.Name), value};
+            if nargin >= 4 && ~isnan(value2)
+                pairs(end+1:end+2) = {char(entry.Tuning2.Name), value2};
+            end
             for spec = reshape(entry.Settings, 1, [])
                 pairs(end+1:end+2) = {char(spec.Name), settings.(spec.Name)};
             end
@@ -173,10 +196,15 @@ classdef EstimatorCatalogue
             model = feval(char(entry.Class), pairs{:});
         end
 
-        function text = constructorText(entry, valueText, settings)
+        function text = constructorText(entry, valueText, settings, value2Text)
             %constructorText - "patworks.regression.PLS(NumComponents=value, Scale=false)"
+            %   constructorText(ENTRY, VALUETEXT, SETTINGS, VALUE2TEXT) also
+            %   writes the second tuning option (2-D tuning).
             L = @patworks.app.internal.EstimatorCatalogue.literal;
             parts = entry.Tuning.Name + "=" + valueText;
+            if nargin >= 4 && strlength(value2Text) > 0
+                parts(end+1) = entry.Tuning2.Name + "=" + value2Text;
+            end
             for spec = reshape(entry.Settings, 1, [])
                 parts(end+1) = spec.Name + "=" + L(settings.(spec.Name)); %#ok<AGROW>
             end
@@ -184,6 +212,41 @@ classdef EstimatorCatalogue
                 parts(end+1) = name + "=" + L(entry.Fixed.(name)); %#ok<AGROW>
             end
             text = entry.Class + "(" + strjoin(parts, ", ") + ")";
+        end
+
+        function tf = hasTuning2(entry, settings)
+            %hasTuning2 - True when ENTRY has a second tuning parameter that acts with SETTINGS
+            tf = ~isempty(entry.Tuning2);
+            if tf
+                need = entry.Tuning2.Requires;
+                tf = isfield(settings, need.Setting) && isequal(string(settings.(need.Setting)), string(need.Value));
+            end
+        end
+
+        function grid = checkGrid(tuning, from, to, count)
+            %checkGrid - The grid struct FROM:TO (integer) or logspace(FROM, TO, COUNT) of TUNING
+            %   Errors patworks:app:Grid unless the grid runs upwards within
+            %   TUNING.Limits with 2 to 50 values (whole numbers for an
+            %   integer parameter).
+            limits = tuning.Limits;
+            if tuning.Scale == "log"
+                if ~(count == fix(count) && count >= 2 && count <= 50)
+                    error('patworks:app:Grid', 'A log grid needs 2 to 50 values.');
+                end
+            else
+                count = 0;
+                if from ~= fix(from) || to ~= fix(to)
+                    error('patworks:app:Grid', '%s takes whole numbers.', tuning.Name);
+                end
+            end
+            if from >= to || from < limits(1) || to > limits(2)
+                error('patworks:app:Grid', ...
+                    'The grid of %s must run upwards within %g to %g.', tuning.Name, limits(1), limits(2));
+            end
+            if tuning.Scale == "integer" && to - from + 1 > 50
+                error('patworks:app:Grid', 'A grid has at most 50 values.');
+            end
+            grid = struct('Scale', tuning.Scale, 'From', from, 'To', to, 'Count', count);
         end
 
         function values = gridValues(grid)
@@ -240,7 +303,8 @@ classdef EstimatorCatalogue
                     C.tuning("Gamma", "Gamma (regularisation)", "log", 10, [-6 8], ...
                         @(~) struct('Scale', "log", 'From', -2, 'To', 4, 'Count', 13)), ...
                     [C.option("Kernel", "choice", "rbf", Choices=["rbf", "linear"]), ...
-                    C.option("Scale", "flag", true)], strings(1, 0), ["residuals", "alphas", explain]), ...
+                    C.option("Scale", "flag", true)], strings(1, 0), ["residuals", "alphas", explain], ...
+                    C.kernelScale()), ...
                 C.regressor("KNN", "patworks.regression.KNN", "k nearest neighbours", ...
                     C.tuning("NumNeighbors", "Number of neighbours", "integer", 5, [1 200], ...
                         @(c) struct('Scale', "integer", 'From', 1, ...
@@ -275,7 +339,8 @@ classdef EstimatorCatalogue
                         @(~) struct('Scale', "log", 'From', -2, 'To', 3, 'Count', 11)), ...
                     [C.option("Kernel", "choice", "rbf", Choices=["rbf", "linear"]), ...
                     C.option("Scale", "flag", true)], serial, "labels", ...
-                    C.view("classScores", "decisionFunction", "Votes"), "misclassified"), ...
+                    C.view("classScores", "decisionFunction", "Votes"), "misclassified", ...
+                    C.kernelScale()), ...
                 C.classifier("KNN", "patworks.classification.KNN", "k nearest neighbours", ...
                     C.tuning("NumNeighbors", "Number of neighbours", "integer", 5, [1 200], ...
                         @(c) struct('Scale', "integer", 'From', 1, ...
@@ -287,23 +352,44 @@ classdef EstimatorCatalogue
                     C.view("classScores", "predictProba", "Vote share"), "misclassified")];
         end
 
-        function value = regressor(name, class, description, tuning, settings, suggest, diagnostics)
+        function value = regressor(name, class, description, tuning, settings, suggest, diagnostics, tuning2)
+            if nargin < 8
+                tuning2 = [];
+            end
             C = patworks.app.internal.EstimatorCatalogue;
             value = C.descriptor(name, "regression", class, description, tuning, settings, ...
-                struct(), suggest, "values", C.view("", "", ""), diagnostics);
+                struct(), suggest, "values", C.view("", "", ""), diagnostics, tuning2);
         end
 
-        function value = classifier(name, class, description, tuning, settings, fixed, kind, view, diagnostics)
+        function value = classifier(name, class, description, tuning, settings, fixed, kind, view, ...
+                diagnostics, tuning2)
+            if nargin < 10
+                tuning2 = [];
+            end
             value = patworks.app.internal.EstimatorCatalogue.descriptor(name, "classification", ...
-                class, description, tuning, settings, fixed, strings(1, 0), kind, view, diagnostics);
+                class, description, tuning, settings, fixed, strings(1, 0), kind, view, diagnostics, tuning2);
         end
 
         function value = descriptor(name, task, class, description, tuning, settings, fixed, ...
-                suggest, kind, view, diagnostics)
+                suggest, kind, view, diagnostics, tuning2)
             value = struct('Name', string(name), 'Task', string(task), 'Class', string(class), ...
-                'Description', string(description), 'Tuning', tuning, ...
+                'Description', string(description), 'Tuning', tuning, 'Tuning2', [], ...
                 'Settings', settings, 'Fixed', fixed, 'Suggest', string(suggest), ...
                 'Kind', string(kind), 'View', view, 'Diagnostics', string(diagnostics));
+            value.Tuning2 = tuning2;
+        end
+
+        function value = kernelScale()
+            % KernelScale s of an rbf kernel, beside the regularisation:
+            % half-decade steps one decade either side of sqrt(p), p the
+            % variables the model gets. For autoscaled data the median
+            % heuristic ("auto") gives s close to sqrt(p); the grid uses
+            % only the data's width, never its values.
+            value = patworks.app.internal.EstimatorCatalogue.tuning("KernelScale", ...
+                "Kernel scale s", "log", NaN, [-4 6], ...
+                @(c) struct('Scale', "log", 'From', round(log10(max(1, modelWidth(c)))) / 2 - 1, ...
+                'To', round(log10(max(1, modelWidth(c)))) / 2 + 1, 'Count', 9));
+            value.Requires = struct('Setting', "Kernel", 'Value', "rbf");
         end
 
         function value = tuning(name, label, scale, start, limits, grid)

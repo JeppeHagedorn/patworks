@@ -733,6 +733,33 @@ classdef (Abstract) AppWindow < handle
             obj.refreshView(action, compute, budget);
         end
 
+        function mark = historyMark(obj)
+            %historyMark - The state and the undo and redo history now (for withdrawChange)
+            mark = struct('State', {obj.State}, 'Undo', {obj.UndoStack}, 'UndoActions', obj.UndoActions, ...
+                'Redo', {obj.RedoStack}, 'RedoActions', obj.RedoActions);
+        end
+
+        function withdrawChange(obj, mark, action)
+            %withdrawChange - Go back to a historyMark as if the changes since were never made
+            %   withdrawChange(W, MARK, ACTION) restores the state and the
+            %   undo and redo history of MARK = historyMark(W) (what is
+            %   withdrawn gets no redo entry), draws and logs ACTION. For a
+            %   gesture that turned out not to be a decision: the click
+            %   that starts a double-click.
+            obj.requireWindow();
+            busy = obj.beginBusy(); %#ok<NASGU>
+            stopwatch = tic;
+            obj.apply(mark.State);
+            compute = toc(stopwatch);
+            obj.State = mark.State;
+            obj.UndoStack = mark.Undo;
+            obj.UndoActions = mark.UndoActions;
+            obj.RedoStack = mark.Redo;
+            obj.RedoActions = mark.RedoActions;
+            obj.setDirty(~obj.sameResult(obj.State, obj.CommittedState));
+            obj.refreshView(action, compute, obj.SelectBudgetMs);
+        end
+
         function refreshView(obj, action, compute, budget)
             %refreshView - Draw the window and log ACTION with its timing
             %   refreshView(W, ACTION) draws without a state change (a view
