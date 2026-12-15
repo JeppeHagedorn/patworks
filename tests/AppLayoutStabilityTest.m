@@ -1,9 +1,10 @@
 classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %AppLayoutStabilityTest - A window opened at its size lays out as one resized to it
     %   The app gallery's resize check, many times over: the Model,
-    %   Classification, Diagnostics and VariableSelection (tiled plots
-    %   whose titles change; the VariableSelection heat map since the
-    %   iPad check of 2026-12-12)
+    %   Classification, Diagnostics, VariableSelection and Explore (tiled
+    %   plots whose titles change; the VariableSelection heat map since the
+    %   iPad check of 2026-12-12; Explore since its titles follow the
+    %   method, rotated and sparse PCA)
     %   gallery states are opened hidden at 1024x768 again
     %   and again (tools/probeAppLayout), each compared with itself after a
     %   resize to 1280x800 and back (900x650 and 800x600 on Windows). The layout of a window must not depend
@@ -15,7 +16,8 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
 
     properties (TestParameter)
         State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca", ...
-            "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap"}
+            "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
+            "explore-sparse-pca"}
     end
 
     methods (TestClassSetup)

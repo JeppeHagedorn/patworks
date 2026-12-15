@@ -157,7 +157,7 @@ build: 1254 identifiers (1220 errors, 35 warnings).
 | `patworks:app:NotFitted` | error | The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. *(+2 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Validation` |
 | `patworks:app:NotForClassifier` | error | Method performance assesses continuous results; a classifier has none. | `patworks.app.Validation` |
 | `patworks:app:NotInGrid` | error | %s = %g is not a value of the grid (%s). | `patworks.app.Classification`, `patworks.app.Model` |
-| `patworks:app:OptionValue` | error | %s must be one of: %s. *(+13 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:OptionValue` | error | %s must be one of: %s. *(+15 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:OptionWithData` | error | A SpectralData carries its axis and test rows (Role); pass Axis, Test and TestLabels only with a matrix. *(+4 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation` |
 | `patworks:app:OtherData` | error | The Data result is for other data: open Data on WS.Original. | `patworks.app.WorkflowState` |
 | `patworks:app:OtherRecipe` | error | *(built at run time)* | `patworks.app.WorkflowState` |

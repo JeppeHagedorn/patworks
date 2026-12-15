@@ -148,10 +148,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(map.NumPoints, 60);
             testCase.verifyEqual(map.X(1:40), reference.Steps{end}.Embedding(:, 1));
             testCase.verifyEqual(map.Y(41:60), placed(:, 2));
-            testCase.verifySubstring(string(map.Axes.Subtitle.String), "20 placed by transform");
+            testCase.verifySubstring(map.InfoString, "20 placed by transform");
             trust = patworks.metrics.trustworthiness(transform(fit(patworks.Pipeline( ...
                 {patworks.preprocessing.SNV()}), cal), cal), reference.Steps{end});
-            testCase.verifySubstring(string(map.Axes.Subtitle.String), sprintf("trustworthiness %.2f", trust));
+            testCase.verifySubstring(map.InfoString, sprintf("trustworthiness %.2f", trust));
 
             % A second Compute reuses the map; so do undo and redo.
             app.compute();
@@ -206,8 +206,8 @@ classdef AppExploreTest < matlab.unittest.TestCase
             reference = fit(patworks.decomposition.TSNE(Perplexity=8, MaxIterations=100, Seed=0), cal);
             testCase.verifyEqual(map.NumPoints, 40);
             testCase.verifyEqual([map.X, map.Y], reference.Embedding(:, 1:2));
-            testCase.verifySubstring(string(map.Axes.Subtitle.String), "cannot place the 20 others");
-            testCase.verifySubstring(string(map.Axes.Subtitle.String), sprintf("trustworthiness %.2f", ...
+            testCase.verifySubstring(map.InfoString, "cannot place the 20 others");
+            testCase.verifySubstring(map.InfoString, sprintf("trustworthiness %.2f", ...
                 patworks.metrics.trustworthiness(cal, reference)));
             testCase.verifySubstring(app.generateCode(), "% t-SNE places the calibration rows only");
 
@@ -288,9 +288,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             model = app.result().Fitted;
             testCase.verifyEqual(app.Plots.Lower.Bars.YData, 100 * model.ExplainedVarianceRatio(:).', ...
                 AbsTol=1e-12);
-            testCase.verifyEqual(string(app.Plots.Lower.Axes.Title.String), "Explained variance");
+            testCase.verifyEqual(app.Plots.Lower.Header.Title, "Explained variance");
             change(app, 'LowerView', 'loadings');
-            testCase.verifyEqual(string(app.Plots.Lower.Axes.Title.String), "Loadings");
+            testCase.verifyEqual(app.Plots.Lower.Header.Title, "Loadings");
             app.showComponents([2 4]);
             app.setNumComponents(3);
             testCase.verifyEqual(app.Components, [1 2]);   % PC4 no longer exists
@@ -593,8 +593,8 @@ classdef AppExploreTest < matlab.unittest.TestCase
         function theMapSubtitleSaysMeanCentred(testCase)
             d = patworks.datasets.load("beer");
             app = testCase.launch(d);
-            map = app.Plots.Map.Axes;
-            testCase.verifyEqual(string(map.Subtitle.String), ...
+            map = app.Plots.Map;
+            testCase.verifyEqual(map.InfoString, ...
                 "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected");
             testCase.verifySubstring(app.generateCode(), "% PCA centres on the calibration mean");
             % PCA centres on the calibration mean itself: no centring step.
@@ -603,12 +603,12 @@ classdef AppExploreTest < matlab.unittest.TestCase
 
             recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
             app = testCase.launch(d, Recipe=recipe);
-            map = app.Plots.Map.Axes;
-            testCase.verifyEqual(string(map.Subtitle.String), ...
+            map = app.Plots.Map;
+            testCase.verifyEqual(map.InfoString, ...
                 "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected · after SNV → SavGol");
-            testCase.verifySubstring(string(app.Plots.Lower.Axes.Subtitle.String), "after SNV → SavGol");
+            testCase.verifySubstring(app.Plots.Lower.Header.Info, "after SNV → SavGol");
             app.useRecipe(false);
-            testCase.verifyFalse(contains(string(map.Subtitle.String), "after"));
+            testCase.verifyFalse(contains(map.InfoString, "after"));
             testCase.verifyFalse(contains(app.generateCode(), "Standardize"));
         end
 
@@ -644,13 +644,318 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.Samples, r.Samples);
         end
 
+        function rotatedPCADrivesEveryViewWithTheClassNumbers(testCase)
+            % RotatedPCA: rotated scores and loadings, the variance of each
+            % rotated score; T² and Q equal the PCA's (same subspace).
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            app = testCase.launch(d, NumComponents=4);
+            app.setMethod("rotatedpca");
+            app.setOption("Rotation", "quartimax");
+            app.setOption("Normalize", true);
+            template = patworks.decomposition.RotatedPCA(NumComponents=4, Method="quartimax", Normalize=true);
+            model = fit(template, cal);
+            t2 = fit(patworks.outliers.HotellingT2(model), cal);
+            q = fit(patworks.outliers.QResiduals(model), cal);
+            r = app.result();
+            testCase.verifyEqual(r.PCA, template);
+            testCase.verifyTrue(isequal(r.Fitted, model));
+            testCase.verifyTrue(isequal(r.T2, t2));
+            testCase.verifyTrue(isequal(r.Q, q));
+            testCase.verifyEmpty(r.Map);
+
+            map = app.Plots.Map;
+            scores = transform(model, d);
+            testCase.verifyEqual(map.X, scores(:, 1));
+            testCase.verifyEqual(map.Y, scores(:, 2));
+            testCase.verifyEqual(map.TitleString, "Rotated PCA scores");
+            testCase.verifySubstring(map.InfoString, "RC1 vs RC2 · quartimax rotation (Kaiser) · mean-centred");
+            testCase.verifySubstring(string(map.Axes.XLabel.String), ...
+                sprintf("RC1 (%.1f %%)", 100 * model.ExplainedVarianceRatio(1)));
+            ellipse = patworks.outliers.scoreEllipse(model.XScores, Components=[1 2]);
+            curve = findall(map.Axes, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyEqual(curve.XData(:), ellipse.Curve(:, 1));
+            testCase.verifyEqual(curve.YData(:), ellipse.Curve(:, 2));
+            testCase.verifyEqual(string(control(app, 'PCx').Items), "RC" + (1:4));
+
+            diagnostics = app.Plots.Diagnostics;
+            testCase.verifyEqual(diagnostics.X, predictResiduals(t2, d));
+            testCase.verifyEqual(diagnostics.Y, predictResiduals(q, d));
+            % An orthogonal rotation spans the PCA's subspace: T² (full
+            % score covariance) and Q are those of the 4-PC PCA.
+            base = fit(patworks.decomposition.PCA(NumComponents=4), cal);
+            baseT2 = predictResiduals(fit(patworks.outliers.HotellingT2(base), cal), d);
+            baseQ = predictResiduals(fit(patworks.outliers.QResiduals(base), cal), d);
+            testCase.verifyEqual(diagnostics.X, baseT2, AbsTol=1e-8 * max(baseT2));
+            testCase.verifyEqual(diagnostics.Y, baseQ, AbsTol=1e-8 * max(baseQ));
+            testCase.verifySubstring(diagnostics.InfoString, "4 RC · T² on the full score covariance");
+
+            lines = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLoading');
+            testCase.verifyEqual(sort(vertcat(lines.YData), 1), ...
+                sort([model.XLoadings(:, 1).'; model.XLoadings(:, 2).'], 1));
+            testCase.verifyEqual(app.Plots.Lower.Header.Title, "Rotated loadings");
+            app.showLower("variance");
+            lower = app.Plots.Lower;
+            testCase.verifyEqual(lower.Bars.YData, 100 * model.ExplainedVarianceRatio(:).', AbsTol=1e-12);
+            % The variance of each rotated score over the total: the rotated
+            % components share the PCA's cumulative variance.
+            testCase.verifyEqual(lower.Bars.YData, 100 * var(model.XScores, 0, 1) / sum(var(cal.X, 0, 1)), ...
+                AbsTol=1e-8);
+            testCase.verifyEqual(lower.Cumulative.YData(end), 100 * sum(base.ExplainedVarianceRatio), AbsTol=1e-8);
+            testCase.verifyEqual(lower.Header.Title, "Variance per rotated component");
+
+            code = app.generateCode();
+            testCase.verifySubstring(code, ...
+                "pca = patworks.decomposition.RotatedPCA(NumComponents=4, Method=""quartimax"", Normalize=true);");
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(code, d)));
+
+            % A custom orthomax weight passes Gamma instead of Method.
+            app.setOption("Rotation", "gamma");
+            app.setOption("Gamma", 0.5);
+            r = app.result();
+            testCase.verifyEqual(r.PCA, patworks.decomposition.RotatedPCA(NumComponents=4, Gamma=0.5, Normalize=true));
+            testCase.verifyEqual(r.Fitted.RotationInfo.Gamma, 0.5);
+            testCase.verifySubstring(app.Plots.Map.InfoString, "orthomax γ = 0.5 (Kaiser)");
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d)));
+            app.undo();
+            app.undo();
+            testCase.verifyEqual(app.result().PCA, template);
+
+            testCase.verifyError(@() app.setOption("Rotation", "oblimin"), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Normalize", 2), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Gamma", -1), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("L1Bound", 3), 'patworks:app:UnknownOption');
+
+            % UMAP and t-SNE show the PCA in the other views.
+            app.setMethod("umap");
+            testCase.verifyClass(app.result().Fitted, 'patworks.decomposition.PCA');
+            testCase.verifyEqual(string(control(app, 'PCx').Items), "PC" + (1:4));
+        end
+
+        function sparsePCADrivesEveryViewWithTheClassNumbers(testCase)
+            % SparsePCA: least-squares scores on sparse loadings, adjusted
+            % explained variance (Shen & Huang 2008), T² on the full
+            % covariance of the correlated scores.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            p = cal.NumVariables;
+            app = testCase.launch(d, Method="sparsepca", NumComponents=3);
+            testCase.verifyEqual(app.Method, "sparsepca");
+            first = fit(patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=max(1, sqrt(p) / 2)), cal);
+            testCase.verifyTrue(isequal(app.result().Fitted, first), 'default L1Bound: sqrt(p)/2');
+
+            app.setOption("L1Bound", 4);
+            template = patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=4);
+            model = fit(template, cal);
+            t2 = fit(patworks.outliers.HotellingT2(model), cal);
+            q = fit(patworks.outliers.QResiduals(model), cal);
+            r = app.result();
+            testCase.verifyEqual(r.PCA, template);
+            testCase.verifyTrue(isequal(r.Fitted, model));
+            testCase.verifyTrue(isequal(r.T2, t2));
+            testCase.verifyTrue(isequal(r.Q, q));
+
+            map = app.Plots.Map;
+            scores = transform(model, d);
+            testCase.verifyEqual(map.X, scores(:, 1));
+            testCase.verifyEqual(map.Y, scores(:, 2));
+            testCase.verifyEqual(map.TitleString, "Sparse PCA scores");
+            testCase.verifySubstring(map.InfoString, "SPC1 vs SPC2 · L1 ≤ 4 · mean-centred");
+            testCase.verifySubstring(string(map.Axes.XLabel.String), ...
+                sprintf("SPC1 (adj. %.1f %%)", 100 * model.ExplainedVarianceRatio(1)));
+            ellipse = patworks.outliers.scoreEllipse(model.XScores, Components=[1 2]);
+            curve = findall(map.Axes, 'Tag', 'PATworksLimitCurve');
+            testCase.verifyEqual(curve.XData(:), ellipse.Curve(:, 1));
+
+            % T² of correlated scores: the Mahalanobis distance with their
+            % calibration covariance (N-1 divisor).
+            diagnostics = app.Plots.Diagnostics;
+            testCase.verifyEqual(diagnostics.X, predictResiduals(t2, d));
+            testCase.verifyEqual(diagnostics.Y, predictResiduals(q, d));
+            centred = scores - mean(model.XScores, 1);
+            mahalanobis = sum((centred / cov(model.XScores)) .* centred, 2);
+            testCase.verifyEqual(diagnostics.X, mahalanobis, RelTol=1e-8);
+            % Q: the residual of the projection on the span of the loadings.
+            Z = d.X - model.Mean;
+            P = model.XLoadings;
+            residual = Z - Z * (P / (P.' * P)) * P.';
+            testCase.verifyEqual(diagnostics.Y, sum(residual.^2, 2), AbsTol=1e-8 * max(diagnostics.Y));
+
+            lines = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLoading');
+            testCase.verifyEqual(sort(vertcat(lines.YData), 1), ...
+                sort([model.XLoadings(:, 1).'; model.XLoadings(:, 2).'], 1));
+            testCase.verifyEqual(app.Plots.Lower.Header.Title, "Sparse loadings");
+            testCase.verifySubstring(app.Plots.Lower.Header.Info, sprintf("%d and %d of %d nonzero", ...
+                model.NonzeroLoadings(1), model.NonzeroLoadings(2), p));
+            testCase.verifyLessThan(model.NonzeroLoadings(1), p);
+
+            app.showLower("variance");
+            lower = app.Plots.Lower;
+            testCase.verifyEqual(lower.Bars.YData, 100 * model.ExplainedVarianceRatio(:).', AbsTol=1e-12);
+            % Adjusted variance (Shen & Huang 2008): the share of the
+            % calibration variance in the projection on the first k loadings.
+            Zcal = cal.X - model.Mean;
+            cumulative = zeros(1, 3);
+            for k = 1:3
+                Pk = P(:, 1:k);
+                cumulative(k) = sum((Zcal * (Pk / (Pk.' * Pk)) * Pk.').^2, 'all') / sum(Zcal.^2, 'all');
+            end
+            testCase.verifyEqual(lower.Cumulative.YData, 100 * cumulative, AbsTol=1e-8);
+            testCase.verifyEqual(lower.Header.Title, "Adjusted explained variance");
+            testCase.verifySubstring(lower.Header.Info, "Shen & Huang 2008");
+
+            code = app.generateCode();
+            testCase.verifySubstring(code, "pca = patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=4);");
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(code, d)));
+
+            testCase.verifyError(@() app.setOption("L1Bound", 0.5), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("L1Bound", sqrt(p) + 1), 'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Rotation", "varimax"), 'patworks:app:UnknownOption');
+        end
+
+        function rotatedAndSparseSettingsComeFromTheForm(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            change(app, 'Method', 'rotatedpca');
+            testCase.verifyEqual(app.Method, "rotatedpca");
+            testCase.verifyEqual(string(control(app, 'Compute').Enable), "off");
+            labels = findall(app.Figure, 'Type', 'uilabel', 'Text', 'Rotated PCs');
+            testCase.verifyNumElements(labels, 1);
+            change(app, 'option:Rotation', 'equamax');
+            testCase.verifyEqual(app.result().PCA.Method, "equamax");
+            change(app, 'option:Normalize', true);
+            testCase.verifyTrue(app.result().PCA.Normalize);
+            change(app, 'Method', 'sparsepca');
+            change(app, 'option:L1Bound', 5);
+            testCase.verifyEqual(app.result().PCA.L1Bound, 5);
+            testCase.verifySubstring(app.generateCode(), "SparsePCA(NumComponents=5, L1Bound=5)");
+            % Back to rotated PCA: its settings and fit come back.
+            change(app, 'Method', 'rotatedpca');
+            testCase.verifyEqual(app.result().PCA, ...
+                patworks.decomposition.RotatedPCA(NumComponents=5, Method="equamax", Normalize=true));
+        end
+
+        function aRestoreReopensRotatedAndSparsePCA(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="sparsepca", NumComponents=3);
+            app.setOption("L1Bound", 6);
+            app.showLower("variance");
+            app.selectSamples([4 44]);
+            r = app.result();
+            again = testCase.launch(d, Restore=r.Restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.Method, "sparsepca");
+            testCase.verifyEqual(again.LowerView, "variance");
+            testCase.verifyTrue(isequal(withoutRestore(again.result()), withoutRestore(r)));
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(again.generateCode(), d)));
+
+            % A Restore made before rotated and sparse PCA were offered (its
+            % settings name UMAP and t-SNE only) opens with their defaults.
+            old = testCase.launch(d).result().Restore;
+            old.State.Settings = rmfield(old.State.Settings, {'rotatedpca', 'sparsepca'});
+            reopened = testCase.launch(d, Restore=old);
+            testCase.verifyEqual(reopened.Restored, "state+cache");
+            reopened.setMethod("rotatedpca");
+            testCase.verifyEqual(reopened.result().PCA, patworks.decomposition.RotatedPCA(NumComponents=5));
+        end
+
+        function sparsePCAFollowsTheWidthAfterTheRecipe(testCase)
+            % A recipe that keeps 100 of the variables: SparsePCA sees 100,
+            % so L1Bound runs from 1 to sqrt(100) = 10 and starts at 5.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            p = cal.NumVariables;
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:100)});
+            app = testCase.launch(d, Recipe=recipe, Method="sparsepca", NumComponents=3);
+            testCase.verifyTrue(app.UseRecipe);
+            reference = fit(patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:100), ...
+                patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=5)}), cal);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Fitted, reference));
+            testCase.verifyEqual(r.PCA.Steps{end}.L1Bound, 5);
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(app.generateCode(), d, Recipe=recipe)));
+            testCase.verifyEqual(control(app, 'option:L1Bound').Limits, [1 10]);
+            testCase.verifyError(@() app.setOption("L1Bound", 11), 'patworks:app:OptionValue');
+
+            % Without the recipe every variable: the default and the range follow.
+            app.useRecipe(false);
+            testCase.verifyEqual(app.result().PCA.L1Bound, max(1, sqrt(p) / 2));
+            testCase.verifyEqual(control(app, 'option:L1Bound').Limits, [1 sqrt(p)]);
+            app.setOption("L1Bound", 20);
+            % The recipe back on: 20 is clamped to 10, and the status says so.
+            app.useRecipe(true);
+            testCase.verifyTrue(app.UseRecipe);
+            testCase.verifyEqual(app.result().PCA.Steps{end}.L1Bound, 10);
+            testCase.verifySubstring(app.Status, "L1Bound 20 used as 10");
+            testCase.verifyTrue(isequal(withoutRestore(app.result()), ...
+                runScript(app.generateCode(), d, Recipe=recipe)));
+
+            % Opened on the PCA scores, switching to sparse PCA works too.
+            other = testCase.launch(d, Recipe=recipe);
+            other.setMethod("sparsepca");
+            testCase.verifyEqual(other.result().PCA.Steps{end}.L1Bound, 5);
+        end
+
+        function aRestoreOnNarrowerDataClampsTheL1Bound(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="sparsepca", NumComponents=3);
+            app.setOption("L1Bound", 20);
+            restore = app.result().Restore;
+            % Cut all but the first 100 variables.
+            curation = excludeRange(patworks.Curation(), d.Axis(101), d.Axis(end));
+            narrow = testCase.launch(d, Curation=curation, Restore=restore);
+            testCase.verifyEqual(narrow.Data.NumVariables, 100);
+            testCase.verifyEqual(narrow.Restored, "state");
+            testCase.verifyEqual(narrow.Method, "sparsepca");
+            testCase.verifyEqual(narrow.result().PCA.L1Bound, 10);
+            testCase.verifySubstring(narrow.Status, "L1Bound 20 used as 10");
+            testCase.verifyTrue(isequal(withoutRestore(narrow.result()), runScript(narrow.generateCode(), d)));
+        end
+
+        function gammaIsEditableOnlyForTheGammaRotation(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="rotatedpca");
+            gamma = control(app, 'option:Gamma');
+            testCase.verifyEqual(string(gamma.Enable), "off");
+            steps = app.CanUndo;
+            dirty = app.IsDirty;
+            testCase.verifyError(@() app.setOption("Gamma", 0.5), 'patworks:app:OptionValue');
+            testCase.verifyEqual(app.CanUndo, steps, 'A refused Gamma records no undo step.');
+            testCase.verifyEqual(app.IsDirty, dirty);
+            app.setOption("Rotation", "gamma");
+            testCase.verifyEqual(string(gamma.Enable), "on");
+            app.setOption("Gamma", 0.5);
+            testCase.verifyEqual(app.result().PCA.Gamma, 0.5);
+            % A choice takes one text value.
+            testCase.verifyError(@() app.setOption("Rotation", ["varimax" "quartimax"]), ...
+                'patworks:app:OptionValue');
+            testCase.verifyError(@() app.setOption("Rotation", 3), 'patworks:app:OptionValue');
+        end
+
+        function workflowNamesTheLatentModelExploreHandedBack(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, Method="rotatedpca", NumComponents=3);
+            ws = accept(patworks.app.WorkflowState(d), "Explore", app.result());
+            testCase.verifySubstring(generateCode(ws), "% Explore: the rotated PCA (RotatedPCA) looked at");
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() closeApp(wb));
+            summary = overview(wb).Summary;
+            testCase.verifySubstring(summary(2), "Rotated PCA 3 RC");
+            app.setMethod("sparsepca");
+            ws = accept(patworks.app.WorkflowState(d), "Explore", app.result());
+            testCase.verifySubstring(generateCode(ws), "% Explore: the sparse PCA (SparsePCA) looked at");
+        end
+
         function theMapsAreADataDrivenCatalogue(testCase)
             catalogue = patworks.app.Explore.maps();
-            testCase.verifyEqual(catalogue.Key, ["pca"; "umap"; "tsne"]);
-            testCase.verifyEqual(catalogue.Transforms, [true; true; false]);
-            testCase.verifyEqual(catalogue.Explicit, [false; true; true]);
-            testCase.verifySubstring(catalogue.Options(2), "NumNeighbors");
-            testCase.verifyEqual(catalogue.Class(3), "patworks.decomposition.TSNE");
+            testCase.verifyEqual(catalogue.Key, ["pca"; "rotatedpca"; "sparsepca"; "umap"; "tsne"]);
+            testCase.verifyEqual(catalogue.Transforms, [true; true; true; true; false]);
+            testCase.verifyEqual(catalogue.Explicit, [false; false; false; true; true]);
+            testCase.verifyEqual(catalogue.Latent, [true; true; true; false; false]);
+            testCase.verifyEqual(catalogue.Options(2), "Rotation, Gamma, Normalize");
+            testCase.verifyEqual(catalogue.Options(3), "L1Bound");
+            testCase.verifySubstring(catalogue.Options(4), "NumNeighbors");
+            testCase.verifyEqual(catalogue.Class(5), "patworks.decomposition.TSNE");
         end
 
         function opensTheBundledDataWithoutInputs(testCase)

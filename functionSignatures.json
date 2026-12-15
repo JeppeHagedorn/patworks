@@ -1030,7 +1030,7 @@
       {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
       {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
       {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "integer", ">=2"]},
-      {"name": "Method", "kind": "namevalue", "type": ["choices={'pca','umap','tsne'}"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'pca','rotatedpca','sparsepca','umap','tsne'}"]},
       {"name": "ColorBy", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
@@ -1054,7 +1054,7 @@
   "patworks.app.Explore.setMethod": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
-      {"name": "method", "kind": "required", "type": ["choices={'pca','umap','tsne'}"]}
+      {"name": "method", "kind": "required", "type": ["choices={'pca','rotatedpca','sparsepca','umap','tsne'}"]}
     ]
   },
   "patworks.app.Explore.selectSamples": {

@@ -17,7 +17,7 @@ than a session.</p>
 <tbody>
 <tr><td>Run a whole calibration in windows, with one script at the end</td><td><code>patworks.app.Workbench(d)</code></td><td>a <code>WorkflowState</code> holding every stage, and <code>generateCode(wb)</code></td></tr>
 <tr><td>Look at the spectra, cut ranges, leave out failed scans</td><td><code>patworks.app.Data(d)</code></td><td>the curated data and its <code>Curation</code> (to every later window)</td></tr>
-<tr><td>See the structure: PCA scores, maps, T² vs Q</td><td><code>patworks.app.Explore(d)</code></td><td>the PCA model, its limits and the selected scans</td></tr>
+<tr><td>See the structure: PCA, rotated or sparse PCA scores, maps, T² vs Q</td><td><code>patworks.app.Explore(d)</code></td><td>the PCA (or rotated or sparse PCA) model, its limits and the selected scans</td></tr>
 <tr><td>Choose the cross-validation design and check it for leakage</td><td><code>patworks.app.CVScheme(d)</code></td><td><code>Splits=</code> for Variable selection, Model and Classification</td></tr>
 <tr><td>Build the preprocessing recipe</td><td><code>patworks.app.Preprocessing(d)</code></td><td><code>Recipe=</code> for Variable selection, Model and Classification</td></tr>
 <tr><td>Select wavelengths inside the folds</td><td><code>patworks.app.VariableSelection(d)</code></td><td>the recipe ending in the selector</td></tr>
@@ -122,7 +122,7 @@ reference for each window: the <a href="#workflow-state">workflow state</a> and 
 <tr><td><code>patworks.app.CVScheme</code></td><td>Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes</td><td>the <code>makeSplits</code> split struct, its checks and the <code>makeSplits</code> options that make it</td></tr>
 <tr><td><code>patworks.app.VariableSelection</code></td><td>Run selectors inside the CV folds; selection frequency, CV error with and without</td><td>the runs, the proposed regions, the accepted selection step and the recipe ending in it</td></tr>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
-<tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the PCA model (unfitted and fitted), its T² and Q limits, the map and the selected scans</td></tr>
+<tr><td><code>patworks.app.Explore</code></td><td>Explore a data set: PCA, rotated PCA or sparse PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view</td><td>the latent model (unfitted and fitted PCA, RotatedPCA or SparsePCA), its T² and Q limits, the map and the selected scans</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
 <tr><td><code>patworks.app.Validation</code></td><td>Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports</td><td>the statistics table, the predictions, the comparison, the method assessment and the reports written</td></tr>
 <tr><td><code>patworks.app.Diagnostics</code></td><td>Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples</td><td>the sample table and limits, the CV, importance and Shapley results, the flags and a <code>patworks.Curation</code> proposal (never applied)</td></tr>
@@ -256,7 +256,7 @@ input of the next:</p>
 <tr><td><code>Data</code></td><td>the data the window worked on (Data: curated; VariableSelection: calibration rows)</td></tr>
 <tr><td><code>Recipe</code></td><td>the output recipe (Preprocessing; VariableSelection: with the accepted step)</td></tr>
 <tr><td><code>Splits</code></td><td>the split struct (CVScheme; VariableSelection: the folds used)</td></tr>
-<tr><td><code>Model</code>, <code>PCA</code></td><td>the unfitted model <code>Pipeline</code> (Model, Classification); the unfitted PCA (Explore)</td></tr>
+<tr><td><code>Model</code>, <code>PCA</code></td><td>the unfitted model <code>Pipeline</code> (Model, Classification); the unfitted PCA, RotatedPCA or SparsePCA (Explore)</td></tr>
 <tr><td><code>Fitted</code></td><td>the fitted counterpart of the window's main output</td></tr>
 <tr><td><code>TestProcessed</code>, <code>TestPredicted</code></td><td>test rows through the fitted recipe (Preprocessing); test predictions (Model, Classification, Validation)</td></tr>
 <tr><td><code>Samples</code></td><td>selected scans: <code>Row</code>, <code>SampleID</code>, <code>Occurrence</code> (Explore)</td></tr>
@@ -790,10 +790,11 @@ y, Axis=wl, Samples=T)` a matrix with an optional sample table, for example
 class labels; with no input the bundled beer data) for a first exploratory
 look. Three linked views:</p>
 <ul>
-<li><strong>Map</strong>: the PCA scores of two chosen components (<em>PC1 (52.3 %)</em> on the
+<li><strong>Map</strong>: the scores of two chosen components (<em>PC1 (52.3 %)</em> on the
 axes) with the 95 % Hotelling T² ellipse
-(<a href="DIAGNOSTICS.html#flag-samples-in-code"><code>patworks.outliers.scoreEllipse</code></a>),
-or a UMAP or t-SNE map. The map's subtitle gives its
+(<a href="DIAGNOSTICS.html#flag-samples-in-code"><code>patworks.outliers.scoreEllipse</code></a>)
+of a PCA, a rotated PCA or a sparse PCA (see below), or a UMAP or t-SNE
+map. The map's subtitle gives its
 <code>patworks.metrics.trustworthiness</code> (how well it keeps each calibration
 sample's five nearest neighbours; 1 is perfect, about 0.5 random). Read a
 UMAP or t-SNE map for neighbourhoods only: cluster sizes and the distances
@@ -804,6 +805,33 @@ between clusters have no meaning.</li>
 <li><strong>Loadings</strong> of the two chosen components over the spectral axis, or the
 <strong>explained variance</strong> per component with its cumulative sum.</li>
 </ul>
+<p><strong>Method</strong> picks the model behind every view. Besides PCA there are two
+latent models made to be read, each fitted on the calibration rows and
+refitted on every change, like PCA; with UMAP or t-SNE the map is the
+embedding and the other views show the PCA.</p>
+<table>
+<thead><tr><th>View</th><th>PCA</th><th>Rotated PCA (<code>&quot;rotatedpca&quot;</code>)</th><th>Sparse PCA (<code>&quot;sparsepca&quot;</code>)</th></tr></thead>
+<tbody>
+<tr><td>Map</td><td>scores, <em>PC1 (52.3 %)</em></td><td>rotated scores, <em>RC1 (30.1 %)</em>; the ellipse is tilted (the rotated scores correlate)</td><td>least-squares scores on the sparse loadings, <em>SPC1 (adj. 40.2 %)</em></td></tr>
+<tr><td>Loadings</td><td><code>Components</code></td><td>rotated <code>XLoadings</code> (orthonormal)</td><td>sparse <code>XLoadings</code>, with the nonzero count of each</td></tr>
+<tr><td>T² vs Q</td><td>T² over the eigenvalues, Jackson-Mudholkar Q limit</td><td>T² on the full covariance of the rotated scores and Q: both the PCA's, since a rotation spans the same subspace</td><td>T² on the full score covariance (Mahalanobis); Q of the projection on the span of the loadings</td></tr>
+<tr><td>Explained variance</td><td>eigenvalue shares</td><td>variance of each rotated score over the total (not necessarily decreasing); the cumulative sum is the PCA's</td><td>adjusted variance: what each component adds to the projection on the earlier loadings (Shen &amp; Huang 2008); sparse loadings are not orthogonal, so plain score variances would count shared variance twice</td></tr>
+</tbody>
+</table>
+<p>Every number is the class's own: <code>XScores</code>, <code>XLoadings</code>,
+<code>ExplainedVarianceRatio</code>, <code>HotellingT2</code> and <code>QResiduals</code> of the fitted
+<code>RotatedPCA</code> or <code>SparsePCA</code> (all views are defined for both). The settings
+under <strong>Method</strong> are the class options: for rotated PCA <strong>Rotation</strong>
+(varimax, quartimax, equamax, parsimax, or <code>gamma</code> for an orthomax weight
+<strong>Gamma</strong>, Kaiser 1958; Gamma can be edited only with that rotation) and
+<strong>Normalize</strong> (Kaiser normalisation of the loading rows); for sparse PCA
+<strong>L1Bound</strong>, from 1 (one variable per component) to √p (no sparsity),
+starting at √p/2 (Witten, Tibshirani &amp; Hastie 2009). Here p is the number
+of variables the model is fitted on: after the recipe when it is on (a
+range or index selector narrows it). A bound that no longer fits, because
+the recipe was switched on or a Restore was opened on narrower data, is
+used as √p and the status bar says so. In code, <code>setOption(app, &quot;Rotation&quot;, &quot;quartimax&quot;)</code>,
+<code>setOption(app, &quot;Normalize&quot;, true)</code> and <code>setOption(app, &quot;L1Bound&quot;, 4)</code>.</p>
 <p><strong>Colour by</strong> cohort, a response or a column of the sample table: classes
 take tab10 colours named in the legend, numbers a viridis scale with a
 horizontal colour bar above the two scatter views (so it takes no width from
@@ -817,7 +845,7 @@ Selecting never excludes anything: leave samples out in the
 <a href="#data">Data</a> window, which records why. In code, <code>ColorBy=</code> and
 <code>colorBy(app, name)</code> take the name of a sample-table column (for example
 <code>ColorBy=&quot;Origin&quot;</code>), a response (<code>&quot;y&quot;</code> is the first) or <code>&quot;cohort&quot;</code>.</p>
-<p>PCA centres on the calibration mean, and UMAP and t-SNE centre too
+<p>PCA, RotatedPCA and SparsePCA centre on the calibration mean, and UMAP and t-SNE centre too
 (<code>Standardize=false</code>), so there is no separate centring step; the map
 subtitle reads, for example, <em>PC1 vs PC2 · mean-centred · fitted on 40
 calibration · 20 projected · after SNV → SavGol</em>.</p>
@@ -829,16 +857,16 @@ its map shows the calibration rows only and says so in its subtitle. A
 <code>Recipe=</code> (an unfitted <code>Pipeline</code> of preprocessing steps, for example from
 the Preprocessing window) is fitted on the calibration rows inside each
 model's <code>Pipeline</code>; <strong>Apply the recipe</strong> switches it off and on.</p>
-<p><strong>Speed.</strong> PCA is refitted on every change of <strong>PCA components</strong> or the
-recipe; switching components, colours or views redraws only what changed.
+<p><strong>Speed.</strong> The PCA (or rotated or sparse PCA) is refitted on every change
+of its components, its settings or the recipe, and every fit is kept; switching components, colours or views redraws only what changed.
 UMAP and t-SNE run only when you press <strong>Compute</strong> (R, <code>compute(app)</code>), with
 the time in the status bar; every map is kept, keyed by its method, settings
 and recipe, so switching back, undo and redo are instant. No sample is ever
 left out of a view.</p>
-<p><code>result(app)</code> returns <code>PCA</code> (the unfitted PCA, or <code>Pipeline</code> with the
-recipe), <code>Fitted</code> (it fitted on the calibration rows), <code>T2</code> and <code>Q</code> (fitted
-<code>HotellingT2</code> and <code>QResiduals</code>), <code>Map</code> (the fitted UMAP or TSNE, <code>[]</code> for the
-PCA scores), <code>Samples</code> (a table of <code>Row</code>, <code>SampleID</code> and <code>Occurrence</code>, the
+<p><code>result(app)</code> returns <code>PCA</code> (the unfitted PCA, RotatedPCA or SparsePCA,
+or <code>Pipeline</code> with the recipe), <code>Fitted</code> (it fitted on the calibration
+rows), <code>T2</code> and <code>Q</code> (fitted <code>HotellingT2</code> and <code>QResiduals</code>), <code>Map</code> (the
+fitted UMAP or TSNE, <code>[]</code> for latent scores), <code>Samples</code> (a table of <code>Row</code>, <code>SampleID</code> and <code>Occurrence</code>, the
 scan of that SampleID counted over the data as given, before <code>Curation=</code>,
 as <code>patworks.Curation</code> counts it, so replicate scans are named apart and a
 key names the same scan in every window) and <code>Restore</code>;

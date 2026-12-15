@@ -1179,6 +1179,16 @@ classdef WorkflowState
             if ~isfield(explored, 'PCA') || isempty(explored.PCA)
                 return
             end
+            % Name the latent model Explore handed back (PCA, RotatedPCA or SparsePCA).
+            model = explored.PCA;
+            if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
+                model = model.Steps{end};
+            end
+            if isa(model, 'patworks.decomposition.RotatedPCA')
+                lines = "% Explore: the rotated PCA (RotatedPCA) looked at in patworks.app.Explore (nothing below uses it)";
+            elseif isa(model, 'patworks.decomposition.SparsePCA')
+                lines = "% Explore: the sparse PCA (SparsePCA) looked at in patworks.app.Explore (nothing below uses it)";
+            end
             if isa(explored.PCA, 'patworks.Pipeline')
                 lines = [lines, pipelineLines("pca", explored.PCA)];
             else

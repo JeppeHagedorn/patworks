@@ -1269,8 +1269,16 @@ function text = exploreSummary(ws)
         if isa(pca, 'patworks.Pipeline')
             pca = pca.Steps{end};
         end
+        % The latent model Explore handed back: PCA, RotatedPCA or SparsePCA.
+        [name, prefix] = deal("PCA", "PC");
+        if isa(pca, 'patworks.decomposition.RotatedPCA')
+            [name, prefix] = deal("Rotated PCA", "RC");
+        elseif isa(pca, 'patworks.decomposition.SparsePCA')
+            [name, prefix] = deal("Sparse PCA", "SPC");
+        end
+        text = name;
         if isprop(pca, 'NumComponents') && isnumeric(pca.NumComponents) && isscalar(pca.NumComponents)
-            text = sprintf("PCA %d PC", pca.NumComponents);
+            text = sprintf("%s %d %s", name, pca.NumComponents, prefix);
         end
     end
     if isstruct(explored) && isfield(explored, 'Samples') && istable(explored.Samples)
