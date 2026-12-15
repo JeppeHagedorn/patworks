@@ -700,7 +700,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual([s.Lowest, s.Lowest2], [curve.Gamma(best), curve.KernelScale(best)]);
             testCase.verifyTrue(isnan(s.VanDerVoet));
             lowest = control(app, 'LowestCell');
-            testCase.verifyEqual([lowest.XData, lowest.YData], [mod(best - 1, 3) + 1, ceil(best / 3)]);
+            % At the top of its cell: the cells show their values.
+            testCase.verifyEqual([lowest.XData, lowest.YData], [mod(best - 1, 3) + 1, ceil(best / 3) + 0.3]);
 
             % A click on a cell chooses it; a drag (a pan) does not.
             app.Heatmap.simulateClick([3.2 0.9]);

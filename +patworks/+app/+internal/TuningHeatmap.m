@@ -21,7 +21,8 @@ classdef TuningHeatmap < handle
     %                    X, Y (axis labels) and Score (colour bar label)
     %       hide(H)    - remove the cells, the marks and the colour bar
     %       mark(H, CHOSEN, BEST) - frame the cell CHOSEN = [I J] and mark
-    %                    BEST = [I J] ([] for none)
+    %                    BEST = [I J] ([] for none; at the top of the cell
+    %                    when the cells show their values)
     %       resetView(H) - every cell visible again
     %
     %   Properties (read-only): Axes, Cells (the image), Labels (cell
@@ -181,7 +182,9 @@ classdef TuningHeatmap < handle
             if isempty(best)
                 set(obj.Best, 'XData', NaN, 'YData', NaN);
             else
-                set(obj.Best, 'XData', best(1), 'YData', best(2));
+                % At the top of its cell when the cells show their values.
+                lift = 0.3 * ~isempty(obj.Labels);
+                set(obj.Best, 'XData', best(1), 'YData', best(2) + lift);
             end
         end
 
@@ -278,8 +281,9 @@ classdef TuningHeatmap < handle
 end
 
 function [ticks, labels] = tickSet(values)
-    % At most 9 labelled positions, always the first and the last value.
+    % Every value up to 9, else every second (third, ...) from the first:
+    % evenly spaced labels (on a log grid of half decades, the decades).
     count = numel(values);
-    ticks = unique(round(linspace(1, count, min(count, 9))));
+    ticks = 1:ceil(count / 9):count;
     labels = cellstr(compose("%.4g", values(ticks)));
 end
