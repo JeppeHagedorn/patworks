@@ -8,7 +8,7 @@ result also agrees numerically with the reference; every table here and in
 the records states them. The dated benchmark records of earlier versions
 (against Python `chemotools` and `scikit-learn`, engine optimisations of
 0.17.0, the first port) are kept in
-[history/PERFORMANCE_BENCHMARKS.md](history/PERFORMANCE_BENCHMARKS.md).
+[history/PERFORMANCE_BENCHMARKS.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/PERFORMANCE_BENCHMARKS.md).
 
 ## Worked example: time your own workflow
 

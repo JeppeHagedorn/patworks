@@ -978,6 +978,116 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(catalogue.Class(5), "patworks.decomposition.TSNE");
         end
 
+        function scatterInfoLinesStayOverTheirOwnPlot(testCase)
+            % Side by side in a 1024x768 window the map and the influence
+            % plot are each about 250 px wide (PHASE3_STATUS section 8: the
+            % map's info line ran into the influence plot's). No line of
+            % their info is longer than Explore.InfoWidth characters
+            % (TileHeader.breakInfo: at " · ", inside a part at " → " and
+            % at spaces; text beyond Explore.InfoLines lines ends in "…"),
+            % so at 1024x768 and 1280x800 each line ends over its own plot
+            % (Linux and Windows fonts), and no y-axis exponent sits on
+            % them. Two texts that do not fit are cut: a long recipe in one
+            % unbreakable part, and t-SNE's "cannot place" with a recipe;
+            % the cut is marked and the whole recipe is in the label and
+            % tooltip of Apply the recipe. The bold title stays inside the
+            % room the layout reserves (its padding was once about 7 pt
+            % too tall). Each plot is at least 220 px wide (about 250 px on
+            % Linux, 242 px on Windows, 230 px there with the derivative
+            % recipe's long y ticks). The window is opened at each size
+            % (a hidden window does not reflow when resized; see
+            % AppPreprocessingTest).
+            d = patworks.datasets.load("beer");
+            short = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
+            long = patworks.Pipeline({patworks.preprocessing.PolynomialBaseline(), patworks.preprocessing.SNV(), ...
+                patworks.preprocessing.SavGol(), patworks.preprocessing.NorrisWilliamsDerivative()});
+            setups = {{"sparsepca", {}}, {"pca", {"Recipe", long}}, {"tsne", {"Recipe", short}}};
+            width = patworks.app.Explore.InfoWidth;
+            count = patworks.app.Explore.InfoLines;
+            blank = string(char(160));
+            for extent = [1024 768; 1280 800].'
+                for s = 1:numel(setups)
+                    setup = setups{s};
+                    app = testCase.launch(d, setup{2}{:}, Method=setup{1}, NumComponents=3, ...
+                        Position=[60 60 extent.']);
+                    if setup{1} == "sparsepca"
+                        app.setOption("L1Bound", 4);
+                    elseif setup{1} == "tsne"
+                        app.setOption("MaxIterations", 100);
+                        app.setOption("Perplexity", 8);
+                        app.compute();
+                    end
+                    views = [app.Plots.Map, app.Plots.Diagnostics];
+                    boxes = settledBoxes([views.Axes]);
+                    capture = captureWindow(app.Figure);
+                    % A window larger than the screen (1280x800 on the
+                    % Windows runner's 1024x768) is clamped there, and its
+                    % capture does not match its figure coordinates.
+                    screen = get(groot, 'ScreenSize');
+                    drawn = all(extent.' <= screen(3:4)) && ...
+                        abs(size(capture, 1) - app.Figure.Position(4)) <= 1;
+                    where = sprintf(" (%s at %dx%d, plots %.0f and %.0f px wide)", setup{1}, extent, ...
+                        boxes(1, 3), boxes(2, 3));
+                    for k = 1:2
+                        view = views(k);
+                        header = view.Header;
+                        info = header.InfoText;
+                        lines = reshape(string(info.String), 1, []);
+                        testCase.verifyNumElements(lines, count, "Reserved info lines" + where);
+                        shown = lines(lines ~= blank);
+                        [expected, cut] = patworks.app.internal.TileHeader.breakInfo(view.InfoString, count, width);
+                        testCase.verifyEqual(shown, expected, "The info line, broken" + where);
+                        testCase.verifyEqual(header.Shortened, cut, where);
+                        testCase.verifyLessThanOrEqual(max(strlength(shown)), width, ...
+                            "Longest info line: " + shown(find(strlength(shown) == max(strlength(shown)), 1)) + where);
+                        if cut
+                            % Marked, and only a recipe is ever cut: the
+                            % whole recipe is beside it in the sidebar.
+                            testCase.verifyTrue(endsWith(shown(end), "…"), where);
+                            testCase.verifySubstring(view.InfoString, " · after ", where);
+                            recipeBox = control(app, 'UseRecipe');
+                            steps = extractAfter(view.InfoString, " · after ");
+                            testCase.verifySubstring(string(recipeBox.Text), steps, where);
+                            testCase.verifySubstring(string(recipeBox.Tooltip), steps, where);
+                        else
+                            testCase.verifyEqual(infoWords(shown), infoWords(view.InfoString), ...
+                                "Every word of the info line is shown" + where);
+                        end
+                        testCase.verifyGreaterThanOrEqual(boxes(k, 3), 220, "Plot width" + where);
+                        box = info.Extent;   % normalized to the axes box
+                        right = boxes(k, 1) + (box(1) + box(3)) * boxes(k, 3);
+                        testCase.verifyLessThanOrEqual(right, boxes(k, 1) + boxes(k, 3) + 1, ...
+                            sprintf("Info line of %s ends at %.0f px, its plot at %.0f px", ...
+                            view.Axes.Tag, right, boxes(k, 1) + boxes(k, 3)) + where);
+                        testCase.verifyEqual(double(view.Axes.YAxis.Exponent), 0, "No y exponent" + where);
+                        testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), ...
+                            repmat(" ", 1, count), "Blank subtitle lines reserve the room" + where);
+                        % The bold title as drawn (the window's capture):
+                        % its top no higher above the axes than the room
+                        % the layout reserves over them (TightInset, which
+                        % the blank title and subtitle lines make), and its
+                        % bottom above the info lines. MATLAB's Extent of
+                        % the multi-line title text is no guide here: it
+                        % put the top 100 px above the axes, while the
+                        % drawn title is about 63 px above.
+                        if ~drawn
+                            testCase.log(1, "Drawn title not checked: the window is clamped to the screen" + where);
+                            continue
+                        end
+                        [glyphTop, glyphBottom] = titleRows(capture, view.Axes);
+                        reserved = topInset(view.Axes);
+                        testCase.verifyLessThanOrEqual(glyphTop, reserved + 1, sprintf( ...
+                            "Title of %s drawn up to %.0f px above the axes, the reserved room %.0f px", ...
+                            view.Axes.Tag, glyphTop, reserved) + where);
+                        testCase.verifyGreaterThanOrEqual(glyphBottom, 10 * numel(shown), sprintf( ...
+                            "Title of %s drawn down to %.0f px above the axes, over %d info lines", ...
+                            view.Axes.Tag, glyphBottom, numel(shown)) + where);
+                    end
+                    closeApp(app);
+                end
+            end
+        end
+
         function opensTheBundledDataWithoutInputs(testCase)
             app = patworks.app.Explore(Visible="off");
             testCase.addTeardown(@() closeApp(app));
@@ -1505,6 +1615,79 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function pixels = captureWindow(fig)
+    % The window as drawn (exportapp), at one image pixel per figure pixel.
+    file = [tempname '.png'];
+    cleanup = onCleanup(@() delete(file));
+    exportapp(fig, file);
+    pixels = imread(file);
+    scale = size(pixels, 2) / fig.Position(3);
+    if abs(scale - 1) > 0.01
+        pixels = pixels(round(1:scale:end), round(1:scale:end), :);
+    end
+end
+
+function [top, bottom] = titleRows(pixels, ax)
+    % Highest and lowest rows of title-coloured (dark) pixels above the
+    % axes AX, at its left 60 px, in pixels above the top of its plot box
+    % (NaN when none). The muted info text (about 110 of 255) is lighter
+    % than the threshold, the title text (about 40) darker.
+    box = getpixelposition(ax, true);
+    rows = size(pixels, 1);
+    axesTop = rows - round(box(2) + box(4)) + 1;          % image row of the box top
+    columns = round(box(1)) + (2:60);
+    above = (max(1, axesTop - 160):axesTop - 3).';
+    band = pixels(above, columns, :);
+    dark = any(all(band < 80, 3), 2);
+    top = NaN;
+    bottom = NaN;
+    if any(dark)
+        top = axesTop - above(find(dark, 1, 'first'));
+        bottom = axesTop - above(find(dark, 1, 'last'));
+    end
+end
+
+function value = topInset(ax)
+    % Room the layout keeps above the plot box of AX for its title and
+    % subtitle, in pixels.
+    units = ax.Units;
+    ax.Units = 'pixels';
+    inset = ax.TightInset;
+    ax.Units = units;
+    value = inset(4);
+end
+
+function words = infoWords(lines)
+    % The words of info lines, without their separators.
+    words = split(strjoin(reshape(string(lines), 1, []), " ")).';
+    words = words(~ismember(words, ["·", "→", ""]));
+end
+
+function boxes = settledBoxes(axesList)
+    % Pixel inner boxes (one row per axes, figure coordinates) once the
+    % layout has stopped changing: a hidden window lays out after drawnow
+    % returns. An exportapp capture first makes it lay out, as in the app
+    % gallery. Waits at most 3 s.
+    fig = ancestor(axesList(1), 'figure');
+    file = [tempname '.png'];
+    exportapp(fig, file);
+    delete(file);
+    previous = NaN(numel(axesList), 4);
+    started = tic;
+    while true
+        drawnow;
+        pause(0.1);
+        boxes = zeros(numel(axesList), 4);
+        for k = 1:numel(axesList)
+            boxes(k, :) = getpixelposition(axesList(k), true);
+        end
+        if all(abs(boxes - previous) < 0.5, 'all') || toc(started) > 3
+            return
+        end
+        previous = boxes;
+    end
 end
 
 function recordInto(store, data)

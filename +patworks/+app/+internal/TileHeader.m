@@ -16,12 +16,26 @@ classdef TileHeader < handle
     %   Classification; tools/probeAppLayout shows it). Text that the layout
     %   does not measure can change at any time.
     %
+    %   InfoLines=N (default 1) reserves N lines for the info line, set
+    %   once; with InfoWidth=W (characters, default Inf) no line of it is
+    %   longer than W: it is broken into the fewest lines (at most N) at
+    %   its " · " separators, inside a part at " → " and then at spaces
+    %   (breakInfo). Text that needs more than N lines ends in "…" on the
+    %   last line (Shortened is true; Info keeps it whole). The break
+    %   depends on the text alone, never on a measured width, so it is the
+    %   same at every window size (two scatter views side by side in a
+    %   1024 px window are about 250 px wide each: Explore). With N > 1
+    %   the reserved lines and the title's padding use the title's font
+    %   size, so the title stays inside the room the layout reserves.
+    %
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
     %                                             when it differs)
     %
-    %   Properties (read-only): Title, Info (the text shown), TitleText and
-    %   InfoText (the text objects; tags G+"Title" and G+"Info").
+    %   Properties (read-only): Title, Info (the text given, unbroken),
+    %   Shortened (true when the lines shown end in "…"), InfoLines,
+    %   InfoWidth, TitleText and InfoText (the text objects; tags G+"Title"
+    %   and G+"Info").
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -35,6 +49,9 @@ classdef TileHeader < handle
     properties (SetAccess = private)
         Title (1,1) string = ""
         Info (1,1) string = ""
+        InfoLines (1,1) double = 1
+        InfoWidth (1,1) double = Inf
+        Shortened (1,1) logical = false
         TitleText
         InfoText
     end
@@ -45,19 +62,34 @@ classdef TileHeader < handle
                 ax
                 options.Title (1,1) string = ""
                 options.Tag (1,1) string = ""
+                options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 1
+                options.InfoWidth (1,1) double {mustBePositive} = Inf
             end
             T = patworks.app.internal.AppTheme;
-            % One blank line each: the room the tiled layout reserves, set
-            % once and never changed.
+            obj.InfoLines = options.InfoLines;
+            obj.InfoWidth = options.InfoWidth;
+            % Blank lines (one for the title, InfoLines for the info): the
+            % room the tiled layout reserves, set once and never changed.
+            % The title text is padded with InfoLines blank lines at its
+            % own size; more than one reserved line takes that size too,
+            % so the padded title ends where the reserved room does (at
+            % the info size, three lines left it about 7 pt above).
             ax.TitleHorizontalAlignment = 'left';
+            reserveSize = T.HeaderFontSize - 1;
+            if obj.InfoLines > 1
+                reserveSize = T.FontSize;
+            end
             set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
-            set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal');
+            set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', reserveSize, ...
+                'FontWeight', 'normal');
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
                 'FontName', T.FontName, 'Margin', 1};
-            % The info line sits on the top edge of the plot; the title is
-            % a line above it (its second line is blank).
+            % The info lines sit on the top edge of the plot; the title is
+            % above them (its other lines are blank). A short info line
+            % takes the first of the InfoLines (the rest blank), under the
+            % title.
             obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.HeaderFontSize - 1, ...
                 'FontWeight', 'normal', 'Color', T.MutedText, 'Tag', options.Tag + "Info");
             obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.FontSize, ...
@@ -73,7 +105,7 @@ classdef TileHeader < handle
             end
             if value ~= obj.Title || isempty(obj.TitleText.String)
                 obj.Title = value;
-                obj.TitleText.String = {char(value), char(160)};
+                obj.TitleText.String = [{char(value)}, repmat({char(160)}, 1, obj.InfoLines)];
             end
         end
 
@@ -85,7 +117,14 @@ classdef TileHeader < handle
             end
             if value ~= obj.Info
                 obj.Info = value;
-                obj.InfoText.String = char(value);
+                if obj.InfoLines == 1 && isinf(obj.InfoWidth)
+                    obj.InfoText.String = char(value);
+                else
+                    [lines, obj.Shortened] = patworks.app.internal.TileHeader.breakInfo( ...
+                        value, obj.InfoLines, obj.InfoWidth);
+                    lines(end + 1:obj.InfoLines) = string(char(160));
+                    obj.InfoText.String = cellstr(lines);
+                end
             end
         end
 
@@ -95,4 +134,182 @@ classdef TileHeader < handle
             delete(parts(isgraphics(parts)));
         end
     end
+
+    methods (Static)
+        function [lines, shortened] = breakInfo(value, count, width)
+            %breakInfo - Lines of at most W characters of an info line
+            %   [LINES, SHORTENED] = TileHeader.breakInfo(TEXT, N, W): the
+            %   fewest lines (at most N) of at most W characters that hold
+            %   TEXT, the longest as short as it can be (of equal breaks the
+            %   first). Lines break at the " · " separators; a part longer
+            %   than W breaks at " → " (the arrow ends the line) and then
+            %   at spaces; a word longer than W - 2 is cut. When N lines
+            %   cannot keep the parts whole, every part breaks at " → " and
+            %   at spaces. Text that still needs more than N lines fills N
+            %   lines and the last ends in "…" (SHORTENED true). TEXT itself
+            %   when it has at most W characters.
+            arguments
+                value (1,1) string
+                count (1,1) double {mustBeInteger, mustBePositive}
+                width (1,1) double {mustBePositive}
+            end
+            lines = value;
+            shortened = false;
+            if strlength(value) <= width
+                return
+            end
+            width = max(width, 3);   % room for a word piece and " →"
+            for fine = [false, true]
+                [texts, joins] = infoAtoms(value, width, fine);
+                if greedyLines(texts, joins, width, numel(texts)) <= count
+                    lines = balancedLines(texts, joins, width, count);
+                    return
+                end
+            end
+            % Too long for COUNT lines: fill them; the last ends in "…"
+            % after its last whole word (a word is cut only when it is the
+            % only one), without a separator before the "…".
+            [~, lines] = greedyLines(texts, joins, width, count);
+            last = lines(end);
+            cut = extractBefore(last, width);
+            if extractBetween(last, width, width) ~= " "
+                whole = regexprep(cut, '\s+\S*$', '');
+                if strlength(whole) > 0
+                    cut = whole;
+                end
+            end
+            cut = regexprep(cut, '[\s·→]+$', '');
+            lines(end) = cut + "…";
+            shortened = true;
+        end
+    end
+end
+
+function value = blankLines(count)
+    % COUNT lines of one space (a cell for more than one).
+    if count == 1
+        value = ' ';
+    else
+        value = repmat({' '}, 1, count);
+    end
+end
+
+function [texts, joins] = infoAtoms(value, width, fine)
+    % The pieces a line may break between, and the text that joins each
+    % piece to the one before (" · ", " → ", " " or "", for a cut word).
+    % Parts of at most WIDTH characters stay whole unless FINE.
+    texts = strings(1, 0);
+    joins = strings(1, 0);
+    parts = split(value, " · ").';
+    for p = 1:numel(parts)
+        join = " · ";
+        if p == 1
+            join = "";
+        end
+        if ~fine && strlength(parts(p)) <= width
+            texts(end + 1) = parts(p); %#ok<AGROW>
+            joins(end + 1) = join; %#ok<AGROW>
+            continue
+        end
+        steps = split(parts(p), " → ").';
+        for s = 1:numel(steps)
+            if s > 1
+                join = " → ";
+            end
+            words = split(steps(s), " ").';
+            for w = 1:numel(words)
+                if w > 1
+                    join = " ";
+                end
+                word = words(w);
+                % Every piece leaves room for a " →" after it.
+                while strlength(word) > width - 2
+                    texts(end + 1) = extractBefore(word, width - 1); %#ok<AGROW>
+                    joins(end + 1) = join; %#ok<AGROW>
+                    word = extractAfter(word, width - 2);
+                    join = "";
+                end
+                texts(end + 1) = word; %#ok<AGROW>
+                joins(end + 1) = join; %#ok<AGROW>
+            end
+        end
+    end
+end
+
+function text = joinAtoms(texts, joins, first, last)
+    % Pieces FIRST..LAST on one line; a line before a " → " ends in " →".
+    text = texts(first);
+    for k = first + 1:last
+        text = text + joins(k) + texts(k);
+    end
+    if last < numel(texts) && joins(last + 1) == " → "
+        text = text + " →";
+    end
+end
+
+function [count, lines] = greedyLines(texts, joins, width, limit)
+    % Fill lines of at most WIDTH characters in order, at most LIMIT of
+    % them (the last takes the rest); COUNT is the number of lines that
+    % fill would need without the limit, when it fits, else LIMIT + 1.
+    lines = strings(1, 0);
+    first = 1;
+    m = numel(texts);
+    while first <= m
+        last = first;
+        while last < m && strlength(joinAtoms(texts, joins, first, last + 1)) <= width
+            last = last + 1;
+        end
+        if numel(lines) + 1 == limit
+            last = m;
+        end
+        lines(end + 1) = joinAtoms(texts, joins, first, last); %#ok<AGROW>
+        first = last + 1;
+    end
+    count = numel(lines);
+    if count == limit && strlength(lines(end)) > width
+        count = limit + 1;
+    end
+end
+
+function lines = balancedLines(texts, joins, width, count)
+    % The fewest lines (at most COUNT) whose longest has at most WIDTH
+    % characters, that longest as short as it can be (dynamic programme
+    % over the breaks; the first of equal breaks).
+    m = numel(texts);
+    span = inf(m, m);
+    for i = 1:m
+        for j = i:m
+            span(i, j) = strlength(joinAtoms(texts, joins, i, j));
+        end
+    end
+    for n = 1:min(count, m)
+        cost = inf(n, m);
+        origin = zeros(n, m);
+        cost(1, :) = span(1, :);
+        for k = 2:n
+            for j = k:m
+                for i = k:j
+                    value = max(cost(k - 1, i - 1), span(i, j));
+                    if value < cost(k, j)
+                        cost(k, j) = value;
+                        origin(k, j) = i;
+                    end
+                end
+            end
+        end
+        if cost(n, m) <= width
+            lines = strings(1, n);
+            last = m;
+            for k = n:-1:1
+                first = 1;
+                if k > 1
+                    first = origin(k, last);
+                end
+                lines(k) = joinAtoms(texts, joins, first, last);
+                last = first - 1;
+            end
+            return
+        end
+    end
+    lines = joinAtoms(texts, joins, 1, m);
 end

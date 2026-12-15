@@ -70,7 +70,7 @@ when Claude Code edits matching files, and apply to human contributors too:
 
 For performance work, measure before and after with `timeit`, confirm
 numerical agreement (≤ `1e-13` where the algorithm is deterministic), and
-record results in [`docs/history/PERFORMANCE_BENCHMARKS.md`](docs/history/PERFORMANCE_BENCHMARKS.md); [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) is the user guide.
+record results in [`docs/history/PERFORMANCE_BENCHMARKS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/PERFORMANCE_BENCHMARKS.md); [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) is the user guide.
 
 ## Tests
 

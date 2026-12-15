@@ -242,6 +242,20 @@ classdef Explore < patworks.app.internal.AppWindow
         LowerView (1,1) string = "loadings"  % Lower plot: "loadings", "variance", "qcontrib", "t2contrib" or "lvpath"
     end
 
+    properties (Constant, Hidden)
+        % Longest line (characters) of the info line of a scatter view,
+        % which is broken over up to InfoLines lines (TileHeader.breakInfo;
+        % a longer text ends in "…", in practice only a long recipe, which
+        % the Apply-the-recipe label and tooltip give whole): 36
+        % characters take about 160 px on Linux and 215 px on Windows
+        % (Arial is wider, about 5.9 px a character), and a 1024 px
+        % window's plots are about 250 and 242 px wide there, 230 px on
+        % Windows when the y ticks are long (scores of a derivative, in
+        % full: no exponent).
+        InfoWidth = 36
+        InfoLines = 3
+    end
+
     properties (SetAccess = private, Hidden)
         Plots = struct('Map', [], 'Diagnostics', [], 'Lower', [], 'Scale', [])   % The views
         DrawnRows = zeros(0, 1)              % Rows of Data drawn in the map
@@ -1836,7 +1850,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 info = info + " · T² on the full score covariance";
             end
             view.setInfo(info + " · limits from " + nnz(obj.IsCal) + ...
-                " calibration spectra · " + nnz(above) + " beyond a limit");
+                " calibration · " + nnz(above) + " beyond a limit");
             view.resetView();
         end
 
@@ -2305,12 +2319,17 @@ classdef Explore < patworks.app.internal.AppWindow
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.compute()));
             obj.UI.ComputeNote = uilabel(computeRow, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'ComputeNote');
             recipeText = "Apply the recipe (none given)";
+            recipeTip = "Fit the recipe on the calibration rows in front of every model";
             if ~isempty(obj.Recipe)
                 recipeText = "Apply the recipe: " + obj.recipeText();
+                % The whole recipe: a long one is cut ("…") in the scatter
+                % views' info lines and in this label.
+                recipeTip = "Fit the recipe (" + obj.recipeText() + ...
+                    ") on the calibration rows in front of every model";
             end
             obj.UI.Recipe = uicheckbox(side, 'Tag', 'UseRecipe', 'Text', recipeText, ...
                 'Value', obj.State.UseRecipe, 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Recipe)), ...
-                'Tooltip', 'Fit the recipe on the calibration rows in front of every model', ...
+                'Tooltip', char(recipeTip), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
 
             T.heading(side, 'View');
@@ -2366,15 +2385,25 @@ classdef Explore < patworks.app.internal.AppWindow
             % Titles and info lines change with the method: TileHeader text
             % (FixedHeader), which the tiled layout does not measure, and
             % legends inside the plots (an outside legend is measured too).
-            obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, Title="PCA scores", Tag="MapView", ...
-                FixedHeader=true, LegendLocation="corner");
-            obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, ...
+            % Side by side in a 1024 px window each plot is about 250 px
+            % wide: an info line longer than InfoWidth characters is broken
+            % into lines of at most that many (at its " · " separators,
+            % never by a measured width; up to InfoLines lines), so it
+            % stays over its own plot at any window size.
+            header = {'FixedHeader', true, 'LegendLocation', "corner", ...
+                'InfoLines', obj.InfoLines, 'InfoWidth', obj.InfoWidth};
+            obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, header{:}, ...
+                Title="PCA scores", Tag="MapView");
+            obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, header{:}, ...
                 Title="Influence: T² vs Q", XLabel="Hotelling T²", YLabel="Q residuals", ...
-                Tag="DiagnosticsView", FixedHeader=true, LegendLocation="corner");
+                Tag="DiagnosticsView");
             obj.own(obj.Plots.Map);
             obj.own(obj.Plots.Diagnostics);
             for view = [obj.Plots.Map, obj.Plots.Diagnostics]
                 view.ResetFcn = @() obj.guarded(@() obj.resetView());
+                % No "x10^-3" above the y axis: it would sit on the info
+                % line (Q residuals are often of that order).
+                view.Axes.YAxis.Exponent = 0;
             end
             obj.own(listener(obj.Plots.Map, 'PointsClicked', ...
                 @(~, data) obj.guarded(@() obj.onPicked(data, true, "click"))));

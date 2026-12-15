@@ -224,7 +224,7 @@ with PCT available does not emulate a missing product. Caller path and random
 state were restored. All 51 demos and 18 final Learn source/live pairs also
 passed; the gallery retains its full run plus focused correction and figure-theme
 reruns. Archive-specific evidence is recorded in the release-adjacent
-`VALIDATION.json`; see [RELEASE.md](history/RELEASE.md).
+`VALIDATION.json`; see [RELEASE.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md).
 
 ## Measured workloads
 

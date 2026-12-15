@@ -142,7 +142,7 @@ head commit message contains `[package]`. On every other push
 `tests/PackagingManifestTest.m` checks the allowlist
 (`buildUtilities/tbxManifest.m`) against the tree: allowlisted files exist,
 runtime resources, `doc/html` and the skill are listed, and `docs/design`,
-`tests` and `tools` are not.
+`docs/history`, `tests` and `tools` are not.
 
 ## Shards
 
@@ -342,5 +342,5 @@ suites use `testSupport.isCleanError` for the errors a user may see.
 
 Earlier local runs (for example the R2024b base-path run of 2 November 2026,
 1451 cases, and the R2026b 0.11.0 migration run) are recorded in
-[release history](history/RELEASE.md) and `CHANGELOG.md`. They describe their
+[release history](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md) and `CHANGELOG.md`. They describe their
 own snapshots, not the current toolbox.

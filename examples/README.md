@@ -22,7 +22,6 @@ r = demoSNV;
 `PauseBetweenSteps=false` skips the prompts. The preprocessing pipeline, PLS
 validation, CV design and method performance walkthroughs also accept
 `CreateFigures=false`. The Live Editor lessons use **Run Section**.
-[Demo and lesson review (history)](../docs/history/DEMO_PLAN.md)
 
 For the study-specific comparison run `demoBjerringGranules(folder)` on the
 four original UCPH MAT files. Its worked example reports both assay budgets,
@@ -224,4 +223,4 @@ illustrative component counts and holdouts are not deployment claims.
 
 The source targets MATLAB R2026b. Historical release records describe the
 published demos. The revised walkthroughs need a fresh desktop and batch run.
-[Release records](../docs/history/RELEASE.md)
+[Release records](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/RELEASE.md)

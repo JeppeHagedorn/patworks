@@ -99,6 +99,6 @@ PATworks** (desktop MATLAB).
 - [Demos](../examples/README.md): runnable scripts for every method family;
   `tabletsChemometricWalkthrough` is the reference walkthrough.
 - [design/](https://github.com/JeppeHagedorn/patworks/tree/main/docs/design): design notes and plans for contributors.
-- [history/](history/): release records and retired planning documents.
+- [history/](https://github.com/JeppeHagedorn/patworks/tree/main/docs/history): release records and retired planning documents.
 - [Dataset credits](../third_party/PUBLIC_STUDIES_NOTICE.md) and
   [licence](../LICENSE).
