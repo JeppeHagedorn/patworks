@@ -1363,7 +1363,9 @@ the <code>YScoreMode</code> of <code>plsInnerRelations</code>: "deflated" (defau
 <li><strong>X weights</strong> and <strong>X rotations</strong> (lower plots; PLS and PLS-DA, and
 the rotations of RobustPLS): the
 <code>XWeights</code> and <code>XRotations</code> of the component over the model input; the
-scores are the centred model input times the rotations.</li>
+scores are the centred model input (with <code>Scale=true</code> also divided by
+<code>XStd</code>) times the rotations. KernelPLS is refused: its rotations map
+kernel rows, one per calibration row, not variables.</li>
 <li><strong>Q vs y residual</strong> (sample map, regression models with Q): the Q of
 <code>sampleDiagnostics</code> against Reference − Predicted, with the Q limit;
 rows without a reference are left out and counted.</li>
@@ -1375,8 +1377,11 @@ fixed), with the 4/N screening line. A new row has none and says so.</li>
 density histogram of the fitted residuals of the calibration rows
 (<code>histcounts</code>' automatic bins), the rows with a reference that are not
 calibration rows on the same bins (extended with the same width to
-cover them), and the normal curve of the calibration mean and SD
-(N−1 divisor).</li>
+cover them, at most 3 calibration ranges beyond the calibration
+residuals: a residual further out, a wrong unit or a −999 sentinel, is
+counted in the end bin on its side, and the legend and the info line
+say how many), and the normal curve of the calibration mean and SD
+(N−1 divisor), sampled at SD/20 over ±4 SD.</li>
 <li><strong>Model-input spectra (every row)</strong> (lower plot): every spectrum as the
 model sees it, one legend entry per cohort (calibration solid, test
 dashed, validation dash-dot), the selected rows highlighted.</li>

@@ -1471,7 +1471,9 @@ nothing is hidden:
   - **X weights** and **X rotations** (lower plots; PLS and PLS-DA, and
     the rotations of RobustPLS): the
     `XWeights` and `XRotations` of the component over the model input; the
-    scores are the centred model input times the rotations.
+    scores are the centred model input (with `Scale=true` also divided by
+    `XStd`) times the rotations. KernelPLS is refused: its rotations map
+    kernel rows, one per calibration row, not variables.
   - **Q vs y residual** (sample map, regression models with Q): the Q of
     `sampleDiagnostics` against Reference − Predicted, with the Q limit;
     rows without a reference are left out and counted.
@@ -1483,8 +1485,11 @@ nothing is hidden:
     density histogram of the fitted residuals of the calibration rows
     (`histcounts`' automatic bins), the rows with a reference that are not
     calibration rows on the same bins (extended with the same width to
-    cover them), and the normal curve of the calibration mean and SD
-    (N−1 divisor).
+    cover them, at most 3 calibration ranges beyond the calibration
+    residuals: a residual further out, a wrong unit or a −999 sentinel, is
+    counted in the end bin on its side, and the legend and the info line
+    say how many), and the normal curve of the calibration mean and SD
+    (N−1 divisor), sampled at SD/20 over ±4 SD.
   - **Model-input spectra (every row)** (lower plot): every spectrum as the
     model sees it, one legend entry per cohort (calibration solid, test
     dashed, validation dash-dot), the selected rows highlighted.

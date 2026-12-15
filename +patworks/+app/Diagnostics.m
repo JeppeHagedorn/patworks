@@ -230,8 +230,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       distribution (lower plot "residualdist", regression): a density
     %       histogram of the fitted residuals of the calibration rows
     %       (histcounts' automatic bins), the other rows with a reference
-    %       on the same bins (extended to cover them), and the normal curve
-    %       of the calibration mean and SD (N−1 divisor).
+    %       on the same bins (extended to cover them, at most 3 calibration
+    %       ranges out: a residual beyond is counted in the end bin and
+    %       counted in the info line), and the normal curve of the
+    %       calibration mean and SD (N−1 divisor).
     %
     %       Selection: a click selects one sample; Shift+click adds or
     %       removes one, Shift+drag adds the samples in the box, A and
@@ -2165,7 +2167,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % model-input variable, else why not.
             final = obj.Final;
             reason = "";
-            if ~(isprop(final, name) && isnumeric(final.(name)) && ismatrix(final.(name)) && ...
+            if isa(final, 'patworks.regression.KernelPLS')
+                % Its rotations map centred kernel rows (one per calibration
+                % row) to scores: not a vector over the variables, even when
+                % there are as many calibration rows as variables.
+                reason = obj.className() + ": its " + what + " are over the kernel rows (one per " + ...
+                    "calibration row), not over the variables of the model input.";
+            elseif ~(isprop(final, name) && isnumeric(final.(name)) && ismatrix(final.(name)) && ...
                     ~isempty(final.(name)))
                 reason = obj.className() + " has no " + what + " (" + name + ").";
             elseif size(final.(name), 1) ~= obj.inputWidth()
@@ -4622,8 +4630,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     if kind == "xweights"
                         g.Header.setInfo(label + " · X weights w of component " + a + " (fitted object, XWeights)");
                     else
+                        input = "the centred model input";
+                        if isprop(obj.Final, 'Scale') && isequal(obj.Final.Scale, true)
+                            input = "the centred and scaled model input, (x − XMean)./XStd,";
+                        end
                         g.Header.setInfo(label + " · X rotations r of component " + a + ": its scores are " + ...
-                            "the centred model input times r (fitted object, XRotations)");
+                            input + " times r (fitted object, XRotations)");
                     end
                 case "residualdist"
                     % PLSInspector's residual distribution: a density
@@ -4638,26 +4650,41 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         reason = "Too few calibration residuals (" + numel(calibration) + ") for a distribution.";
                         return
                     end
-                    edges = residualEdges(calibration, residual(others));
+                    % The other rows are binned within 3 calibration ranges
+                    % of the calibration residuals: one beyond (a wrong
+                    % unit, a -999 sentinel) is counted in the end bin on
+                    % its side, so it can never stretch the bins.
+                    [edges, low, high] = residualEdges(calibration, residual(others));
+                    shown = min(max(residual(others), low), high);
+                    beyond = nnz(residual(others) < low | residual(others) > high);
                     [xs, ys] = outline(edges, histcounts(calibration, edges, 'Normalization', 'pdf'));
                     set(g.Main, 'XData', xs, 'YData', ys, 'DisplayName', char(obj.cohortText(find(obj.IsCal))));
                     if ~isempty(others)
-                        [xs, ys] = outline(edges, histcounts(residual(others), edges, 'Normalization', 'pdf'));
-                        set(g.Second, 'XData', xs, 'YData', ys, 'LineStyle', '--', ...
-                            'DisplayName', char(obj.cohortText(others)));
+                        [xs, ys] = outline(edges, histcounts(shown, edges, 'Normalization', 'pdf'));
+                        name = obj.cohortText(others);
+                        if beyond > 0
+                            name = name + " (" + beyond + " in the end bins)";
+                        end
+                        set(g.Second, 'XData', xs, 'YData', ys, 'LineStyle', '--', 'DisplayName', char(name));
                     end
                     m = mean(calibration);
                     sd = std(calibration);
                     if sd > 0
-                        xs = linspace(edges(1), edges(end), 241);
+                        % Sampled at SD/20 over ±4 SD, its peak at the mean.
+                        xs = m + sd * (-4:0.05:4);
                         set(g.Mean, 'XData', xs, 'YData', exp(-0.5 * ((xs - m) / sd) .^ 2) / (sd * sqrt(2 * pi)), ...
                             'DisplayName', 'Normal (calibration mean, SD)');
                     end
                     ax.XLabel.String = "Residual (reference − predicted)";
                     ax.YLabel.String = "Density";
-                    g.Header.setInfo(sprintf(['%s · fitted residuals of the %d calibration rows: mean %.3g, ' ...
+                    info = string(sprintf(['%s · fitted residuals of the %d calibration rows: mean %.3g, ' ...
                         'SD %.3g (N−1); %d bins of width %.3g'], label, numel(calibration), m, sd, ...
                         numel(edges) - 1, edges(2) - edges(1)));
+                    if beyond > 0
+                        info = info + "; " + beyond + " other row(s) beyond 3 calibration ranges " + ...
+                            "(counted in the end bins)";
+                    end
+                    g.Header.setInfo(info);
                 case "cookspath"
                     % PLSInspector's Cook's distance LV slider: the Cook's
                     % distance of the selected calibration row for 1 to A
@@ -5236,22 +5263,29 @@ function [xs, ys] = stack(axisValues, X)
     ys = reshape(ys, 1, []);
 end
 
-function edges = residualEdges(values, others)
+function [edges, low, high] = residualEdges(values, others)
     % Bins of the calibration residuals (histcounts' automatic rule),
-    % extended with the same width to cover the other rows' residuals.
+    % extended with the same width to cover the other rows' residuals, at
+    % most to LOW and HIGH: 3 calibration ranges beyond the calibration
+    % residuals (a residual beyond is counted in the end bin). At most
+    % about 7 times as many bins as the calibration rows have.
     [~, edges] = histcounts(values);
     width = edges(2) - edges(1);
+    reach = 3 * max(max(values) - min(values), width);
+    low = min(values) - reach;
+    high = max(values) + reach;
+    others = min(max(others, low), high);
     if ~isempty(others)
-        low = min(others);
-        high = max(others);
-        count = max(0, ceil((edges(1) - low) / width));
+        first = min(others);
+        last = max(others);
+        count = max(0, ceil((edges(1) - first) / width));
         edges = [edges(1) - width * (count:-1:1), edges];
-        if edges(1) > low
+        if edges(1) > first
             edges = [edges(1) - width, edges];
         end
-        count = max(0, ceil((high - edges(end)) / width));
+        count = max(0, ceil((last - edges(end)) / width));
         edges = [edges, edges(end) + width * (1:count)];
-        if edges(end) < high
+        if edges(end) < last
             edges(end+1) = edges(end) + width;
         end
     end

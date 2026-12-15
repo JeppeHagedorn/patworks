@@ -1471,11 +1471,36 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(X0 * main.YData(:), fitted.XScores(:, a), RelTol=1e-8, AbsTol=1e-10);
             end
             testCase.verifySubstring(string(app.Graphics.Header.Info), "XRotations");
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "centred model input times r");
+            % Scale=true: the scores are the centred and scaled input,
+            % (x - mean)./std (N-1), times r; the header says so.
+            scaled = fit(patworks.regression.PLS(NumComponents=3, Scale=true), cal, cal.Y(:, 1));
+            other = testCase.launch(scaled, d);
+            other.showDrill("rotations");
+            Z = X0 ./ std(cal.X, 0, 1);
+            for a = 1:3
+                other.setComponent(a);
+                main = findall(other.Axes.Drill, 'Tag', 'DrillMain');
+                testCase.verifyEqual(Z * main.YData(:), scaled.XScores(:, a), RelTol=1e-8, AbsTol=1e-10);
+            end
+            testCase.verifySubstring(string(other.Graphics.Header.Info), "scaled");
             % A model without them says why.
             lssvm = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
             none = testCase.launch(lssvm, d);
             testCase.verifySubstring(none.Available.xweights, "no X weights");
             testCase.verifySubstring(none.Available.rotations, "no X rotations");
+            % KernelPLS: its rotations are over the kernel rows, refused
+            % even with as many calibration rows as variables (40 x 40).
+            count = cal.NumSamples;
+            square = patworks.SpectralData(d.X(:, 1:count), Axis=d.Axis(1:count), Y=d.Y, Samples=d.Samples);
+            squareCal = square.role("calibration");
+            kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), squareCal, squareCal.Y(:, 1));
+            testCase.verifyEqual(size(kernel.XRotations, 1), square.NumVariables);
+            kernelApp = testCase.launch(kernel, square);
+            testCase.verifySubstring(kernelApp.Available.rotations, "kernel rows");
+            testCase.verifySubstring(kernelApp.Available.xweights, "kernel rows");
+            kernelApp.showDrill("rotations");
+            testCase.verifySubstring(string(control(kernelApp, 'DrillPrompt').String), "kernel rows");
         end
 
         function innerRelationOfEveryCohortAndItsYScores(testCase)
@@ -1629,6 +1654,34 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 RelTol=1e-10);
             testCase.verifyEqual(string(app.Graphics.Legend.String), ...
                 ["Normal (calibration mean, SD)", "Calibration · " + cal.NumSamples, "Test · " + test.NumSamples]);
+            testCase.verifyEqual(max(curve.YData), 1 / (s * sqrt(2 * pi)), RelTol=1e-12);
+            % One test reference 1000 units off (a wrong unit, a -999
+            % sentinel): the bins stay within 3 calibration ranges, the
+            % row is counted in the end bin and named, and the curve still
+            % peaks at 1/(s·sqrt(2π)).
+            Y = d.Y;
+            row = testRow(d, 1);
+            Y(row, 1) = Y(row, 1) - 1000;
+            outlier = patworks.SpectralData(d.X, Axis=d.Axis, Y=Y, Samples=d.Samples);
+            bad = testCase.launch(fitted, outlier);
+            bad.showDrill("residualdist");
+            main = findall(bad.Axes.Drill, 'Tag', 'DrillMain');
+            second = findall(bad.Axes.Drill, 'Tag', 'DrillSecond');
+            edges = unique(main.XData);
+            span = max(calResidual) - min(calResidual);
+            testCase.verifyGreaterThanOrEqual(edges(1), min(calResidual) - 3 * span - (edges(2) - edges(1)));
+            testCase.verifyLessThanOrEqual(edges(end), max(calResidual) + 3 * span + (edges(2) - edges(1)));
+            testCase.verifyLessThan(numel(edges) - 1, 200);
+            heights = main.YData(2:2:end - 1);
+            testCase.verifyEqual(heights, histcounts(calResidual, edges, 'Normalization', 'pdf'), ...
+                RelTol=1e-10, AbsTol=1e-12);
+            heights = second.YData(2:2:end - 1);
+            testCase.verifyEqual(sum(heights .* diff(edges)), 1, AbsTol=1e-10);
+            testCase.verifyGreaterThan(heights(1), 0, 'The far row is counted in the first bin.');
+            curve = findall(bad.Axes.Drill, 'Tag', 'DrillMean');
+            testCase.verifyEqual(max(curve.YData), 1 / (s * sqrt(2 * pi)), RelTol=0.01);
+            testCase.verifySubstring(string(bad.Graphics.Header.Info), "1 other row(s) beyond 3 calibration ranges");
+            testCase.verifySubstring(string(second.DisplayName), "1 in the end bins");
             % A classifier has no residuals.
             iris = irisWithTest();
             irisCal = iris.role("calibration");
