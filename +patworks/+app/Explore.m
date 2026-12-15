@@ -200,11 +200,13 @@ classdef Explore < patworks.app.internal.AppWindow
         % Longest line (characters) of the info line of a scatter view,
         % which is broken over up to InfoLines lines (TileHeader.breakInfo;
         % a longer text ends in "…", in practice only a long recipe, which
-        % the Apply-the-recipe label and tooltip give whole): 40
-        % characters take about 175 px on Linux and 235 px on Windows
-        % (Arial is wider), and a 1024 px window's plots are about 250
-        % and 242 px wide there.
-        InfoWidth = 40
+        % the Apply-the-recipe label and tooltip give whole): 36
+        % characters take about 160 px on Linux and 215 px on Windows
+        % (Arial is wider, about 5.9 px a character), and a 1024 px
+        % window's plots are about 250 and 242 px wide there, 230 px on
+        % Windows when the y ticks are long (scores of a derivative, in
+        % full: no exponent).
+        InfoWidth = 36
         InfoLines = 3
     end
 

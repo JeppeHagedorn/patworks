@@ -157,7 +157,7 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
 ### Fixed
 - Explore: the map's and the influence plot's info lines no longer run into
   each other at 1024x768 (each plot is about 250 px wide there). No line
-  of their info is longer than 40 characters: it breaks into the fewest
+  of their info is longer than 36 characters: it breaks into the fewest
   lines, up to three, at its " · " separators, inside a part at " → " and
   then at spaces (`TileHeader` `InfoLines`/`InfoWidth`, decided by the
   text alone, so the same at every window size). Text that needs more

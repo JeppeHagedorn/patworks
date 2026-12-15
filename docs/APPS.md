@@ -929,7 +929,7 @@ PCA, RotatedPCA and SparsePCA centre on the calibration mean, and UMAP and t-SNE
 subtitle reads, for example, *PC1 vs PC2 · mean-centred · fitted on 40
 calibration · 20 projected · after SNV → SavGol*. The map and the influence
 plot sit side by side (about 250 px each in a 1024 px window), so no line
-of their info is longer than 40 characters: it breaks at its " · "
+of their info is longer than 36 characters: it breaks at its " · "
 separators, inside a part at " → " and at spaces, into up to three lines,
 the same at every window size. Text that needs more ends in "…" (in
 practice a long recipe, which **Apply the recipe** shows whole, in its
