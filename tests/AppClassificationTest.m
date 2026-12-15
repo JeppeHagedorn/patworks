@@ -275,7 +275,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual([app.Value, app.Value2], [curve.BoxConstraint(best), curve.KernelScale(best)]);
             app.setSetting("Kernel", "linear");
             testCase.verifyFalse(app.Tuning2D);
-            testCase.verifyEqual(string(control(app, 'TuningCells').Visible), "off");
+            testCase.verifyEmpty(control(app, 'TuningCells'));
             app.undo();
             testCase.verifyTrue(app.Tuning2D);
             app.redo();

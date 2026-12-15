@@ -782,7 +782,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.Tuning2D);
             testCase.verifyEqual(app.Timings.Action(end), "LSSVM Kernel → linear (2-D tuning off)");
             testCase.verifyEqual(string(control(app, 'Tuning2D').Enable), "off");
-            testCase.verifyEqual(string(control(app, 'TuningCells').Visible), "off");
+            testCase.verifyEmpty(control(app, 'TuningCells'));
             testCase.verifyEmpty(control(app, 'TuningColorbar'));
             testCase.verifyEqual(string(app.Axes.Curve.Legend.String(1)), "RMSECV");
             testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
@@ -810,29 +810,28 @@ classdef AppModelTest < matlab.unittest.TestCase
 
         function theHiddenHeatmapTakesNoPartInTheCurveLimits(testCase)
             % Reset view fits the CV curve to its own lines: on PLS (2-D
-            % never on) and on LS-SVM after 2-D tuning was on and off, the
-            % hidden heatmap holds no data and is not in the limits.
+            % never on) and on LS-SVM after 2-D tuning was on and off,
+            % there are no heatmap cells in the axes, and the heatmap's
+            % marks (NaN) leave the limits as they are without them.
             [data, ~] = beer();
             app = testCase.launch(data);
             app.runCrossValidation();
-            app.resetView();
-            testCase.verifyEqual(app.Axes.Curve.YLim, curveLimits(app), RelTol=1e-12);
-            cells = control(app, 'TuningCells');
-            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["off" "off"]);
+            testCase.verifyEmpty(findall(app.Axes.Curve, 'Type', 'image'));
+            [shown, alone] = curveLimits(app);
+            testCase.verifyEqual(shown, alone, RelTol=1e-12);
 
             lssvm = testCase.launch(data, Estimator="LSSVM");
             lssvm.setGrid(-1, 1, 3);
             lssvm.setTuning2D(true);
             lssvm.setGrid2(0.5, 1.5, 2);
             lssvm.runCrossValidation();
-            cells = control(lssvm, 'TuningCells');
-            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["on" "on"]);
+            testCase.verifyNumElements(findall(lssvm.Axes.Curve, 'Type', 'image'), 1);
             lssvm.setTuning2D(false);
-            testCase.verifyEqual(cells.CData, NaN);
-            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["off" "off"]);
+            testCase.verifyEmpty(findall(lssvm.Axes.Curve, 'Type', 'image'));
+            testCase.verifyEmpty(control(lssvm, 'TuningColorbar'));
             lssvm.runCrossValidation();
-            lssvm.resetView();
-            testCase.verifyEqual(lssvm.Axes.Curve.YLim, curveLimits(lssvm), RelTol=1e-12);
+            [shown, alone] = curveLimits(lssvm);
+            testCase.verifyEqual(shown, alone, RelTol=1e-12);
         end
 
         function catalogueDescriptorsAreComplete(testCase)
@@ -1033,21 +1032,18 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
         'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
 end
 
-function limits = curveLimits(app)
-    % The automatic y limits of the CV curve's own lines, drawn alone in
-    % axes styled as the window's.
-    fig = uifigure(Visible="off");
-    cleanup = onCleanup(@() delete(fig));
-    ax = axes(fig);
-    hold(ax, 'on');
-    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
-    source = app.Axes.Curve;
-    for tag = ["FoldRange" "RMSECV" "RMSEC" "VanDerVoet" "Lowest"]
-        h = findall(source, 'Tag', tag);
-        line(ax, h.XData, h.YData);
-    end
-    set(ax, 'XScale', source.XScale, 'XLim', source.XLim);
-    limits = ax.YLim;
+function [shown, alone] = curveLimits(app)
+    % SHOWN: the y limits Reset view gives the CV curve; ALONE: those it
+    % gives once every heatmap object is gone from the axes, the curve's
+    % own lines alone in the same axes (the padding of automatic limits
+    % depends on the axes' size, so other axes would not do). Deletes the
+    % heatmap's objects: call last.
+    app.resetView();
+    shown = app.Axes.Curve.YLim;
+    delete(findall(app.Axes.Curve, 'Tag', 'TuningCells', '-or', 'Tag', 'ChosenCell', ...
+        '-or', 'Tag', 'ChosenCellHalo', '-or', 'Tag', 'LowestCell'));
+    app.resetView();
+    alone = app.Axes.Curve.YLim;
 end
 
 function value = decisions(r)

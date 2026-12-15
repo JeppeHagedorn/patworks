@@ -28,7 +28,8 @@ classdef TuningHeatmap < handle
     %                    when the cells show their values)
     %       resetView(H) - every cell visible again
     %
-    %   Properties (read-only): Axes, Cells (the image), Labels (cell
+    %   Properties (read-only): Axes, Cells (the image while shown, else
+    %   []), Labels (cell
     %   texts, up to 49 cells), Chosen (the frame, for a legend), ChosenHalo,
     %   Best (the marker, for a legend), Colorbar, Shown, GridSize ([N1 N2]).
     %
@@ -45,7 +46,7 @@ classdef TuningHeatmap < handle
 
     properties (SetAccess = private)
         Axes
-        Cells
+        Cells = []
         Labels = gobjects(0, 1)
         Chosen
         ChosenHalo
@@ -70,13 +71,8 @@ classdef TuningHeatmap < handle
             T = patworks.app.internal.AppTheme;
             obj.Axes = ax;
             common = {'HitTest', 'off', 'PickableParts', 'none'};
-            % Hidden, it holds no data and takes no part in the limits of
-            % the axes (the CV curve drawn there instead).
-            obj.Cells = image(ax, 'CData', NaN, 'CDataMapping', 'scaled', 'XData', [1 1], ...
-                'YData', [1 1], 'AlphaData', 0, 'Visible', 'off', 'Tag', 'TuningCells', ...
-                'XLimInclude', 'off', 'YLimInclude', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
-                'ButtonDownFcn', @(~, ~) obj.onPress());
-            uistack(obj.Cells, 'bottom');
+            % The cells (an image) exist only while shown: hidden, nothing
+            % of them is in the axes of the CV curve drawn there instead.
             obj.ChosenHalo = line(ax, NaN, NaN, 'Color', [1 1 1], 'LineWidth', 3.5, ...
                 'Tag', 'ChosenCellHalo', common{:});
             obj.Chosen = line(ax, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.5, ...
@@ -109,9 +105,14 @@ classdef TuningHeatmap < handle
             end
             obj.GridSize = [n1 n2];
             known = isfinite(scores);
-            set(obj.Cells, 'CData', scores, 'XData', [1 n1], 'YData', [1 n2], ...
-                'AlphaData', double(known), 'Visible', 'on', 'HitTest', 'on', 'PickableParts', 'visible', ...
-                'XLimInclude', 'on', 'YLimInclude', 'on');
+            cells = {'CData', scores, 'XData', [1 n1], 'YData', [1 n2], 'AlphaData', double(known)};
+            if isempty(obj.Cells) || ~isvalid(obj.Cells)
+                obj.Cells = image(ax, cells{:}, 'CDataMapping', 'scaled', 'Tag', 'TuningCells', ...
+                    'ButtonDownFcn', @(~, ~) obj.onPress());
+                uistack(obj.Cells, 'bottom');
+            else
+                set(obj.Cells, cells{:});
+            end
             colormap(ax, patworks.plotting.internal.colorMap('viridis'));
             finite = scores(known);
             limits = [0 1];
@@ -164,9 +165,10 @@ classdef TuningHeatmap < handle
                 return
             end
             ax = obj.Axes;
-            set(obj.Cells, 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
-                'CData', NaN, 'XData', [1 1], 'YData', [1 1], 'AlphaData', 0, ...
-                'XLimInclude', 'off', 'YLimInclude', 'off');
+            if ~isempty(obj.Cells) && isvalid(obj.Cells)
+                delete(obj.Cells);
+            end
+            obj.Cells = [];
             obj.LastClickPicked = false;
             set([obj.Chosen, obj.ChosenHalo, obj.Best], 'XData', NaN, 'YData', NaN);
             delete(obj.Labels(isgraphics(obj.Labels)));
