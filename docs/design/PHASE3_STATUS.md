@@ -477,16 +477,25 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   rebuilt on every draw, and the probe saves the detour capture
   (`-detour.png`); the captures keep the toolbars, as users see them.
   Open until runs show that the decorations no longer differ (run
-  49415728683 passed, but so did 49377025574 before the change).
+  49415728683 passed, but so did 49377025574 before the change). Run
+  49592728179 (Windows) failed it once more, on `diagnostics-simca` (open 3
+  differed by 5.7 %, no MATLAB property moved).
+- `exportapp` on Windows sometimes fails with
+  `MATLAB:ui:figure:ExportUnsuccessful` in the probe's settle step (runs
+  49470081275, 49551441824); no retry yet.
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 
 - `docs/history` still ships in the `.mltbx`; shipped guides link to it, so
   excluding it needs the link test exemption that `docs/design` has.
 
-- 2-D tuning grids in Model and Classification.
 - Explore scatter tiles at 1024 px: the colour bar now sits above them
   (horizontal, no width taken); two scatter views side by side still
   cannot each reach 480 px in a 1024 px window, and the map's info line
   can run into the influence plot's there.
-- PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`).
+- PLSInspector views still left out (reasons in `INSPECTOR_PARITY.md`): the
+  several-component inner-relation grid, the 3-D triage, statistics by
+  batch with bootstrap intervals (a Validation window feature) and the
+  one-call figure export.
+- 2-D tuning: left out for now: components × preprocessing, LW-PLS and
+  KernelPLS grids, SIMCA components × confidence.
