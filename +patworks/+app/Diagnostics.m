@@ -4486,12 +4486,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'DisplayName', 'Q / Q limit');
                     set(g.Second, 'XData', path.Components, 'YData', t2 ./ path.T2Limit, 'Marker', 's', ...
                         'DisplayName', 'T² / T² limit');
+                    if path.LimitMethod == "parametric"
+                        limitName = sprintf('%g %% limit', 100 * obj.Confidence);
+                        limitText = " · limits at each count: T² for a new sample (" + path.TrainingRows + ...
+                            " rows the model was fitted on), Jackson-Mudholkar Q (" + nnz(obj.IsCal) + ...
+                            " calibration rows)";
+                    else
+                        limitName = sprintf('%g %% calibration percentile', 100 * obj.Confidence);
+                        limitText = " · limits at each count: percentiles of the " + nnz(obj.IsCal) + ...
+                            " calibration rows (robust distances have no parametric limit by count)";
+                    end
                     set(g.Limit, 'XData', [path.Components(1) path.Components(end)], 'YData', [1 1], ...
-                        'DisplayName', sprintf('%g %% calibration percentile', 100 * obj.Confidence));
+                        'DisplayName', limitName);
                     ax.XLabel.String = "Number of components";
                     ax.YLabel.String = "Value / limit";
                     g.Header.setInfo(obj.rowLabel(row) + " with 1 to " + path.Components(end) + ...
-                        " components (patworks.diagnostics.latentDiagnostics)");
+                        " components" + limitText + " (patworks.diagnostics.latentDiagnostics)");
                 case "inner"
                     % Calibration rows and, projected into the fitted model,
                     % the other rows with a reference (each cohort in its
@@ -4878,6 +4888,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             path = patworks.diagnostics.latentDiagnostics(obj.Fitted, X(obj.IsCal, :), args{:}, ...
                 'Metadata', obj.Meta, 'Confidence', obj.Confidence);
+            path.LimitMethod = "percentile";
+            path.TrainingRows = path.Geometry.NumTrainingSamples;
+            if ismember(path.Kind, ["pls", "pcr"])
+                % The limits HotellingT2 and QResiduals set with a
+                % components (those of the influence plot at A): T² for a
+                % new sample on the N rows the model was fitted on, and
+                % Jackson-Mudholkar Q of the calibration residuals after a
+                % components. RobustPLS keeps the calibration percentiles:
+                % its robust distances have no such limit by count.
+                steps = patworks.diagnostics.internal.modelSteps(obj.Fitted);
+                prepared = double(patworks.outliers.internal.applyPrefix(X(obj.IsCal, :), ...
+                    steps(1:end-1), obj.Meta));
+                [path.QLimit, path.T2Limit] = latentPathLimits(path.Geometry, prepared, ...
+                    path.Components, obj.Confidence);
+                path.LimitMethod = "parametric";
+            end
         end
 
         function inner = innerRelations(obj, mode)
@@ -5351,6 +5377,37 @@ function [theoretical, ordered, order, reference] = normalQQ(residuals)
         slope = diff(quartiles) / diff(z);
         x = [theoretical(1); theoretical(end)];
         reference = struct('X', x.', 'Y', (quartiles(1) + slope * (x - z(1))).');
+    end
+end
+
+function [qLimit, t2Limit] = latentPathLimits(geometry, prepared, components, confidence)
+    % The Q and T² limits of a fitted PLS or PCR with its first a
+    % components, a = COMPONENTS: the Jackson-Mudholkar Q limit of the
+    % covariance eigenvalues of the calibration residuals PREPARED - the
+    % reconstruction from a components (QResiduals), and the T² limit for a
+    % new sample a(N²-1)/(N(N-a))·F⁻¹(C; a, N-a), N the rows the model was
+    % fitted on (HotellingT2 PredictionLimit; a valid component of the path
+    % has a score variance HotellingT2 counts as informative).
+    qLimit = NaN(1, numel(components));
+    t2Limit = qLimit;
+    centred = (prepared - double(geometry.Mean)) ./ double(geometry.Scale);
+    residual = centred;
+    projection = double(geometry.Projection);
+    loadings = double(geometry.Loadings);
+    done = 0;
+    for k = 1:numel(components)
+        a = components(k);
+        if a > geometry.NumStableComponents
+            continue
+        end
+        for c = done + 1:a
+            residual = residual - (centred * projection(:, c)) * loadings(:, c).';
+        end
+        done = a;
+        eigenvalues = patworks.outliers.internal.residualEigenvalues(residual .* double(geometry.Scale), prepared);
+        qLimit(k) = patworks.outliers.internal.jacksonMudholkar(eigenvalues, confidence);
+        [~, t2Limit(k)] = patworks.diagnostics.internal.hotellingLimits( ...
+            geometry.NumTrainingSamples, a, confidence);
     end
 end
 

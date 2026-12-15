@@ -482,7 +482,13 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   differed by 5.7 %, no MATLAB property moved).
 - `exportapp` on Windows sometimes fails with
   `MATLAB:ui:figure:ExportUnsuccessful` in the probe's settle step (runs
-  49470081275, 49551441824); no retry yet.
+  49470081275, 49551441824, 49590240367). Now retried: `probeAppLayout` and
+  `renderAppGallery` export through `tools/exportAppRetrying.m`, which on
+  that error ID alone calls drawnow, pauses 0.5 s and exports again, at
+  most twice, printing `exportAppRetrying: ... retry k of 2` in the CI log,
+  then rethrows. The image comparisons and layout checks are not retried.
+  Open until the logs show whether a retry succeeds (the export helpers
+  local to the app tests are not covered).
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 

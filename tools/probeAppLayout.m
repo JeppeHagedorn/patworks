@@ -158,17 +158,19 @@ end
 function settle(fig, file)
     % As renderAppGallery: drawnow, a short pause, then captures until
     % three in a row match and 1.5 s have passed (at most about 4 s).
+    % exportAppRetrying retries a failed export only (Windows runner),
+    % never the comparison.
     drawnow;
     pause(0.3);
     drawnow;
     started = tic;
-    exportapp(fig, file);
+    exportAppRetrying(fig, file);
     previous = imread(file);
     matches = 0;
     while toc(started) < 4
         drawnow;
         pause(0.2);
-        exportapp(fig, file);
+        exportAppRetrying(fig, file);
         image = imread(file);
         matches = (changedShare(previous, image) <= 0.005) * (matches + 1);
         previous = image;

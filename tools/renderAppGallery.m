@@ -491,7 +491,7 @@ end
 
 function [image, exportMs] = captureWindow(fig, file)
     exported = tic;
-    exportapp(fig, file);
+    exportAppRetrying(fig, file);   % retries a failed export only
     exportMs = 1000 * toc(exported);
     image = imread(file);
 end

@@ -187,6 +187,65 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, recipe=recipe));
         end
 
+        function componentPathHasTheLimitsOfEachCount(testCase)
+            % Q and T² of the selected sample with 1, 2, ..., A components,
+            % each over the limits HotellingT2 (PredictionLimit, a new
+            % sample) and QResiduals (Jackson-Mudholkar) set when fitted
+            % on a model of that many components (PLS and PCR nest their
+            % components; for PCR a PCA of the same input, its PCA part);
+            % at A those of the influence plot.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            calRows = find(lower(string(d.Samples.Role)) == "calibration");
+            rows = [testRow(d, 3), calRows(7)];
+            makers = {@(a) patworks.regression.PLS(NumComponents=a), ...
+                @(a) patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PCR(NumComponents=a)})};
+            detectors = {@(a) fit(patworks.regression.PLS(NumComponents=a), cal, cal.Y(:, 1)), ...
+                @(a) fit(patworks.Pipeline({patworks.preprocessing.SNV(), patworks.decomposition.PCA(NumComponents=a)}), cal)};
+            count = 4;
+            for k = 1:numel(makers)
+                fitted = fit(makers{k}(count), cal, cal.Y(:, 1));
+                app = testCase.launch(fitted, d);
+                [T, L] = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+                % Written out: a model of a components and its detectors.
+                qRatio = zeros(numel(rows), count);
+                t2Ratio = qRatio;
+                qLimits = zeros(1, count);
+                t2Limits = qLimits;
+                for a = 1:count
+                    model = detectors{k}(a);
+                    t2 = fit(patworks.outliers.HotellingT2(model, Confidence=0.95), cal);
+                    q = fit(patworks.outliers.QResiduals(model, Confidence=0.95), cal);
+                    t2Limits(a) = t2.PredictionLimit;
+                    qLimits(a) = q.CriticalValue;
+                    t2Ratio(:, a) = t2.predictResiduals(d.X(rows, :)) / t2.PredictionLimit;
+                    qRatio(:, a) = q.predictResiduals(d.X(rows, :)) / q.CriticalValue;
+                end
+                % At A they are the influence plot's limits.
+                testCase.verifyEqual(t2Limits(end), L.T2PredictionLimit, RelTol=1e-10);
+                testCase.verifyEqual(qLimits(end), L.QCritical, RelTol=1e-8);
+                for j = 1:numel(rows)
+                    label = sprintf('%s row %d', class(fitted), rows(j));
+                    app.selectSample(rows(j));
+                    app.showDrill("lvpath");
+                    main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+                    second = findall(app.Axes.Drill, 'Tag', 'DrillSecond');
+                    testCase.verifyEqual(main.XData, 1:count, label);
+                    testCase.verifyEqual(main.YData, qRatio(j, :), RelTol=1e-6, label);
+                    testCase.verifyEqual(second.YData, t2Ratio(j, :), RelTol=1e-6, label);
+                    testCase.verifyEqual(main.YData(end), T.Q(rows(j)) / L.QCritical, RelTol=1e-7, label);
+                    testCase.verifyEqual(second.YData(end), T.T2(rows(j)) / L.T2PredictionLimit, ...
+                        RelTol=1e-7, label);
+                    limit = findall(app.Axes.Drill, 'Tag', 'DrillLimit');
+                    testCase.verifyEqual(string(limit.DisplayName), "95 % limit", label);
+                    testCase.verifySubstring(string(app.Graphics.Header.Info), "Jackson-Mudholkar Q", label);
+                    testCase.verifySubstring(string(app.Graphics.Header.Info), ...
+                        "T² for a new sample (" + numel(calRows) + " rows the model was fitted on)", label);
+                end
+                closeApp(app);
+            end
+        end
+
         function robustAndKernelPLSShowWhatTheyDefine(testCase)
             % RobustPLS: T² vs Q of its robust distances, no Williams plot
             % or Cook's distance; KernelPLS: the Williams plot only. Each
@@ -219,6 +278,20 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'SampleTable').Data.Properties.VariableNames(6:7)), ...
                 ["SD/cutoff" "OD/cutoff"]);
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=robust, data=d));
+            % Q and T² by components: its robust distances have no
+            % parametric limit by count, so the calibration percentiles of
+            % latentDiagnostics, named as such.
+            calRows = find(lower(string(d.Samples.Role)) == "calibration");
+            app.selectSample(calRows(5));
+            app.showDrill("lvpath");
+            path = patworks.diagnostics.latentDiagnostics(robust, cal.X);
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            second = findall(app.Axes.Drill, 'Tag', 'DrillSecond');
+            testCase.verifyEqual(main.YData, path.Calibration.Q(5, :) ./ path.QLimit, RelTol=1e-10);
+            testCase.verifyEqual(second.YData, path.Calibration.T2(5, :) ./ path.T2Limit, RelTol=1e-10);
+            limit = findall(app.Axes.Drill, 'Tag', 'DrillLimit');
+            testCase.verifyEqual(string(limit.DisplayName), "95 % calibration percentile");
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "no parametric limit");
 
             kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), cal, cal.Y(:, 1));
             other = testCase.launch(kernel, d);

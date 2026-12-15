@@ -1536,6 +1536,21 @@ nothing is hidden:
   `modelContributions(..., Class=)`), its Q and T² for 1 to A components
   (PLS, PCR, RobustPLS) and the inner relation of a component (PLS). Every
   latent model shows the scores and loadings of the fitted object.
+  **Q and T² by components** (lower plot, no refit:
+  `patworks.diagnostics.latentDiagnostics`) divides each value by its limit
+  at that count, so the dashed line at 1 is the limit throughout. PLS and
+  PCR: the limits `HotellingT2` and `QResiduals` set with a components,
+  the T² limit for a new sample a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a) with n the
+  rows the model was fitted on, and the Jackson-Mudholkar Q limit of the
+  covariance eigenvalues of the calibration residuals after a components;
+  at A they are the influence plot's `T2PredictionLimit` and `QCritical`
+  (a calibration row is held there to its calibration T² limit, so its
+  T²/limit at A can differ from the influence plot's ReducedT2).
+  RobustPLS: its robust distances have no parametric limit by count, so
+  the limits are the C-percentiles of the calibration rows, and the legend
+  (*95 % calibration percentile*) and the info line say so. The other
+  models (PLS-DA, KernelPLS, SIMCA, models without latent variables) have
+  no such plot and give the reason.
 - **Scores of any component pair, with their T² ellipses.** Map
   *Scores*, **Score components** x and y in the sidebar (X and Shift+X,
   Y and Shift+Y step them; `showComponents(app, [1 3])`). The ellipses are

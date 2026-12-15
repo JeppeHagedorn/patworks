@@ -578,9 +578,13 @@ Limits:
 - `QResiduals`: Jackson-Mudholkar (default) from the residual eigenvalues;
   `"chi-square"` uses a scaled chi-square approximation; `"percentile"` the
   empirical percentile of the calibration Q.
-- `latentDiagnostics` and the interactive Q/T² views: percentiles of the
-  calibration distances. `Confidence=0.95` is a percentile, not a 95 %
-  coverage guarantee for future samples.
+- `latentDiagnostics`: percentiles of the calibration distances.
+  `Confidence=0.95` is a percentile, not a 95 % coverage guarantee for
+  future samples. The *Q and T² by components* plots of the Explore (PCA)
+  and Diagnostics (PLS, PCR) windows divide its values by the parametric
+  limits of each count instead (the `HotellingT2` prediction limit and the
+  Jackson-Mudholkar Q limit with a components); the Diagnostics window
+  keeps the percentiles for RobustPLS and names them.
 
 Exhausted or numerically undefined components get NaN values,
 `ValidComponents=false` and an `InvalidReasons` entry.
@@ -603,6 +607,7 @@ everywhere. The tools differ only in the limit they compare it with:
 | `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
 | `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
+| *Q and T² by components* in `patworks.app.Explore` (PCA) and `patworks.app.Diagnostics` (PLS, PCR) | the prediction limit with a components, a(N²−1)/(N(N−a))·F⁻¹(C; a, N−a), at each count a (RobustPLS in Diagnostics: the calibration percentile) | the selected row, calibration included |
 | `RobustPLS` in `sampleDiagnostics`, `RobustPCA.diagnostics` | robust score distance against √χ²⁻¹(C; A) (`sampleDiagnostics` reports its square) | robust distances, not Hotelling's T² |
 
 With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of

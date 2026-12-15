@@ -215,6 +215,11 @@ and extents, legends, components' text and positions, tables), and with
 resized back); `AppLayoutStabilityTest` saves them to the CI job's artifact
 (`artifacts/ci/<profile>/layout`).
 
+Both capture app windows with `exportAppRetrying(FIG, FILE)`: `exportapp`,
+retried at most twice (drawnow, 0.5 s pause, a logged line) when it throws
+`MATLAB:ui:figure:ExportUnsuccessful`, as it sometimes does on the Windows
+runner; the image comparisons and layout checks are never retried.
+
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`
 line per state: name, description, kind, data loader and a

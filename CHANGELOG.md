@@ -126,6 +126,12 @@ All notable changes to **PATworks** are documented in this file.
   0).
 
 ### Changed
+- CI (developer tooling, not shipped): `tools/probeAppLayout` and
+  `tools/renderAppGallery` capture app windows with the new
+  `tools/exportAppRetrying`, which retries `exportapp` at most twice
+  (drawnow, 0.5 s pause, a line in the log) when it throws
+  `MATLAB:ui:figure:ExportUnsuccessful`, an intermittent failure of the
+  Windows runner. The image comparisons and layout checks are not retried.
 - CI (developer tooling, not shipped): the full suite runs in three shards per
   OS (`ciValidate(Shard=K,ShardCount=N)`, partitioned by `tools/ciShards.m`
   from measured class times). Code Analyzer runs once per OS, and a final job
@@ -228,6 +234,21 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
     multiplied by 1 + ‖RP'‖₂). ROBPCA's refined subset and loadings, and
     the RobustPLS fits that use ROBPCA, change only at rounding level
     (singular instead of eigen vectors for the initial subspace).
+- Diagnostics window, lower plot *Q and T² by components* (`"lvpath"`):
+  for PLS and PCR each Q and T² is now divided by the parametric limit of
+  that count, as in Explore: the T² limit for a new sample
+  a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a) on the n rows the model was fitted on
+  (`HotellingT2` `PredictionLimit`) and the Jackson-Mudholkar Q limit of
+  the calibration residuals after a components (`QResiduals`), instead of
+  the 95 % calibration percentiles of `latentDiagnostics`. At A they equal
+  the influence plot's `T2PredictionLimit` and `QCritical`. Legend
+  *95 % limit*; the info line names both limits. RobustPLS keeps the
+  calibration percentiles (its robust distances have no parametric limit
+  by count), named *95 % calibration percentile* in the legend and the
+  info line. Beer, PLS of the 40 calibration rows (NumPy emulation),
+  a = 1..4: Q limit 1.495, 0.431, 0.235, 0.204 before and 1.629, 0.434,
+  0.272, 0.236 now; T² limit 6.45, 6.54, 9.34, 13.03 before and 4.19,
+  6.83, 9.27, 11.70 now.
 
 ### Fixed
 - Explore: the map's and the influence plot's info lines no longer run into
