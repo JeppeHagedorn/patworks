@@ -78,8 +78,9 @@ classdef Explore < patworks.app.internal.AppWindow
     %                       Pipeline ending in one, shown without a refit
     %                       (not with Recipe=; its width must be that of
     %                       the data after the Curation)
-    %       ModelName     - name of that model in the generated code
-    %                       (default model)
+    %       ModelName     - name of that model in the generated code: a
+    %                       valid variable name other than the data's
+    %                       (default model; patworks:app:ModelName)
     %       Confidence    - confidence of the T² and Q limits and of the T²
     %                       ellipse, in (0,1) (default 0.95; setConfidence)
     %       Axis          - one coordinate per variable, with a matrix only
@@ -177,10 +178,12 @@ classdef Explore < patworks.app.internal.AppWindow
     %       and sparse components are not nested) takes Q and T² for 1 to A
     %       components from patworks.diagnostics.latentDiagnostics and
     %       divides them by the limits HotellingT2 and QResiduals would set
-    %       with the first a components on the calibration rows: the
-    %       F-based T² limit for a new sample and the Jackson-Mudholkar Q
-    %       limit of the calibration residuals after a components. At A
-    %       they are the limits of the influence plot. result(APP) is
+    %       with the first a components: the F-based T² limit for a new
+    %       sample (on the rows the model was fitted on, as HotellingT2)
+    %       and the Jackson-Mudholkar Q limit of the calibration residuals
+    %       after a components. At A they are the limits of the influence
+    %       plot. A whitened PCA is drawn with its raw scores (the scale
+    %       of XScores, the ellipse and T²). result(APP) is
     %       identical (isequal) to what generateCode(APP) makes. Mouse
     %       actions and keys: F1 in the window. Guide: docs/APPS.md.
     %
@@ -809,10 +812,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 lines(end+1) = "% recipe: the unfitted Pipeline passed as Recipe (" + obj.recipeText() + ")";
             end
             if obj.hasGiven()
-                lines(end+1) = "% " + obj.ModelName + ": the fitted " + obj.latentOf(state).Model + ...
-                    " passed as Model=, shown as it is (nothing is refitted)";
-                lines(end+1) = "pcaFitted = " + obj.ModelName + ";";
-                lines(end+1) = "pca = [];";
+                lines(end+1) = "pca = [];   % pcaFitted is the model given, read at the top";
             else
                 [~, pca] = obj.latentTemplate(state);
                 switch obj.latentOf(state).Key
@@ -1222,12 +1222,40 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             name = string(name);
             if ~isvarname(name)
-                name = "model";
+                error('patworks:app:ModelName', ...
+                    'ModelName must be a valid MATLAB variable name (the code reads the model by it): "%s" is not.', name);
+            end
+            read = obj.inputNames();
+            if ismember(name, read)
+                error('patworks:app:ModelName', ...
+                    'ModelName "%s" is a name the code reads the data by (%s): choose another.', ...
+                    name, strjoin(read, ", "));
             end
             obj.Given = model;
             obj.GivenKey = key;
             obj.GivenCount = count;
             obj.ModelName = name;
+        end
+
+        function names = inputNames(obj)
+            % The variables the generated code reads the data from (and
+            % the copy it makes of a data name the script would assign).
+            name = obj.VariableName;
+            if obj.InputKind == "matrix"
+                if strlength(name) == 0 || ~isvarname(name)
+                    name = "X";
+                end
+                names = name;
+                parts = obj.MatrixParts;
+                optional = ["y", "axisValues", "samples"];
+                names = [names, optional([parts.Y, parts.Axis, parts.Samples])];
+            elseif strlength(name) == 0 || ~isvarname(name)
+                names = "data";
+            else
+                [copy, ~] = patworks.app.internal.scriptName(name, strings(1, 0), ["pca", "pcaFitted", ...
+                    "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
+                names = unique([name, copy], 'stable');
+            end
         end
 
         function tf = hasGiven(obj)
@@ -1394,6 +1422,7 @@ classdef Explore < patworks.app.internal.AppWindow
             estimator = model;
             axisValues = obj.Data.Axis;
             axisLabel = obj.Data.axisLabel();
+            prefix = [];
             if isa(model, 'patworks.Pipeline')
                 estimator = model.Steps{end};
                 meta = cal.metadata();
@@ -1414,8 +1443,20 @@ classdef Explore < patworks.app.internal.AppWindow
             else
                 loadings = estimator.XLoadings;
             end
+            if isa(estimator, 'patworks.decomposition.PCA') && estimator.Whiten
+                % A whitened PCA (given as Model=): the raw scores, the
+                % scale of XScores, the ellipse and T², not the unit
+                % variance scores transform returns.
+                prepared = obj.Data.X;
+                if ~isempty(prefix)
+                    prepared = double(transform(prefix, obj.Data));
+                end
+                scores = estimator.transformLatent(prepared);
+            else
+                scores = double(transform(model, obj.Data));
+            end
             entry = struct('Model', model, 'T2', t2, 'Q', q, ...
-                'Scores', double(transform(model, obj.Data)), ...
+                'Scores', scores, ...
                 'CalScores', estimator.XScores, ...
                 'T2Values', predictResiduals(t2, obj.Data), ...
                 'QValues', predictResiduals(q, obj.Data), ...
@@ -1932,8 +1973,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 xlabel(ax, "Number of components");
                 ylabel(ax, "Value / limit");
                 lower.Legend.PlotChildren = [lower.PathQ, lower.PathT2, lower.PathLimit];
-                lower.Header.setInfo(name + note + " with 1 to " + a(end) + " components · T² (new sample) " + ...
-                    "and Jackson-Mudholkar Q limits of " + nnz(obj.IsCal) + " calibration rows at each count");
+                lower.Header.setInfo(name + note + " with 1 to " + a(end) + " components · limits at each count: " + ...
+                    "T² for a new sample (" + route.TrainingRows + " rows the model was fitted on), " + ...
+                    "Jackson-Mudholkar Q (" + nnz(obj.IsCal) + " calibration rows)");
                 return
             end
             contributions = obj.contributionsOf(state);
@@ -2016,7 +2058,8 @@ classdef Explore < patworks.app.internal.AppWindow
             % hotellingLimits) and the Jackson-Mudholkar Q limit of the
             % calibration residuals after a components. At A they are the
             % limits of the influence plot. Cached by model and confidence.
-            route = struct('Reason', "", 'Components', [], 'Q', [], 'T2', [], 'QLimit', [], 'T2Limit', []);
+            route = struct('Reason', "", 'Components', [], 'Q', [], 'T2', [], 'QLimit', [], 'T2Limit', [], ...
+                'TrainingRows', NaN);
             latent = obj.latentOf(state);
             if latent.Key ~= "pca"
                 route.Reason = "Q and T² by number of components need nested components: " + latent.Model + ...
@@ -2062,7 +2105,14 @@ classdef Explore < patworks.app.internal.AppWindow
                 end
             end
             scores = estimator.transformLatent(prepared);
-            n = size(prepared, 1);
+            % T²: as HotellingT2 fitted with the first a components, the
+            % N training rows of the model (its NumSamples, not the
+            % calibration rows here when a model was given) and the
+            % informative components among them (a score variance above
+            % 1e-12 of the largest, PCA eigenvalues descending).
+            n = entry.T2.NumSamples;
+            scale = sqrt(reshape(estimator.ExplainedVariance, 1, []));
+            informative = scale > 1e-12 * max([scale, 0]);
             route.QLimit = nan(1, numel(counts));
             route.T2Limit = route.QLimit;
             for k = 1:numel(counts)
@@ -2070,8 +2120,12 @@ classdef Explore < patworks.app.internal.AppWindow
                 residual = prepared - (scores(:, 1:a) * estimator.Components(1:a, :) + estimator.Mean);
                 route.QLimit(k) = patworks.outliers.internal.jacksonMudholkar( ...
                     patworks.outliers.internal.residualEigenvalues(residual, prepared), level);
-                [~, route.T2Limit(k)] = patworks.diagnostics.internal.hotellingLimits(n, a, level);
+                used = nnz(informative(1:a));
+                if used > 0
+                    [~, route.T2Limit(k)] = patworks.diagnostics.internal.hotellingLimits(n, used, level);
+                end
             end
+            route.TrainingRows = n;
             obj.ViewCache(key) = route;
         end
 
@@ -2383,10 +2437,21 @@ classdef Explore < patworks.app.internal.AppWindow
         end
 
         function [lines, name] = dataLines(obj)
-            % The data in the script: the matrix wrapped, the curation applied.
+            % The data in the script: the matrix wrapped, the curation
+            % applied. A model given as Model= is read into pcaFitted
+            % before the script assigns anything else (after a copy of the
+            % data it would overwrite), so no name of the script can
+            % replace it.
             lines = "% Exploratory analysis built in patworks.app.Explore";
+            given = strings(1, 0);
+            if obj.hasGiven()
+                given = ["% " + obj.ModelName + ": the fitted " + obj.latentOf(obj.State).Model + ...
+                    " passed as Model=, shown as it is (nothing is refitted)", ...
+                    "pcaFitted = " + obj.ModelName + ";"];
+            end
             name = obj.VariableName;
             if obj.InputKind == "matrix"
+                lines = [lines, given];
                 source = name;
                 if strlength(source) == 0 || ~isvarname(source)
                     source = "X";
@@ -2406,10 +2471,12 @@ classdef Explore < patworks.app.internal.AppWindow
                 lines(end+1) = name + " = " + call + ");";
             elseif strlength(name) == 0 || ~isvarname(name)
                 name = "data";
+                lines = [lines, given];
             else
                 % The data is read again after the script assigns these.
                 [name, lines] = patworks.app.internal.scriptName(name, lines, ["pca", "pcaFitted", ...
                     "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
+                lines = [lines, given];
             end
             if ~isempty(obj.Curation)
                 lines = [lines, splitlines(obj.Curation.generateCode(name, obj.Original)).'];
@@ -2429,21 +2496,22 @@ classdef Explore < patworks.app.internal.AppWindow
                 colorArg = ", ColorBy=""" + join(parts(2:end), ":") + """";
             end
             components = obj.validComponents();
+            level = "";
+            if obj.State.Confidence ~= obj.DefaultConfidence
+                level = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(obj.State.Confidence);
+            end
             lines = ["% The views as figures:", ...
                 "% patworks.plot.scores(pcaFitted, " + dataName + ", Components=" + mat2str(components) + ...
-                colorArg + ");", ...
+                colorArg + level + ");", ...
                 "% patworks.plot.loadings(pcaFitted, " + calName + ", Components=" + mat2str(components) + ");", ...
-                "% patworks.plot.outlierMap(pcaFitted, " + dataName + ", Calibration=" + calName + colorArg + ");"];
+                "% patworks.plot.outlierMap(pcaFitted, " + dataName + ", Calibration=" + calName + colorArg + ...
+                level + ");"];
             rows = obj.State.Selection;
             if ismember(obj.LowerView, ["qcontrib", "t2contrib"]) && ~isempty(rows)
                 statistic = extractBefore(obj.LowerView, "contrib");
                 lines(end+1) = "% patworks.plot.contributions(pcaFitted, " + dataName + ", Row=" + rows(1) + ...
                     ", Statistic=""" + statistic + """, Calibration=" + calName + ");";
             elseif obj.LowerView == "lvpath" && obj.latentOf(obj.State).Key == "pca"
-                level = "";
-                if obj.State.Confidence ~= obj.DefaultConfidence
-                    level = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(obj.State.Confidence);
-                end
                 lines(end+1) = "% path = patworks.diagnostics.latentDiagnostics(pcaFitted, " + calName + ...
                     ".X, Metadata=" + calName + ".metadata()" + level + ");   % Q and T² by components";
             end

@@ -912,9 +912,11 @@ with the first 1, 2, ..., A components (no refit:
 [`patworks.diagnostics.latentDiagnostics`](DIAGNOSTICS.md)), each divided
 by the limit at that count, so the dashed line at 1 is the limit
 throughout. The limits are those `HotellingT2` and `QResiduals` set with
-a components on the calibration rows: the F-based T² limit for a new
-sample, a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a), and the Jackson-Mudholkar Q limit
-of the eigenvalues of the calibration residuals after a components. At A
+a components: the F-based T² limit for a new sample,
+a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a) with n the rows the model was fitted on
+(as `HotellingT2`; with `Model=` they need not be the calibration rows
+shown), and the Jackson-Mudholkar Q limit of the eigenvalues of the
+calibration residuals after a components. At A
 they are the influence plot's limits. A Q that stays above 1 as components
 are added is variation no component describes; a T² that crosses 1 only
 at high counts is driven by a minor component. The path is defined for
@@ -932,7 +934,11 @@ that would refit (`setNumComponents`, `setMethod`, `setOption`,
 selection and every lower plot work as usual. The model's width must be
 that of `d` after any `Curation=`; `Recipe=` is refused (a pipeline
 carries its own preprocessing). The code reads the model as an input,
-`pcaFitted = model;` (`ModelName=` names it), with `pca = []`.
+`pcaFitted = model;`, before it assigns anything else, so `ModelName=`
+may be any valid variable name except one the code reads the data by
+(`patworks:app:ModelName`); `pca` is `[]`. A whitened PCA
+(`Whiten=true`) is drawn with its raw scores, the scale of its `XScores`,
+the ellipse and T².
 
 **Method** picks the model behind every view. Besides PCA there are two
 latent models made to be read, each fitted on the calibration rows and

@@ -14,8 +14,10 @@ All notable changes to **PATworks** are documented in this file.
     methods that would refit are off (`patworks:app:GivenModel`); a model
     of another kind, unfitted, of another width or with one component is
     refused (`patworks:app:ModelType`, `NotFitted`, `FeatureMismatch`,
-    `ComponentCount`). The code reads it as an input (`pcaFitted =
-    model;`, `ModelName=`), `result(app).PCA` is `[]`.
+    `ComponentCount`). The code reads it as an input first (`pcaFitted =
+    model;`; `ModelName=` must be a valid name other than the data's,
+    `patworks:app:ModelName`), `result(app).PCA` is `[]`. A whitened PCA
+    is drawn with its raw scores, on the scale of the ellipse and T².
   - Lower plots `"qcontrib"` and `"t2contrib"`: the Q and T²
     contributions of the selected sample from
     `patworks.diagnostics.modelContributions` (as the Diagnostics window),
@@ -23,15 +25,16 @@ All notable changes to **PATworks** are documented in this file.
     amplitude.
   - Lower plot `"lvpath"`: the selected sample's Q and T² with 1 to A
     components (`patworks.diagnostics.latentDiagnostics`), each over the
-    limit `HotellingT2` and `QResiduals` set with that many components on
-    the calibration rows (T² for a new sample, Jackson-Mudholkar Q); at A
-    the influence plot's limits. PCA only (rotated and sparse components
+    limit `HotellingT2` and `QResiduals` set with that many components (T²
+    for a new sample on the model's training rows, Jackson-Mudholkar Q of
+    the calibration residuals); at A the influence plot's limits. PCA only (rotated and sparse components
     are not nested; the plot says so).
   - `Confidence=` and **Limits (%)** (`setConfidence`, validated in (0,1),
     `patworks:app:Confidence`): the T² ellipse, both limits, the count
     beyond a limit and the component path at that level, as an undoable
-    edit carried by the code (`HotellingT2(pcaFitted, Confidence=0.99)`)
-    and `result(app).Restore`; a Restore without it opens at 95 %. At the
+    edit carried by the code (`HotellingT2(pcaFitted, Confidence=0.99)`,
+    also in the commented figure lines), the Workbench script and
+    `result(app).Restore`; a Restore without it opens at 95 %. At the
     default 95 % every number and the code are as before.
   The gallery gains `explore-fitted-contributions` and
   `explore-component-path`. Internally, `QResiduals` takes the residual

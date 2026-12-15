@@ -833,9 +833,11 @@ with the first 1, 2, ..., A components (no refit:
 <a href="DIAGNOSTICS.html"><code>patworks.diagnostics.latentDiagnostics</code></a>), each divided
 by the limit at that count, so the dashed line at 1 is the limit
 throughout. The limits are those <code>HotellingT2</code> and <code>QResiduals</code> set with
-a components on the calibration rows: the F-based T² limit for a new
-sample, a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a), and the Jackson-Mudholkar Q limit
-of the eigenvalues of the calibration residuals after a components. At A
+a components: the F-based T² limit for a new sample,
+a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a) with n the rows the model was fitted on
+(as <code>HotellingT2</code>; with <code>Model=</code> they need not be the calibration rows
+shown), and the Jackson-Mudholkar Q limit of the eigenvalues of the
+calibration residuals after a components. At A
 they are the influence plot's limits. A Q that stays above 1 as components
 are added is variation no component describes; a T² that crosses 1 only
 at high counts is driven by a minor component. The path is defined for
@@ -852,7 +854,11 @@ that would refit (<code>setNumComponents</code>, <code>setMethod</code>, <code>s
 selection and every lower plot work as usual. The model's width must be
 that of <code>d</code> after any <code>Curation=</code>; <code>Recipe=</code> is refused (a pipeline
 carries its own preprocessing). The code reads the model as an input,
-<code>pcaFitted = model;</code> (<code>ModelName=</code> names it), with <code>pca = []</code>.</p>
+<code>pcaFitted = model;</code>, before it assigns anything else, so <code>ModelName=</code>
+may be any valid variable name except one the code reads the data by
+(<code>patworks:app:ModelName</code>); <code>pca</code> is <code>[]</code>. A whitened PCA
+(<code>Whiten=true</code>) is drawn with its raw scores, the scale of its <code>XScores</code>,
+the ellipse and T².</p>
 <p><strong>Method</strong> picks the model behind every view. Besides PCA there are two
 latent models made to be read, each fitted on the calibration rows and
 refitted on every change, like PCA; with UMAP or t-SNE the map is the

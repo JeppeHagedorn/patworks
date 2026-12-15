@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1257 identifiers (1223 errors, 35 warnings).
+build: 1258 identifiers (1224 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -133,6 +133,7 @@ build: 1257 identifiers (1223 errors, 35 warnings).
 | `patworks:app:Method` | error | Choose a method: %s. | `patworks.app.CVScheme` |
 | `patworks:app:MissingRole` | error | Rows %s have no Role: give every row one, or pass D.role("calibration"). *(+1 other message)* | `patworks.app.CVScheme`, `patworks.app.internal.calibrationRows` |
 | `patworks:app:Model` | error | The model must be an unfitted estimator or Pipeline. | `patworks.app.WorkflowState` |
+| `patworks:app:ModelName` | error | ModelName must be a valid MATLAB variable name (the code reads the model by it): "%s" is not. *(+1 other message)* | `patworks.app.Explore` |
 | `patworks:app:ModelTemplate` | error | Model must be the unfitted model (result(...).Model). | `patworks.app.Diagnostics` |
 | `patworks:app:ModelType` | error | FITTED must be one fitted model or Pipeline (with predict). *(+1 other message)* | `patworks.app.Diagnostics`, `patworks.app.Explore` |
 | `patworks:app:NeedsClasses` | error | Method stratified needs classes: choose a column under Classes first. | `patworks.app.CVScheme` |

@@ -215,6 +215,27 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequaln(got.cv, r.CV), 'cv');
         end
 
+        function exploreLimitsAtAnotherConfidenceAreInTheScript(testCase)
+            % Explore at 99 %: the script fits t2 and q at 99 % too; at the
+            % default 95 % it writes no Confidence (as before).
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "explore");
+            commit(app);
+            testCase.verifyFalse(contains(generateCode(wb), "Confidence"));
+            app.setConfidence(0.99);
+            commit(app);
+            r = result(app);
+            script = generateCode(wb);
+            testCase.verifySubstring(script, "HotellingT2(pcaFitted, Confidence=0.99)");
+            testCase.verifySubstring(script, "QResiduals(pcaFitted, Confidence=0.99)");
+            got = runScript(script, d);
+            testCase.verifyTrue(isequaln(got.pcaFitted, r.Fitted), 'pcaFitted');
+            testCase.verifyTrue(isequaln(got.t2, r.T2), 't2');
+            testCase.verifyTrue(isequaln(got.q, r.Q), 'q');
+            testCase.verifyEqual(got.t2.Confidence, 0.99);
+        end
+
         function upstreamChangeWhileAWindowIsOpenMakesItsResultStale(testCase)
             d = patworks.datasets.load("beer");
             wb = testCase.openWorkbench(d);

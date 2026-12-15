@@ -1197,10 +1197,12 @@ classdef WorkflowState
             if isfield(explored, 'Fitted') && ~isempty(explored.Fitted)
                 lines(end+1) = "pcaFitted = fit(pca, cal);   % on the calibration rows";
                 if isfield(explored, 'T2') && ~isempty(explored.T2)
-                    lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), cal);   % limit: t2.PredictionLimit";
+                    lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted" + ...
+                        confidenceArgument(explored.T2) + "), cal);   % limit: t2.PredictionLimit";
                 end
                 if isfield(explored, 'Q') && ~isempty(explored.Q)
-                    lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted), cal);    % limit: q.CriticalValue";
+                    lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted" + ...
+                        confidenceArgument(explored.Q) + "), cal);    % limit: q.CriticalValue";
                 end
             end
             if isfield(explored, 'Samples') && istable(explored.Samples) && ...
@@ -1717,5 +1719,14 @@ function text = samplesColumnCode(cal, value)
             end
             return
         end
+    end
+end
+
+function text = confidenceArgument(detector)
+    % ", Confidence=0.99" for limits Explore set at another level than the
+    % default 95 %, else "" (the script of a default Explore is unchanged).
+    text = "";
+    if isprop(detector, 'Confidence') && detector.Confidence ~= 0.95
+        text = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(detector.Confidence);
     end
 end

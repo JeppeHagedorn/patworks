@@ -1280,6 +1280,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
             code = app.generateCode();
             testCase.verifySubstring(code, "t2 = fit(patworks.outliers.HotellingT2(pcaFitted, Confidence=0.99), cal);");
             testCase.verifySubstring(code, "q = fit(patworks.outliers.QResiduals(pcaFitted, Confidence=0.99), cal);");
+            testCase.verifySubstring(code, ...
+                "% patworks.plot.scores(pcaFitted, data, Components=[1 2], ColorBy=""role"", Confidence=0.99);");
+            testCase.verifySubstring(code, ...
+                "% patworks.plot.outlierMap(pcaFitted, data, Calibration=cal, ColorBy=""role"", Confidence=0.99);");
             testCase.verifyTrue(isequal(withoutRestore(r), runScript(code, d)));
 
             % An undoable edit; the control calls the method.
@@ -1314,6 +1318,90 @@ classdef AppExploreTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(app.Confidence, 0.975);
             testCase.verifyFalse(app.CanRedo);
+        end
+
+        function thePathOfAModelFittedOnOtherRowsMeetsTheInfluenceLimits(testCase)
+            % A model given as Model= fitted on all 60 rows: T² limits use
+            % its 60 training rows (as HotellingT2) at every count, so the
+            % path at A meets the influence plot's limits.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            fitted = fit(patworks.decomposition.PCA(NumComponents=4), d);
+            testCase.assertEqual(fitted.NumSamples, 60);
+            app = testCase.launch(d, Model=fitted);
+            row = find(~isCal, 1) + 2;
+            app.selectSamples(row);
+            app.showLower("lvpath");
+            r = app.result();
+            testCase.verifyEqual(r.T2.PredictionLimit, hotellingNewLimit(60, 4, 0.95), RelTol=1e-8);
+            lower = app.Plots.Lower;
+            pathQ = findall(lower.Axes, 'Tag', 'PATworksPathQ');
+            pathT2 = findall(lower.Axes, 'Tag', 'PATworksPathT2');
+            diagnostics = app.Plots.Diagnostics;
+            testCase.verifyEqual(pathT2.YData(end), diagnostics.X(row) / r.T2.PredictionLimit, RelTol=1e-8);
+            testCase.verifyEqual(pathQ.YData(end), diagnostics.Y(row) / r.Q.CriticalValue, RelTol=1e-8);
+            centred = d.X(row, :) - fitted.Mean;
+            for a = 1:4
+                t = centred * fitted.Components(1:a, :).';
+                t2 = sum(t .^ 2 ./ reshape(fitted.ExplainedVariance(1:a), 1, []));
+                testCase.verifyEqual(pathT2.YData(a), t2 / hotellingNewLimit(60, a, 0.95), RelTol=1e-8);
+            end
+            testCase.verifySubstring(lower.Header.Info, "60 rows the model was fitted on");
+            testCase.verifySubstring(lower.Header.Info, nnz(isCal) + " calibration rows");
+        end
+
+        function aWhitenedPCAIsDrawnOnTheRawScale(testCase)
+            % Points, ellipse and T² on one scale: the raw scores.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            cal = d.role("calibration");
+            fitted = fit(patworks.decomposition.PCA(NumComponents=3, Whiten=true), cal);
+            app = testCase.launch(d, Model=fitted);
+            raw = (d.X - fitted.Mean) * fitted.Components.';
+            map = app.Plots.Map;
+            scale = max(abs(raw), [], 'all');
+            testCase.verifyEqual(map.X, raw(:, 1), AbsTol=1e-10 * scale);
+            testCase.verifyEqual(map.Y, raw(:, 2), AbsTol=1e-10 * scale);
+            testCase.verifyEqual(var(map.X(isCal)), fitted.ExplainedVariance(1), RelTol=1e-8);
+            curve = findall(map.Axes, 'Tag', 'PATworksLimitCurve');
+            calScores = raw(isCal, 1:2);
+            offsets = [curve.XData(:), curve.YData(:)] - mean(calScores, 1);
+            reach = sum((offsets / cov(calScores)) .* offsets, 2);
+            testCase.verifyEqual(reach, repmat(hotellingNewLimit(nnz(isCal), 2, 0.95), numel(reach), 1), ...
+                RelTol=1e-6);
+            % A point's T² is its squared distance on that scale.
+            t2 = sum(raw .^ 2 ./ reshape(fitted.ExplainedVariance, 1, []), 2);
+            testCase.verifyEqual(app.Plots.Diagnostics.X, t2, AbsTol=1e-9 * max(t2));
+        end
+
+        function theModelNameIsAVariableTheCodeCanRead(testCase)
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            fitted = fit(patworks.decomposition.PCA(NumComponents=3), cal);
+            testCase.verifyError(@() patworks.app.Explore(d, Model=fitted, ModelName="1model", Visible="off"), ...
+                'patworks:app:ModelName');
+            testCase.verifyError(@() patworks.app.Explore(d, Model=fitted, ModelName="for", Visible="off"), ...
+                'patworks:app:ModelName');
+            % The name the code reads the data by.
+            testCase.verifyError(@() patworks.app.Explore(d, Model=fitted, VariableName="data", ...
+                ModelName="data", Visible="off"), 'patworks:app:ModelName');
+            testCase.verifyError(@() patworks.app.Explore(d, Model=fitted, VariableName="beer", ...
+                ModelName="beer", Visible="off"), 'patworks:app:ModelName');
+            [X, ~, y] = exampleData();
+            small = fit(patworks.decomposition.PCA(NumComponents=3), X);
+            testCase.verifyError(@() patworks.app.Explore(X, y, Model=small, ModelName="y", Visible="off"), ...
+                'patworks:app:ModelName');
+            % A name the script assigns later: the model is read first.
+            for name = ["cal", "t2", "pca", "selectedSamples"]
+                app = testCase.launch(d, Model=fitted, ModelName=name);
+                code = app.generateCode();
+                lines = splitlines(string(code));
+                first = find(startsWith(lines, "pcaFitted = " + name + ";"), 1);
+                assigned = find(startsWith(lines, name + " = "), 1);
+                testCase.verifyLessThan(first, assigned, name);
+                out = runScript(code, d, Model=fitted, ModelName=name);
+                testCase.verifyTrue(isequal(withoutRestore(app.result()), out), name);
+            end
         end
 
         function theDefaultConfidenceLeavesTheCodeAsItWas(testCase)
@@ -1353,19 +1441,20 @@ function out = runScript(code, data, inputs)
         inputs.axisValues = []
         inputs.samples = []
         inputs.Model = []
+        inputs.ModelName (1,1) string = "model"
     end
     recipe = inputs.Recipe; %#ok<NASGU>
     X = inputs.X; %#ok<NASGU>
     y = inputs.y; %#ok<NASGU>
     axisValues = inputs.axisValues; %#ok<NASGU>
     samples = inputs.samples; %#ok<NASGU>
-    model = inputs.Model; %#ok<NASGU>
     pca = [];
     pcaFitted = [];
     t2 = [];
     q = [];
     map = [];
     selectedSamples = [];
+    eval(inputs.ModelName + " = inputs.Model;");   % the model given, by the name the code reads
     eval(code);
     out = struct('PCA', pca, 'Fitted', pcaFitted, 'T2', t2, 'Q', q, 'Map', map, ...
         'Samples', selectedSamples);
