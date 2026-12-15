@@ -716,6 +716,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             key(app, 'leftarrow');   % the first value
             testCase.verifyEqual([app.Value, app.Value2], [gammas(2), scales(2)]);
             testCase.verifySubstring(app.Headers.Curve.Info, "at Gamma = 1, KernelScale = 31.62");
+            testCase.verifyEqual(app.Views.Predicted.TitleString, "Predicted vs reference · 1 × 31.62");
 
             % result() is a lookup and identical to the generated code.
             r = app.result();

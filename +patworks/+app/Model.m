@@ -2072,7 +2072,9 @@ classdef Model < patworks.app.internal.AppWindow
             obj.Views.Residuals.setPoints(across, pred - ref, obj.Cohort, names);
             chosen = obj.TuningName + " = " + shortNumber(view.Value);
             if ~isnan(view.Value2)
-                chosen = chosen + ", " + obj.TuningName2 + " = " + shortNumber(view.Value2);
+                % Values only (first × second, as in the sidebar): the
+                % names would run into the residual plot's title at 1024 px.
+                chosen = shortNumber(view.Value) + " × " + shortNumber(view.Value2);
             end
             obj.Views.Predicted.setTitle("Predicted vs reference · " + chosen);
             obj.Views.Predicted.setInfo(obj.cohortNote());
