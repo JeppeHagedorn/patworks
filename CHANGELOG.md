@@ -40,7 +40,8 @@ All notable changes to **PATworks** are documented in this file.
   `result(app).PCA` and `Fitted` hold the RotatedPCA or SparsePCA, and
   `generateCode` writes it. `Explore.maps()` gains a `Latent` column.
   Explore's plot titles and info lines are now TileHeader text and its
-  scatter legends sit inside the plots, so a title that follows the
+  scatter legends sit inside the plots, in the corner the points leave
+  clearest (it follows zoom and pan), so a title that follows the
   method never moves the layout; `AppLayoutStabilityTest` checks the
   `explore-sparse-pca` gallery state, and the gallery gains
   `explore-rotated-pca`.

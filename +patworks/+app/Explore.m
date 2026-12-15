@@ -1818,10 +1818,10 @@ classdef Explore < patworks.app.internal.AppWindow
             % (FixedHeader), which the tiled layout does not measure, and
             % legends inside the plots (an outside legend is measured too).
             obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, Title="PCA scores", Tag="MapView", ...
-                FixedHeader=true, LegendLocation="best");
+                FixedHeader=true, LegendLocation="corner");
             obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, ...
                 Title="Influence: T² vs Q", XLabel="Hotelling T²", YLabel="Q residuals", ...
-                Tag="DiagnosticsView", FixedHeader=true, LegendLocation="best");
+                Tag="DiagnosticsView", FixedHeader=true, LegendLocation="corner");
             obj.own(obj.Plots.Map);
             obj.own(obj.Plots.Diagnostics);
             for view = [obj.Plots.Map, obj.Plots.Diagnostics]
