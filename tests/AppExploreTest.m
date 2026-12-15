@@ -997,9 +997,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             % (a hidden window does not reflow when resized; see
             % AppPreprocessingTest).
             d = patworks.datasets.load("beer");
-            P = patworks.preprocessing;
-            short = patworks.Pipeline({P.SNV(), P.SavGol()});
-            long = patworks.Pipeline({P.PolynomialBaseline(), P.SNV(), P.SavGol(), P.NorrisWilliamsDerivative()});
+            short = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
+            long = patworks.Pipeline({patworks.preprocessing.PolynomialBaseline(), patworks.preprocessing.SNV(), ...
+                patworks.preprocessing.SavGol(), patworks.preprocessing.NorrisWilliamsDerivative()});
             setups = {{"sparsepca", {}}, {"pca", {"Recipe", long}}, {"tsne", {"Recipe", short}}};
             width = patworks.app.Explore.InfoWidth;
             count = patworks.app.Explore.InfoLines;
