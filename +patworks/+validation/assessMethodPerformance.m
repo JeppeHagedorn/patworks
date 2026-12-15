@@ -60,6 +60,17 @@ function assessment = assessMethodPerformance(study,options)
     %       SignalUnits         - units of the Signal column (default "signal units")
     %       ColumnMap           - struct mapping canonical names to your headings,
     %                             e.g. struct('Result', "PAT", 'Reference', "HPLC")
+    %       InterruptFcn        - function handle STOP = FCN(DONE, TOTAL) that
+    %                             can stop a long assessment (an app's Stop
+    %                             button or Esc). It is called before each
+    %                             condition (DONE = 0) and after every
+    %                             bootstrap draw of each precision study
+    %                             (DONE of TOTAL = NumSimulations draws).
+    %                             When it returns true the call stops with
+    %                             error patworks:validation:Interrupted and
+    %                             returns nothing. It changes no number, and
+    %                             Options does not hold it (default []:
+    %                             never interrupted)
     %
     %   Result:
     %       Version       - PATworks version that produced it (patworks.version)
@@ -167,7 +178,12 @@ function assessment = assessMethodPerformance(study,options)
         options.InterceptLimits (1,2) double = [NaN NaN]
         options.CheckLimit (1,1) double = NaN
         options.VarianceRatio (1,1) double = NaN
+        options.InterruptFcn {mustBeInterruptFcn} = []
     end
+    % The hook is not a setting: it is kept out of Options (and so out of
+    % the result and the reports), and every number is the same without it.
+    interrupt = options.InterruptFcn;
+    options = rmfield(options,'InterruptFcn');
     if options.NumSimulations==1
         error('patworks:validation:Simulations','Use zero for point estimates or at least two bootstrap draws.');
     end
@@ -186,10 +202,11 @@ function assessment = assessMethodPerformance(study,options)
     [data,reports,design] = patworks.validation.internal.prepareStudy(study,options);
     conditions = unique(data.Condition,'stable');
     for i = 1:numel(conditions)
+        patworks.validation.internal.checkInterrupt(interrupt,0,options.NumSimulations);
         name = conditions(i);
         raw = data(data.Condition==name & data.Role=="validation",:);
         local = reports(reports.Condition==name,:);
-        [cohorts(i),notes] = assessCondition(raw,local,design.Factors,name,options); %#ok<AGROW>
+        [cohorts(i),notes] = assessCondition(raw,local,design.Factors,name,options,interrupt); %#ok<AGROW>
         design.Notes = [design.Notes;notes];
     end
     checks = reports(reports.Role=="system-check",:);
@@ -217,10 +234,10 @@ function assessment = assessMethodPerformance(study,options)
     end
 end
 
-function [c,notes] = assessCondition(raw,reports,factors,name,options)
+function [c,notes] = assessCondition(raw,reports,factors,name,options,interrupt)
     [c.Agreement,c.Levels] = patworks.validation.internal.agreementStudy( ...
         reports(reports.Role=="validation",:),name,options);
-    [c.Components,c.Precision,notes] = patworks.validation.internal.precisionStudy(raw,factors,name,options);
+    [c.Components,c.Precision,notes] = patworks.validation.internal.precisionStudy(raw,factors,name,options,interrupt);
     selected = c.Precision.Scope==options.Scope;
     z = sqrt(2)*erfinv(options.Coverage);
     halfWidth = repmat(z*c.Precision.SD(selected),height(c.Levels),1);
@@ -229,7 +246,7 @@ function [c,notes] = assessCondition(raw,reports,factors,name,options)
     if options.PrecisionByLevel
         for k = 1:height(c.Levels)
             ref = c.Levels.Reference(k);
-            [~,p] = patworks.validation.internal.precisionStudy(raw(raw.Reference==ref,:),factors,name,options);
+            [~,p] = patworks.validation.internal.precisionStudy(raw(raw.Reference==ref,:),factors,name,options,interrupt);
             p.Reference = repmat(ref,height(p),1);
             c.PrecisionByLevel = [c.PrecisionByLevel;p];
             halfWidth(k) = z*p.SD(selected);
@@ -367,4 +384,12 @@ function row = judged(name,level,lo,hi,minValue,maxValue,basis)
         end
     end
     row = {name,level,lo,hi,minValue,maxValue,status,basis};
+end
+
+function mustBeInterruptFcn(value)
+    % InterruptFcn: [] (never interrupted) or a function handle.
+    if ~(isempty(value) && isnumeric(value)) && ~(isa(value,'function_handle') && isscalar(value))
+        error('patworks:validation:InterruptFcn', ...
+            'InterruptFcn must be a function handle STOP = FCN(DONE, TOTAL), or [] for none.');
+    end
 end

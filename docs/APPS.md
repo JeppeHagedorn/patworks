@@ -361,8 +361,9 @@ plots, with a button that opens this guide.
 | Delete | Remove the selected item |
 | Ctrl+C or Cmd+C | Copy as code |
 | F1 | Show or hide the help (its × button closes it) |
-| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
+| Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
+| H | Validation: hold this model as the baseline of Compare |
 | B | Preprocessing: spectra before or after the selected step |
 | A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
 | X, Y (Shift: back) | Diagnostics: the next component on x or y of the scores map |
@@ -424,7 +425,8 @@ closes the figure on Cmd+.. So:
   (iPad check of 2026-12-13), before the window sees the key; PATworks
   gives Cmd+. no meaning. The status bar's **Clear** button does what Esc
   does; its **Stop** button (in the windows with long runs: Model,
-  Classification, VariableSelection, Diagnostics) is on while a run is in
+  Classification, VariableSelection, Diagnostics, Validation for a
+  regression model) is on while a run is in
   progress and stops it after the current step; the help overlay has a ×
   button.
 - Zoom and pan are MATLAB's own (see above): the axes toolbar on every
@@ -1127,6 +1129,38 @@ close(app)
   absolute error of the baseline against this model with the equal-error
   line (below it this model is closer) and the RMSE, MAE and bias of both
   with their differences.
+- **Hold this model** (H, `holdModel(app)`) makes the model the window
+  validates the baseline, in place of `Baseline=`; **Release**
+  (`releaseModel(app)`) drops it. Both are changes you can undo, and
+  nothing is computed until Compare is shown. The held model is part of
+  the window's state, so `result(app).Restore` carries it: open the window
+  on another model of the same data with that Restore and Compare pairs
+  the two on the same cohort rows (for a classifier, the held model's CV
+  with `CV=` as well, McNemar's test on the same folds). The held model
+  must come from a window on the same rows, references, response and
+  cohorts, and be the same kind of model; otherwise the window refuses to
+  open (`patworks:app:HeldData`, `patworks:app:HeldModel`) and says why. A
+  regression comparison uses no CV, so `CV=` may be any. A classifier's
+  held CV on other splits than `CV=` does not stop the window either: the
+  cohort rows are still compared with McNemar's test, and only the test of
+  the two cross-validations is refused, with its reason in the note and in
+  `Comparison.CVMessage`. The generated code reads the held model as an
+  input, as it reads `fitted`: under the name it had where it was held, or
+  `heldModel` when the script already reads that name, or `HeldName=`. A
+  classifier's held CV is read as `heldCV` (or `HeldCVName=`) unless it is
+  `CV=` itself (this model held in this window). Nothing is refitted: the window fits nothing, and a
+  refit would not be the model you held. The plot title and the tables say
+  *held model* instead of *baseline*.
+
+  ```matlab
+  first = patworks.app.Validation(fitted, d, NumSimulations=0, Visible="off");
+  holdModel(first);                               % H: the PLS(4) model is the baseline
+  pls6 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=6)}), cal);
+  second = patworks.app.Validation(pls6, d, NumSimulations=0, Restore=result(first).Restore, Visible="off");
+  showView(second, "compare");                    % PLS(4) against PLS(6) on the same test rows
+  code = generateCode(second);                    % reads pls6, and the held model as fitted
+  close(first); close(second)
+  ```
 - **Method performance** (3) assesses the cohort's predictions as a method
   performance study with `patworks.validation.assessMethodPerformance`:
   `Result` is the prediction, `Reference` the reference value and
@@ -1142,7 +1176,12 @@ close(app)
   and with each edit. The simulated precision intervals (`NumSimulations`,
   200 by default, as `assessMethodPerformance` has it) run only when you
   press **Assess** (A, `assess(app)`): the window shows it is busy until
-  they finish, and an edit never starts them. Every assessment is kept, so
+  they finish, and an edit never starts them. **Stop** in the status bar,
+  Esc or Ctrl+. (`cancelRun(app)`) interrupt them between bootstrap draws
+  (`InterruptFcn=` of `assessMethodPerformance`): nothing of a stopped
+  assessment is kept, the status bar says *Stopped*, and Assess runs it
+  again from the start. While it runs, a change (an edit, undo, hold) is
+  refused. Every assessment is kept, so
   going back (undo) to settings that were assessed is instant; `result` and
   the code hold the assessment of the settings shown once it was made
   (`[]` before). For PATworks models, use this view;
@@ -1229,11 +1268,11 @@ is the reference, and the views are for classes:
   reports, the CV report takes a classifier; the model, comparison and
   method reports are off, with a tooltip that says why.
 
-**Known limitations.** The window compares with a `Baseline=` passed when it
-opens; holding the current model for a later comparison (as CVScheme holds a
-scheme) is not offered yet. A running `assessMethodPerformance` call cannot be
-interrupted (it is one call); that is why the simulations run only on
-**Assess**.
+**Known limitations.** A model is held for a comparison with another
+model in a second window opened with the first window's Restore; the
+window does not swap its model in place. The Workbench clears the
+Validation stage when the model changes, so it does not carry a held
+model to the next model's window.
 
 **Moving from `methodPerformanceApp` to Validation.** For PATworks models,
 use `patworks.app.Validation`: the study table you would pass

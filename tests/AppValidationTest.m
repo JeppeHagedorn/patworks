@@ -891,6 +891,310 @@ classdef AppValidationTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test, TestTags = {'Graphics'})
+        function holdThisModelThenCompareItWithAnother(testCase)
+            % Post-v1.0 backlog: hold the model validated as the baseline
+            % (an undoable change), reopen the window on another model of
+            % the same data with its Restore, and compare the two on the
+            % same cohort rows. The code reads the held model as an input
+            % and reproduces result() (isequal), the reports included.
+            [data, fitted, baseline] = study();
+            first = testCase.launch(baseline, data, NumSimulations=0);
+            testCase.verifyEmpty(first.Held);
+            testCase.verifyEqual(string(control(first, 'ReleaseModel').Enable), "off");
+            press(control(first, 'HoldModel'));
+            testCase.verifyEqual(first.Held, baseline);
+            testCase.verifySubstring(first.Timings.Action(end), "Held this model");
+            testCase.verifyEqual(first.Computed.Comparisons, 0, 'Holding computes nothing.');
+            testCase.verifyEqual(string(control(first, 'HoldModel').Enable), "off");
+            testCase.verifyEqual(string(control(first, 'ReleaseModel').Enable), "on");
+            testCase.verifySubstring(string(control(first, 'Inputs').Text), "Baseline: held PLS");
+            first.undo();
+            testCase.verifyEmpty(first.Held);
+            first.redo();
+            testCase.verifyEqual(first.Held, baseline);
+            % Held in its own window: the code names it by the fitted model's name.
+            first.showView("compare");
+            code = first.generateCode();
+            testCase.verifyEqual(runScript(code, data=data, fitted=baseline), decisions(first.result()));
+            r1 = first.result();
+
+            % Another model of the same data, opened with that Restore.
+            second = testCase.launch(fitted, data, NumSimulations=0, Restore=r1.Restore);
+            testCase.verifyEqual(second.Restored, "state");
+            testCase.verifyEqual(second.Held, baseline, 'Restore keeps the held baseline.');
+            second.showView("compare");
+            rows = find(string(data.Samples.Role) == "test");
+            y = data.Y(rows, 1);
+            baselineAll = predict(baseline, data);
+            fittedAll = predict(fitted, data);
+            a = table("row " + rows, string(data.Samples.SampleID(rows)), y, baselineAll(rows), ...
+                'VariableNames', {'SampleID', 'SpecimenID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = fittedAll(rows);
+            expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
+            c = second.result().Comparison;
+            testCase.verifyEqual(c.Summary, expected.Summary);
+            testCase.verifySubstring(string(control(second, 'ComparePlotTitle').String{1}), "held model");
+            points = cohortPoints(second.Axes.Compare, "Test");
+            testCase.verifyEqual(points.XData(:), abs(a.Predicted - y), AbsTol=1e-12);
+            written = second.writeReport("comparison", fullfile(testCase.Folder, "first", "comparison"));
+            testCase.verifyTrue(isfolder(written));
+            code = second.generateCode();
+            % "fitted" names this window's model: the held one is heldModel.
+            testCase.verifySubstring(code, "baselinePredicted = predict(heldModel, data);");
+            testCase.verifySubstring(code, "% heldModel: the model held as the baseline");
+            out = runScript(rebase(code, fullfile(testCase.Folder, "second")), data=data, fitted=fitted, ...
+                heldModel=baseline);
+            r2 = second.result();
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r2), 'Reports'));
+            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "second", "comparison", "comparison.html")));
+            % HeldName= names it in the code.
+            named = testCase.launch(fitted, data, NumSimulations=0, Restore=r1.Restore, HeldName="pls1");
+            named.showView("compare");
+            testCase.verifySubstring(named.generateCode(), "predict(pls1, data)");
+
+            % Restore of the second window keeps the held model and its comparison.
+            third = testCase.launch(fitted, data, NumSimulations=0, Restore=r2.Restore);
+            testCase.verifyEqual(third.Restored, "state+cache");
+            testCase.verifyEqual(third.Held, baseline);
+            testCase.verifyEqual(third.result().Comparison, c);
+            testCase.verifyEqual(third.Computed.Comparisons, 0);
+
+            % Release goes back to Baseline= (none here); undo holds it again.
+            second.releaseModel();
+            testCase.verifyEmpty(second.Held);
+            testCase.verifyEmpty(second.result().Comparison);
+            testCase.verifySubstring(string(control(second, 'ComparePlotPrompt').String), "hold this model");
+            second.undo();
+            testCase.verifyEqual(second.Held, baseline);
+            testCase.verifyEqual(second.result().Comparison, c);
+            % H holds the model of this window instead (a change of its own).
+            key(second, 'h');
+            testCase.verifyEqual(second.Held, fitted);
+            second.undo();
+            testCase.verifyEqual(second.Held, baseline);
+        end
+
+        function aHeldModelOnOtherDataIsRefusedOtherSplitsOnlyRefuseTheCVTest(testCase)
+            % The held model must come from the same rows, references and
+            % cohorts (HeldData) and be of the same kind (HeldModel). A
+            % held CV on other splits opens the window: the cohort rows
+            % are compared and only McNemar's test of the CVs is refused,
+            % with its reason (review 2026-12-14).
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            smaller = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=1)});
+            fitted = fit(model, cal);
+            baseline = fit(smaller, cal);
+            labels = cal.classLabels();
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            other = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=4);
+            cv = patworks.modelSelection.crossValidate(model, cal, labels, Splits=splits, NJobs=1);
+            cvOther = patworks.modelSelection.crossValidate(model, cal, labels, Splits=other, NJobs=1);
+            baselineCV = patworks.modelSelection.crossValidate(smaller, cal, labels, Splits=splits, NJobs=1);
+            first = testCase.launch(baseline, d, CV=baselineCV);
+            first.holdModel();
+            restore = first.result().Restore;
+            testCase.verifyError(@() patworks.app.Validation(fitted, cal, CV=cv, Restore=restore, ...
+                Visible="off"), 'patworks:app:HeldData');
+            [data, pls] = study();
+            testCase.verifyError(@() patworks.app.Validation(pls, data, Restore=restore, Visible="off"), ...
+                'patworks:app:HeldModel');
+
+            % The same rows and splits: McNemar's test of the cohort rows and of the CVs.
+            second = testCase.launch(fitted, d, CV=cv, Restore=restore);
+            second.showView("compare");
+            c = second.result().Comparison;
+            test = d.role("test");
+            a = table(string(test.SampleID), string(test.classLabels()), string(predict(baseline, test)), ...
+                'VariableNames', {'SampleID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = string(predict(fitted, test));
+            expected = patworks.metrics.pairedClassifierComparison(a, b);
+            names = ["OnlyACorrect" "OnlyBCorrect" "PValueExact" "PValueMidP"];
+            testCase.verifyEqual(c.Test, "McNemar");
+            testCase.verifyEqual(c.Paired.Summary{1, names}, expected.Summary{1, names}, AbsTol=1e-12);
+            expectedCV = patworks.metrics.pairedClassifierComparison(baselineCV, cv);
+            testCase.verifyEqual(c.CVPaired.Summary{1, names}, expectedCV.Summary{1, names}, AbsTol=1e-12);
+            testCase.verifyEqual(string(control(second, 'CompareBaselineTitle').String{1}), "Held model · Test");
+            code = second.generateCode();
+            testCase.verifySubstring(code, "pairedClassifierComparison(heldCV, cv, ModelNames=");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv, heldModel=baseline, ...
+                heldCV=baselineCV), decisions(second.result()));
+
+            % Other splits: the window opens, the cohort rows are tested,
+            % the CV test is refused and says why; the code does the same.
+            split = testCase.launch(fitted, d, CV=cvOther, Restore=restore);
+            split.showView("compare");
+            c = split.result().Comparison;
+            testCase.verifyEqual(c.Test, "McNemar");
+            testCase.verifyEqual(c.Paired.Summary{1, names}, expected.Summary{1, names}, AbsTol=1e-12);
+            testCase.verifyEmpty(c.CVPaired);
+            testCase.verifySubstring(c.CVMessage, "same splits");
+            note = string(control(split, 'CompareNote').Text);
+            testCase.verifySubstring(note, "McNemar's test of the cross-validations was not run: ");
+            code = split.generateCode();
+            testCase.verifySubstring(code, "comparison.CVMessage = ");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cvOther, heldModel=baseline, ...
+                heldCV=baselineCV), decisions(split.result()));
+        end
+
+        function aRegressionHoldIgnoresTheCVSplits(testCase)
+            % A regression comparison uses no CV: a Restore holding a model
+            % opens in a window whose CV= is on other splits, and compares.
+            [data, fitted, baseline, cv] = study();
+            cal = data.role("calibration");
+            other = patworks.modelSelection.makeSplits(24, Method="venetian", NumFolds=3);
+            cvOther = patworks.modelSelection.crossValidate(patworks.Pipeline({patworks.regression.PLS( ...
+                NumComponents=2)}), cal, cal.Y(:, 1), Splits=other, Scoring="rmse", NJobs=1);
+            first = testCase.launch(baseline, data, CV=cv, NumSimulations=0);
+            first.holdModel();
+            second = testCase.launch(fitted, data, CV=cvOther, NumSimulations=0, Restore=first.result().Restore);
+            testCase.verifyEqual(second.Held, baseline);
+            second.showView("compare");
+            rows = find(string(data.Samples.Role) == "test");
+            baselineAll = predict(baseline, data);
+            fittedAll = predict(fitted, data);
+            a = table("row " + rows, string(data.Samples.SampleID(rows)), data.Y(rows, 1), baselineAll(rows), ...
+                'VariableNames', {'SampleID', 'SpecimenID', 'Observed', 'Predicted'});
+            b = a;
+            b.Predicted = fittedAll(rows);
+            expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
+            testCase.verifyEqual(second.result().Comparison.Summary, expected.Summary);
+            code = second.generateCode();
+            testCase.verifyFalse(contains(code, "heldCV"));
+            testCase.verifyEqual(runScript(code, data=data, fitted=fitted, cv=cvOther, heldModel=baseline), ...
+                decisions(second.result()));
+        end
+
+        function thisModelHeldWithAnotherCVIsReadAsHeldCV(testCase)
+            % This window's model held with a CV that is not CV= (the same
+            % splits, another run): the code reads that CV as heldCV and
+            % reproduces result(); Hold stays on (it would hold CV=).
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            cv = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), Splits=splits, NJobs=1);
+            rerun = cv;
+            rerun.Note = "another run on the same splits";   % not isequal to cv
+            first = testCase.launch(fitted, d, CV=cv);
+            first.holdModel();
+            second = testCase.launch(fitted, d, CV=rerun, Restore=first.result().Restore);
+            testCase.verifyEqual(second.Held, fitted);
+            testCase.verifyEqual(string(control(second, 'HoldModel').Enable), "on");
+            second.showView("compare");
+            c = second.result().Comparison;
+            testCase.verifyNotEmpty(c.CVPaired);
+            code = second.generateCode();
+            testCase.verifySubstring(code, "pairedClassifierComparison(heldCV, cv, ModelNames=");
+            testCase.verifySubstring(code, "baselinePredicted = predict(fitted, data);");
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=rerun, heldCV=cv), ...
+                decisions(second.result()));
+            % In its own window the held CV is CV= itself.
+            first.showView("compare");
+            code = first.generateCode();
+            testCase.verifyFalse(contains(code, "heldCV"));
+            testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv), decisions(first.result()));
+        end
+
+        function escStopsAnAssessmentAndKeepsNothing(testCase)
+            % Post-v1.0 backlog: Esc, Ctrl+. and Stop interrupt a running
+            % assessMethodPerformance between bootstrap draws; nothing of
+            % it is kept and the window says it stopped. Run to the end,
+            % the assessment is the plain call (no hook) and the code's.
+            [data, fitted] = study();
+            app = testCase.launch(fitted, data, StudyColumns=struct('Day', "Day"), NumSimulations=40);
+            app.showView("methodPerformance");
+            stop = control(app, 'StopRun');
+            testCase.verifyEqual(string(stop.Visible), "on");
+            testCase.verifyEqual(string(stop.Enable), "off");
+            app.ProgressFcn = @(a, done, total) escapeAt(a, done, total, 10);
+            app.assess();
+            testCase.verifyFalse(app.IsAssessing);
+            testCase.verifyEmpty(app.result().Assessment, 'Stopped: nothing kept.');
+            testCase.verifyEqual(app.Computed.Assessments, 0);
+            testCase.verifySubstring(app.Status, "Stopped");
+            testCase.verifyEqual(string(stop.Enable), "off");
+            testCase.verifyEqual(string(control(app, 'Assess').Enable), "on");
+            testCase.verifyEqual(string(control(app, 'ReportMethodPerformance').Enable), "off");
+            % The Stop button (on while it runs) and Ctrl+. do the same.
+            states = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            app.ProgressFcn = @(a, done, total) stopAt(a, done, total, 5, states);
+            app.assess();
+            testCase.verifyEqual(states(5), "on", 'Stop is on during the run.');
+            testCase.verifyEmpty(app.result().Assessment);
+            testCase.verifySubstring(app.Status, "Stopped");
+            app.ProgressFcn = @(a, done, total) commandPeriodAt(a, done, total, 3);
+            app.assess();
+            testCase.verifyEmpty(app.result().Assessment);
+            testCase.verifySubstring(app.Status, "Stopped");
+            % An edit is refused while it runs (and the run goes on).
+            refused = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            app.ProgressFcn = @(a, done, total) holdAt(a, done, total, 4, refused);
+            app.assess();
+            testCase.verifySubstring(refused(4), "An assessment is running");
+            testCase.verifyEmpty(app.Held);
+            app.ProgressFcn = [];
+            testCase.verifyEqual(app.Computed.Assessments, 1);
+            testCase.verifySubstring(app.Status, "Assessed in");
+            rows = find(string(data.Samples.Role) == "test");
+            everyRow = predict(fitted, data);
+            expectedStudy = table(data.Y(rows, 1), everyRow(rows), string(data.Samples.SampleID(rows)), ...
+                data.Samples.Day(rows), 'VariableNames', {'Reference', 'Result', 'ReportID', 'Day'});
+            expected = patworks.validation.assessMethodPerformance(expectedStudy, NumSimulations=40);
+            assessed = app.result().Assessment;
+            for name = ["Precision", "Components", "Levels", "Agreement"]
+                testCase.verifyTrue(isequaln(assessed.(name), expected.(name)), name);
+            end
+            testCase.verifyEqual(runScript(app.generateCode(), data=data, fitted=fitted), decisions(app.result()));
+            % Esc with no run in progress still clears the mark.
+            app.highlightSample(3);
+            key(app, 'escape');
+            testCase.verifyEqual(app.Highlighted, 0);
+        end
+    end
+
+    methods (Test)
+        function interruptHookChangesNoNumber(testCase)
+            % assessMethodPerformance(..., InterruptFcn=FCN): FCN is asked
+            % before each condition and after every bootstrap draw; one
+            % that never stops gives a result identical to the call
+            % without it (and Options does not hold it). One that stops
+            % raises patworks:validation:Interrupted.
+            study = precisionStudyTable();
+            args = {'IndependentUnit', "ReportID", 'NumSimulations', 30, 'VarianceRatio', 1, ...
+                'PrecisionByLevel', true, 'BiasLimit', 1, 'PrecisionLimit', 1};
+            plain = patworks.validation.assessMethodPerformance(study, args{:});
+            calls = containers.Map('KeyType', 'char', 'ValueType', 'double');
+            calls('n') = 0;
+            calls('last') = 0;
+            hooked = patworks.validation.assessMethodPerformance(study, args{:}, ...
+                InterruptFcn=@(done, total) countCalls(calls, done, total));
+            testCase.verifyTrue(isequaln(hooked, plain), 'The hook changes no number.');
+            testCase.verifyFalse(isfield(hooked.Options, 'InterruptFcn'));
+            testCase.verifyTrue(all(isfinite(plain.Precision.Upper(plain.Precision.Scope == "repeatability"))), ...
+                'The study has simulated intervals.');
+            % One condition (1 call) and 1 + 3 precision studies (all levels, then each level) of 30 draws.
+            testCase.verifyEqual(calls('n'), 1 + 4 * 30);
+            testCase.verifyEqual(calls('last'), 30);
+            testCase.verifyError(@() patworks.validation.assessMethodPerformance(study, args{:}, ...
+                InterruptFcn=@(done, ~) done >= 7), 'patworks:validation:Interrupted');
+            testCase.verifyError(@() patworks.validation.assessMethodPerformance(study, args{:}, ...
+                InterruptFcn=42), 'patworks:validation:InterruptFcn');
+            testCase.verifyError(@() patworks.validation.assessMethodPerformance(study, args{:}, ...
+                InterruptFcn=@(~, ~) "no"), 'patworks:validation:InterruptFcn');
+            % Point estimates: asked once per condition only.
+            calls('n') = 0;
+            patworks.validation.assessMethodPerformance(study, NumSimulations=0, ...
+                InterruptFcn=@(done, total) countCalls(calls, done, total));
+            testCase.verifyEqual(calls('n'), 1);
+        end
+    end
+
     methods (Access = private)
         function app = launch(testCase, varargin)
             app = patworks.app.Validation(varargin{:}, Visible="off");
@@ -991,6 +1295,8 @@ function out = runScript(code, inputs)
         inputs.Xtest = []
         inputs.ytest = []
         inputs.axisValues = []
+        inputs.heldModel = []
+        inputs.heldCV = []
     end
     data = inputs.data; %#ok<NASGU>
     spectra = inputs.spectra; %#ok<NASGU>
@@ -1004,6 +1310,8 @@ function out = runScript(code, inputs)
     Xtest = inputs.Xtest; %#ok<NASGU>
     ytest = inputs.ytest; %#ok<NASGU>
     axisValues = inputs.axisValues; %#ok<NASGU>
+    heldModel = inputs.heldModel; %#ok<NASGU>
+    heldCV = inputs.heldCV; %#ok<NASGU>
     testPredicted = [];
     comparison = [];
     assessment = [];
@@ -1051,4 +1359,57 @@ end
 
 function store(map, value)
     map('r') = value;
+end
+
+function stop = countCalls(map, done, total)
+    % An InterruptFcn that counts its calls and never stops.
+    map('n') = map('n') + 1;
+    if done > 0
+        map('last') = done;
+        assert(total >= done);
+    end
+    stop = false;
+end
+
+function escapeAt(app, done, total, at)
+    % Press Esc during an assessment, after simulation AT.
+    if done == at && total > 0
+        key(app, 'escape');
+    end
+end
+
+function stopAt(app, done, total, at, states)
+    % Press the Stop button after simulation AT; note its Enable.
+    if done == at && total > 0
+        stop = findall(app.Figure, 'Tag', 'StopRun');
+        states(at) = string(stop.Enable);
+        stop.ButtonPushedFcn(stop, []);
+    end
+end
+
+function commandPeriodAt(app, done, total, at)
+    % Ctrl+. (Esc on a keyboard without one).
+    if done == at && total > 0
+        key(app, 'period', {'control'});
+    end
+end
+
+function holdAt(app, done, total, at, messages)
+    % Press H (a change) during an assessment: refused, with the reason in the status bar.
+    if done == at && total > 0
+        key(app, 'h');
+        messages(at) = string(app.Status);
+    end
+end
+
+function study = precisionStudyTable()
+    % Three levels, four preparations each on two days, two scans per
+    % preparation: deterministic, with scan and preparation variation.
+    reference = repelem([10; 20; 30], 8);
+    preparation = "P" + repelem((1:12).', 2);
+    day = repmat(repelem(["D1"; "D2"], 4), 3, 1);
+    k = (1:24).';
+    result = reference + 0.3 * sin(1.3 * k) + 0.4 * cos(2.1 * ceil(k / 2)) + 0.02 * reference;
+    study = table(reference, result, "R" + k, preparation, day, ...
+        'VariableNames', {'Reference', 'Result', 'ReportID', 'Preparation', 'Day'});
 end

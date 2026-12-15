@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1250 identifiers (1216 errors, 35 warnings).
+build: 1254 identifiers (1220 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -93,7 +93,7 @@ build: 1250 identifiers (1216 errors, 35 warnings).
 | --- | --- | --- | --- |
 | `patworks:app:AxisSize` | error | The axis must hold one value per column of X. *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.internal.SpectraView` |
 | `patworks:app:AxisWithData` | error | A SpectralData carries its own axis; pass Axis only with a matrix. *(+1 other message)* | `patworks.app.Data`, `patworks.app.Explore`, `patworks.app.Preprocessing`, `patworks.app.VariableSelection` |
-| `patworks:app:Busy` | error | A run is in progress: wait for it, or press Cancel (Esc). | `patworks.app.VariableSelection` |
+| `patworks:app:Busy` | error | An assessment is running: wait for it, or stop it (Esc, Ctrl+. or Stop). *(+1 other message)* | `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:Cancelled` | error | The run was cancelled. | `patworks.app.VariableSelection` |
 | `patworks:app:ClassLabels` | error | Every calibration row needs a class. *(+2 other messages)* | `patworks.app.Classification`, `patworks.app.Validation` |
 | `patworks:app:ClassPair` | error | Choose two different classes of the model (%s). *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Validation` |
@@ -122,6 +122,8 @@ build: 1250 identifiers (1216 errors, 35 warnings).
 | `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:Groups` | error | The ranges give %d groups; Shapley takes at most 32. | `patworks.app.Diagnostics` |
 | `patworks:app:GuideLevel` | error | The guide needs a finite level. *(+1 other message)* | `patworks.app.Data` |
+| `patworks:app:HeldData` | error | *(built at run time)* | `patworks.app.Validation` |
+| `patworks:app:HeldModel` | error | The held model must come from holdModel of a Validation window (State.Held of its Restore). *(+1 other message)* | `patworks.app.Validation` |
 | `patworks:app:InputStamps` | error | InputStamps must be inputStamps(WS, "%s"): a struct with fields %s. | `patworks.app.WorkflowState` |
 | `patworks:app:LabelSize` | error | LABELS must hold one class per row of X (%d). *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Validation` |
 | `patworks:app:LabelsWithData` | error | A SpectralData carries its classes in its class column (Samples.Class or ClassColumn). | `patworks.app.Classification` |
@@ -1428,6 +1430,8 @@ build: 1250 identifiers (1216 errors, 35 warnings).
 | `patworks:validation:FeatureMismatch` | error | XTest must have the same number of variables as X. | `patworks.validation.writeModelReport` |
 | `patworks:validation:Identity` | error | %s requires a nonmissing ID per row. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Input` | error | Supply a study table or a table filename. | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Interrupted` | error | The assessment was interrupted (InterruptFcn returned true); no result was made. | `patworks.validation.internal.checkInterrupt` |
+| `patworks:validation:InterruptFcn` | error | InterruptFcn must return true (stop) or false (go on). *(+1 other message)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.internal.checkInterrupt` |
 | `patworks:validation:InvalidFeatureSchema` | error | Supply a fitted FeatureSchema. | `patworks.validation.writeModelReport` |
 | `patworks:validation:InvalidModel` | error | writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one. *(+1 other message)* | `patworks.validation.writeModelReport` |
 | `patworks:validation:InvalidResponses` | error | The report requires numeric continuous responses. | `patworks.validation.writeModelReport` |

@@ -958,6 +958,8 @@
       {"name": "CVName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "BaselineName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "BaselineCVName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "HeldName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "HeldCVName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Restore", "kind": "namevalue", "type": ["struct"]},

@@ -1,8 +1,11 @@
-function [components,precision,notes] = precisionStudy(data,factors,condition,options)
+function [components,precision,notes] = precisionStudy(data,factors,condition,options,interrupt)
     %precisionStudy - Variance components and precision SDs from within-level pair contrasts
     %   [COMPONENTS,PRECISION,NOTES] = precisionStudy(DATA,FACTORS,CONDITION,OPTIONS)
     %   estimates the precision of patworks.validation.assessMethodPerformance
-    %   for one condition.
+    %   for one condition. precisionStudy(..., INTERRUPT) calls the
+    %   function handle INTERRUPT(B, NumSimulations) after bootstrap draw B
+    %   and stops with patworks:validation:Interrupted when it returns true
+    %   (checkInterrupt); [] or no INTERRUPT never stops.
     %
     %   Inputs:
     %       DATA      - table of the condition's validation rows (one row per
@@ -52,6 +55,9 @@ function [components,precision,notes] = precisionStudy(data,factors,condition,op
     %   and their ANOVA estimates); ICH Q2(R2) (2023), precision.
     %
     %   See also patworks.validation.assessMethodPerformance
+    if nargin<5
+        interrupt = [];
+    end
     eligible = isfinite(data.Result) & ~ismissing(data.Level);
     for factor = factors
         eligible = eligible & ~ismissing(data.(factor));
@@ -127,6 +133,7 @@ function [components,precision,notes] = precisionStudy(data,factors,condition,op
                 y = y + effects(id(:,j));
             end
             simulations(:,b) = targets*fitVariances(design,y);
+            patworks.validation.internal.checkInterrupt(interrupt,b,options.NumSimulations);
         end
         tail = (1-options.Confidence)/2;
         bounds = quantile(simulations,[tail,1-tail],2);

@@ -409,6 +409,14 @@ are approximate and conditional on the layout and on normality.
 `PrecisionByLevel=true` estimates precision per level instead of assuming
 constant variance.
 
+A long assessment can be stopped: `InterruptFcn=fcn` is called as
+`stop = fcn(done, total)` before each condition (`done` 0) and after every
+bootstrap draw (`done` of `total` = `NumSimulations`), and when it returns
+`true` the call stops with `patworks:validation:Interrupted` and returns
+nothing. The Validation window uses it for its **Stop** button, Esc and
+Ctrl+.. The hook draws no random number and is not kept in `Options`: a
+hook that never stops gives a result identical to the call without it.
+
 ### Bias, accuracy and linearity
 
 - **Bias** = result − reference; **recovery** = 100 · mean result /
