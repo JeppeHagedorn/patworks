@@ -1400,8 +1400,10 @@ the backward error of their centring and SVD (N rows), which tilts basis
 vector j by about s·eps/σⱼ. Without it, the level is
 64·√p·eps(m)·(1 + ‖RP'‖₂). Models saved by 1.0.0 have no span and add
 2·<code>OrthogonalRoundingLevel</code>·‖d‖. The rank test for the span counts
-singular values above max(max(N,p)·eps(σ₁), (4 + 4·log₂N)·√(Np)·eps(max|x|)):
-the second term is the entries' own rounding and that of the column means,
+singular values above max(max(N,p)·eps(σ₁), 8·√(Np)·eps(max|x|)), around
+a corrected two-pass mean m + mean(X − m), whose rounding does not grow
+with N whatever MATLAB's summation order: the second term is the rounding
+of the entries, of the centring and of that mean (at most 2.5·√(Np)·eps),
 so offset spectra are not given extra rank, while a genuine direction with
 coefficients of 1e-10 of the largest entry still counts. On data of rank A the cutoff is 0 and every row in the span is
 an orthogonal inlier. <code>OrthogonalRoundingLevel</code> is ‖B' − B'RP'‖₂, the

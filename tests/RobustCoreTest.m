@@ -225,20 +225,30 @@ classdef RobustCoreTest < matlab.unittest.TestCase
         end
 
         function orthogonalSpanCoversTheRoundingOfLongMeans(testCase)
-            % 1000 rows of 1000 variables, offset 1e4, exact rank 2: the
-            % rounding of the column means adds a rank-one error that grows
-            % with the number of rows. The span is found; a genuine third
-            % direction whose row coefficients are 1e-10 of the largest
-            % entry still counts as rank.
+            % 5e4 rows of 10 variables, offset 1e8, exact rank 2. The
+            % rounding of a one-pass column mean adds a rank-one error that
+            % grows with the number of rows: with a sequential sum (cumsum,
+            % whatever order mean uses) the threshold before this release,
+            % max(max(n,p)*eps(s1), 4*sqrt(n*p)*eps(max|x|)), counts rank 3
+            % on this fixture. orthogonalSpan's two-pass mean and threshold
+            % find the span; a genuine third direction whose row
+            % coefficients are 1e-10 of the largest entry still counts.
             stream = RandStream('mt19937ar', 'Seed', 43);
-            X = 1e4 + (randn(stream, 1000, 2) .* [2 1]) * randn(stream, 2, 1000);
+            n = 5e4;
+            p = 10;
+            X = 1e8 + (randn(stream, n, 2) .* [2 1]) * randn(stream, 2, p);
+            largest = max(abs(X), [], 'all');
+            total = cumsum(X, 1);
+            values = svd(X - total(end, :) / n);
+            earlier = max(max(n, p) * eps(values(1)), 4 * sqrt(n * p) * eps(largest));
+            testCase.assertGreaterThan(nnz(values > earlier), 2);
             [span, rank] = patworks.internal.robust.orthogonalSpan(X, 2);
             testCase.verifyEqual(rank, 2);
             testCase.verifyNotEmpty(span);
-            direction = randn(stream, 1, 1000);
+            direction = randn(stream, 1, p);
             direction = direction / norm(direction);
             [~, rank] = patworks.internal.robust.orthogonalSpan( ...
-                X + 1e-6 * randn(stream, 1000, 1) * direction, 2);
+                X + 1e-10 * largest * randn(stream, n, 1) * direction, 2);
             testCase.verifyEqual(rank, 3);
         end
 

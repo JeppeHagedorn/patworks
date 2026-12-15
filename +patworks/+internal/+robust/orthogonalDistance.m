@@ -23,8 +23,8 @@ function [od, tolerance] = orthogonalDistance(X, center, rotations, loadings, sp
     %   SPAN.Magnitude the size of the backward error of their centring and
     %   SVD, which tilts basis vector j by at most about s*eps/sigma_j
     %   (Wedin). The factor 64 covers the constants of these bounds and the
-    %   log2(N) growth of the summations in means and products (below 17
-    %   for N up to 1e5); in emulations of rank-A data with offsets up to
+    %   growth of the summations in the products d*B (the span's centre is a
+    %   two-pass mean, accurate to about eps(SPAN.Magnitude)); in emulations of rank-A data with offsets up to
     %   1e4, gross outliers up to 1e6 and conditioning up to 1e5 the
     %   largest OD of an in-span row was below 0.02*TOL.
     %

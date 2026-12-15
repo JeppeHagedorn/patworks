@@ -51,10 +51,13 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
   - Offset spectra (offset 1, variation 0.01, 50 variables): the rank test
     of the defining rows counted the entries' rounding as rank (3 or 4
     instead of 2 in 19 of 20 emulated sets), so no span was found. The
-    threshold now also covers (4 + 4·log₂N)·√(Np)·eps(max|x|), the
-    rounding of the entries and of the column means (with N = p = 1000
-    and offset 1e4 a sequentially summed mean gave σ₃ 1.3 to 2.3 times the
-    term without log₂N); the span is found, the cutoff is 0 and no row is
+    threshold now also covers 8·√(Np)·eps(max|x|), the rounding of the
+    entries, of the centring and of the centre, which is a corrected
+    two-pass mean, m + mean(X − m), so its rounding does not grow with the
+    number of rows whatever the summation order. A one-pass mean summed
+    sequentially made exact rank-2 data with 5e4 rows and offset 1e8 count
+    rank 3; with the two-pass mean the third singular value is below 0.05
+    of the threshold. The span is found, the cutoff is 0 and no row is
     flagged.
   - A span is used only when the model's loadings and centre agree with it
     up to rounding (otherwise the model's own OD). With FAST-MCD keeping
