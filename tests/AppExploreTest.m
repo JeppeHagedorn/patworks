@@ -1020,6 +1020,12 @@ classdef AppExploreTest < matlab.unittest.TestCase
                     views = [app.Plots.Map, app.Plots.Diagnostics];
                     boxes = settledBoxes([views.Axes]);
                     capture = captureWindow(app.Figure);
+                    % A window larger than the screen (1280x800 on the
+                    % Windows runner's 1024x768) is clamped there, and its
+                    % capture does not match its figure coordinates.
+                    screen = get(groot, 'ScreenSize');
+                    drawn = all(extent.' <= screen(3:4)) && ...
+                        abs(size(capture, 1) - app.Figure.Position(4)) <= 1;
                     where = sprintf(" (%s at %dx%d, plots %.0f and %.0f px wide)", setup{1}, extent, ...
                         boxes(1, 3), boxes(2, 3));
                     for k = 1:2
@@ -1064,6 +1070,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
                         % the multi-line title text is no guide here: it
                         % put the top 100 px above the axes, while the
                         % drawn title is about 63 px above.
+                        if ~drawn
+                            testCase.log(1, "Drawn title not checked: the window is clamped to the screen" + where);
+                            continue
+                        end
                         [glyphTop, glyphBottom] = titleRows(capture, view.Axes);
                         reserved = topInset(view.Axes);
                         testCase.verifyLessThanOrEqual(glyphTop, reserved + 1, sprintf( ...
