@@ -1445,6 +1445,329 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                     app.Timings.TotalMs(end), strjoin(last.Phase + " " + round(last.Ms) + " ms", ", "));
             end
         end
+
+        function xWeightsAndRotationsOfTheFittedPLS(testCase)
+            % PLSInspector's loadings_weights and loadings_rotations: the
+            % first X weight of a PLS1 is X0'y/||X0'y|| (any PLS algorithm),
+            % and the rotations give the calibration scores, t = X0·r.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            X0 = cal.X - mean(cal.X, 1);
+            y0 = cal.Y(:, 1) - mean(cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            testCase.verifyEqual(app.Available.xweights, "");
+            testCase.verifyEqual(app.Available.rotations, "");
+            app.setComponent(1);
+            app.showDrill("xweights");
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            w = X0.' * y0;
+            shown = main.YData(:);
+            testCase.verifyEqual(abs(shown.' * w) / (norm(shown) * norm(w)), 1, AbsTol=1e-10);
+            testCase.verifyEqual(main.XData(:), d.Axis(:), AbsTol=1e-12);
+            app.showDrill("rotations");
+            for a = 1:4
+                app.setComponent(a);
+                main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+                testCase.verifyEqual(X0 * main.YData(:), fitted.XScores(:, a), RelTol=1e-8, AbsTol=1e-10);
+            end
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "XRotations");
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "centred model input times r");
+            % Scale=true: the scores are the centred and scaled input,
+            % (x - mean)./std (N-1), times r; the header says so.
+            scaled = fit(patworks.regression.PLS(NumComponents=3, Scale=true), cal, cal.Y(:, 1));
+            other = testCase.launch(scaled, d);
+            other.showDrill("rotations");
+            Z = X0 ./ std(cal.X, 0, 1);
+            for a = 1:3
+                other.setComponent(a);
+                main = findall(other.Axes.Drill, 'Tag', 'DrillMain');
+                testCase.verifyEqual(Z * main.YData(:), scaled.XScores(:, a), RelTol=1e-8, AbsTol=1e-10);
+            end
+            testCase.verifySubstring(string(other.Graphics.Header.Info), "scaled");
+            % A model without them says why.
+            lssvm = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            none = testCase.launch(lssvm, d);
+            testCase.verifySubstring(none.Available.xweights, "no X weights");
+            testCase.verifySubstring(none.Available.rotations, "no X rotations");
+            % KernelPLS: its rotations are over the kernel rows, refused
+            % even with as many calibration rows as variables (40 x 40).
+            count = cal.NumSamples;
+            square = patworks.SpectralData(d.X(:, 1:count), Axis=d.Axis(1:count), Y=d.Y, Samples=d.Samples);
+            squareCal = square.role("calibration");
+            kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), squareCal, squareCal.Y(:, 1));
+            testCase.verifyEqual(size(kernel.XRotations, 1), square.NumVariables);
+            kernelApp = testCase.launch(kernel, square);
+            testCase.verifySubstring(kernelApp.Available.rotations, "kernel rows");
+            testCase.verifySubstring(kernelApp.Available.xweights, "kernel rows");
+            kernelApp.showDrill("rotations");
+            testCase.verifySubstring(string(control(kernelApp, 'DrillPrompt').String), "kernel rows");
+        end
+
+        function innerRelationOfEveryCohortAndItsYScores(testCase)
+            % PLSInspector's createInnerRelationsPlot: the test rows are
+            % projected into the fitted model and overlaid; u computed here
+            % from the fitted Y loadings with sequential deflation of the
+            % scaled responses ("deflated") and from the Y rotations
+            % ("projection", getYScores); the line is the least-squares
+            % fit of the calibration rows only.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            test = d.role("test");
+            app = testCase.launch(fitted, d);
+            app.showDrill("inner");
+            app.setComponent(2);
+            testScores = transform(fitted, test.X);
+            calScores = fitted.XScores;
+            deflated = @(y, scores) innerU(fitted, y, scores, 2);
+            points = findall(app.Axes.Drill, 'Tag', 'DrillPoints');
+            newPoints = findall(app.Axes.Drill, 'Tag', 'DrillTestPoints');
+            testCase.verifyEqual(points.XData(:), calScores(:, 2), RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(points.YData(:), deflated(cal.Y(:, 1), calScores), RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(newPoints.XData(:), testScores(:, 2), RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(newPoints.YData(:), deflated(test.Y(:, 1), testScores), RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(string(newPoints.DisplayName), "Test · " + test.NumSamples);
+            % The line: least squares of u on t over the calibration rows.
+            fitLine = findall(app.Axes.Drill, 'Tag', 'DrillMean');
+            c = polyfit(points.XData(:), points.YData(:), 1);
+            testCase.verifyEqual(fitLine.YData(:), polyval(c, fitLine.XData(:)), RelTol=1e-8, AbsTol=1e-10);
+            % A test row selected is ringed where it is drawn.
+            row = testRow(d, 3);
+            app.selectSample(row);
+            ring = findall(app.Axes.Drill, 'Tag', 'DrillRing');
+            testCase.verifyEqual(ring.XData, testScores(3, 2), RelTol=1e-8);
+            % "projection": u = ((y - YMean)./YStd)·YRotations, PLSInspector's getYScores.
+            app.setYScoreMode("projection");
+            testCase.verifyEqual(app.YScoreMode, "projection");
+            newPoints = findall(app.Axes.Drill, 'Tag', 'DrillTestPoints');
+            expected = ((test.Y(:, 1) - fitted.YMean) ./ fitted.YStd) * fitted.YRotations(:, 2);
+            testCase.verifyEqual(newPoints.YData(:), expected, RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "projection");
+            testCase.verifyError(@() app.setYScoreMode("nope"), 'patworks:app:UnknownView');
+            % A view: the result and its code are unchanged, and a Restore keeps the mode.
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
+            again = testCase.launch(fitted, d, Restore=app.result().Restore);
+            testCase.verifyEqual(again.YScoreMode, "projection");
+        end
+
+        function qAgainstTheYResidualAndItsLimit(testCase)
+            % PLSInspector's distances_q_y_residuals: Q = ||x0 - t·P'||²
+            % (computed here) against the y residual, with the Q limit.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.showMap("qresidual");
+            T = app.Table;
+            L = app.Limits;
+            X0 = d.X - fitted.XMean;
+            scores = transform(fitted, d.X);
+            q = sum((X0 - scores * fitted.XLoadings.') .^ 2, 2);
+            testCase.verifyEqual(T.Q, q, RelTol=1e-8, AbsTol=1e-12);
+            view = app.Views.Map;
+            residual = d.Y(:, 1) - predict(fitted, d.X);
+            testCase.verifyEqual(view.X(:), residual, RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyEqual(view.Y(:), q, RelTol=1e-8, AbsTol=1e-12);
+            limit = findall(app.Axes.Map, 'Tag', 'PATworksLimitY');
+            testCase.verifyEqual(limit.Value, L.QCritical);
+            testCase.verifyEqual(string(limit.Visible), "on");
+            testCase.verifyEqual(string(app.Axes.Map.XLabel.String), "y residual (reference − predicted)");
+            % Clicking a point selects its row.
+            view.simulateGesture("normal", [view.X(7), view.Y(7)]);
+            testCase.verifyEqual(app.Selected, 7);
+            % A classifier says why not.
+            iris = irisWithTest();
+            irisCal = iris.role("calibration");
+            plsda = fit(patworks.classification.PLSDA(NumComponents=2), irisCal, string(irisCal.classLabels()));
+            testCase.verifySubstring(testCase.launch(plsda, iris).Available.qresidual, "classifier");
+        end
+
+        function cooksDistanceOfARowForEveryComponentCount(testCase)
+            % PLSInspector's Cook's LV slider: Cook's distance of one
+            % calibration row with 1 to A components, computed here from the
+            % fitted scores (design [1 T(:,1:a)], h its hat values, s² =
+            % SSE/(N-a-1), D = e²/((a+1)s²)·h/(1-h)²); with A it is the
+            % table's conditional Cook's distance.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            app = testCase.launch(fitted, d);
+            calRows = find(app.Table.Training);
+            row = calRows(6);
+            app.selectSample(row);
+            app.showDrill("cookspath");
+            testCase.verifyEqual(app.Available.cookspath, "");
+            n = cal.NumSamples;
+            y = cal.Y(:, 1);
+            expected = zeros(1, 4);
+            for a = 1:4
+                design = [ones(n, 1), fitted.XScores(:, 1:a)];
+                hat = design / (design.' * design) * design.';
+                e = y - hat * y;
+                s2 = sum(e .^ 2) / (n - a - 1);
+                h = diag(hat);
+                cooks = e .^ 2 ./ ((a + 1) * s2) .* h ./ (1 - h) .^ 2;
+                expected(a) = cooks(6);
+            end
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            testCase.verifyEqual(main.XData, 1:4);
+            testCase.verifyEqual(main.YData, expected, RelTol=1e-8);
+            testCase.verifyEqual(main.YData(end), app.Table.CooksDistance(row), RelTol=1e-8);
+            limit = findall(app.Axes.Drill, 'Tag', 'DrillLimit');
+            testCase.verifyEqual(limit.YData, [4 4] / n, RelTol=1e-12);
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "conditional");
+            % A test row has none: the plot says so.
+            app.selectSample(testRow(d, 1));
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "calibration rows");
+            % Models without Cook's distance say why.
+            kernel = fit(patworks.regression.KernelPLS(NumComponents=2, Kernel="rbf"), cal, y);
+            testCase.verifyNotEqual(testCase.launch(kernel, d).Available.cookspath, "");
+        end
+
+        function residualDistributionOfEveryCohort(testCase)
+            % PLSInspector's residual distribution: density histograms of
+            % the residuals (computed here) on one set of bins that holds
+            % every residual, and the normal curve of the calibration
+            % mean and SD (N-1).
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            test = d.role("test");
+            app = testCase.launch(fitted, d);
+            app.showDrill("residualdist");
+            testCase.verifyEqual(app.Available.residualdist, "");
+            calResidual = cal.Y(:, 1) - predict(fitted, cal.X);
+            testResidual = test.Y(:, 1) - predict(fitted, test.X);
+            main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
+            second = findall(app.Axes.Drill, 'Tag', 'DrillSecond');
+            edges = unique(main.XData);
+            testCase.verifyLessThanOrEqual(edges(1), min([calResidual; testResidual]));
+            testCase.verifyGreaterThanOrEqual(edges(end), max([calResidual; testResidual]));
+            testCase.verifyEqual(diff(edges), repmat(edges(2) - edges(1), 1, numel(edges) - 1), RelTol=1e-9);
+            % The outline [0 h1 h1 h2 h2 ... hm hm 0]: every second value is a bar.
+            heights = main.YData(2:2:end - 1);
+            testCase.verifyEqual(heights, histcounts(calResidual, edges, 'Normalization', 'pdf'), ...
+                RelTol=1e-10, AbsTol=1e-12);
+            testCase.verifyEqual(sum(heights .* diff(edges)), 1, AbsTol=1e-10);
+            heights = second.YData(2:2:end - 1);
+            testCase.verifyEqual(heights, histcounts(testResidual, edges, 'Normalization', 'pdf'), ...
+                RelTol=1e-10, AbsTol=1e-12);
+            curve = findall(app.Axes.Drill, 'Tag', 'DrillMean');
+            m = sum(calResidual) / numel(calResidual);
+            s = sqrt(sum((calResidual - m) .^ 2) / (numel(calResidual) - 1));
+            testCase.verifyEqual(curve.YData, exp(-(curve.XData - m) .^ 2 / (2 * s ^ 2)) / (s * sqrt(2 * pi)), ...
+                RelTol=1e-10);
+            testCase.verifyEqual(string(app.Graphics.Legend.String), ...
+                ["Normal (calibration mean, SD)", "Calibration · " + cal.NumSamples, "Test · " + test.NumSamples]);
+            testCase.verifyEqual(max(curve.YData), 1 / (s * sqrt(2 * pi)), RelTol=1e-12);
+            % One test reference 1000 units off (a wrong unit, a -999
+            % sentinel): the bins stay within 3 calibration ranges, the
+            % row is counted in the end bin and named, and the curve still
+            % peaks at 1/(s·sqrt(2π)).
+            Y = d.Y;
+            row = testRow(d, 1);
+            Y(row, 1) = Y(row, 1) - 1000;
+            outlier = patworks.SpectralData(d.X, Axis=d.Axis, Y=Y, Samples=d.Samples);
+            bad = testCase.launch(fitted, outlier);
+            bad.showDrill("residualdist");
+            main = findall(bad.Axes.Drill, 'Tag', 'DrillMain');
+            second = findall(bad.Axes.Drill, 'Tag', 'DrillSecond');
+            edges = unique(main.XData);
+            span = max(calResidual) - min(calResidual);
+            testCase.verifyGreaterThanOrEqual(edges(1), min(calResidual) - 3 * span - (edges(2) - edges(1)));
+            testCase.verifyLessThanOrEqual(edges(end), max(calResidual) + 3 * span + (edges(2) - edges(1)));
+            testCase.verifyLessThan(numel(edges) - 1, 200);
+            heights = main.YData(2:2:end - 1);
+            testCase.verifyEqual(heights, histcounts(calResidual, edges, 'Normalization', 'pdf'), ...
+                RelTol=1e-10, AbsTol=1e-12);
+            heights = second.YData(2:2:end - 1);
+            testCase.verifyEqual(sum(heights .* diff(edges)), 1, AbsTol=1e-10);
+            testCase.verifyGreaterThan(heights(1), 0, 'The far row is counted in the first bin.');
+            curve = findall(bad.Axes.Drill, 'Tag', 'DrillMean');
+            testCase.verifyEqual(max(curve.YData), 1 / (s * sqrt(2 * pi)), RelTol=0.01);
+            testCase.verifySubstring(string(bad.Graphics.Header.Info), "1 other row(s) beyond 3 calibration ranges");
+            testCase.verifySubstring(string(second.DisplayName), "1 in the end bins");
+            % A classifier has no residuals.
+            iris = irisWithTest();
+            irisCal = iris.role("calibration");
+            plsda = fit(patworks.classification.PLSDA(NumComponents=2), irisCal, string(irisCal.classLabels()));
+            testCase.verifySubstring(testCase.launch(plsda, iris).Available.residualdist, "classifier");
+        end
+
+        function everyModelInputSpectrumByCohort(testCase)
+            % PLSInspector's inspectSpectra beside the diagnostics: one
+            % stack per cohort, every row in it, the selection highlighted.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            calRows = find(app.Table.Training);
+            testRows = find(~app.Table.Training);
+            app.selectSamples([calRows(2); testRows(1)]);
+            app.showDrill("spectra");
+            p = d.NumVariables;
+            unstack = @(h) reshape(h.YData, p + 1, []).';
+            calBand = unstack(findall(app.Axes.Drill, 'Tag', 'DrillCalBand'));
+            testBand = unstack(findall(app.Axes.Drill, 'Tag', 'DrillTestBand'));
+            highlight = unstack(findall(app.Axes.Drill, 'Tag', 'DrillHighlight'));
+            testCase.verifyEqual(calBand(:, 1:p), d.X(calRows, :));
+            testCase.verifyEqual(testBand(:, 1:p), d.X(testRows, :));
+            testCase.verifyEqual(highlight(:, 1:p), d.X(sort([calRows(2); testRows(1)]), :));
+            testCase.verifyEqual(string(app.Graphics.Legend.String), ...
+                ["Calibration · " + numel(calRows), "Test · " + numel(testRows), "Selected · 2"]);
+            testCase.verifyNotEqual(string(app.Graphics.Legend.Location), "best");
+        end
+
+        function freeDiagnosticScatterOfAnyColumns(testCase)
+            % PLSInspector's showDiagnostic: any two numeric columns of the
+            % table (or of the samples), coloured by a third (viridis, low
+            % to high); rows without a value are left out.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            columns = app.DiagnosticColumns;
+            testCase.verifyTrue(all(ismember(["Leverage", "Q", "T2", "Residual", "CooksDistance"], columns)));
+            app.showDiagnostic("Leverage", "Q", "Residual");
+            testCase.verifyEqual(app.MapKind, "free");
+            testCase.verifyEqual(app.DiagnosticAxes, ["Leverage", "Q", "Residual"]);
+            T = app.Table;
+            view = app.Views.Map;
+            testCase.verifyEqual(view.X(:), T.Leverage);
+            testCase.verifyEqual(view.Y(:), T.Q);
+            map = patworks.plotting.internal.colorMap("viridis");
+            r = T.Residual;
+            testCase.verifyEqual(view.Colors(r == min(r), :), map(1, :));
+            testCase.verifyEqual(view.Colors(r == max(r), :), map(end, :));
+            % Cook's distance is NaN for test rows: they are left out.
+            app.showDiagnostic("Row", "CooksDistance");
+            testCase.verifyEqual(view.X(:), find(T.Training));
+            testCase.verifyEqual(view.Y(:), T.CooksDistance(T.Training));
+            testCase.verifySubstring(string(view.InfoString), "left out");
+            % The point clicked selects its row of the data.
+            rows = find(T.Training);
+            view.simulateGesture("normal", [view.X(4), view.Y(4)]);
+            testCase.verifyEqual(app.Selected, rows(4));
+            testCase.verifyError(@() app.showDiagnostic("Nope", "Q"), 'patworks:app:UnknownView');
+            % A view: a Restore reopens it.
+            again = testCase.launch(fitted, d, Restore=app.result().Restore);
+            testCase.verifyEqual(again.DiagnosticAxes, ["Row", "CooksDistance", "cohort"]);
+            testCase.verifyEqual(again.MapKind, "free");
+        end
+
+        function summaryNamesTheStepsAndHoldsTheVariance(testCase)
+            % PLSInspector's summary: the variance per LV and its totals,
+            % the steps (StepNames=), and summarizeWorkflow called here
+            % with the calibration rows and the test rows.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            test = d.role("test");
+            app = testCase.launch(fitted, d, StepNames="Beer PLS");
+            S = app.summary();
+            testCase.verifyEqual(S.Model, app.ModelLabel);
+            testCase.verifyEqual(S.Steps.Name, "Beer PLS");
+            testCase.verifyEqual(S.Steps.Class, "patworks.regression.PLS");
+            testCase.verifyEqual(S.Variance, app.Variance);
+            testCase.verifyEqual(S.TotalXVariance, 100 * sum(fitted.ExplainedXVarianceRatio), RelTol=1e-10);
+            testCase.verifyEqual(S.TotalYVariance, 100 * sum(fitted.ExplainedYVarianceRatio), RelTol=1e-10);
+            expected = patworks.diagnostics.summarizeWorkflow(fitted, cal.X, cal.Y(:, 1), ...
+                SampleIDs=string(cal.SampleID), Axis=d.Axis, AxisUnits=string(d.AxisUnits), Confidence=0.95, ...
+                XTest=test.X, YTest=test.Y(:, 1), TestSampleIDs=string(test.SampleID));
+            testCase.verifyTrue(isequaln(S.Workflow, expected));
+            testCase.verifyError(@() patworks.app.Diagnostics(fitted, d, StepNames=["a" "b"], Visible="off"), ...
+                'patworks:app:StepNames');
+        end
     end
 
     methods (Test)
@@ -1583,6 +1906,17 @@ function [xShare, yShare] = nipalsShares(X, y, count)
         X = X - t * p.';
         y = y - t * q;
     end
+end
+
+function u = innerU(fitted, y, scores, component)
+    % Deflated y scores of one component (PLS1): the scaled responses,
+    % deflated by every earlier component, over the Y loading.
+    residual = (y - fitted.YMean) ./ fitted.YStd;
+    q = fitted.YLoadings;
+    for a = 1:component - 1
+        residual = residual - scores(:, a) * q(:, a).';
+    end
+    u = residual * q(:, component) / (q(:, component).' * q(:, component));
 end
 
 function row = testRow(d, k)

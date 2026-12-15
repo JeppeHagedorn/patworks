@@ -833,6 +833,7 @@
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "FittedName", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "StepNames", "kind": "namevalue", "type": ["string"]},
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
@@ -842,13 +843,27 @@
   "patworks.app.Diagnostics.showMap": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
-      {"name": "kind", "kind": "required", "type": ["choices={'williams','t2q','cooks','scores','simca','alphas','weights','neighbors'}"]}
+      {"name": "kind", "kind": "required", "type": ["choices={'williams','t2q','cooks','scores','simca','alphas','weights','neighbors','qresidual','free'}"]}
     ]
   },
   "patworks.app.Diagnostics.showDrill": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
-      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','qq','spectrum','loadings','variance','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale'}"]}
+      {"name": "kind", "kind": "required", "type": ["choices={'qcontrib','t2contrib','lvpath','inner','qq','spectrum','loadings','variance','coefficients','lengthscales','treeimportance','loss','importance','shapley','pdp','ale','xweights','rotations','residualdist','cookspath','spectra'}"]}
+    ]
+  },
+  "patworks.app.Diagnostics.showDiagnostic": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "x", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "y", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "colorBy", "kind": "ordered", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Diagnostics.setYScoreMode": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "mode", "kind": "required", "type": ["choices={'deflated','unit-direction','direct-scores','projection'}"]}
     ]
   },
   "patworks.app.Diagnostics.showComponents": {

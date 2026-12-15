@@ -26,7 +26,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %        loadings of the fitted object; the X and Y variance explained
     %        per latent variable (PLS, PLS-DA, PCR) and the normal Q-Q plot
     %        of the studentized residuals of the calibration rows (PLS,
-    %        PCR, KernelPLS).
+    %        PCR, KernelPLS); Q against the y residual, Cook's distance of
+    %        a calibration row for 1 to A components (PLS, PCR), the X
+    %        weights and rotations, and the inner relation of every cohort.
+    %        For any model: the residual distribution (regression), every
+    %        model-input spectrum by cohort, and a free scatter of any two
+    %        numeric columns of the table or the samples, coloured by a third.
     %     3. Parameters of the fitted object: coefficients over the axis,
     %        kernel models' dual coefficients and support vectors, k-NN
     %        neighbours, tree importance and boosting loss, Gaussian-process
@@ -66,6 +71,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                      default: found from the fitted class). It sets
     %                      the views the catalogue lists for the model and
     %                      the model the cross-validation refits
+    %       StepNames    - one name per step of FITTED, used by summary
+    %                      (default: the class names)
     %       Recipe       - the unfitted preprocessing Pipeline of FITTED
     %                      (needed to cross-validate a Pipeline with steps)
     %       Splits       - makeSplits struct over the calibration rows
@@ -90,7 +97,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      Shift+drag, A, Shift+A)
     %       showMap(APP, KIND)           - sample map: "williams", "t2q",
     %                                      "cooks", "scores", "simca",
-    %                                      "alphas", "weights", "neighbors"
+    %                                      "alphas", "weights", "neighbors",
+    %                                      "qresidual", "free"
+    %       showDiagnostic(APP, X, Y, C) - free scatter of two numeric
+    %                                      columns (DiagnosticColumns),
+    %                                      coloured by C ("cohort")
     %       showPredictions(APP, KIND)   - "predicted" or "residuals"
     %                                      (classifiers: "score")
     %       residualsAgainst(APP, WHAT)  - "reference", "row" or a numeric
@@ -103,9 +114,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      "lengthscales",
     %                                      "treeimportance", "loss",
     %                                      "importance", "shapley", "pdp",
-    %                                      "ale"
+    %                                      "ale", "xweights", "rotations",
+    %                                      "residualdist", "cookspath",
+    %                                      "spectra"
     %       setComponent(APP, K)         - the component of the inner
-    %                                      relation and the loadings
+    %                                      relation, the loadings, the X
+    %                                      weights and the X rotations
+    %       setYScoreMode(APP, MODE)     - y scores of the inner relation:
+    %                                      "deflated", "unit-direction",
+    %                                      "direct-scores", "projection"
     %       showComponents(APP, [I J])   - the components of the scores
     %                                      map, x and y (X, Y step them)
     %       setClass(APP, LABEL)         - the class whose score is shown
@@ -132,6 +149,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      flags every selected row
     %       unflag(APP, ROWS)            - take flags back (U, Delete:
     %                                      every selected row)
+    %       summary(APP)                 - model, steps, explained
+    %                                      variance, limits and
+    %                                      summarizeWorkflow in one struct
     %       resetView(APP), result(APP), generateCode(APP), commit, undo,
     %       redo, close
     %
@@ -139,7 +159,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       Task, ModelLabel, Table, Limits, Flags, Proposal, Selected,
     %       Selection, Variance, Available (why each view is or is not
     %       available), MapKind, PredictionKind, ResidualAxis, DrillKind,
-    %       Component, ScoreComponents, ClassLabel, Method, Explain,
+    %       Component, ScoreComponents, DiagnosticColumns, DiagnosticAxes,
+    %       YScoreMode, ClassLabel, Method, Explain,
     %       IsRunning, Status, IsDirty, Timings
     %
     %   Notes:
@@ -196,6 +217,24 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       (Φ⁻¹(0.75), Q3), Q1 and Q3 the sorted residuals interpolated at
     %       p = 0.25 and 0.75. The selected rows are ringed.
     %
+    %       Inner relation (lower plot "inner", PLS): t against u of the
+    %       component (plsInnerRelations with YScoreMode) of the
+    %       calibration rows and, projected into the fitted model (nothing
+    %       is fitted on them), of the other rows with a reference, each
+    %       cohort in its marker; the line is the least-squares fit of u on
+    %       t of the calibration rows. Cook's distance by components
+    %       (lower plot "cookspath", PLS and PCR): the selected calibration
+    %       row's Cook's distance for 1 to A components of
+    %       regressionInfluence, Method "conditional" (the fitted
+    %       components fixed), with the 4/N screening line. Residual
+    %       distribution (lower plot "residualdist", regression): a density
+    %       histogram of the fitted residuals of the calibration rows
+    %       (histcounts' automatic bins), the other rows with a reference
+    %       on the same bins (extended to cover them, at most 3 calibration
+    %       ranges out: a residual beyond is counted in the end bin and
+    %       counted in the info line), and the normal curve of the
+    %       calibration mean and SD (N−1 divisor).
+    %
     %       Selection: a click selects one sample; Shift+click adds or
     %       removes one, Shift+drag adds the samples in the box, A and
     %       Shift+A add the next or previous sample of the table; the
@@ -235,6 +274,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         Method        % Cook's distance: "conditional" or "refit"
         Explain       % Settings of the explanations (struct)
         ClassLabel    % Class whose score is shown and explained ("" for regression)
+        DiagnosticColumns % Numeric columns the free diagnostic scatter can show (Table, then Samples)
     end
 
     properties (SetAccess = private)
@@ -246,6 +286,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         DrillKind (1,1) string = "spectrum"  % Lower plot shown
         Component (1,1) double = 1           % Component of the inner relation and loadings
         ScoreComponents (1,2) double = [1 2] % Components of the scores map (x, y)
+        DiagnosticAxes (1,3) string = ["", "", "cohort"]   % Free diagnostic scatter: x, y and colour column
+        YScoreMode (1,1) string = "deflated" % y scores of the inner relation (plsInnerRelations YScoreMode)
         IsRunning (1,1) logical = false      % A Shapley, importance or refit run is in progress
     end
 
@@ -317,6 +359,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         Form = []
         Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'Table', "")
         Bundled (1,1) logical = false
+        StepNames = strings(1, 0)             % StepNames= (one per Pipeline step), or none
     end
 
     properties (Constant, Hidden)
@@ -325,19 +368,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % deficient PLS statistic and the effective robust orthogonal
         % cutoff (after 841d343).
         NumericsVersion = 2
-        MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors"]
+        MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors", ...
+            "qresidual", "free"]
         MapLabels = ["Leverage vs studentized residual", "T² vs Q", "Cook's distance", ...
             "Scores (fitted model)", "SIMCA class distances", "Dual coefficients", ...
-            "Robust weights", "k-NN neighbours"]
+            "Robust weights", "k-NN neighbours", "Q vs y residual", "Free diagnostic scatter"]
         DrillKinds = ["qcontrib", "t2contrib", "lvpath", "inner", "qq", "spectrum", "loadings", ...
             "variance", "coefficients", "lengthscales", "treeimportance", "loss", "importance", "shapley", ...
-            "pdp", "ale"]
+            "pdp", "ale", "xweights", "rotations", "residualdist", "cookspath", "spectra"]
         DrillLabels = ["Q contributions", "T² contributions", "Q and T² by components", ...
             "Inner relation", "Residual Q-Q plot", "Model-input spectrum", "Loadings", ...
             "Explained variance per LV", "Coefficients", ...
             "ARD length scales", "Tree importance", "Boosting loss", ...
             "Permutation importance", "Shapley values", "Partial dependence (PDP, ICE)", ...
-            "Accumulated local effects (ALE)"]
+            "Accumulated local effects (ALE)", "X weights", "X rotations", "Residual distribution", ...
+            "Cook's distance by components", "Model-input spectra (every row)"]
+        YScoreModes = ["deflated", "unit-direction", "direct-scores", "projection"]
     end
 
     methods
@@ -358,6 +404,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 options.VariableName {mustBeTextScalar} = ""
                 options.FittedName {mustBeTextScalar} = ""
                 options.YName {mustBeTextScalar} = ""
+                options.StepNames {mustBeText} = strings(1, 0)
                 options.Title {mustBeTextScalar} = "Diagnostics"
                 options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
                 options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
@@ -382,6 +429,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Triage = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.ExplainCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.readInputs(fitted, data, y, options);
+            obj.readStepNames(options.StepNames);
             obj.readModel(options.Estimator);
             obj.readCV(options.Recipe, options.Splits, options.Model);
             obj.OpenSeconds.Inputs = toc(started);
@@ -456,6 +504,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function value = get.Explain(obj)
             value = obj.State.Explain;
+        end
+
+        function value = get.DiagnosticColumns(obj)
+            value = obj.diagnosticColumns();
         end
 
         function value = get.ClassLabel(obj)
@@ -634,8 +686,94 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.refreshView("Scores " + components(1) + " vs " + components(2), 0, obj.SelectBudgetMs);
         end
 
+        function setYScoreMode(obj, mode)
+            %setYScoreMode - How the inner relation computes its y scores u
+            %   setYScoreMode(APP, MODE) with MODE "deflated" (default),
+            %   "unit-direction", "direct-scores" or "projection" (the
+            %   YScoreMode of patworks.diagnostics.plsInnerRelations;
+            %   "projection" gives the Y scores of transform(estimator, X,
+            %   Y), as PLSInspector's getYScores) and shows the inner
+            %   relation in the lower plot. A view setting: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+                mode {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            obj.YScoreMode = obj.member(mode, obj.YScoreModes, "y score mode");
+            obj.DrillKind = "inner";
+            obj.refreshView("Inner relation: " + obj.YScoreMode + " y scores", 0, obj.SelectBudgetMs);
+        end
+
+        function showDiagnostic(obj, x, y, colorBy)
+            %showDiagnostic - Free diagnostic scatter: any two numeric columns, coloured by a third
+            %   showDiagnostic(APP, X, Y) plots column Y against column X of
+            %   the sample table, or a numeric column of D.Samples (the
+            %   DiagnosticColumns property lists them), and switches the
+            %   sample map to it ("free"). showDiagnostic(APP, X, Y,
+            %   COLORBY) colours the points by a third column (viridis, low
+            %   to high; "cohort", the default, keeps the cohort colours).
+            %   Rows without a finite value of X or Y are left out and
+            %   counted in the info line. No limits are drawn (the Reduced
+            %   columns are over their limits: 1 is at the limit). A view
+            %   setting: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+                x {mustBeTextScalar}
+                y {mustBeTextScalar}
+                colorBy {mustBeTextScalar} = "cohort"
+            end
+            obj.requireWindow();
+            columns = obj.diagnosticColumns();
+            x = obj.member(x, columns, "column");
+            y = obj.member(y, columns, "column");
+            colorBy = obj.member(colorBy, ["cohort", columns], "colour column");
+            obj.DiagnosticAxes = [x, y, colorBy];
+            obj.MapKind = "free";
+            obj.refreshView("Free map: " + y + " vs " + x, 0, obj.SelectBudgetMs);
+        end
+
+        function value = summary(obj)
+            %SUMMARY - The model, its steps, its explained variance and its checks in one struct
+            %   S = SUMMARY(APP) returns a struct with
+            %       Model          - the model label ("PLS · 4 LV")
+            %       Steps          - table Step, Name (StepNames=, default
+            %                        the class) and Class of every step
+            %       Variance       - the Variance property ([] when the
+            %                        model defines none)
+            %       TotalXVariance, TotalYVariance - percent of the
+            %                        calibration X and Y the components
+            %                        explain (NaN without Variance)
+            %       Limits         - the Limits property
+            %       Workflow       - patworks.diagnostics.summarizeWorkflow
+            %                        of the fitted model on the calibration
+            %                        rows, with the other rows that have a
+            %                        reference (label) as its test rows and,
+            %                        once cross-validated, the CV result
+            %   Computed on request; not part of result(APP).
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+            end
+            steps = {obj.Fitted};
+            if isa(obj.Fitted, 'patworks.Pipeline')
+                steps = obj.Fitted.Steps;
+            end
+            classes = reshape(string(cellfun(@class, steps, 'UniformOutput', false)), [], 1);
+            names = classes;
+            if ~isempty(obj.StepNames)
+                names = reshape(obj.StepNames, [], 1);
+            end
+            value = struct('Model', obj.modelLabel(), 'Steps', table((1:numel(classes)).', names, classes, ...
+                'VariableNames', {'Step', 'Name', 'Class'}), 'Variance', obj.Variance, ...
+                'TotalXVariance', NaN, 'TotalYVariance', NaN, 'Limits', obj.View.Limits, ...
+                'Workflow', obj.workflowSummary());
+            if ~isempty(value.Variance)
+                value.TotalXVariance = value.Variance.XCumulative(end);
+                value.TotalYVariance = value.Variance.YCumulative(end);
+            end
+        end
+
         function setComponent(obj, k)
-            %setComponent - Component of the inner relation and the loadings
+            %setComponent - Component of the inner relation, the loadings, weights and rotations
             arguments
                 obj (1,1) patworks.app.Diagnostics
                 k (1,1) double {mustBeInteger, mustBePositive}
@@ -1209,6 +1347,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             fields = struct('MapKind', obj.MapKind, 'PredictionKind', obj.PredictionKind, ...
                 'ResidualAxis', obj.ResidualAxis, 'UseCV', obj.UseCV, 'DrillKind', obj.DrillKind, ...
                 'Component', obj.Component, 'ScoreComponents', obj.ScoreComponents, ...
+                'DiagnosticAxes', obj.DiagnosticAxes, 'YScoreMode', obj.YScoreMode, ...
                 'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
                 'CurrentID', current.SampleID, 'CurrentScan', current.Occurrence, ...
                 'TriageKeys', {keys(obj.Triage)}, ...
@@ -1229,6 +1368,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if isfield(fields, 'Component') && isnumeric(fields.Component) && isscalar(fields.Component)
                 obj.Component = fields.Component;
+            end
+            if isfield(fields, 'YScoreMode') && ismember(string(fields.YScoreMode), obj.YScoreModes)
+                obj.YScoreMode = string(fields.YScoreMode);
+            end
+            if isfield(fields, 'DiagnosticAxes') && numel(string(fields.DiagnosticAxes)) == 3
+                % Checked against the columns once the table exists (chooseDefaultViews).
+                obj.DiagnosticAxes = reshape(string(fields.DiagnosticAxes), 1, 3);
             end
             if isfield(fields, 'ScoreComponents') && isnumeric(fields.ScoreComponents) && ...
                     numel(fields.ScoreComponents) == 2 && fields.ScoreComponents(1) ~= fields.ScoreComponents(2) && ...
@@ -1813,6 +1959,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function chooseDefaultViews(obj)
             % The first map and lower plot this model has (kept from a Restore).
             obj.updateAvailability();
+            obj.chooseDiagnosticAxes();
             if obj.TaskName == "classification"
                 obj.PredictionKind = "score";
                 if ~ismember(obj.ResidualAxis, obj.residualAxes())
@@ -1982,7 +2129,57 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             else
                 a.qq = obj.columnReason("StudentizedResidual");
             end
+            % X weights and rotations over the model input (PLSInspector's
+            % loadings_weights and loadings_rotations).
+            a.xweights = obj.matrixReason("XWeights", "X weights");
+            a.rotations = obj.matrixReason("XRotations", "X rotations");
+            % The residuals of any regression model (Reference - Predicted).
+            a.residualdist = "";
+            if obj.TaskName == "classification"
+                a.residualdist = obj.className() + " is a classifier: it has no residuals, so no " + ...
+                    "residual distribution (it is for regression models).";
+            end
+            % Q against the y residual: the Q of sampleDiagnostics, regression only.
+            if obj.TaskName == "classification"
+                a.qresidual = obj.className() + " is a classifier: Q against the y residual is for " + ...
+                    "regression models (the T² vs Q map shows its Q).";
+            elseif triage ~= ""
+                a.qresidual = triage;
+            else
+                a.qresidual = obj.columnReason("Q");
+            end
+            % Cook's distance over the number of components: regressionInfluence (PLS, PCR).
+            a.cookspath = a.cooks;
+            if a.cookspath == "" && ~ismember(kind, ["pls", "pcr"])
+                a.cookspath = obj.className() + ": Cook's distance by number of components " + ...
+                    "(patworks.diagnostics.regressionInfluence) is defined for PLS and PCR.";
+            end
+            a.spectra = "";
+            a.free = "";
+            if isempty(obj.diagnosticColumns())
+                a.free = "The sample table has no numeric column to plot.";
+            end
             obj.Available = a;
+        end
+
+        function reason = matrixReason(obj, name, what)
+            % "" when the fitted object has property NAME with one row per
+            % model-input variable, else why not.
+            final = obj.Final;
+            reason = "";
+            if isa(final, 'patworks.regression.KernelPLS')
+                % Its rotations map centred kernel rows (one per calibration
+                % row) to scores: not a vector over the variables, even when
+                % there are as many calibration rows as variables.
+                reason = obj.className() + ": its " + what + " are over the kernel rows (one per " + ...
+                    "calibration row), not over the variables of the model input.";
+            elseif ~(isprop(final, name) && isnumeric(final.(name)) && ismatrix(final.(name)) && ...
+                    ~isempty(final.(name)))
+                reason = obj.className() + " has no " + what + " (" + name + ").";
+            elseif size(final.(name), 1) ~= obj.inputWidth()
+                reason = obj.className() + ": its " + what + " (" + name + ") are not over the " + ...
+                    "model input (" + size(final.(name), 1) + " rows, " + obj.inputWidth() + " variables).";
+            end
         end
 
         function reason = columnReason(obj, columns)
@@ -2654,6 +2851,113 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 {'Component', 'X', 'XCumulative', 'Y', 'YCumulative'});
         end
 
+        function columns = diagnosticColumns(obj)
+            % Numeric columns of the sample table, then numeric columns of
+            % D.Samples with another name (one value per row).
+            columns = strings(1, 0);
+            if isfield(obj.View, 'Table') && ~isempty(obj.View.Table)
+                T = obj.View.Table;
+                names = string(T.Properties.VariableNames);
+                keep = arrayfun(@(name) isnumeric(T.(name)) && size(T.(name), 2) == 1, names);
+                columns = names(keep);
+            end
+            samples = obj.Data.Samples;
+            for name = string(samples.Properties.VariableNames)
+                value = samples.(name);
+                if isnumeric(value) && isreal(value) && size(value, 2) == 1 && ~ismember(name, columns) && ...
+                        name ~= "cohort"
+                    columns(end+1) = name; %#ok<AGROW>
+                end
+            end
+        end
+
+        function values = diagnosticValues(obj, name)
+            % One value per row of the data: a table column, else a Samples column.
+            T = obj.View.Table;
+            if ~isempty(T) && ismember(name, string(T.Properties.VariableNames))
+                values = double(T.(name));
+            else
+                values = double(obj.Data.Samples.(name));
+            end
+            values = reshape(values, [], 1);
+        end
+
+        function chooseDiagnosticAxes(obj)
+            % The axes of the free scatter: kept when they are columns of
+            % this table (a Restore), else the first pair this model fills.
+            columns = obj.diagnosticColumns();
+            current = obj.DiagnosticAxes;
+            if all(ismember(current(1:2), columns)) && ismember(current(3), ["cohort", columns])
+                return
+            end
+            pairs = ["Leverage", "CooksDistance"; "T2", "Q"; "Reference", "Residual"; ...
+                "ScoreDistance", "StandardizedResidual"];
+            chosen = strings(1, 2);
+            for k = 1:size(pairs, 1)
+                if all(ismember(pairs(k, :), columns)) && ...
+                        any(isfinite(obj.diagnosticValues(pairs(k, 1))) & isfinite(obj.diagnosticValues(pairs(k, 2))))
+                    chosen = pairs(k, :);
+                    break
+                end
+            end
+            if chosen(1) == "" && numel(columns) >= 2
+                chosen = columns(1:2);
+            elseif chosen(1) == "" && isscalar(columns)
+                chosen = [columns columns];
+            end
+            obj.DiagnosticAxes = [chosen, "cohort"];
+        end
+
+        function readStepNames(obj, names)
+            % StepNames=: one name per step of the fitted model.
+            names = reshape(string(names), 1, []);
+            if isempty(names)
+                return
+            end
+            count = 1;
+            if isa(obj.Fitted, 'patworks.Pipeline')
+                count = numel(obj.Fitted.Steps);
+            end
+            if numel(names) ~= count
+                error('patworks:app:StepNames', ...
+                    'StepNames must give one name per step of the fitted model (%d).', count);
+            end
+            obj.StepNames = names;
+        end
+
+        function value = workflowSummary(obj)
+            % summarizeWorkflow on the calibration rows; the other rows with
+            % a reference (label) are its test rows; the CV once it is run.
+            D = obj.Data;
+            if obj.TaskName == "classification"
+                Y = obj.Truth;
+                known = ~ismissing(Y) & strlength(Y) > 0;
+            else
+                Y = D.Y(:, obj.ModelColumns);
+                known = all(isfinite(Y), 2);
+            end
+            ids = string(D.SampleID);
+            test = ~obj.IsCal & known;
+            args = {'SampleIDs', ids(obj.IsCal), 'Axis', reshape(double(D.Axis), 1, []), ...
+                'AxisUnits', string(D.AxisUnits), 'Confidence', obj.Confidence};
+            if any(test)
+                args = [args, {'XTest', D.X(test, :), 'YTest', Y(test, :), 'TestSampleIDs', ids(test)}];
+            end
+            if obj.State.CV && ~isempty(obj.CVResult)
+                args = [args, {'CrossValidation', obj.CVResult}];
+            end
+            value = patworks.diagnostics.summarizeWorkflow(obj.Fitted, D.X(obj.IsCal, :), ...
+                Y(obj.IsCal, :), args{:});
+        end
+
+        function path = cooksPath(obj)
+            % Cook's distance of every calibration row for 1 to A components
+            % (regressionInfluence, conditional: the fitted LVs fixed).
+            D = obj.triageData();
+            path = patworks.diagnostics.regressionInfluence(obj.Fitted, D.X(obj.IsCal, :), ...
+                D.Y(obj.IsCal, :), Metadata=obj.Meta, Method="conditional", NJobs=1);
+        end
+
         function stable = stableComponents(obj)
             % The components the statistics use: Limits.StableComponents of
             % sampleDiagnostics, else the fit's MaxStableComponents, else all.
@@ -3025,6 +3329,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
         end
 
+        function text = cohortText(obj, rows)
+            % "Calibration · 40", "Test/Monitoring · 12": the cohorts of ROWS and their count.
+            rows = reshape(rows, [], 1);
+            text = strjoin(unique(obj.Cohort(rows), 'stable').', "/") + " · " + numel(rows);
+        end
+
         function text = statisticsText(obj, row)
             % The reason box: the statistics of the row at this moment.
             T = obj.View.Table;
@@ -3217,7 +3527,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % with the text (syncControls), never 'fit': a 'fit' row
             % measured while the hidden window got its size moved every
             % row under it (AppLayoutStabilityTest on Windows).
-            side.RowHeight = {row, row, heading, row, row, row, row, row, row, heading, 'fit', ...
+            side.RowHeight = {row, row, heading, row, row, row, row, row, row, row, row, heading, 'fit', ...
                 2 * row + T.Spacing / 2, heading, 4 * 16, row, 5 * row};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -3248,6 +3558,25 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'Value', min(obj.ScoreComponents(2), limit), ...
                 'Tooltip', 'Component on y of the scores map (Y, Shift+Y)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onPairEdited(2, source.Value)));
+            % The columns of the free diagnostic scatter: x, y and colour.
+            freeRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', '1x'}, plain{:});
+            columns = obj.diagnosticColumns();
+            if isempty(columns)
+                columns = "";
+            end
+            tips = ["Free diagnostic scatter: the column on x", "Free diagnostic scatter: the column on y", ...
+                "Free diagnostic scatter: colour by a column (viridis) or by cohort"];
+            tags = ["FreeX", "FreeY", "FreeColor"];
+            for k = 1:3
+                items = columns;
+                if k == 3
+                    items = ["cohort", columns];
+                end
+                prefix = ["x: ", "y: ", "colour: "];
+                obj.UI.(tags(k)) = uidropdown(freeRow, 'Tag', char(tags(k)), ...
+                    'Items', cellstr(prefix(k) + items), 'ItemsData', cellstr(items), 'Tooltip', char(tips(k)), ...
+                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onFreeEdited(k, source.Value)));
+            end
             predictionRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', 'fit'}, plain{:});
             uilabel(predictionRow, 'Text', 'Predictions', 'FontColor', T.Text);
             obj.UI.Predictions = uidropdown(predictionRow, 'Tag', 'PredictionKind', ...
@@ -3269,8 +3598,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showDrill(source.Value)));
             obj.UI.Component = uispinner(drillRow, 'Tag', 'Component', 'Limits', [1 max(2, obj.numComponents())], ...
                 'Step', 1, 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Value', 1, ...
-                'Tooltip', 'Component of the inner relation and the loadings', ...
+                'Tooltip', 'Component of the inner relation, the loadings, weights and rotations', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setComponent(source.Value)));
+            obj.UI.YScoreMode = uidropdown(labelled(side, 'Inner y scores'), 'Tag', 'YScoreMode', ...
+                'Items', cellstr(obj.YScoreModes), 'ItemsData', cellstr(obj.YScoreModes), ...
+                'Tooltip', 'How the inner relation computes u (YScoreMode of plsInnerRelations)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setYScoreMode(source.Value)));
             if obj.TaskName == "classification"
                 obj.UI.Class = uidropdown(labelled(side, 'Class'), 'Tag', 'ClassLabel', ...
                     'Items', cellstr(obj.Classes), 'ItemsData', cellstr(obj.Classes), ...
@@ -3398,6 +3731,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.UI.Component.Value ~= obj.Component
                 obj.UI.Component.Value = obj.Component;
             end
+            freeTags = ["FreeX", "FreeY", "FreeColor"];
+            for k = 1:3
+                setValue(obj.UI.(freeTags(k)), obj.DiagnosticAxes(k));
+                obj.UI.(freeTags(k)).Enable = matlab.lang.OnOffSwitchState(obj.Available.free == "");
+            end
+            setValue(obj.UI.YScoreMode, obj.YScoreMode);
+            obj.UI.YScoreMode.Enable = matlab.lang.OnOffSwitchState(obj.Available.inner == "");
             pairOn = matlab.lang.OnOffSwitchState(obj.Available.scores == "" && obj.stableComponents() >= 2);
             limit = max(obj.UI.ScoreX.Limits(2), 2);
             spinners = [obj.UI.ScoreX, obj.UI.ScoreY];
@@ -3520,7 +3860,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             kind = obj.MapKind;
             reason = obj.Available.(kind);
             key = kind + "|" + obj.State.Method + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
-                strjoin(string(obj.ScoreComponents), ",");
+                strjoin(string(obj.ScoreComponents), ",") + "|" + strjoin(obj.DiagnosticAxes, ",");
             if kind == "neighbors"
                 key = key + "|" + obj.State.Selected + "|" + obj.predictionKey();
             end
@@ -3558,7 +3898,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 view.setLimitCurve(limits.CurveX, limits.CurveY, curveName);
                 view.setSecondCurve(limits.Curve2X, limits.Curve2Y, limits.Curve2Name);
-                view.setZeroLines(limits.Zero, "y");
+                view.setZeroLines(limits.Zero, limits.ZeroWhich);
                 obj.Axes.Map.XLabel.String = labels(1);
                 obj.Axes.Map.YLabel.String = labels(2);
                 view.setInfo(labels(3));
@@ -3575,7 +3915,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             rows = (1:n).';
             aids = struct('X', NaN, 'Y', NaN, 'Name', "", 'CurveX', [], 'CurveY', [], 'CurveName', "", ...
                 'Curve2X', [], 'Curve2Y', [], 'Curve2Name', "", ...
-                'Zero', false, 'Colors', [], 'KeyNames', strings(0, 1), 'KeyColors', zeros(0, 3));
+                'Zero', false, 'ZeroWhich', "y", 'Colors', [], 'KeyNames', strings(0, 1), 'KeyColors', zeros(0, 3));
             T = obj.View.Table;
             L = obj.View.Limits;
             label = obj.modelLabel();
@@ -3723,6 +4063,42 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     y = reshape(obj.Final.TrainingWeights, [], 1);
                     labels = ["Row of the data (calibration)", "Robust weight", ...
                         "Weights of the robust fit: low weights were down-weighted"];
+                case "qresidual"
+                    % PLSInspector's distances_q_y_residuals: the Q of every
+                    % row against its y residual, with the Q limit. Rows
+                    % without a reference have no residual: left out.
+                    rows = find(isfinite(T.Residual) & isfinite(T.Q));
+                    x = T.Residual(rows);
+                    y = T.Q(rows);
+                    aids.Y = L.QCritical;
+                    aids.Name = sprintf('%g %% Q limit', 100 * L.Confidence);
+                    aids.Zero = true;
+                    aids.ZeroWhich = "x";
+                    info = string(sprintf('Q against the y residual · Q limit %.3g', L.QCritical));
+                    if numel(rows) < n
+                        info = info + " · " + (n - numel(rows)) + " row(s) without a reference left out";
+                    end
+                    labels = ["y residual (reference − predicted)", label + " Q", info];
+                case "free"
+                    names = obj.DiagnosticAxes;
+                    xAll = obj.diagnosticValues(names(1));
+                    yAll = obj.diagnosticValues(names(2));
+                    rows = find(isfinite(xAll) & isfinite(yAll));
+                    if isempty(rows)
+                        error('patworks:app:NoValues', 'No row has a value of both %s and %s.', names(1), names(2));
+                    end
+                    x = xAll(rows);
+                    y = yAll(rows);
+                    info = names(2) + " against " + names(1);
+                    if numel(rows) < n
+                        info = info + " · " + (n - numel(rows)) + " row(s) without a value left out";
+                    end
+                    if names(3) ~= "cohort"
+                        values = obj.diagnosticValues(names(3));
+                        [aids.Colors, aids.KeyNames, aids.KeyColors] = valueColors(values(rows), names(3));
+                        info = info + " · coloured by " + names(3) + " (viridis, low to high)";
+                    end
+                    labels = [names(1), names(2), info];
                 otherwise   % neighbors
                     [x, y, xLabel, yLabel] = obj.predictionData();
                     labels = [xLabel, yLabel, "Select a sample to see its " + obj.Final.NumNeighbors + ...
@@ -4006,6 +4382,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 strjoin(string(obj.State.ShapleyRows.'), ",");
             if kind == "qq"
                 key = key + "|" + strjoin(string(obj.State.Selection.'), ",") + "|" + obj.State.Method;
+            elseif kind == "spectra"
+                key = key + "|" + strjoin(string(obj.State.Selection.'), ",");
+            elseif kind == "inner"
+                key = key + "|" + obj.YScoreMode;
             end
             if key == obj.Drawn.Drill
                 return
@@ -4028,7 +4408,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 g.Prompt.Visible = 'on';
                 g.Header.setInfo(' ');
             end
-            visible = [g.Band, g.Mean, g.Main, g.Second, g.CumX, g.CumY, g.Points, g.Ring, g.Limit];
+            visible = drillLines(g);
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
                 arrayfun(@(h) strlength(string(h.DisplayName)) > 0, visible));
             % One legend, made with the plot (buildDrill), gets the drawn
@@ -4055,7 +4435,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             g = obj.Graphics;
             ax = g.Axes;
             reason = "";
-            needRow = ["qcontrib", "t2contrib", "lvpath"];
+            needRow = ["qcontrib", "t2contrib", "lvpath", "cookspath"];
             if ismember(kind, needRow) && row == 0
                 reason = "Select a sample (click a point, a table row, or ↑ ↓) to see its " + ...
                     lower(obj.DrillLabels(obj.DrillKinds == kind)) + ".";
@@ -4113,20 +4493,61 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     g.Header.setInfo(obj.rowLabel(row) + " with 1 to " + path.Components(end) + ...
                         " components (patworks.diagnostics.latentDiagnostics)");
                 case "inner"
-                    inner = obj.cached('Inner', @() obj.innerRelations());
-                    a = min(obj.Component, size(inner.XScores, 2));
-                    t = inner.XScores(:, a);
-                    u = inner.YScores(:, a);
-                    set(g.Points, 'XData', t, 'YData', u, 'DisplayName', 'Calibration rows');
+                    % Calibration rows and, projected into the fitted model,
+                    % the other rows with a reference (each cohort in its
+                    % marker); the least-squares line of the calibration rows.
+                    mode = obj.YScoreMode;
+                    inner = obj.cached(char(matlab.lang.makeValidName("Inner_" + mode)), ...
+                        @() obj.innerRelations(mode));
+                    cal = inner.Calibration;
+                    a = min(obj.Component, size(cal.XScores, 2));
+                    if ~cal.ValidComponents(a)
+                        reason = "Component " + a + ": " + cal.InvalidReasons(a);
+                        return
+                    end
+                    t = cal.XScores(:, a);
+                    u = cal.YScores(:, a);
                     calRows = find(obj.IsCal);
+                    set(g.Points, 'XData', t, 'YData', u, 'DisplayName', char(obj.cohortText(calRows)));
+                    reach = t;
+                    tNew = zeros(0, 1);
+                    uNew = zeros(0, 1);
+                    if ~isempty(inner.Other)
+                        tNew = inner.Other.XScores(:, a);
+                        uNew = inner.Other.YScores(:, a);
+                        isVal = ismember(obj.CohortKey(inner.Rows), ["validation", "val"]);
+                        targets = [g.TestPoints, g.ValPoints];
+                        parts = {~isVal, isVal};
+                        for k = 1:2
+                            if any(parts{k})
+                                set(targets(k), 'XData', tNew(parts{k}), 'YData', uNew(parts{k}), ...
+                                    'DisplayName', char(obj.cohortText(inner.Rows(parts{k}))));
+                            end
+                        end
+                        reach = [t; tNew];
+                    end
+                    used = isfinite(t) & isfinite(u);
+                    if nnz(used) >= 2
+                        coefficients = [ones(nnz(used), 1), t(used)] \ u(used);
+                        ends = [min(reach), max(reach)];
+                        set(g.Mean, 'XData', ends, 'YData', coefficients(1) + coefficients(2) * ends, ...
+                            'DisplayName', 'Least squares (calibration rows)');
+                    end
                     at = find(calRows == row, 1);
                     if ~isempty(at)
                         set(g.Ring, 'XData', t(at), 'YData', u(at), 'DisplayName', char(obj.Keys.label(row)));
+                    elseif any(inner.Rows == row)
+                        at = find(inner.Rows == row, 1);
+                        set(g.Ring, 'XData', tNew(at), 'YData', uNew(at), 'DisplayName', char(obj.Keys.label(row)));
                     end
                     ax.XLabel.String = "t" + a + " (X score)";
-                    ax.YLabel.String = "u" + a + " (y score)";
-                    g.Header.setInfo("Inner relation of component " + a + ...
-                        " (patworks.diagnostics.plsInnerRelations); calibration rows only");
+                    ax.YLabel.String = "u" + a + " (y score, " + mode + ")";
+                    info = "Inner relation of component " + a + " (patworks.diagnostics.plsInnerRelations, " + ...
+                        "YScoreMode " + mode + "); line: least squares of the calibration rows";
+                    if ~isempty(inner.Rows)
+                        info = info + "; " + numel(inner.Rows) + " new rows projected";
+                    end
+                    g.Header.setInfo(info);
                 case "qq"
                     T = obj.View.Table;
                     calRows = find(T.Training);
@@ -4190,6 +4611,132 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "X loading";
                     g.Header.setInfo(label + " · X loadings of component " + a + " (fitted object)");
+                case {"xweights", "rotations"}
+                    % PLSInspector's loadings_weights and loadings_rotations:
+                    % the weights W and the rotations R (t = X0·R) of a component.
+                    if kind == "xweights"
+                        values = obj.Final.XWeights;
+                        name = "X weight";
+                    else
+                        values = obj.Final.XRotations;
+                        name = "X rotation";
+                    end
+                    a = min(obj.Component, size(values, 2));
+                    set(g.Main, 'XData', obj.modelAxis(size(values, 1)), 'YData', values(:, a).', ...
+                        'DisplayName', char(name + " " + a));
+                    g.Zero.Visible = 'on';
+                    ax.XLabel.String = obj.axisLabel(true);
+                    ax.YLabel.String = name;
+                    if kind == "xweights"
+                        g.Header.setInfo(label + " · X weights w of component " + a + " (fitted object, XWeights)");
+                    else
+                        input = "the centred model input";
+                        if isprop(obj.Final, 'Scale') && isequal(obj.Final.Scale, true)
+                            input = "the centred and scaled model input, (x − XMean)./XStd,";
+                        end
+                        g.Header.setInfo(label + " · X rotations r of component " + a + ": its scores are " + ...
+                            input + " times r (fitted object, XRotations)");
+                    end
+                case "residualdist"
+                    % PLSInspector's residual distribution: a density
+                    % histogram of the fitted residuals of the calibration
+                    % rows with the normal curve of their mean and SD (N-1),
+                    % and the new rows with a reference on the same bins.
+                    T = obj.View.Table;
+                    residual = double(T.Residual);
+                    calibration = residual(obj.IsCal & isfinite(residual));
+                    others = find(~obj.IsCal & isfinite(residual));
+                    if numel(calibration) < 3
+                        reason = "Too few calibration residuals (" + numel(calibration) + ") for a distribution.";
+                        return
+                    end
+                    % The other rows are binned within 3 calibration ranges
+                    % of the calibration residuals: one beyond (a wrong
+                    % unit, a -999 sentinel) is counted in the end bin on
+                    % its side, so it can never stretch the bins.
+                    [edges, low, high] = residualEdges(calibration, residual(others));
+                    shown = min(max(residual(others), low), high);
+                    beyond = nnz(residual(others) < low | residual(others) > high);
+                    [xs, ys] = outline(edges, histcounts(calibration, edges, 'Normalization', 'pdf'));
+                    set(g.Main, 'XData', xs, 'YData', ys, 'DisplayName', char(obj.cohortText(find(obj.IsCal))));
+                    if ~isempty(others)
+                        [xs, ys] = outline(edges, histcounts(shown, edges, 'Normalization', 'pdf'));
+                        name = obj.cohortText(others);
+                        if beyond > 0
+                            name = name + " (" + beyond + " in the end bins)";
+                        end
+                        set(g.Second, 'XData', xs, 'YData', ys, 'LineStyle', '--', 'DisplayName', char(name));
+                    end
+                    m = mean(calibration);
+                    sd = std(calibration);
+                    if sd > 0
+                        % Sampled at SD/20 over ±4 SD, its peak at the mean.
+                        xs = m + sd * (-4:0.05:4);
+                        set(g.Mean, 'XData', xs, 'YData', exp(-0.5 * ((xs - m) / sd) .^ 2) / (sd * sqrt(2 * pi)), ...
+                            'DisplayName', 'Normal (calibration mean, SD)');
+                    end
+                    ax.XLabel.String = "Residual (reference − predicted)";
+                    ax.YLabel.String = "Density";
+                    info = string(sprintf(['%s · fitted residuals of the %d calibration rows: mean %.3g, ' ...
+                        'SD %.3g (N−1); %d bins of width %.3g'], label, numel(calibration), m, sd, ...
+                        numel(edges) - 1, edges(2) - edges(1)));
+                    if beyond > 0
+                        info = info + "; " + beyond + " other row(s) beyond 3 calibration ranges " + ...
+                            "(counted in the end bins)";
+                    end
+                    g.Header.setInfo(info);
+                case "cookspath"
+                    % PLSInspector's Cook's distance LV slider: the Cook's
+                    % distance of the selected calibration row for 1 to A
+                    % components (regressionInfluence, conditional).
+                    if ~obj.IsCal(row)
+                        reason = "Cook's distance is a statistic of the calibration rows: " + ...
+                            obj.rowLabel(row) + " is a " + obj.CohortKey(row) + " row, it has none.";
+                        return
+                    end
+                    path = obj.cached('CooksPath', @() obj.cooksPath());
+                    index = nnz(obj.IsCal(1:row));
+                    response = min(obj.triageResponse(obj.State), size(path.CooksDistance, 2));
+                    values = reshape(path.CooksDistance(index, response, :), 1, []);
+                    counts = reshape(double(path.ComponentCounts), 1, []);
+                    set(g.Main, 'XData', counts, 'YData', values, 'Marker', 'o', ...
+                        'DisplayName', char(obj.Keys.label(row)));
+                    set(g.Limit, 'XData', [counts(1) counts(end)], 'YData', path.Threshold * [1 1], ...
+                        'DisplayName', '4/N (screening line)');
+                    ax.XTick = counts;
+                    ax.XLabel.String = "Number of components";
+                    ax.YLabel.String = "Cook's distance";
+                    g.Header.setInfo(sprintf(['%s with 1 to %d components: %d above 4/N = %.3g ' ...
+                        '(conditional: the fitted components fixed; patworks.diagnostics.regressionInfluence)'], ...
+                        obj.rowLabel(row), counts(end), nnz(values > path.Threshold), path.Threshold));
+                case "spectra"
+                    % PLSInspector's inspectSpectra beside the diagnostics:
+                    % every row as the model sees it, one stack per cohort,
+                    % the selected rows highlighted.
+                    input = obj.modelInput();
+                    isVal = ismember(obj.CohortKey, ["validation", "val"]);
+                    groups = {obj.IsCal, ~obj.IsCal & ~isVal, ~obj.IsCal & isVal};
+                    bands = [g.CalBand, g.TestBand, g.ValBand];
+                    for k = 1:3
+                        rows = find(groups{k});
+                        if ~isempty(rows)
+                            [xs, ys] = stack(input.Axis, input.X(rows, :));
+                            set(bands(k), 'XData', xs, 'YData', ys, 'DisplayName', char(obj.cohortText(rows)));
+                        end
+                    end
+                    selection = obj.State.Selection;
+                    if ~isempty(selection)
+                        [xs, ys] = stack(input.Axis, input.X(selection, :));
+                        name = "Selected · " + numel(selection);
+                        if isscalar(selection)
+                            name = "Selected · " + obj.Keys.label(selection);
+                        end
+                        set(g.Highlight, 'XData', xs, 'YData', ys, 'DisplayName', char(name));
+                    end
+                    ax.XLabel.String = obj.axisLabel(true);
+                    ax.YLabel.String = "Model input";
+                    g.Header.setInfo("Every row as the model sees it (after its preprocessing): calibration " + ...
+                        "solid, test dashed, validation dash-dot; the selection highlighted");
                 case "coefficients"
                     coefficients = obj.Final.Coef;
                     k = 1;
@@ -4333,13 +4880,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'Metadata', obj.Meta, 'Confidence', obj.Confidence);
         end
 
-        function inner = innerRelations(obj)
-            Y = obj.Data.Y(obj.IsCal, :);
+        function inner = innerRelations(obj, mode)
+            % The inner relations of the calibration rows (Calibration) and
+            % of the other rows with a reference (Other, its Rows), in the
+            % fitted model: nothing is fitted on the other rows.
+            Y = obj.Data.Y;
             if isprop(obj.Final, 'NumResponses') && obj.Final.NumResponses == 1
                 Y = Y(:, obj.ResponseIndex);
             end
-            inner = patworks.diagnostics.plsInnerRelations(obj.Fitted, obj.Data.X(obj.IsCal, :), Y, ...
-                Metadata=obj.Meta);
+            inner = struct('Calibration', patworks.diagnostics.plsInnerRelations(obj.Fitted, ...
+                obj.Data.X(obj.IsCal, :), Y(obj.IsCal, :), YScoreMode=mode, Metadata=obj.Meta), ...
+                'Other', [], 'Rows', find(~obj.IsCal & all(isfinite(Y), 2)));
+            if ~isempty(inner.Rows)
+                inner.Other = patworks.diagnostics.plsInnerRelations(obj.Fitted, ...
+                    obj.Data.X(inner.Rows, :), Y(inner.Rows, :), YScoreMode=mode, Metadata=obj.Meta);
+            end
         end
 
         function [xs, ys] = groupSteps(obj, groups, values)
@@ -4525,6 +5080,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.showComponents(pair);
         end
 
+        function onFreeEdited(obj, which, value)
+            % One of the three columns of the free scatter.
+            names = obj.DiagnosticAxes;
+            names(which) = string(value);
+            obj.showDiagnostic(names(1), names(2), names(3));
+        end
+
         function onFlagListPicked(obj, row)
             if ~isempty(row) && row ~= obj.State.Selected
                 obj.selectSample(row);
@@ -4623,6 +5185,22 @@ function g = buildDrill(ax, resetFcn)
     g.CumX = line(ax, NaN, NaN, 'Color', blue, 'LineStyle', '--', 'LineWidth', 1.2, 'Tag', 'DrillCumX', quiet{:});
     g.CumY = line(ax, NaN, NaN, 'Color', validatecolor(S.DatasetColors.test), 'LineStyle', '--', ...
         'LineWidth', 1.2, 'Tag', 'DrillCumY', quiet{:});
+    % Cohorts of the spectra stacks (one entry per cohort; the line style
+    % tells the cohort: calibration solid, test dashed, validation
+    % dash-dot), the new rows of the inner relation (test orange squares,
+    % validation green triangles) and the selected spectra.
+    orange = validatecolor(S.DatasetColors.test);
+    green = validatecolor(S.DatasetColors.val);
+    g.CalBand = line(ax, NaN, NaN, 'Color', [blue 0.3], 'LineWidth', 0.75, 'Tag', 'DrillCalBand', quiet{:});
+    g.TestBand = line(ax, NaN, NaN, 'Color', [orange 0.45], 'LineStyle', '--', 'LineWidth', 0.75, ...
+        'Tag', 'DrillTestBand', quiet{:});
+    g.ValBand = line(ax, NaN, NaN, 'Color', [green 0.45], 'LineStyle', '-.', 'LineWidth', 0.75, ...
+        'Tag', 'DrillValBand', quiet{:});
+    g.TestPoints = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', S.DatasetMarkers.test, 'MarkerSize', 5, ...
+        'MarkerFaceColor', orange, 'Color', orange, 'Tag', 'DrillTestPoints', quiet{:});
+    g.ValPoints = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', S.DatasetMarkers.val, 'MarkerSize', 5, ...
+        'MarkerFaceColor', green, 'Color', green, 'Tag', 'DrillValPoints', quiet{:});
+    g.Highlight = line(ax, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.6, 'Tag', 'DrillHighlight', quiet{:});
     g.Zero = yline(ax, 0, ':', 'Color', validatecolor(S.ZeroLineColor), 'HandleVisibility', 'off', ...
         'Visible', 'off', 'Tag', 'DrillZero', quiet{:});
     g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
@@ -4661,8 +5239,7 @@ function onDrillPress(ax, resetFcn)
 end
 
 function clearDrill(g)
-    set([g.Band, g.Mean, g.Main, g.Second, g.CumX, g.CumY, g.Points, g.Ring, g.Limit], 'XData', NaN, ...
-        'YData', NaN, 'DisplayName', '');
+    set(drillLines(g), 'XData', NaN, 'YData', NaN, 'DisplayName', '');
     g.Axes.XTickMode = 'auto';
     set([g.Main, g.Second], 'Marker', 'none', 'LineStyle', '-');
     set(g.Main, 'LineWidth', patworks.plotting.Style.LineWidth);
@@ -4672,12 +5249,86 @@ function clearDrill(g)
     g.Axes.YScale = 'linear';
 end
 
+function handles = drillLines(g)
+    % Every data line of the lower plot, in legend order.
+    handles = [g.Band, g.CalBand, g.TestBand, g.ValBand, g.Mean, g.Main, g.Second, g.CumX, g.CumY, ...
+        g.Points, g.TestPoints, g.ValPoints, g.Highlight, g.Ring, g.Limit];
+end
+
 function [xs, ys] = stack(axisValues, X)
     % Every row of X as one line object (NaN between rows): no spectrum left out.
     count = size(X, 1);
     xs = repmat([reshape(axisValues, 1, []), NaN], 1, count);
     ys = [X, nan(count, 1)].';
     ys = reshape(ys, 1, []);
+end
+
+function [edges, low, high] = residualEdges(values, others)
+    % Bins of the calibration residuals (histcounts' automatic rule),
+    % extended with the same width to cover the other rows' residuals, at
+    % most to LOW and HIGH: 3 calibration ranges beyond the calibration
+    % residuals (a residual beyond is counted in the end bin). At most
+    % about 7 times as many bins as the calibration rows have.
+    [~, edges] = histcounts(values);
+    width = edges(2) - edges(1);
+    reach = 3 * max(max(values) - min(values), width);
+    low = min(values) - reach;
+    high = max(values) + reach;
+    others = min(max(others, low), high);
+    if ~isempty(others)
+        first = min(others);
+        last = max(others);
+        count = max(0, ceil((edges(1) - first) / width));
+        edges = [edges(1) - width * (count:-1:1), edges];
+        if edges(1) > first
+            edges = [edges(1) - width, edges];
+        end
+        count = max(0, ceil((last - edges(end)) / width));
+        edges = [edges, edges(end) + width * (1:count)];
+        if edges(end) < last
+            edges(end+1) = edges(end) + width;
+        end
+    end
+end
+
+function [xs, ys] = outline(edges, heights)
+    % The outline of histogram bars: up and down at every edge.
+    edges = reshape(edges, 1, []);
+    heights = reshape(heights, 1, []);
+    xs = reshape([edges; edges], 1, []);
+    ys = [0, reshape([heights; heights], 1, []), 0];
+end
+
+function [colors, names, keyColors] = valueColors(values, name)
+    % Viridis colours of VALUES (low to high), grey without a value; three
+    % legend keys (low, middle, high) and one for the rows without a value.
+    map = patworks.plotting.internal.colorMap("viridis");
+    grey = [0.75 0.77 0.8];
+    values = reshape(double(values), [], 1);
+    finite = isfinite(values);
+    colors = repmat(grey, numel(values), 1);
+    names = strings(0, 1);
+    keyColors = zeros(0, 3);
+    last = size(map, 1);
+    if any(finite)
+        low = min(values(finite));
+        high = max(values(finite));
+        if high > low
+            colors(finite, :) = map(1 + round((values(finite) - low) / (high - low) * (last - 1)), :);
+            names = [string(sprintf('%s %.3g (low)', name, low)); ...
+                string(sprintf('%s %.3g', name, (low + high) / 2)); ...
+                string(sprintf('%s %.3g (high)', name, high))];
+            keyColors = map([1, 1 + round((last - 1) / 2), last], :);
+        else
+            colors(finite, :) = repmat(map(1, :), nnz(finite), 1);
+            names = string(sprintf('%s %.3g', name, low));
+            keyColors = map(1, :);
+        end
+    end
+    if any(~finite)
+        names(end+1, 1) = name + ": no value";
+        keyColors(end+1, :) = grey;
+    end
 end
 
 function [theoretical, ordered, order, reference] = normalQQ(residuals)
