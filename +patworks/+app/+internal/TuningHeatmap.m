@@ -13,7 +13,10 @@ classdef TuningHeatmap < handle
     %
     %   A click on a cell (press and release within 3 px, so a drag that
     %   pans never picks) calls CellClickedFcn(I, J) with the grid positions
-    %   of the first and second value; a double-click calls ResetFcn.
+    %   of the first and second value; a double-click calls
+    %   ResetFcn(PICKED). The first click of a double-click arrives as a
+    %   click: PICKED says whether it called CellClickedFcn, so the window
+    %   can withdraw that pick (a double-click only resets the view).
     %
     %   Methods:
     %       show(H, VALUES1, VALUES2, SCORES, LABELS) - draw SCORES (N2-by-N1,
@@ -54,11 +57,12 @@ classdef TuningHeatmap < handle
 
     properties
         CellClickedFcn = []   % FCN(I, J) after a click on cell I (first value), J (second value)
-        ResetFcn = []         % FCN() after a double-click
+        ResetFcn = []         % FCN(PICKED) after a double-click; PICKED: its first click picked a cell
     end
 
     properties (Access = private)
         Press = struct('Point', [], 'Pixel', [], 'UpFcn', [])
+        LastClickPicked (1,1) logical = false   % The last click called CellClickedFcn
     end
 
     methods
@@ -66,8 +70,11 @@ classdef TuningHeatmap < handle
             T = patworks.app.internal.AppTheme;
             obj.Axes = ax;
             common = {'HitTest', 'off', 'PickableParts', 'none'};
+            % Hidden, it holds no data and takes no part in the limits of
+            % the axes (the CV curve drawn there instead).
             obj.Cells = image(ax, 'CData', NaN, 'CDataMapping', 'scaled', 'XData', [1 1], ...
                 'YData', [1 1], 'AlphaData', 0, 'Visible', 'off', 'Tag', 'TuningCells', ...
+                'XLimInclude', 'off', 'YLimInclude', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
                 'ButtonDownFcn', @(~, ~) obj.onPress());
             uistack(obj.Cells, 'bottom');
             obj.ChosenHalo = line(ax, NaN, NaN, 'Color', [1 1 1], 'LineWidth', 3.5, ...
@@ -103,7 +110,8 @@ classdef TuningHeatmap < handle
             obj.GridSize = [n1 n2];
             known = isfinite(scores);
             set(obj.Cells, 'CData', scores, 'XData', [1 n1], 'YData', [1 n2], ...
-                'AlphaData', double(known), 'Visible', 'on', 'HitTest', 'on', 'PickableParts', 'visible');
+                'AlphaData', double(known), 'Visible', 'on', 'HitTest', 'on', 'PickableParts', 'visible', ...
+                'XLimInclude', 'on', 'YLimInclude', 'on');
             colormap(ax, patworks.plotting.internal.colorMap('viridis'));
             finite = scores(known);
             limits = [0 1];
@@ -156,7 +164,10 @@ classdef TuningHeatmap < handle
                 return
             end
             ax = obj.Axes;
-            set(obj.Cells, 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none');
+            set(obj.Cells, 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
+                'CData', NaN, 'XData', [1 1], 'YData', [1 1], 'AlphaData', 0, ...
+                'XLimInclude', 'off', 'YLimInclude', 'off');
+            obj.LastClickPicked = false;
             set([obj.Chosen, obj.ChosenHalo, obj.Best], 'XData', NaN, 'YData', NaN);
             delete(obj.Labels(isgraphics(obj.Labels)));
             obj.Labels = gobjects(0, 1);
@@ -200,8 +211,9 @@ classdef TuningHeatmap < handle
         function simulateClick(obj, point, options)
             %simulateClick - A press at axes POINT and its release (for tests)
             %   simulateClick(H, [X Y]) clicks there; Moved=true releases
-            %   10 px away (a pan, which picks nothing); Kind="open" is a
-            %   double-click.
+            %   10 px away (a pan, which picks nothing); Kind="open" is the
+            %   second press of a double-click (a double-click is a click
+            %   and then Kind="open", as the figure reports it).
             arguments
                 obj
                 point (1,2) double
@@ -225,14 +237,17 @@ classdef TuningHeatmap < handle
             % drag that pans never picks a cell.
             if kind == "open"
                 obj.endPress();
+                picked = obj.LastClickPicked;
+                obj.LastClickPicked = false;
                 if ~isempty(obj.ResetFcn)
-                    feval(obj.ResetFcn);
+                    feval(obj.ResetFcn, picked);
                 end
                 return
             end
             if kind ~= "normal"
                 return
             end
+            obj.LastClickPicked = false;
             upFcn = fig.WindowButtonUpFcn;
             if ~isempty(obj.Press.Point)
                 upFcn = obj.Press.UpFcn;   % a press whose release never came
@@ -257,6 +272,7 @@ classdef TuningHeatmap < handle
             j = round(pressed.Point(2));
             if i >= 1 && i <= obj.GridSize(1) && j >= 1 && j <= obj.GridSize(2) && ...
                     ~isempty(obj.CellClickedFcn)
+                obj.LastClickPicked = true;
                 feval(obj.CellClickedFcn, i, j);
             end
         end

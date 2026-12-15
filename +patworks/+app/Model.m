@@ -197,6 +197,7 @@ classdef Model < patworks.app.internal.AppWindow
         UI = struct()
         Form = []
         DrawnCurve (1,1) string = ""     % Model, settings and grid behind the drawn curve
+        PendingPick = []         % The last heatmap click's pick: struct(Mark, After), withdrawn by a double-click
     end
 
     methods
@@ -1475,6 +1476,30 @@ classdef Model < patworks.app.internal.AppWindow
             obj.transact(obj.TuningName + " → " + shortNumber(grid(index)), candidate);
         end
 
+        function pickCell(obj, index, index2)
+            % A click on a heatmap cell chooses the pair; the history before
+            % it is kept, because the first click of a double-click arrives
+            % as a click and the double-click withdraws it.
+            mark = obj.historyMark();
+            obj.PendingPick = [];
+            obj.chooseCell(index, index2);
+            if ~isequal(obj.State, mark.State)
+                obj.PendingPick = struct('Mark', mark, 'After', obj.State);
+            end
+        end
+
+        function onHeatmapDoubleClick(obj, picked)
+            % A double-click only shows every cell again: the pair its first
+            % click chose is withdrawn (state, undo history and the unsaved
+            % mark as before), as if that click had never happened.
+            pending = obj.PendingPick;
+            obj.PendingPick = [];
+            if picked && ~isempty(pending) && isequal(obj.State, pending.After)
+                obj.withdrawChange(pending.Mark, "Double-click: every cell shown, the pair unchanged");
+            end
+            obj.resetView();
+        end
+
         function chooseCell(obj, index, index2)
             % The pair of grid positions INDEX (first) and INDEX2 (second) of 2-D tuning.
             candidate = obj.State;
@@ -1708,8 +1733,8 @@ classdef Model < patworks.app.internal.AppWindow
             % 2-D tuning: the RMSECV of every pair as cells in the same tile.
             obj.Heatmap = patworks.app.internal.TuningHeatmap(ax);
             obj.own(obj.Heatmap);
-            obj.Heatmap.CellClickedFcn = @(i, j) obj.guarded(@() obj.chooseCell(i, j));
-            obj.Heatmap.ResetFcn = @() obj.guarded(@() obj.resetView());
+            obj.Heatmap.CellClickedFcn = @(i, j) obj.guarded(@() obj.pickCell(i, j));
+            obj.Heatmap.ResetFcn = @(picked) obj.guarded(@() obj.onHeatmapDoubleClick(picked));
 
             % Predicted vs reference and residuals: sample maps (ScatterView),
             % one marker per cohort, the 1:1 line and the zero line.
@@ -1797,7 +1822,8 @@ classdef Model < patworks.app.internal.AppWindow
                 available = C.hasTuning2(entry, state.Settings);
                 obj.UI.Tune2D.Text = char("2-D: also tune " + tuning2.Name);
                 tip = "Cross-validate every pair of " + entry.Tuning.Name + " and " + tuning2.Name + ...
-                    " (heatmap; click a cell to choose)";
+                    " (heatmap; click a cell to choose). The default " + tuning2.Name + ...
+                    " grid assumes autoscaled variables (Scale on): around sqrt(number of variables)";
                 if ~available
                     tip = tuning2.Name + " acts only with " + tuning2.Requires.Setting + " """ + ...
                         tuning2.Requires.Value + """";
@@ -1996,14 +2022,15 @@ classdef Model < patworks.app.internal.AppWindow
                 best = [find(grid == s.Lowest, 1), find(grid2 == s.Lowest2, 1)];
             end
             obj.Heatmap.mark([obj.State.Index, obj.State.Index2], best);
-            pair = entry.Tuning.Name + " = " + shortNumber(view.Value) + ", " + ...
-                entry.Tuning2.Name + " = " + shortNumber(view.Value2);
+            % The pair as values only (the axes name them), and a note when
+            % the lowest pair is on an edge of a grid: widen that grid.
+            pair = shortNumber(view.Value) + " × " + shortNumber(view.Value2);
             subtitle = entry.Name + " · " + numel(obj.Splits) + " splits · " + numel(grid) * numel(grid2) + ...
                 " pairs, not cross-validated yet";
             if ~isempty(curve)
                 at = curve{:, 1} == view.Value & curve{:, 2} == view.Value2;
                 subtitle = entry.Name + " · " + numel(obj.Splits) + " splits · RMSECV " + ...
-                    shortNumber(curve.RMSECV(at)) + " at " + pair;
+                    shortNumber(curve.RMSECV(at)) + " at " + pair + edgeNote(entry, grid, grid2, s);
             end
             obj.Headers.Curve.setInfo(subtitle);
         end
@@ -2261,6 +2288,29 @@ function [label, button] = suggestionRow(parent, tag, callback)
     button = uibutton(row, 'Text', 'Use', 'Tag', "Use" + tag, 'Enable', 'off', ...
         'Tooltip', 'Choose this value (a change you can undo)', ...
         'ButtonPushedFcn', @(~, ~) callback());
+end
+
+function text = edgeNote(entry, grid, grid2, s)
+    % " · lowest on the edge: Gamma high" when the lowest pair lies at an
+    % end of a grid (the best value may lie beyond it), else "".
+    text = "";
+    if isnan(s.Lowest)
+        return
+    end
+    names = [entry.Tuning.Name, entry.Tuning2.Name];
+    at = [find(grid == s.Lowest, 1), find(grid2 == s.Lowest2, 1)];
+    counts = [numel(grid), numel(grid2)];
+    ends = strings(1, 0);
+    for k = 1:2
+        if at(k) == counts(k)
+            ends(end+1) = names(k) + " high"; %#ok<AGROW>
+        elseif at(k) == 1
+            ends(end+1) = names(k) + " low"; %#ok<AGROW>
+        end
+    end
+    if ~isempty(ends)
+        text = " · lowest on the edge: " + strjoin(ends, ", ");
+    end
 end
 
 function index = gridIndex(grid, value, name, gridText)

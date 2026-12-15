@@ -241,7 +241,16 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             % model plot follow it.
             app.Heatmap.simulateClick([2 2]);
             testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(2)]);
-            testCase.verifySubstring(app.Headers.Curve.Info, "at BoxConstraint = 10, KernelScale = 10");
+            testCase.verifySubstring(app.Headers.Curve.Info, "at 10 × 10");
+            testCase.verifySubstring(app.Headers.Curve.Info, " · lowest on the edge: ");
+            % A double-click (a click, then "open") only resets the view.
+            tip = string(control(app, 'Undo').Tooltip);
+            app.Heatmap.simulateClick([1 1]);
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(1), scales(1)]);
+            app.Heatmap.simulateClick([1 1], Kind="open");
+            testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(2)]);
+            testCase.verifyEqual(string(control(app, 'Undo').Tooltip), tip);
+            testCase.verifyFalse(app.CanRedo);
             key(app, 'downarrow');
             testCase.verifyEqual([app.Value, app.Value2], [boxes(2), scales(1)]);
             r = app.result();

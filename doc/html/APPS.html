@@ -756,13 +756,19 @@ with the rbf kernel tunes the kernel scale <code>KernelScale</code> beside <code
 (<code>setGrid2(app, from, to, count)</code>; by default nine values in half decades
 one decade either side of √p, p the variables the model gets, where the
 <code>&quot;auto&quot;</code> median heuristic lands for autoscaled data; the grid uses only
-the data's width, never its values) and the CV curve becomes a heatmap
+the data's width, never its values, so with <code>Scale</code> off set the grid
+yourself) and the CV curve becomes a heatmap
 of the RMSECV: the first parameter across, the second up, a colour bar,
 the value in each cell when there are at most 49, the lowest pair marked
-and the chosen pair framed. Click a cell (press and release without
-moving; a drag pans) or use <code>setValue(app, value, value2)</code>, the second
-value list, or ↓ ↑ to choose a pair; ← → still step the first value. The
-lowest RMSECV is the only aid (van der Voet compares component counts).
+and the chosen pair framed. When the lowest pair lies on an edge of a
+grid, the info line says which (<em>lowest on the edge: Gamma high</em>): the
+best value may lie beyond it, so widen that grid. Click a cell (press and
+release without moving; a drag pans) or use `setValue(app, value,
+value2)`, the second value list, or ↓ ↑ to choose a pair; ← → still step
+the first value. A double-click only shows every cell again: the pair
+its first click chose is withdrawn, with the undo history and the
+unsaved mark as they were. The lowest RMSECV is the only aid (van der
+Voet compares component counts).
 <code>result(app).Curve</code> has one row per pair (both values, then RMSECV,
 RMSEC and FoldRMSE; the first value varies fastest, as
 <code>ndgrid(grid, grid2)</code>), and the code loops over the pairs with

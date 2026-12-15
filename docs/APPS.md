@@ -824,13 +824,19 @@ validation rows are predicted by that calibration model.
   (`setGrid2(app, from, to, count)`; by default nine values in half decades
   one decade either side of √p, p the variables the model gets, where the
   `"auto"` median heuristic lands for autoscaled data; the grid uses only
-  the data's width, never its values) and the CV curve becomes a heatmap
+  the data's width, never its values, so with `Scale` off set the grid
+  yourself) and the CV curve becomes a heatmap
   of the RMSECV: the first parameter across, the second up, a colour bar,
   the value in each cell when there are at most 49, the lowest pair marked
-  and the chosen pair framed. Click a cell (press and release without
-  moving; a drag pans) or use `setValue(app, value, value2)`, the second
-  value list, or ↓ ↑ to choose a pair; ← → still step the first value. The
-  lowest RMSECV is the only aid (van der Voet compares component counts).
+  and the chosen pair framed. When the lowest pair lies on an edge of a
+  grid, the info line says which (*lowest on the edge: Gamma high*): the
+  best value may lie beyond it, so widen that grid. Click a cell (press and
+  release without moving; a drag pans) or use `setValue(app, value,
+  value2)`, the second value list, or ↓ ↑ to choose a pair; ← → still step
+  the first value. A double-click only shows every cell again: the pair
+  its first click chose is withdrawn, with the undo history and the
+  unsaved mark as they were. The lowest RMSECV is the only aid (van der
+  Voet compares component counts).
   `result(app).Curve` has one row per pair (both values, then RMSECV,
   RMSEC and FoldRMSE; the first value varies fastest, as
   `ndgrid(grid, grid2)`), and the code loops over the pairs with

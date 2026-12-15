@@ -12,7 +12,9 @@ All notable changes to **PATworks** are documented in this file.
   `setGrid2`, `setValue(app, value, value2)`, `stepValue2`, ↓ ↑) and shows
   the CV score as a heatmap with a colour bar, the lowest pair marked and
   the chosen pair framed; a click on a cell (on release, so a drag still
-  pans) chooses the pair. Every cell is `crossValidate` of the whole
+  pans) chooses the pair, a double-click only resets the view (the pick of
+  its first click is withdrawn, undo history and unsaved mark included),
+  and the info line notes a lowest pair on the edge of a grid. Every cell is `crossValidate` of the whole
   `Pipeline`, refitted in each training fold; `result(app).Curve` has one
   row per pair and the generated code loops over `ndgrid(grid, grid2)`
   (`isequal` to the result). A setting that leaves the second parameter

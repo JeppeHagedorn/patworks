@@ -715,7 +715,17 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual([app.Value, app.Value2], [gammas(3), scales(2)]);
             key(app, 'leftarrow');   % the first value
             testCase.verifyEqual([app.Value, app.Value2], [gammas(2), scales(2)]);
-            testCase.verifySubstring(app.Headers.Curve.Info, "at Gamma = 1, KernelScale = 31.62");
+            testCase.verifySubstring(app.Headers.Curve.Info, "at 1 × 31.62");
+            % Two KernelScale values: the lowest pair is on an edge of that
+            % grid, and the info line says so (the best may lie beyond it).
+            ends = ["KernelScale low", "KernelScale high"];
+            edge = ends(ceil(best / 3));
+            if mod(best - 1, 3) == 0
+                edge = "Gamma low, " + edge;
+            elseif mod(best - 1, 3) == 2
+                edge = "Gamma high, " + edge;
+            end
+            testCase.verifySubstring(app.Headers.Curve.Info, " · lowest on the edge: " + edge);
             testCase.verifyEqual(app.Views.Predicted.TitleString, "Predicted vs reference · 1 × 31.62");
 
             % result() is a lookup and identical to the generated code.
@@ -732,6 +742,34 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(code, data));
             app.useSuggestion("lowest");
             testCase.verifyEqual([app.Value, app.Value2], [curve.Gamma(best), curve.KernelScale(best)]);
+
+            % A double-click only shows every cell again. Its first click
+            % arrives as a click and picks; the second press ("open")
+            % withdraws that pick: the pair, the undo history and the
+            % unsaved mark are as before.
+            app.commit();
+            other = [mod(best, 3) + 1, 1];   % a cell other than the chosen one
+            before = {app.Value, app.Value2, app.IsDirty, app.CanUndo, app.CanRedo, ...
+                string(control(app, 'Undo').Tooltip), string(control(app, 'Redo').Tooltip)};
+            testCase.verifyFalse(app.IsDirty);
+            app.Axes.Curve.XLim = [1 2];   % zoomed in
+            app.Heatmap.simulateClick(other);
+            testCase.verifyEqual(app.Value, gammas(other(1)), 'The first click alone picks.');
+            app.Heatmap.simulateClick(other, Kind="open");
+            after = {app.Value, app.Value2, app.IsDirty, app.CanUndo, app.CanRedo, ...
+                string(control(app, 'Undo').Tooltip), string(control(app, 'Redo').Tooltip)};
+            testCase.verifyEqual(after, before);
+            testCase.verifyEqual(app.result().Model, patworks.Pipeline({patworks.regression.LSSVM( ...
+                Gamma=curve.Gamma(best), KernelScale=curve.KernelScale(best), Kernel="rbf", Scale=true)}));
+            testCase.verifyEqual(app.Axes.Curve.XLim, [0.5 3.5]);
+            testCase.verifyEqual(app.Axes.Curve.YLim, [0.5 2.5]);
+            % A double-click whose first click was a pan withdraws nothing.
+            app.Heatmap.simulateClick(other);
+            app.Heatmap.simulateClick([1 1], Moved=true);
+            app.Heatmap.simulateClick([1 1], Kind="open");
+            testCase.verifyEqual(app.Value, gammas(other(1)));
+            testCase.verifyTrue(app.IsDirty);
+            app.undo();
 
             % Restore reopens the pair and its runs without computing again.
             again = testCase.launch(data, Restore=app.result().Restore);
@@ -768,6 +806,33 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.Tuning2D);
             testCase.verifyEqual(string(control(app, 'Tuning2D').Visible), "off");
             testCase.verifyError(@() app.setTuning2D(true), 'patworks:app:NoTuning2D');
+        end
+
+        function theHiddenHeatmapTakesNoPartInTheCurveLimits(testCase)
+            % Reset view fits the CV curve to its own lines: on PLS (2-D
+            % never on) and on LS-SVM after 2-D tuning was on and off, the
+            % hidden heatmap holds no data and is not in the limits.
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.runCrossValidation();
+            app.resetView();
+            testCase.verifyEqual(app.Axes.Curve.YLim, curveLimits(app), RelTol=1e-12);
+            cells = control(app, 'TuningCells');
+            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["off" "off"]);
+
+            lssvm = testCase.launch(data, Estimator="LSSVM");
+            lssvm.setGrid(-1, 1, 3);
+            lssvm.setTuning2D(true);
+            lssvm.setGrid2(0.5, 1.5, 2);
+            lssvm.runCrossValidation();
+            cells = control(lssvm, 'TuningCells');
+            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["on" "on"]);
+            lssvm.setTuning2D(false);
+            testCase.verifyEqual(cells.CData, NaN);
+            testCase.verifyEqual(string([cells.XLimInclude, cells.YLimInclude]), ["off" "off"]);
+            lssvm.runCrossValidation();
+            lssvm.resetView();
+            testCase.verifyEqual(lssvm.Axes.Curve.YLim, curveLimits(lssvm), RelTol=1e-12);
         end
 
         function catalogueDescriptorsAreComplete(testCase)
@@ -966,6 +1031,23 @@ function out = runNamedModelScript(code, model, yRef) %#ok<INUSD> both are read 
     eval(code);
     out = struct('Model', model, 'Fitted', fitted, 'CV', cv, 'Curve', curve, 'TestPredicted', testPredicted, ...
         'Response', response, 'Splits', {splits}, 'CVOptions', cvOptions);
+end
+
+function limits = curveLimits(app)
+    % The automatic y limits of the CV curve's own lines, drawn alone in
+    % axes styled as the window's.
+    fig = uifigure(Visible="off");
+    cleanup = onCleanup(@() delete(fig));
+    ax = axes(fig);
+    hold(ax, 'on');
+    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+    source = app.Axes.Curve;
+    for tag = ["FoldRange" "RMSECV" "RMSEC" "VanDerVoet" "Lowest"]
+        h = findall(source, 'Tag', tag);
+        line(ax, h.XData, h.YData);
+    end
+    set(ax, 'XScale', source.XScale, 'XLim', source.XLim);
+    limits = ax.YLim;
 end
 
 function value = decisions(r)
