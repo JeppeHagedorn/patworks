@@ -16,12 +16,22 @@ classdef TileHeader < handle
     %   Classification; tools/probeAppLayout shows it). Text that the layout
     %   does not measure can change at any time.
     %
+    %   InfoLines=N (default 1) reserves N lines for the info line, set
+    %   once: an info line longer than InfoWidth=W characters (default
+    %   Inf) is broken at its " · " separators into at most N lines, the
+    %   longest as short as it can be. The break depends on the text alone,
+    %   never on a measured width, so it is the same at every window size
+    %   (two scatter views side by side in a 1024 px window are about 260
+    %   px wide each: Explore). Text that needs more lines continues on the
+    %   last one.
+    %
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
     %                                             when it differs)
     %
-    %   Properties (read-only): Title, Info (the text shown), TitleText and
-    %   InfoText (the text objects; tags G+"Title" and G+"Info").
+    %   Properties (read-only): Title, Info (the text shown, unbroken),
+    %   InfoLines, InfoWidth, TitleText and InfoText (the text objects; tags
+    %   G+"Title" and G+"Info").
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -35,6 +45,8 @@ classdef TileHeader < handle
     properties (SetAccess = private)
         Title (1,1) string = ""
         Info (1,1) string = ""
+        InfoLines (1,1) double = 1
+        InfoWidth (1,1) double = Inf
         TitleText
         InfoText
     end
@@ -45,19 +57,26 @@ classdef TileHeader < handle
                 ax
                 options.Title (1,1) string = ""
                 options.Tag (1,1) string = ""
+                options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 1
+                options.InfoWidth (1,1) double {mustBePositive} = Inf
             end
             T = patworks.app.internal.AppTheme;
-            % One blank line each: the room the tiled layout reserves, set
-            % once and never changed.
+            obj.InfoLines = options.InfoLines;
+            obj.InfoWidth = options.InfoWidth;
+            % Blank lines (one for the title, InfoLines for the info): the
+            % room the tiled layout reserves, set once and never changed.
             ax.TitleHorizontalAlignment = 'left';
             set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
-            set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal');
+            set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', T.HeaderFontSize - 1, ...
+                'FontWeight', 'normal');
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
                 'FontName', T.FontName, 'Margin', 1};
-            % The info line sits on the top edge of the plot; the title is
-            % a line above it (its second line is blank).
+            % The info lines sit on the top edge of the plot; the title is
+            % above them (its other lines are blank). A short info line
+            % takes the first of the InfoLines (the rest blank), under the
+            % title.
             obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.HeaderFontSize - 1, ...
                 'FontWeight', 'normal', 'Color', T.MutedText, 'Tag', options.Tag + "Info");
             obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.FontSize, ...
@@ -73,7 +92,7 @@ classdef TileHeader < handle
             end
             if value ~= obj.Title || isempty(obj.TitleText.String)
                 obj.Title = value;
-                obj.TitleText.String = {char(value), char(160)};
+                obj.TitleText.String = [{char(value)}, repmat({char(160)}, 1, obj.InfoLines)];
             end
         end
 
@@ -85,7 +104,13 @@ classdef TileHeader < handle
             end
             if value ~= obj.Info
                 obj.Info = value;
-                obj.InfoText.String = char(value);
+                if obj.InfoLines == 1
+                    obj.InfoText.String = char(value);
+                else
+                    lines = patworks.app.internal.TileHeader.breakInfo(value, obj.InfoLines, obj.InfoWidth);
+                    lines(end + 1:obj.InfoLines) = string(char(160));
+                    obj.InfoText.String = cellstr(lines);
+                end
             end
         end
 
@@ -94,5 +119,55 @@ classdef TileHeader < handle
             parts = [obj.TitleText, obj.InfoText];
             delete(parts(isgraphics(parts)));
         end
+    end
+
+    methods (Static)
+        function lines = breakInfo(value, count, width)
+            %breakInfo - Lines of an info line broken at its " · " separators
+            %   LINES = TileHeader.breakInfo(TEXT, N, W): TEXT itself when it
+            %   has at most W characters, else at most N lines that join
+            %   its " · "-separated parts in order, the longest as short as
+            %   it can be (the first such break). A single part is never
+            %   broken.
+            arguments
+                value (1,1) string
+                count (1,1) double {mustBeInteger, mustBePositive}
+                width (1,1) double {mustBePositive}
+            end
+            parts = split(value, " · ").';
+            if strlength(value) <= width || count == 1 || isscalar(parts)
+                lines = value;
+                return
+            end
+            count = min(count, numel(parts));
+            best = [];
+            bestLongest = Inf;
+            % Every way to cut the parts into COUNT runs (few parts: a
+            % handful of cuts).
+            for cuts = reshape(nchoosek(1:numel(parts) - 1, count - 1).', count - 1, [])
+                edges = [0, cuts.', numel(parts)];
+                longest = 0;
+                for k = 1:count
+                    longest = max(longest, strlength(strjoin(parts(edges(k) + 1:edges(k + 1)), " · ")));
+                end
+                if longest < bestLongest
+                    bestLongest = longest;
+                    best = edges;
+                end
+            end
+            lines = strings(1, count);
+            for k = 1:count
+                lines(k) = strjoin(parts(best(k) + 1:best(k + 1)), " · ");
+            end
+        end
+    end
+end
+
+function value = blankLines(count)
+    % COUNT lines of one space (a cell for more than one).
+    if count == 1
+        value = ' ';
+    else
+        value = repmat({' '}, 1, count);
     end
 end

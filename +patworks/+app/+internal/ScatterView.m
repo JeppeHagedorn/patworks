@@ -52,6 +52,9 @@ classdef ScatterView < handle
     %       FixedHeader - draw the title and info line with a TileHeader:
     %                   text the tiled layout does not measure, so changing
     %                   it never changes the layout (default false)
+    %       InfoLines, InfoWidth - with FixedHeader: lines reserved for the
+    %                   info line and the length (characters) above which
+    %                   it is broken over them (TileHeader; 1 and Inf)
     %       LegendLocation - "northoutside" (default: one row above the
     %                   plot), a corner inside it ("northwest", ...) or
     %                   "corner": inside, in the corner the drawn points
@@ -176,6 +179,8 @@ classdef ScatterView < handle
                 options.Tag (1,1) string = ""
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
                 options.FixedHeader (1,1) logical = false
+                options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 1
+                options.InfoWidth (1,1) double {mustBePositive} = Inf
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
                     ["northoutside", "northwest", "northeast", "southwest", "southeast", "corner"])} = "northoutside"
             end
@@ -194,7 +199,8 @@ classdef ScatterView < handle
             if options.FixedHeader
                 % Title and info as text the tiled layout does not measure
                 % (TileHeader): changing them never changes the layout.
-                obj.Header = patworks.app.internal.TileHeader(ax, Title=options.Title, Tag=options.Tag);
+                obj.Header = patworks.app.internal.TileHeader(ax, Title=options.Title, Tag=options.Tag, ...
+                    InfoLines=options.InfoLines, InfoWidth=options.InfoWidth);
             else
                 obj.TitleLabel = ax.Title;
                 obj.InfoLabel = ax.Subtitle;

@@ -196,6 +196,14 @@ classdef Explore < patworks.app.internal.AppWindow
         LowerView (1,1) string = "loadings"  % Lower plot: "loadings" or "variance"
     end
 
+    properties (Constant, Hidden)
+        % Characters above which the info line of a scatter view is broken
+        % over two lines: two lines of at most about 52 characters (the
+        % longest info lines without a recipe) fit a 1024 px window's plot
+        % of about 260 px, clear of its axes toolbar.
+        InfoWidth = 48
+    end
+
     properties (SetAccess = private, Hidden)
         Plots = struct('Map', [], 'Diagnostics', [], 'Lower', [], 'Scale', [])   % The views
         DrawnRows = zeros(0, 1)              % Rows of Data drawn in the map
@@ -1514,7 +1522,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 info = info + " · T² on the full score covariance";
             end
             view.setInfo(info + " · limits from " + nnz(obj.IsCal) + ...
-                " calibration spectra · " + nnz(above) + " beyond a limit");
+                " calibration · " + nnz(above) + " beyond a limit");
             view.resetView();
         end
 
@@ -1817,15 +1825,25 @@ classdef Explore < patworks.app.internal.AppWindow
             % Titles and info lines change with the method: TileHeader text
             % (FixedHeader), which the tiled layout does not measure, and
             % legends inside the plots (an outside legend is measured too).
+            % Side by side in a 1024 px window each plot is about 260 px
+            % wide: an info line longer than InfoWidth characters is broken
+            % over two lines (at its " · " separators, never by a measured
+            % width), so it stays clear of the other plot and of the axes
+            % toolbar at any window size.
+            header = {'FixedHeader', true, 'LegendLocation', "corner", ...
+                'InfoLines', 2, 'InfoWidth', obj.InfoWidth};
             obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, Title="PCA scores", Tag="MapView", ...
-                FixedHeader=true, LegendLocation="corner");
+                header{:});
             obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, ...
                 Title="Influence: T² vs Q", XLabel="Hotelling T²", YLabel="Q residuals", ...
-                Tag="DiagnosticsView", FixedHeader=true, LegendLocation="corner");
+                Tag="DiagnosticsView", header{:});
             obj.own(obj.Plots.Map);
             obj.own(obj.Plots.Diagnostics);
             for view = [obj.Plots.Map, obj.Plots.Diagnostics]
                 view.ResetFcn = @() obj.guarded(@() obj.resetView());
+                % No "x10^-3" above the y axis: it would sit on the info
+                % line (Q residuals are often of that order).
+                view.Axes.YAxis.Exponent = 0;
             end
             obj.own(listener(obj.Plots.Map, 'PointsClicked', ...
                 @(~, data) obj.guarded(@() obj.onPicked(data, true, "click"))));

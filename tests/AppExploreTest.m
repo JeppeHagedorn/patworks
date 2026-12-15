@@ -978,6 +978,57 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(catalogue.Class(5), "patworks.decomposition.TSNE");
         end
 
+        function scatterInfoLinesStayOverTheirOwnPlot(testCase)
+            % Side by side in a 1024x768 window the map and the influence
+            % plot are each about 260 px wide (PHASE3_STATUS section 8: the
+            % map's info line ran into the influence plot's). Their info
+            % lines are broken over two lines at their " · " separators
+            % (TileHeader InfoLines=2, InfoWidth=Explore.InfoWidth), so at
+            % 1024x768 and 1280x800 each line ends over its own plot, and
+            % no y-axis exponent sits on them. Each plot is at least 240 px
+            % wide. The window is opened at each size (a hidden window
+            % does not reflow when resized; see AppPreprocessingTest).
+            d = patworks.datasets.load("beer");
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
+            setups = {{"sparsepca", {}}, {"pca", {"Recipe", recipe}}};
+            for extent = [1024 768; 1280 800].'
+                for s = 1:numel(setups)
+                    setup = setups{s};
+                    app = testCase.launch(d, setup{2}{:}, Method=setup{1}, NumComponents=3, ...
+                        Position=[60 60 extent.']);
+                    if setup{1} == "sparsepca"
+                        app.setOption("L1Bound", 4);
+                    end
+                    views = [app.Plots.Map, app.Plots.Diagnostics];
+                    boxes = settledBoxes([views.Axes]);
+                    where = sprintf(" (%s at %dx%d, plots %.0f and %.0f px wide)", setup{1}, extent, ...
+                        boxes(1, 3), boxes(2, 3));
+                    for k = 1:2
+                        view = views(k);
+                        info = view.Header.InfoText;
+                        lines = string(info.String);
+                        testCase.verifyNumElements(lines, 2, "Two info lines" + where);
+                        expected = patworks.app.internal.TileHeader.breakInfo(view.InfoString, 2, ...
+                            patworks.app.Explore.InfoWidth);
+                        testCase.verifyEqual(strjoin(lines(lines ~= string(char(160))), " · "), ...
+                            strjoin(expected, " · "), "The info line, broken" + where);
+                        testCase.verifyGreaterThan(strlength(view.InfoString), patworks.app.Explore.InfoWidth, ...
+                            "The info line is long enough to be broken" + where);
+                        testCase.verifyGreaterThanOrEqual(boxes(k, 3), 240, "Plot width" + where);
+                        extentOf = info.Extent;   % normalized to the axes box
+                        right = boxes(k, 1) + (extentOf(1) + extentOf(3)) * boxes(k, 3);
+                        testCase.verifyLessThanOrEqual(right, boxes(k, 1) + boxes(k, 3) + 1, ...
+                            sprintf("Info line of %s ends at %.0f px, its plot at %.0f px", ...
+                            view.Axes.Tag, right, boxes(k, 1) + boxes(k, 3)) + where);
+                        testCase.verifyEqual(double(view.Axes.YAxis.Exponent), 0, "No y exponent" + where);
+                        testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), [" " " "], ...
+                            "Two blank subtitle lines reserve the room" + where);
+                    end
+                    closeApp(app);
+                end
+            end
+        end
+
         function opensTheBundledDataWithoutInputs(testCase)
             app = patworks.app.Explore(Visible="off");
             testCase.addTeardown(@() closeApp(app));
@@ -1124,6 +1175,31 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function boxes = settledBoxes(axesList)
+    % Pixel inner boxes (one row per axes, figure coordinates) once the
+    % layout has stopped changing: a hidden window lays out after drawnow
+    % returns. An exportapp capture first makes it lay out, as in the app
+    % gallery. Waits at most 3 s.
+    fig = ancestor(axesList(1), 'figure');
+    file = [tempname '.png'];
+    exportapp(fig, file);
+    delete(file);
+    previous = NaN(numel(axesList), 4);
+    started = tic;
+    while true
+        drawnow;
+        pause(0.1);
+        boxes = zeros(numel(axesList), 4);
+        for k = 1:numel(axesList)
+            boxes(k, :) = getpixelposition(axesList(k), true);
+        end
+        if all(abs(boxes - previous) < 0.5, 'all') || toc(started) > 3
+            return
+        end
+        previous = boxes;
+    end
 end
 
 function recordInto(store, data)

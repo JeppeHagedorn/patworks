@@ -110,7 +110,7 @@ terms are in [the study notice](../third_party/PUBLIC_STUDIES_NOTICE.md).
 No vendor DataSet classes or external engine source are packaged.
 
 All Learn sheets run without external vendor installations; see
-[Learn status](history/LEARN_PORT.md).
+[Learn status](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/LEARN_PORT.md).
 
 ## Upgrading from 0.19
 

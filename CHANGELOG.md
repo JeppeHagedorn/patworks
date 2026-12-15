@@ -58,6 +58,12 @@ All notable changes to **PATworks** are documented in this file.
   (`tools/mergeCoverage.py`). `HelpContractTest` reads the help contract once
   per class instead of once per case (it re-parsed every public file 783
   times, a third of the suite's time).
+- Packaging: `docs/history` (release records and retired plans) no longer
+  ships in the `.mltbx`, like `docs/design`. The shipped guides that linked
+  to it link to its GitHub copy instead (the demo-plan link in
+  `examples/README.md` is gone; `SKILLS.md` points to `CHANGELOG.md`), and
+  `PackagingManifestTest` and `smokePackagedToolbox` refuse it in the
+  package.
 
 ### Fixed: numerical results change
 Numbers below are from NumPy emulations of the algorithms (classical or
@@ -149,6 +155,14 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
     (singular instead of eigen vectors for the initial subspace).
 
 ### Fixed
+- Explore: the map's and the influence plot's info lines no longer run into
+  each other at 1024x768 (each plot is about 260 px wide there). An info
+  line longer than 48 characters is broken over two lines at its " · "
+  separators (`TileHeader` `InfoLines`/`InfoWidth`, decided by the text
+  alone, so the same at every window size), and both y axes write values
+  in full instead of a ×10⁻³ exponent that sat on the info line. The
+  influence info line reads "limits from 40 calibration" (was "... 40
+  calibration spectra").
 - Diagnostics: the sample table is inside the window at 1024x768 and
   1280x800. The hidden help overlay sat in a `'fit'` row that the plots
   spanned, so its wrapped text made the plots taller than the window. The
@@ -2333,7 +2347,7 @@ with the new name. Details are in the sections below.
   for class labels.
 - [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) is now a user guide; the
   benchmark records moved to
-  [`docs/history/PERFORMANCE_BENCHMARKS.md`](docs/history/PERFORMANCE_BENCHMARKS.md).
+  [`docs/history/PERFORMANCE_BENCHMARKS.md`](https://github.com/JeppeHagedorn/patworks/blob/main/docs/history/PERFORMANCE_BENCHMARKS.md).
 - `demos.xml` lists every lesson. The usage skill (`skills/patworks-matlab`)
   names the capabilities added in this release.
 - Tests and CI: a conformance suite (`tests/ConformanceTest.m`) checks every

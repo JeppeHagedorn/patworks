@@ -5,7 +5,8 @@ classdef PackagingManifestTest < matlab.unittest.TestCase
     %   every push: every allowlisted file exists, every file named by
     %   exact path exists, every runtime resource and documentation-browser
     %   file is allowlisted, shipped guides link only to shipped files and
-    %   contributor material (docs/design, tests, tools) never ships.
+    %   contributor material (docs/design, docs/history, tests, tools) never
+    %   ships.
 
     properties
         Root string
@@ -38,7 +39,7 @@ classdef PackagingManifestTest < matlab.unittest.TestCase
 
         function contributorMaterialNeverShips(testCase)
             files = testCase.Included;
-            excluded = startsWith(files, ["docs/design/" "tests/" "tools/" "buildUtilities/" ...
+            excluded = startsWith(files, ["docs/design/" "docs/history/" "tests/" "tools/" "buildUtilities/" ...
                 "artifacts/" "release/" ".claude/" ".github/"]) | ...
                 endsWith(lower(files), [".py" ".pyc" ".asv"]);
             testCase.verifyEmpty(files(excluded), "Excluded material in the manifest: " + strjoin(files(excluded), ", "));
@@ -76,13 +77,11 @@ classdef PackagingManifestTest < matlab.unittest.TestCase
         function shippedGuidesLinkOnlyToShippedFiles(testCase)
             % A guide (Markdown or HTML) that ships may link relatively to a
             % repository file or folder only when it ships too (a folder:
-            % when some file in it ships). Anything else, docs/design and
-            % the developer files included, is linked by its GitHub URL
-            % (https://github.com/JeppeHagedorn/patworks/blob/main/...), as
-            % doc/html does; absolute URLs are not checked. docs/history
-            % keeps its historic links.
-            guides = testCase.Included(endsWith(testCase.Included, [".md" ".html"]) & ...
-                ~startsWith(testCase.Included, "docs/history/"));
+            % when some file in it ships). Anything else, docs/design,
+            % docs/history and the developer files included, is linked by
+            % its GitHub URL (https://github.com/JeppeHagedorn/patworks/blob/main/...),
+            % as doc/html does; absolute URLs are not checked.
+            guides = testCase.Included(endsWith(testCase.Included, [".md" ".html"]));
             problems = strings(0, 1);
             for guide = guides.'
                 text = fileread(fullfile(testCase.Root, guide));

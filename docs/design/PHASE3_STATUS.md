@@ -481,14 +481,13 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 
-- `docs/history` still ships in the `.mltbx`; shipped guides link to it, so
-  excluding it needs the link test exemption that `docs/design` has.
-
 - 2-D tuning grids in Model and Classification.
-- Explore scatter tiles at 1024 px: the colour bar now sits above them
-  (horizontal, no width taken); two scatter views side by side still
-  cannot each reach 480 px in a 1024 px window, and the map's info line
-  can run into the influence plot's there.
+- Explore's scatter tiles stay side by side below GUI_SPEC's 480 px (about
+  260 px each at 1024x768, 370 px at 1280x800); their info lines are now
+  broken over two lines so they no longer collide. A layout that stacks
+  them below a width was not taken: it would change the tiled layout while
+  a hidden window gets its size (`AppLayoutStabilityTest`). Owner decision
+  if 480 px is to hold there.
 - PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),
   PCAInspector gaps (a window that accepts an already fitted PCA, PCA
   contributions, Q/T² over the component count, Explore confidence fixed at

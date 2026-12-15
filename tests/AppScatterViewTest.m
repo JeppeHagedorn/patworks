@@ -105,6 +105,32 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual([header.Title, header.Info], ["Curve", "PLS"]);
             delete(header);
             testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
+
+            % InfoLines=2: two blank subtitle lines reserve the room once;
+            % a long info line is broken at its " · " separators, the
+            % longest line as short as it can be; a short one takes the
+            % first line, under the title.
+            ax = axes(fig);
+            wide = patworks.app.internal.ScatterView(ax, Title="Map", Tag="W", FixedHeader=true, ...
+                InfoLines=2, InfoWidth=30);
+            testCase.addTeardown(@() delete(wide));
+            testCase.verifyEqual(reshape(string(ax.Subtitle.String), 1, []), [" " " "]);
+            title = findall(ax, 'Tag', 'WTitle');
+            testCase.verifyEqual(reshape(string(title.String), 1, []), ["Map" string(char(160)) string(char(160))]);
+            info = findall(ax, 'Tag', 'WInfo');
+            long = "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected";
+            wide.setInfo(long);
+            testCase.verifyEqual(wide.InfoString, long);
+            testCase.verifyEqual(reshape(string(info.String), 1, []), ...
+                ["PC1 vs PC2 · mean-centred", "fitted on 40 calibration · 20 projected"]);
+            wide.setInfo("PLS · 4 LV");
+            testCase.verifyEqual(reshape(string(info.String), 1, []), ["PLS · 4 LV" string(char(160))]);
+            breakInfo = @patworks.app.internal.TileHeader.breakInfo;
+            testCase.verifyEqual(breakInfo("a · b · c", 3, 1), ["a" "b" "c"]);
+            testCase.verifyEqual(breakInfo("a · b · c", 2, 100), "a · b · c");
+            testCase.verifyEqual(breakInfo("one long part without separators", 2, 5), ...
+                "one long part without separators");
+            testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 2, 5), ["aaaa · b", "c · dddd"]);
         end
 
         function logAxesAndFixedLimits(testCase)
