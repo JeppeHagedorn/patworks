@@ -422,11 +422,12 @@ makes the run pass.
   sized by the browser's measurement.
 - Nothing hidden sizes the plots: the help overlay spans the plot area's
   rows and scrolls; a window whose tiles need room sets
-  `minimumPlotHeight` (Diagnostics, VariableSelection: 700 px, at most the
-  724 px of a 1024x768 window) and its plot area scrolls below that.
+  `minimumPlotHeight` (Diagnostics, VariableSelection: 640 px; at most
+  654 px, the plot area of the default window on a 768 px screen) and its
+  plot area scrolls below that.
 - App legends are placed by MATLAB: a named corner, `northoutside`, or
   `ScatterView(..., LegendLocation="corner")` (the clearest corner from
-  `chooseCorner`, set when the data change), never `"best"`, which the
+  `chooseCorner`, set when the data or the limits change), never `"best"`, which the
   browser places. A legend is made once and updated through
   `PlotChildren`, not by calling `legend` again on every draw.
 - Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
@@ -474,9 +475,10 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   moved them. The browser kept part of the plots' decorations from the
   detour size while it redrew the axes at the final size. The legends now
   have corners chosen in MATLAB (no "best"), the lower legend is no longer
-  rebuilt on every draw, and the probe hides the toolbars and saves the
-  detour capture (`-detour.png`). Open until a run shows that the
-  decorations no longer differ.
+  rebuilt on every draw, and the probe saves the detour capture
+  (`-detour.png`); the captures keep the toolbars, as users see them.
+  Open until runs show that the decorations no longer differ (run
+  49415728683 passed, but so did 49377025574 before the change).
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 

@@ -1038,10 +1038,11 @@ classdef (Abstract) AppWindow < handle
             %minimumPlotHeight - Least height of the plot area in pixels (0: the window's)
             %   A window whose tiles need more room than a short window
             %   leaves returns a height: its plot area is never lower, and
-            %   scrolls in a window that has less. Keep it at most 724 (a
-            %   1024x768 window's plot area) so the usual sizes never
-            %   scroll. The default 0 makes the plots as high as the
-            %   window.
+            %   scrolls in a window that has less. Keep it at most 654:
+            %   the plot area of the default window on a 768 px screen
+            %   (AppTheme.windowPosition gives 1280x698; the status bar
+            %   and padding take 44 px), so the usual sizes never scroll.
+            %   The default 0 makes the plots as high as the window.
             height = 0;
         end
 

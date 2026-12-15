@@ -978,10 +978,12 @@ classdef VariableSelection < patworks.app.internal.AppWindow
         end
 
         function height = minimumPlotHeight(~)
-            % Two stacked tiles over the 250 px comparison row: below
-            % 700 px the run heatmap gets too small to read, so a shorter
-            % window scrolls (a 1024x768 window has 724 px, so it does not).
-            height = 700;
+            % Two stacked tiles over the 250 px comparison row, as
+            % Diagnostics: 640 px leaves the default window on a 768 px
+            % screen (1280x698, a 654 px plot area) and a 1024x768 window
+            % (724 px) unscrolled; a shorter window scrolls rather than
+            % shrinking the tiles further.
+            height = 640;
         end
 
         function tf = hasRuns(~)

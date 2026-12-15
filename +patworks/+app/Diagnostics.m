@@ -1380,10 +1380,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function height = minimumPlotHeight(~)
-            % Three tiles and the sample table (150 px): below 700 px the
-            % tiles get too small to read, so a shorter window scrolls
-            % (a 1024x768 window has 724 px, so it does not).
-            height = 700;
+            % Three tiles and the sample table (150 px). The tiles take
+            % about 310 px for titles, labels and ticks (gallery, 724 px:
+            % axes 214 and 198 px high), so 640 px leaves each axes about
+            % 165 px, more than its y label is long; 606 px (900x650)
+            % left 130 px and the tiles collapsed. The default window on
+            % a 768 px screen (1280x698, a 654 px plot area) and a
+            % 1024x768 window (724 px) do not scroll.
+            height = 640;
         end
 
         function tf = hasRuns(~)
@@ -4029,7 +4033,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 arrayfun(@(h) strlength(string(h.DisplayName)) > 0, visible));
             % One legend, made with the plot (buildDrill), gets the drawn
             % lines as its entries and the corner they leave clearest
-            % (chosen in MATLAB from the data and the limits). legend()
+            % (chosen in MATLAB from the data and the limits, and again
+            % on a zoom or pan: placeDrillLegend). legend()
             % called again on every draw rebuilt it with MATLAB's default
             % token size, font and placement, a legend the browser laid
             % out anew each time.
@@ -4040,11 +4045,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if ~isequal(reshape(shown, [], 1), reshape(g.Legend.PlotChildren, [], 1))
                     g.Legend.PlotChildren = shown;
                 end
-                corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.4 0.34]);
-                if ~strcmp(g.Legend.Location, corner)
-                    g.Legend.Location = corner;
-                end
                 g.Legend.Visible = 'on';
+                placeDrillLegend(g.Legend, ax);
             end
         end
 
@@ -4632,6 +4634,23 @@ function g = buildDrill(ax, resetFcn)
         'Interpreter', 'none', 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Visible', 'off');
     g.Legend.ItemTokenSize = [20 10];
     patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+    % A zoom or pan moves it to the corner the view leaves clearest.
+    lgd = g.Legend;
+    ax.XAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+    ax.YAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+end
+
+function placeDrillLegend(lgd, ax)
+    % The lower plot's legend in the corner its lines leave clearest in
+    % the current view (chooseCorner; set only on a change). Nothing while
+    % it is hidden (a prompt instead of a plot).
+    if ~isgraphics(lgd) || ~isgraphics(ax) || string(lgd.Visible) ~= "on"
+        return
+    end
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.4 0.34]);
+    if ~strcmp(lgd.Location, corner)
+        lgd.Location = corner;
+    end
 end
 
 function onDrillPress(ax, resetFcn)

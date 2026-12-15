@@ -16,8 +16,8 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   7-11 % with every MATLAB-side property the same: after the
     %   resize the browser drew legends, tile text and axes toolbars
     %   where they were at the detour size (docs/design/PHASE3_STATUS.md,
-    %   section 8). App legends are now placed in MATLAB (no "best") and
-    %   the probe hides the toolbars, which take no room. A failing open
+    %   section 8). App legends are now placed in MATLAB (no "best"); the
+    %   captures include the toolbars, as users see them. A failing open
     %   lists every property of the window that differs and saves its
     %   captures (opened, detour, resized) to the CI job's artifact
     %   (layout/). Explore's selection

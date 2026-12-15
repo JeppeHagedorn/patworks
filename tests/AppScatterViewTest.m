@@ -58,6 +58,23 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             second = string(corner.Axes.Legend.Location);
             testCase.verifyTrue(ismember(second, ["northeast", "southwest"]), second);
             testCase.verifyNotEqual(second, first);
+            % A zoom or pan (new limits) moves it too: three clusters
+            % (top left, bottom right, bottom left) leave only the top
+            % right corner clear; zoomed so that the top left cluster
+            % fills the top right corner, the legend leaves it.
+            zoomed = patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), LegendLocation="corner");
+            testCase.addTeardown(@() delete(zoomed));
+            px = [0.1; 0.15; 0.2; 0.8; 0.85; 0.9; 0.1; 0.15; 0.2];
+            py = [0.8; 0.85; 0.9; 0.1; 0.15; 0.2; 0.1; 0.15; 0.2];
+            zoomed.setPoints(px, py, repmat("Calibration", 9, 1));
+            set(zoomed.Axes, 'XLim', [0 1], 'YLim', [0 1]);
+            drawnow;
+            testCase.verifyEqual(string(zoomed.Axes.Legend.Location), "northeast");
+            set(zoomed.Axes, 'XLim', [-0.5 0.22], 'YLim', [0.3 0.92]);
+            drawnow;
+            moved = string(zoomed.Axes.Legend.Location);
+            testCase.verifyNotEqual(moved, "northeast");
+            testCase.verifyEqual(moved, patworks.plotting.internal.chooseCorner(zoomed.Axes, BoxSize=[0.48 0.34]));
             testCase.verifyError(@() patworks.app.internal.ScatterView(axes(ancestor(ax, 'figure')), ...
                 LegendLocation="best"), 'MATLAB:validators:mustBeMember');
         end

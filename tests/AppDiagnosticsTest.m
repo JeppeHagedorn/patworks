@@ -1233,9 +1233,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % the hidden help overlay sat in a 'fit' row the plots
             % spanned, so its wrapped text made them taller than the
             % window and the sample table fell below its edge. Its own
-            % least height (700 px) leaves a 1024x768 window unscrolled.
+            % least height (640 px) leaves unscrolled the default window
+            % on a 768 px screen (windowPosition: 1280x698, a 1366x768
+            % laptop), 1024x768 and 1280x800.
             [d, fitted] = beerPLS();
-            for windowSize = [1024 768; 1280 800].'
+            T = patworks.app.internal.AppTheme;
+            laptop = T.windowPosition(T.WindowSize, Online=false, Screen=[1 1 1366 768]);
+            testCase.verifyEqual(laptop(4), 698);
+            for windowSize = [laptop(3:4); 1024 768; 1280 800].'
                 app = testCase.launch(fitted, d, Position=[40 40 windowSize.']);
                 sampleTable = control(app, 'SampleTable');
                 box = settledBox(sampleTable);
@@ -1271,6 +1276,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(legendHandle.Location), ...
                     patworks.plotting.internal.chooseCorner(app.Axes.Drill, BoxSize=[0.4 0.34]), kind);
             end
+            % A zoom (new limits, as scrolling or the toolbar sets them)
+            % moves the lower legend to the corner the view leaves clearest.
+            drill = app.Axes.Drill;
+            limits = drill.XLim;
+            drill.XLim = limits(1) + [0.6 1] * diff(limits);
+            drawnow;
+            testCase.verifyEqual(string(drill.Legend.Location), ...
+                patworks.plotting.internal.chooseCorner(drill, BoxSize=[0.4 0.34]), "zoomed");
             for ax = reshape(findall(app.Figure, 'Type', 'axes'), 1, [])
                 if ~isempty(ax.Legend)
                     testCase.verifyNotEqual(string(ax.Legend.Location), "best", ax.Tag);

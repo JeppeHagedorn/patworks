@@ -209,8 +209,7 @@ property of the window that differs (axes limits and ticks, text strings
 and extents, legends, components' text and positions, tables), and with
 `Save=FOLDER` writes its captures there (opened, at the detour size, and
 resized back); `AppLayoutStabilityTest` saves them to the CI job's artifact
-(`artifacts/ci/<profile>/layout`). The axes toolbars are hidden for the
-captures: the browser draws them over the axes and they take no room.
+(`artifacts/ci/<profile>/layout`).
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`

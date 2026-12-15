@@ -21,8 +21,6 @@ function report = probeAppLayout(stateName, options)
     %                its captures there (<state>-open<k>-opened.png,
     %                -detour.png, -resized.png) (default "": none)
     %
-    %   The axes toolbars are hidden for the captures (see hideToolbars).
-    %
     %   An open that differs by more than 2 % also lists, under Moves,
     %   where the pixels differ (bounding box) and every property of the
     %   window's graphics that differs between the two captures: axes
@@ -61,7 +59,6 @@ function report = probeAppLayout(stateName, options)
             app = state.Build(data, [80 60 options.Size]);
         end
         fig = app.Figure;
-        hideToolbars(fig);
         settle(fig, file);
         if options.Stages
             fprintf("  settled: %s\n", stageText(fig));
@@ -155,29 +152,6 @@ function text = stageText(fig)
         inner = ax.InnerPosition;
         ax.Units = units;
         text = text + sprintf("%s %g/%g  ", ax.Tag, round(tight(4)), round(inner(4)));
-    end
-end
-
-function hideToolbars(fig)
-    % The axes toolbars ("...", MATLAB's own navigation, which the windows
-    % keep for users) are left out of the captures. The browser draws a
-    % toolbar over the top right corner of its axes after MATLAB has laid
-    % the window out: it takes no room from any tile, title, legend or
-    % table (nativeNavigation), MATLAB holds no position for it, and
-    % hiding it moves nothing else. Its place in a hidden window follows
-    % the browser's own timing (run 49337089377: a toolbar drawn where the
-    % axes corner was at the detour size), so it would only add pixels
-    % that say nothing about the window's layout. Everything that is laid
-    % out (axes, texts, legends, components) is still compared.
-    drawnow;
-    for ax = reshape(findall(fig, 'Type', 'axes'), 1, [])
-        try
-            if ~isempty(ax.Toolbar) && isvalid(ax.Toolbar)
-                ax.Toolbar.Visible = 'off';
-            end
-        catch
-            % An axes without a toolbar: nothing to hide.
-        end
     end
 end
 

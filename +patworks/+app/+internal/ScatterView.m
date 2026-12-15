@@ -55,9 +55,10 @@ classdef ScatterView < handle
     %       LegendLocation - "northoutside" (default: one row above the
     %                   plot), a corner inside it ("northwest", ...) or
     %                   "corner": inside, in the corner the drawn points
-    %                   and curves leave clearest (chooseCorner, worked out
-    %                   in MATLAB from the data and limits whenever they
-    %                   change). Never MATLAB's "best": the browser places
+    %                   and curves leave clearest in the current view
+    %                   (chooseCorner, worked out in MATLAB when the data
+    %                   change and when the limits do, a zoom or pan
+    %                   included). Never MATLAB's "best": the browser places
     %                   that legend while a window gets its size, and a
     %                   window opened at a size could show it in another
     %                   corner than one resized to it.
@@ -216,6 +217,12 @@ classdef ScatterView < handle
                 ylabel(ax, options.YLabel);
             end
             ax.ButtonDownFcn = @(~, ~) obj.onPress();
+            if obj.LegendLocation == "corner"
+                % A zoom or pan moves the legend to the corner the view
+                % leaves clearest (no data are redrawn).
+                ax.XAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
+                ax.YAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
+            end
 
             quiet = {'HitTest', 'off', 'PickableParts', 'none'};
             zeroColor = patworks.plotting.internal.colorRgb(S.ZeroLineColor);
@@ -246,6 +253,9 @@ classdef ScatterView < handle
 
         function delete(obj)
             %DELETE - Remove the drawn objects (the axes stay)
+            if obj.LegendLocation == "corner" && isgraphics(obj.Axes)
+                set([obj.Axes.XAxis, obj.Axes.YAxis], 'LimitsChangedFcn', '');
+            end
             if ~isempty(obj.Header) && isvalid(obj.Header)
                 delete(obj.Header);
             end
@@ -819,6 +829,7 @@ classdef ScatterView < handle
         function placeLegend(obj)
             % LegendLocation "corner": the corner the points and curves
             % leave clearest, from the data and the limits (chooseCorner;
+            % after every data change and every change of the limits;
             % a legend of three or four rows takes about half the width
             % and a third of the height of a tile). Set only on a change.
             if obj.LegendLocation ~= "corner" || isempty(obj.Legend) || ~isvalid(obj.Legend)
