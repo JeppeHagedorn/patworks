@@ -106,34 +106,77 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             delete(header);
             testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
 
-            % InfoLines=2: two blank subtitle lines reserve the room once;
-            % a long info line is broken at its " · " separators (here two
-            % lines cannot keep 30 characters: the longest is as short as
-            % it can be); a short one takes the first line, under the title.
+            % InfoLines=2: two blank subtitle lines at the title's size
+            % reserve the room once (the title is padded at that size); a
+            % long info line is broken at its " · " separators into lines
+            % of at most InfoWidth characters; a short one takes the first
+            % line, under the title.
             ax = axes(fig);
             wide = patworks.app.internal.ScatterView(ax, Title="Map", Tag="W", FixedHeader=true, ...
-                InfoLines=2, InfoWidth=30);
+                InfoLines=2, InfoWidth=40);
             testCase.addTeardown(@() delete(wide));
             testCase.verifyEqual(reshape(string(ax.Subtitle.String), 1, []), [" " " "]);
             title = findall(ax, 'Tag', 'WTitle');
             testCase.verifyEqual(reshape(string(title.String), 1, []), ["Map" string(char(160)) string(char(160))]);
+            testCase.verifyEqual(ax.Subtitle.FontSize, title.FontSize);
             info = findall(ax, 'Tag', 'WInfo');
             long = "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected";
             wide.setInfo(long);
             testCase.verifyEqual(wide.InfoString, long);
             testCase.verifyEqual(reshape(string(info.String), 1, []), ...
                 ["PC1 vs PC2 · mean-centred", "fitted on 40 calibration · 20 projected"]);
+            testCase.verifyFalse(wide.Header.Shortened);
             wide.setInfo("PLS · 4 LV");
             testCase.verifyEqual(reshape(string(info.String), 1, []), ["PLS · 4 LV" string(char(160))]);
+            % Too long for two lines: the end is cut, marked "…".
+            wide.setInfo(long + " · after PolynomialBaseline → SNV → SavGol");
+            testCase.verifyTrue(wide.Header.Shortened);
+            testCase.verifyEqual(reshape(string(info.String), 1, []), ...
+                ["PC1 vs PC2 · mean-centred · fitted on 40", "calibration · 20 projected · after…"]);
+            testCase.verifyEqual(wide.InfoString, long + " · after PolynomialBaseline → SNV → SavGol");
+
             breakInfo = @patworks.app.internal.TileHeader.breakInfo;
             testCase.verifyEqual(breakInfo("a · b · c", 3, 1), ["a" "b" "c"]);
             testCase.verifyEqual(breakInfo("a · b · c", 2, 100), "a · b · c");
-            testCase.verifyEqual(breakInfo("one long part without separators", 2, 5), ...
-                "one long part without separators");
-            testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 2, 5), ["aaaa · b", "c · dddd"]);
-            % The fewest lines that keep every line within the width.
+            % A part longer than the width breaks at spaces; a word that
+            % still does not fit is cut, and text beyond the lines ends
+            % in "…" after the last whole word, without a separator.
+            [lines, cut] = breakInfo("one long part without separators", 2, 5);
+            testCase.verifyEqual(lines, ["one", "long…"]);
+            testCase.verifyTrue(cut);
+            testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 2, 5), ["aaaa", "b…"]);
+            testCase.verifyEqual(breakInfo("abcdefghij", 3, 6), ["abcd", "efghij"]);
+            % The fewest lines that keep every line within the width, the
+            % longest as short as it can be.
             testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 3, 8), ["aaaa · b", "c · dddd"]);
             testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 3, 7), ["aaaa", "b · c", "dddd"]);
+            % A recipe is one part: it breaks at its arrows, which end the
+            % line.
+            [lines, cut] = breakInfo("after PolynomialBaseline → SNV → SavGol → NorrisWilliamsDerivative", 3, 40);
+            testCase.verifyEqual(lines, ["after PolynomialBaseline → SNV →", "SavGol → NorrisWilliamsDerivative"]);
+            testCase.verifyFalse(cut);
+            % Explore's longest texts at 40 characters and three lines:
+            % every line within 40; what does not fit is cut and marked.
+            texts = ["PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected · " + ...
+                "after PolynomialBaseline → SNV → SavGol → NorrisWilliamsDerivative", ...
+                "mean-centred · fitted on 400 calibration · cannot place the 200 others · " + ...
+                "trustworthiness 0.99 · after SNV → SavGol", ...
+                "mean-centred · fitted on 400 calibration · cannot place the 200 others · trustworthiness 0.99", ...
+                "3 SPC · T² on the full score covariance · limits from 400 calibration · 120 beyond a limit"];
+            for text = texts
+                [lines, cut] = breakInfo(text, 3, 40);
+                testCase.verifyLessThanOrEqual(numel(lines), 3, text);
+                testCase.verifyLessThanOrEqual(max(strlength(lines)), 40, text);
+                testCase.verifyEqual(cut, endsWith(lines(end), "…"), text);
+            end
+            [lines, cut] = breakInfo(texts(1), 3, 40);
+            testCase.verifyTrue(cut);
+            testCase.verifyEqual(lines, ["PC1 vs PC2 · mean-centred · fitted on 40", ...
+                "calibration · 20 projected · after", "PolynomialBaseline → SNV → SavGol…"]);
+            [lines, cut] = breakInfo(texts(3), 3, 40);
+            testCase.verifyFalse(cut);
+            testCase.verifyEqual(lines, ["mean-centred · fitted on 400 calibration", ...
+                "cannot place the 200 others", "trustworthiness 0.99"]);
         end
 
         function logAxesAndFixedLimits(testCase)

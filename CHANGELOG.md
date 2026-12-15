@@ -156,12 +156,15 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
 
 ### Fixed
 - Explore: the map's and the influence plot's info lines no longer run into
-  each other at 1024x768 (each plot is about 250 px wide there). An info
-  line longer than 40 characters is broken at its " · " separators into
-  the fewest lines of at most 40, up to three (`TileHeader`
-  `InfoLines`/`InfoWidth`, decided by the text alone, so the same at every
-  window size), and both y axes write values
-  in full instead of a ×10⁻³ exponent that sat on the info line. The
+  each other at 1024x768 (each plot is about 250 px wide there). No line
+  of their info is longer than 40 characters: it breaks into the fewest
+  lines, up to three, at its " · " separators, inside a part at " → " and
+  then at spaces (`TileHeader` `InfoLines`/`InfoWidth`, decided by the
+  text alone, so the same at every window size). Text that needs more
+  ends in "…" (a long recipe; the Apply the recipe label and tooltip give
+  it whole). The bold title stays inside the room the layout reserves,
+  and both y axes write values in full instead of a ×10⁻³ exponent that
+  sat on the info line. The
   influence info line reads "limits from 40 calibration" (was "... 40
   calibration spectra").
 - Diagnostics: the sample table is inside the window at 1024x768 and

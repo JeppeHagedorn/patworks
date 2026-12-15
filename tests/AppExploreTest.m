@@ -981,18 +981,29 @@ classdef AppExploreTest < matlab.unittest.TestCase
         function scatterInfoLinesStayOverTheirOwnPlot(testCase)
             % Side by side in a 1024x768 window the map and the influence
             % plot are each about 250 px wide (PHASE3_STATUS section 8: the
-            % map's info line ran into the influence plot's). Their info
-            % lines are broken at their " · " separators into lines of at
-            % most Explore.InfoWidth characters (TileHeader InfoLines,
-            % InfoWidth), so at 1024x768 and 1280x800 each line ends over
-            % its own plot (Linux and Windows fonts), and no y-axis
-            % exponent sits on them. Each plot is at least 230 px wide
-            % (about 250 px on Linux, 242 px on Windows). The window is
-            % opened at each size (a hidden window does not reflow when
-            % resized; see AppPreprocessingTest).
+            % map's info line ran into the influence plot's). No line of
+            % their info is longer than Explore.InfoWidth characters
+            % (TileHeader.breakInfo: at " · ", inside a part at " → " and
+            % at spaces; text beyond Explore.InfoLines lines ends in "…"),
+            % so at 1024x768 and 1280x800 each line ends over its own plot
+            % (Linux and Windows fonts), and no y-axis exponent sits on
+            % them. Two texts that do not fit are cut: a long recipe in one
+            % unbreakable part, and t-SNE's "cannot place" with a recipe;
+            % the cut is marked and the whole recipe is in the label and
+            % tooltip of Apply the recipe. The bold title stays inside the
+            % room the layout reserves (its padding was once about 7 pt
+            % too tall). Each plot is at least 230 px wide (about 250 px on
+            % Linux, 242 px on Windows). The window is opened at each size
+            % (a hidden window does not reflow when resized; see
+            % AppPreprocessingTest).
             d = patworks.datasets.load("beer");
-            recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
-            setups = {{"sparsepca", {}}, {"pca", {"Recipe", recipe}}};
+            P = patworks.preprocessing;
+            short = patworks.Pipeline({P.SNV(), P.SavGol()});
+            long = patworks.Pipeline({P.PolynomialBaseline(), P.SNV(), P.SavGol(), P.NorrisWilliamsDerivative()});
+            setups = {{"sparsepca", {}}, {"pca", {"Recipe", long}}, {"tsne", {"Recipe", short}}};
+            width = patworks.app.Explore.InfoWidth;
+            count = patworks.app.Explore.InfoLines;
+            blank = string(char(160));
             for extent = [1024 768; 1280 800].'
                 for s = 1:numel(setups)
                     setup = setups{s};
@@ -1000,6 +1011,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
                         Position=[60 60 extent.']);
                     if setup{1} == "sparsepca"
                         app.setOption("L1Bound", 4);
+                    elseif setup{1} == "tsne"
+                        app.setOption("MaxIterations", 100);
+                        app.setOption("Perplexity", 8);
+                        app.compute();
                     end
                     views = [app.Plots.Map, app.Plots.Diagnostics];
                     boxes = settledBoxes([views.Axes]);
@@ -1007,25 +1022,52 @@ classdef AppExploreTest < matlab.unittest.TestCase
                         boxes(1, 3), boxes(2, 3));
                     for k = 1:2
                         view = views(k);
-                        info = view.Header.InfoText;
-                        lines = string(info.String);
-                        count = patworks.app.Explore.InfoLines;
+                        header = view.Header;
+                        info = header.InfoText;
+                        lines = reshape(string(info.String), 1, []);
                         testCase.verifyNumElements(lines, count, "Reserved info lines" + where);
-                        expected = patworks.app.internal.TileHeader.breakInfo(view.InfoString, count, ...
-                            patworks.app.Explore.InfoWidth);
-                        testCase.verifyEqual(strjoin(lines(lines ~= string(char(160))), " · "), ...
-                            strjoin(expected, " · "), "The info line, broken" + where);
-                        testCase.verifyGreaterThan(strlength(view.InfoString), patworks.app.Explore.InfoWidth, ...
-                            "The info line is long enough to be broken" + where);
+                        shown = lines(lines ~= blank);
+                        [expected, cut] = patworks.app.internal.TileHeader.breakInfo(view.InfoString, count, width);
+                        testCase.verifyEqual(shown, expected, "The info line, broken" + where);
+                        testCase.verifyEqual(header.Shortened, cut, where);
+                        testCase.verifyLessThanOrEqual(max(strlength(shown)), width, ...
+                            "Longest info line: " + shown(find(strlength(shown) == max(strlength(shown)), 1)) + where);
+                        if cut
+                            % Marked, and only a recipe is ever cut: the
+                            % whole recipe is beside it in the sidebar.
+                            testCase.verifyTrue(endsWith(shown(end), "…"), where);
+                            testCase.verifySubstring(view.InfoString, " · after ", where);
+                            recipeBox = control(app, 'UseRecipe');
+                            steps = extractAfter(view.InfoString, " · after ");
+                            testCase.verifySubstring(string(recipeBox.Text), steps, where);
+                            testCase.verifySubstring(string(recipeBox.Tooltip), steps, where);
+                        else
+                            testCase.verifyEqual(infoWords(shown), infoWords(view.InfoString), ...
+                                "Every word of the info line is shown" + where);
+                        end
                         testCase.verifyGreaterThanOrEqual(boxes(k, 3), 230, "Plot width" + where);
-                        extentOf = info.Extent;   % normalized to the axes box
-                        right = boxes(k, 1) + (extentOf(1) + extentOf(3)) * boxes(k, 3);
+                        box = info.Extent;   % normalized to the axes box
+                        right = boxes(k, 1) + (box(1) + box(3)) * boxes(k, 3);
                         testCase.verifyLessThanOrEqual(right, boxes(k, 1) + boxes(k, 3) + 1, ...
                             sprintf("Info line of %s ends at %.0f px, its plot at %.0f px", ...
                             view.Axes.Tag, right, boxes(k, 1) + boxes(k, 3)) + where);
                         testCase.verifyEqual(double(view.Axes.YAxis.Exponent), 0, "No y exponent" + where);
                         testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), ...
                             repmat(" ", 1, count), "Blank subtitle lines reserve the room" + where);
+                        % Heights above the axes top, in pixels: the bold
+                        % title ends where the reserved title does and
+                        % sits above the info lines.
+                        height = boxes(k, 4);
+                        titleBox = header.TitleText.Extent;
+                        titleTop = (titleBox(2) + titleBox(4) - 1) * height;
+                        infoTop = (box(2) + box(4) - 1) * height;
+                        reservedTop = (normalizedTop(view.Axes.Title) - 1) * height;
+                        testCase.verifyLessThanOrEqual(titleTop, reservedTop + 3, sprintf( ...
+                            "Title of %s ends %.1f px above the axes, the reserved room %.1f px", ...
+                            view.Axes.Tag, titleTop, reservedTop) + where);
+                        testCase.verifyGreaterThan(titleTop, infoTop + 10, sprintf( ...
+                            "Title of %s (top %.1f px) above its info lines (top %.1f px)", ...
+                            view.Axes.Tag, titleTop, infoTop) + where);
                     end
                     closeApp(app);
                 end
@@ -1178,6 +1220,23 @@ function key(app, name, modifiers)
         modifiers = {};
     end
     app.Figure.WindowKeyPressFcn(app.Figure, struct('Key', name, 'Modifier', {modifiers}));
+end
+
+function top = normalizedTop(label)
+    % Top of a text object of an axes (its title), as a fraction of the
+    % axes height from the bottom of the plot box.
+    box = label.Extent;
+    top = box(2) + box(4);
+    if string(label.Units) == "data"
+        limits = ancestor(label, 'axes').YLim;
+        top = (top - limits(1)) / diff(limits);
+    end
+end
+
+function words = infoWords(lines)
+    % The words of info lines, without their separators.
+    words = split(strjoin(reshape(string(lines), 1, []), " ")).';
+    words = words(~ismember(words, ["·", "→", ""]));
 end
 
 function boxes = settledBoxes(axesList)

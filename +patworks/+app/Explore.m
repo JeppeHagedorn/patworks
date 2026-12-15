@@ -198,9 +198,12 @@ classdef Explore < patworks.app.internal.AppWindow
 
     properties (Constant, Hidden)
         % Longest line (characters) of the info line of a scatter view,
-        % which is broken over up to InfoLines lines: 40 characters take
-        % about 175 px on Linux and 235 px on Windows (Arial is wider), and
-        % a 1024 px window's plots are about 250 and 242 px wide there.
+        % which is broken over up to InfoLines lines (TileHeader.breakInfo;
+        % a longer text ends in "…", in practice only a long recipe, which
+        % the Apply-the-recipe label and tooltip give whole): 40
+        % characters take about 175 px on Linux and 235 px on Windows
+        % (Arial is wider), and a 1024 px window's plots are about 250
+        % and 242 px wide there.
         InfoWidth = 40
         InfoLines = 3
     end
@@ -1766,12 +1769,17 @@ classdef Explore < patworks.app.internal.AppWindow
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.compute()));
             obj.UI.ComputeNote = uilabel(computeRow, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'ComputeNote');
             recipeText = "Apply the recipe (none given)";
+            recipeTip = "Fit the recipe on the calibration rows in front of every model";
             if ~isempty(obj.Recipe)
                 recipeText = "Apply the recipe: " + obj.recipeText();
+                % The whole recipe: a long one is cut ("…") in the scatter
+                % views' info lines and in this label.
+                recipeTip = "Fit the recipe (" + obj.recipeText() + ...
+                    ") on the calibration rows in front of every model";
             end
             obj.UI.Recipe = uicheckbox(side, 'Tag', 'UseRecipe', 'Text', recipeText, ...
                 'Value', obj.State.UseRecipe, 'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Recipe)), ...
-                'Tooltip', 'Fit the recipe on the calibration rows in front of every model', ...
+                'Tooltip', char(recipeTip), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useRecipe(source.Value)));
 
             T.heading(side, 'View');

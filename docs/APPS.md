@@ -928,9 +928,12 @@ PCA, RotatedPCA and SparsePCA centre on the calibration mean, and UMAP and t-SNE
 (`Standardize=false`), so there is no separate centring step; the map
 subtitle reads, for example, *PC1 vs PC2 · mean-centred · fitted on 40
 calibration · 20 projected · after SNV → SavGol*. The map and the influence
-plot sit side by side (about 250 px each in a 1024 px window), so an info
-line longer than 40 characters is broken at its " · " separators into
-lines of at most 40 (up to three), the same at every window size; their y axes write values in
+plot sit side by side (about 250 px each in a 1024 px window), so no line
+of their info is longer than 40 characters: it breaks at its " · "
+separators, inside a part at " → " and at spaces, into up to three lines,
+the same at every window size. Text that needs more ends in "…" (in
+practice a long recipe, which **Apply the recipe** shows whole, in its
+label and tooltip); their y axes write values in
 full (no ×10⁻³ above the axis, where it would sit on the info line).
 
 **Leak-free.** Every model is fitted on the calibration rows only (`Role`
