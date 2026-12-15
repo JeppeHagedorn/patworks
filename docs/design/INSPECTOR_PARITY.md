@@ -113,17 +113,20 @@ for a PLS model.
 `patworks.inspector.PCAInspector`. `patworks.inspect(model, d)` returns one
 for a PCA, RotatedPCA or SparsePCA model.
 
-The main difference: **Explore fits its own PCA** on the calibration rows,
-with `Recipe=` for the preprocessing. **Diagnostics needs a model with
-`predict`, so it does not open a PCA.** A pre-fitted `RotatedPCA`,
-`SparsePCA` or PCA Pipeline therefore has no window that shows it as
-fitted.
+Explore fits its own PCA, RotatedPCA or SparsePCA on the calibration rows
+(with `Recipe=` for the preprocessing), or, with `Model=`, shows one fitted
+before as it is (a PCA, RotatedPCA, SparsePCA or a fitted Pipeline ending
+in one; nothing refitted, only the T² and Q limits fitted on the
+calibration rows). Diagnostics needs a model with `predict`, so it does not
+open a PCA; Explore draws the PCA contributions with the same function
+(`patworks.diagnostics.modelContributions`). Rows marked **Window
+(post-v1.0)** were added on `claude/post2-pcainspector`.
 
 | Classic | Counterpart | Mark |
 | --- | --- | --- |
-| `PCAInspector(model, Xcal, ...)` on an already fitted PCA / RotatedPCA / SparsePCA / Pipeline | Explore(d, Recipe=, NumComponents=) refits a plain PCA | **Partial**: there is no window for a given fitted model; RotatedPCA and SparsePCA have none at all |
+| `PCAInspector(model, Xcal, ...)` on an already fitted PCA / RotatedPCA / SparsePCA / Pipeline | `Explore(d, Model=fitted)`: the model as it is (identical scores, loadings, explained variance; `result(app).Fitted` is the model), limits fitted on the calibration rows of `d`; `ModelName=` names it in the code | **Window (post-v1.0)** (test and validation rows as Roles of the data: a matrix takes them in a `Role` column of `Samples=`) |
 | `XTest=`, `XValidation=`, `PCAInspector(model, d)` | Explore projects every non-calibration Role | **Window** |
-| `Confidence=` | Explore uses fixed 95 % limits | **GAP** |
+| `Confidence=` | `Explore(..., Confidence=)`, **Limits (%)**, `setConfidence` (T² ellipse, T² and Q limits, component path; undoable, in the code and Restore) | **Window (post-v1.0)** |
 | `getScores(dataset)` | Explore `result(app).Model` (fitted PCA) then `transform` | **Window** |
 | `getLoadings`, `createLatentLoadingsFigure` | Explore lower view `"loadings"`, `showComponents` | **Window** |
 | `getExplainedVarianceRatio`, `createLatentVarianceFigure` | Explore lower view `"variance"` | **Window** |
@@ -131,8 +134,8 @@ fitted.
 | `HotellingT2Limit`, `QResidualsLimit` | Explore `result(app).T2`, `.Q` (fitted `HotellingT2`, `QResiduals`) | **Window** |
 | `createLatentScoresFigures`, `setScoreComponents` (any pair, T² ellipse) | Explore sample map, `showComponents([i j])` | **Window** |
 | `createLatentDistanceFigure` (T² vs Q) | Explore influence plot (T² vs Q with limits) | **Window** |
-| `createInfluenceExplorer` (Q/T² contributions of a sample) | `patworks.diagnostics.modelContributions`, `patworks.plot.contributions` | **GAP** in the windows (**Function** only): Explore has no contributions and Diagnostics rejects PCA |
-| `createLatentDiagnosticsPlot`, `getLatentDiagnostics` (Q/T² over the component count) | `patworks.diagnostics.latentDiagnostics` | **GAP** in the windows (**Function** only), for the same reason |
+| `createInfluenceExplorer` (Q/T² contributions of a sample) | Explore influence plot (T² vs Q) linked to lower plots `"qcontrib"` and `"t2contrib"` (`patworks.diagnostics.modelContributions`, as Diagnostics; calibration band); `patworks.plot.contributions` | **Window (post-v1.0)** (Explore shows no spectrum of the sample; `patworks.app.Data` does) |
+| `createLatentDiagnosticsPlot`, `getLatentDiagnostics` (Q/T² over the component count) | Explore lower plot `"lvpath"`: Q and T² of the selected sample for 1 to A components (`patworks.diagnostics.latentDiagnostics`) over the T² (new sample) and Jackson-Mudholkar Q limits at each count; `patworks.diagnostics.latentDiagnostics` for the table | **Window (post-v1.0)** (PCA; one sample at a time; the inspector's percentile limits are `latentDiagnostics`'s) |
 | `inspectSpectra` | `patworks.app.Data`; Explore shows no spectra | **Partial** |
 | `diagnostics`, `showDiagnostic`, `setDiagnosticAxes` | Explore colours by any Samples column or response; its axes are fixed | **GAP** (free choice of axes) |
 | `select`, `clearSelection`, `Selection` | Explore `selectSamples`, `clearSelection`, `Selection`, `copySelection` | **Window** |
@@ -200,15 +203,14 @@ can still do it. Close the gaps, or accept them, before any deprecation.
 
 **PCAInspector**
 
-18. A window on an already fitted PCA, RotatedPCA, SparsePCA or PCA
-    Pipeline. Explore refits a plain PCA, and Diagnostics rejects models
-    without `predict`.
-19. Q and T² contributions of a sample for PCA (`createInfluenceExplorer`).
-    Function: `patworks.diagnostics.modelContributions`.
-20. Q and T² over the component count for PCA
-    (`createLatentDiagnosticsPlot`). Function:
-    `patworks.diagnostics.latentDiagnostics`.
-21. `Confidence=` other than 95 % in Explore.
+18. ~~A window on an already fitted PCA, RotatedPCA, SparsePCA or PCA
+    Pipeline~~: covered post-v1.0 (`Explore(d, Model=fitted)`).
+19. ~~Q and T² contributions of a sample for PCA~~: covered post-v1.0
+    (Explore lower plots `"qcontrib"`, `"t2contrib"`).
+20. ~~Q and T² over the component count for PCA~~: covered post-v1.0
+    (Explore lower plot `"lvpath"`).
+21. ~~`Confidence=` other than 95 % in Explore~~: covered post-v1.0
+    (`Confidence=`, `setConfidence`).
 22. A free diagnostic scatter (as gap 6) and `AnnotateBy`.
 
 **methodPerformanceApp**

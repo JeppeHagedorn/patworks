@@ -82,15 +82,9 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
                     sum(residual.^2,2),obj.Confidence);
                 return
             end
-            % Thin singular values give the nonzero covariance eigenvalues,
-            % avoiding a feature-by-feature covariance matrix for wide spectra.
-            centered = residual-mean(residual,1);
-            singular = svd(centered,'econ');
-            eigenvalues = singular.^2/(size(residual,1)-1);
-            % Rank cutoff relative to the variance of the model input (the
-            % residual has its units), so the limit scales with the units of
-            % X instead of vanishing for small-amplitude spectra.
-            eigenvalues = eigenvalues(eigenvalues > 1e-12*sum(var(X,0,1)));
+            % The nonzero covariance eigenvalues of the residuals (the same
+            % operations as before they moved to residualEigenvalues).
+            eigenvalues = patworks.outliers.internal.residualEigenvalues(residual,X);
             if obj.Method == "chi-square"
                 theta1 = sum(eigenvalues);
                 theta2 = sum(eigenvalues.^2);

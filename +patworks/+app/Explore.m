@@ -24,6 +24,14 @@ classdef Explore < patworks.app.internal.AppWindow
     %   R = patworks.app.Explore.pick(D, ...) opens the window and waits: R
     %   is result(APP) when you press "Use", [] when you close the window.
     %
+    %   APP = patworks.app.Explore(D, Model=FITTED) shows a PCA, RotatedPCA
+    %   or SparsePCA fitted before (or a fitted Pipeline ending in one) as
+    %   it is: nothing is refitted, its scores, loadings and explained
+    %   variance are the model's own, and only the T² and Q limits are
+    %   fitted, on the calibration rows of D. The method, component count,
+    %   settings and recipe cannot be changed (patworks:app:GivenModel);
+    %   the generated code reads the model as an input (ModelName=).
+    %
     %   Latent models: Method "pca" (default), "rotatedpca"
     %   (patworks.decomposition.RotatedPCA: the PCA loadings rotated by an
     %   orthomax criterion, varimax by default) or "sparsepca"
@@ -66,6 +74,14 @@ classdef Explore < patworks.app.internal.AppWindow
     %   view to save time.
     %
     %   Options:
+    %       Model         - a fitted PCA, RotatedPCA or SparsePCA, or a fitted
+    %                       Pipeline ending in one, shown without a refit
+    %                       (not with Recipe=; its width must be that of
+    %                       the data after the Curation)
+    %       ModelName     - name of that model in the generated code
+    %                       (default model)
+    %       Confidence    - confidence of the T² and Q limits and of the T²
+    %                       ellipse, in (0,1) (default 0.95; setConfidence)
     %       Axis          - one coordinate per variable, with a matrix only
     %       Samples       - table of sample metadata (one row per spectrum),
     %                       with a matrix only
@@ -96,6 +112,7 @@ classdef Explore < patworks.app.internal.AppWindow
     %                                    "umap" or "tsne"
     %       setNumComponents(APP, A)   - refit the latent model with A
     %                                    components
+    %       setConfidence(APP, C)      - confidence of the limits, in (0,1)
     %       setOption(APP, NAME, VALUE) - a setting of the method shown (see
     %                                    maps): RotatedPCA Rotation
     %                                    ("varimax", "quartimax", "equamax",
@@ -111,7 +128,12 @@ classdef Explore < patworks.app.internal.AppWindow
     %       showComponents(APP, [I J]) - components of the scores and loadings
     %       colorBy(APP, NAME)         - "cohort", a sample-table column or
     %                                    a response (see ColorChoices)
-    %       showLower(APP, VIEW)       - "loadings" or "variance"
+    %       showLower(APP, VIEW)       - "loadings", "variance",
+    %                                    "qcontrib", "t2contrib" (the Q
+    %                                    or T² contributions of the
+    %                                    selected sample) or "lvpath"
+    %                                    (its Q and T² over 1 to A
+    %                                    components, against the limits)
     %       selectSamples(APP, ROWS, ADD) - select rows of Data (ADD: add
     %                                    to the selection)
     %       clearSelection(APP)        - select nothing (Esc)
@@ -133,9 +155,9 @@ classdef Explore < patworks.app.internal.AppWindow
     %
     %   Properties:
     %       Data          - the data explored (after the Curation)
-    %       Method, NumComponents, UseRecipe, Selection, Components,
-    %       ColorBy, ColorChoices, LowerView, Figure, Timings, Status,
-    %       IsDirty, CanUndo, CanRedo
+    %       Method, NumComponents, Confidence, UseRecipe, Selection,
+    %       Components, ColorBy, ColorChoices, LowerView, Figure, Timings,
+    %       Status, IsDirty, CanUndo, CanRedo
     %
     %   Events:
     %       Committed - "Use" was pressed; the event data's Result is
@@ -145,9 +167,20 @@ classdef Explore < patworks.app.internal.AppWindow
     %       The numbers come from the public API: PCA, RotatedPCA and
     %       SparsePCA (scores, loadings, ExplainedVarianceRatio),
     %       HotellingT2 (PredictionLimit, the limit for a new sample) and
-    %       QResiduals (Jackson-Mudholkar limit), both at 95 % and fitted on
-    %       the calibration rows, the ellipse from
-    %       patworks.outliers.scoreEllipse, UMAP and TSNE. result(APP) is
+    %       QResiduals (Jackson-Mudholkar limit), both at Confidence (95 %)
+    %       and fitted on the calibration rows, the ellipse from
+    %       patworks.outliers.scoreEllipse, UMAP and TSNE. The
+    %       contributions are patworks.diagnostics.modelContributions (as
+    %       in patworks.app.Diagnostics): signed amplitudes whose squares
+    %       sum to the sample's Q or T², against the largest calibration
+    %       amplitude. The path over the component count (PCA only: rotated
+    %       and sparse components are not nested) takes Q and T² for 1 to A
+    %       components from patworks.diagnostics.latentDiagnostics and
+    %       divides them by the limits HotellingT2 and QResiduals would set
+    %       with the first a components on the calibration rows: the
+    %       F-based T² limit for a new sample and the Jackson-Mudholkar Q
+    %       limit of the calibration residuals after a components. At A
+    %       they are the limits of the influence plot. result(APP) is
     %       identical (isequal) to what generateCode(APP) makes. Mouse
     %       actions and keys: F1 in the window. Guide: docs/APPS.md.
     %
@@ -169,21 +202,31 @@ classdef Explore < patworks.app.internal.AppWindow
     %       app = patworks.app.Explore(d, Visible="off");
     %       showComponents(app, [1 3]);
     %       selectSamples(app, [5 41]);
+    %       setConfidence(app, 0.99);
+    %       showLower(app, "qcontrib");
     %       setMethod(app, "sparsepca");
     %       setOption(app, "L1Bound", 4);
     %       r = result(app);
     %       disp(r.Fitted.NonzeroLoadings)
     %       disp(generateCode(app))
     %       close(app)
+    %       pca = fit(patworks.decomposition.PCA(NumComponents=4), d.role("calibration"));
+    %       app = patworks.app.Explore(d, Model=pca, Visible="off");
+    %       r = result(app);
+    %       isequal(r.Fitted, pca)   % true: shown as fitted, nothing refitted
+    %       close(app)
     %
     %   See also patworks.decomposition.PCA, patworks.decomposition.RotatedPCA,
     %       patworks.decomposition.SparsePCA, patworks.decomposition.UMAP,
     %       patworks.decomposition.TSNE, patworks.outliers.HotellingT2,
-    %       patworks.outliers.QResiduals, patworks.plot.scores
+    %       patworks.outliers.QResiduals, patworks.plot.scores,
+    %       patworks.diagnostics.modelContributions,
+    %       patworks.diagnostics.latentDiagnostics
 
     properties (Dependent, SetAccess = private)
         Method          % Map shown: "pca", "rotatedpca", "sparsepca", "umap" or "tsne"
         NumComponents   % Components of the latent model
+        Confidence      % Confidence of the T² and Q limits and the T² ellipse (0.95)
         UseRecipe       % The Recipe is applied before every model
         Selection       % Selected rows of Data (column)
         ColorChoices    % Table: Key, Label and Kind of every colouring offered
@@ -193,7 +236,7 @@ classdef Explore < patworks.app.internal.AppWindow
         Data                                 % The data explored (after the Curation)
         Components (1,2) double = [1 2]      % Components of the scores and loadings
         ColorBy (1,1) string = "cohort"      % Point colours: a ColorChoices key ("cohort", "column:NAME", "response:NAME")
-        LowerView (1,1) string = "loadings"  % Lower plot: "loadings" or "variance"
+        LowerView (1,1) string = "loadings"  % Lower plot: "loadings", "variance", "qcontrib", "t2contrib" or "lvpath"
     end
 
     properties (SetAccess = private, Hidden)
@@ -223,6 +266,18 @@ classdef Explore < patworks.app.internal.AppWindow
         UI = struct()             % Controls
         Form = []                 % SettingsForm of the settings of the method shown
         RecipeWidth (1,1) double = NaN   % Variables the recipe hands the model (NaN: not yet known)
+        Given = []                % The fitted model given as Model= ([]: the window fits its own)
+        GivenKey (1,1) string = ""   % Library key of the given model ("pca", "rotatedpca", "sparsepca")
+        GivenCount (1,1) double = 0  % Components of the given model
+        ModelName (1,1) string = "model"   % Name of the given model in the generated code
+        ViewCache                 % containers.Map: contributions and component paths by key
+    end
+
+    properties (Constant, Hidden)
+        DefaultConfidence = 0.95   % The limits every earlier version drew
+        LowerViews = ["loadings", "variance", "qcontrib", "t2contrib", "lvpath"]
+        LowerLabels = ["Loadings over the axis", "Explained variance", "Q contributions", ...
+            "T² contributions", "Q and T² by components"]
     end
 
     methods
@@ -235,6 +290,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 options.Curation (1,1) {mustBeA(options.Curation, 'patworks.Curation')} = patworks.Curation()
                 options.Recipe {mustBeScalarOrEmpty} = []
                 options.NumComponents {mustBeScalarOrEmpty, mustBeNumeric, mustBeInteger, mustBePositive} = []
+                options.Model {mustBeScalarOrEmpty} = []
+                options.ModelName {mustBeTextScalar} = "model"
+                options.Confidence {patworks.app.Explore.mustBeConfidence} = 0.95
                 options.Method {mustBeTextScalar, mustBeMember(options.Method, ["pca", "rotatedpca", "sparsepca", "umap", "tsne"])} = "pca"
                 options.ColorBy {mustBeTextScalar} = ""
                 options.VariableName {mustBeTextScalar} = ""
@@ -255,8 +313,10 @@ classdef Explore < patworks.app.internal.AppWindow
             visible = patworks.internal.onOff(options.Visible);
             obj.readData(data, y, options.Axis, options.Samples, options.Curation);
             obj.readRecipe(options.Recipe);
+            obj.readModel(options.Model, options.ModelName);
             obj.PCACache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.MapCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.ViewCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
             calCount = obj.Cal.NumSamples;
             obj.MaxComponents = min([20, calCount - 2, obj.Cal.NumVariables]);
             if obj.MaxComponents < 2
@@ -265,16 +325,34 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             obj.Library = mapLibrary(calCount, obj.Cal.NumVariables);
             count = options.NumComponents;
-            if isempty(count)
-                count = min(5, obj.MaxComponents);
+            method = string(options.Method);
+            if obj.hasGiven()
+                % The fitted model as it is: its kind and component count.
+                if ~isempty(count) && count ~= obj.GivenCount
+                    error('patworks:app:GivenModel', ...
+                        'The model given has %d components: NumComponents=%d would refit it.', ...
+                        obj.GivenCount, count);
+                end
+                if method ~= "pca" && method ~= obj.GivenKey
+                    error('patworks:app:GivenModel', ...
+                        'The model given is shown as it is (%s): Method="%s" would fit another.', ...
+                        obj.GivenKey, method);
+                end
+                method = obj.GivenKey;
+                count = obj.GivenCount;
+            else
+                if isempty(count)
+                    count = min(5, obj.MaxComponents);
+                end
+                obj.mustBeComponentCount(count);
             end
-            obj.mustBeComponentCount(count);
             settings = struct();
             for entry = reshape(obj.Library, 1, [])
                 settings.(entry.Key) = entry.Defaults;
             end
-            candidate = struct('Method', string(options.Method), 'NumComponents', double(count), ...
-                'Settings', settings, 'UseRecipe', ~isempty(obj.Recipe), 'Selection', zeros(0, 1));
+            candidate = struct('Method', method, 'NumComponents', double(count), ...
+                'Settings', settings, 'UseRecipe', ~isempty(obj.Recipe), 'Selection', zeros(0, 1), ...
+                'Confidence', double(options.Confidence));
             obj.ColorBy = obj.defaultColor(string(options.ColorBy));
             % Restore=: the decisions and view of an earlier result (its
             % PCA fits and maps reused when the inputs are the same).
@@ -306,6 +384,10 @@ classdef Explore < patworks.app.internal.AppWindow
             value = obj.State.NumComponents;
         end
 
+        function value = get.Confidence(obj)
+            value = obj.State.Confidence;
+        end
+
         function value = get.UseRecipe(obj)
             value = obj.State.UseRecipe;
         end
@@ -335,6 +417,9 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             entry = obj.lookup(method);
+            if obj.hasGiven() && entry.Key ~= obj.GivenKey
+                obj.refuseRefit("Method " + entry.Key);
+            end
             candidate = obj.State;
             candidate.Method = entry.Key;
             [~, clamped] = obj.latentSettings(obj.latentOf(candidate), candidate);
@@ -352,10 +437,32 @@ classdef Explore < patworks.app.internal.AppWindow
                 count (1,1) double
             end
             obj.requireWindow();
+            if obj.hasGiven()
+                obj.refuseRefit("NumComponents");
+            end
             obj.mustBeComponentCount(count);
             candidate = obj.State;
             candidate.NumComponents = count;
             obj.transact(obj.latentOf(candidate).Model + " components → " + count, candidate);
+        end
+
+        function setConfidence(obj, confidence)
+            %setConfidence - Confidence of the T² and Q limits and of the T² ellipse
+            %   setConfidence(APP, C) with C in (0,1), for example 0.99:
+            %   HotellingT2 and QResiduals are fitted again at C on the
+            %   calibration rows (the model is not refitted); the ellipse,
+            %   the limit lines, the count beyond a limit and the path over
+            %   the component count follow. An edit: undo takes it back,
+            %   and result(APP).Restore and the generated code carry it.
+            arguments
+                obj (1,1) patworks.app.Explore
+                confidence
+            end
+            obj.requireWindow();
+            patworks.app.Explore.mustBeConfidence(confidence);
+            candidate = obj.State;
+            candidate.Confidence = double(confidence);
+            obj.transact("Limits at " + confidenceText(candidate.Confidence), candidate);
         end
 
         function setOption(obj, name, value)
@@ -376,6 +483,9 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.requireWindow();
             entry = obj.lookup(obj.State.Method);
             name = string(name);
+            if obj.hasGiven()
+                obj.refuseRefit(name);
+            end
             if isempty(entry.Options) || ~any([entry.Options.Name] == name)
                 error('patworks:app:UnknownOption', '%s has no setting %s in this app.', entry.Label, name);
             end
@@ -465,6 +575,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 enabled (1,1) logical = true
             end
             obj.requireWindow();
+            if obj.hasGiven()
+                obj.refuseRefit("the recipe");
+            end
             if enabled && isempty(obj.Recipe)
                 error('patworks:app:NoRecipe', 'No Recipe was given: open the window with Recipe=.');
             end
@@ -520,18 +633,31 @@ classdef Explore < patworks.app.internal.AppWindow
         end
 
         function showLower(obj, view)
-            %showLower - The lower plot: "loadings" (over the axis) or "variance"
+            %showLower - The lower plot: loadings, explained variance, contributions or the component path
+            %   showLower(APP, VIEW) with VIEW
+            %       "loadings"  - the two chosen loadings over the axis
+            %       "variance"  - explained variance per component
+            %       "qcontrib"  - Q contributions of the selected sample:
+            %                     its residual at each model-input variable
+            %                     (the squares sum to its Q), against the
+            %                     largest calibration amplitude
+            %       "t2contrib" - T² contributions of the selected sample
+            %                     (patworks.diagnostics.modelContributions)
+            %       "lvpath"    - Q and T² of the selected sample with 1 to
+            %                     A components, each over its limit at that
+            %                     count (PCA)
+            %   With several samples selected the contributions and the path
+            %   are those of the first. A view setting: undo skips it.
             arguments
                 obj (1,1) patworks.app.Explore
-                view {mustBeTextScalar, mustBeMember(view, ["loadings", "variance"])}
+                view {mustBeTextScalar, mustBeMember(view, ["loadings", "variance", "qcontrib", "t2contrib", "lvpath"])}
             end
             obj.requireWindow();
             obj.LowerView = string(view);
-            action = "Loadings over the axis";
-            if obj.LowerView == "variance"
-                action = "Explained variance per component";
-            end
-            obj.refreshView(action, 0, obj.SelectBudgetMs);
+            actions = ["Loadings over the axis", "Explained variance per component", ...
+                "Q contributions of the selected sample", "T² contributions of the selected sample", ...
+                "Q and T² of the selected sample by number of components"];
+            obj.refreshView(actions(obj.LowerViews == obj.LowerView), 0, obj.SelectBudgetMs);
         end
 
         function selectSamples(obj, rows, add)
@@ -609,11 +735,12 @@ classdef Explore < patworks.app.internal.AppWindow
             %       PCA      - the unfitted latent model: PCA, or RotatedPCA
             %                  or SparsePCA while that method is shown (a
             %                  Pipeline with the recipe in front when it is
-            %                  on)
-            %       Fitted   - fit(PCA, CAL): fitted on the calibration rows
+            %                  on); [] for a model given as Model=
+            %       Fitted   - fit(PCA, CAL): fitted on the calibration rows;
+            %                  the model given as Model=, as it is
             %       T2, Q    - patworks.outliers.HotellingT2 and QResiduals
-            %                  of Fitted, fitted on the calibration rows
-            %                  (95 %)
+            %                  of Fitted, fitted on the calibration rows at
+            %                  Confidence (0.95 by default)
             %       Map      - the fitted UMAP or TSNE (or Pipeline) of the
             %                  map shown; [] for latent scores. A map not
             %                  yet computed is computed now
@@ -640,7 +767,10 @@ classdef Explore < patworks.app.internal.AppWindow
                 computed = obj.mapEntry(state);
                 map = computed.Model;
             end
-            template = obj.withRecipe(obj.latentTemplate(state), state);
+            template = [];
+            if ~obj.hasGiven()
+                template = obj.withRecipe(obj.latentTemplate(state), state);
+            end
             value = struct('PCA', template, 'Fitted', entry.Model, 'T2', entry.T2, 'Q', entry.Q, ...
                 'Map', map, 'Samples', obj.Keys.keys(state.Selection), 'Restore', []);
             value.Restore = obj.restorePoint();
@@ -655,7 +785,9 @@ classdef Explore < patworks.app.internal.AppWindow
             %   selectedRows and selectedSamples (Row, SampleID,
             %   Occurrence).
             %   The data is the variable you passed (data, or X with y,
-            %   axisValues and samples for a matrix); the Recipe is recipe.
+            %   axisValues and samples for a matrix); the Recipe is recipe;
+            %   a model given as Model= is read as it is (ModelName, model
+            %   by default) and pca is [].
             %   Commented lines draw the views as figures (patworks.plot).
             %
             %   See also result
@@ -676,20 +808,31 @@ classdef Explore < patworks.app.internal.AppWindow
             if state.UseRecipe
                 lines(end+1) = "% recipe: the unfitted Pipeline passed as Recipe (" + obj.recipeText() + ")";
             end
-            [~, pca] = obj.latentTemplate(state);
-            switch obj.latentOf(state).Key
-                case "rotatedpca"
-                    lines(end+1) = "% RotatedPCA centres on the calibration mean and rotates the PCA loadings";
-                case "sparsepca"
-                    lines(end+1) = "% SparsePCA centres on the calibration mean; L1Bound makes the loadings sparse";
-                otherwise
-                    lines(end+1) = "% PCA centres on the calibration mean";
+            if obj.hasGiven()
+                lines(end+1) = "% " + obj.ModelName + ": the fitted " + obj.latentOf(state).Model + ...
+                    " passed as Model=, shown as it is (nothing is refitted)";
+                lines(end+1) = "pcaFitted = " + obj.ModelName + ";";
+                lines(end+1) = "pca = [];";
+            else
+                [~, pca] = obj.latentTemplate(state);
+                switch obj.latentOf(state).Key
+                    case "rotatedpca"
+                        lines(end+1) = "% RotatedPCA centres on the calibration mean and rotates the PCA loadings";
+                    case "sparsepca"
+                        lines(end+1) = "% SparsePCA centres on the calibration mean; L1Bound makes the loadings sparse";
+                    otherwise
+                        lines(end+1) = "% PCA centres on the calibration mean";
+                end
+                lines(end+1) = "pca = " + obj.withRecipe(pca, state) + ";";
+                lines(end+1) = "pcaFitted = fit(pca, " + calName + ");";
             end
-            lines(end+1) = "pca = " + obj.withRecipe(pca, state) + ";";
-            lines(end+1) = "pcaFitted = fit(pca, " + calName + ");";
-            lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), " + calName + ...
+            level = "";
+            if state.Confidence ~= obj.DefaultConfidence
+                level = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(state.Confidence);
+            end
+            lines(end+1) = "t2 = fit(patworks.outliers.HotellingT2(pcaFitted" + level + "), " + calName + ...
                 ");   % limit: t2.PredictionLimit";
-            lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted), " + calName + ...
+            lines(end+1) = "q = fit(patworks.outliers.QResiduals(pcaFitted" + level + "), " + calName + ...
                 ");    % limit: q.CriticalValue";
             entry = obj.lookup(state.Method);
             if entry.Explicit
@@ -774,12 +917,28 @@ classdef Explore < patworks.app.internal.AppWindow
         end
     end
 
+    methods (Static, Hidden)
+        function mustBeConfidence(value)
+            %mustBeConfidence - A confidence level: one real number strictly between 0 and 1
+            if ~(isnumeric(value) && isreal(value) && isscalar(value) && isfinite(value) && ...
+                    value > 0 && value < 1)
+                error('patworks:app:Confidence', ...
+                    'Confidence must be one number between 0 and 1 (0.95 for 95 %% limits).');
+            end
+        end
+    end
+
     methods (Access = protected)
         function apply(obj, candidate)
             % Fit the PCA model the candidate needs (cached); maps are
             % computed only on Compute.
             if any(candidate.Selection > obj.Data.NumSamples)
                 error('patworks:app:SampleIndex', 'Samples are rows 1 to %d.', obj.Data.NumSamples);
+            end
+            patworks.app.Explore.mustBeConfidence(candidate.Confidence);
+            if obj.hasGiven() && (candidate.Method ~= obj.GivenKey || ...
+                    candidate.NumComponents ~= obj.GivenCount || candidate.UseRecipe)
+                error('patworks:app:GivenModel', 'The model given is shown as it is: nothing can refit it.');
             end
             obj.latentEntry(candidate);
         end
@@ -824,7 +983,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if isfield(fields, 'ColorBy') && any(obj.colorItems() == string(fields.ColorBy))
                 obj.ColorBy = string(fields.ColorBy);
             end
-            if isfield(fields, 'LowerView') && ismember(string(fields.LowerView), ["loadings", "variance"])
+            if isfield(fields, 'LowerView') && ismember(string(fields.LowerView), obj.LowerViews)
                 obj.LowerView = string(fields.LowerView);
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
@@ -836,6 +995,18 @@ classdef Explore < patworks.app.internal.AppWindow
                         state.Settings.(entry.Key) = entry.Defaults;
                     end
                 end
+            end
+            % A Restore from before the confidence was a setting: 95 %, the
+            % limits it drew.
+            if isstruct(state) && ~isfield(state, 'Confidence')
+                state.Confidence = obj.DefaultConfidence;
+            end
+            % A model given as Model= is shown as it is, whatever the
+            % Restore held.
+            if obj.hasGiven() && isstruct(state)
+                state.Method = obj.GivenKey;
+                state.NumComponents = obj.GivenCount;
+                state.UseRecipe = false;
             end
             if isfield(fields, 'Components') && isnumeric(fields.Components) && ...
                     numel(fields.Components) == 2 && isfield(state, 'NumComponents') && ...
@@ -859,13 +1030,21 @@ classdef Explore < patworks.app.internal.AppWindow
 
         function stamp = inputStamp(obj)
             % The data, its curation and the recipe: what every fit depends on.
-            stamp = patworks.app.internal.AppWindow.fingerprint(obj.Original, obj.Curation, obj.Recipe);
+            if obj.hasGiven()
+                stamp = patworks.app.internal.AppWindow.fingerprint(obj.Original, obj.Curation, obj.Recipe, obj.Given);
+            else
+                stamp = patworks.app.internal.AppWindow.fingerprint(obj.Original, obj.Curation, obj.Recipe);
+            end
         end
 
         function text = describeResult(obj, value)
             latent = obj.latentOf(obj.State);
             text = "the " + latent.Model + " model (" + obj.NumComponents + " " + latent.Prefix + ...
                 ") with its T² and Q limits";
+            if obj.hasGiven()
+                text = "the fitted " + latent.Model + " model given (" + obj.NumComponents + " " + ...
+                    latent.Prefix + ") with its T² and Q limits";
+            end
             if ~isempty(value.Map)
                 shown = obj.lookup(obj.Method);
                 text = text + ", the " + shown.Label + " map";
@@ -1002,6 +1181,66 @@ classdef Explore < patworks.app.internal.AppWindow
             obj.Recipe = recipe;
         end
 
+        function readModel(obj, model, name)
+            % A fitted PCA, RotatedPCA or SparsePCA (or a fitted Pipeline
+            % ending in one) given as Model=: shown as it is, never refitted.
+            if isempty(model)
+                return
+            end
+            if ~isempty(obj.Recipe)
+                error('patworks:app:GivenModel', ...
+                    'A model given as Model= carries its own preprocessing (a Pipeline): leave out Recipe=.');
+            end
+            final = model;
+            if isa(model, 'patworks.Pipeline')
+                final = model.Steps{end};
+            end
+            if isa(final, 'patworks.decomposition.RotatedPCA')
+                key = "rotatedpca";
+            elseif isa(final, 'patworks.decomposition.SparsePCA')
+                key = "sparsepca";
+            elseif isa(final, 'patworks.decomposition.PCA')
+                key = "pca";
+            else
+                error('patworks:app:ModelType', ...
+                    'Model must be a fitted PCA, RotatedPCA or SparsePCA, or a fitted Pipeline ending in one (this is a %s).', ...
+                    class(final));
+            end
+            if ~(isequal(model.IsFitted, true) && isequal(final.IsFitted, true))
+                error('patworks:app:NotFitted', ...
+                    'Model must be fitted: fit it first, or open Explore without Model= to fit one here.');
+            end
+            if model.NumFeaturesIn ~= obj.Data.NumVariables
+                error('patworks:app:FeatureMismatch', ...
+                    'The model takes %d variables; the data has %d (after the Curation).', ...
+                    model.NumFeaturesIn, obj.Data.NumVariables);
+            end
+            count = size(final.XLoadings, 2);
+            if count < 2
+                error('patworks:app:ComponentCount', ...
+                    'The model has %d component; the scores plot shows two: give a model of 2 or more.', count);
+            end
+            name = string(name);
+            if ~isvarname(name)
+                name = "model";
+            end
+            obj.Given = model;
+            obj.GivenKey = key;
+            obj.GivenCount = count;
+            obj.ModelName = name;
+        end
+
+        function tf = hasGiven(obj)
+            % A fitted model was given as Model=.
+            tf = ~isempty(obj.Given);
+        end
+
+        function refuseRefit(obj, what)
+            error('patworks:app:GivenModel', ...
+                'The window shows the fitted %s given as Model= as it is: %s would refit it. Open Explore without Model= to fit models here.', ...
+                obj.latentOf(obj.State).Model, what);
+        end
+
         function text = recipeText(obj)
             % "SNV → SavGol": the steps of the recipe.
             names = strings(1, numel(obj.Recipe.Steps));
@@ -1029,6 +1268,10 @@ classdef Explore < patworks.app.internal.AppWindow
         function spec = latentOf(obj, state)
             % The library entry of the latent model of STATE: the method
             % shown when it is latent, else PCA (behind UMAP and t-SNE).
+            if obj.hasGiven()
+                spec = obj.lookup(obj.GivenKey);
+                return
+            end
             spec = obj.lookup(state.Method);
             if ~spec.Latent
                 spec = obj.lookup("pca");
@@ -1095,16 +1338,26 @@ classdef Explore < patworks.app.internal.AppWindow
             code = code + ")";
         end
 
-        function key = latentKey(obj, state)
+        function key = latentKey(obj, state, withLimits)
             % The cache key of the latent model of STATE (a PCA keeps the
             % key it had before rotated and sparse PCA were offered, so a
-            % Restore of then finds its fits).
+            % Restore of then finds its fits), with its limits: a
+            % confidence other than 95 % adds "|c" and its value
+            % (WITHLIMITS false: the key of the model alone).
+            if nargin < 3
+                withLimits = true;
+            end
             spec = obj.latentOf(state);
-            if spec.Key == "pca"
+            if obj.hasGiven()
+                key = sprintf('given|%d', obj.GivenCount);
+            elseif spec.Key == "pca"
                 key = sprintf('%d|%d', state.NumComponents, state.UseRecipe);
             else
                 key = char(spec.Key + "|" + optionText(spec, obj.latentSettings(spec, state)) + "|" + ...
                     state.NumComponents + "|" + double(state.UseRecipe));
+            end
+            if withLimits && state.Confidence ~= obj.DefaultConfidence
+                key = char(key + "|c" + patworks.app.internal.EstimatorCatalogue.literal(state.Confidence));
             end
         end
 
@@ -1116,18 +1369,38 @@ classdef Explore < patworks.app.internal.AppWindow
                 entry = obj.PCACache(key);
                 return
             end
-            spec = obj.latentOf(state);
             cal = obj.Cal;
-            model = fit(obj.withRecipe(obj.latentTemplate(state), state), cal);
-            t2 = fit(patworks.outliers.HotellingT2(model), cal);
-            q = fit(patworks.outliers.QResiduals(model), cal);
+            level = state.Confidence;
+            base = obj.latentKey(state, false);
+            if ~strcmp(base, key) && isKey(obj.PCACache, base)
+                % The same model at another confidence: only the limits
+                % are fitted again.
+                entry = obj.PCACache(base);
+                entry.T2 = fit(patworks.outliers.HotellingT2(entry.Model, Confidence=level), cal);
+                entry.Q = fit(patworks.outliers.QResiduals(entry.Model, Confidence=level), cal);
+                entry.T2Values = predictResiduals(entry.T2, obj.Data);
+                entry.QValues = predictResiduals(entry.Q, obj.Data);
+                obj.PCACache(key) = entry;
+                return
+            end
+            spec = obj.latentOf(state);
+            if obj.hasGiven()
+                model = obj.Given;   % as it is: never refitted
+            else
+                model = fit(obj.withRecipe(obj.latentTemplate(state), state), cal);
+            end
+            t2 = fit(patworks.outliers.HotellingT2(model, Confidence=level), cal);
+            q = fit(patworks.outliers.QResiduals(model, Confidence=level), cal);
             estimator = model;
             axisValues = obj.Data.Axis;
             axisLabel = obj.Data.axisLabel();
             if isa(model, 'patworks.Pipeline')
                 estimator = model.Steps{end};
-                prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
-                meta = prefix.transformMetadata(cal.metadata());
+                meta = cal.metadata();
+                if numel(model.Steps) > 1   % a given Pipeline may hold the model alone
+                    prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
+                    meta = prefix.transformMetadata(meta);
+                end
                 width = estimator.NumFeaturesIn;
                 if isfield(meta, 'XAxis') && numel(meta.XAxis) == width
                     axisValues = reshape(double(meta.XAxis), 1, []);
@@ -1441,9 +1714,15 @@ classdef Explore < patworks.app.internal.AppWindow
                 scores = pca.Scores;
                 prefix = entry.Prefix;
                 view.setTitle(entry.Label);
-                info = prefix + components(1) + " vs " + prefix + components(2) + ...
-                    latentNote(entry, obj.latentSettings(entry, state)) + " · mean-centred · fitted on " + ...
-                    calCount + " calibration";
+                if obj.hasGiven()
+                    % The model given: its own fit, whatever rows made it.
+                    info = prefix + components(1) + " vs " + prefix + components(2) + ...
+                        " · fitted model given (not refitted)";
+                else
+                    info = prefix + components(1) + " vs " + prefix + components(2) + ...
+                        latentNote(entry, obj.latentSettings(entry, state)) + " · mean-centred · fitted on " + ...
+                        calCount + " calibration";
+                end
                 if others > 0
                     info = info + " · " + others + " projected";
                 end
@@ -1456,8 +1735,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 ylabel(view.Axes, labels(2));
                 view.setPrompt("");
                 view.setPoints(scores(:, components(1)), scores(:, components(2)), obj.Cohort, obj.SampleIDs);
-                ellipse = patworks.outliers.scoreEllipse(pca.CalScores, Components=components);
-                view.setLimitCurve(ellipse.Curve(:, 1), ellipse.Curve(:, 2), "T² 95 %");
+                ellipse = patworks.outliers.scoreEllipse(pca.CalScores, Components=components, ...
+                    Confidence=state.Confidence);
+                view.setLimitCurve(ellipse.Curve(:, 1), ellipse.Curve(:, 2), "T² " + confidenceText(state.Confidence));
                 view.setZeroLines(true);
             else
                 view.setTitle(entry.Label + " map");
@@ -1505,7 +1785,8 @@ classdef Explore < patworks.app.internal.AppWindow
             view = obj.Plots.Diagnostics;
             view.setPoints(pca.T2Values, pca.QValues, obj.Cohort, obj.SampleIDs);
             view.setColors(obj.rowColors((1:obj.Data.NumSamples).'));
-            view.setLimitLines(pca.T2.PredictionLimit, pca.Q.CriticalValue, "95 % limits");
+            view.setLimitLines(pca.T2.PredictionLimit, pca.Q.CriticalValue, ...
+                confidenceText(state.Confidence) + " limits");
             above = pca.T2Values > pca.T2.PredictionLimit | pca.QValues > pca.Q.CriticalValue;
             latent = obj.latentOf(state);
             info = state.NumComponents + " " + latent.Prefix;
@@ -1522,14 +1803,28 @@ classdef Explore < patworks.app.internal.AppWindow
             state = obj.State;
             components = obj.validComponents();
             signature = obj.LowerView + "|" + mat2str(components) + "|" + string(obj.latentKey(state));
+            sampleView = ismember(obj.LowerView, ["qcontrib", "t2contrib", "lvpath"]);
+            if sampleView
+                % The first selected sample, and how many are selected.
+                signature = signature + "|" + mat2str(state.Selection(1:min(1, end))) + "|" + ...
+                    numel(state.Selection);
+            end
             if signature == obj.Drawn.Lower
                 return
             end
             obj.Drawn.Lower = signature;
+            lower = obj.Plots.Lower;
+            set([lower.Band, lower.Contribution, lower.PathQ, lower.PathT2, lower.PathLimit], 'Visible', 'off');
+            lower.Prompt.Visible = 'off';
+            lower.Legend.Visible = 'on';
+            if sampleView
+                set([lower.Lines, lower.Zero, lower.Bars, lower.Cumulative], 'Visible', 'off');
+                obj.drawSampleView(state);
+                return
+            end
             pca = obj.latentEntry(state);
             latent = obj.latentOf(state);
             prefix = latent.Prefix;
-            lower = obj.Plots.Lower;
             ax = lower.Axes;
             loadingsShown = obj.LowerView == "loadings";
             set([lower.Lines, lower.Zero], 'Visible', matlab.lang.OnOffSwitchState(loadingsShown));
@@ -1600,6 +1895,186 @@ classdef Explore < patworks.app.internal.AppWindow
             end
         end
 
+        function drawSampleView(obj, state)
+            % The lower plot of one sample: its Q or T² contributions, or
+            % its Q and T² over the component count against their limits.
+            lower = obj.Plots.Lower;
+            ax = lower.Axes;
+            latent = obj.latentOf(state);
+            kind = obj.LowerView;
+            titles = ["Q contributions", "T² contributions", "Q and T² by components"];
+            lower.Header.setTitle(titles(["qcontrib", "t2contrib", "lvpath"] == kind));
+            rows = state.Selection;
+            if isempty(rows)
+                obj.lowerPrompt("Select a sample (click a point, or ↑ ↓) to see its " + ...
+                    obj.LowerLabels(obj.LowerViews == kind) + ".");
+                return
+            end
+            row = rows(1);
+            name = obj.Keys.label(row);
+            note = "";
+            if numel(rows) > 1
+                note = " (first of " + numel(rows) + " selected)";
+            end
+            if kind == "lvpath"
+                route = obj.componentPath(state);
+                if strlength(route.Reason) > 0
+                    obj.lowerPrompt(route.Reason);
+                    return
+                end
+                a = route.Components;
+                set(lower.PathQ, 'XData', a, 'YData', route.Q(row, :) ./ route.QLimit, 'Visible', 'on');
+                set(lower.PathT2, 'XData', a, 'YData', route.T2(row, :) ./ route.T2Limit, 'Visible', 'on');
+                set(lower.PathLimit, 'XData', [a(1) - 0.4, a(end) + 0.4], 'YData', [1 1], 'Visible', 'on', ...
+                    'DisplayName', char(confidenceText(state.Confidence) + " limit"));
+                set(ax, 'XDir', 'normal', 'XLimMode', 'manual', 'XLim', [a(1) - 0.4, a(end) + 0.4], ...
+                    'YLimMode', 'auto', 'XTick', a);
+                xlabel(ax, "Number of components");
+                ylabel(ax, "Value / limit");
+                lower.Legend.PlotChildren = [lower.PathQ, lower.PathT2, lower.PathLimit];
+                lower.Header.setInfo(name + note + " with 1 to " + a(end) + " components · T² (new sample) " + ...
+                    "and Jackson-Mudholkar Q limits of " + nnz(obj.IsCal) + " calibration rows at each count");
+                return
+            end
+            contributions = obj.contributionsOf(state);
+            if strlength(contributions.Reason) > 0
+                obj.lowerPrompt(contributions.Reason);
+                return
+            end
+            if kind == "qcontrib"
+                values = contributions.QAmplitude;
+                statistic = "Q";
+                total = contributions.QResiduals(row);
+            else
+                values = contributions.T2Amplitude;
+                statistic = "T²";
+                total = contributions.HotellingT2(row);
+            end
+            band = max(abs(values(obj.IsCal, :)), [], 1);
+            axisValues = contributions.Axis;
+            set(lower.Band, 'XData', [axisValues, NaN, axisValues], 'YData', [band, NaN, -band], 'Visible', 'on');
+            set(lower.Contribution, 'XData', axisValues, 'YData', values(row, :), 'Visible', 'on', ...
+                'DisplayName', char(name));
+            lower.Zero.Visible = 'on';
+            direction = 'normal';
+            if patworks.app.internal.SpectraView.isWavenumber(contributions.AxisLabel)
+                direction = 'reverse';
+            end
+            set(ax, 'XDir', direction, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XTickMode', 'auto', ...
+                'XLimitMethod', 'tight');
+            xlabel(ax, contributions.AxisLabel);
+            ylabel(ax, statistic + " amplitude");
+            lower.Legend.PlotChildren = [lower.Contribution, lower.Band];
+            lower.Header.setInfo(name + note + sprintf(" · %s %.3g, the sum of the squares", statistic, total) + ...
+                " · " + latent.Model + " (patworks.diagnostics.modelContributions)");
+        end
+
+        function lowerPrompt(obj, message)
+            % A message in the lower plot instead of a view.
+            lower = obj.Plots.Lower;
+            lower.Prompt.String = char(message);
+            lower.Prompt.Visible = 'on';
+            lower.Legend.Visible = 'off';
+            lower.Header.setInfo("");
+            set(lower.Axes, 'XLimMode', 'manual', 'XLim', [0 1], 'YLimMode', 'manual', 'YLim', [0 1], ...
+                'XDir', 'normal', 'XTickMode', 'auto');
+            xlabel(lower.Axes, "");
+            ylabel(lower.Axes, "");
+        end
+
+        function value = contributionsOf(obj, state)
+            % patworks.diagnostics.modelContributions of the latent model of
+            % STATE for every row of Data (the window's T² and Q are the row
+            % sums of their squares), with the model-input axis label.
+            % Cached by model; Reason says why there are none.
+            key = ['contributions|' obj.latentKey(state, false)];
+            if isKey(obj.ViewCache, key)
+                value = obj.ViewCache(key);
+                return
+            end
+            entry = obj.latentEntry(state);
+            try
+                value = patworks.diagnostics.modelContributions(entry.Model, obj.Data.X, ...
+                    Metadata=obj.Data.metadata());
+                value.Reason = "";
+                value.AxisLabel = entry.AxisLabel;
+                if numel(value.Axis) ~= numel(entry.Axis) || any(value.Axis ~= entry.Axis)
+                    value.Axis = entry.Axis;   % the axis the loadings are drawn on
+                end
+            catch problem
+                value = struct('Reason', "No contributions for this model: " + string(problem.message));
+            end
+            obj.ViewCache(key) = value;
+        end
+
+        function route = componentPath(obj, state)
+            % Q and T² of every row of Data with 1 to A components of the
+            % PCA of STATE (patworks.diagnostics.latentDiagnostics, as the
+            % Diagnostics window), and the limits HotellingT2 and
+            % QResiduals set at each count on the calibration rows: the T²
+            % limit for a new sample (patworks.diagnostics.internal.
+            % hotellingLimits) and the Jackson-Mudholkar Q limit of the
+            % calibration residuals after a components. At A they are the
+            % limits of the influence plot. Cached by model and confidence.
+            route = struct('Reason', "", 'Components', [], 'Q', [], 'T2', [], 'QLimit', [], 'T2Limit', []);
+            latent = obj.latentOf(state);
+            if latent.Key ~= "pca"
+                route.Reason = "Q and T² by number of components need nested components: " + latent.Model + ...
+                    " components change with the count. Shown for PCA " + ...
+                    "(patworks.diagnostics.latentDiagnostics).";
+                return
+            end
+            key = ['route|' obj.latentKey(state)];
+            if isKey(obj.ViewCache, key)
+                route = obj.ViewCache(key);
+                return
+            end
+            entry = obj.latentEntry(state);
+            model = entry.Model;
+            level = state.Confidence;
+            cal = obj.Cal;
+            args = {};
+            if any(~obj.IsCal)
+                others = obj.Data.rows(~obj.IsCal);
+                args = {'XTest', others.X, 'TestMetadata', others.metadata()};
+            end
+            found = patworks.diagnostics.latentDiagnostics(model, cal.X, args{:}, ...
+                'Metadata', cal.metadata(), 'Confidence', level);
+            counts = found.Components;
+            route.Components = counts;
+            route.Q = nan(obj.Data.NumSamples, numel(counts));
+            route.T2 = route.Q;
+            route.Q(obj.IsCal, :) = found.Calibration.Q;
+            route.T2(obj.IsCal, :) = found.Calibration.T2;
+            if any(~obj.IsCal)
+                route.Q(~obj.IsCal, :) = found.Test.Q;
+                route.T2(~obj.IsCal, :) = found.Test.T2;
+            end
+            % The limits at each count, from the model input of the
+            % calibration rows (after the pipeline prefix).
+            estimator = model;
+            prepared = cal.X;
+            if isa(model, 'patworks.Pipeline')
+                estimator = model.Steps{end};
+                if numel(model.Steps) > 1
+                    prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
+                    prepared = double(transform(prefix, cal));
+                end
+            end
+            scores = estimator.transformLatent(prepared);
+            n = size(prepared, 1);
+            route.QLimit = nan(1, numel(counts));
+            route.T2Limit = route.QLimit;
+            for k = 1:numel(counts)
+                a = counts(k);
+                residual = prepared - (scores(:, 1:a) * estimator.Components(1:a, :) + estimator.Mean);
+                route.QLimit(k) = patworks.outliers.internal.jacksonMudholkar( ...
+                    patworks.outliers.internal.residualEigenvalues(residual, prepared), level);
+                [~, route.T2Limit(k)] = patworks.diagnostics.internal.hotellingLimits(n, a, level);
+            end
+            obj.ViewCache(key) = route;
+        end
+
         function drawSelection(obj)
             rows = obj.State.Selection;
             [~, inMap] = ismember(rows, obj.DrawnRows);
@@ -1666,7 +2141,16 @@ classdef Explore < patworks.app.internal.AppWindow
             entry = obj.lookup(state.Method);
             setIfChanged(obj.UI.Method, 'Value', char(entry.Key));
             setIfChanged(obj.UI.Count, 'Value', state.NumComponents);
-            if isempty(entry.Options)
+            if abs(obj.UI.Confidence.Value / 100 - state.Confidence) > 1e-12
+                obj.UI.Confidence.Value = 100 * state.Confidence;
+            end
+            given = obj.hasGiven();
+            if given
+                % Shown as it is: nothing that would refit it is offered.
+                obj.UI.Method.Enable = 'off';
+                obj.UI.Count.Enable = 'off';
+            end
+            if isempty(entry.Options) || given
                 obj.Form.show("");
             else
                 [settings, ~, top] = obj.latentSettings(entry, state);
@@ -1726,7 +2210,7 @@ classdef Explore < patworks.app.internal.AppWindow
             % the text (drawSelection), never 'fit': a 'fit' row is sized
             % by the measured text, which a hidden window can take before
             % it has its size (AppTheme.wrappedHeight).
-            side.RowHeight = {row, heading, row, row, 'fit', row, row, heading, row, row, row, ...
+            side.RowHeight = {row, heading, row, row, row, 'fit', row, row, heading, row, row, row, ...
                 heading, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -1741,14 +2225,24 @@ classdef Explore < patworks.app.internal.AppWindow
                 'Tooltip', 'PCA, rotated PCA or sparse PCA scores (with T² ellipse), or a UMAP or t-SNE map (computed on Compute)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setMethod(source.Value)));
             [countRow, obj.UI.CountLabel] = labelled(side, 'PCA components');
-            obj.UI.Count = uispinner(countRow, 'Tag', 'NumComponents', 'Limits', [2 max(3, obj.MaxComponents)], ...
+            obj.UI.Count = uispinner(countRow, 'Tag', 'NumComponents', 'Limits', [2 max([3, obj.MaxComponents, obj.GivenCount])], ...
                 'Step', 1, 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', ...
                 'Value', obj.State.NumComponents, 'Interruptible', 'off', ...
                 'Tooltip', 'Components of the latent model (PCA, rotated or sparse PCA) behind the scores, loadings, T² and Q', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setNumComponents(source.Value)));
+            confidenceRow = labelled(side, 'Limits (%)');
+            obj.UI.Confidence = uieditfield(confidenceRow, 'numeric', 'Tag', 'Confidence', ...
+                'Limits', [0 100], 'LowerLimitInclusive', 'off', 'UpperLimitInclusive', 'off', ...
+                'ValueDisplayFormat', '%.6g', 'Value', 100 * obj.State.Confidence, ...
+                'Tooltip', 'Confidence of the T² and Q limits and the T² ellipse, in percent (95 by default)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setConfidence(source.Value / 100)));
+            emptyText = "PCA is refitted with every change.";   % rotated and sparse PCA too
+            if obj.hasGiven()
+                emptyText = "The fitted model given is shown as it is: nothing is refitted.";
+            end
             obj.Form = patworks.app.internal.SettingsForm(side, ...
                 Callback=@(name, value) obj.guarded(@() obj.setOption(name, value)), ...
-                EmptyText="PCA is refitted with every change.");   % rotated and sparse PCA too
+                EmptyText=emptyText);
             obj.own(obj.Form);
             computeRow = uigridlayout(side, [1 2], 'ColumnWidth', {96, '1x'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
@@ -1784,8 +2278,9 @@ classdef Explore < patworks.app.internal.AppWindow
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.colorBy(source.Value)));
             lowerRow = labelled(side, 'Lower plot');
             obj.UI.Lower = uidropdown(lowerRow, 'Tag', 'LowerView', ...
-                'Items', {'Loadings over the axis', 'Explained variance'}, ...
-                'ItemsData', {'loadings', 'variance'}, 'Value', char(obj.LowerView), ...
+                'Items', cellstr(obj.LowerLabels), ...
+                'ItemsData', cellstr(obj.LowerViews), 'Value', char(obj.LowerView), ...
+                'Tooltip', 'Loadings, explained variance, or the Q or T² contributions or the Q and T² by number of components of the selected sample', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showLower(source.Value)));
 
             T.heading(side, 'Selection');
@@ -1879,6 +2374,9 @@ classdef Explore < patworks.app.internal.AppWindow
             if ~isempty(obj.Curation)
                 text = text + " · curated";
             end
+            if obj.hasGiven()
+                text = text + " · fitted model given";
+            end
             if strlength(d.Name) > 0
                 text = d.Name + "  ·  " + text;
             end
@@ -1936,6 +2434,19 @@ classdef Explore < patworks.app.internal.AppWindow
                 colorArg + ");", ...
                 "% patworks.plot.loadings(pcaFitted, " + calName + ", Components=" + mat2str(components) + ");", ...
                 "% patworks.plot.outlierMap(pcaFitted, " + dataName + ", Calibration=" + calName + colorArg + ");"];
+            rows = obj.State.Selection;
+            if ismember(obj.LowerView, ["qcontrib", "t2contrib"]) && ~isempty(rows)
+                statistic = extractBefore(obj.LowerView, "contrib");
+                lines(end+1) = "% patworks.plot.contributions(pcaFitted, " + dataName + ", Row=" + rows(1) + ...
+                    ", Statistic=""" + statistic + """, Calibration=" + calName + ");";
+            elseif obj.LowerView == "lvpath" && obj.latentOf(obj.State).Key == "pca"
+                level = "";
+                if obj.State.Confidence ~= obj.DefaultConfidence
+                    level = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(obj.State.Confidence);
+                end
+                lines(end+1) = "% path = patworks.diagnostics.latentDiagnostics(pcaFitted, " + calName + ...
+                    ".X, Metadata=" + calName + ".metadata()" + level + ");   % Q and T² by components";
+            end
             entry = obj.lookup(obj.State.Method);
             if entry.Explicit
                 target = dataName;
@@ -2058,6 +2569,11 @@ function text = latentNote(entry, settings)
     end
 end
 
+function text = confidenceText(confidence)
+    % "95 %", "99.5 %": a confidence level as a percentage.
+    text = string(sprintf('%g %%', 100 * confidence));
+end
+
 function text = componentLabel(entry, component, explained)
     % "PC1 (52.3 %)", "RC2 (20.1 %)", "SPC2 (adj. 5.1 %)": a component with
     % its share of the variance (adjusted for sparse PCA).
@@ -2112,10 +2628,30 @@ function lower = buildLower(ax)
     cumulative = line(ax, NaN, NaN, 'Color', patworks.plotting.internal.colorRgb(S.ReferenceColor), ...
         'Marker', 'o', 'MarkerSize', 5, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1.2, ...
         'DisplayName', 'Cumulative', 'Visible', 'off', 'Tag', 'PATworksCumulative', quiet{:});
+    % One sample: its contributions against the calibration band, or its
+    % Q and T² over the component count against the limit (value / limit).
+    grey = patworks.plotting.internal.colorRgb(S.ReferenceColor);
+    band = line(ax, NaN, NaN, 'Color', 0.5 * grey + 0.5, 'LineWidth', 1, 'DisplayName', 'Calibration range (|max|)', ...
+        'Visible', 'off', 'Tag', 'PATworksContributionBand', quiet{:});
+    contribution = line(ax, NaN, NaN, 'Color', tab10(4, :), 'LineWidth', S.LineWidth, ...
+        'Visible', 'off', 'Tag', 'PATworksContribution', quiet{:});
+    pathQ = line(ax, NaN, NaN, 'Color', tab10(1, :), 'LineWidth', 1.2, 'Marker', 'o', 'MarkerSize', 5, ...
+        'MarkerFaceColor', tab10(1, :), 'DisplayName', 'Q / Q limit', 'Visible', 'off', ...
+        'Tag', 'PATworksPathQ', quiet{:});
+    pathT2 = line(ax, NaN, NaN, 'Color', tab10(2, :), 'LineWidth', 1.2, 'Marker', 's', 'MarkerSize', 5, ...
+        'MarkerFaceColor', tab10(2, :), 'DisplayName', 'T² / T² limit', 'Visible', 'off', ...
+        'Tag', 'PATworksPathT2', quiet{:});
+    pathLimit = line(ax, NaN, NaN, 'Color', grey, 'LineStyle', '--', 'LineWidth', 1, ...
+        'Visible', 'off', 'Tag', 'PATworksPathLimit', quiet{:});
+    prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
+        'VerticalAlignment', 'middle', 'Color', patworks.app.internal.AppTheme.MutedText, ...
+        'FontName', S.FontName, 'Visible', 'off', 'Tag', 'PATworksLowerPrompt', quiet{:});
     legendHandle = legend(ax, lines, 'Location', 'northeast', 'AutoUpdate', 'off', ...
         'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Interpreter', 'none');
     lower = struct('Axes', ax, 'Lines', lines, 'Zero', zero, 'Bars', bars, ...
-        'Cumulative', cumulative, 'Legend', legendHandle, 'Header', header);
+        'Cumulative', cumulative, 'Legend', legendHandle, 'Header', header, 'Band', band, ...
+        'Contribution', contribution, 'PathQ', pathQ, 'PathT2', pathT2, 'PathLimit', pathLimit, ...
+        'Prompt', prompt);
 end
 
 function refill(cache, fields, keyField, valueField)

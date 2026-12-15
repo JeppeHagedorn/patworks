@@ -121,7 +121,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.CVScheme` | Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes | the `makeSplits` split struct, its checks and the `makeSplits` options that make it |
 | `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, the accepted selection step and the recipe ending in it |
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
-| `patworks.app.Explore` | Explore a data set: PCA, rotated PCA or sparse PCA scores, UMAP or t-SNE map, loadings, T² vs Q; select samples in every view | the latent model (unfitted and fitted PCA, RotatedPCA or SparsePCA), its T² and Q limits, the map and the selected scans |
+| `patworks.app.Explore` | Explore a data set, or a fitted PCA as it is (`Model=`): PCA, rotated PCA or sparse PCA scores, UMAP or t-SNE map, loadings, T² vs Q at a chosen confidence, Q and T² contributions and Q/T² by number of components of a sample; select samples in every view | the latent model (unfitted and fitted PCA, RotatedPCA or SparsePCA), its T² and Q limits, the map and the selected scans |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
@@ -869,7 +869,8 @@ class labels; with no input the bundled beer data) for a first exploratory
 look. Three linked views:
 
 - **Map**: the scores of two chosen components (*PC1 (52.3 %)* on the
-  axes) with the 95 % Hotelling T² ellipse
+  axes) with the Hotelling T² ellipse (95 % unless **Limits (%)** says
+  otherwise)
   ([`patworks.outliers.scoreEllipse`](DIAGNOSTICS.md#flag-samples-in-code))
   of a PCA, a rotated PCA or a sparse PCA (see below), or a UMAP or t-SNE
   map. The map's subtitle gives its
@@ -877,11 +878,61 @@ look. Three linked views:
   sample's five nearest neighbours; 1 is perfect, about 0.5 random). Read a
   UMAP or t-SNE map for neighbourhoods only: cluster sizes and the distances
   between clusters have no meaning.
-- **Influence**: Hotelling T² against Q residuals with both 95 % limits
+- **Influence**: Hotelling T² against Q residuals with both limits
   (`HotellingT2.PredictionLimit`, the Jackson-Mudholkar Q limit), as
   `patworks.plot.outlierMap` draws them.
-- **Loadings** of the two chosen components over the spectral axis, or the
-  **explained variance** per component with its cumulative sum.
+- **Lower plot**: the **loadings** of the two chosen components over the
+  spectral axis, the **explained variance** per component with its
+  cumulative sum, or, for the selected sample, its **Q contributions**,
+  its **T² contributions** or its **Q and T² by number of components**
+  (see below).
+
+**Limits (%)** (`Confidence=`, `setConfidence(app, 0.99)`) sets the
+confidence of the T² ellipse, both limit lines, the count beyond a limit
+and the component path, from 0 to 100 % exclusive (95 by default, the
+limits every earlier version drew). Only `HotellingT2` and `QResiduals`
+are fitted again, at the new level on the calibration rows; the model is
+not refitted. It is an edit: undo takes it back, and the generated code
+(`HotellingT2(pcaFitted, Confidence=0.99)`) and `result(app).Restore`
+carry it. A Restore from before it was a setting opens at 95 %.
+
+**Contributions.** With a sample selected (the first, when several are),
+*Q contributions* draws its residual at each model-input variable and
+*T² contributions* its normalised scores on the orthonormal polar factor of
+the loadings, both from
+[`patworks.diagnostics.modelContributions`](DIAGNOSTICS.md), the function
+the Diagnostics window uses for PLS: the squares sum to the sample's Q and
+T² in the influence plot. The grey band is the largest absolute amplitude
+of the calibration rows at each variable, so a sample that leaves it is
+unusual there. The units are those of the model input (after the recipe or
+the pipeline's preprocessing).
+
+**Q and T² by number of components** draws the selected sample's Q and T²
+with the first 1, 2, ..., A components (no refit:
+[`patworks.diagnostics.latentDiagnostics`](DIAGNOSTICS.md)), each divided
+by the limit at that count, so the dashed line at 1 is the limit
+throughout. The limits are those `HotellingT2` and `QResiduals` set with
+a components on the calibration rows: the F-based T² limit for a new
+sample, a(n²−1)/(n(n−a))·F⁻¹(C; a, n−a), and the Jackson-Mudholkar Q limit
+of the eigenvalues of the calibration residuals after a components. At A
+they are the influence plot's limits. A Q that stays above 1 as components
+are added is variation no component describes; a T² that crosses 1 only
+at high counts is driven by a minor component. The path is defined for
+PCA: the components of a rotated or sparse PCA change with their number,
+so for them the plot says so.
+
+**A fitted model.** `patworks.app.Explore(d, Model=fitted)` shows a PCA,
+RotatedPCA or SparsePCA fitted before, or a fitted `Pipeline` ending in
+one, as it is: its scores, loadings, explained variance and ellipse are
+the model's own (`result(app).Fitted` is the model given), and only the T²
+and Q limits are fitted, on the calibration rows of `d`. The method,
+component count, settings and recipe controls are off, and the methods
+that would refit (`setNumComponents`, `setMethod`, `setOption`,
+`useRecipe`) error with `patworks:app:GivenModel`; the limits, colours,
+selection and every lower plot work as usual. The model's width must be
+that of `d` after any `Curation=`; `Recipe=` is refused (a pipeline
+carries its own preprocessing). The code reads the model as an input,
+`pcaFitted = model;` (`ModelName=` names it), with `pca = []`.
 
 **Method** picks the model behind every view. Besides PCA there are two
 latent models made to be read, each fitted on the calibration rows and
@@ -946,8 +997,9 @@ and recipe, so switching back, undo and redo are instant. No sample is ever
 left out of a view.
 
 `result(app)` returns `PCA` (the unfitted PCA, RotatedPCA or SparsePCA,
-or `Pipeline` with the recipe), `Fitted` (it fitted on the calibration
-rows), `T2` and `Q` (fitted `HotellingT2` and `QResiduals`), `Map` (the
+or `Pipeline` with the recipe; `[]` with `Model=`), `Fitted` (it fitted
+on the calibration rows, or the model given), `T2` and `Q` (fitted
+`HotellingT2` and `QResiduals` at the window's confidence), `Map` (the
 fitted UMAP or TSNE, `[]` for latent scores), `Samples` (a table of `Row`, `SampleID` and `Occurrence`, the
 scan of that SampleID counted over the data as given, before `Curation=`,
 as `patworks.Curation` counts it, so replicate scans are named apart and a
@@ -966,6 +1018,17 @@ r = result(app);
 t2 = fit(patworks.outliers.HotellingT2(r.Fitted), d.role("calibration"));
 isequal(r.T2, t2)                   % true: the window calls the same API
 disp(r.Samples)
+close(app)
+
+% A PCA fitted before, shown as it is, with 99 % limits and the
+% contributions of a test sample
+pca = fit(patworks.decomposition.PCA(NumComponents=4), d.role("calibration"));
+app = patworks.app.Explore(d, Model=pca, Confidence=0.99, Visible="off");
+selectSamples(app, 45);
+showLower(app, "qcontrib");
+r = result(app);
+isequal(r.Fitted, pca)              % true: nothing refitted
+r.Q.CriticalValue                   % the 99 % Jackson-Mudholkar limit
 close(app)
 ```
 ## Classification

@@ -489,7 +489,4 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   (horizontal, no width taken); two scatter views side by side still
   cannot each reach 480 px in a 1024 px window, and the map's info line
   can run into the influence plot's there.
-- PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`),
-  PCAInspector gaps (a window that accepts an already fitted PCA, PCA
-  contributions, Q/T² over the component count, Explore confidence fixed at
-  95 %).
+- PLSInspector parity gaps not picked for v1.0 (`INSPECTOR_PARITY.md`).

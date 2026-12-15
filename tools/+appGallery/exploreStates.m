@@ -30,6 +30,12 @@ function states = exploreStates()
         appGallery.entry("explore-restored", ...
             "The explore-selection state reopened from its result's Restore (Restore=): PC1 vs PC3, the three samples selected and the explained variance view come back with the PCA fit, nothing fitted again.", ...
             "app", @appGallery.beerData, @(data, position) exploreRestoredState(data, position))
+        appGallery.entry("explore-fitted-contributions", ...
+            "Explore window on a PCA (4 PC) fitted before and given as Model= (shown as it is, nothing refitted; the method and component controls are off): one test sample selected, and below its Q contributions over the wavelength axis against the calibration range (largest calibration amplitude, grey band).", ...
+            "app", @appGallery.beerData, @(data, position) exploreFittedState(data, position))
+        appGallery.entry("explore-component-path", ...
+            "Explore window on beer with 99 % limits (ellipse, both limit lines): PCA of 6 components, one test sample selected, and below its Q and T² over 1 to 6 components, each divided by its 99 % limit at that count (T² for a new sample, Jackson-Mudholkar Q), with the limit at 1.", ...
+            "app", @appGallery.beerData, @(data, position) explorePathState(data, position))
         ];
 end
 
@@ -72,6 +78,19 @@ function app = exploreRestoredState(data, position)
     restore = first.result().Restore;
     delete(first);
     app = openExplore(position, data, Restore=restore);
+end
+
+function app = exploreFittedState(data, position)
+    model = fit(patworks.decomposition.PCA(NumComponents=4), data.role("calibration"));
+    app = openExplore(position, data, Model=model);
+    selectSamples(app, 47);
+    showLower(app, "qcontrib");
+end
+
+function app = explorePathState(data, position)
+    app = openExplore(position, data, NumComponents=6, Confidence=0.99);
+    selectSamples(app, 47);
+    showLower(app, "lvpath");
 end
 
 function data = coffeeData()

@@ -5,6 +5,39 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.app.Explore` closes the PCAInspector gaps of
+  `docs/design/INSPECTOR_PARITY.md` (18-21):
+  - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a
+    fitted Pipeline ending in one) as it is: no refit, its own scores,
+    loadings, explained variance and ellipse; only `HotellingT2` and
+    `QResiduals` are fitted, on the calibration rows. The controls and
+    methods that would refit are off (`patworks:app:GivenModel`); a model
+    of another kind, unfitted, of another width or with one component is
+    refused (`patworks:app:ModelType`, `NotFitted`, `FeatureMismatch`,
+    `ComponentCount`). The code reads it as an input (`pcaFitted =
+    model;`, `ModelName=`), `result(app).PCA` is `[]`.
+  - Lower plots `"qcontrib"` and `"t2contrib"`: the Q and T²
+    contributions of the selected sample from
+    `patworks.diagnostics.modelContributions` (as the Diagnostics window),
+    whose squares sum to its Q and T², against the largest calibration
+    amplitude.
+  - Lower plot `"lvpath"`: the selected sample's Q and T² with 1 to A
+    components (`patworks.diagnostics.latentDiagnostics`), each over the
+    limit `HotellingT2` and `QResiduals` set with that many components on
+    the calibration rows (T² for a new sample, Jackson-Mudholkar Q); at A
+    the influence plot's limits. PCA only (rotated and sparse components
+    are not nested; the plot says so).
+  - `Confidence=` and **Limits (%)** (`setConfidence`, validated in (0,1),
+    `patworks:app:Confidence`): the T² ellipse, both limits, the count
+    beyond a limit and the component path at that level, as an undoable
+    edit carried by the code (`HotellingT2(pcaFitted, Confidence=0.99)`)
+    and `result(app).Restore`; a Restore without it opens at 95 %. At the
+    default 95 % every number and the code are as before.
+  The gallery gains `explore-fitted-contributions` and
+  `explore-component-path`. Internally, `QResiduals` takes the residual
+  eigenvalues of its parametric limits from
+  `outliers.internal.residualEigenvalues` (the same operations; no number
+  changes), which the component path also uses.
 - Validation window: **Hold this model** (H, `holdModel(app)`,
   `releaseModel(app)`) makes the model validated the baseline of Compare,
   as an undoable change carried by `result(app).Restore`; reopen the

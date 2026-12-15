@@ -1030,6 +1030,9 @@
       {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
       {"name": "Recipe", "kind": "namevalue", "type": ["patworks.Pipeline"]},
       {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "integer", ">=2"]},
+      {"name": "Model", "kind": "namevalue", "type": [["patworks.decomposition.PCA"], ["patworks.decomposition.RotatedPCA"], ["patworks.decomposition.SparsePCA"], ["patworks.Pipeline"]]},
+      {"name": "ModelName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar", ">0", "<1"]},
       {"name": "Method", "kind": "namevalue", "type": ["choices={'pca','rotatedpca','sparsepca','umap','tsne'}"]},
       {"name": "ColorBy", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
@@ -1037,6 +1040,18 @@
       {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Explore.setConfidence": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "confidence", "kind": "required", "type": ["numeric", "scalar", ">0", "<1"]}
+    ]
+  },
+  "patworks.app.Explore.showLower": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Explore"]},
+      {"name": "view", "kind": "required", "type": ["choices={'loadings','variance','qcontrib','t2contrib','lvpath'}"]}
     ]
   },
   "patworks.app.Explore.showComponents": {

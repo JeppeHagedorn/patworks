@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1254 identifiers (1220 errors, 35 warnings).</p>
+build: 1257 identifiers (1223 errors, 35 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -103,9 +103,10 @@ build: 1254 identifiers (1220 errors, 35 warnings).</p>
 <tr><td><code>patworks:app:ColorBy</code></td><td>error</td><td>Colour by "cohort" or "y". <em>(+2 other messages)</em></td><td><code>patworks.app.Data</code>, <code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:ColorSize</code></td><td>error</td><td>Give one RGB colour per point (%d-by-3).</td><td><code>patworks.app.internal.ScatterView</code></td></tr>
 <tr><td><code>patworks:app:Component</code></td><td>error</td><td>The model has %d component(s).</td><td><code>patworks.app.Diagnostics</code></td></tr>
-<tr><td><code>patworks:app:ComponentCount</code></td><td>error</td><td>NumComponents must be a whole number from 2 to %d.</td><td><code>patworks.app.Explore</code></td></tr>
+<tr><td><code>patworks:app:ComponentCount</code></td><td>error</td><td>The model has %d component; the scores plot shows two: give a model of 2 or more. <em>(+1 other message)</em></td><td><code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:Components</code></td><td>error</td><td>Choose two different components between 1 and %d%s. <em>(+2 other messages)</em></td><td><code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:Condition</code></td><td>error</td><td>The assessment has no condition "%s".</td><td><code>patworks.app.Validation</code></td></tr>
+<tr><td><code>patworks:app:Confidence</code></td><td>error</td><td>Confidence must be one number between 0 and 1 (0.95 for 95 %% limits).</td><td><code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:Curation</code></td><td>error</td><td>A Curation needs the SpectralData it was made on; pass that instead of Y.</td><td><code>patworks.app.CVScheme</code></td></tr>
 <tr><td><code>patworks:app:CurationType</code></td><td>error</td><td>Curation must be one patworks.Curation.</td><td><code>patworks.app.Data</code></td></tr>
 <tr><td><code>patworks:app:CutIndex</code></td><td>error</td><td>Choose a cut between 1 and %d. <em>(+1 other message)</em></td><td><code>patworks.app.Data</code></td></tr>
@@ -116,8 +117,10 @@ build: 1254 identifiers (1220 errors, 35 warnings).</p>
 <tr><td><code>patworks:app:DataType</code></td><td>error</td><td>Pass a patworks.SpectralData or a numeric matrix X. <em>(+6 other messages)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Data</code>, <code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Model</code>, <code>patworks.app.Validation</code>, <code>patworks.app.VariableSelection</code></td></tr>
 <tr><td><code>patworks:app:EmptyRecipe</code></td><td>error</td><td>The recipe has no step that is on: nothing to save.</td><td><code>patworks.app.Preprocessing</code></td></tr>
 <tr><td><code>patworks:app:EstimatorMismatch</code></td><td>error</td><td>Estimator %s is a %s, but the fitted model is a %s.</td><td><code>patworks.app.Diagnostics</code></td></tr>
+<tr><td><code>patworks:app:FeatureMismatch</code></td><td>error</td><td>The model takes %d variables; the data has %d (after the Curation).</td><td><code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:FittedModel</code></td><td>error</td><td>Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). <em>(+2 other messages)</em></td><td><code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:FittedRecipe</code></td><td>error</td><td>The recipe is fitted. Pass the unfitted Pipeline: %s. <em>(+1 other message)</em></td><td><code>patworks.app.Preprocessing</code>, <code>patworks.app.internal.checkRecipe</code></td></tr>
+<tr><td><code>patworks:app:GivenModel</code></td><td>error</td><td>The model given has %d components: NumComponents=%d would refit it. <em>(+4 other messages)</em></td><td><code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:Grid</code></td><td>error</td><td>A log grid needs 2 to 50 values. <em>(+3 other messages)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Model</code></td></tr>
 <tr><td><code>patworks:app:Groups</code></td><td>error</td><td>The ranges give %d groups; Shapley takes at most 32.</td><td><code>patworks.app.Diagnostics</code></td></tr>
 <tr><td><code>patworks:app:GuideLevel</code></td><td>error</td><td>The guide needs a finite level. <em>(+1 other message)</em></td><td><code>patworks.app.Data</code></td></tr>
@@ -130,7 +133,7 @@ build: 1254 identifiers (1220 errors, 35 warnings).</p>
 <tr><td><code>patworks:app:MissingRole</code></td><td>error</td><td>Rows %s have no Role: give every row one, or pass D.role("calibration"). <em>(+1 other message)</em></td><td><code>patworks.app.CVScheme</code>, <code>patworks.app.internal.calibrationRows</code></td></tr>
 <tr><td><code>patworks:app:Model</code></td><td>error</td><td>The model must be an unfitted estimator or Pipeline.</td><td><code>patworks.app.WorkflowState</code></td></tr>
 <tr><td><code>patworks:app:ModelTemplate</code></td><td>error</td><td>Model must be the unfitted model (result(...).Model).</td><td><code>patworks.app.Diagnostics</code></td></tr>
-<tr><td><code>patworks:app:ModelType</code></td><td>error</td><td>FITTED must be one fitted model or Pipeline (with predict).</td><td><code>patworks.app.Diagnostics</code></td></tr>
+<tr><td><code>patworks:app:ModelType</code></td><td>error</td><td>FITTED must be one fitted model or Pipeline (with predict). <em>(+1 other message)</em></td><td><code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code></td></tr>
 <tr><td><code>patworks:app:NeedsClasses</code></td><td>error</td><td>Method stratified needs classes: choose a column under Classes first.</td><td><code>patworks.app.CVScheme</code></td></tr>
 <tr><td><code>patworks:app:NeedsGroups</code></td><td>error</td><td>Method %s needs groups: choose a column under Groups first.</td><td><code>patworks.app.CVScheme</code></td></tr>
 <tr><td><code>patworks:app:NoCalibration</code></td><td>error</td><td>No row has Role "calibration": %s. <em>(+1 other message)</em></td><td><code>patworks.app.Data</code>, <code>patworks.app.internal.calibrationRows</code></td></tr>
@@ -153,7 +156,7 @@ build: 1254 identifiers (1220 errors, 35 warnings).</p>
 <tr><td><code>patworks:app:NotClassifier</code></td><td>error</td><td>setClass is for classifiers.</td><td><code>patworks.app.Diagnostics</code></td></tr>
 <tr><td><code>patworks:app:NotComputed</code></td><td>error</td><td>The importance of these settings is not computed. <em>(+2 other messages)</em></td><td><code>patworks.app.Diagnostics</code></td></tr>
 <tr><td><code>patworks:app:NoTestClasses</code></td><td>error</td><td>There are no test rows with known classes to report on.</td><td><code>patworks.app.Classification</code></td></tr>
-<tr><td><code>patworks:app:NotFitted</code></td><td>error</td><td>The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. <em>(+2 other messages)</em></td><td><code>patworks.app.Diagnostics</code>, <code>patworks.app.Validation</code></td></tr>
+<tr><td><code>patworks:app:NotFitted</code></td><td>error</td><td>The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. <em>(+3 other messages)</em></td><td><code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:NotForClassifier</code></td><td>error</td><td>Method performance assesses continuous results; a classifier has none.</td><td><code>patworks.app.Validation</code></td></tr>
 <tr><td><code>patworks:app:NotInGrid</code></td><td>error</td><td>%s = %g is not a value of the grid (%s).</td><td><code>patworks.app.Classification</code>, <code>patworks.app.Model</code></td></tr>
 <tr><td><code>patworks:app:OptionValue</code></td><td>error</td><td>%s must be one of: %s. <em>(+15 other messages)</em></td><td><code>patworks.app.Classification</code>, <code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Model</code>, <code>patworks.app.Preprocessing</code>, <code>patworks.app.Validation</code>, <code>patworks.app.VariableSelection</code></td></tr>

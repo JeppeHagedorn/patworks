@@ -1036,6 +1036,296 @@ classdef AppExploreTest < matlab.unittest.TestCase
             view.setPoints((1:6).' + 1, (1:6).', cohort);
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksPoints'), handles);
         end
+
+        function aFittedPCAIsShownAsItIsWithItsOwnNumbers(testCase)
+            % Model=: no refit; every number is that of the model given,
+            % checked against the PCA algebra written out here.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            cal = d.role("calibration");
+            fitted = fit(patworks.decomposition.PCA(NumComponents=4), cal);
+            app = testCase.launch(d, Model=fitted);
+            testCase.verifyEqual(app.Method, "pca");
+            testCase.verifyEqual(app.NumComponents, 4);
+            testCase.verifyEqual(app.Confidence, 0.95);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Fitted, fitted));
+            testCase.verifyEmpty(r.PCA);
+
+            centred = d.X - fitted.Mean;
+            scores = centred * fitted.Components.';
+            map = app.Plots.Map;
+            scale = max(abs(scores), [], 'all');
+            testCase.verifyEqual(map.X, scores(:, 1), AbsTol=1e-10 * scale);
+            testCase.verifyEqual(map.Y, scores(:, 2), AbsTol=1e-10 * scale);
+            testCase.verifySubstring(map.InfoString, "fitted model given (not refitted)");
+            t2 = sum(scores .^ 2 ./ fitted.ExplainedVariance(:).', 2);
+            residual = centred - scores * fitted.Components;
+            q = sum(residual .^ 2, 2);
+            diagnostics = app.Plots.Diagnostics;
+            testCase.verifyEqual(diagnostics.X, t2, AbsTol=1e-9 * max(t2));
+            testCase.verifyEqual(diagnostics.Y, q, AbsTol=1e-9 * max(q));
+            n = nnz(isCal);
+            limits = [findall(diagnostics.Axes, 'Tag', 'PATworksLimitX'), ...
+                findall(diagnostics.Axes, 'Tag', 'PATworksLimitY')];
+            testCase.verifyEqual([limits.Value], ...
+                [hotellingNewLimit(n, 4, 0.95), jacksonMudholkarLimit(residual(isCal, :), cal.X, 0.95)], ...
+                RelTol=1e-8);
+
+            code = app.generateCode();
+            testCase.verifySubstring(code, "pcaFitted = model;");
+            testCase.verifySubstring(code, "pca = [];");
+            testCase.verifyFalse(contains(code, "fit(pca"));
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(code, d, Model=fitted)));
+
+            % Nothing that would refit it is offered.
+            testCase.verifyEqual(string(control(app, 'Method').Enable), "off");
+            testCase.verifyEqual(string(control(app, 'NumComponents').Enable), "off");
+            testCase.verifyError(@() app.setNumComponents(3), 'patworks:app:GivenModel');
+            testCase.verifyError(@() app.setMethod("sparsepca"), 'patworks:app:GivenModel');
+            testCase.verifyError(@() app.setMethod("umap"), 'patworks:app:GivenModel');
+            testCase.verifyError(@() app.setOption("L1Bound", 3), 'patworks:app:GivenModel');
+            testCase.verifyEqual(app.NumComponents, 4);
+
+            % The limits are the window's: undo, redo, Restore.
+            app.setConfidence(0.99);
+            testCase.verifyEqual(app.result().T2.PredictionLimit, hotellingNewLimit(n, 4, 0.99), RelTol=1e-8);
+            testCase.verifyTrue(isequal(app.result().Fitted, fitted));
+            app.undo();
+            testCase.verifyEqual(app.Confidence, 0.95);
+            app.redo();
+            r = app.result();
+            again = testCase.launch(d, Model=fitted, Restore=r.Restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.Confidence, 0.99);
+            testCase.verifyTrue(isequal(withoutRestore(again.result()), withoutRestore(r)));
+        end
+
+        function aFittedPipelineKeepsItsPreprocessing(testCase)
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            pipe = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.decomposition.SparsePCA(NumComponents=3, L1Bound=6)}), cal);
+            app = testCase.launch(d, Model=pipe, ModelName="sparseModel");
+            testCase.verifyEqual(app.Method, "sparsepca");
+            testCase.verifyEqual(app.NumComponents, 3);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Fitted, pipe));
+            final = pipe.Steps{end};
+            prepared = transform(patworks.Pipeline.fromFittedSteps(pipe.Steps(1)), d);
+            scores = double(transform(final, prepared));
+            testCase.verifyEqual(app.Plots.Map.X, scores(:, 1), AbsTol=1e-10 * max(abs(scores), [], 'all'));
+            lines = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLoading');
+            testCase.verifyEqual(sort(vertcat(lines.YData), 1), ...
+                sort([final.XLoadings(:, 1).'; final.XLoadings(:, 2).'], 1));
+            code = app.generateCode();
+            testCase.verifySubstring(code, "pcaFitted = sparseModel;");
+            testCase.verifyFalse(contains(code, "recipe"));
+            % The path over the component count is defined for PCA only.
+            app.selectSamples(3);
+            app.showLower("lvpath");
+            prompt = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLowerPrompt');
+            testCase.verifyEqual(string(prompt.Visible), "on");
+            testCase.verifySubstring(string(prompt.String), "nested");
+        end
+
+        function aFittedModelItCannotShowIsRefused(testCase)
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            pca = fit(patworks.decomposition.PCA(NumComponents=3), cal);
+            openWith = @(varargin) patworks.app.Explore(d, varargin{:}, Visible="off");
+            testCase.verifyError(@() openWith(Model=patworks.decomposition.PCA(NumComponents=3)), ...
+                'patworks:app:NotFitted');
+            testCase.verifyError(@() openWith(Model=fit(patworks.regression.PLS(NumComponents=3), cal)), ...
+                'patworks:app:ModelType');
+            testCase.verifyError(@() openWith(Model=pca, Recipe=patworks.Pipeline({patworks.preprocessing.SNV()})), ...
+                'patworks:app:GivenModel');
+            testCase.verifyError(@() openWith(Model=pca, NumComponents=4), 'patworks:app:GivenModel');
+            testCase.verifyError(@() openWith(Model=pca, Method="umap"), 'patworks:app:GivenModel');
+            narrow = fit(patworks.decomposition.PCA(NumComponents=3), cal.X(:, 1:100));
+            testCase.verifyError(@() openWith(Model=narrow), 'patworks:app:FeatureMismatch');
+            oneComponent = fit(patworks.decomposition.PCA(NumComponents=1), cal);
+            testCase.verifyError(@() openWith(Model=oneComponent), 'patworks:app:ComponentCount');
+            % NumComponents equal to the model's, and Method="pca", are accepted.
+            app = testCase.launch(d, Model=pca, NumComponents=3, Method="pca");
+            testCase.verifyTrue(isequal(app.result().Fitted, pca));
+        end
+
+        function contributionsSplitQAndT2OverTheVariables(testCase)
+            % The Q and T² contributions of the selected sample: the
+            % residual and the normalised scores on the orthonormal
+            % loadings, whose squares sum to the Q and T² the window shows.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            cal = d.role("calibration");
+            app = testCase.launch(d, NumComponents=3);
+            lower = app.Plots.Lower;
+            app.showLower("qcontrib");
+            prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
+            testCase.verifyEqual(string(prompt.Visible), "on");   % nothing selected yet
+            testCase.verifySubstring(string(prompt.String), "Select a sample");
+            testCase.verifyEqual(lower.Header.Title, "Q contributions");
+
+            row = 45;
+            app.selectSamples(row);
+            testCase.verifyEqual(string(prompt.Visible), "off");
+            model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
+            centred = d.X - model.Mean;
+            scores = centred * model.Components.';
+            residual = centred - scores * model.Components;
+            main = findall(lower.Axes, 'Tag', 'PATworksContribution');
+            testCase.verifyEqual(string(main.Visible), "on");
+            testCase.verifyEqual(main.XData, d.Axis);
+            scale = max(abs(residual(row, :)));
+            testCase.verifyEqual(main.YData, residual(row, :), AbsTol=1e-9 * scale);
+            testCase.verifyEqual(sum(main.YData .^ 2), app.Plots.Diagnostics.Y(row), RelTol=1e-9);
+            band = findall(lower.Axes, 'Tag', 'PATworksContributionBand');
+            p = d.NumVariables;
+            testCase.verifyEqual(band.YData(1:p), max(abs(residual(isCal, :)), [], 1), ...
+                AbsTol=1e-9 * max(abs(residual), [], 'all'));
+            testCase.verifySubstring(lower.Header.Info, "patworks.diagnostics.modelContributions");
+            code = app.generateCode();
+            testCase.verifySubstring(code, ...
+                "% patworks.plot.contributions(pcaFitted, data, Row=45, Statistic=""q"", Calibration=cal);");
+
+            change(app, 'LowerView', 't2contrib');
+            testCase.verifyEqual(app.LowerView, "t2contrib");
+            testCase.verifyEqual(lower.Header.Title, "T² contributions");
+            amplitude = (scores ./ sqrt(model.ExplainedVariance(:).')) * model.Components;
+            testCase.verifyEqual(main.YData, amplitude(row, :), AbsTol=1e-9 * max(abs(amplitude(row, :))));
+            testCase.verifyEqual(sum(main.YData .^ 2), app.Plots.Diagnostics.X(row), RelTol=1e-9);
+            testCase.verifySubstring(app.generateCode(), "Statistic=""t2""");
+
+            % Several selected: the first; a view setting, not an edit.
+            app.selectSamples([12 45], false);
+            testCase.verifyEqual(main.YData, amplitude(12, :), AbsTol=1e-9 * max(abs(amplitude(12, :))));
+            testCase.verifySubstring(lower.Header.Info, "first of 2 selected");
+            app.showLower("loadings");
+            testCase.verifyEqual(string(main.Visible), "off");
+            testCase.verifyEqual(lower.Header.Title, "Loadings");
+            testCase.verifyEqual(string(lower.Legend.Location), "northeast");
+        end
+
+        function theComponentPathDividesQAndT2ByTheirLimitsAtEachCount(testCase)
+            % Q and T² of the selected sample with 1, 2, ..., A components,
+            % each over the limit QResiduals and HotellingT2 set with that
+            % many components on the calibration rows; written out here.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            cal = d.role("calibration");
+            app = testCase.launch(d, NumComponents=4);
+            row = find(~isCal, 1) + 3;   % a test row
+            app.selectSamples(row);
+            app.showLower("lvpath");
+            lower = app.Plots.Lower;
+            testCase.verifyEqual(lower.Header.Title, "Q and T² by components");
+            model = fit(patworks.decomposition.PCA(NumComponents=4), cal);
+            for confidence = [0.95 0.99]
+                if confidence ~= 0.95
+                    app.setConfidence(confidence);
+                end
+                [qRatio, t2Ratio, qLimit] = pathByHand(model, d.X, cal.X, row, confidence);
+                pathQ = findall(lower.Axes, 'Tag', 'PATworksPathQ');
+                pathT2 = findall(lower.Axes, 'Tag', 'PATworksPathT2');
+                testCase.verifyEqual(pathQ.XData, 1:4);
+                testCase.verifyEqual(pathQ.YData, qRatio, RelTol=1e-7);
+                testCase.verifyEqual(pathT2.YData, t2Ratio, RelTol=1e-7);
+                limit = findall(lower.Axes, 'Tag', 'PATworksPathLimit');
+                testCase.verifyEqual(string(limit.DisplayName), sprintf("%g %% limit", 100 * confidence));
+                % At A components the limits are those of the influence plot.
+                r = app.result();
+                testCase.verifyEqual(r.Q.CriticalValue, qLimit(end), RelTol=1e-8);
+                testCase.verifyEqual(pathQ.YData(end), app.Plots.Diagnostics.Y(row) / r.Q.CriticalValue, ...
+                    RelTol=1e-8);
+                testCase.verifyEqual(pathT2.YData(end), app.Plots.Diagnostics.X(row) / r.T2.PredictionLimit, ...
+                    RelTol=1e-8);
+            end
+            testCase.verifySubstring(app.generateCode(), ...
+                "% path = patworks.diagnostics.latentDiagnostics(pcaFitted, cal.X, Metadata=cal.metadata(), Confidence=0.99);");
+            app.setMethod("rotatedpca");
+            prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
+            testCase.verifyEqual(string(prompt.Visible), "on");
+            testCase.verifySubstring(string(prompt.String), "nested");
+        end
+
+        function theConfidenceIsAnUndoableSettingCarriedEverywhere(testCase)
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            cal = d.role("calibration");
+            n = nnz(isCal);
+            app = testCase.launch(d, Confidence=0.99);
+            testCase.verifyEqual(app.Confidence, 0.99);
+            model = fit(patworks.decomposition.PCA(NumComponents=5), cal);
+            r = app.result();
+            testCase.verifyTrue(isequal(r.Fitted, model));
+            testCase.verifyEqual(r.T2.Confidence, 0.99);
+            testCase.verifyEqual(r.Q.Confidence, 0.99);
+            residual = (cal.X - model.Mean) - (cal.X - model.Mean) * (model.Components.' * model.Components);
+            testCase.verifyEqual(r.T2.PredictionLimit, hotellingNewLimit(n, 5, 0.99), RelTol=1e-8);
+            testCase.verifyEqual(r.Q.CriticalValue, jacksonMudholkarLimit(residual, cal.X, 0.99), RelTol=1e-7);
+            diagnostics = app.Plots.Diagnostics;
+            limits = [findall(diagnostics.Axes, 'Tag', 'PATworksLimitX'), ...
+                findall(diagnostics.Axes, 'Tag', 'PATworksLimitY')];
+            testCase.verifyEqual([limits.Value], [r.T2.PredictionLimit, r.Q.CriticalValue]);
+            map = app.Plots.Map;
+            testCase.verifyEqual(string(map.Axes.Legend.String(end)), "T² 99 %");
+            % The ellipse: every vertex at the 99 % T² limit of 2
+            % components, on the mean and covariance of the calibration scores.
+            curve = findall(map.Axes, 'Tag', 'PATworksLimitCurve');
+            calScores = model.XScores(:, 1:2);
+            offsets = [curve.XData(:), curve.YData(:)] - mean(calScores, 1);
+            reach = sum((offsets / cov(calScores)) .* offsets, 2);
+            testCase.verifyEqual(reach, repmat(hotellingNewLimit(n, 2, 0.99), numel(reach), 1), RelTol=1e-8);
+
+            code = app.generateCode();
+            testCase.verifySubstring(code, "t2 = fit(patworks.outliers.HotellingT2(pcaFitted, Confidence=0.99), cal);");
+            testCase.verifySubstring(code, "q = fit(patworks.outliers.QResiduals(pcaFitted, Confidence=0.99), cal);");
+            testCase.verifyTrue(isequal(withoutRestore(r), runScript(code, d)));
+
+            % An undoable edit; the control calls the method.
+            change(app, 'Confidence', 97.5);
+            testCase.verifyEqual(app.Confidence, 0.975);
+            testCase.verifyEqual(app.result().T2.PredictionLimit, hotellingNewLimit(n, 5, 0.975), RelTol=1e-8);
+            testCase.verifyTrue(isequal(app.result().Fitted, model));   % the model is not refitted
+            testCase.verifyTrue(app.IsDirty);
+            app.undo();
+            testCase.verifyEqual(app.Confidence, 0.99);
+            testCase.verifyEqual(control(app, 'Confidence').Value, 99, AbsTol=1e-12);
+            app.redo();
+            testCase.verifyEqual(app.Confidence, 0.975);
+
+            % Restore carries it; a Restore from before it was a setting opens at 95 %.
+            restore = app.result().Restore;
+            again = testCase.launch(d, Restore=restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(again.Confidence, 0.975);
+            testCase.verifyTrue(isequal(withoutRestore(again.result()), withoutRestore(app.result())));
+            old = restore;
+            old.State = rmfield(old.State, 'Confidence');
+            before = testCase.launch(d, Restore=old);
+            testCase.verifyEqual(before.Confidence, 0.95);
+            testCase.verifyTrue(isequal(before.result().T2, fit(patworks.outliers.HotellingT2(model), cal)));
+
+            % Validated, in the constructor and in the method.
+            for bad = {1, 0, -0.5, NaN, Inf, 95, "0.9", [0.9 0.95], 0.9i}
+                testCase.verifyError(@() patworks.app.Explore(d, Confidence=bad{1}, Visible="off"), ...
+                    'patworks:app:Confidence');
+                testCase.verifyError(@() app.setConfidence(bad{1}), 'patworks:app:Confidence');
+            end
+            testCase.verifyEqual(app.Confidence, 0.975);
+            testCase.verifyFalse(app.CanRedo);
+        end
+
+        function theDefaultConfidenceLeavesTheCodeAsItWas(testCase)
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            testCase.verifyEqual(app.Confidence, 0.95);
+            code = app.generateCode();
+            testCase.verifyFalse(contains(code, "Confidence"));
+            testCase.verifySubstring(code, "t2 = fit(patworks.outliers.HotellingT2(pcaFitted), cal);");
+            testCase.verifyEqual(control(app, 'Confidence').Value, 95, AbsTol=1e-12);
+            testCase.verifyTrue(any(string(app.Plots.Diagnostics.Axes.Legend.String) == "95 % limits"));
+        end
     end
 
     methods
@@ -1062,12 +1352,14 @@ function out = runScript(code, data, inputs)
         inputs.y = []
         inputs.axisValues = []
         inputs.samples = []
+        inputs.Model = []
     end
     recipe = inputs.Recipe; %#ok<NASGU>
     X = inputs.X; %#ok<NASGU>
     y = inputs.y; %#ok<NASGU>
     axisValues = inputs.axisValues; %#ok<NASGU>
     samples = inputs.samples; %#ok<NASGU>
+    model = inputs.Model; %#ok<NASGU>
     pca = [];
     pcaFitted = [];
     t2 = [];
@@ -1128,4 +1420,49 @@ end
 
 function recordInto(store, data)
     store(double(store.Count) + 1) = data;
+end
+
+function limit = hotellingNewLimit(n, a, confidence)
+    % T² limit for a new sample: a(n²-1)/(n(n-a)) F^-1(C; a, n-a), the F
+    % quantile from the inverse regularised incomplete beta function.
+    x = betaincinv(confidence, a / 2, (n - a) / 2);
+    quantile = (n - a) * x / (a * (1 - x));
+    limit = a * (n ^ 2 - 1) / (n * (n - a)) * quantile;
+end
+
+function limit = jacksonMudholkarLimit(residual, X, confidence)
+    % Jackson & Mudholkar (1979) on the covariance eigenvalues of the
+    % calibration residuals (eig of the covariance, above 1e-12 of the
+    % total variance of X), with the normal quantile from erfcinv.
+    covariance = cov(residual);
+    values = eig((covariance + covariance.') / 2);
+    values = values(values > 1e-12 * sum(var(X, 0, 1)));
+    theta = [sum(values), sum(values .^ 2), sum(values .^ 3)];
+    h0 = 1 - 2 * theta(1) * theta(3) / (3 * theta(2) ^ 2);
+    z = -sqrt(2) * erfcinv(2 * confidence);
+    limit = theta(1) * (z * h0 * sqrt(2 * theta(2)) / theta(1) + 1 + ...
+        theta(2) * h0 * (h0 - 1) / theta(1) ^ 2) ^ (1 / h0);
+end
+
+function [qRatio, t2Ratio, qLimit] = pathByHand(model, X, calX, row, confidence)
+    % Q and T² of ROW with the first a components, over the limits of a
+    % PCA of a components on the calibration rows, a = 1..A.
+    count = size(model.Components, 1);
+    n = size(calX, 1);
+    qRatio = zeros(1, count);
+    t2Ratio = zeros(1, count);
+    qLimit = zeros(1, count);
+    centred = X - model.Mean;
+    calCentred = calX - model.Mean;
+    for a = 1:count
+        P = model.Components(1:a, :);
+        t = centred(row, :) * P.';
+        q = sum((centred(row, :) - t * P) .^ 2);
+        variances = reshape(model.ExplainedVariance(1:a), 1, []);
+        t2 = sum(t .^ 2 ./ variances);
+        calResidual = calCentred - calCentred * (P.' * P);
+        qLimit(a) = jacksonMudholkarLimit(calResidual, calX, confidence);
+        qRatio(a) = q / qLimit(a);
+        t2Ratio(a) = t2 / hotellingNewLimit(n, a, confidence);
+    end
 end

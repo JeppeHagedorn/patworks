@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1254 identifiers (1220 errors, 35 warnings).
+build: 1257 identifiers (1223 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -104,9 +104,10 @@ build: 1254 identifiers (1220 errors, 35 warnings).
 | `patworks:app:ColorBy` | error | Colour by "cohort" or "y". *(+2 other messages)* | `patworks.app.Data`, `patworks.app.Explore` |
 | `patworks:app:ColorSize` | error | Give one RGB colour per point (%d-by-3). | `patworks.app.internal.ScatterView` |
 | `patworks:app:Component` | error | The model has %d component(s). | `patworks.app.Diagnostics` |
-| `patworks:app:ComponentCount` | error | NumComponents must be a whole number from 2 to %d. | `patworks.app.Explore` |
+| `patworks:app:ComponentCount` | error | The model has %d component; the scores plot shows two: give a model of 2 or more. *(+1 other message)* | `patworks.app.Explore` |
 | `patworks:app:Components` | error | Choose two different components between 1 and %d%s. *(+2 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Explore` |
 | `patworks:app:Condition` | error | The assessment has no condition "%s". | `patworks.app.Validation` |
+| `patworks:app:Confidence` | error | Confidence must be one number between 0 and 1 (0.95 for 95 %% limits). | `patworks.app.Explore` |
 | `patworks:app:Curation` | error | A Curation needs the SpectralData it was made on; pass that instead of Y. | `patworks.app.CVScheme` |
 | `patworks:app:CurationType` | error | Curation must be one patworks.Curation. | `patworks.app.Data` |
 | `patworks:app:CutIndex` | error | Choose a cut between 1 and %d. *(+1 other message)* | `patworks.app.Data` |
@@ -117,8 +118,10 @@ build: 1254 identifiers (1220 errors, 35 warnings).
 | `patworks:app:DataType` | error | Pass a patworks.SpectralData or a numeric matrix X. *(+6 other messages)* | `patworks.app.Classification`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:EmptyRecipe` | error | The recipe has no step that is on: nothing to save. | `patworks.app.Preprocessing` |
 | `patworks:app:EstimatorMismatch` | error | Estimator %s is a %s, but the fitted model is a %s. | `patworks.app.Diagnostics` |
+| `patworks:app:FeatureMismatch` | error | The model takes %d variables; the data has %d (after the Curation). | `patworks.app.Explore` |
 | `patworks:app:FittedModel` | error | Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). *(+2 other messages)* | `patworks.app.Validation` |
 | `patworks:app:FittedRecipe` | error | The recipe is fitted. Pass the unfitted Pipeline: %s. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
+| `patworks:app:GivenModel` | error | The model given has %d components: NumComponents=%d would refit it. *(+4 other messages)* | `patworks.app.Explore` |
 | `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:Groups` | error | The ranges give %d groups; Shapley takes at most 32. | `patworks.app.Diagnostics` |
 | `patworks:app:GuideLevel` | error | The guide needs a finite level. *(+1 other message)* | `patworks.app.Data` |
@@ -131,7 +134,7 @@ build: 1254 identifiers (1220 errors, 35 warnings).
 | `patworks:app:MissingRole` | error | Rows %s have no Role: give every row one, or pass D.role("calibration"). *(+1 other message)* | `patworks.app.CVScheme`, `patworks.app.internal.calibrationRows` |
 | `patworks:app:Model` | error | The model must be an unfitted estimator or Pipeline. | `patworks.app.WorkflowState` |
 | `patworks:app:ModelTemplate` | error | Model must be the unfitted model (result(...).Model). | `patworks.app.Diagnostics` |
-| `patworks:app:ModelType` | error | FITTED must be one fitted model or Pipeline (with predict). | `patworks.app.Diagnostics` |
+| `patworks:app:ModelType` | error | FITTED must be one fitted model or Pipeline (with predict). *(+1 other message)* | `patworks.app.Diagnostics`, `patworks.app.Explore` |
 | `patworks:app:NeedsClasses` | error | Method stratified needs classes: choose a column under Classes first. | `patworks.app.CVScheme` |
 | `patworks:app:NeedsGroups` | error | Method %s needs groups: choose a column under Groups first. | `patworks.app.CVScheme` |
 | `patworks:app:NoCalibration` | error | No row has Role "calibration": %s. *(+1 other message)* | `patworks.app.Data`, `patworks.app.internal.calibrationRows` |
@@ -154,7 +157,7 @@ build: 1254 identifiers (1220 errors, 35 warnings).
 | `patworks:app:NotClassifier` | error | setClass is for classifiers. | `patworks.app.Diagnostics` |
 | `patworks:app:NotComputed` | error | The importance of these settings is not computed. *(+2 other messages)* | `patworks.app.Diagnostics` |
 | `patworks:app:NoTestClasses` | error | There are no test rows with known classes to report on. | `patworks.app.Classification` |
-| `patworks:app:NotFitted` | error | The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. *(+2 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Validation` |
+| `patworks:app:NotFitted` | error | The model is not fitted: pass result(...).Fitted, or fit it on the calibration rows. *(+3 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Validation` |
 | `patworks:app:NotForClassifier` | error | Method performance assesses continuous results; a classifier has none. | `patworks.app.Validation` |
 | `patworks:app:NotInGrid` | error | %s = %g is not a value of the grid (%s). | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:OptionValue` | error | %s must be one of: %s. *(+15 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
