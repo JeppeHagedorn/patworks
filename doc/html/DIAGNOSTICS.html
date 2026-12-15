@@ -155,7 +155,11 @@ sets, without refitting. A sample whose Q stays high as LVs are added has
 variation that no component captures. Supported for native PCA, PCR, PLS,
 RobustPCA and RobustPLS and pipelines ending in them. Its limits are
 descriptive percentiles of the calibration distances (<code>Confidence</code> sets the
-percentile), not F or Jackson-Mudholkar limits.</p>
+percentile), not F or Jackson-Mudholkar limits. Its Q is the residual of
+each component prefix of the model; for a robust model with an
+<code>OrthogonalSpan</code> (see <a href="MODELS.html">MODELS.md</a>) the robust OD of
+<code>diagnostics</code> and <code>sampleDiagnostics</code> is instead the distance to that span,
+equal in exact arithmetic to the full-count residual.</p>
 <h2 id="diagnostic-numbers-without-a-gui">Diagnostic numbers without a GUI</h2>
 <p>The numbers behind the plots and the inspector live in <code>patworks.diagnostics</code>.
 <code>patworks.outliers</code> holds fitted detector objects with limits that flag
@@ -289,11 +293,12 @@ their cutoffs. <code>Archetype</code> follows the robust outlier maps: "vertical
 "spectral-residual" (large orthogonal distance, regular residual) or
 "inlier". <code>Confidence</code> (0.95 by default) sets the cutoffs; at the
 model's own <code>Confidence</code> they equal its <code>ScoreCutoff</code> and
-<code>OrthogonalCutoff</code>. An orthogonal distance at most its row's rounding
-level, 64·√p·eps(max(|x|, |x − x̄|, |x̄|)) + 2·ρ·‖x − x̄‖, is 0, for
-training and new rows alike, as RobustPLS counts it (<code>InlierMask</code>,
-<code>diagnostics</code>); ρ is the model's <code>OrthogonalRoundingLevel</code>, its
-projection error on the span of X when X has rank A (0 otherwise). So a
+<code>OrthogonalCutoff</code>. When the model has an <code>OrthogonalSpan</code> (the rows
+that define it have rank A) the orthogonal distance is the distance to
+that span, as RobustPLS reports it. An orthogonal distance at most its
+row's rounding level (see the robust models in <a href="MODELS.html">MODELS.md</a>) is
+0, for training and new rows alike, as
+RobustPLS counts it (<code>InlierMask</code>, <code>diagnostics</code>). So a
 training row is a "spectral-residual" exactly where <code>InlierMask</code> flags
 its OD. With X of rank A every training OD is 0 and so is
 <code>OrthogonalCutoff</code>; <code>QCritical</code> is then <code>realmin</code>, so <code>ReducedQ</code> is 0 for
@@ -539,7 +544,7 @@ everywhere. The tools differ only in the limit they compare it with:</p>
 <tr><td><code>patworks.plot.outlierMap</code>, <code>patworks.plot.distances</code></td><td>the prediction limit for every row (<code>Info.T2Limit</code>; <code>Info.T2CalibrationLimit</code> reported, not drawn)</td><td>all rows, calibration included: a calibration row between the two limits is not flagged here</td></tr>
 <tr><td><code>patworks.plot.scores</code>, <code>scoreEllipse</code>, inspector score views</td><td>prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2)</td><td>the ellipse of one component pair</td></tr>
 <tr><td><code>latentDiagnostics</code>, <code>createLatentDiagnosticsPlot</code></td><td>empirical C-percentile of the calibration T² at each component count</td><td>descriptive, no distributional claim</td></tr>
-<tr><td><code>RobustPLS</code>/<code>RobustPCA</code> in <code>sampleDiagnostics</code></td><td>squared robust score distance against χ²⁻¹(C; A)</td><td>robust distances, not Hotelling's T²</td></tr>
+<tr><td><code>RobustPLS</code> in <code>sampleDiagnostics</code>, <code>RobustPCA.diagnostics</code></td><td>robust score distance against √χ²⁻¹(C; A) (<code>sampleDiagnostics</code> reports its square)</td><td>robust distances, not Hotelling's T²</td></tr>
 </tbody>
 </table>
 <p>With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of

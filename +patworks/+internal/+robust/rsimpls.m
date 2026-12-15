@@ -33,9 +33,12 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     %   distance Wilson-Hilferty cutoff; response residual distance cutoff
     %   sqrt(chi2Quantile(CUTOFF,Q)). Exactly fitted residual directions
     %   give distance 0 for roundoff-sized residuals and Inf otherwise.
-    %   An orthogonal distance at most its row's rounding level
-    %   (orthogonalTolerance, with OrthogonalRoundingLevel from
-    %   projectionRoundingLevel) is 0, both for the cutoff and for
+    %   Orthogonal distances come from orthogonalDistance: when the X part
+    %   of the rows that define the scatter (all rows, or the joint
+    %   ROBPCA's SubspaceRows) has rank A, OrthogonalSpan holds their span
+    %   (orthogonalSpan), XMean is put on it and OrthogonalDistance is the
+    %   distance to it, the model's OD in exact arithmetic. An OD at most
+    %   its row's rounding level is 0, both for the cutoff and for
     %   InlierMask: a row is an orthogonal inlier when that OD is at most
     %   the cutoff, so with X of rank A every row is.
     %
@@ -137,6 +140,27 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     end
     rotations = rotations(:, 1:fitted);
 
+    % Rows that define the scatter and centre: all rows, or those of the
+    % joint ROBPCA (its SubspaceRows). When their X part has rank A, SIMPLS
+    % works inside their span (R and the loadings lie in it in exact
+    % arithmetic), so the centre is put on it (a change at rounding level;
+    % the robust centre carries the rounding of the mean over every row,
+    % gross outliers included) and orthogonal distances are distances to
+    % it (orthogonalDistance).
+    if alpha >= 1
+        spanRows = true(n, 1);
+    else
+        spanRows = jointModel.SubspaceRows;
+    end
+    % The span is used only when the X loadings S_xx*R and the centre agree
+    % with it (consistentSpan).
+    span = patworks.internal.robust.orthogonalSpan(X(spanRows, :), fitted);
+    span = patworks.internal.robust.consistentSpan(span, Sxx * rotations, xCenter, ...
+        max([max(abs(joint), [], 'all'), max(abs(center))]), norm(scatter));
+    if ~isempty(span)
+        xCenter = span.Center + ((xCenter - span.Center) * span.Basis) * span.Basis.';
+    end
+
     % 3. Robust regression of Y on the scores.
     scores = (X - xCenter) * rotations;
     regressionSubset = patworks.internal.robust.subsetSize(n, fitted + q, alpha);
@@ -194,14 +218,13 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     prediction = offset + scores * slopes;
 
     % 5. Calibration diagnostics.
-    deviations = X - xCenter;
-    residualX = deviations - scores * xLoadings.';
-    od = sqrt(sum(residualX .^ 2, 2));
-    % An OD at its row's rounding level (row magnitude and the model's
-    % projection error on its own span) is 0: with X of rank A every OD.
-    roundingLevel = patworks.internal.robust.projectionRoundingLevel( ...
-        X, predictorRank, rotations, xLoadings);
-    odTolerance = patworks.internal.robust.orthogonalTolerance(X, xCenter, roundingLevel);
+    % An OD at its row's rounding level is 0: with X of rank A every OD.
+    [od, odTolerance] = patworks.internal.robust.orthogonalDistance(X, xCenter, ...
+        rotations, xLoadings, span);
+    roundingLevel = 0;
+    if ~isempty(span)
+        roundingLevel = norm(span.Basis.' - (span.Basis.' * rotations) * xLoadings.');
+    end
     odForCutoff = od;
     odForCutoff(od <= odTolerance) = 0;
     transformed = odForCutoff .^ (2 / 3);
@@ -225,6 +248,6 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         'ScoreDistance', sd, 'OrthogonalDistance', od, 'ResponseDistance', responseDistance, ...
         'ScoreCutoff', sqrt(patworks.internal.robust.chi2Quantile(cutoff, fitted)), ...
         'OrthogonalCutoff', odLimit, 'ResponseCutoff', responseLimit, ...
-        'OrthogonalRoundingLevel', roundingLevel, ...
+        'OrthogonalRoundingLevel', roundingLevel, 'OrthogonalSpan', span, ...
         'InlierMask', odForCutoff <= odLimit & responseDistance <= responseLimit);
 end
