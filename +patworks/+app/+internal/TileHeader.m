@@ -18,12 +18,12 @@ classdef TileHeader < handle
     %
     %   InfoLines=N (default 1) reserves N lines for the info line, set
     %   once: an info line longer than InfoWidth=W characters (default
-    %   Inf) is broken at its " · " separators into at most N lines, the
-    %   longest as short as it can be. The break depends on the text alone,
-    %   never on a measured width, so it is the same at every window size
-    %   (two scatter views side by side in a 1024 px window are about 260
-    %   px wide each: Explore). Text that needs more lines continues on the
-    %   last one.
+    %   Inf) is broken at its " · " separators into the fewest lines (at
+    %   most N) of at most W characters (breakInfo). The break depends on
+    %   the text alone, never on a measured width, so it is the same at
+    %   every window size (two scatter views side by side in a 1024 px
+    %   window are about 250 px wide each: Explore). Text that needs more
+    %   lines than N makes the longest of N lines as short as it can.
     %
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
@@ -124,40 +124,45 @@ classdef TileHeader < handle
     methods (Static)
         function lines = breakInfo(value, count, width)
             %breakInfo - Lines of an info line broken at its " · " separators
-            %   LINES = TileHeader.breakInfo(TEXT, N, W): TEXT itself when it
-            %   has at most W characters, else at most N lines that join
-            %   its " · "-separated parts in order, the longest as short as
-            %   it can be (the first such break). A single part is never
-            %   broken.
+            %   LINES = TileHeader.breakInfo(TEXT, N, W): the fewest lines
+            %   (at most N) that join the " · "-separated parts of TEXT in
+            %   order with none longer than W characters (TEXT itself when
+            %   it is that short); when N lines cannot, the N lines whose
+            %   longest is as short as it can be. Of equal breaks the first
+            %   is taken. A single part is never broken.
             arguments
                 value (1,1) string
                 count (1,1) double {mustBeInteger, mustBePositive}
                 width (1,1) double {mustBePositive}
             end
             parts = split(value, " · ").';
+            lines = value;
             if strlength(value) <= width || count == 1 || isscalar(parts)
-                lines = value;
                 return
             end
-            count = min(count, numel(parts));
-            best = [];
-            bestLongest = Inf;
-            % Every way to cut the parts into COUNT runs (few parts: a
-            % handful of cuts).
-            for cuts = reshape(nchoosek(1:numel(parts) - 1, count - 1).', count - 1, [])
-                edges = [0, cuts.', numel(parts)];
-                longest = 0;
-                for k = 1:count
-                    longest = max(longest, strlength(strjoin(parts(edges(k) + 1:edges(k + 1)), " · ")));
+            for n = 2:min(count, numel(parts))
+                best = [];
+                bestLongest = Inf;
+                % Every way to cut the parts into N runs (few parts: a
+                % handful of cuts).
+                for cuts = reshape(nchoosek(1:numel(parts) - 1, n - 1).', n - 1, [])
+                    edges = [0, cuts.', numel(parts)];
+                    longest = 0;
+                    for k = 1:n
+                        longest = max(longest, strlength(strjoin(parts(edges(k) + 1:edges(k + 1)), " · ")));
+                    end
+                    if longest < bestLongest
+                        bestLongest = longest;
+                        best = edges;
+                    end
                 end
-                if longest < bestLongest
-                    bestLongest = longest;
-                    best = edges;
+                lines = strings(1, n);
+                for k = 1:n
+                    lines(k) = strjoin(parts(best(k) + 1:best(k + 1)), " · ");
                 end
-            end
-            lines = strings(1, count);
-            for k = 1:count
-                lines(k) = strjoin(parts(best(k) + 1:best(k + 1)), " · ");
+                if bestLongest <= width
+                    return
+                end
             end
         end
     end

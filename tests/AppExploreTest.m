@@ -980,14 +980,16 @@ classdef AppExploreTest < matlab.unittest.TestCase
 
         function scatterInfoLinesStayOverTheirOwnPlot(testCase)
             % Side by side in a 1024x768 window the map and the influence
-            % plot are each about 260 px wide (PHASE3_STATUS section 8: the
+            % plot are each about 250 px wide (PHASE3_STATUS section 8: the
             % map's info line ran into the influence plot's). Their info
-            % lines are broken over two lines at their " · " separators
-            % (TileHeader InfoLines=2, InfoWidth=Explore.InfoWidth), so at
-            % 1024x768 and 1280x800 each line ends over its own plot, and
-            % no y-axis exponent sits on them. Each plot is at least 240 px
-            % wide. The window is opened at each size (a hidden window
-            % does not reflow when resized; see AppPreprocessingTest).
+            % lines are broken at their " · " separators into lines of at
+            % most Explore.InfoWidth characters (TileHeader InfoLines,
+            % InfoWidth), so at 1024x768 and 1280x800 each line ends over
+            % its own plot (Linux and Windows fonts), and no y-axis
+            % exponent sits on them. Each plot is at least 230 px wide
+            % (about 250 px on Linux, 242 px on Windows). The window is
+            % opened at each size (a hidden window does not reflow when
+            % resized; see AppPreprocessingTest).
             d = patworks.datasets.load("beer");
             recipe = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.preprocessing.SavGol()});
             setups = {{"sparsepca", {}}, {"pca", {"Recipe", recipe}}};
@@ -1007,22 +1009,23 @@ classdef AppExploreTest < matlab.unittest.TestCase
                         view = views(k);
                         info = view.Header.InfoText;
                         lines = string(info.String);
-                        testCase.verifyNumElements(lines, 2, "Two info lines" + where);
-                        expected = patworks.app.internal.TileHeader.breakInfo(view.InfoString, 2, ...
+                        count = patworks.app.Explore.InfoLines;
+                        testCase.verifyNumElements(lines, count, "Reserved info lines" + where);
+                        expected = patworks.app.internal.TileHeader.breakInfo(view.InfoString, count, ...
                             patworks.app.Explore.InfoWidth);
                         testCase.verifyEqual(strjoin(lines(lines ~= string(char(160))), " · "), ...
                             strjoin(expected, " · "), "The info line, broken" + where);
                         testCase.verifyGreaterThan(strlength(view.InfoString), patworks.app.Explore.InfoWidth, ...
                             "The info line is long enough to be broken" + where);
-                        testCase.verifyGreaterThanOrEqual(boxes(k, 3), 240, "Plot width" + where);
+                        testCase.verifyGreaterThanOrEqual(boxes(k, 3), 230, "Plot width" + where);
                         extentOf = info.Extent;   % normalized to the axes box
                         right = boxes(k, 1) + (extentOf(1) + extentOf(3)) * boxes(k, 3);
                         testCase.verifyLessThanOrEqual(right, boxes(k, 1) + boxes(k, 3) + 1, ...
                             sprintf("Info line of %s ends at %.0f px, its plot at %.0f px", ...
                             view.Axes.Tag, right, boxes(k, 1) + boxes(k, 3)) + where);
                         testCase.verifyEqual(double(view.Axes.YAxis.Exponent), 0, "No y exponent" + where);
-                        testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), [" " " "], ...
-                            "Two blank subtitle lines reserve the room" + where);
+                        testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), ...
+                            repmat(" ", 1, count), "Blank subtitle lines reserve the room" + where);
                     end
                     closeApp(app);
                 end

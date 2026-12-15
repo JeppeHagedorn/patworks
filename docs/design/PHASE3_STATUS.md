@@ -483,8 +483,8 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 
 - 2-D tuning grids in Model and Classification.
 - Explore's scatter tiles stay side by side below GUI_SPEC's 480 px (about
-  260 px each at 1024x768, 370 px at 1280x800); their info lines are now
-  broken over two lines so they no longer collide. A layout that stacks
+  250 px each at 1024x768, 370 px at 1280x800); their info lines are now
+  broken into lines of at most 40 characters so they no longer collide. A layout that stacks
   them below a width was not taken: it would change the tiled layout while
   a hidden window gets its size (`AppLayoutStabilityTest`). Owner decision
   if 480 px is to hold there.

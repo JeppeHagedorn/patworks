@@ -107,9 +107,9 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
 
             % InfoLines=2: two blank subtitle lines reserve the room once;
-            % a long info line is broken at its " · " separators, the
-            % longest line as short as it can be; a short one takes the
-            % first line, under the title.
+            % a long info line is broken at its " · " separators (here two
+            % lines cannot keep 30 characters: the longest is as short as
+            % it can be); a short one takes the first line, under the title.
             ax = axes(fig);
             wide = patworks.app.internal.ScatterView(ax, Title="Map", Tag="W", FixedHeader=true, ...
                 InfoLines=2, InfoWidth=30);
@@ -131,6 +131,9 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(breakInfo("one long part without separators", 2, 5), ...
                 "one long part without separators");
             testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 2, 5), ["aaaa · b", "c · dddd"]);
+            % The fewest lines that keep every line within the width.
+            testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 3, 8), ["aaaa · b", "c · dddd"]);
+            testCase.verifyEqual(breakInfo("aaaa · b · c · dddd", 3, 7), ["aaaa", "b · c", "dddd"]);
         end
 
         function logAxesAndFixedLimits(testCase)

@@ -197,11 +197,12 @@ classdef Explore < patworks.app.internal.AppWindow
     end
 
     properties (Constant, Hidden)
-        % Characters above which the info line of a scatter view is broken
-        % over two lines: two lines of at most about 52 characters (the
-        % longest info lines without a recipe) fit a 1024 px window's plot
-        % of about 260 px, clear of its axes toolbar.
-        InfoWidth = 48
+        % Longest line (characters) of the info line of a scatter view,
+        % which is broken over up to InfoLines lines: 40 characters take
+        % about 175 px on Linux and 235 px on Windows (Arial is wider), and
+        % a 1024 px window's plots are about 250 and 242 px wide there.
+        InfoWidth = 40
+        InfoLines = 3
     end
 
     properties (SetAccess = private, Hidden)
@@ -1825,13 +1826,13 @@ classdef Explore < patworks.app.internal.AppWindow
             % Titles and info lines change with the method: TileHeader text
             % (FixedHeader), which the tiled layout does not measure, and
             % legends inside the plots (an outside legend is measured too).
-            % Side by side in a 1024 px window each plot is about 260 px
+            % Side by side in a 1024 px window each plot is about 250 px
             % wide: an info line longer than InfoWidth characters is broken
-            % over two lines (at its " · " separators, never by a measured
-            % width), so it stays clear of the other plot and of the axes
-            % toolbar at any window size.
+            % into lines of at most that many (at its " · " separators,
+            % never by a measured width; up to InfoLines lines), so it
+            % stays over its own plot at any window size.
             header = {'FixedHeader', true, 'LegendLocation', "corner", ...
-                'InfoLines', 2, 'InfoWidth', obj.InfoWidth};
+                'InfoLines', obj.InfoLines, 'InfoWidth', obj.InfoWidth};
             obj.Plots.Map = patworks.app.internal.ScatterView(mapAxes, header{:}, ...
                 Title="PCA scores", Tag="MapView");
             obj.Plots.Diagnostics = patworks.app.internal.ScatterView(diagnosticsAxes, header{:}, ...
