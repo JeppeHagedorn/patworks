@@ -1379,6 +1379,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
         end
 
+        function height = minimumPlotHeight(~)
+            % Three tiles and the sample table (150 px). The tiles take
+            % about 310 px for titles, labels and ticks (gallery, 724 px:
+            % axes 214 and 198 px high), so 640 px leaves each axes about
+            % 165 px, more than its y label is long; 606 px (900x650)
+            % left 130 px and the tiles collapsed. The default window on
+            % a 768 px screen (1280x698, a 654 px plot area) and a
+            % 1024x768 window (724 px) do not scroll.
+            height = 640;
+        end
+
         function tf = hasRuns(~)
             % Long runs: the status bar has Stop.
             tf = true;
@@ -3202,8 +3213,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % fit a 340 px sidebar); the sample text has four lines and
             % wraps; the sidebar scrolls when the window is too short for
             % it (an iPad), so the flag row and list are never squeezed
-            % away.
-            side.RowHeight = {row, 'fit', heading, row, row, row, row, row, row, heading, 'fit', ...
+            % away. The model text wraps in a row of fixed height, set
+            % with the text (syncControls), never 'fit': a 'fit' row
+            % measured while the hidden window got its size moved every
+            % row under it (AppLayoutStabilityTest on Windows).
+            side.RowHeight = {row, row, heading, row, row, row, row, row, row, heading, 'fit', ...
                 2 * row + T.Spacing / 2, heading, 4 * 16, row, 5 * row};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -3320,13 +3334,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             holder = uipanel(area, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
             layout = tiledlayout(holder, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
             obj.Layout.Stack = layout;
-            % Each upper tile keeps its legend inside its own axes, where
-            % the points leave room ("best"): two legends above the tiles
-            % ran into each other in a narrow window.
+            % Each upper tile keeps its legend inside its own axes (two
+            % legends above the tiles ran into each other in a narrow
+            % window), in the corner its points leave clearest, chosen in
+            % MATLAB from the data ("corner"). MATLAB's "best" was placed
+            % by the browser while the hidden window got its size: the
+            % same window showed it in another corner after a resize.
             obj.Views.Map = patworks.app.internal.ScatterView(nexttile(layout, 1), Title="Sample map", ...
-                Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="best");
+                Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner");
             obj.Views.Predictions = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
-                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true, LegendLocation="best");
+                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner");
             obj.Axes.Map = obj.Views.Map.Axes;
             obj.Axes.Predictions = obj.Views.Predictions.Axes;
             for view = [obj.Views.Map, obj.Views.Predictions]
@@ -3354,6 +3371,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             modelText = char(obj.modelLabel() + newline + obj.parameterText());
             if ~strcmp(obj.UI.Model.Text, modelText)
                 obj.UI.Model.Text = modelText;
+                % Its row as tall as its wrapped lines (a scrolling
+                % sidebar: its scroll bar takes about 16 px of the width).
+                T = patworks.app.internal.AppTheme;
+                label = obj.UI.Model;
+                label.Parent.RowHeight{label.Layout.Row} = T.wrappedHeight(modelText, ...
+                    T.SidebarWidth - 4 * T.Spacing - 16);
             end
             setValue(obj.UI.Map, obj.MapKind);
             if obj.TaskName == "classification"
@@ -4008,15 +4031,23 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             visible = [g.Band, g.Mean, g.Main, g.Second, g.CumX, g.CumY, g.Points, g.Ring, g.Limit];
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
                 arrayfun(@(h) strlength(string(h.DisplayName)) > 0, visible));
+            % One legend, made with the plot (buildDrill), gets the drawn
+            % lines as its entries and the corner they leave clearest
+            % (chosen in MATLAB from the data and the limits, and again
+            % on a zoom or pan: placeDrillLegend). legend()
+            % called again on every draw rebuilt it with MATLAB's default
+            % token size, font and placement, a legend the browser laid
+            % out anew each time.
+            set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto');
             if isempty(shown)
                 g.Legend.Visible = 'off';
             else
-                lgd = legend(ax, shown, arrayfun(@(h) char(h.DisplayName), shown, 'UniformOutput', false), ...
-                    'Location', 'northeast', 'Box', 'off', 'AutoUpdate', 'off');
-                lgd.Visible = 'on';
-                obj.Graphics.Legend = lgd;
+                if ~isequal(reshape(shown, [], 1), reshape(g.Legend.PlotChildren, [], 1))
+                    g.Legend.PlotChildren = shown;
+                end
+                g.Legend.Visible = 'on';
+                placeDrillLegend(g.Legend, ax);
             end
-            set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto');
         end
 
         function reason = fillDrill(obj, kind, row)
@@ -4063,9 +4094,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'DisplayName', char(obj.Keys.label(row)));
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(true);
-                    ax.YLabel.String = name + " amplitude (squared and summed: the " + name + " of the table)";
+                    % A short axis label: one longer than the plot is
+                    % high was cut off in every window size.
+                    ax.YLabel.String = name + " amplitude";
                     g.Header.setInfo(label + " · " + name + " contributions of " + obj.rowLabel(row) + ...
-                        " (patworks.diagnostics.modelContributions)");
+                        ", their squares sum to its " + name + " (patworks.diagnostics.modelContributions)");
                 case "lvpath"
                     path = obj.cached('LVPath', @() obj.latentPath());
                     [q, t2] = pathOf(path, obj.IsCal, row);
@@ -4595,8 +4628,29 @@ function g = buildDrill(ax, resetFcn)
     g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
         'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, 'Tag', 'DrillPrompt', ...
         'HandleVisibility', 'off', 'Visible', 'off', quiet{:});
-    g.Legend = legend(ax, g.Main, {' '}, 'Location', 'northeast', 'Box', 'off', 'AutoUpdate', 'off');
+    % Made once with every property it keeps (as ScatterView's); each
+    % draw sets its entries and corner (drawDrill).
+    g.Legend = legend(ax, g.Main, {' '}, 'Location', 'northeast', 'Box', 'off', 'AutoUpdate', 'off', ...
+        'Interpreter', 'none', 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Visible', 'off');
+    g.Legend.ItemTokenSize = [20 10];
     patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+    % A zoom or pan moves it to the corner the view leaves clearest.
+    lgd = g.Legend;
+    ax.XAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+    ax.YAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+end
+
+function placeDrillLegend(lgd, ax)
+    % The lower plot's legend in the corner its lines leave clearest in
+    % the current view (chooseCorner; set only on a change). Nothing while
+    % it is hidden (a prompt instead of a plot).
+    if ~isgraphics(lgd) || ~isgraphics(ax) || string(lgd.Visible) ~= "on"
+        return
+    end
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.4 0.34]);
+    if ~strcmp(lgd.Location, corner)
+        lgd.Location = corner;
+    end
 end
 
 function onDrillPress(ax, resetFcn)

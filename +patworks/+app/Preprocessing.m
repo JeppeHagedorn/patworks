@@ -1478,7 +1478,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             % wraps to, so it is never cut (the tooltip is not seen on
             % touch screens). The sidebar has a fixed width, so the row
             % height is known before the window is drawn.
-            side.RowHeight = {summaryHeight(summary, T), row, heading, '1x', row, row, heading, 'fit', ...
+            side.RowHeight = {T.wrappedHeight(summary), row, heading, '1x', row, row, heading, 'fit', ...
                 heading, row, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -2080,17 +2080,4 @@ function setIfChanged(target, name, value)
     if ~isequal(target.(name), value)
         target.(name) = value;
     end
-end
-
-function height = summaryHeight(text, T)
-    % Pixel height of the wrapped summary: its lines at the sidebar's
-    % inner width (SidebarWidth less the 2 x 2 x Spacing padding), at a
-    % generous average character width so that a line is never cut.
-    width = T.SidebarWidth - 4 * T.Spacing;
-    charWidth = 0.62 * T.FontSize;        % Helvetica averages about 0.5 em
-    lineHeight = ceil(1.4 * T.FontSize);
-    parts = splitlines(string(text));
-    perLine = max(1, floor(width / charWidth));
-    count = sum(max(1, ceil(strlength(parts) / perLine)));
-    height = max(T.RowHeight, count * lineHeight + 4);
 end

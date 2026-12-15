@@ -174,7 +174,7 @@ records 0.6-4.2 s) are acceptable to the owner ("it felt fast enough"); the
 | Model | cannot zoom with the trackpad | as Data |
 | Explore | drag pans the lower plot only | as Data, both scatter tiles included (pan up and down too) |
 | Classification | Cmd+Z did not switch back from SIMCA | as Preprocessing |
-| Diagnostics | clutter in the upper legends | legends inside each tile ("best"), limit values in the info line; Explain buttons in two rows; sample text wraps; sidebar scrolls; **Stop** in the status bar for importance, Shapley and refit Cook's (its CV is one call) |
+| Diagnostics | clutter in the upper legends | legends inside each tile (the clearest corner, chosen in MATLAB), limit values in the info line; Explain buttons in two rows; sample text wraps; sidebar scrolls; **Stop** in the status bar for importance, Shapley and refit Cook's (its CV is one call) |
 | Validation | fine | toolbar and keys as Data |
 | Workbench | fine | - |
 
@@ -420,6 +420,20 @@ makes the run pass.
   measurement when such text changes while a hidden window gets its real
   size (the gallery resize flake). `AppLayoutStabilityTest` opens each
   registered state several times; add new windows to it.
+- A `WordWrap` label in a sidebar gets a fixed row,
+  `AppTheme.wrappedHeight(text)`, set with the text (Diagnostics model
+  text, Explore selection text, Preprocessing summary), not a `'fit'` row
+  sized by the browser's measurement.
+- Nothing hidden sizes the plots: the help overlay spans the plot area's
+  rows and scrolls; a window whose tiles need room sets
+  `minimumPlotHeight` (Diagnostics, VariableSelection: 640 px; at most
+  654 px, the plot area of the default window on a 768 px screen) and its
+  plot area scrolls below that.
+- App legends are placed by MATLAB: a named corner, `northoutside`, or
+  `ScatterView(..., LegendLocation="corner")` (the clearest corner from
+  `chooseCorner`, set when the data or the limits change), never `"best"`, which the
+  browser places. A legend is made once and updated through
+  `PlotChildren`, not by calling `legend` again on every draw.
 - Error IDs `patworks:app:<Reason>`; options in `arguments` blocks.
 
 ### 7.2 Hand-off contract
@@ -446,9 +460,24 @@ Workbench drives windows only through it and `WorkflowState`:
 
 Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
 
-- Intermittent layout checks on Windows: `AppLayoutStabilityTest` for
-  `diagnostics-pls-triage` and `diagnostics-simca` failed once each and
-  passed on the next run.
+- Intermittent layout checks on Windows: `AppLayoutStabilityTest` for the
+  Diagnostics states (triage, simca, qq, scores) differs by 7-11 % in about
+  one open in 140 while every MATLAB-side property is the same (limits,
+  ticks, texts, legend positions, components, grid rows, scroll
+  positions). In the captures of run 49337089377 (artifact
+  `matlab-R2026b-windows-2022-base`, `layout/`) the opened window matches
+  MATLAB (legend 162 px wide, as its Position; toolbars at the axes'
+  corners; titles at the axes' left edges). The resized one does not: its
+  legends are drawn wider (longer item tokens), and the toolbars, the
+  right tile's TileHeader text and the lower legend sit 45-95 px left of
+  their axes, by about what the 100 px narrower detour size (800x600)
+  moved them. The browser kept part of the plots' decorations from the
+  detour size while it redrew the axes at the final size. The legends now
+  have corners chosen in MATLAB (no "best"), the lower legend is no longer
+  rebuilt on every draw, and the probe saves the detour capture
+  (`-detour.png`); the captures keep the toolbars, as users see them.
+  Open until runs show that the decorations no longer differ (run
+  49415728683 passed, but so did 49377025574 before the change).
 - MATLAB Online: whether Shift+drag selection also pans there (native
   navigation) was not reported in the last iPad check.
 

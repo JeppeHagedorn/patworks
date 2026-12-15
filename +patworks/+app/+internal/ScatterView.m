@@ -54,7 +54,14 @@ classdef ScatterView < handle
     %                   it never changes the layout (default false)
     %       LegendLocation - "northoutside" (default: one row above the
     %                   plot), a corner inside it ("northwest", ...) or
-    %                   "best" (inside, where the points leave room)
+    %                   "corner": inside, in the corner the drawn points
+    %                   and curves leave clearest in the current view
+    %                   (chooseCorner, worked out in MATLAB when the data
+    %                   change and when the limits do, a zoom or pan
+    %                   included). Never MATLAB's "best": the browser places
+    %                   that legend while a window gets its size, and a
+    %                   window opened at a size could show it in another
+    %                   corner than one resized to it.
     %
     %   Methods:
     %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
@@ -170,7 +177,7 @@ classdef ScatterView < handle
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
                 options.FixedHeader (1,1) logical = false
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
-                    ["northoutside", "northwest", "northeast", "southwest", "southeast", "best"])} = "northoutside"
+                    ["northoutside", "northwest", "northeast", "southwest", "southeast", "corner"])} = "northoutside"
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
@@ -210,6 +217,12 @@ classdef ScatterView < handle
                 ylabel(ax, options.YLabel);
             end
             ax.ButtonDownFcn = @(~, ~) obj.onPress();
+            if obj.LegendLocation == "corner"
+                % A zoom or pan moves the legend to the corner the view
+                % leaves clearest (no data are redrawn).
+                ax.XAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
+                ax.YAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
+            end
 
             quiet = {'HitTest', 'off', 'PickableParts', 'none'};
             zeroColor = patworks.plotting.internal.colorRgb(S.ZeroLineColor);
@@ -240,6 +253,9 @@ classdef ScatterView < handle
 
         function delete(obj)
             %DELETE - Remove the drawn objects (the axes stay)
+            if obj.LegendLocation == "corner" && isgraphics(obj.Axes)
+                set([obj.Axes.XAxis, obj.Axes.YAxis], 'LimitsChangedFcn', '');
+            end
             if ~isempty(obj.Header) && isvalid(obj.Header)
                 delete(obj.Header);
             end
@@ -435,6 +451,7 @@ classdef ScatterView < handle
             if ~strcmp(obj.Axes.YScale, yScale)
                 obj.Axes.YScale = yScale;
             end
+            obj.drawLegend();
         end
 
         function setAxisLimits(obj, xLimits, yLimits)
@@ -448,6 +465,7 @@ classdef ScatterView < handle
             obj.FixedYLim = yLimits;
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
+            obj.drawLegend();
         end
 
         function setCohortLabel(obj, cohort, label)
@@ -554,6 +572,7 @@ classdef ScatterView < handle
             %resetView - Automatic limits again (or the fixed or 1:1 limits)
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
+            obj.drawLegend();
         end
 
         function index = clickAt(obj, x, y, additive)
@@ -791,7 +810,11 @@ classdef ScatterView < handle
                 if outside
                     orientation = "horizontal";
                 end
-                obj.Legend = legend(obj.Axes, keys, 'Location', obj.LegendLocation, ...
+                location = obj.LegendLocation;
+                if location == "corner"
+                    location = "northeast";   % placeLegend picks the corner
+                end
+                obj.Legend = legend(obj.Axes, keys, 'Location', location, ...
                     'Orientation', orientation, 'AutoUpdate', 'off', 'Interpreter', 'none', ...
                     'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, ...
                     'Box', matlab.lang.OnOffSwitchState(~outside));
@@ -799,6 +822,22 @@ classdef ScatterView < handle
                 obj.Legend.Visible = matlab.lang.OnOffSwitchState(obj.Prompt == "");
             elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
                 obj.Legend.PlotChildren = keys;
+            end
+            obj.placeLegend();
+        end
+
+        function placeLegend(obj)
+            % LegendLocation "corner": the corner the points and curves
+            % leave clearest, from the data and the limits (chooseCorner;
+            % after every data change and every change of the limits;
+            % a legend of three or four rows takes about half the width
+            % and a third of the height of a tile). Set only on a change.
+            if obj.LegendLocation ~= "corner" || isempty(obj.Legend) || ~isvalid(obj.Legend)
+                return
+            end
+            corner = patworks.plotting.internal.chooseCorner(obj.Axes, BoxSize=[0.48 0.34]);
+            if ~strcmp(obj.Legend.Location, corner)
+                obj.Legend.Location = corner;
             end
         end
 

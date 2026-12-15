@@ -13,11 +13,21 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   Before the titles and info lines that change were drawn by
     %   TileHeader, about one open in four differed by 4.6 % (a band of
     %   about 30 px under a tile title); 60 opens in a row then matched.
+    %   On Windows, about one Diagnostics open in 140 still differs by
+    %   7-11 % with every MATLAB-side property the same: after the
+    %   resize the browser drew legends, tile text and axes toolbars
+    %   where they were at the detour size (docs/design/PHASE3_STATUS.md,
+    %   section 8). App legends are now placed in MATLAB (no "best"); the
+    %   captures include the toolbars, as users see them. A failing open
+    %   lists every property of the window that differs and saves its
+    %   captures (opened, detour, resized) to the CI job's artifact
+    %   (layout/). Explore's selection
+    %   state covers its wrapped selection text.
 
     properties (TestParameter)
         State = {"model-pls-cv", "class-plsda-cv", "diagnostics-pls-triage", "diagnostics-simca", ...
             "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
-            "explore-sparse-pca"}
+            "explore-sparse-pca", "explore-selection"}
     end
 
     methods (TestClassSetup)
@@ -41,11 +51,23 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
                 % the window, and the log shows the figure sizes differ.
                 probeAppLayout(State, Count=1);
             end
-            report = probeAppLayout(State, Count=6, Size=sizes{1}, Detour=sizes{2});
+            report = probeAppLayout(State, Count=6, Size=sizes{1}, Detour=sizes{2}, Save=captureFolder());
             bad = report(report.Changed > 0.02, :);
             moves = strjoin(compose("open %d: %.1f %%%s", bad.Open, 100 * bad.Changed, bad.Moves), newline);
             testCase.verifyEmpty(bad, State + ": the layout depends on how the window got its size:" + ...
                 newline + moves);
         end
+    end
+end
+
+function folder = captureFolder()
+    % Where a failing open leaves its two captures: the CI job's artifact
+    % folder (artifacts/ci/<profile>/layout), else artifacts/layout.
+    root = fileparts(fileparts(mfilename('fullpath')));
+    profile = string(getenv('PATWORKS_CI_PROFILE'));
+    if strlength(profile) > 0
+        folder = fullfile(root, 'artifacts', 'ci', profile, 'layout');
+    else
+        folder = fullfile(root, 'artifacts', 'layout');
     end
 end

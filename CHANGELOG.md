@@ -4,14 +4,6 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
-### Changed
-- CI (developer tooling, not shipped): the full suite runs in three shards per
-  OS (`ciValidate(Shard=K,ShardCount=N)`, partitioned by `tools/ciShards.m`
-  from measured class times). Code Analyzer runs once per OS, and a final job
-  merges the shards' coverage and enforces the coverage floors
-  (`tools/mergeCoverage.py`). `HelpContractTest` reads the help contract once
-  per class instead of once per case (it re-parsed every public file 783
-  times, a third of the suite's time).
 ### Added
 - Validation window: **Hold this model** (H, `holdModel(app)`,
   `releaseModel(app)`) makes the model validated the baseline of Compare,
@@ -29,7 +21,6 @@ All notable changes to **PATworks** are documented in this file.
   hook, asked before each condition and after every bootstrap draw, that
   stops the call (`patworks:validation:Interrupted`). Without it, or with
   one that never stops, the results are identical.
-### Added
 - `patworks.app.Explore` offers RotatedPCA and SparsePCA next to PCA, UMAP
   and t-SNE (`Method="rotatedpca"` or `"sparsepca"`, `setMethod`). The
   chosen latent model drives every view: its scores with the 95 % T²
@@ -53,11 +44,19 @@ All notable changes to **PATworks** are documented in this file.
   method never moves the layout; `AppLayoutStabilityTest` checks the
   `explore-sparse-pca` gallery state, and the gallery gains
   `explore-rotated-pca`.
-### Added
 - `decomposition.RobustPCA`: `OrthogonalSpan` and `OrthogonalRoundingLevel`
   properties; `regression.RobustPLS`: `OrthogonalSpan` (see Fixed). Models
   saved by 1.0.0 load with an empty span (and, for RobustPCA, a level of
   0).
+
+### Changed
+- CI (developer tooling, not shipped): the full suite runs in three shards per
+  OS (`ciValidate(Shard=K,ShardCount=N)`, partitioned by `tools/ciShards.m`
+  from measured class times). Code Analyzer runs once per OS, and a final job
+  merges the shards' coverage and enforces the coverage floors
+  (`tools/mergeCoverage.py`). `HelpContractTest` reads the help contract once
+  per class instead of once per case (it re-parsed every public file 783
+  times, a third of the suite's time).
 
 ### Fixed: numerical results change
 Numbers below are from NumPy emulations of the algorithms (classical or
@@ -147,6 +146,29 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
     multiplied by 1 + ‖RP'‖₂). ROBPCA's refined subset and loadings, and
     the RobustPLS fits that use ROBPCA, change only at rounding level
     (singular instead of eigen vectors for the initial subspace).
+
+### Fixed
+- Diagnostics: the sample table is inside the window at 1024x768 and
+  1280x800. The hidden help overlay sat in a `'fit'` row that the plots
+  spanned, so its wrapped text made the plots taller than the window. The
+  overlay now lies over the right of the plots at their height, scrolls
+  when the list is long, and sets no row's size in any window. Diagnostics
+  and Variable selection keep a plot area at least 640 px high, which the
+  default window on a 768 px screen (1280x698) and a 1024x768 window
+  still exceed. A shorter window, such as 900x650, scrolls the plot area
+  rather than shrinking the tiles until they cannot be read.
+- Diagnostics legends are placed by MATLAB. The upper plots' legends used
+  MATLAB's `"best"`, which the browser placed while the window was being
+  sized. They now go in the corner that the points and curves leave
+  clearest, worked out in MATLAB from the data each time they change and
+  again after a zoom or pan. The lower plot's legend is made once and gets
+  its entries and corner on each draw and after a zoom or pan. Before, it was rebuilt with default sizes by a `legend` call
+  on every draw. Its Q and T² contribution axis label is shortened to
+  "Q amplitude" / "T² amplitude", because the long label was cut off; the
+  info line now says that the squares sum to the table's Q or T².
+- Diagnostics and Explore: the model text and the selection text wrap in
+  rows of a fixed height that fits their lines, set with the text, rather
+  than rows sized by the browser's measurement of the wrapped text.
 
 ## [1.0.0] - 2026-12-12
 

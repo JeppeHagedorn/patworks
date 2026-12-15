@@ -37,6 +37,9 @@ classdef AppTheme
     %       heading(PARENT, TEXT) - a section header label
     %       codeFont()            - monospace font of this platform
     %       primary(BUTTON)       - style a button as the primary action
+    %       wrappedHeight(TEXT, WIDTH) - pixel height of a row for TEXT
+    %                              wrapped at WIDTH px (default: the
+    %                              sidebar's inner width)
     %
     %   Example:
     %       T = patworks.app.internal.AppTheme;
@@ -147,6 +150,35 @@ classdef AppTheme
             %primary - Style a button as the window's primary action (accent fill)
             T = patworks.app.internal.AppTheme;
             set(button, 'BackgroundColor', T.Accent, 'FontColor', [1 1 1], 'FontWeight', 'bold');
+        end
+
+        function height = wrappedHeight(text, width)
+            %wrappedHeight - Pixel height of a row that holds TEXT wrapped at WIDTH px
+            %   H = wrappedHeight(TEXT, WIDTH) counts the lines of TEXT (its
+            %   own line breaks, and wrapping at WIDTH pixels at a generous
+            %   average character width, so a line is never cut) and gives
+            %   the height of a label row that shows them all (at least
+            %   RowHeight). WIDTH defaults to the sidebar's inner width
+            %   (SidebarWidth less its 2 x 2 x Spacing padding).
+            %
+            %   Give a wrapping label this fixed height rather than a 'fit'
+            %   row: a 'fit' row is sized by the browser's measurement of
+            %   the wrapped text, which a hidden window can take before it
+            %   has its real size and keep until the next resize (the rows
+            %   under it then sit lower than in a window resized to the
+            %   same size; AppLayoutStabilityTest).
+            arguments
+                text
+                width (1,1) double {mustBePositive} = ...
+                    patworks.app.internal.AppTheme.SidebarWidth - 4 * patworks.app.internal.AppTheme.Spacing
+            end
+            T = patworks.app.internal.AppTheme;
+            charWidth = 0.62 * T.FontSize;        % Helvetica averages about 0.5 em
+            lineHeight = ceil(1.4 * T.FontSize);
+            parts = splitlines(join(string(text), newline));
+            perLine = max(1, floor(width / charWidth));
+            count = sum(max(1, ceil(strlength(parts) / perLine)));
+            height = max(T.RowHeight, count * lineHeight + 4);
         end
     end
 end
