@@ -280,6 +280,256 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             testCase.verifyEqual(withCV.CV, cv);
         end
 
+        function cvOnOtherValidationRowsIsRefused(testCase)
+            % Regression: setModel compared the training rows only, so a CV
+            % of design B (train 1-24, score 33-40) was stored on design A
+            % (train 1-24, score 25-32): stored RMSE 2.29626003557, the
+            % script's replay 1.61885730567. Both numbers were recomputed
+            % independently (NumPy NIPALS PLS, 2 components, mean centred,
+            % on the 40 beer calibration spectra).
+            [d, ws, cal, y, model] = beerPLS();
+            testCase.assertEqual(cal.NumSamples, 40);
+            designA = struct('TrainIndices', (1:24).', 'TestIndices', (25:32).');
+            designB = struct('TrainIndices', (1:24).', 'TestIndices', (33:40).');
+            cvA = patworks.modelSelection.crossValidate(model, cal, y, Splits=designA, ...
+                Scoring="rmse", NJobs=1);
+            cvB = patworks.modelSelection.crossValidate(model, cal, y, Splits=designB, ...
+                Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(cvA.Score, 1.61885730567, "RMSE scored on rows 25-32", AbsTol=1e-9);
+            testCase.verifyEqual(cvB.Score, 2.29626003557, "RMSE scored on rows 33-40", AbsTol=1e-9);
+            testCase.verifyEqual(cvA.Score, sqrt(mean((cvA.PooledPredictions - y(25:32)).^2)), ...
+                "pooled RMSE from the predictions", AbsTol=1e-12);
+
+            ws = setSplits(ws, designA);   % partial coverage: 8 of 40 rows are validated
+            fitted = fit(model, cal, y);
+            ok = setModel(ws, model, Fitted=fitted, CV=cvA);
+            % Another design is refused, with or without Splits=A, also
+            % through accept, and the state keeps what it had.
+            testCase.verifyError(@() setModel(ok, model, 'Fitted', fitted, 'CV', cvB), 'patworks:app:CVSplits');
+            testCase.verifyError(@() setModel(ok, model, 'Fitted', fitted, 'CV', cvB, 'Splits', designA), ...
+                'patworks:app:CVSplits');
+            r = struct('Model', model, 'Fitted', fitted, 'CV', cvB, 'Splits', designA, 'Response', 1, ...
+                'CVOptions', struct('Scoring', "rmse", 'NJobs', 1, 'Seed', 2300), 'Restore', []);
+            testCase.verifyError(@() accept(ok, "Model", r), 'patworks:app:CVSplits');
+            testCase.verifyError(@() setModel(ws, model, 'CV', cvB), 'patworks:app:CVSplits');
+            testCase.verifyEqual(status(ws, "model"), "empty", 'A refused CV sets nothing.');
+            testCase.verifyEqual(ok.CV, cvA);
+            testCase.verifyEqual(status(ok, "model"), "done");
+
+            % The valid control: the script scores the same rows alike.
+            code = generateCode(ok);
+            testCase.verifySubstring(code, "Splits=splits");
+            got = runScript(code, d);
+            testCase.verifyEqual(got.splits, designA);
+            testCase.verifyEqual(got.cv.PooledSampleIndices, (25:32).');
+            testCase.verifyEqual(got.cv.PooledPredictions, cvA.PooledPredictions, ...
+                "every held-out prediction", AbsTol=1e-12);
+            testCase.verifyEqual(got.cv.FoldScores, cvA.FoldScores, "fold scores", AbsTol=1e-12);
+            testCase.verifyEqual(got.cv.Score, 1.61885730567, "replayed RMSE", AbsTol=1e-9);
+            testCase.verifyTrue(isequal(got.cv, ok.CV), 'cv');
+            testCase.verifyTrue(isequal(got.fitted, ok.Fitted), 'fitted');
+
+            % Folds in another order: the same rows, another fold identity.
+            ws5 = setSplits(ws, patworks.modelSelection.makeSplits(40, Method="venetian", NumFolds=5));
+            reversed = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws5.Splits(end:-1:1), ...
+                Scoring="rmse", NJobs=1);
+            testCase.verifyError(@() setModel(ws5, model, 'CV', reversed), 'patworks:app:CVSplits');
+
+            % Without retained indices the result's Splits still name the
+            % rows; with no validation rows kept at all it cannot be checked.
+            quiet = patworks.modelSelection.crossValidate(model, cal, y, Splits=designA, ...
+                Scoring="rmse", NJobs=1, ReturnIndices=false);
+            kept = setModel(ws, model, CV=quiet);
+            quietCode = generateCode(kept);
+            testCase.verifySubstring(quietCode, "ReturnIndices=false");
+            quietRun = runScript(quietCode, d);
+            testCase.verifyTrue(isequal(quietRun.cv, quiet), 'cv without indices');
+            bare = rmfield(quiet, {'Splits', 'TestIndices', 'PooledSampleIndices'});
+            testCase.verifyError(@() setModel(ws, model, 'CV', bare), 'patworks:app:CVUnverified');
+            otherB = rmfield(cvB, {'Splits', 'TestIndices', 'TrainIndices'});
+            testCase.verifyError(@() setModel(ws, model, 'CV', otherB), 'patworks:app:CVSplits', ...
+                'PooledSampleIndices alone names the rows 33-40.');
+
+            % Weights on a partial design: rows never validated get weight
+            % 0 in the script, which does not change the score.
+            w = (1:40).';
+            weighted = patworks.modelSelection.crossValidate(model, cal, y, Splits=designA, ...
+                Scoring="rmse", NJobs=1, SampleWeights=w);
+            partial = setModel(ws, model, CV=weighted);
+            partialCode = generateCode(partial);
+            testCase.verifySubstring(partialCode, "never validated are written with weight 0");
+            partialRun = runScript(partialCode, d);
+            replay = partialRun.cv;
+            residual = weighted.PooledPredictions - y(25:32);
+            testCase.verifyEqual(replay.Score, sqrt(sum(w(25:32) .* residual.^2) / sum(w(25:32))), ...
+                "weighted RMSE on rows 25-32", AbsTol=1e-12);
+            testCase.verifyTrue(isequal(replay, weighted), 'weighted cv on a partial design');
+        end
+
+        function logicalMaskSplitsAreRowNumbers(testCase)
+            % Regression: a legal logical-mask design was scored correctly
+            % by crossValidate and then refused by the workflow handoff.
+            [d, ws, cal, y, model] = beerPLS();
+            rows = (1:40).';
+            mask = struct('TrainIndices', rows <= 24, 'TestIndices', rows >= 25 & rows <= 32);
+            masked = setSplits(ws, mask);
+            testCase.verifyEqual(masked.Splits(1).TrainIndices, (1:24).');
+            testCase.verifyEqual(masked.Splits(1).TestIndices, (25:32).');
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=mask, Scoring="rmse", NJobs=1);
+            masked = setModel(masked, model, CV=cv);
+            testCase.verifyEqual(status(masked, "model"), "done");
+            got = runScript(generateCode(masked), d);
+            testCase.verifyTrue(isequal(got.cv, cv), 'cv');
+            % Numeric indices are kept as given, in their order.
+            unordered = struct('TrainIndices', [24; 1; 2], 'TestIndices', [32; 25]);
+            kept = setSplits(ws, unordered);
+            testCase.verifyEqual(kept.Splits, unordered);
+        end
+
+        function invalidSplitsLeaveTheStageAsItWas(testCase)
+            % Regression: setSplits marked these done; crossValidate then
+            % refused every one. They are now refused before any change.
+            d = patworks.datasets.load("beer");
+            fresh = patworks.app.WorkflowState(d);
+            ws = useDefaultSplits(fresh);
+            ticket = inputStamps(ws, "splits");
+            ws = setCuration(ws, patworks.Curation().excludeSamples(d.SampleID(1)));
+            ws = useDefaultSplits(ws);
+            overlap = struct('TrainIndices', (1:24).', 'TestIndices', (24:32).');
+            repeated = struct('TrainIndices', [1; 2; 2; 3], 'TestIndices', (25:32).');
+            zero = struct('TrainIndices', (0:24).', 'TestIndices', (25:32).');
+            gap = struct('TrainIndices', (1:24).', 'TestIndices', (25:32).', 'GapIndices', (20:24).');
+            shortMask = struct('TrainIndices', true(3, 1), 'TestIndices', [false; false; true]);
+            cases = {overlap, repeated, zero, gap, shortMask};
+            names = ["overlap" "repeated row" "index 0" "gap overlapping training" "short mask"];
+            for k = 1:numel(cases)
+                testCase.verifyError(@() setSplits(ws, cases{k}), 'patworks:app:Splits', names(k));
+                testCase.verifyError(@() setSplits(fresh, cases{k}), 'patworks:app:Splits', names(k));
+                if k < numel(cases)   % made on other rows (an old ticket): checked all the same
+                    testCase.verifyError(@() setSplits(ws, cases{k}, 'InputStamps', ticket), ...
+                        'patworks:app:Splits', names(k));
+                end
+            end
+            testCase.verifyEqual(status(fresh, "splits"), "empty");
+            testCase.verifyEqual(status(ws, "splits"), "done");
+            % A gap that overlaps nothing is accepted.
+            fine = struct('TrainIndices', (1:20).', 'TestIndices', (25:32).', 'GapIndices', (21:24).');
+            testCase.verifyEqual(status(setSplits(fresh, fine), "splits"), "done");
+        end
+
+        function weightedCVIsReplayedWithItsWeights(testCase)
+            % Regression: with the options read from the CV, the script
+            % dropped the sample weights: unweighted RMSE 2.54645981451
+            % instead of the weighted 2.30857889437 (beer calibration,
+            % five venetian folds, 2-component PLS, weights 1..40 in
+            % calibration order; both recomputed independently with
+            % NumPy). The expected scores below are computed here from
+            % the predictions and the weights.
+            [d, ws, cal, y, model] = beerPLS();
+            splits = patworks.modelSelection.makeSplits(40, Method="venetian", NumFolds=5);
+            ws = setSplits(ws, splits, Scheme=struct('Method', "venetian", 'NumFolds', 5));
+            w = (1:40).';
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, ...
+                Scoring="rmse", NJobs=1, SampleWeights=w);
+            rows = cv.PooledSampleIndices;
+            residual = cv.PooledPredictions - y(rows);
+            weightedRMSE = @(weights) sqrt(sum(weights(rows) .* residual.^2) / sum(weights(rows)));
+            expected = weightedRMSE(w);
+            testCase.verifyEqual(expected, 2.30857889437, "weighted RMSECV", AbsTol=1e-9);
+            testCase.verifyEqual(sqrt(mean(residual.^2)), 2.54645981451, "unweighted RMSECV", AbsTol=1e-9);
+            testCase.verifyEqual(cv.Score, expected, "crossValidate's weighted score", AbsTol=1e-12);
+
+            % Options read from the CV (CVOptions=[]).
+            inferred = setModel(ws, model, Fitted=fit(model, cal, y), CV=cv);
+            code = generateCode(inferred);
+            testCase.verifySubstring(code, "SampleWeights=");
+            got = runScript(code, d);
+            testCase.verifyEqual(got.cv.Score, expected, "replayed weighted RMSECV", AbsTol=1e-12);
+            testCase.verifyEqual(got.cv.PooledWeights, w(rows));
+            testCase.verifyTrue(isequal(got.cv, inferred.CV), 'cv');
+
+            % Explicit options: they must hold the weights the CV used.
+            options = struct('Scoring', "rmse", 'NJobs', 1, 'SampleWeights', w);
+            explicit = setModel(ws, model, CV=cv, CVOptions=options);
+            explicitRun = runScript(generateCode(explicit), d);
+            testCase.verifyEqual(explicitRun.cv.Score, expected, "replay with explicit options", AbsTol=1e-12);
+            testCase.verifyError(@() setModel(ws, model, 'CV', cv, ...
+                'CVOptions', struct('Scoring', "rmse", 'NJobs', 1)), 'patworks:app:CVOptions');
+            other = w;
+            other(3) = 30;
+            testCase.verifyError(@() setModel(ws, model, 'CV', cv, ...
+                'CVOptions', struct('Scoring', "rmse", 'NJobs', 1, 'SampleWeights', other)), ...
+                'patworks:app:CVOptions');
+
+            % One weight changed, predictions fixed: the replayed score
+            % moves by exactly the independently computed amount.
+            perturbed = w;
+            perturbed(7) = 70;
+            cv7 = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, ...
+                Scoring="rmse", NJobs=1, SampleWeights=perturbed);
+            testCase.verifyEqual(cv7.PooledPredictions, cv.PooledPredictions, ...
+                "weights do not change the predictions");
+            got7 = runScript(generateCode(setModel(ws, model, CV=cv7)), d);
+            testCase.verifyEqual(got7.cv.Score - got.cv.Score, weightedRMSE(perturbed) - expected, ...
+                "score change from one weight", AbsTol=1e-12);
+            testCase.verifyEqual(got7.cv.Score - got.cv.Score, 3.35854596545 - 2.30857889437, ...
+                "score change (NumPy)", AbsTol=1e-9);
+
+            % All weights one: the unweighted score.
+            ones40 = ones(40, 1);
+            cv1 = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, ...
+                Scoring="rmse", NJobs=1, SampleWeights=ones40);
+            got1 = runScript(generateCode(setModel(ws, model, CV=cv1)), d);
+            testCase.verifyEqual(got1.cv.Score, sqrt(mean(residual.^2)), "all-ones weights", AbsTol=1e-12);
+            testCase.verifyEqual(got1.cv.PooledWeights, ones40(rows));
+        end
+
+        function fittedModelMustBeTheFitOnTheResponses(testCase)
+            % Regression: a pipeline fitted on y + 10 was accepted; its
+            % predictions are 10 higher than those of the fit the script
+            % makes (fit on y).
+            [~, ws, cal, y, model] = beerPLS();
+            ws = useDefaultSplits(ws);
+            shifted = fit(model, cal, y + 10);
+            right = fit(model, cal, y);
+            testCase.verifyEqual(mean(predict(shifted, cal) - predict(right, cal)), 10, ...
+                "the shifted fit predicts 10 higher", AbsTol=1e-8);
+            testCase.verifyError(@() setModel(ws, model, 'Fitted', shifted), 'patworks:app:FittedModel');
+            threeLVs = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=3)}), cal, y);
+            testCase.verifyError(@() setModel(ws, model, 'Fitted', threeLVs), 'patworks:app:FittedModel');
+            testCase.verifyEqual(status(ws, "model"), "empty");
+            ok = setModel(ws, model, Fitted=right);
+            testCase.verifyEqual(status(ok, "model"), "done");
+            % With an old ticket nothing is checked: the stage is stale.
+            ticket = inputStamps(ws, "model");
+            moved = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            late = setModel(moved, model, Fitted=shifted, InputStamps=ticket);
+            testCase.verifyTrue(isStale(late, "model"));
+        end
+
+        function missingResponseIsANamedErrorAtTheModel(testCase)
+            % Regression: Response=2 on one-response beer failed with
+            % MATLAB:badsubscript when y was read.
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d, Response=2);
+            % The stages without y work.
+            ws = useDefaultSplits(ws);
+            ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            testCase.verifyEqual(status(ws, "splits"), "done");
+            code = generateCode(ws);
+            testCase.verifyFalse(contains(code, "y = "), 'No responses to read.');
+            testCase.verifyError(@() responses(ws), 'patworks:app:Response');
+            model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=2)});
+            testCase.verifyError(@() setModel(ws, model), 'patworks:app:Response');
+            testCase.verifyEqual(status(ws, "model"), "empty");
+            % Spectra without Y.
+            unlabelled = patworks.SpectralData(d.X, Axis=d.Axis, Samples=d.Samples, Name=d.Name);
+            bare = useDefaultSplits(patworks.app.WorkflowState(unlabelled));
+            testCase.verifyEqual(status(bare, "splits"), "done");
+            testCase.verifyError(@() responses(bare), 'patworks:app:NoResponse');
+            testCase.verifyError(@() setModel(bare, model), 'patworks:app:NoResponse');
+        end
+
         function scriptReproducesARegressionWorkflow(testCase)
             [ws, parts] = regressionWorkflow();
             code = generateCode(ws);
@@ -660,6 +910,16 @@ function [ws, parts] = regressionWorkflow()
         Scoring="rmse", NJobs=1);
     ws = setModel(ws, model, Fitted=fitted, CV=cv);
     parts = struct('d', d, 'recipe', recipe, 'selector', selector, 'model', model);
+end
+
+function [d, ws, cal, y, model] = beerPLS()
+    % Beer as given (40 calibration rows), a workflow without stages and an
+    % unfitted 2-component PLS pipeline.
+    d = patworks.datasets.load("beer");
+    ws = patworks.app.WorkflowState(d, DataName="d");
+    cal = ws.Calibration;
+    y = responses(ws);
+    model = patworks.Pipeline({patworks.regression.PLS(NumComponents=2)});
 end
 
 function out = runScript(code, d)

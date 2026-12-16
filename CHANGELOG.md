@@ -339,6 +339,41 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
 - Diagnostics and Explore: the model text and the selection text wrap in
   rows of a fixed height that fits their lines, set with the text, rather
   than rows sized by the browser's measurement of the wrapped text.
+- `patworks.app.WorkflowState`: the generated script now remakes the stored
+  model stage, or it is refused when it would not:
+  - `setModel` (and `accept` of a Model or Classification result) compared
+    only the training rows of a CV with `ws.Splits`. A CV that scored other
+    validation rows was stored, and the script scored the workflow's rows:
+    on beer (2-component PLS, train rows 1-24) a CV of rows 33-40 stored
+    RMSE 2.29626 while the script replayed 1.61886 (rows 25-32). The
+    training, validation and gap rows of `CV.Splits`, its `TrainIndices`,
+    `TestIndices` and `PooledSampleIndices`, the fold count and the rows of
+    each fold's predictions are now compared fold by fold with `ws.Splits`
+    (`patworks:app:CVSplits`, also with `Splits=` naming the workflow's
+    splits); a CV that keeps none of its validation rows is refused
+    (`patworks:app:CVUnverified`), as is a CV of other responses
+    (`patworks:app:CVResponse`).
+  - With the CV options read from the CV (`CVOptions=[]`), the script
+    dropped its sample weights: five venetian folds with weights 1..40
+    replayed the unweighted RMSE 2.54646 instead of 2.30858. The weights
+    are now read from `PooledWeights` in calibration-row order (a row
+    never validated is written with weight 0, which enters no score;
+    weights that cannot be placed are refused, `patworks:app:CVOptions`),
+    and `Groups` are written too. Explicit `CVOptions` must hold the
+    weights and the `Seed` the CV used (`patworks:app:CVOptions`).
+  - A fitted model that is not `fit(model, Calibration, responses(ws))` was
+    stored (a fit on y + 10 predicted 10 higher than the script's fit). The
+    model is now fitted once more when a new fit is set with current inputs
+    and must predict the calibration rows alike (`patworks:app:FittedModel`).
+  - `setSplits` stored splits that `crossValidate` refuses (training and
+    validation overlapping, a repeated row, row 0, gap rows in training).
+    They are now checked by the same rules before anything changes
+    (`patworks:app:Splits`); a logical mask is stored as its row numbers,
+    numeric indices as given.
+  - A regression response that is not a column of `Y` (Response 2 on
+    one-response beer) failed with `MATLAB:badsubscript` when y was read.
+    `responses` and `setModel` now raise `patworks:app:Response` (or
+    `patworks:app:NoResponse` without `Y`); the stages without y still work.
 
 ## [1.0.0] - 2026-12-12
 
