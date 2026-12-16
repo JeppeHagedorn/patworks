@@ -145,7 +145,8 @@ attainable floor. No acceptance limit is invented.
   `patworks:validation:ScanAlignment`). Without `study`, a `SpectralData`'s
   own `Samples` table is the study.
 * Labels of nested factors must be unique: a Preparation ID under more
-  than one Material, Day or Lab, or a Day ID under more than one Lab,
+  than one Day or Lab, or a Day ID under more than one Lab (reuse across
+  materials is harmless: pairs never cross materials),
   raises `patworks:validation:NestedIdentity` (reused labels merge
   distinct effects and corrupt every component). Analyst and Instrument
   are not checked: one preparation scanned on two instruments is a
