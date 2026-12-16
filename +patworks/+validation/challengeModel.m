@@ -56,8 +56,9 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %   Result (struct):
     %       Summary              - table, one row per size: Severity, Status
     %                              ("pass", "fail", "unevaluated"),
-    %                              FailureReason, NumSamples, NumPredicted,
-    %                              NumAbstained, Coverage, LostChannels,
+    %                              FailureReason, NumSamples, NumPredicted
+    %                              (finite predictions), NumAbstained,
+    %                              NumNonFinite, Coverage, LostChannels,
     %                              LostRequiredChannels, NumWithReference,
     %                              Bias, RMSEP, MeanChange, MaxAbsChange,
     %                              WorstSample, CriterionValue,
@@ -93,8 +94,10 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %       (patworks:validation:RequiredChannelsInfluence otherwise).
     %       Size 0 passes X unchanged, so without NoiseSD the nominal
     %       predictions equal the original ones exactly.
-    %       A size fails when its criterion value exceeds Limit or its
-    %       coverage is below MinCoverage. A failed sample has |change| (or,
+    %       A size fails when its criterion value exceeds Limit, its
+    %       coverage is below MinCoverage or any prediction is NaN or Inf.
+    %       A non-finite prediction is a failed sample, is not covered and
+    %       is left out of the criterion, bias and RMSEP. A failed sample has |change| (or,
     %       for MaxRMSEP, |prediction - Y|) above Limit; it is silent when
     %       neither its T² (prediction limit for new rows) nor its Q exceeds
     %       its limit. The passing range ends at the first size on each side
@@ -254,27 +257,32 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     end
 
     change = challenged - original;
-    predicted = ~abstained;
+    % A scan that was not abstained but whose prediction is NaN or Inf
+    % (for example a log or SNV step meeting a negative or flat spectrum)
+    % delivered no usable result: it is a failed scan, not covered.
+    evaluated = ~abstained;
+    nonFinite = evaluated & ~isfinite(challenged);
+    covered = evaluated & ~nonFinite;
     residual = NaN(N, S);
     if ~isempty(y)
         residual = challenged - y;
     end
     if criterion == "MaxAbsChange"
-        failed = predicted & abs(change) > limit;
+        failed = (covered & abs(change) > limit) | nonFinite;
     else
-        failed = predicted & hasReference & abs(residual) > limit;
+        failed = (covered & hasReference & abs(residual) > limit) | nonFinite;
     end
     alarm = false(N, S);
     if diagnosticsAvailable
-        alarm = predicted & (T2 > limits.T2 | Q > limits.Q);
+        alarm = evaluated & (T2 > limits.T2 | Q > limits.Q);
     end
 
-    summary = summarize(grid, challenged, change, residual, predicted, ...
+    summary = summarize(grid, change, residual, evaluated, covered, ...
         hasReference, failed, alarm, T2, Q, limits, diagnosticsAvailable, criterion, limit, ...
         options.MinCoverage, lostCount, lostRequired);
 
     passes = summary.Status == "pass";
-    [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex);
+    [boundaries, passingRange] = boundaryTable(grid, summary.Status, nominalIndex);
     inMandatory = grid >= mandatory(1) & grid <= mandatory(2);
     mandatoryFailures = grid(inMandatory & ~passes.');
 
@@ -458,14 +466,15 @@ function [detectors, limits] = fitDetectors(model, X, options, P, xAxis)
     limits.Q = q.CriticalValue;
 end
 
-function summary = summarize(grid, challenged, change, residual, predicted, ...
+function summary = summarize(grid, change, residual, evaluated, covered, ...
         hasReference, failed, alarm, T2, Q, limits, diagnosticsAvailable, criterion, limit, ...
         minCoverage, lostCount, lostRequired)
-    [N, S] = size(challenged);
-    numPredicted = sum(predicted, 1).';
-    numAbstained = N - numPredicted;
+    [N, S] = size(change);
+    numPredicted = sum(covered, 1).';
+    numAbstained = N - sum(evaluated, 1).';
+    numNonFinite = sum(evaluated & ~covered, 1).';
     coverage = numPredicted / N;
-    withReference = predicted & hasReference;
+    withReference = covered & hasReference;
     numWithReference = sum(withReference, 1).';
     [bias, rmsep, meanChange, maxAbsChange, worst, criterionValue] = deal(NaN(S, 1));
     [numAlarms, numT2, numQ, numSilent] = deal(NaN(S, 1));
@@ -474,11 +483,13 @@ function summary = summarize(grid, challenged, change, residual, predicted, ...
     reason = strings(S, 1);
     detection = strings(S, 1);
     for k = 1:S
-        rows = predicted(:, k);
+        rows = covered(:, k);
         if any(rows)
             meanChange(k) = mean(change(rows, k));
-            % Abstained rows are NaN, which max ignores.
-            [maxAbsChange(k), worst(k)] = max(abs(change(:, k)));
+            % Rows without a finite prediction are excluded.
+            magnitude = abs(change(:, k));
+            magnitude(~rows) = NaN;
+            [maxAbsChange(k), worst(k)] = max(magnitude);
         end
         refRows = withReference(:, k);
         if any(refRows)
@@ -491,17 +502,12 @@ function summary = summarize(grid, challenged, change, residual, predicted, ...
         else
             criterionValue(k) = rmsep(k);
         end
-        criterionFails = criterionValue(k) > limit;
-        coverageFails = coverage(k) < minCoverage;
-        if criterionFails && coverageFails
+        failing = ["criterion" "coverage" "non-finite prediction"];
+        failing = failing([criterionValue(k) > limit, coverage(k) < minCoverage, ...
+            numNonFinite(k) > 0]);
+        if ~isempty(failing)
             status(k) = "fail";
-            reason(k) = "criterion, coverage";
-        elseif criterionFails
-            status(k) = "fail";
-            reason(k) = "criterion";
-        elseif coverageFails
-            status(k) = "fail";
-            reason(k) = "coverage";
+            reason(k) = strjoin(failing, ", ");
         elseif isnan(criterionValue(k))
             status(k) = "unevaluated";
             reason(k) = "no prediction to judge";
@@ -510,8 +516,8 @@ function summary = summarize(grid, challenged, change, residual, predicted, ...
         end
         if diagnosticsAvailable
             numAlarms(k) = nnz(alarm(:, k));
-            numT2(k) = nnz(rows & T2(:, k) > limits.T2);
-            numQ(k) = nnz(rows & Q(:, k) > limits.Q);
+            numT2(k) = nnz(evaluated(:, k) & T2(:, k) > limits.T2);
+            numQ(k) = nnz(evaluated(:, k) & Q(:, k) > limits.Q);
             numSilent(k) = nnz(failed(:, k) & ~alarm(:, k));
         end
         if numFailed(k) == 0
@@ -528,17 +534,18 @@ function summary = summarize(grid, challenged, change, residual, predicted, ...
     end
     numSamples = repmat(N, S, 1);
     summary = table(grid(:), status, reason, numSamples, numPredicted, numAbstained, ...
-        coverage, lostCount, lostRequired, numWithReference, bias, rmsep, meanChange, ...
+        numNonFinite, coverage, lostCount, lostRequired, numWithReference, bias, rmsep, meanChange, ...
         maxAbsChange, worst, criterionValue, numFailed, numAlarms, numT2, numQ, numSilent, ...
         detection, 'VariableNames', {'Severity', 'Status', 'FailureReason', 'NumSamples', ...
-        'NumPredicted', 'NumAbstained', 'Coverage', 'LostChannels', 'LostRequiredChannels', ...
+        'NumPredicted', 'NumAbstained', 'NumNonFinite', 'Coverage', 'LostChannels', 'LostRequiredChannels', ...
         'NumWithReference', 'Bias', 'RMSEP', 'MeanChange', 'MaxAbsChange', 'WorstSample', ...
         'CriterionValue', 'NumFailedSamples', 'NumAlarms', 'NumT2Alarms', 'NumQAlarms', ...
         'NumSilentFailures', 'Detection'});
 end
 
-function [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex)
+function [boundaries, passingRange] = boundaryTable(grid, status, nominalIndex)
     S = numel(grid);
+    passes = status == "pass";
     sides = {nominalIndex - 1:-1:1, nominalIndex + 1:S};
     names = ["lower"; "upper"];
     [tested, resolved] = deal(false(2, 1));
@@ -577,7 +584,11 @@ function [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex)
             lastPass(side) = grid(steps(failedAt - 1));
         end
         beyond(side) = nnz(passes(steps(failedAt + 1:end)));
-        interpretation(side) = sprintf("passes to %g, fails at %g", lastPass(side), firstFail(side));
+        ending = "fails";
+        if status(steps(failedAt)) == "unevaluated"
+            ending = "is unevaluated";
+        end
+        interpretation(side) = sprintf("passes to %g, %s at %g", lastPass(side), ending, firstFail(side));
         if beyond(side) > 0
             interpretation(side) = interpretation(side) + sprintf( ...
                 "; %d later pass(es) do not extend the range", beyond(side));

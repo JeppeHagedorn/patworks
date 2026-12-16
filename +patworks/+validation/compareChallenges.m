@@ -35,7 +35,10 @@ function comparison = compareChallenges(resultA, resultB, options)
     %       the disturbance, severity grid, axis, noise and seed, criterion,
     %       limit, mandatory range, coverage rule and confidence;
     %       otherwise patworks:validation:ChallengeMismatch. Their required
-    %       channels may differ (they belong to the procedure). The number of
+    %       channels may differ (they belong to the procedure), and so may
+    %       Response: it is a column index of each model's own predictions,
+    %       which can differ between procedures; the response itself is
+    %       matched through the references (when given). The number of
     %       severities or criteria passed is reported but never used to rank.
     %       Without references both qualified procedures share rank 1.
     %

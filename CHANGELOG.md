@@ -129,6 +129,8 @@ All notable changes to **PATworks** are documented in this file.
   fitted model (`CalibrationX=`), silent failures, abstentions and coverage
   with their denominators; the contiguous passing range on each side of
   nominal (a later pass never bridges a failure; no failure = unresolved).
+  A NaN or Inf prediction is a failed scan that is not covered
+  (`NumNonFinite`) and fails its size whatever `MinCoverage`.
   `patworks.validation.compareChallenges` disqualifies a procedure that
   fails any size in `MandatoryRange` before ordering by nominal RMSEP.
   Guide: docs/UNCERTAINTY.md; design: docs/design/MODEL_CHALLENGE.md.

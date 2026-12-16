@@ -238,6 +238,43 @@ classdef ModelChallengeTest < matlab.unittest.TestCase
                 "patworks:validation:UnsupportedAxis");
         end
 
+        function nonFinitePredictionsFailAndAreNotCovered(testCase)
+            % The stub returns NaN (0/0) for a row whose first channel is
+            % not positive, as a log step would for a negative spectrum.
+            % Offsets of -3 and -0.75 move 3 and 1 of the first channels
+            % [0.5; 1; 2] to zero or below.
+            X = [0.5 1; 1 1; 2 1];
+            model = testSupport.FunctionPredictor(@(Z) Z(:, 1) + 0 ./ (Z(:, 1) > 0));
+            r = patworks.validation.challengeModel(model, X, "offset", [-3 -0.75 0.25], Limit=1);
+            s = r.Summary;
+            testCase.verifyEqual(s.NumNonFinite, [3; 1; 0; 0]);
+            testCase.verifyEqual(s.NumPredicted, [0; 2; 3; 3]);
+            testCase.verifyEqual(s.NumAbstained, [0; 0; 0; 0]);
+            testCase.verifyEqual(s.Coverage, [0; 2/3; 1; 1], AbsTol=1e-15);
+            testCase.verifyEqual(s.Status, ["fail"; "fail"; "pass"; "pass"]);
+            testCase.verifyEqual(s.FailureReason, ["coverage, non-finite prediction"; ...
+                "coverage, non-finite prediction"; ""; ""]);
+            testCase.verifyEqual(s.NumFailedSamples, [3; 1; 0; 0]);
+            testCase.verifyEqual(r.FailedSample(:, 2), [true; false; false]);
+            % The criterion uses the finite predictions only.
+            testCase.verifyTrue(isnan(s.CriterionValue(1)));
+            testCase.verifyEqual(s.MaxAbsChange(2), 0.75, AbsTol=1e-12);
+            testCase.verifyEqual(s.WorstSample(2), 2);
+            testCase.verifyEqual(r.PassingRange, [0 0.25]);
+            testCase.verifyEqual(r.Boundaries.FirstFailingSeverity(1), -0.75);
+
+            % Coverage not required: a non-finite prediction still fails,
+            % and a severity with every prediction NaN is a fail, not
+            % "unevaluated".
+            r = patworks.validation.challengeModel(model, X, "offset", [-3 -0.75 0.25], ...
+                Limit=1, MinCoverage=0);
+            testCase.verifyEqual(r.Summary.Status, ["fail"; "fail"; "pass"; "pass"]);
+            testCase.verifyEqual(r.Summary.FailureReason(1:2), ...
+                ["non-finite prediction"; "non-finite prediction"]);
+            testCase.verifyEqual(r.Summary.Detection(1:2), ["not assessed"; "not assessed"]);
+            testCase.verifyTrue(contains(r.Boundaries.Interpretation(1), "fails at -0.75"));
+        end
+
         function unsupportedAxisIsAnError(testCase)
             X = magic(6);
             model = testSupport.FunctionPredictor(@(Z) sum(Z, 2));

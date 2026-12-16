@@ -102,7 +102,9 @@ visible.
 
 Denominators are explicit columns, never implied:
 
-* `NumSamples`, `NumPredicted`, `NumAbstained`, `Coverage = NumPredicted/NumSamples`
+* `NumSamples`, `NumPredicted` (scans with a finite prediction),
+  `NumAbstained`, `NumNonFinite` (scans predicted as NaN or Inf),
+  `Coverage = NumPredicted/NumSamples`
 * `NumWithReference` (predicted scans with a finite reference)
 * `Bias = mean(pred - y)`, `RMSEP` over `NumWithReference`; NaN without references
 * `MeanChange`, `MaxAbsChange` (change from the original prediction of the
@@ -123,11 +125,23 @@ Denominators are explicit columns, never implied:
 Per-scan matrices (`ChallengedPrediction`, `Change`, `Abstained`,
 `FailedSample`, `T2`, `Q`, `Alarm`) keep every number behind the table.
 
-**Status.** `"fail"` when `CriterionValue > Limit` or
+**Non-finite predictions.** A scan that was not abstained but whose
+prediction is NaN or Inf (a log or SNV step meeting a negative or flat
+disturbed spectrum) delivered no usable result. It is a failed scan
+(`FailedSample`, `NumFailedSamples`), it is not covered, and it is left out
+of the criterion value, bias, RMSEP and the change statistics, which are
+computed over the finite predictions only. Any non-finite prediction fails
+its severity, whatever `MinCoverage`, so a severity at which every
+prediction is NaN is a `"fail"`, never `"unevaluated"`.
+
+**Status.** `"fail"` when `CriterionValue > Limit`,
 `Coverage < MinCoverage` (default 1: an abstention is a failure to deliver a
-result; a low error on a narrow accepted subset must not look like a pass);
-`"unevaluated"` when nothing was predicted and `MinCoverage = 0` allows it;
-otherwise `"pass"`. `FailureReason` names `criterion`, `coverage` or both.
+result; a low error on a narrow accepted subset must not look like a pass)
+or `NumNonFinite > 0`; `"unevaluated"` when nothing was predicted because
+every scan abstained and `MinCoverage = 0` allows it; otherwise `"pass"`.
+`FailureReason` lists `criterion`, `coverage` and `non-finite prediction`
+as they apply. The boundary interpretation says "fails at" or "is
+unevaluated at" accordingly.
 
 ## Boundaries
 
@@ -146,7 +160,9 @@ procedure. When nominal itself does not pass, the passing range is empty
 references), disturbance, grid, axis, noise and seed, criterion, limit,
 mandatory range and coverage rule; otherwise
 `patworks:validation:ChallengeMismatch`. The required channels may differ
-(they belong to the procedure). A procedure with **any** non-pass inside
+(they belong to the procedure), and so may `Response`: it is a column
+index into each model's own predictions, which can legitimately differ;
+the response is matched through the references. A procedure with **any** non-pass inside
 `MandatoryRange` is disqualified, regardless of its nominal RMSEP and of
 how many severities it passes elsewhere. Qualified procedures are
 ordered by nominal RMSEP; the number of criteria or severities passed is
