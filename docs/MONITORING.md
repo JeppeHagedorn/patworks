@@ -20,6 +20,7 @@ refit it on a batch you are still assessing.
 | Has a whole batch shifted? | Per batch: distances, per-variable distribution and mean shifts | `monitoring.BatchMonitor` then `compare` |
 | Has the distribution of spectra changed? | Including changes in the relation between bands | `monitoring.kernelTwoSampleTest` |
 | What did the run predict, and why? | Replaying a run with a reference scan and delayed assays | `monitoring.replayReferenceRun`, `traceRunPrediction` |
+| Which scans represent each assay, and when was its result known? | Pairing spectra or predictions with delayed reference values, with a transport lag | `monitoring.alignMeasurements` |
 | Which sample should be assayed next? | Building or extending a calibration with few assays | `modelSelection.nextReferenceSample` |
 | Has the blend stopped changing? | Time-ordered scans of a blender (or their predicted contents) | `monitoring.movingBlockSD` |
 | How variable is the process between samples, and how often must I sample? | A series of 60 or more equally spaced values | `monitoring.variogram` |
@@ -189,6 +190,72 @@ r = patworks.monitoring.replayReferenceRun(intensity, scans, library, initial, a
 
 Read the details below before relying on the timing rules.
 
+## Align scans with samples and assays
+
+`monitoring.alignMeasurements` answers two questions for ordinary tables of
+scans and samples (assays, grab samples): which scans represent the material
+of each sample, and which reference values were already known when a
+prediction was made. A sample only matches scans of its own `RunID`, so two
+runs whose clocks both start at 0 never exchange scans.
+
+`Lag` is the transport time from the sensor to the sampling point. If the
+material needs 35 s to travel from an upstream probe to the sampling valve, a
+sample taken at 100 s passed the probe at 100 − 35 = 65 s, and a 10 s window
+uses the scans in **[60, 70) s: a scan at 60 s belongs, a scan at 70 s does
+not**. Consecutive windows therefore never share a scan.
+
+```matlab
+t = (0:2:200).';                                   % one scan every 2 s
+scanTable = table(repmat("run1", numel(t), 1), "s" + t, t, ...
+    VariableNames=["RunID" "ScanID" "ScanTime"]);
+prediction = 5 + 0.01 * t;                         % one prediction per scan
+assays = table(["run1"; "run1"], ["a1"; "a2"], [100; 150], [180; 260], [5.7; 6.2], ...
+    VariableNames=["RunID" "SampleID" "SampleTime" "AvailableTime" "Value"]);
+aligned = patworks.monitoring.alignMeasurements(scanTable, assays, 10, Lag=35, ...
+    MinScans=4, Causal=true, Values=prediction);
+aligned.Matched(:, ["SampleID" "CorrectedTime" "WindowStart" "WindowEnd" "NumScans" "Status" "UsableFrom"])
+aligned.Averaged      % mean prediction over [60,70) s and [110,120) s: 5.64 and 6.14
+aligned.Audit(aligned.Audit.SampleID == "a1", ["ScanID" "ScanTime" "Weight" "Note"])
+```
+
+`Matched` has one row per sample, in input order, including samples without
+scans (`Status="unmatched"` with a `Reason`) and samples with too little
+support (`"inadequate support"`, `Adequate=false`): nothing is dropped.
+`Audit` lists every contributing or excluded scan with its original time, the
+corrected time, window, lag, weight, exposure overlap and coverage.
+`Weights` is the samples-by-scans weight matrix. `Values` (one row per scan)
+gives `Averaged`, the weighted mean per sample. Whether those rows are
+spectra or predictions is your choice: the two agree only for linear
+pipelines, so average predictions to compare with an assay unless you have a
+reason to average spectra.
+
+With `Causal=true` a calibration sample can be used by a prediction at time
+t only when t ≥ `UsableFrom`, the later of its `AvailableTime` and the end of
+its last contributing scan. An assay sampled at 100 s and reported at 180 s is
+pending for a prediction at 120 s:
+
+```matlab
+when = table(["run1"; "run1"; "run1"], [120; 180; 260], VariableNames=["RunID" "Time"]);
+check = patworks.monitoring.alignMeasurements(scanTable, assays, 10, Lag=35, ...
+    Causal=true, PredictionTimes=when);
+check.Availability(:, ["Time" "NumAvailable" "NumPending" "LatestSampleID" "LatestValue"])
+```
+
+Each `Availability` row depends only on samples taken at or before its time,
+so later assays cannot leak into earlier rows. With exposure intervals, weight
+each scan by how much of the window it covers and require coverage:
+
+<!-- not run: template for your own data -->
+```matlab
+scans.ExposureStart = scanStart;  scans.ExposureEnd = scanEnd;   % [start, end) per scan
+r = patworks.monitoring.alignMeasurements(scans, assays, seconds(10), Lag=seconds(35), ...
+    Aggregation="overlap", MinScans=3, MinCoverage=0.8, Values=predictions);
+```
+
+The rules (boundaries, exposures, coverage, clocks, time integrity) are in
+the details below and in
+[the design note](design/MEASUREMENT_ALIGNMENT.md).
+
 ## Find a blend end point
 
 `monitoring.movingBlockSD` takes the scans of a blender in time order and
@@ -219,6 +286,17 @@ overlap, so `Consecutive` counts strongly correlated values, and a flat trace
 shows that the scans stopped changing, not that the composition is on target
 (a segregated or dead zone in front of the probe also gives a flat trace):
 confirm the content with a calibration.
+
+**Blocks count scans, not time.** A block is `BlockSize` consecutive rows,
+whatever their time stamps; `Time` only labels each block and the end point.
+With `BlockSize=3`, `Consecutive=2`, constant data and times
+[0, 1, 2, 100, 101, 102, 103] s, the end point is row 4 at 100 s: the second
+block spans the 98 s gap. Restarting the calculation after the gap gives row
+7 at 103 s. Time stamps are not checked: reversed, duplicate and missing
+numeric times are accepted, and numeric, duration and datetime stamps give the
+same rows. A value equal to `Threshold` does not count as below it. Check the
+scan times first (for example with the duplicate and `Sequence` checks of
+`alignMeasurements`) and split the series at gaps or restarts yourself.
 
 ## Characterise a process with a variogram
 
@@ -416,6 +494,42 @@ update can therefore depend on two versions. The end-point weights can be
 negative and sum to one. For an accuracy check, compare evaluation assays at
 their matched scans and report the version, smoothing and time unit. Repeated
 scans of one run are not independent runs.
+
+**Measurement alignment.**
+- Every time column of both tables uses one clock: numbers in `TimeUnit`
+  (`"seconds"` by default, `"minutes"`, `"hours"`), durations or datetimes
+  (all with or all without a time zone); a mixture is
+  `patworks:monitoring:AlignClock`. Numeric `Lag` and window are in
+  `TimeUnit`; durations are converted.
+- `CorrectedTime = SampleTime - Lag`; the window is
+  `[CorrectedTime - window/2, CorrectedTime + window/2)`. A negative `Lag`
+  puts the sensor downstream of the sampling point.
+- Without exposure columns a scan belongs when its `ScanTime` is in the
+  window. With `ExposureStart` and `ExposureEnd` (the scan is `[start, end)`)
+  it belongs when its exposure overlaps the window by a positive length, so
+  an exposure ending exactly at the window start does not. `Excluded` scans
+  are audited with weight 0 and never count.
+- `Aggregation="mean"` weights the n contributing scans 1/n;
+  `"overlap"` weights them by their overlap with the window (exposures
+  [59, 61), [62, 63) and [65, 72) s in [60, 70) give 1/7, 1/7 and 5/7).
+  `Coverage` is the covered fraction of the window (0.7 here; NaN without
+  exposures). No interpolation is done.
+- A sample is `"inadequate support"` with fewer than `MinScans` scans, coverage
+  below `MinCoverage`, or a window that reaches before the run's first or
+  after its last scan. A sample without scans is `"unmatched"` with the reason:
+  missing sample time, run has no scans, window before or after the run's
+  scans, only excluded scans in window, or a gap.
+- Time integrity: `ScanTime` must be present, finite and unique within a run
+  (`patworks:monitoring:AlignDuplicateTime`). Rows may come in any order. With
+  a `Sequence` column (the instrument's acquisition counter) the times must
+  increase with it, otherwise `patworks:monitoring:AlignReversedClock`; without
+  it a reversed clock cannot be detected.
+- Causal use: `UsableFrom = max(AvailableTime, end of the last contributing
+  scan)` and a prediction at t may use the sample when t ≥ `UsableFrom` (a tie
+  counts). `replayReferenceRun` is stricter at scans: an equal-time result
+  first affects the next scan. Evaluation samples (`Role="evaluation"`),
+  missing `AvailableTime`, unmatched and inadequate samples are never usable
+  (`UpdateStatus`). Estimate a tuned `Lag` or window on training runs only.
 
 **Next sample.** With specimen IDs, predictor rows and predictions are
 averaged per specimen; each calibration specimen needs one reference value,

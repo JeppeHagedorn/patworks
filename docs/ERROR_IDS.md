@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1262 identifiers (1228 errors, 35 warnings).
+build: 1272 identifiers (1238 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -921,6 +921,16 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
+| `patworks:monitoring:AlignCausal` | error | PredictionTimes needs Causal=true. | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignClock` | error | Supply at least one scan. *(+7 other messages)* | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignColumns` | error | Causal=true needs an AvailableTime column in the samples. *(+3 other messages)* | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignDuplicateTime` | error | Run %s has two scans with the same ScanTime. | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignExposure` | error | Give both ExposureStart and ExposureEnd, or neither. *(+3 other messages)* | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignID` | error | Sequence must be a finite numeric column. *(+2 other messages)* | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignReversedClock` | error | In run %s ScanTime does not increase with Sequence (reversed clock). | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignRole` | error | Role must be "calibration" or "evaluation" for every sample. | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignValues` | error | Values must have one row per scan (%d rows). | `patworks.monitoring.alignMeasurements` |
+| `patworks:monitoring:AlignWindow` | error | %s must be a real number or a duration scalar. *(+2 other messages)* | `patworks.monitoring.alignMeasurements` |
 | `patworks:monitoring:Axis` | error | Transformed axis must match processed features. | `patworks.monitoring.BatchMonitor` |
 | `patworks:monitoring:ChartTarget` | error | Supply a scalar or one target per response. | `patworks.monitoring.ResidualControlChart` |
 | `patworks:monitoring:ChartWidth` | error | Supply one column per fitted response in its original order. | `patworks.monitoring.ResidualControlChart` |

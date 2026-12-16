@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1262 identifiers (1228 errors, 35 warnings).</p>
+build: 1272 identifiers (1238 errors, 35 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -940,6 +940,16 @@ build: 1262 identifiers (1228 errors, 35 warnings).</p>
 <table>
 <thead><tr><th>Identifier</th><th>Kind</th><th>Message</th><th>Raised in</th></tr></thead>
 <tbody>
+<tr><td><code>patworks:monitoring:AlignCausal</code></td><td>error</td><td>PredictionTimes needs Causal=true.</td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignClock</code></td><td>error</td><td>Supply at least one scan. <em>(+7 other messages)</em></td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignColumns</code></td><td>error</td><td>Causal=true needs an AvailableTime column in the samples. <em>(+3 other messages)</em></td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignDuplicateTime</code></td><td>error</td><td>Run %s has two scans with the same ScanTime.</td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignExposure</code></td><td>error</td><td>Give both ExposureStart and ExposureEnd, or neither. <em>(+3 other messages)</em></td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignID</code></td><td>error</td><td>Sequence must be a finite numeric column. <em>(+2 other messages)</em></td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignReversedClock</code></td><td>error</td><td>In run %s ScanTime does not increase with Sequence (reversed clock).</td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignRole</code></td><td>error</td><td>Role must be "calibration" or "evaluation" for every sample.</td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignValues</code></td><td>error</td><td>Values must have one row per scan (%d rows).</td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
+<tr><td><code>patworks:monitoring:AlignWindow</code></td><td>error</td><td>%s must be a real number or a duration scalar. <em>(+2 other messages)</em></td><td><code>patworks.monitoring.alignMeasurements</code></td></tr>
 <tr><td><code>patworks:monitoring:Axis</code></td><td>error</td><td>Transformed axis must match processed features.</td><td><code>patworks.monitoring.BatchMonitor</code></td></tr>
 <tr><td><code>patworks:monitoring:ChartTarget</code></td><td>error</td><td>Supply a scalar or one target per response.</td><td><code>patworks.monitoring.ResidualControlChart</code></td></tr>
 <tr><td><code>patworks:monitoring:ChartWidth</code></td><td>error</td><td>Supply one column per fitted response in its original order.</td><td><code>patworks.monitoring.ResidualControlChart</code></td></tr>

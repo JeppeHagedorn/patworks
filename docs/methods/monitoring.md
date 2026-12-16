@@ -8,6 +8,7 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
+| [`alignMeasurements`](../../+patworks/+monitoring/alignMeasurements.m) | function | Match samples to the scans that represent them, with lag and window | `Lag`, `TimeUnit`, `Aggregation`, `MinScans`, `MinCoverage`, `Causal`, `PredictionTimes`, `Values` |
 | [`BatchMonitor`](../../+patworks/+monitoring/BatchMonitor.m) | class | Check whether a new batch of spectra still looks like the calibration | `Preprocessing`, `NumComponents`, `Confidence`, `LimitMethod`, `NumBins`, `PSIThreshold`, `MeanShiftThreshold`, `PseudoCount` |
 | [`kernelTwoSampleTest`](../../+patworks/+monitoring/kernelTwoSampleTest.m) | function | Test whether two sets of spectra come from the same distribution | `NumPermutations`, `KernelScale`, `ReferenceSpecimenIDs`, `NewSpecimenIDs`, `Seed`, `MaxKernelBytes` |
 | [`movingBlockSD`](../../+patworks/+monitoring/movingBlockSD.m) | function | Follow blend uniformity with the moving-block standard deviation | `BlockSize`, `Statistic`, `Relative`, `Threshold`, `Consecutive`, `Time` |

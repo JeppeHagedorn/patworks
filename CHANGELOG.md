@@ -5,6 +5,27 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.monitoring.alignMeasurements` pairs samples and assays with the
+  scans that represent them, from ordinary tables (`RunID`, `ScanID`,
+  `ScanTime`, optional exposure intervals; `RunID`, `SampleID`,
+  `SampleTime`, optional `AvailableTime`, `Role`, `Value`). Matching stays
+  within a run; `CorrectedTime = SampleTime - Lag` and the window
+  `[CorrectedTime - W/2, CorrectedTime + W/2)` includes its start and
+  excludes its end (35 s lag, 10 s window: a sample at 100 s uses [60, 70)
+  s). `Aggregation="mean"` (equal weights) or `"overlap"` (exposure overlap),
+  coverage, `MinScans` and `MinCoverage`; matches with inadequate support and
+  unmatched samples are kept with a reason. Returns `Matched`, an `Audit` of
+  every contributing or excluded scan, the weight matrix and, with
+  `Values=`, the weighted mean per sample. `Causal=true` adds `UsableFrom`
+  (later of result availability and the last contributing scan) and an
+  `Availability` table per prediction time. Numeric (`TimeUnit`), duration
+  or datetime clocks; mixed clocks, duplicate scan times and times that do
+  not increase with `Sequence` are errors (`patworks:monitoring:AlignClock`,
+  `AlignDuplicateTime`, `AlignReversedClock`). Design:
+  `docs/design/MEASUREMENT_ALIGNMENT.md`.
+- docs/MONITORING.md states that `movingBlockSD` blocks count scans, not
+  time (a block can span a gap; time stamps are not checked). Behaviour
+  unchanged.
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a

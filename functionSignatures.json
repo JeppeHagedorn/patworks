@@ -2775,6 +2775,21 @@
       {"name": "Time", "kind": "namevalue"}
     ]
   },
+  "patworks.monitoring.alignMeasurements": {
+    "inputs": [
+      {"name": "scans", "kind": "required", "type": ["table"]},
+      {"name": "samples", "kind": "required", "type": ["table"]},
+      {"name": "window", "kind": "required", "type": [["numeric", "scalar", "positive"], ["duration", "scalar"]]},
+      {"name": "Lag", "kind": "namevalue", "type": [["numeric", "scalar"], ["duration", "scalar"]]},
+      {"name": "TimeUnit", "kind": "namevalue", "type": [["choices={'seconds','minutes','hours'}"]]},
+      {"name": "Aggregation", "kind": "namevalue", "type": [["choices={'mean','overlap'}"]]},
+      {"name": "MinScans", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MinCoverage", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Causal", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "PredictionTimes", "kind": "namevalue", "type": ["table"]},
+      {"name": "Values", "kind": "namevalue", "type": ["numeric", "2d"]}
+    ]
+  },
   "patworks.monitoring.variogram": {
     "inputs": [
       {"name": "series", "kind": "required", "type": ["numeric", "2d"]},
