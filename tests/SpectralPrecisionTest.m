@@ -71,17 +71,17 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
                 t.verifyEqual(rr.Components.Source',string(c.Sources(:))',name);
                 t.verifyEqual(rr.Design.Counts.Pairs,c.Pairs,name);
                 t.verifyEqual(rr.Design.Counts.Patterns,c.Patterns,name);
-                t.verifyEqual(rr.Components.SignedVariance,c.Signed(1:p,:)',AbsTol=1e-10,RelTol=1e-9,name+" signed");
-                t.verifyEqual(rr.Components.Variance,c.Constrained(1:p,:)',AbsTol=1e-10,RelTol=1e-9,name+" constrained");
+                t.verifyEqual(rr.Components.SignedVariance,c.Signed(1:p,:)',name+" signed",AbsTol=1e-10,RelTol=1e-9);
+                t.verifyEqual(rr.Components.Variance,c.Constrained(1:p,:)',name+" constrained",AbsTol=1e-10,RelTol=1e-9);
                 for r = 1:numel(c.Scans)
                     row = rr.Precision(rr.Precision.Scope==string(c.Scope{r}) & ...
                         rr.Precision.Preparations==c.Preparations(r) & rr.Precision.Scans==c.Scans(r),:);
                     t.assertEqual(height(row),1,name);
-                    t.verifyEqual(row.Variance,c.ScopeVariance(1:p,r)',AbsTol=1e-10,RelTol=1e-9,name+" scope");
+                    t.verifyEqual(row.Variance,c.ScopeVariance(1:p,r)',name+" scope",AbsTol=1e-10,RelTol=1e-9);
                 end
                 if ~isempty(c.Coefficients)
-                    t.verifyEqual(rr.Response.Components.SignedVariance,c.Signed(p+1,:)',AbsTol=1e-10,RelTol=1e-9,name);
-                    t.verifyEqual(rr.Response.Components.Variance,c.Constrained(p+1,:)',AbsTol=1e-10,RelTol=1e-9,name);
+                    t.verifyEqual(rr.Response.Components.SignedVariance,c.Signed(p+1,:)',name,AbsTol=1e-10,RelTol=1e-9);
+                    t.verifyEqual(rr.Response.Components.Variance,c.Constrained(p+1,:)',name,AbsTol=1e-10,RelTol=1e-9);
                 end
                 averaging = c.Averaging;
                 if iscell(averaging), averaging = [averaging{:}]; end
@@ -91,7 +91,7 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
                     t.verifyEqual(row.Blocks,averaging(r).Blocks,name);
                     if averaging(r).DF>0
                         t.verifyEqual(row.ObservedMeanVariance,mean(averaging(r).Observed(1:p)), ...
-                            AbsTol=1e-12,RelTol=1e-10,name);
+                            name,AbsTol=1e-12,RelTol=1e-10);
                     else
                         t.verifyTrue(isnan(row.ObservedMeanVariance),name);
                     end
