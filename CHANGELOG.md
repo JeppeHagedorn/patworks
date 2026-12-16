@@ -22,6 +22,25 @@ All notable changes to **PATworks** are documented in this file.
   planning, recommendation, averaging check, contrasts, exclusions,
   responses and per-material tables), the `plotSpectralPrecision` figures,
   settings and the MATLAB result, written into a new or empty folder only.
+- Portable, verifiable study export from the app workflow:
+  `exportStudy(ws, folder)` of `patworks.app.WorkflowState` writes the
+  script (`generateCode`), the original data or, with `CopyData=false`, only
+  its SHA-256 fingerprints (spectra, axis, responses, SampleIDs and roles,
+  also per row) and the location and hash of the `Sources=` files, the
+  values of the current stages, the CV predictions and fold scores, the
+  Diagnostics and Validation tables, and a manifest (MATLAB and PATworks
+  versions, curation with reasons, stage status, ordered split memberships
+  with gap rows, seeds, resolved `crossValidate` options with sample
+  weights, recipe, selection and model code, CV score, reference predictions
+  and the hash of every file). Stale stages are marked and not exported as
+  current; an occupied folder is refused (`patworks:app:StudyExists`) and
+  the bundle is written to a temporary folder, manifest last.
+  `patworks.app.replayStudy(folder)` runs it again (also after a move) and
+  stops at the first mismatch with a named error that says what differs and
+  how to recover (`StudySourceRows`, `StudyAxis`, `StudySamples`,
+  `StudyResponse`, `StudyScript`, `StudySplits`, `StudyPrediction`,
+  `StudyScore`, `StudyFileChanged`). Design note:
+  docs/design/WORKBENCH_EXPORT.md.
 - Demos `demoKalmanFilter` (a simulated in-line API trace with a step and a
   measurement gap: the filter against raw values, persistence and a moving
   average, with Q chosen on a development run and judged on a separate run,

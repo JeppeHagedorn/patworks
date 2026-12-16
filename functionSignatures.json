@@ -922,6 +922,21 @@
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.WorkflowState.exportStudy": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.WorkflowState"]},
+      {"name": "folder", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "CopyData", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Sources", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "ReferenceRows", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.replayStudy": {
+    "inputs": [
+      {"name": "folder", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "Data", "kind": "namevalue", "type": ["patworks.SpectralData"]}
+    ]
+  },
   "patworks.app.Diagnostics": {
     "inputs": [
       {"name": "fitted", "kind": "ordered"},

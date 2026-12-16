@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1326 identifiers (1292 errors, 36 warnings).</p>
+build: 1343 identifiers (1308 errors, 37 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -208,7 +208,24 @@ build: 1326 identifiers (1292 errors, 36 warnings).</p>
 <tr><td><code>patworks:app:StaleProposal</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.Workbench</code></td></tr>
 <tr><td><code>patworks:app:StepIndex</code></td><td>error</td><td>Position must be between 1 and %d. <em>(+2 other messages)</em></td><td><code>patworks.app.Preprocessing</code></td></tr>
 <tr><td><code>patworks:app:StepNames</code></td><td>error</td><td>StepNames must give one name per step of the fitted model (%d).</td><td><code>patworks.app.Diagnostics</code></td></tr>
+<tr><td><code>patworks:app:StudyAxis</code></td><td>error</td><td>%s</td><td><code>patworks.app.replayStudy</code></td></tr>
 <tr><td><code>patworks:app:StudyColumns</code></td><td>error</td><td>StudyColumns fields are %s; not %s. <em>(+1 other message)</em></td><td><code>patworks.app.Validation</code></td></tr>
+<tr><td><code>patworks:app:StudyData</code></td><td>error</td><td>Data must be a patworks.SpectralData.</td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyExists</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.internal.writeStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyFileChanged</code></td><td>error</td><td>%s %s</td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyFormat</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyNeedsData</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyNotFound</code></td><td>error</td><td>The manifest.json of %s cannot be read: %s <em>(+3 other messages)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyPrediction</code></td><td>error</td><td>study.m made no fitted model, but the study recorded one. %s <em>(+1 other message)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyResponse</code></td><td>error</td><td>%s</td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudySamples</code></td><td>error</td><td>%s</td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyScore</code></td><td>error</td><td>study.m made no cross-validation, but the study recorded one. %s <em>(+1 other message)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyScript</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudySource</code></td><td>error</td><td>The source file "%s" does not exist: Sources= names the original input files.</td><td><code>patworks.app.WorkflowState</code></td></tr>
+<tr><td><code>patworks:app:StudySourceChanged</code></td><td>warning</td><td><em>(built at run time)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudySourceRows</code></td><td>error</td><td>%s</td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudySplits</code></td><td>error</td><td>study.m made no splits, but the study recorded %d folds. %s <em>(+1 other message)</em></td><td><code>patworks.app.replayStudy</code></td></tr>
+<tr><td><code>patworks:app:StudyWrite</code></td><td>error</td><td>Cannot write a temporary file to hash the data (%s). <em>(+6 other messages)</em></td><td><code>patworks.app.internal.studyHash</code>, <code>patworks.app.internal.writeStudy</code></td></tr>
 <tr><td><code>patworks:app:TargetSize</code></td><td>error</td><td>Y must hold one real number per spectrum. <em>(+4 other messages)</em></td><td><code>patworks.app.Data</code>, <code>patworks.app.Diagnostics</code>, <code>patworks.app.Explore</code>, <code>patworks.app.Model</code>, <code>patworks.app.Preprocessing</code>, <code>patworks.app.Validation</code>, <code>patworks.app.VariableSelection</code></td></tr>
 <tr><td><code>patworks:app:TargetWithData</code></td><td>error</td><td>A SpectralData carries its own responses; pass Y only with a matrix.</td><td><code>patworks.app.Data</code></td></tr>
 <tr><td><code>patworks:app:Task</code></td><td>error</td><td>The classifier must end in a model with Classes (PLSDA, SIMCA, SVMDA, KNN, ...).</td><td><code>patworks.app.Validation</code></td></tr>

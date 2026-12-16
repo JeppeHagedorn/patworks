@@ -69,6 +69,13 @@ isequal(fitted, ws.Fitted)   % true
 A result on other inputs is refused. `setRecipe`, `setModel` (and
 others) store your own objects; `staleStages(ws)` lists what to redo.
 
+`folder = exportStudy(ws, folder)` writes a portable study (script, data or
+with `CopyData=false` only its SHA-256 fingerprints, stage values, tables,
+`manifest.json`); it refuses a folder that holds anything.
+`r = patworks.app.replayStudy(folder)` runs it again and stops at the first
+mismatch with a named error (`patworks:app:StudySourceRows`, `StudyAxis`,
+`StudySplits`, `StudyResponse`, `StudyPrediction`, `StudyScore`, ...).
+
 ## Diagnostics: inside one model
 
 ```matlab
