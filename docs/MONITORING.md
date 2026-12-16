@@ -24,7 +24,7 @@ refit it on a batch you are still assessing.
 | Which sample should be assayed next? | Building or extending a calibration with few assays | `modelSelection.nextReferenceSample` |
 | Has the blend stopped changing? | Time-ordered scans of a blender (or their predicted contents) | `monitoring.movingBlockSD` |
 | How variable is the process between samples, and how often must I sample? | A series of 60 or more equally spaced values | `monitoring.variogram` |
-| What is the current value of a noisy trace, and how sure am I, also through gaps? | A series at a fixed interval and a linear model of how it evolves | `monitoring.kalmanFilter` |
+| What is the current value of a noisy trace, and how sure am I, also through gaps? | A series at a fixed interval or at irregular times and a linear model of how it evolves | `monitoring.kalmanFilter` (`monitoring.kalmanModel` for irregular times) |
 
 ## Worked example
 
@@ -339,7 +339,7 @@ input gives one variogram per column (for example PCA scores).
 for a model you supply: a state that evolves as `x(k) = F*x(k-1) + w` and
 observations `z(k) = H*x(k) + v`, with process noise covariance `Q` and
 observation noise covariance `R`. Each row of `Z` is one step at a fixed
-interval. At every step the filter predicts the state from the previous
+interval (for irregular times see below). At every step the filter predicts the state from the previous
 estimate, then corrects it with the observed values of that row, so each
 estimate uses only the rows up to its own. `x0` and `P0` describe the state
 *before* the first row: the first step predicts, then corrects.
@@ -387,11 +387,62 @@ slope with `F = [1 1; 0 1]` and `H = [1 0]`. The covariance update is the
 Joseph form (Bucy and Joseph 1968), which stays symmetric positive
 semidefinite under round-off; `Q`, `R` and `P0` must be symmetric positive
 semidefinite and the covariance of the observed innovations positive
-definite. Irregular sampling is not supported (put the series on a fixed
-grid, a missed step being a row of `NaN`), and an observation updates the
-step of its row: place a delayed assay on the row of the time it represents.
+definite. An observation updates the step of its row: place a delayed
+assay on the row of the time it represents.
 The filter does not smooth retrospectively, estimate `Q` and `R`, or handle
 nonlinear models. Design notes: `docs/design/KALMAN_FILTER.md`.
+
+### Irregular sampling times
+
+When the values do not arrive at a fixed interval (lab assays, scans with
+pauses, a stop of the line), give the time of every row with `Times` and
+the time of `x0` and `P0` with `InitialTime`. The model then has to know
+how far apart the rows are, so `F` and `Q` become function handles of the
+interval `dt` in seconds, evaluated once per step with
+`dt = Times(k) - Times(k-1)` (and `Times(1) - InitialTime` for the first
+row). `monitoring.kalmanModel` returns them for the two common
+continuous-time models, so `Q` need not be derived by hand:
+
+| Model | States | `F(dt)` | `Q(dt)` | `q` |
+| --- | --- | --- | --- | --- |
+| `"randomWalk"` | level | `1` | `q*dt` | variance the level gains per second |
+| `"constantVelocity"` | level and rate per second | `[1 dt; 0 1]` | `q*[dt^3/3 dt^2/2; dt^2/2 dt]` | spectral density of the white acceleration |
+
+Both are exact discretisations, so a step over a gap equals the steps over
+its pieces, and the uncertainty grows with the length of a gap rather than
+with the number of rows:
+
+```matlab
+stamps = cumsum([0.5; 0.5; 1; 0.25; 0.25; 8; 1; 0.5; 2; 1]);   % seconds; 8 s gap
+level = [5.1; 4.9; 5.2; 5.0; 4.8; 6.9; 7.1; 7.0; 6.8; 7.2];
+[Fdt, Qdt] = patworks.monitoring.kalmanModel("randomWalk", 0.01);
+ri = patworks.monitoring.kalmanFilter(level, Fdt, 1, Qdt, 0.04, 5, 1, ...
+    Times=stamps, InitialTime=0);
+fprintf("Prior SD %.3f before the gap, %.3f after it\n", ...
+    sqrt(ri.PriorCovariance(5)), sqrt(ri.PriorCovariance(6)));
+firstPart = patworks.monitoring.kalmanFilter(level(1:5), Fdt, 1, Qdt, 0.04, 5, 1, ...
+    Times=stamps(1:5), InitialTime=0);
+lastPart = patworks.monitoring.kalmanFilter(level(6:end), Fdt, 1, Qdt, 0.04, ...
+    firstPart.FinalState.State, firstPart.FinalState.Covariance, ...
+    Times=stamps(6:end), InitialTime=firstPart.FinalState.Time);
+isequal([firstPart.State; lastPart.State], ri.State)      % the same as one run
+```
+
+The prior standard deviation is 0.126 before the gap and 0.302 after the
+8 s gap. `Times` can be numbers (seconds), durations or datetimes
+(`InitialTime` on the same clock); they must be finite and strictly
+increasing, and `FinalState.Time` carries the last time to the next call.
+For a model of your own, pass any two handles, for example
+`F = @(dt) exp(-dt / tau)` with `Q = @(dt) s2 * (1 - exp(-2 * dt / tau))`
+for a level that relaxes to zero with time constant `tau`; one of `F` and
+`Q` may stay a matrix. The handles' outputs are checked at every step (size,
+finite values, `Q(dt)` symmetric positive semidefinite). Constant matrices
+with `Times` are rejected: they would treat a 10 s gap like a 1 s step.
+
+A row's time is the time its value represents (when the sample was taken),
+not when the result became available. The filter does not handle delayed or
+out-of-sequence assays: a late assay belongs to an earlier time, so re-run
+from a `FinalState` saved before that time with the assay in its place.
 `demoKalmanFilter` compares the filter with raw values, persistence and a
 moving average on a simulated trace with a step and a gap, with `Q` chosen on
 a development run and judged on a separate run.
