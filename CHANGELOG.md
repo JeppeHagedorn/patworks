@@ -5,6 +5,20 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.validation.challengeModel`: challenge study of one fitted
+  procedure on a declared held-out set. A shift (in axis units, linear
+  interpolation, lost edge channels reported, never extrapolated or
+  wrapped), gain, baseline offset or tilt is applied to the raw spectra
+  before the unchanged pipeline and swept in both directions; size 0
+  reproduces the original predictions exactly. Per size: predictions,
+  change from nominal, bias, RMSEP, worst sample, failed samples against a
+  prespecified `MaxAbsChange` or `MaxRMSEP` limit, T² and Q alarms of the
+  fitted model (`CalibrationX=`), silent failures, abstentions and coverage
+  with their denominators; the contiguous passing range on each side of
+  nominal (a later pass never bridges a failure; no failure = unresolved).
+  `patworks.validation.compareChallenges` disqualifies a procedure that
+  fails any size in `MandatoryRange` before ordering by nominal RMSEP.
+  Guide: docs/UNCERTAINTY.md; design: docs/design/MODEL_CHALLENGE.md.
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a

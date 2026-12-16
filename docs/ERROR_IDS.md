@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1262 identifiers (1228 errors, 35 warnings).
+build: 1276 identifiers (1242 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1433,18 +1433,29 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
-| `patworks:validation:AxisMismatch` | error | Axis length (%d) must match spectral width (%d). | `patworks.validation.propagateSpectralUncertainty` |
+| `patworks:validation:AxisMismatch` | error | Axis length (%d) must match spectral width (%d). | `patworks.validation.challengeModel`, `patworks.validation.propagateSpectralUncertainty` |
+| `patworks:validation:CalibrationMismatch` | error | CalibrationX must be a matrix with %d channels, the width of X. | `patworks.validation.challengeModel` |
+| `patworks:validation:ChallengeMismatch` | error | *(built at run time)* | `patworks.validation.compareChallenges` |
 | `patworks:validation:Condition` | error | Unknown assessment condition %s. | `patworks.validation.plotMethodPerformance` |
+| `patworks:validation:DiagnosticsUnavailable` | error | *(built at run time)* | `patworks.validation.challengeModel` |
 | `patworks:validation:FeatureMismatch` | error | XTest must have the same number of variables as X. | `patworks.validation.writeModelReport` |
 | `patworks:validation:Identity` | error | %s requires a nonmissing ID per row. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Input` | error | Supply a study table or a table filename. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Interrupted` | error | The assessment was interrupted (InterruptFcn returned true); no result was made. | `patworks.validation.internal.checkInterrupt` |
 | `patworks:validation:InterruptFcn` | error | InterruptFcn must return true (stop) or false (go on). *(+1 other message)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.internal.checkInterrupt` |
+| `patworks:validation:InvalidChallengeResult` | error | The result for %s is not a result of patworks.validation.challengeModel. | `patworks.validation.compareChallenges` |
 | `patworks:validation:InvalidFeatureSchema` | error | Supply a fitted FeatureSchema. | `patworks.validation.writeModelReport` |
+| `patworks:validation:InvalidLimit` | error | Give the prespecified criterion limit as Limit=L, a positive finite number. | `patworks.validation.challengeModel` |
+| `patworks:validation:InvalidMandatoryRange` | error | MandatoryRange must be [low high] with low \<= 0 \<= high. | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidModel` | error | writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one. *(+1 other message)* | `patworks.validation.writeModelReport` |
+| `patworks:validation:InvalidNames` | error | Names must be two different, nonempty procedure names. | `patworks.validation.compareChallenges` |
+| `patworks:validation:InvalidRequiredChannels` | error | RequiredChannels must be channel indices in 1..%d or a logical mask of %d channels. *(+1 other message)* | `patworks.validation.challengeModel` |
+| `patworks:validation:InvalidResponse` | error | MODEL returned %d-by-%d predictions for %d rows; Response=%d is not available. | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidResponses` | error | The report requires numeric continuous responses. | `patworks.validation.writeModelReport` |
+| `patworks:validation:InvalidSeverity` | error | A gain severity s scales X by 1+s, so s must be greater than -1. | `patworks.validation.challengeModel` |
 | `patworks:validation:Limit` | error | Supply nonnegative finite limits and a positive Deming variance ratio. *(+1 other message)* | `patworks.validation.assessMethodPerformance` |
 | `patworks:validation:Mapping` | error | Use canonical study field names in ColumnMap. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:MissingReferences` | error | Criterion="MaxRMSEP" needs finite references: pass Y= with at least one finite value. | `patworks.validation.challengeModel` |
 | `patworks:validation:MissingReportFolder` | error | Supply an explicit OutputFolder. | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:MissingResponses` | error | Response values are required for the %s split. | `patworks.validation.writeModelReport` |
 | `patworks:validation:MixedReport` | error | Each ReportID must share one %s. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
@@ -1457,14 +1468,17 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:validation:ReportBusy` | error | Cannot reserve this report destination. %s | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:ReportFolderNotEmpty` | error | Report output must be new or empty. *(+1 other message)* | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:ReportWrite` | error | %s | `patworks.validation.internal.writeReportFolder` |
+| `patworks:validation:RequiredChannelsInfluence` | error | *(built at run time)* | `patworks.validation.challengeModel` |
+| `patworks:validation:ResponseMismatch` | error | Y must have one reference per row of X (%d), got %d values. | `patworks.validation.challengeModel` |
 | `patworks:validation:Result` | error | Supply at least one row and a numeric Result column. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Role` | error | Use validation, low-level, blank or system-check. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:SampleMismatch` | error | Response rows must match predictor rows for the %s split. | `patworks.validation.writeModelReport` |
 | `patworks:validation:ScanID` | error | Each physical observation requires a unique ScanID. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Setting` | error | Invalid numeric setting %s. | `patworks.validation.methodPerformanceApp` |
 | `patworks:validation:Simulations` | error | Use zero for point estimates or at least two bootstrap draws. | `patworks.validation.assessMethodPerformance` |
-| `patworks:validation:UnfittedModel` | error | Supply a fitted scalar estimator or Pipeline with a predict method. | `patworks.validation.propagateSpectralUncertainty` |
+| `patworks:validation:UnfittedModel` | error | Supply a fitted scalar estimator or Pipeline with a predict method. | `patworks.validation.challengeModel`, `patworks.validation.propagateSpectralUncertainty` |
 | `patworks:validation:Unit` | error | Unknown independent unit column %s. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:UnsupportedAxis` | error | *(built at run time)* | `patworks.validation.challengeModel` |
 | `patworks:validation:ValidationAlignment` | error | Fold scores or coverage disagree with retained splits. *(+13 other messages)* | `patworks.validation.writeValidationReport` |
 | `patworks:validation:ValidationEvidence` | error | Validation metadata and plot options require CrossValidation. *(+7 other messages)* | `patworks.validation.writeModelReport`, `patworks.validation.writeValidationReport` |
 | `patworks:validation:ValidationSpecimens` | error | Conditions require SpecimenIDs. | `patworks.validation.internal.validationDiagnostics` |

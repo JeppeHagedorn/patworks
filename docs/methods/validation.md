@@ -9,6 +9,8 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`assessMethodPerformance`](../../+patworks/+validation/assessMethodPerformance.m) | function | Assess accuracy, precision and range of an analytical method | `Units`, `IndependentUnit`, `Scope`, `ScansPerResult`, `BiasLimit`, `ErrorLimit`, `ProjectedErrorLimit`, `PrecisionLimit`, and 13 more |
+| [`challengeModel`](../../+patworks/+validation/challengeModel.m) | function | Challenge a fitted procedure with a disturbance swept both ways | `Limit`, `Criterion`, `Y`, `Response`, `Axis`, `AxisUnits`, `RequiredChannels`, `EdgePolicy`, and 7 more |
+| [`compareChallenges`](../../+patworks/+validation/compareChallenges.m) | function | Compare two procedures challenged with the same disturbances | `Names` |
 | [`methodPerformanceApp`](../../+patworks/+validation/methodPerformanceApp.m) | function | Open an interactive app to explore a method performance study | `Visible` |
 | [`plotMethodPerformance`](../../+patworks/+validation/plotMethodPerformance.m) | function | Plot error by level and precision by scope of a method assessment | `Condition`, `Visible` |
 | [`propagateSpectralUncertainty`](../../+patworks/+validation/propagateSpectralUncertainty.m) | function | Simulate how instrument errors propagate into predictions | `NoiseSD`, `ShiftSD`, `BaselineOffsetSD`, `BaselineSlopeSD`, `MultiplicativeSD`, `Axis`, `NumSimulations`, `Confidence`, and 4 more |

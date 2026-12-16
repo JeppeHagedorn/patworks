@@ -138,6 +138,29 @@
       "dummy": false
     },
     {
+      "name": "patworks.validation.challengeModel",
+      "args": [
+        "ctx.pls",
+        "ctx.X(1:4,:)",
+        "\"gain\"",
+        "[-0.1 0.1]"
+      ],
+      "extra": [
+        "Limit",
+        "0.5"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.validation.compareChallenges",
+      "args": [
+        "patworks.validation.challengeModel(ctx.pls, ctx.X(1:4,:), 'gain', [-0.1 0.1], 'Limit', 0.5)",
+        "patworks.validation.challengeModel(ctx.pls, ctx.X(1:4,:), 'gain', [-0.1 0.1], 'Limit', 0.5)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.outliers.mccvOutlierMap",
       "args": [
         "ctx.plsTemplate",

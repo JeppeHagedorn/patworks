@@ -31,6 +31,7 @@ train the model it describes.</p>
 <tr><td>Bias, SEP, slope, Syx per cohort, batch or specimen</td><td>Regression statistics</td><td><code>patworks.metrics.regressionStatistics(observed, predicted)</code></td></tr>
 <tr><td>Repeatability, intermediate precision, accuracy, linearity, DL/QL</td><td>Method performance study</td><td><code>patworks.validation.assessMethodPerformance(T)</code></td></tr>
 <tr><td>Combine several models</td><td>Prediction ensemble</td><td><code>patworks.regression.PredictionEnsemble(members)</code></td></tr>
+<tr><td>How far can the instrument drift before the model fails, and do T² and Q notice?</td><td>Challenge study of the fitted procedure</td><td><code>patworks.validation.challengeModel(model, X, &quot;shift&quot;, grid, Limit=L)</code> → <code>compareChallenges</code></td></tr>
 </tbody>
 </table>
 <h2 id="worked-example">Worked example</h2>
@@ -154,6 +155,68 @@ simulates each error alone, which shows the one to improve first. It covers
 the instrument only; <code>bootstrapPLS</code> covers the choice of calibration samples.
 Per-row <code>Metadata</code> (one value per spectrum, such as a temperature or a
 dilution factor) goes with every perturbed copy of its spectrum.</p>
+<h3 id="how-far-can-the-instrument-drift-before-the-model-fails">How far can the instrument drift before the model fails?</h3>
+<p>`patworks.validation.challengeModel(model, X, disturbance, severity,
+Limit=L)` is a challenge study of one fitted procedure on a declared
+held-out set. It applies one controlled disturbance of each declared size
+to the <strong>raw</strong> spectra (before the fitted pipeline; nothing is refitted),
+predicts them and judges every size against one prespecified criterion:
+<code>Criterion=&quot;MaxAbsChange&quot;</code> (largest change of a prediction from its
+undisturbed value, the default) or <code>&quot;MaxRMSEP&quot;</code> (needs <code>Y</code>). The
+disturbances are <code>&quot;shift&quot;</code> (axis shift in <code>Axis</code> units: with <code>s = +2</code> nm a
+band at 1500 nm is reported at 1502 nm), <code>&quot;gain&quot;</code> (<code>X*(1+s)</code>), <code>&quot;offset&quot;</code>
+(<code>X+s</code>) and <code>&quot;tilt&quot;</code> (<code>X + s*z</code>, <code>z</code> from -1 at the lower to +1 at the upper
+axis end). Sweep both signs: the response need not be monotone.</p>
+<p>A shift interpolates linearly on the axis and never extrapolates or wraps:
+channels whose source lies outside the measured range are lost. Declare
+the channels the procedure uses with <code>RequiredChannels</code> (checked: changing
+the others must not move a prediction). A lost required channel turns every
+scan of that size into an abstention, which counts against coverage
+(<code>MinCoverage</code>, default 1), or an error with <code>EdgePolicy=&quot;error&quot;</code>. Size 0
+passes the spectra unchanged, so nominal predictions are reproduced exactly.</p>
+<p>With <code>CalibrationX</code> (the raw calibration spectra) every challenged scan
+also gets the fitted model's Hotelling T² and Q against their limits.
+<code>Summary</code> reports, per size and with the denominators, coverage, bias,
+RMSEP, the change from nominal, the worst sample, failed samples, alarms
+and <strong>silent failures</strong> (failed samples that neither statistic flagged).
+<code>Boundaries</code> gives the contiguous passing range on each side of nominal; a
+pass beyond the first failure does not extend it, and a side that never
+fails is reported as unresolved at the tested extreme.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+test = d.role(&quot;test&quot;);
+used = cal.Axis &gt;= 1100 &amp; cal.Axis &lt;= 2200;
+pipe = fit(patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=used), ...
+    patworks.regression.PLS(NumComponents=4)}), cal);
+r = patworks.validation.challengeModel(pipe, test.X, &quot;shift&quot;, [-4 -2 -1 1 2 4], ...
+    Axis=test.Axis, AxisUnits=&quot;nm&quot;, RequiredChannels=used, Limit=0.5, ...
+    Y=test.Y, CalibrationX=cal.X);
+disp(r.Summary(:, [&quot;Severity&quot; &quot;Status&quot; &quot;MaxAbsChange&quot; &quot;RMSEP&quot; ...
+    &quot;NumFailedSamples&quot; &quot;NumAlarms&quot; &quot;NumSilentFailures&quot;]))
+disp(r.Boundaries(:, [&quot;Direction&quot; &quot;LastPassingSeverity&quot; &quot;FirstFailingSeverity&quot; &quot;Interpretation&quot;]))</code></pre>
+<p><code>compareChallenges(rA, rB)</code> compares two procedures challenged on the same
+specimens, sizes, seed and rules. A procedure that fails any size inside
+<code>MandatoryRange</code> is disqualified, whatever its nominal RMSEP and however
+many other sizes it passes; the qualified ones are then ordered by nominal
+RMSEP. SNV removes a multiplicative gain exactly, so the SNV pipeline's
+predictions do not move; plain PLS qualifies only if its predictions stay
+within the limit over the mandatory ±2 %:</p>
+<pre><code class="language-matlab">gains = [-0.04 -0.02 0.02 0.04];
+plain = fit(patworks.regression.PLS(NumComponents=4), cal);
+snv = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=4)}), cal);
+ra = patworks.validation.challengeModel(plain, test.X, &quot;gain&quot;, gains, Limit=0.3, ...
+    Y=test.Y, MandatoryRange=[-0.02 0.02]);
+rb = patworks.validation.challengeModel(snv, test.X, &quot;gain&quot;, gains, Limit=0.3, ...
+    Y=test.Y, MandatoryRange=[-0.02 0.02]);
+c = patworks.validation.compareChallenges(ra, rb, Names=[&quot;PLS&quot; &quot;SNV+PLS&quot;]);
+disp(c.Procedures(:, [&quot;Procedure&quot; &quot;Qualified&quot; &quot;NominalRMSEP&quot; &quot;FirstMandatoryFailure&quot; &quot;Rank&quot;]))
+disp(c.Decision)</code></pre>
+<p>Optional detector noise (<code>NoiseSD</code>) is one draw from a local seeded stream
+shared by every size, so the global random stream is untouched and
+reordering or extending the grid leaves each size's result unchanged. A
+simulated challenge shows where to look; claims about real instrument
+robustness need measured challenges.</p>
 <h2 id="test-whether-the-model-beats-chance">Test whether the model beats chance</h2>
 <pre><code class="language-matlab">folds = mod((0:cal.NumSamples-1).&#x27;, 5) + 1;
 workflow = @(X, y) patworks.modelSelection.crossValidate( ...
