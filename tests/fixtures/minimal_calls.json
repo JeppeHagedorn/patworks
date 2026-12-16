@@ -1737,6 +1737,20 @@
       "dummy": false
     },
     {
+      "name": "patworks.monitoring.kalmanFilter",
+      "args": [
+        "[4; NaN]",
+        "1",
+        "1",
+        "1",
+        "2",
+        "0",
+        "1"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.monitoring.variogram",
       "args": [
         "ctx.y"

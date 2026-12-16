@@ -23,6 +23,7 @@ refit it on a batch you are still assessing.
 | Which sample should be assayed next? | Building or extending a calibration with few assays | `modelSelection.nextReferenceSample` |
 | Has the blend stopped changing? | Time-ordered scans of a blender (or their predicted contents) | `monitoring.movingBlockSD` |
 | How variable is the process between samples, and how often must I sample? | A series of 60 or more equally spaced values | `monitoring.variogram` |
+| What is the current value of a noisy trace, and how sure am I, also through gaps? | A series at a fixed interval and a linear model of how it evolves | `monitoring.kalmanFilter` |
 
 ## Worked example
 
@@ -252,6 +253,66 @@ because it always hits the same phase: read the variogram before choosing an
 interval. `Mass` weights increments of unequal mass or flow, and a matrix
 input gives one variogram per column (for example PCA scores).
 
+## Filter a noisy trace with a Kalman filter
+
+`monitoring.kalmanFilter` is the discrete linear Kalman filter (Kalman 1960)
+for a model you supply: a state that evolves as `x(k) = F*x(k-1) + w` and
+observations `z(k) = H*x(k) + v`, with process noise covariance `Q` and
+observation noise covariance `R`. Each row of `Z` is one step at a fixed
+interval. At every step the filter predicts the state from the previous
+estimate, then corrects it with the observed values of that row, so each
+estimate uses only the rows up to its own. `x0` and `P0` describe the state
+*before* the first row: the first step predicts, then corrects.
+
+A random-walk model of one concentration (`F = H = 1`) follows a step
+change and carries its uncertainty through a gap in the measurements:
+
+```matlab
+t = (1:120)';
+truth = 5 + 2 * (t > 60);                          % a step at scan 61
+z = truth + 0.3 * sin(2.3 * t) + 0.2 * cos(5.1 * t);
+z(80:89) = NaN;                                    % no measurement for ten scans
+r = patworks.monitoring.kalmanFilter(z, 1, 1, 0.01, 0.1, 0, 100);
+sd = sqrt(squeeze(r.Covariance));
+fprintf("SD before the gap %.2f, at its end %.2f\n", sd(79), sd(89));
+plot(t, z, ".", t, r.State, "-", t, r.State + 2 * sd, ":", t, r.State - 2 * sd, ":")
+```
+
+`Q` and `R` set the trade-off. With `R` near the noise variance, a smaller
+`Q` gives a smoother trace that lags a real change (here the estimate passes
+6 at the eighth scan of the new level with `Q = 0.001`, at the third with
+`Q = 0.01` and at the first with `Q = 0.1`), and a larger `Q`
+passes more noise and widens the uncertainty faster in a gap. They are
+choices of the model, not estimated: tune them on development runs and check
+them on later, independent runs. A misspecified `R` or `Q` also makes the
+reported covariance wrong, so check that the innovations (`r.Innovation`)
+are about as large as `r.InnovationCovariance` says.
+
+A missing value is `NaN`. A row with nothing observed only predicts
+(`r.Updated` is false); a row with some channels missing is corrected with
+the observed channels alone (their rows of `H`, rows and columns of `R`).
+`r.FinalState` holds the estimate after the last row; passing it on
+continues the filter exactly where it stopped, so a process can be filtered
+in pieces as data arrive:
+
+```matlab
+first = patworks.monitoring.kalmanFilter(z(1:70), 1, 1, 0.01, 0.1, 0, 100);
+rest = patworks.monitoring.kalmanFilter(z(71:end), 1, 1, 0.01, 0.1, ...
+    first.FinalState.State, first.FinalState.Covariance);
+isequal([first.State; rest.State], r.State)         % the same as one run
+```
+
+For several channels or states pass matrices, for example a level and its
+slope with `F = [1 1; 0 1]` and `H = [1 0]`. The covariance update is the
+Joseph form (Bucy and Joseph 1968), which stays symmetric positive
+semidefinite under round-off; `Q`, `R` and `P0` must be symmetric positive
+semidefinite and the covariance of the observed innovations positive
+definite. Irregular sampling is not supported (put the series on a fixed
+grid, a missed step being a row of `NaN`), and an observation updates the
+step of its row: place a delayed assay on the row of the time it represents.
+The filter does not smooth retrospectively, estimate `Q` and `R`, or handle
+nonlinear models. Design notes: `docs/design/KALMAN_FILTER.md`.
+
 ## Choose the next sample to assay
 
 When reference assays are expensive, `modelSelection.nextReferenceSample`
@@ -452,6 +513,11 @@ an outer loop. The global random stream is restored afterwards.
   by near-infrared spectroscopy. *Analytical Chemistry*, 68(3), 509–513.
   [doi:10.1021/ac950964m](https://doi.org/10.1021/ac950964m)
 - Gy, P. (1998). *Sampling for Analytical Purposes*. Wiley.
+- Kalman, R. E. (1960). A new approach to linear filtering and prediction
+  problems. *Journal of Basic Engineering*, 82(1), 35–45.
+  [doi:10.1115/1.3662552](https://doi.org/10.1115/1.3662552)
+- Bucy, R. S. and Joseph, P. D. (1968). *Filtering for Stochastic Processes
+  with Applications to Guidance*. Interscience.
 - Esbensen, K. H., Friis-Petersen, H. H., Petersen, L., Holm-Nielsen, J. B. and
   Mortensen, P. P. (2007). Representative process sampling — in practice:
   variographic analysis and estimation of total sampling errors (TSE).
