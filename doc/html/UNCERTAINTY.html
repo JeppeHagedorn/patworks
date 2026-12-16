@@ -32,7 +32,7 @@ train the model it describes.</p>
 <tr><td>Repeatability, intermediate precision, accuracy, linearity, DL/QL</td><td>Method performance study</td><td><code>patworks.validation.assessMethodPerformance(T)</code></td></tr>
 <tr><td>Which wavelengths and sources make replicate spectra differ; more scans or more preparations?</td><td>Spectral precision study</td><td><code>patworks.validation.assessSpectralPrecision(X, study, Model=model)</code> → <code>plotSpectralPrecision</code></td></tr>
 <tr><td>Combine several models</td><td>Prediction ensemble</td><td><code>patworks.regression.PredictionEnsemble(members)</code></td></tr>
-<tr><td>How far can the instrument drift before the model fails, and do T² and Q notice?</td><td>Challenge study of the fitted procedure</td><td><code>patworks.validation.challengeModel(model, X, &quot;shift&quot;, grid, Limit=L)</code> → <code>compareChallenges</code></td></tr>
+<tr><td>How far can the instrument drift before the model fails, and do T² and Q notice?</td><td>Challenge study of the fitted procedure</td><td><code>patworks.validation.challengeModel(model, X, &quot;shift&quot;, grid, Limit=L)</code> → <code>plotChallenge</code>, <code>compareChallenges</code></td></tr>
 </tbody>
 </table>
 <h2 id="worked-example">Worked example</h2>
@@ -166,8 +166,11 @@ predicts them and judges every size against one prespecified criterion:
 undisturbed value, the default) or <code>&quot;MaxRMSEP&quot;</code> (needs <code>Y</code>). The
 disturbances are <code>&quot;shift&quot;</code> (axis shift in <code>Axis</code> units: with <code>s = +2</code> nm a
 band at 1500 nm is reported at 1502 nm), <code>&quot;gain&quot;</code> (<code>X*(1+s)</code>), <code>&quot;offset&quot;</code>
-(<code>X+s</code>) and <code>&quot;tilt&quot;</code> (<code>X + s*z</code>, <code>z</code> from -1 at the lower to +1 at the upper
-axis end). Sweep both signs: the response need not be monotone.</p>
+(<code>X+s</code>), <code>&quot;tilt&quot;</code> (<code>X + s*z</code>, <code>z</code> from -1 at the lower to +1 at the upper
+axis end), <code>&quot;broadening&quot;</code> (resolution loss: a Gaussian line shape of FWHM
+<code>s</code> in <code>Axis</code> units, <code>s &gt;= 0</code>), <code>&quot;noise&quot;</code> (Gaussian noise of SD <code>s</code> in X
+units, <code>s &gt;= 0</code>) and <code>&quot;combined&quot;</code>. Sweep both signs where the disturbance
+has two: the response need not be monotone.</p>
 <p>A shift interpolates linearly on the axis and never extrapolates or wraps:
 channels whose source lies outside the measured range are lost. Declare
 the channels the procedure uses with <code>RequiredChannels</code> (checked: changing
@@ -175,6 +178,35 @@ the others must not move a prediction). A lost required channel turns every
 scan of that size into an abstention, which counts against coverage
 (<code>MinCoverage</code>, default 1), or an error with <code>EdgePolicy=&quot;error&quot;</code>. Size 0
 passes the spectra unchanged, so nominal predictions are reproduced exactly.</p>
+<p>A broadening convolves each spectrum on the axis with the Gaussian,
+truncated at 8 SD and renormalised to unit sum. At the ends of the measured
+axis the kernel is cut and renormalised: nothing is wrapped around or
+extrapolated, but channels near an end lean towards the interior, so
+<code>Summary.EdgeChannels</code> and <code>EdgeChannelIndex</code> report every channel with
+more than 0.1 % of its kernel outside the axis. A Gaussian band of SD
+<code>sigma_b</code> broadened by a line shape of SD <code>sigma</code> (FWHM / 2.3548) becomes
+a Gaussian of SD <code>sqrt(sigma_b^2 + sigma^2)</code> with the same area.</p>
+<p>A noise of size <code>s</code> adds <code>s</code> times one standard normal draw per repeat, the
+same draw at every size, from a local seeded stream: the result of a size
+does not depend on the grid or its order, and the global random stream is
+untouched. Use <code>NumRepeats</code> (default 1) for the Monte Carlo spread: each
+repeat redraws the noise (and <code>NoiseSD</code>), <code>RepeatCriterion</code> keeps the
+criterion of every repeat, <code>Summary.CriterionMean</code> is their mean and
+<code>Summary.CriterionUpper</code> the <code>RepeatQuantile</code> quantile (default 0.95, the
+<code>ceil(q*R)</code>-th smallest value) on which the size is judged. Repeat 1 is the
+single-repeat study, so adding repeats never changes it. With repeats the
+counts in <code>Summary</code> are scan-repeats (<code>NumEvaluations</code> is the
+denominator).</p>
+<p><code>&quot;combined&quot;</code> applies several components on one severity scale:
+<code>Combination=struct(&#x27;shift&#x27;, 0.5, &#x27;gain&#x27;, 0.01)</code> gives, at severity <code>s</code>, a
+shift of <code>0.5*s</code> axis units and a gain of <code>0.01*s</code>. The components are
+always applied in the order of a spectrometer, whatever the field order:
+broadening (line shape), shift (axis), gain (intensity), offset and tilt
+(baseline), noise (detector). The order matters: a gain <code>g</code> then an offset
+<code>o</code> gives <code>(1+g)*X + o</code>, not <code>(1+g)*(X + o)</code>.</p>
+<p>A prediction that comes back NaN or Inf (a log or SNV step meeting a
+negative or flat disturbed spectrum) counts as a failed, uncovered scan
+(<code>NumNonFinite</code>) and fails its size.</p>
 <p>With <code>CalibrationX</code> (the raw calibration spectra) every challenged scan
 also gets the fitted model's Hotelling T² and Q against their limits.
 <code>Summary</code> reports, per size and with the denominators, coverage, bias,
@@ -195,6 +227,31 @@ r = patworks.validation.challengeModel(pipe, test.X, &quot;shift&quot;, [-4 -2 -
 disp(r.Summary(:, [&quot;Severity&quot; &quot;Status&quot; &quot;MaxAbsChange&quot; &quot;RMSEP&quot; ...
     &quot;NumFailedSamples&quot; &quot;NumAlarms&quot; &quot;NumSilentFailures&quot;]))
 disp(r.Boundaries(:, [&quot;Direction&quot; &quot;LastPassingSeverity&quot; &quot;FirstFailingSeverity&quot; &quot;Interpretation&quot;]))</code></pre>
+<p><code>plotChallenge(r)</code> draws the full response curve: the criterion against
+severity with the limit, the contiguous passing range shaded on each side
+of nominal, failed sizes marked as detected by T² or Q, silent or not
+assessed, and abstentions; a second panel shows the fraction of scans that
+failed and that raised a T², Q or any alarm, against the nominal
+false-alarm rate. Every plotted value is a column of <code>r.Summary</code>.</p>
+<pre><code class="language-matlab">r = patworks.validation.challengeModel(pipe, test.X, &quot;broadening&quot;, [2 4 8 16], ...
+    Axis=test.Axis, AxisUnits=&quot;nm&quot;, RequiredChannels=used, Limit=0.5, CalibrationX=cal.X);
+patworks.validation.plotChallenge(r);
+
+combo = struct(&#x27;broadening&#x27;, 4, &#x27;shift&#x27;, 1, &#x27;noise&#x27;, 0.001);   % per unit severity
+r = patworks.validation.challengeModel(pipe, test.X, &quot;combined&quot;, [0.5 1 2], ...
+    Combination=combo, Axis=test.Axis, AxisUnits=&quot;nm&quot;, RequiredChannels=used, ...
+    Limit=0.5, NumRepeats=20, CalibrationX=cal.X);
+disp(r.Summary(:, [&quot;Severity&quot; &quot;Status&quot; &quot;CriterionMean&quot; &quot;CriterionUpper&quot; &quot;EdgeChannels&quot; &quot;AlarmRate&quot;]))</code></pre>
+<p>The severities in these examples are <strong>illustrative</strong>, chosen to show the
+behaviour of the study, not measured properties of any instrument. A study
+that supports a claim takes its ranges from measurements: the wavelength
+offset seen between instruments or after service, the resolution (FWHM)
+in the instrument's qualification records, the detector noise SD from
+replicate scans (<code>patworks.preprocessing.estimateDetectorNoise</code>), and the
+gain and baseline changes observed on check standards. Record in the study
+which ranges are measured and which are illustrative, and keep the axis
+units (nm or cm⁻¹) explicit: a shift or FWHM in nm is not the same size in
+wavenumbers across the range.</p>
 <p><code>compareChallenges(rA, rB)</code> compares two procedures challenged on the same
 specimens, sizes, seed and rules. A procedure that fails any size inside
 <code>MandatoryRange</code> is disqualified, whatever its nominal RMSEP and however

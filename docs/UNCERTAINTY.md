@@ -25,7 +25,7 @@ train the model it describes.
 | Repeatability, intermediate precision, accuracy, linearity, DL/QL | Method performance study | `patworks.validation.assessMethodPerformance(T)` |
 | Which wavelengths and sources make replicate spectra differ; more scans or more preparations? | Spectral precision study | `patworks.validation.assessSpectralPrecision(X, study, Model=model)` → `plotSpectralPrecision` |
 | Combine several models | Prediction ensemble | `patworks.regression.PredictionEnsemble(members)` |
-| How far can the instrument drift before the model fails, and do T² and Q notice? | Challenge study of the fitted procedure | `patworks.validation.challengeModel(model, X, "shift", grid, Limit=L)` → `compareChallenges` |
+| How far can the instrument drift before the model fails, and do T² and Q notice? | Challenge study of the fitted procedure | `patworks.validation.challengeModel(model, X, "shift", grid, Limit=L)` → `plotChallenge`, `compareChallenges` |
 
 ## Worked example
 
@@ -179,8 +179,11 @@ predicts them and judges every size against one prespecified criterion:
 undisturbed value, the default) or `"MaxRMSEP"` (needs `Y`). The
 disturbances are `"shift"` (axis shift in `Axis` units: with `s = +2` nm a
 band at 1500 nm is reported at 1502 nm), `"gain"` (`X*(1+s)`), `"offset"`
-(`X+s`) and `"tilt"` (`X + s*z`, `z` from -1 at the lower to +1 at the upper
-axis end). Sweep both signs: the response need not be monotone.
+(`X+s`), `"tilt"` (`X + s*z`, `z` from -1 at the lower to +1 at the upper
+axis end), `"broadening"` (resolution loss: a Gaussian line shape of FWHM
+`s` in `Axis` units, `s >= 0`), `"noise"` (Gaussian noise of SD `s` in X
+units, `s >= 0`) and `"combined"`. Sweep both signs where the disturbance
+has two: the response need not be monotone.
 
 A shift interpolates linearly on the axis and never extrapolates or wraps:
 channels whose source lies outside the measured range are lost. Declare
@@ -189,6 +192,39 @@ the others must not move a prediction). A lost required channel turns every
 scan of that size into an abstention, which counts against coverage
 (`MinCoverage`, default 1), or an error with `EdgePolicy="error"`. Size 0
 passes the spectra unchanged, so nominal predictions are reproduced exactly.
+
+A broadening convolves each spectrum on the axis with the Gaussian,
+truncated at 8 SD and renormalised to unit sum. At the ends of the measured
+axis the kernel is cut and renormalised: nothing is wrapped around or
+extrapolated, but channels near an end lean towards the interior, so
+`Summary.EdgeChannels` and `EdgeChannelIndex` report every channel with
+more than 0.1 % of its kernel outside the axis. A Gaussian band of SD
+`sigma_b` broadened by a line shape of SD `sigma` (FWHM / 2.3548) becomes
+a Gaussian of SD `sqrt(sigma_b^2 + sigma^2)` with the same area.
+
+A noise of size `s` adds `s` times one standard normal draw per repeat, the
+same draw at every size, from a local seeded stream: the result of a size
+does not depend on the grid or its order, and the global random stream is
+untouched. Use `NumRepeats` (default 1) for the Monte Carlo spread: each
+repeat redraws the noise (and `NoiseSD`), `RepeatCriterion` keeps the
+criterion of every repeat, `Summary.CriterionMean` is their mean and
+`Summary.CriterionUpper` the `RepeatQuantile` quantile (default 0.95, the
+`ceil(q*R)`-th smallest value) on which the size is judged. Repeat 1 is the
+single-repeat study, so adding repeats never changes it. With repeats the
+counts in `Summary` are scan-repeats (`NumEvaluations` is the
+denominator).
+
+`"combined"` applies several components on one severity scale:
+`Combination=struct('shift', 0.5, 'gain', 0.01)` gives, at severity `s`, a
+shift of `0.5*s` axis units and a gain of `0.01*s`. The components are
+always applied in the order of a spectrometer, whatever the field order:
+broadening (line shape), shift (axis), gain (intensity), offset and tilt
+(baseline), noise (detector). The order matters: a gain `g` then an offset
+`o` gives `(1+g)*X + o`, not `(1+g)*(X + o)`.
+
+A prediction that comes back NaN or Inf (a log or SNV step meeting a
+negative or flat disturbed spectrum) counts as a failed, uncovered scan
+(`NumNonFinite`) and fails its size.
 
 With `CalibrationX` (the raw calibration spectra) every challenged scan
 also gets the fitted model's Hotelling T² and Q against their limits.
@@ -213,6 +249,36 @@ disp(r.Summary(:, ["Severity" "Status" "MaxAbsChange" "RMSEP" ...
     "NumFailedSamples" "NumAlarms" "NumSilentFailures"]))
 disp(r.Boundaries(:, ["Direction" "LastPassingSeverity" "FirstFailingSeverity" "Interpretation"]))
 ```
+
+`plotChallenge(r)` draws the full response curve: the criterion against
+severity with the limit, the contiguous passing range shaded on each side
+of nominal, failed sizes marked as detected by T² or Q, silent or not
+assessed, and abstentions; a second panel shows the fraction of scans that
+failed and that raised a T², Q or any alarm, against the nominal
+false-alarm rate. Every plotted value is a column of `r.Summary`.
+
+```matlab
+r = patworks.validation.challengeModel(pipe, test.X, "broadening", [2 4 8 16], ...
+    Axis=test.Axis, AxisUnits="nm", RequiredChannels=used, Limit=0.5, CalibrationX=cal.X);
+patworks.validation.plotChallenge(r);
+
+combo = struct('broadening', 4, 'shift', 1, 'noise', 0.001);   % per unit severity
+r = patworks.validation.challengeModel(pipe, test.X, "combined", [0.5 1 2], ...
+    Combination=combo, Axis=test.Axis, AxisUnits="nm", RequiredChannels=used, ...
+    Limit=0.5, NumRepeats=20, CalibrationX=cal.X);
+disp(r.Summary(:, ["Severity" "Status" "CriterionMean" "CriterionUpper" "EdgeChannels" "AlarmRate"]))
+```
+
+The severities in these examples are **illustrative**, chosen to show the
+behaviour of the study, not measured properties of any instrument. A study
+that supports a claim takes its ranges from measurements: the wavelength
+offset seen between instruments or after service, the resolution (FWHM)
+in the instrument's qualification records, the detector noise SD from
+replicate scans (`patworks.preprocessing.estimateDetectorNoise`), and the
+gain and baseline changes observed on check standards. Record in the study
+which ranges are measured and which are illustrative, and keep the axis
+units (nm or cm⁻¹) explicit: a shift or FWHM in nm is not the same size in
+wavenumbers across the range.
 
 `compareChallenges(rA, rB)` compares two procedures challenged on the same
 specimens, sizes, seed and rules. A procedure that fails any size inside
