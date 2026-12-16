@@ -1,6 +1,6 @@
 # Method catalogue
 
-Every public class and function of PATworks (399 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (400 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
@@ -47,7 +47,7 @@ Every public class and function of PATworks (399 in all), by namespace. Each nam
 | [Apps](app.md) (`patworks.app`) | 11 | Windows that do one job visually and hand back PATworks objects. |
 | [Explanations](explain.md) (`patworks.explain`) | 8 | Explain a fitted model: permutation importance, Shapley values, PDP, ICE and ALE. |
 | [Detection](detection.md) (`patworks.detection`) | 8 | Find known materials in spectral images, net analyte signal, similarity measures and anomalies. |
-| [Monitoring](monitoring.md) (`patworks.monitoring`) | 9 | Watch a running model: residual charts, batch shifts, blend end points and sampling error. |
+| [Monitoring](monitoring.md) (`patworks.monitoring`) | 10 | Watch a running model: residual charts, batch shifts, blend end points and sampling error. |
 | [Design of experiments](doe.md) (`patworks.doe`) | 13 | Plan runs, fit response surfaces, rank candidates, map the design space, ASCA. |
 | [Reading spectra](io.md) (`patworks.io`) | 7 | Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time. |
 | [Bundled datasets](datasets.md) (`patworks.datasets`) | 6 | Load a bundled study as SpectralData or plain arrays. |

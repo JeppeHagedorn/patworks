@@ -2864,13 +2864,21 @@
   "patworks.monitoring.kalmanFilter": {
     "inputs": [
       {"name": "Z", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "F", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "F", "kind": "required", "type": [["numeric", "2d"], ["function_handle"]]},
       {"name": "H", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "Q", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Q", "kind": "required", "type": [["numeric", "2d"], ["function_handle"]]},
       {"name": "R", "kind": "required", "type": ["numeric", "2d"]},
       {"name": "x0", "kind": "required", "type": ["numeric", "vector"]},
       {"name": "P0", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Times", "kind": "namevalue", "type": [["numeric", "vector"], ["duration", "vector"], ["datetime", "vector"]]},
+      {"name": "InitialTime", "kind": "namevalue", "type": [["numeric", "scalar"], ["duration", "scalar"], ["datetime", "scalar"]]}
+    ]
+  },
+  "patworks.monitoring.kalmanModel": {
+    "inputs": [
+      {"name": "name", "kind": "required", "type": [["choices={'randomWalk','constantVelocity'}"]]},
+      {"name": "q", "kind": "required", "type": ["numeric", "scalar", ">=0"]}
     ]
   },
   "patworks.monitoring.alignMeasurements": {

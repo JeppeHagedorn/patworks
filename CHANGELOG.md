@@ -45,6 +45,24 @@ All notable changes to **PATworks** are documented in this file.
   hand calculation of a scalar filter and an independent NumPy filter
   (`tests/fixtures/make_kalman_fixture.py`); design in
   `docs/design/KALMAN_FILTER.md`, guide section in `docs/MONITORING.md`.
+- Irregular sampling in `patworks.monitoring.kalmanFilter`: options `Times`
+  (numbers in seconds, durations or datetimes; finite, strictly increasing)
+  and `InitialTime` (the time of `x0` and `P0`, required with `Times`), with
+  `F` and `Q` as function handles of the interval (`F = @(dt) ...`,
+  `Q = @(dt) ...`), evaluated once per step with `dt = t(k) - t(k-1)`
+  (`t(1) - InitialTime` for the first row) and checked every step (size,
+  finite, `Q(dt)` symmetric positive semidefinite). Handles without `Times`
+  and `Times` with constant `F` and `Q` are errors. With `Times`,
+  `FinalState.Time` continues the run exactly. New
+  `patworks.monitoring.kalmanModel("randomWalk" | "constantVelocity", q)`
+  returns `F` and `Q` of the exact discretisation of a random walk
+  (`Q = q*dt`) and a constant-velocity model
+  (`Q = q*[dt^3/3 dt^2/2; dt^2/2 dt]`). New errors
+  `patworks:monitoring:KalmanTimes`, `KalmanTimeOrder`,
+  `KalmanInitialTime`, `KalmanModel`. Delayed or out-of-sequence assays
+  remain out of scope. Without `Times` every result is unchanged. Checked
+  against a step-by-step NumPy recursion on irregular times
+  (`tests/fixtures/make_kalman_irregular_fixture.py`).
 - `patworks.preprocessing.estimateDetectorNoise` measures the detector noise
   model `var(counts) = Gain*L + ReadVariance` for exported counts.
   `Method="darks"`: from k >= 2 repeated darks, the per-channel variance

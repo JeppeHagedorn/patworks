@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1320 identifiers (1286 errors, 35 warnings).
+build: 1324 identifiers (1290 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -939,9 +939,13 @@ build: 1320 identifiers (1286 errors, 35 warnings).
 | `patworks:monitoring:ChartWidth` | error | Supply one column per fitted response in its original order. | `patworks.monitoring.ResidualControlChart` |
 | `patworks:monitoring:KalmanCovariance` | error | %s must be a symmetric covariance matrix. *(+1 other message)* | `patworks.monitoring.kalmanFilter` |
 | `patworks:monitoring:KalmanDimensions` | error | H must be m-by-n with m \>= 1 and n = numel(x0) = %d; it is %d-by-%d. *(+2 other messages)* | `patworks.monitoring.kalmanFilter` |
+| `patworks:monitoring:KalmanInitialTime` | error | InitialTime (the time of x0 and P0) is required with Times. *(+2 other messages)* | `patworks.monitoring.kalmanFilter` |
+| `patworks:monitoring:KalmanModel` | error | %s must be a numeric matrix or a function handle of the interval dt. *(+1 other message)* | `patworks.monitoring.kalmanFilter` |
 | `patworks:monitoring:KalmanNonFinite` | error | The predicted state or covariance at step %d is not finite. | `patworks.monitoring.kalmanFilter` |
 | `patworks:monitoring:KalmanObservations` | error | Z must not contain Inf; mark missing values with NaN. | `patworks.monitoring.kalmanFilter` |
 | `patworks:monitoring:KalmanSingularInnovation` | error | The innovation covariance at step %d is not positive definite (check R and P0). | `patworks.monitoring.kalmanFilter` |
+| `patworks:monitoring:KalmanTimeOrder` | error | *(built at run time)* | `patworks.monitoring.kalmanFilter` |
+| `patworks:monitoring:KalmanTimes` | error | F or Q as a function of the interval dt needs Times and InitialTime. *(+3 other messages)* | `patworks.monitoring.kalmanFilter` |
 | `patworks:monitoring:KernelBandwidth` | error | Supply one positive kernel bandwidth. | `patworks.monitoring.kernelTwoSampleTest` |
 | `patworks:monitoring:KernelMemory` | error | Estimated pairwise working storage is %.1f MiB. Use fewer independent units or increase MaxKernelBytes. | `patworks.monitoring.kernelTwoSampleTest` |
 | `patworks:monitoring:KernelScale` | error | Pairwise distances exceed numeric range. Rescale the spectra. | `patworks.monitoring.kernelTwoSampleTest` |
