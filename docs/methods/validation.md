@@ -9,7 +9,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`assessMethodPerformance`](../../+patworks/+validation/assessMethodPerformance.m) | function | Assess accuracy, precision and range of an analytical method | `Units`, `IndependentUnit`, `Scope`, `ScansPerResult`, `BiasLimit`, `ErrorLimit`, `ProjectedErrorLimit`, `PrecisionLimit`, and 13 more |
-| [`assessSpectralPrecision`](../../+patworks/+validation/assessSpectralPrecision.m) | function | Repeatability and reproducibility of spectra and predicted results | `Model`, `ResponseNames`, `ResponseUnits`, `Units`, `Axis`, `AxisName`, `AxisUnits`, `ScansPerResult`, and 19 more |
+| [`assessSpectralPrecision`](../../+patworks/+validation/assessSpectralPrecision.m) | function | Repeatability and reproducibility of spectra and predicted results | `Model`, `ResponseNames`, `ResponseUnits`, `Units`, `Axis`, `AxisName`, `AxisUnits`, `ScansPerResult`, and 22 more |
 | [`challengeModel`](../../+patworks/+validation/challengeModel.m) | function | Challenge a fitted procedure with a disturbance swept both ways | `Limit`, `Criterion`, `Y`, `Response`, `Axis`, `AxisUnits`, `RequiredChannels`, `EdgePolicy`, and 7 more |
 | [`compareChallenges`](../../+patworks/+validation/compareChallenges.m) | function | Compare two procedures challenged with the same disturbances | `Names` |
 | [`methodPerformanceApp`](../../+patworks/+validation/methodPerformanceApp.m) | function | Open an interactive app to explore a method performance study | `Visible` |
@@ -19,6 +19,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`writeMethodPerformanceReport`](../../+patworks/+validation/writeMethodPerformanceReport.m) | function | Export a method assessment as an HTML report with CSV tables | `IncludePlots` |
 | [`writeModelReport`](../../+patworks/+validation/writeModelReport.m) | function | Export a fitted PLS model's diagnostics as an HTML report | `OutputFolder`, `XTest`, `YTest`, `Title`, `Provenance`, `Metadata`, `FeatureSchema`, `MaxPlotComponents`, and 9 more |
 | [`writePairedModelReport`](../../+patworks/+validation/writePairedModelReport.m) | function | Export a paired model comparison as an HTML report with CSV tables | `OutputFolder`, `Title`, `IncludePlots` |
+| [`writeSpectralPrecisionReport`](../../+patworks/+validation/writeSpectralPrecisionReport.m) | function | Export a spectral precision study as an HTML report with CSV tables | `IncludePlots` |
 | [`writeValidationReport`](../../+patworks/+validation/writeValidationReport.m) | function | Export a cross-validation run as an HTML report with CSV tables | `OutputFolder`, `Title`, `Observed`, `SampleIDs`, `Groups`, `SpecimenIDs`, `Conditions`, `Batches`, and 3 more |
 
 ---

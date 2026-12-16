@@ -396,6 +396,148 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             t.addTeardown(@() close(h));
             t.verifyEqual(numel(findall(h,'Type','axes')),2);
         end
+
+        function byMaterialRecoversEachMaterial(t)
+            % Material 2 is 50 + 3*(material 1 - 50), so its components are
+            % 9*[2 7 28 112] = [18 63 252 1008]. Both share the day and lab
+            % IDs and have the same pair counts per pattern, and the
+            % balanced layout is exactly determined, so the pooled
+            % components are the averages [10 35 140 560].
+            [X,study] = twoMaterialStudy();
+            pooled = assess(X,study,Model=[1;0],NumSimulations=40);
+            rr = assess(X,study,Model=[1;0],NumSimulations=40,ByMaterial=true);
+            v = [2;7;28;112];
+            t.verifyEqual(rr.Components.Variance(:,1),[10;35;140;560],AbsTol=1e-8);
+            t.verifyEqual(rr.Components,pooled.Components);
+            t.verifyEqual(rr.Precision,pooled.Precision);
+            t.verifyEqual(rr.Response,pooled.Response);
+            t.verifyEqual(rr.Planning,pooled.Planning);
+            t.verifyEqual(pooled.ByMaterial.Components,table());
+            by = rr.ByMaterial.Components;
+            t.verifyEqual(by.Material',[repmat("1",1,4),repmat("2",1,4)]);
+            t.verifyEqual(by.Source',repmat(["Scan","Preparation","Day","Lab"],1,2));
+            t.verifyEqual(by.Variance(1:4,1),v,AbsTol=1e-9);
+            t.verifyEqual(by.Variance(5:8,1),9*v,AbsTol=1e-8);
+            t.verifyEqual(by.Variance(5:8,2),36*v,AbsTol=1e-7);
+            prec = rr.ByMaterial.Precision;
+            rep = prec(prec.Scope=="repeatability" & prec.Scans==1,:);
+            t.verifyEqual(rep.Material,["1";"2"]);
+            t.verifyEqual(rep.SD(:,1),sqrt([9;81]),AbsTol=1e-9);
+            resp = rr.ByMaterial.Response.Components;
+            t.verifyEqual(resp.Variance,[v;9*v],AbsTol=1e-8);
+            t.verifyEqual(resp.Material(1),"1");
+            h = rr.ByMaterial.Homogeneity;
+            t.verifyEqual(height(h),8);
+            t.verifyEqual(h.Ratio,repmat(9,8,1),RelTol=1e-9);
+            t.verifyEqual(h.LargestMaterial,repmat("2",8,1));
+            t.verifyEqual(h.SmallestMaterial,repmat("1",8,1));
+            t.verifyEqual(h.MedianChannelRatio(1:4),repmat(9,4,1),RelTol=1e-9);
+            t.verifyTrue(all(isnan(h.MedianChannelRatio(5:8))));
+            t.verifyEqual(h.Check(1:4),repmat("not tested",4,1));
+            t.verifyTrue(all(ismember(h.Check(5:8),["consistent","different"])));
+            % Without intervals the response check is not made.
+            plain = assess(X,study,Model=[1;0],NumSimulations=0,ByMaterial=true);
+            t.verifyEqual(plain.ByMaterial.Homogeneity.Check,repmat("not tested",8,1));
+        end
+
+        function spectralIntervalsContainTheEstimates(t)
+            [X,study] = wideStudy(7);
+            before = rng;
+            rr = assess(X,study,NumSimulations=50,Seed=5,SpectralIntervals=true);
+            t.verifyEqual(rng,before);
+            c = rr.Components;
+            t.verifyEqual(size(c.Lower),size(c.SD));
+            bounded = isfinite(c.Lower);
+            t.verifyTrue(any(bounded,'all'));
+            t.verifyTrue(all(c.Lower(bounded)<=c.SD(bounded)+1e-12));
+            t.verifyTrue(all(c.Upper(bounded)>=c.SD(bounded)-1e-12));
+            t.verifyEqual(isfinite(c.Upper),bounded);
+            prec = rr.Precision(rr.Precision.Estimable,:);
+            bounded = isfinite(prec.Lower);
+            t.verifyTrue(any(bounded,'all'));
+            t.verifyTrue(all(prec.Lower(bounded)<=prec.SD(bounded)+1e-12));
+            t.verifyTrue(all(prec.Upper(bounded)>=prec.SD(bounded)-1e-12));
+            % Off by default and without draws: NaN, same layout.
+            off = assess(X,study,NumSimulations=50,Seed=5);
+            t.verifyTrue(all(isnan(off.Components.Lower),'all'));
+            t.verifyEqual(off.Components.SD,c.SD);
+            none = assess(X,study,NumSimulations=0,SpectralIntervals=true);
+            t.verifyTrue(all(isnan(none.Precision.Upper),'all'));
+        end
+
+        function spectralIntervalsReproduceTheResponseBootstrap(t)
+            % Model [1;0]: the response is channel 1, so the same seed gives
+            % the same draws and the same intervals.
+            [X,study] = wideStudy(3);
+            rr = assess(X,study,Model=[1;0;0],ScansPerResult=[1 2],NumSimulations=60,Seed=9, ...
+                SpectralIntervals=true);
+            response = rr.Response.Components;
+            t.verifyTrue(all(isfinite(response.Lower)));
+            t.verifyEqual(rr.Components.Lower(:,1),response.Lower,AbsTol=1e-10);
+            t.verifyEqual(rr.Components.Upper(:,1),response.Upper,AbsTol=1e-10);
+            t.verifyEqual(rr.Precision.Lower(:,1),rr.Response.Precision.Lower,AbsTol=1e-10);
+            t.verifyEqual(rr.Precision.Upper(:,1),rr.Response.Precision.Upper,AbsTol=1e-10);
+            % and therefore assessMethodPerformance on channel 1.
+            scalar = table(X(:,1),study.Material,study.Preparation,study.Day,study.Lab, ...
+                VariableNames=["Result","Level","Preparation","Day","Lab"]);
+            a = patworks.validation.assessMethodPerformance(scalar,NumSimulations=60,Seed=9);
+            t.verifyEqual(rr.Components.Upper(:,1),a.Components.Upper,AbsTol=1e-8);
+        end
+
+        function spectralIntervalsDoNotDependOnTheBlockSize(t)
+            % 16 scans, 8 masks, 4 sources, 16 scope rows and 40 draws:
+            % 8*(6*16+2*8+4*4+2*16)*40 = 51200 bytes per channel, so 0.05 MB
+            % (52429 bytes) gives one channel per block and 64 MB all seven.
+            [X,study] = wideStudy(7);
+            small = assess(X,study,NumSimulations=40,Seed=2,SpectralIntervals=true,MaxMemoryMB=0.05);
+            large = assess(X,study,NumSimulations=40,Seed=2,SpectralIntervals=true,MaxMemoryMB=64);
+            t.verifyEqual(small.Components.Lower,large.Components.Lower,AbsTol=1e-12,RelTol=1e-12);
+            t.verifyEqual(small.Components.Upper,large.Components.Upper,AbsTol=1e-12,RelTol=1e-12);
+            t.verifyEqual(small.Precision.Lower,large.Precision.Lower,AbsTol=1e-12,RelTol=1e-12);
+            t.verifyEqual(small.Precision.Upper,large.Precision.Upper,AbsTol=1e-12,RelTol=1e-12);
+            t.verifyTrue(any(isfinite(small.Components.Upper),'all'));
+        end
+
+        function reportWritesTablesAndRefusesAFullFolder(t)
+            [X,study] = twoMaterialStudy();
+            study.Condition = repmat("static",32,1);
+            other = study; other.Condition(:) = "moving";
+            other.Preparation = other.Preparation+1000;
+            rr = assess([X;1.5*X],[study;other],Model=[1;0],NumSimulations=20,ByMaterial=true);
+            root = t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            dest = fullfile(root,'precision');
+            saved = patworks.validation.writeSpectralPrecisionReport(rr,dest);
+            t.verifyTrue(isfile(saved.HTMLFile));
+            expected = ["index.html","settings.json","assessment.mat","spectral-precision-1.png", ...
+                "spectral-precision-2.png","design-counts.csv","design-sources.csv","exclusions.csv", ...
+                "components.csv","precision.csv","sd-spectra.csv","planning.csv","recommendation.csv", ...
+                "averaging-check.csv","contrasts.csv","response-components.csv","response-precision.csv", ...
+                "response-averaging-check.csv","response-contrasts.csv","material-components.csv", ...
+                "homogeneity.csv","material-response-components.csv"];
+            for file = expected
+                t.verifyTrue(isfile(fullfile(dest,file)),file);
+            end
+            t.verifyEqual(saved.Figures,["spectral-precision-1.png";"spectral-precision-2.png"]);
+            spectra = readtable(fullfile(dest,'sd-spectra.csv'),TextType="string");
+            t.verifyEqual(height(spectra),2*4*2);
+            t.verifyTrue(contains(fileread(saved.HTMLFile),"Recommendation"));
+            loaded = load(fullfile(dest,'assessment.mat'));
+            t.verifyEqual(loaded.rr.Components,rr.Components);
+            % Spectra only, without plots: no response tables, no figures.
+            plain = assess(X,study,NumSimulations=0);
+            quick = patworks.validation.writeSpectralPrecisionReport(plain,fullfile(root,'plain'),IncludePlots=false);
+            t.verifyEmpty(quick.Figures);
+            t.verifyFalse(isfile(fullfile(root,'plain','response-components.csv')));
+            t.verifyTrue(isfile(fullfile(root,'plain','components.csv')));
+            % A non-empty folder is refused and left as it was.
+            note = fullfile(root,'note.txt');
+            writelines("retained",note);
+            t.verifyError(@() patworks.validation.writeSpectralPrecisionReport(rr,root), ...
+                'patworks:validation:OutputExists');
+            t.verifyTrue(isfile(note));
+            t.verifyError(@() patworks.validation.writeSpectralPrecisionReport(struct('a',1),fullfile(root,'x')), ...
+                'patworks:validation:PrecisionResult');
+        end
     end
 end
 
@@ -426,4 +568,27 @@ function c = referenceCase(name)
         end
     end
     error('SpectralPrecisionTest:Fixture','No reference case %s.',name);
+end
+
+function [X,study] = twoMaterialStudy()
+    % nestedStudy twice: material 2 = 50 + 3*(material 1 - 50) with new
+    % preparation IDs and the same day and lab IDs.
+    [X1,study] = nestedStudy();
+    X2 = [50+3*(X1(:,1)-50),2*(50+3*(X1(:,1)-50))+7];
+    other = study;
+    other.Material(:) = 2;
+    other.Preparation = other.Preparation+100;
+    study.Material = string(study.Material); other.Material = string(other.Material);
+    study.Material(:) = "1"; other.Material(:) = "2";
+    X = [X1;X2];
+    study = [study;other];
+end
+
+function [X,study] = wideStudy(p)
+    % nestedStudy channel 1 scaled per channel plus a deterministic
+    % channel-specific disturbance, so channels differ in their components.
+    [X,study] = nestedStudy();
+    y = X(:,1);
+    X = y*(1+(0:p-1)/p)+.4*sin((1:16)'*(1:p));
+    X(:,1) = y;
 end

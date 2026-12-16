@@ -1504,9 +1504,9 @@ build: 1320 identifiers (1286 errors, 35 warnings).
 | `patworks:validation:NoScans` | error | No scans remain after exclusions; see the exclusion reasons. | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:Numeric` | error | %s requires one finite number or NaN per row. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Options` | error | Supply Name=Value pairs. | `patworks.validation.methodPerformanceApp` |
-| `patworks:validation:OutputExists` | error | Choose a new or empty report folder. | `patworks.validation.writeMethodPerformanceReport` |
+| `patworks:validation:OutputExists` | error | Choose a new or empty report folder. | `patworks.validation.writeMethodPerformanceReport`, `patworks.validation.writeSpectralPrecisionReport` |
 | `patworks:validation:PairedEvidence` | error | Supply a completed pairedModelComparison result. | `patworks.validation.writePairedModelReport` |
-| `patworks:validation:PrecisionResult` | error | Supply a result of assessSpectralPrecision. | `patworks.validation.plotSpectralPrecision` |
+| `patworks:validation:PrecisionResult` | error | Supply a result of assessSpectralPrecision. | `patworks.validation.plotSpectralPrecision`, `patworks.validation.writeSpectralPrecisionReport` |
 | `patworks:validation:RegressionDiagnostics` | error | Specimen statistics require numeric regression observations and predictions. | `patworks.validation.internal.validationDiagnostics` |
 | `patworks:validation:ReportBusy` | error | Cannot reserve this report destination. %s | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:ReportFolderNotEmpty` | error | Report output must be new or empty. *(+1 other message)* | `patworks.validation.internal.writeReportFolder` |

@@ -5,6 +5,23 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `assessSpectralPrecision` options `ByMaterial` (the estimator run on each
+  material alone within each condition: `ByMaterial.Components`,
+  `.Precision` and `.Response` with a `Material` column, and a
+  `Homogeneity` summary of the largest/smallest material variance per
+  source with an interval check for responses; the pooled tables are
+  unchanged) and `SpectralIntervals` (parametric bootstrap `Lower`/`Upper`
+  SD spectra for every source and scope, vectorised over blocks of
+  channels bounded by `MaxMemoryMB`, using the response bootstrap's draws
+  scaled per channel, so a channel equal to the response reproduces its
+  interval and the result does not depend on the block size; pointwise,
+  not simultaneous). `Components` and `Precision` gain `Lower`/`Upper`
+  columns, NaN unless requested.
+- `patworks.validation.writeSpectralPrecisionReport(R, FOLDER)`: HTML
+  report with CSV tables (design, components, precision, SD spectra,
+  planning, recommendation, averaging check, contrasts, exclusions,
+  responses and per-material tables), the `plotSpectralPrecision` figures,
+  settings and the MATLAB result, written into a new or empty folder only.
 - Demos `demoKalmanFilter` (a simulated in-line API trace with a step and a
   measurement gap: the filter against raw values, persistence and a moving
   average, with Q chosen on a development run and judged on a separate run,

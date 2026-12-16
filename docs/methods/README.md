@@ -1,6 +1,6 @@
 # Method catalogue
 
-Every public class and function of PATworks (399 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (400 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
@@ -34,7 +34,7 @@ Every public class and function of PATworks (399 in all), by namespace. Each nam
 | --- | ---: | --- |
 | [Model selection and validation](modelSelection.md) (`patworks.modelSelection`) | 27 | Folds, cross-validation, searches and screens, resampling and the choice of samples to assay. |
 | [Metrics](metrics.md) (`patworks.metrics`) | 22 | Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances. |
-| [Method validation](validation.md) (`patworks.validation`) | 12 | Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports. |
+| [Method validation](validation.md) (`patworks.validation`) | 13 | Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports. |
 | [Reports](report.md) (`patworks.report`) | 3 | One-call calibration and classification reports, and a report builder. |
 
 ## Diagnostics, monitoring and data

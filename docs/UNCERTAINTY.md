@@ -608,12 +608,16 @@ What the result holds and how to read it:
 | `AveragingCheck`, `Response.AveragingCheck` | Test the 1/m projection: means of consecutive blocks of m rescans (same material and IDs, in `AcquisitionOrder`) should vary by s²_scan/m. A `Ratio` well above 1 means drift or correlated rescans, and more scans will help less than projected |
 | `Contrasts`, `Response.Contrasts` | Each condition minus `BaselineCondition` per source, signed, on the materials measured in both |
 | `Response.Components` | The same components for the predicted result, with parametric bootstrap intervals (`NumSimulations`, `Seed`; identical to `assessMethodPerformance` on the same predictions) |
+| `Components.Lower`/`Upper`, `Precision.Lower`/`Upper` | Per-wavelength bootstrap SD limits with `SpectralIntervals=true` (NaN otherwise) |
+| `ByMaterial` | With `ByMaterial=true`: the components and precision of each material alone (`Components`, `Precision`, `Response.Components`, `Response.Precision`, each with a `Material` column) and `Homogeneity` |
 
 Assumptions to check before acting on the numbers:
 
 - **Additive, independent effects with constant variance within a
   condition.** Scatter and path length act multiplicatively, so their
-  variance grows with absorbance; very different materials violate this.
+  variance grows with absorbance; very different materials violate this,
+  and the pooled estimate is then an average that fits none of them.
+  Check with `ByMaterial=true` (below).
 - **The model is fixed.** It is never refitted. For a linear model the
   projected components equal b′Σ_f b with the full wavelength covariance of
   each source. For a nonlinear pipeline (SNV, normalised derivatives) they
@@ -626,6 +630,51 @@ Assumptions to check before acting on the numbers:
 - **Few levels, wide intervals.** Two days estimate a day variance with one
   degree of freedom per material; read `Response.Components.Upper` before
   concluding that a source is negligible.
+
+**Per material.** `ByMaterial=true` runs the same estimator on each
+material's scans alone, within each condition, and adds
+`rr.ByMaterial.Homogeneity`: for every source the largest and smallest
+material variance (for spectra the channel-mean variance, and the median of
+the per-channel ratio) and their `Ratio`. For a predicted response, `Check`
+is `"different"` when the bootstrap SD intervals of those two materials do
+not overlap, `"consistent"` when they do and `"not tested"` without
+intervals; this is a conservative screen, not a formal test. A multiplicative
+effect scales the SD with the signal. In the study above, a second
+material whose deviations are three times larger has nine times every
+component:
+
+```matlab
+second = 50 + 3*(y - 50);
+both = [study; study];
+both.Material(17:32) = "blend B";
+both.Preparation(17:32) = both.Preparation(17:32) + 100;
+byMaterial = patworks.validation.assessSpectralPrecision([y, 2*y + 7; second, 2*second + 7], both, ...
+    Model=[1; 0], ByMaterial=true, NumSimulations=0);
+byMaterial.Components.Variance(:, 1)'                        % pooled: 10 35 140 560
+byMaterial.ByMaterial.Homogeneity(:, ["Quantity" "Source" "Ratio"])  % 9 everywhere
+```
+
+**Intervals for every wavelength.** `SpectralIntervals=true` adds
+`Lower`/`Upper` SD spectra to `Components` and `Precision` (off by default:
+it refits the components NumSimulations times per channel). Every channel
+uses the same standard normal draws as the response bootstrap, scaled by its
+own fitted variances, so a channel equal to the predicted result gets the
+same interval, and the result does not depend on how channels are blocked
+(`MaxMemoryMB`, default 256, bounds the working arrays of one block). The
+draws ignore the dependence between channels: the limits hold channel by
+channel, not as a simultaneous band, and must not be combined across
+channels.
+
+**Report.** `writeSpectralPrecisionReport(rr, folder)` writes `index.html`
+(recommendation, design notes, summary tables and one figure per
+condition), a CSV per table (summaries over channels and `sd-spectra.csv`,
+the SD spectrum of every source in long form), `settings.json` and
+`assessment.mat` into a new or empty folder; it never writes into a folder
+that holds files.
+
+```matlab
+report = patworks.validation.writeSpectralPrecisionReport(rr, tempname);
+```
 
 `demoSpectralPrecision` works through a static versus moving powder-blend
 study: packing dominates the raw spectral variance, the SNV-PLS model

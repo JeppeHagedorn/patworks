@@ -60,6 +60,14 @@ function result = assessSpectralPrecision(X,study,options)
     %       Seed            - seed of those draws (default 150), private
     %                         mt19937ar stream: the global stream is untouched
     %       Confidence      - level of those intervals (default 0.95)
+    %       SpectralIntervals - also bootstrap every wavelength: Lower/Upper SD
+    %                         spectra in Components and Precision (default
+    %                         false, for speed; NaN when false)
+    %       MaxMemoryMB     - bound on the working arrays of one block of
+    %                         channels in the spectral bootstrap (default 256)
+    %       ByMaterial      - also estimate every material separately within
+    %                         each condition, with a homogeneity summary
+    %                         (default false)
     %       ColumnMap       - struct mapping canonical names to your headings,
     %                         e.g. struct('Material', "Blend", 'Preparation', "Cup")
     %
@@ -72,11 +80,13 @@ function result = assessSpectralPrecision(X,study,options)
     %       Observations    - the scans used, with their identities (and
     %                         Prediction with a Model)
     %       Components      - per source: Variance (nonnegative), SignedVariance
-    %                         (unconstrained moment estimate), SD, Boundary
-    %                         (signed estimate below zero), MeanVariance and
-    %                         Share of the channel-averaged single-scan variance
+    %                         (unconstrained moment estimate), SD, Lower and
+    %                         Upper (SpectralIntervals), Boundary (signed
+    %                         estimate below zero), MeanVariance and Share of
+    %                         the channel-averaged single-scan variance
     %       Precision       - per Scope, Preparations and Scans: Variance and SD
-    %                         spectra, RMSSD (root of the channel mean), Includes,
+    %                         spectra, Lower and Upper (SpectralIntervals),
+    %                         RMSSD (root of the channel mean), Includes,
     %                         Estimable and Reason
     %       AveragingCheck  - observed variance of means of consecutive blocks
     %                         of m rescans against the projection s2_scan/m
@@ -91,6 +101,13 @@ function result = assessSpectralPrecision(X,study,options)
     %                         first scan count meeting the target, suggested
     %                         design, cost-optimal scans per preparation and a
     %                         Decision sentence
+    %       ByMaterial      - with ByMaterial=true: Components and Precision
+    %                         (spectra) and Response.Components/Precision with
+    %                         a Material column, and Homogeneity: per condition,
+    %                         quantity and source the largest and smallest
+    %                         material variance, their Ratio and, for
+    %                         responses, a Check of their bootstrap intervals
+    %                         (empty tables otherwise)
     %       Version, Options, Axis, AxisName, AxisUnits, Units, ResponseNames,
     %       ResponseUnits
     %
@@ -135,9 +152,25 @@ function result = assessSpectralPrecision(X,study,options)
     %       includes sampling variance: the label "scan" means a different
     %       physical operation in each condition.
     %
+    %       Materials. The pooled components assume a common variance for
+    %       all materials of a condition. Scatter and path-length effects are
+    %       multiplicative, so their variance grows with absorbance, and the
+    %       pooled value of very different materials is an average that fits
+    %       none of them. ByMaterial estimates each material alone (the same
+    %       estimator on its scans); Homogeneity.Ratio is the largest over
+    %       the smallest material variance, and Check is "different" when the
+    %       bootstrap SD intervals of those two materials do not overlap (a
+    %       conservative screen, not a formal test).
+    %
     %       Intervals are parametric bootstrap percentile intervals for the
-    %       predicted responses only (draws ordered as in
-    %       assessMethodPerformance, so the two agree on the same values).
+    %       predicted responses (draws ordered as in assessMethodPerformance,
+    %       so the two agree on the same values) and, with
+    %       SpectralIntervals, for every wavelength. Every column uses the
+    %       same standard normal draws scaled by its own fitted variances, so
+    %       a channel equal to a response gets the response's interval and
+    %       the result does not depend on the channel blocks. The draws
+    %       ignore the dependence between channels: the intervals hold per
+    %       channel (pointwise), not as a simultaneous band.
     %
     %       References: ISO 5725-2:2019 and ISO 5725-3, precision of
     %       measurement methods. ICH Q2(R2) (2023), precision. Cochran WG
@@ -181,6 +214,9 @@ function result = assessSpectralPrecision(X,study,options)
         options.Seed (1,1) double {mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 150
         options.Confidence (1,1) double {mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = .95
         options.ColumnMap (1,1) struct = struct()
+        options.SpectralIntervals (1,1) logical = false
+        options.MaxMemoryMB (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBePositive} = 256
+        options.ByMaterial (1,1) logical = false
     end
     if options.NumSimulations==1
         error('patworks:validation:Simulations','Use zero for point estimates or at least two bootstrap draws.');
@@ -259,6 +295,7 @@ function result = assessSpectralPrecision(X,study,options)
     [result.Contrasts,response.Contrasts] = conditionContrasts(info.X,P,used,factors,conditions,baseline,options,sources,p,responseNames);
     result.Response = response;
     [result.Planning,result.Recommendation] = planning(estimates,conditions,p,responseNames,options);
+    result.ByMaterial = materialBreakdown(info.X,P,used,factors,conditions,options,sources,p,responseNames);
 end
 
 %% ------------------------------------------------------------------ input
@@ -508,12 +545,17 @@ function e = estimateCondition(Xc,Pc,rows,factors,options)
     e.Scopes(~scopeEstimable,:) = NaN;
     e.SignedScopes(~scopeEstimable,:) = NaN;
     e.Averaging = averagingCheck(Y,rows,id,level,V(1,:),componentEstimable(1),options.ScansPerResult);
-    % Bootstrap intervals for the predicted responses (scalar quantities).
+    % Bootstrap intervals for the predicted responses (scalar quantities)
+    % and, on request, for every wavelength.
     p = size(Xc,2);
     if options.NumSimulations>0
         for c = p+1:size(Y,2)
             [e.ComponentLower(:,c),e.ComponentUpper(:,c),e.Lower(:,c),e.Upper(:,c)] = ...
                 bootstrapColumn(e,V(:,c),options);
+        end
+        if options.SpectralIntervals && p>0
+            [e.ComponentLower(:,1:p),e.ComponentUpper(:,1:p),e.Lower(:,1:p),e.Upper(:,1:p)] = ...
+                spectralBootstrap(e,V(:,1:p),options);
         end
     end
     % Bias-free views of NaN: the reported component values.
@@ -594,6 +636,76 @@ function [cLo,cHi,sLo,sHi] = bootstrapColumn(e,estimate,options)
     sLo = sqrt(scope(:,1)); sHi = sqrt(scope(:,2));
 end
 
+function [cLo,cHi,sLo,sHi] = spectralBootstrap(e,V,options)
+    % Parametric bootstrap of every spectral column. The standard normal
+    % draws of bootstrapColumn (the same stream, seed and order) are made
+    % once and scaled per channel by the square roots of that channel's
+    % fitted variances, so channel c with the estimates of a response gets
+    % that response's draws, and nothing depends on the channel blocks.
+    % Channels are processed in blocks whose working arrays stay below
+    % MaxMemoryMB (estimate below; at least one channel per block).
+    [k,p] = size(V); rowsW = size(e.W,1);
+    cLo = nan(k,p); cHi = cLo; sLo = nan(rowsW,p); sHi = sLo;
+    B = options.NumSimulations;
+    n = e.N;
+    if n==0 || p==0, return; end
+    [scanDraws,effectDraws] = standardDraws(e,B,options.Seed);
+    % Bytes per channel and draw: the draws and about five n-row
+    % temporaries in pairMoments, the mask sums and targets, the signed
+    % and constrained solutions, and the scope values with their sort.
+    perColumn = 8*(6*n+2*numel(e.Design.Groups)+4*k+2*rowsW);
+    block = max(1,floor(options.MaxMemoryMB*2^20/(B*perColumn)));
+    tail = (1-options.Confidence)/2;
+    for first = 1:block:p
+        cols = first:min(first+block-1,p);
+        c = numel(cols);
+        root = sqrt(V(:,cols));
+        draws = zeros(n,c,B);
+        for b = 1:B
+            y = scanDraws(:,b).*root(1,:);
+            for j = 1:k-1
+                z = effectDraws{j}(:,b);
+                y = y+z(e.Id(:,j)).*root(j+1,:);
+            end
+            draws(:,:,b) = y;
+        end
+        simulated = patworks.validation.internal.fitComponents(e.Design, ...
+            patworks.validation.internal.pairMoments(e.Design,reshape(draws,n,c*B)));
+        clear draws
+        scope = reshape(e.W*simulated,rowsW,c,B);
+        simulated = reshape(simulated,k,c,B);
+        component = quantile(simulated,[tail,1-tail],3);
+        scope = quantile(scope,[tail,1-tail],3);
+        values = V(:,cols);
+        invalid = ~e.ComponentEstimable(:) | ~(values>0);
+        lower = component(:,:,1); upper = component(:,:,2);
+        lower(invalid) = NaN; upper(invalid) = NaN;
+        cLo(:,cols) = sqrt(lower); cHi(:,cols) = sqrt(upper);
+        invalid = ~e.ScopeEstimable | ~(e.W*values>0);
+        lower = scope(:,:,1); upper = scope(:,:,2);
+        lower(invalid) = NaN; upper(invalid) = NaN;
+        sLo(:,cols) = sqrt(lower); sHi(:,cols) = sqrt(upper);
+    end
+end
+
+function [scanDraws,effectDraws] = standardDraws(e,B,seed)
+    % The standard normals of bootstrapColumn, in its order: per draw, one
+    % scan error per row, then one effect per ID of each factor.
+    stream = RandStream('mt19937ar','Seed',seed);
+    f = numel(e.Groups)-1;
+    scanDraws = zeros(e.N,B);
+    effectDraws = cell(1,f);
+    for j = 1:f
+        effectDraws{j} = zeros(e.Groups(j+1),B);
+    end
+    for b = 1:B
+        scanDraws(:,b) = randn(stream,e.N,1);
+        for j = 1:f
+            effectDraws{j}(:,b) = randn(stream,e.Groups(j+1),1);
+        end
+    end
+end
+
 function a = averagingCheck(Y,rows,id,level,scanVariance,scanEstimable,scans)
     % Pooled variance of means of consecutive blocks of m rescans within
     % cells of identical material and factor IDs, against s2_scan/m.
@@ -630,17 +742,18 @@ function t = spectralComponents(e,condition,sources,p)
     share = meanVariance/sum(meanVariance);
     if any(isnan(meanVariance)), share(:) = NaN; end
     t = table(repmat(condition,k,1),sources',e.Groups',e.Varying',e.ComponentEstimable', ...
-        V,S,sqrt(V),S<0,meanVariance,share, ...
+        V,S,sqrt(V),e.ComponentLower(:,1:p),e.ComponentUpper(:,1:p),S<0,meanVariance,share, ...
         VariableNames=["Condition","Source","Groups","Varying","Estimable","Variance", ...
-        "SignedVariance","SD","Boundary","MeanVariance","Share"]);
+        "SignedVariance","SD","Lower","Upper","Boundary","MeanVariance","Share"]);
 end
 
 function t = spectralPrecision(e,condition,p)
     k = height(e.Labels);
     V = e.Scopes(:,1:p);
     t = [table(repmat(condition,k,1),VariableNames="Condition"),e.Labels, ...
-        table(e.ScopeEstimable,scopeTerms(e),V,sqrt(V),sqrt(mean(V,2)),e.Reasons, ...
-        VariableNames=["Estimable","Includes","Variance","SD","RMSSD","Reason"])];
+        table(e.ScopeEstimable,scopeTerms(e),V,sqrt(V),e.Lower(:,1:p),e.Upper(:,1:p), ...
+        sqrt(mean(V,2)),e.Reasons, ...
+        VariableNames=["Estimable","Includes","Variance","SD","Lower","Upper","RMSSD","Reason"])];
 end
 
 function text = scopeTerms(e)
@@ -721,6 +834,90 @@ function [spectral,response] = conditionContrasts(X,P,used,factors,conditions,ba
                 sources',repmat(numel(common),k,1),est,dS(:,p+r),dB(:,p+r), ...
                 VariableNames=["Baseline","Condition","Response","Source","Materials","Estimable", ...
                 "SignedDifference","Difference"])]; %#ok<AGROW>
+        end
+    end
+end
+
+%% ------------------------------------------------------------ by material
+function by = materialBreakdown(X,P,used,factors,conditions,options,sources,p,responseNames)
+    % The estimator of each condition, run on each material's scans alone.
+    by = struct('Components',table(),'Precision',table(), ...
+        'Response',struct('Components',table(),'Precision',table()),'Homogeneity',table());
+    if ~options.ByMaterial, return; end
+    q = numel(responseNames);
+    for c = 1:numel(conditions)
+        inCondition = used.Condition==conditions(c);
+        materials = unique(used.Material(inCondition),'stable');
+        estimates = cell(numel(materials),1);
+        for m = 1:numel(materials)
+            rows = inCondition & used.Material==materials(m);
+            e = estimateCondition(X(used.OriginalRow(rows),:),P(rows,:),used(rows,:),factors,options);
+            estimates{m} = e;
+            by.Components = [by.Components;withMaterial(spectralComponents(e,conditions(c),sources,p),materials(m))];
+            by.Precision = [by.Precision;withMaterial(spectralPrecision(e,conditions(c),p),materials(m))];
+            for r = 1:q
+                by.Response.Components = [by.Response.Components; ...
+                    withMaterial(responseComponents(e,conditions(c),sources,p+r,responseNames(r)),materials(m))];
+                by.Response.Precision = [by.Response.Precision; ...
+                    withMaterial(responsePrecision(e,conditions(c),p+r,responseNames(r)),materials(m))];
+            end
+        end
+        by.Homogeneity = [by.Homogeneity;homogeneity(estimates,materials,conditions(c),sources,p,responseNames)];
+    end
+end
+
+function t = withMaterial(t,material)
+    % Insert the Material column after Condition.
+    t = [t(:,1),table(repmat(material,height(t),1),VariableNames="Material"),t(:,2:end)];
+end
+
+function t = homogeneity(estimates,materials,condition,sources,p,responseNames)
+    % Largest and smallest material variance per source and quantity.
+    k = numel(sources); count = numel(materials);
+    quantities = ["Mean over channels",responseNames];
+    t = table();
+    for r = 1:numel(quantities)
+        values = nan(k,count); lower = values; upper = values;
+        spectra = cell(1,count);
+        for m = 1:count
+            e = estimates{m};
+            if r==1
+                spectra{m} = e.Variance(:,1:p);
+                values(:,m) = mean(spectra{m},2);
+            else
+                column = p+r-1;
+                values(:,m) = e.Variance(:,column);
+                lower(:,m) = e.ComponentLower(:,column);
+                upper(:,m) = e.ComponentUpper(:,column);
+            end
+        end
+        for s = 1:k
+            finite = find(isfinite(values(s,:)));
+            largest = ""; smallest = ""; high = NaN; low = NaN; ratio = NaN;
+            channelRatio = NaN; check = "not tested";
+            if numel(finite)>=2
+                [high,i] = max(values(s,finite)); [low,j] = min(values(s,finite));
+                i = finite(i); j = finite(j);
+                largest = materials(i); smallest = materials(j);
+                ratio = high/low;
+                if high==0, ratio = 1; end
+                if r==1
+                    channels = zeros(numel(finite),p);
+                    for m = 1:numel(finite)
+                        channels(m,:) = spectra{finite(m)}(s,:);
+                    end
+                    perChannel = max(channels,[],1)./min(channels,[],1);
+                    perChannel(max(channels,[],1)==0) = 1;
+                    channelRatio = median(perChannel);
+                elseif isfinite(lower(s,i)) && isfinite(upper(s,j))
+                    check = "consistent";
+                    if lower(s,i)>upper(s,j), check = "different"; end
+                end
+            end
+            t = [t;table(condition,quantities(r),sources(s),numel(finite),largest,high,smallest,low, ...
+                ratio,channelRatio,check,VariableNames=["Condition","Quantity","Source","Materials", ...
+                "LargestMaterial","LargestVariance","SmallestMaterial","SmallestVariance","Ratio", ...
+                "MedianChannelRatio","Check"])]; %#ok<AGROW>
         end
     end
 end
