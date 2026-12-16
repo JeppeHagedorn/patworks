@@ -44,6 +44,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | | Wavelet denoising | Sharp and broad features in one spectrum | `WaveletDenoiser(Wavelet="sym8")` |
 | | LOWESS, Gaussian, mean, median, modified sinc | Uneven axis, outlying points (LOWESS), simple kernel or moving filters | `LOWESSSmoother(Span=0.05)`, `GaussianSmoother(Sigma=2)`, `MeanFilter`, ... |
 | Isolated spikes (cosmic rays) | Hampel filter | Single-channel outliers in otherwise smooth spectra | `preprocessing.HampelFilter(Window=7)` |
+| | Cosmic-ray removal across acquisitions | Two or more repeat acquisitions of the same stable material; keeps narrow genuine bands | `preprocessing.removeCosmicRays(X, Groups)` |
 | Missing channels (NaN) | Interpolation along the axis | A few dead or removed channels; learns nothing from other samples | `FittedImputer(Strategy="interpolate")` |
 | Dilution or overall intensity | PQN | Samples differ by an unknown overall dilution | `preprocessing.PQN(Variables=idx)` |
 | | Band, peak, vector, range normalizers | Normalize to an internal standard band, a point, the norm or the range | `BandNormalizer(Start=a, End=b)`, `PeakNormalizer(Point=x)`, `VectorNormalizer` |
@@ -271,6 +272,53 @@ find(info.Replaced(1, :))          % channels replaced in the first spectrum
 Choose the window (in channels) and the intensity floor so that narrow genuine
 peaks survive. `Replaced`, `LocalMedian` and `RobustSigma` show the evidence
 for each replacement.
+
+### Cosmic rays across repeat acquisitions
+
+When the same stable material is measured two or more times (Raman
+acquisitions taken back to back), compare the acquisitions channel by channel
+instead of the channels of one spectrum. A narrow genuine band is present in
+every repeat and is left alone; a cosmic ray is in one acquisition only.
+`removeCosmicRays` is a function, not a step: it needs explicit acquisition
+groups and never compares rows of different groups.
+
+```matlab
+x = 1:400;
+band = 800 + 3000 ./ (1 + ((x - 200) / 1.2).^2);    % a narrow genuine band
+rng(3);
+X = round([band; 0.97 * band] + sqrt([band; 0.97 * band]) .* randn(2, 400));
+X(1, 120) = X(1, 120) + 4000;                       % cosmic ray in the first
+X(2, 300:301) = X(2, 300:301) + [2500 1800];        % two-pixel hit in the second
+[Z, info] = patworks.preprocessing.removeCosmicRays(X, ["a"; "a"]);
+disp(info.Events(:, ["OriginalRow" "FirstChannel" "Width" "Action" "Reason"]))
+isequal(Z(:, 200), X(:, 200))                       % the band apex is untouched
+```
+
+Rows are grouped by the second input (numbers, text, or for a `SpectralData`
+the name of a `Samples` column). Groups of two use `Method="pair"`: a robust
+gain and offset between the rows, a Poisson-plus-read-noise model with the
+noise of both rows (`Gain` in counts per electron, `ReadNoise` in counts),
+and a standardized excess `z`. A run of positive excess with a channel above
+`Threshold` (5) is replaced from the other row, widened by `Width` (1)
+channel; a run wider than `MaxEventWidth` (5 channels), such as a band in one
+acquisition only, and a run whose donor is itself flagged or saturated, are
+kept and reported for review. A pair whose difference is broad (a gain,
+background or composition change: noise ratio above `MaxNoiseRatio` or too
+many channels above the threshold) is refused as a whole. Groups of three or
+more use `Method="replicates"`: each row against the median of the other
+rows, repaired from the peers that are clean at that channel, each row
+separately. `Method="ubs"` reproduces the owner's upper-bound-spectrum rule
+(Zhang, Jallad and Ben-Amotz 2001) as a historical reference; it flags every
+channel of the brighter acquisition after a clean gain change.
+
+`info` keeps the input (`Original`), the masks (`Flagged`, `Replaced`,
+`Review`), donors, scales, limits, scores, and tables of events, changed
+channels and scans with a disposition and reason; `DetectOnly=true` changes
+nothing. A hit at the same channel of both acquisitions of a pair cannot be
+told from a band and is not found; with three acquisitions it can be.
+Replacing values from another acquisition makes the rows dependent, so
+compare raw and corrected results in repeatability studies. Design and
+limitations: [design/COSMIC_RAY_REMOVAL.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md).
 
 ## Missing channels
 
@@ -839,6 +887,9 @@ gives AU·nm, AU and nm; unknown input units stay unspecified).
   spectra to improve solute concentration monitoring by in situ ultraviolet
   and mid-infrared spectrometries toward isothermal local model performance.
   *Org. Process Res. Dev.* 26:3096–3105.
+- Zhang D, Jallad KN, Ben-Amotz D (2001). Stripping of cosmic spike spectral
+  artifacts using a new upper-bound spectrum algorithm. *Appl. Spectrosc.*
+  55(11):1523. <https://doi.org/10.1366/0003702011953757>
 - Eigenvector Research. Poisson scaling (`poissonscale`) documentation.
   <https://www.software.eigenvector.com/docarchive/v79/poissonscale.html>
 

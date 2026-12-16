@@ -119,6 +119,7 @@ Remove spikes, fill gaps and convert intensity units before anything else.
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`HampelFilter`](../../+patworks/+preprocessing/HampelFilter.m) | class | Replace isolated spikes with the local median | `Window`, `Threshold`, `MinDeviation` |
+| [`removeCosmicRays`](../../+patworks/+preprocessing/removeCosmicRays.m) | function | Repair cosmic-ray spikes by comparing repeat acquisitions | `Method`, `Threshold`, `Gain`, `ReadNoise`, `Width`, `MaxEventWidth`, `MaxNoiseRatio`, `MaxFlagFraction`, and 6 more |
 | [`FittedImputer`](../../+patworks/+preprocessing/FittedImputer.m) | class | Fill missing values from calibration statistics or by interpolation | `Strategy`, `FillValue`, `AllMissing` |
 | [`NonNegativeClip`](../../+patworks/+preprocessing/NonNegativeClip.m) | class | Set negative values to zero or to their absolute value | `Mode` |
 | [`IntensityConverter`](../../+patworks/+preprocessing/IntensityConverter.m) | class | Convert between absorbance, transmittance and reflectance units | `InputUnit`, `OutputUnit` |

@@ -8,6 +8,15 @@
   ],
   "entries": [
     {
+      "name": "patworks.preprocessing.removeCosmicRays",
+      "args": [
+        "ctx.X",
+        "repelem((1:12)', 2)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.preprocessing.SavGol",
       "args": [],
       "extra": [],
