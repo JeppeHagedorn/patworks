@@ -18,9 +18,12 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %       MODEL       - any fitted PATworks model or Pipeline with predict
     %       X           - raw held-out spectra (rows = samples), finite
     %       DISTURBANCE - "shift" (axis shift: a feature at a0 moves to a0+s,
-    %                     in Axis units), "gain" (X*(1+s)), "offset" (X+s)
-    %                     or "tilt" (X + s*z, z from -1 at the lower to +1 at
-    %                     the upper axis end; s in X units)
+    %                     in Axis units), "gain" (X*(1+s)), "offset" (X+s),
+    %                     "tilt" (X + s*z, z from -1 at the lower to +1 at
+    %                     the upper axis end; s in X units), "broadening"
+    %                     (Gaussian line shape of FWHM s in Axis units,
+    %                     s >= 0), "noise" (Gaussian noise of SD s in X
+    %                     units, s >= 0) or "combined" (see Combination)
     %       SEVERITY    - disturbance sizes s; sorted, duplicates removed and
     %                     0 (nominal) added when missing
     %
@@ -52,17 +55,33 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %                          seeded draw shared by all sizes; default 0)
     %       Seed             - seed of the local noise stream (default 2300)
     %       Metadata         - metadata passed to predict (default struct())
+    %       Combination      - for "combined": struct of components and their
+    %                          size per unit severity, names from
+    %                          broadening, shift, gain, offset, tilt, noise
+    %                          (default struct(): none). Applied in that
+    %                          order whatever the field order
+    %       NumRepeats       - independent noise draws (NoiseSD and the noise
+    %                          component; default 1). Repeat 1 equals the
+    %                          single-repeat study
+    %       RepeatQuantile   - quantile of the per-repeat criterion values
+    %                          that is judged (default 0.95)
     %
     %   Result (struct):
     %       Summary              - table, one row per size: Severity, Status
     %                              ("pass", "fail", "unevaluated"),
-    %                              FailureReason, NumSamples, NumPredicted,
-    %                              NumAbstained, Coverage, LostChannels,
+    %                              FailureReason, NumSamples, NumPredicted
+    %                              (finite predictions), NumAbstained,
+    %                              NumNonFinite, Coverage, LostChannels,
     %                              LostRequiredChannels, NumWithReference,
     %                              Bias, RMSEP, MeanChange, MaxAbsChange,
     %                              WorstSample, CriterionValue,
     %                              NumFailedSamples, NumAlarms, NumT2Alarms,
-    %                              NumQAlarms, NumSilentFailures, Detection
+    %                              NumQAlarms, NumSilentFailures, Detection,
+    %                              NumRepeats, NumEvaluations,
+    %                              CriterionMean, CriterionUpper,
+    %                              EdgeChannels, FailureRate, AlarmRate,
+    %                              T2AlarmRate, QAlarmRate (over
+    %                              NumEvaluations)
     %       Boundaries           - table with a "lower" and an "upper" row:
     %                              Tested, LastPassingSeverity,
     %                              FirstFailingSeverity, Resolved,
@@ -72,9 +91,13 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %       Qualified, MandatoryFailures - all sizes in MandatoryRange pass;
     %                              the sizes that do not
     %       OriginalPrediction   - n-by-1 prediction of the undisturbed X
-    %       ChallengedPrediction, Change, Abstained, FailedSample, T2, Q,
-    %       Alarm                - n-by-S per sample and size
+    %       ChallengedPrediction, Change, FailedSample, T2, Q,
+    %       Alarm                - n-by-S-by-NumRepeats per sample, size and
+    %                              repeat (n-by-S with one repeat)
+    %       Abstained            - n-by-S per sample and size
     %       LostChannelIndex     - 1-by-S cell of the channels without support
+    %       EdgeChannelIndex     - 1-by-S cell of the broadening edge channels
+    %       RepeatCriterion      - S-by-NumRepeats criterion value per repeat
     %       Limits               - T2 and Q limits and their Confidence
     %       NominalIdentityError - largest |challenged - original| at size 0
     %       Design               - everything that defines the study (for
@@ -91,10 +114,28 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %       Before the sweep, every non-required channel is replaced by
     %       another value and the predictions must not change
     %       (patworks:validation:RequiredChannelsInfluence otherwise).
+    %       A broadening convolves each spectrum on Axis with a Gaussian of
+    %       FWHM s (sigma = s/(2*sqrt(2*log(2)))), truncated at 8 sigma and
+    %       renormalised to unit sum; at the axis ends the kernel is cut and
+    %       renormalised (no wrap-around, no extrapolation) and a channel
+    %       with more than 0.1 % of its kernel outside the measured range is
+    %       reported as an edge channel. A noise of size s adds s times a
+    %       standard normal draw; repeat r draws it from substream 2r of the
+    %       local mrg32k3a stream (Seed) and NoiseSD from substream 2r-1,
+    %       the same draws at every size, so the grid order does not change
+    %       any result. "combined" applies the components of Combination,
+    %       each of size coefficient*s, in the physical order broadening,
+    %       shift, gain, offset, tilt, noise (gain then offset gives
+    %       (1+g)*X + o). With several repeats a size is judged on the
+    %       RepeatQuantile quantile of its per-repeat criterion values
+    %       (CriterionUpper = CriterionValue); counts are pooled over the
+    %       repeats.
     %       Size 0 passes X unchanged, so without NoiseSD the nominal
     %       predictions equal the original ones exactly.
-    %       A size fails when its criterion value exceeds Limit or its
-    %       coverage is below MinCoverage. A failed sample has |change| (or,
+    %       A size fails when its criterion value exceeds Limit, its
+    %       coverage is below MinCoverage or any prediction is NaN or Inf.
+    %       A non-finite prediction is a failed sample, is not covered and
+    %       is left out of the criterion, bias and RMSEP. A failed sample has |change| (or,
     %       for MaxRMSEP, |prediction - Y|) above Limit; it is silent when
     %       neither its T² (prediction limit for new rows) nor its Q exceeds
     %       its limit. The passing range ends at the first size on each side
@@ -112,13 +153,14 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     %       disp(r.Summary(:, ["Severity" "Status" "MaxAbsChange" "RMSEP" "NumAlarms" "NumSilentFailures"]))
     %       disp(r.Boundaries)
     %
-    %   See also compareChallenges, propagateSpectralUncertainty,
+    %   See also compareChallenges, plotChallenge, propagateSpectralUncertainty,
     %       patworks.outliers.HotellingT2, patworks.outliers.QResiduals
 
     arguments
         fittedModel
         X {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty}
-        disturbance {mustBeTextScalar, mustBeMember(disturbance, ["shift", "gain", "offset", "tilt"])}
+        disturbance {mustBeTextScalar, mustBeMember(disturbance, ["shift", "gain", "offset", "tilt", ...
+            "broadening", "noise", "combined"])}
         severity {mustBeNumeric, mustBeReal, mustBeFinite, mustBeNonempty, mustBeVector}
         options.Limit (1,1) double {mustBeReal} = NaN
         options.Criterion {mustBeTextScalar, mustBeMember(options.Criterion, ["MaxAbsChange", "MaxRMSEP"])} = "MaxAbsChange"
@@ -137,6 +179,10 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
         options.NoiseSD (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
         options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.Metadata (1,1) struct = struct()
+        options.Combination (1,1) struct = struct()
+        options.NumRepeats (1,1) double {mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 1
+        options.RepeatQuantile (1,1) double {mustBeReal, mustBeFinite, ...
+            mustBeGreaterThan(options.RepeatQuantile, 0), mustBeLessThanOrEqual(options.RepeatQuantile, 1)} = 0.95
     end
 
     if ~(isfinite(options.Limit) && options.Limit > 0)
@@ -155,10 +201,12 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     limit = options.Limit;
     X = double(patworks.internal.matrix(X));
     [N, P] = size(X);
-    xAxis = resolveAxis(options, P, kind);
+    names = componentNames();
+    coefficients = resolveCombination(kind, options.Combination, names);
+    xAxis = resolveAxis(options, P, coefficients, names);
     required = resolveRequired(options.RequiredChannels, P);
 
-    [grid, nominalAdded] = resolveGrid(severity, kind);
+    [grid, nominalAdded] = resolveGrid(severity, coefficients, names);
     S = numel(grid);
     nominalIndex = find(grid == 0, 1);
 
@@ -206,35 +254,44 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     [detectors, limits] = fitDetectors(fittedModel, X, options, P, xAxis);
     diagnosticsAvailable = ~isempty(detectors);
 
-    noise = zeros(N, P);
-    if options.NoiseSD > 0
-        stream = patworks.internal.mcStreams(options.Seed, 1);
-        noise = options.NoiseSD * randn(stream, N, P);
+    % Repeat r draws the detector noise (NoiseSD) from substream 2r-1 and
+    % the noise component from substream 2r, the same draws at every
+    % severity. Without a random element one repeat is computed and copied.
+    R = options.NumRepeats;
+    stochastic = options.NoiseSD > 0 || coefficients(names == "noise") ~= 0;
+    computed = 1;
+    if stochastic
+        computed = R;
     end
 
     tiltGrid = zeros(1, P);
-    if kind == "tilt"
+    if coefficients(names == "tilt") ~= 0
         low = min(xAxis);
         high = max(xAxis);
         tiltGrid = (xAxis - (low + high) / 2) / ((high - low) / 2);
     end
 
-    challenged = NaN(N, S);
+    challenged = NaN(N, S, R);
     abstained = false(N, S);
-    T2 = NaN(N, S);
-    Q = NaN(N, S);
+    T2 = NaN(N, S, R);
+    Q = NaN(N, S, R);
     lostIndex = cell(1, S);
+    edgeIndex = cell(1, S);
     lostCount = zeros(S, 1);
     lostRequired = zeros(S, 1);
+    edgeCount = zeros(S, 1);
     for k = 1:S
-        [Xs, lost] = disturb(X, kind, grid(k), xAxis, tiltGrid);
+        sizes = coefficients * grid(k);
+        [Xd, lost, edge] = disturb(X, sizes, xAxis, tiltGrid);
         lostIndex{k} = find(lost);
+        edgeIndex{k} = find(edge);
         lostCount(k) = nnz(lost);
+        edgeCount(k) = nnz(edge);
         lostRequired(k) = nnz(lost & required);
         if lostRequired(k) > 0
             if options.EdgePolicy == "error"
                 error('patworks:validation:UnsupportedAxis', ...
-                    ['A shift of %g loses %d required channel(s) at the edge of the measured ' ...
+                    ['The shift at severity %g loses %d required channel(s) at the edge of the measured ' ...
                     'axis; there is no support to interpolate from. Narrow the severity grid, ' ...
                     'declare fewer RequiredChannels or use EdgePolicy="abstain".'], ...
                     grid(k), lostRequired(k));
@@ -243,52 +300,75 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
             continue
         end
         fill = lost & ~required;
-        Xs(:, fill) = X(:, fill);
-        Xs = Xs + noise;
-        prediction = double(predictRows(fittedModel, Xs, options.Metadata));
-        challenged(:, k) = prediction(:, options.Response);
-        if diagnosticsAvailable
-            T2(:, k) = detectors{1}.predictResiduals(Xs, Metadata=options.Metadata);
-            Q(:, k) = detectors{2}.predictResiduals(Xs, Metadata=options.Metadata);
+        noiseSize = sizes(names == "noise");
+        for r = 1:computed
+            Xs = Xd;
+            if noiseSize ~= 0
+                Xs = Xs + noiseSize * randn(patworks.internal.mcStreams(options.Seed, 2 * r), N, P);
+            end
+            Xs(:, fill) = X(:, fill);
+            if options.NoiseSD > 0
+                Xs = Xs + options.NoiseSD * ...
+                    randn(patworks.internal.mcStreams(options.Seed, 2 * r - 1), N, P);
+            end
+            prediction = double(predictRows(fittedModel, Xs, options.Metadata));
+            challenged(:, k, r) = prediction(:, options.Response);
+            if diagnosticsAvailable
+                T2(:, k, r) = detectors{1}.predictResiduals(Xs, Metadata=options.Metadata);
+                Q(:, k, r) = detectors{2}.predictResiduals(Xs, Metadata=options.Metadata);
+            end
         end
+    end
+    if computed < R
+        challenged = repmat(challenged(:, :, 1), 1, 1, R);
+        T2 = repmat(T2(:, :, 1), 1, 1, R);
+        Q = repmat(Q(:, :, 1), 1, 1, R);
     end
 
     change = challenged - original;
-    predicted = ~abstained;
-    residual = NaN(N, S);
+    % A scan that was not abstained but whose prediction is NaN or Inf
+    % (for example a log or SNV step meeting a negative or flat spectrum)
+    % delivered no usable result: it is a failed scan, not covered.
+    evaluated = repmat(~abstained, 1, 1, R);
+    nonFinite = evaluated & ~isfinite(challenged);
+    covered = evaluated & ~nonFinite;
+    residual = NaN(N, S, R);
     if ~isempty(y)
         residual = challenged - y;
     end
     if criterion == "MaxAbsChange"
-        failed = predicted & abs(change) > limit;
+        failed = (covered & abs(change) > limit) | nonFinite;
     else
-        failed = predicted & hasReference & abs(residual) > limit;
+        failed = (covered & hasReference & abs(residual) > limit) | nonFinite;
     end
-    alarm = false(N, S);
+    alarm = false(N, S, R);
     if diagnosticsAvailable
-        alarm = predicted & (T2 > limits.T2 | Q > limits.Q);
+        alarm = evaluated & (T2 > limits.T2 | Q > limits.Q);
     end
 
-    summary = summarize(grid, challenged, change, residual, predicted, ...
+    [summary, repeatCriterion] = summarize(grid, change, residual, evaluated, covered, ...
         hasReference, failed, alarm, T2, Q, limits, diagnosticsAvailable, criterion, limit, ...
-        options.MinCoverage, lostCount, lostRequired);
+        options.MinCoverage, lostCount, lostRequired, edgeCount, options.RepeatQuantile);
 
     passes = summary.Status == "pass";
-    [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex);
+    [boundaries, passingRange] = boundaryTable(grid, summary.Status, nominalIndex);
     inMandatory = grid >= mandatory(1) & grid <= mandatory(2);
     mandatoryFailures = grid(inMandatory & ~passes.');
 
-    nominalIdentityError = max(abs(challenged(:, nominalIndex) - original));
+    nominalIdentityError = max(abs(challenged(:, nominalIndex, :) - original), [], 'all');
 
     design = struct( ...
         'Study', "challengeModel", ...
         'Disturbance', kind, ...
         'SeverityUnits', severityUnits(kind, string(options.AxisUnits)), ...
+        'Combination', cell2struct(num2cell(coefficients(:)), cellstr(names(:)), 1), ...
+        'Order', strjoin(names, " -> "), ...
         'Severity', grid, ...
         'NominalAdded', nominalAdded, ...
         'Axis', xAxis, ...
         'AxisUnits', string(options.AxisUnits), ...
-        'Interpolation', "linear on Axis; no extrapolation, no wrapping", ...
+        'Interpolation', "shift: linear on Axis; broadening: Gaussian kernel on Axis " + ...
+            "truncated at 8 sigma and renormalised at the axis ends; no extrapolation, no wrapping", ...
         'RequiredChannels', required, ...
         'EdgePolicy', string(options.EdgePolicy), ...
         'Criterion', criterion, ...
@@ -298,7 +378,10 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
         'Response', options.Response, ...
         'NoiseSD', options.NoiseSD, ...
         'Seed', options.Seed, ...
-        'RandomStream', "mrg32k3a, substream 1; one noise draw shared by every severity", ...
+        'NumRepeats', R, ...
+        'RepeatQuantile', options.RepeatQuantile, ...
+        'RandomStream', "mrg32k3a; repeat r: NoiseSD from substream 2r-1, the noise " + ...
+            "component from substream 2r; the same draws at every severity", ...
         'Confidence', options.Confidence, ...
         'Diagnostics', diagnosticsLabel(diagnosticsAvailable), ...
         'NumSamples', N, ...
@@ -324,11 +407,52 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
         'DiagnosticsAvailable', diagnosticsAvailable, ...
         'Limits', limits, ...
         'LostChannelIndex', {lostIndex}, ...
+        'EdgeChannelIndex', {edgeIndex}, ...
+        'RepeatCriterion', repeatCriterion, ...
         'NominalIdentityError', nominalIdentityError, ...
         'Design', design);
 end
 
-function xAxis = resolveAxis(options, P, kind)
+function names = componentNames()
+    % The components in the physical order they are applied: line shape,
+    % axis, intensity, baseline, detector.
+    names = ["broadening", "shift", "gain", "offset", "tilt", "noise"];
+end
+
+function coefficients = resolveCombination(kind, combination, names)
+    % Size of each component per unit severity, in componentNames order.
+    given = string(fieldnames(combination));
+    coefficients = zeros(1, numel(names));
+    if kind ~= "combined"
+        if ~isempty(given)
+            error('patworks:validation:InvalidCombination', ...
+                'Combination applies only to the "combined" disturbance, not to "%s".', kind);
+        end
+        coefficients(names == kind) = 1;
+        return
+    end
+    if isempty(given)
+        error('patworks:validation:InvalidCombination', ...
+            ['A "combined" disturbance needs Combination=struct(name, coefficient, ...) ' ...
+            'with names from %s.'], strjoin(names, ", "));
+    end
+    unknown = given(~ismember(given, names));
+    if ~isempty(unknown)
+        error('patworks:validation:InvalidCombination', ...
+            'Unknown Combination component(s) %s; use %s.', strjoin(unknown.', ", "), strjoin(names, ", "));
+    end
+    for k = 1:numel(given)
+        value = combination.(char(given(k)));
+        if ~(isnumeric(value) && isreal(value) && isscalar(value) && isfinite(value))
+            error('patworks:validation:InvalidCombination', ...
+                'Combination.%s must be a real, finite numeric scalar (its size per unit severity).', ...
+                given(k));
+        end
+        coefficients(names == given(k)) = double(value);
+    end
+end
+
+function xAxis = resolveAxis(options, P, coefficients, names)
     if isempty(options.Axis)
         if isfield(options.Metadata, 'XAxis') && isnumeric(options.Metadata.XAxis) && ...
                 numel(options.Metadata.XAxis) == P && all(isfinite(options.Metadata.XAxis))
@@ -343,12 +467,13 @@ function xAxis = resolveAxis(options, P, kind)
         end
         xAxis = reshape(double(options.Axis), 1, P);
     end
-    if any(kind == ["shift", "tilt"])
+    usesAxis = ismember(names, ["broadening", "shift", "tilt"]) & coefficients ~= 0;
+    if any(usesAxis)
         steps = diff(xAxis);
         if P < 2 || ~(all(steps > 0) || all(steps < 0))
             error('patworks:validation:UnsupportedAxis', ...
                 ['A %s needs a strictly increasing or decreasing axis of at least two ' ...
-                'channels; this axis has repeated or unordered values.'], kind);
+                'channels; this axis has repeated or unordered values.'], strjoin(names(usesAxis), " and "));
         end
     end
 end
@@ -375,15 +500,24 @@ function required = resolveRequired(channels, P)
     end
 end
 
-function [grid, nominalAdded] = resolveGrid(severity, kind)
+function [grid, nominalAdded] = resolveGrid(severity, coefficients, names)
     grid = unique(reshape(double(severity), 1, []));
     nominalAdded = ~any(grid == 0);
     if nominalAdded
         grid = unique([grid, 0]);
     end
-    if kind == "gain" && any(grid <= -1)
+    if any(coefficients(names == "gain") * grid <= -1)
         error('patworks:validation:InvalidSeverity', ...
-            'A gain severity s scales X by 1+s, so s must be greater than -1.');
+            'A gain of size g scales X by 1+g, so every gain size must be greater than -1.');
+    end
+    if any(coefficients(names == "broadening") * grid < 0)
+        error('patworks:validation:InvalidSeverity', ...
+            ['A broadening size is the FWHM of the instrument line shape, so it must be ' ...
+            'nonnegative: give severities of one sign.']);
+    end
+    if any(coefficients(names == "noise") * grid < 0)
+        error('patworks:validation:InvalidSeverity', ...
+            'A noise size is a standard deviation, so it must be nonnegative: give severities of one sign.');
     end
 end
 
@@ -399,29 +533,65 @@ function mandatory = resolveMandatory(range)
     mandatory = reshape(double(range), 1, 2);
 end
 
-function [Xs, lost] = disturb(X, kind, s, xAxis, tiltGrid)
+function [Xs, lost, edge] = disturb(X, sizes, xAxis, tiltGrid)
+    % The deterministic components, in physical order (componentNames):
+    % broadening, shift, gain, offset, tilt. The noise is added by the
+    % caller. A component of size 0 is skipped, so size 0 everywhere
+    % returns the raw spectra untouched.
     P = size(X, 2);
     lost = false(1, P);
-    if s == 0
-        Xs = X;   % nominal: the raw spectra, untouched
-        return
+    edge = false(1, P);
+    Xs = X;
+    if sizes(1) ~= 0
+        [Xs, edge] = broaden(Xs, sizes(1), xAxis);
     end
-    switch kind
-        case "shift"
-            % The challenged instrument reports at axis value a what the
-            % reference instrument measured at a - s.
-            source = xAxis - s;
-            lost = source < min(xAxis) | source > max(xAxis);
-            [sortedAxis, order] = sort(xAxis);
-            Xs = interp1(sortedAxis(:), X(:, order).', source(:), 'linear').';
-            Xs(:, lost) = NaN;
-        case "gain"
-            Xs = X * (1 + s);
-        case "offset"
-            Xs = X + s;
-        otherwise % "tilt"
-            Xs = X + s * tiltGrid;
+    if sizes(2) ~= 0
+        % The challenged instrument reports at axis value a what the
+        % reference instrument measured at a - s.
+        source = xAxis - sizes(2);
+        lost = source < min(xAxis) | source > max(xAxis);
+        [sortedAxis, order] = sort(xAxis);
+        Xs = interp1(sortedAxis(:), Xs(:, order).', source(:), 'linear').';
+        Xs(:, lost) = NaN;
     end
+    if sizes(3) ~= 0
+        Xs = Xs * (1 + sizes(3));
+    end
+    if sizes(4) ~= 0
+        Xs = Xs + sizes(4);
+    end
+    if sizes(5) ~= 0
+        Xs = Xs + sizes(5) * tiltGrid;
+    end
+end
+
+function [Xs, edge] = broaden(X, fwhm, xAxis)
+    % Gaussian line shape of full width at half maximum FWHM (axis units)
+    % on the axis: x_s(a_j) = sum_k w_jk x(a_k), with w_jk proportional to
+    % K(a_j - a_k) times the width of channel k, truncated at 8 sigma and
+    % renormalised to unit sum, so at the axis ends the kernel is cut and
+    % renormalised (no wrap-around, no extrapolation). A channel is an edge
+    % channel when more than 0.1 % of its continuous kernel lies outside
+    % the measured range.
+    sigma = fwhm / (2 * sqrt(2 * log(2)));
+    a = reshape(xAxis, [], 1);
+    P = numel(a);
+    spacing = abs(diff(a));
+    widths = ([spacing(1); spacing] + [spacing; spacing(end)]) / 2;
+    radius = 8 * sigma;
+    [rows, cols, weights] = deal(cell(P, 1));
+    for j = 1:P
+        near = find(abs(a - a(j)) <= radius);
+        w = exp(-(a(near) - a(j)) .^ 2 / (2 * sigma ^ 2)) .* widths(near);
+        rows{j} = repmat(j, numel(near), 1);
+        cols{j} = near;
+        weights{j} = w / sum(w);
+    end
+    W = sparse(vertcat(rows{:}), vertcat(cols{:}), vertcat(weights{:}), P, P);
+    Xs = full(X * W.');
+    outside = 0.5 * erfc((a - min(a)) / (sigma * sqrt(2))) + ...
+        0.5 * erfc((max(a) - a) / (sigma * sqrt(2)));
+    edge = reshape(outside > 1e-3, 1, P);
 end
 
 function [detectors, limits] = fitDetectors(model, X, options, P, xAxis)
@@ -458,61 +628,77 @@ function [detectors, limits] = fitDetectors(model, X, options, P, xAxis)
     limits.Q = q.CriticalValue;
 end
 
-function summary = summarize(grid, challenged, change, residual, predicted, ...
+function [summary, repeatCriterion] = summarize(grid, change, residual, evaluated, covered, ...
         hasReference, failed, alarm, T2, Q, limits, diagnosticsAvailable, criterion, limit, ...
-        minCoverage, lostCount, lostRequired)
-    [N, S] = size(challenged);
-    numPredicted = sum(predicted, 1).';
-    numAbstained = N - numPredicted;
-    coverage = numPredicted / N;
-    withReference = predicted & hasReference;
-    numWithReference = sum(withReference, 1).';
-    [bias, rmsep, meanChange, maxAbsChange, worst, criterionValue] = deal(NaN(S, 1));
+        minCoverage, lostCount, lostRequired, edgeCount, quantileLevel)
+    % Arrays are scans x severities x repeats. Counts other than NumSamples
+    % and NumAbstained are scan-repeats pooled over the repeats; with one
+    % repeat they are scan counts.
+    [N, S, R] = size(change);
+    numEvaluations = reshape(sum(evaluated, [1 3]), S, 1);
+    numPredicted = reshape(sum(covered, [1 3]), S, 1);
+    numNonFinite = numEvaluations - numPredicted;
+    numAbstained = N - numEvaluations / R;
+    coverage = numPredicted / (N * R);
+    withReference = covered & hasReference;
+    numWithReference = reshape(sum(withReference, [1 3]), S, 1);
+    [bias, rmsep, meanChange, maxAbsChange, worst] = deal(NaN(S, 1));
+    [criterionMean, criterionUpper] = deal(NaN(S, 1));
     [numAlarms, numT2, numQ, numSilent] = deal(NaN(S, 1));
-    numFailed = sum(failed, 1).';
+    numFailed = reshape(sum(failed, [1 3]), S, 1);
+    repeatCriterion = NaN(S, R);
     status = strings(S, 1);
     reason = strings(S, 1);
     detection = strings(S, 1);
     for k = 1:S
-        rows = predicted(:, k);
-        if any(rows)
-            meanChange(k) = mean(change(rows, k));
-            % Abstained rows are NaN, which max ignores.
-            [maxAbsChange(k), worst(k)] = max(abs(change(:, k)));
+        rows = covered(:, k, :);
+        if any(rows, 'all')
+            values = change(:, k, :);
+            meanChange(k) = mean(values(rows));
+            % Scan-repeats without a finite prediction are excluded.
+            magnitude = abs(values(:));
+            magnitude(~rows(:)) = NaN;
+            [maxAbsChange(k), at] = max(magnitude);
+            worst(k) = mod(at - 1, N) + 1;
         end
-        refRows = withReference(:, k);
-        if any(refRows)
-            errors = residual(refRows, k);
+        refRows = withReference(:, k, :);
+        if any(refRows, 'all')
+            errors = residual(:, k, :);
+            errors = errors(refRows);
             bias(k) = mean(errors);
             rmsep(k) = sqrt(mean(errors .^ 2));
         end
-        if criterion == "MaxAbsChange"
-            criterionValue(k) = maxAbsChange(k);
-        else
-            criterionValue(k) = rmsep(k);
+        for r = 1:R
+            if criterion == "MaxAbsChange"
+                repeatRows = covered(:, k, r);
+                if any(repeatRows)
+                    repeatCriterion(k, r) = max(abs(change(repeatRows, k, r)));
+                end
+            else
+                repeatRows = withReference(:, k, r);
+                if any(repeatRows)
+                    repeatCriterion(k, r) = sqrt(mean(residual(repeatRows, k, r) .^ 2));
+                end
+            end
         end
-        criterionFails = criterionValue(k) > limit;
-        coverageFails = coverage(k) < minCoverage;
-        if criterionFails && coverageFails
+        [criterionMean(k), criterionUpper(k)] = repeatSummary(repeatCriterion(k, :), quantileLevel);
+        failing = ["criterion" "coverage" "non-finite prediction"];
+        failing = failing([criterionUpper(k) > limit, coverage(k) < minCoverage, ...
+            numNonFinite(k) > 0]);
+        if ~isempty(failing)
             status(k) = "fail";
-            reason(k) = "criterion, coverage";
-        elseif criterionFails
-            status(k) = "fail";
-            reason(k) = "criterion";
-        elseif coverageFails
-            status(k) = "fail";
-            reason(k) = "coverage";
-        elseif isnan(criterionValue(k))
+            reason(k) = strjoin(failing, ", ");
+        elseif isnan(criterionUpper(k))
             status(k) = "unevaluated";
             reason(k) = "no prediction to judge";
         else
             status(k) = "pass";
         end
         if diagnosticsAvailable
-            numAlarms(k) = nnz(alarm(:, k));
-            numT2(k) = nnz(rows & T2(:, k) > limits.T2);
-            numQ(k) = nnz(rows & Q(:, k) > limits.Q);
-            numSilent(k) = nnz(failed(:, k) & ~alarm(:, k));
+            numAlarms(k) = nnz(alarm(:, k, :));
+            numT2(k) = nnz(evaluated(:, k, :) & T2(:, k, :) > limits.T2);
+            numQ(k) = nnz(evaluated(:, k, :) & Q(:, k, :) > limits.Q);
+            numSilent(k) = nnz(failed(:, k, :) & ~alarm(:, k, :));
         end
         if numFailed(k) == 0
             detection(k) = "";
@@ -526,19 +712,46 @@ function summary = summarize(grid, challenged, change, residual, predicted, ...
             detection(k) = "detected";
         end
     end
+    % The criterion judged is the upper quantile over the repeats (with
+    % one repeat, the single value).
+    criterionValue = criterionUpper;
     numSamples = repmat(N, S, 1);
+    numRepeats = repmat(R, S, 1);
+    % Rates of the plot's second panel; 0/0 (nothing evaluated) is NaN.
+    failureRate = numFailed ./ numEvaluations;
+    alarmRate = numAlarms ./ numEvaluations;
+    t2Rate = numT2 ./ numEvaluations;
+    qRate = numQ ./ numEvaluations;
     summary = table(grid(:), status, reason, numSamples, numPredicted, numAbstained, ...
-        coverage, lostCount, lostRequired, numWithReference, bias, rmsep, meanChange, ...
+        numNonFinite, coverage, lostCount, lostRequired, numWithReference, bias, rmsep, meanChange, ...
         maxAbsChange, worst, criterionValue, numFailed, numAlarms, numT2, numQ, numSilent, ...
-        detection, 'VariableNames', {'Severity', 'Status', 'FailureReason', 'NumSamples', ...
-        'NumPredicted', 'NumAbstained', 'Coverage', 'LostChannels', 'LostRequiredChannels', ...
-        'NumWithReference', 'Bias', 'RMSEP', 'MeanChange', 'MaxAbsChange', 'WorstSample', ...
-        'CriterionValue', 'NumFailedSamples', 'NumAlarms', 'NumT2Alarms', 'NumQAlarms', ...
-        'NumSilentFailures', 'Detection'});
+        detection, numRepeats, numEvaluations, criterionMean, criterionUpper, edgeCount, ...
+        failureRate, alarmRate, t2Rate, qRate, 'VariableNames', {'Severity', 'Status', ...
+        'FailureReason', 'NumSamples', 'NumPredicted', 'NumAbstained', 'NumNonFinite', ...
+        'Coverage', 'LostChannels', 'LostRequiredChannels', 'NumWithReference', 'Bias', ...
+        'RMSEP', 'MeanChange', 'MaxAbsChange', 'WorstSample', 'CriterionValue', ...
+        'NumFailedSamples', 'NumAlarms', 'NumT2Alarms', 'NumQAlarms', 'NumSilentFailures', ...
+        'Detection', 'NumRepeats', 'NumEvaluations', 'CriterionMean', 'CriterionUpper', ...
+        'EdgeChannels', 'FailureRate', 'AlarmRate', 'T2AlarmRate', 'QAlarmRate'});
 end
 
-function [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex)
+function [average, upper] = repeatSummary(values, quantileLevel)
+    % Mean and upper empirical quantile (the ceil(q*R)-th smallest value,
+    % no interpolation) of the per-repeat criterion values.
+    values = sort(values(~isnan(values)));
+    average = NaN;
+    upper = NaN;
+    if isempty(values)
+        return
+    end
+    average = mean(values);
+    position = max(1, ceil(quantileLevel * numel(values) - 1e-9));
+    upper = values(position);
+end
+
+function [boundaries, passingRange] = boundaryTable(grid, status, nominalIndex)
     S = numel(grid);
+    passes = status == "pass";
     sides = {nominalIndex - 1:-1:1, nominalIndex + 1:S};
     names = ["lower"; "upper"];
     [tested, resolved] = deal(false(2, 1));
@@ -577,7 +790,11 @@ function [boundaries, passingRange] = boundaryTable(grid, passes, nominalIndex)
             lastPass(side) = grid(steps(failedAt - 1));
         end
         beyond(side) = nnz(passes(steps(failedAt + 1:end)));
-        interpretation(side) = sprintf("passes to %g, fails at %g", lastPass(side), firstFail(side));
+        ending = "fails";
+        if status(steps(failedAt)) == "unevaluated"
+            ending = "is unevaluated";
+        end
+        interpretation(side) = sprintf("passes to %g, %s at %g", lastPass(side), ending, firstFail(side));
         if beyond(side) > 0
             interpretation(side) = interpretation(side) + sprintf( ...
                 "; %d later pass(es) do not extend the range", beyond(side));
@@ -601,8 +818,17 @@ function units = severityUnits(kind, axisUnits)
             units = "relative gain (X multiplied by 1 + s)";
         case "offset"
             units = "X units";
-        otherwise
+        case "tilt"
             units = "X units at the upper axis end (-s at the lower end)";
+        case "broadening"
+            units = "FWHM in axis units";
+            if strlength(axisUnits) > 0
+                units = "FWHM in " + axisUnits;
+            end
+        case "noise"
+            units = "noise SD in X units";
+        otherwise
+            units = "common scale: each component's size is its Combination coefficient times s";
     end
 end
 

@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1325 identifiers (1291 errors, 36 warnings).
+build: 1326 identifiers (1292 errors, 36 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1486,7 +1486,8 @@ build: 1325 identifiers (1291 errors, 36 warnings).
 | `patworks:validation:Input` | error | Supply a study table or a table filename. *(+4 other messages)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Interrupted` | error | The assessment was interrupted (InterruptFcn returned true); no result was made. | `patworks.validation.internal.checkInterrupt` |
 | `patworks:validation:InterruptFcn` | error | InterruptFcn must return true (stop) or false (go on). *(+1 other message)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.internal.checkInterrupt` |
-| `patworks:validation:InvalidChallengeResult` | error | The result for %s is not a result of patworks.validation.challengeModel. | `patworks.validation.compareChallenges` |
+| `patworks:validation:InvalidChallengeResult` | error | The result for %s is not a result of patworks.validation.challengeModel. *(+1 other message)* | `patworks.validation.compareChallenges`, `patworks.validation.plotChallenge` |
+| `patworks:validation:InvalidCombination` | error | Combination applies only to the "combined" disturbance, not to "%s". *(+3 other messages)* | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidFeatureSchema` | error | Supply a fitted FeatureSchema. | `patworks.validation.writeModelReport` |
 | `patworks:validation:InvalidLimit` | error | Give the prespecified criterion limit as Limit=L, a positive finite number. | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidMandatoryRange` | error | MandatoryRange must be [low high] with low \<= 0 \<= high. | `patworks.validation.challengeModel` |
@@ -1495,7 +1496,7 @@ build: 1325 identifiers (1291 errors, 36 warnings).
 | `patworks:validation:InvalidRequiredChannels` | error | RequiredChannels must be channel indices in 1..%d or a logical mask of %d channels. *(+1 other message)* | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidResponse` | error | MODEL returned %d-by-%d predictions for %d rows; Response=%d is not available. | `patworks.validation.challengeModel` |
 | `patworks:validation:InvalidResponses` | error | The report requires numeric continuous responses. | `patworks.validation.writeModelReport` |
-| `patworks:validation:InvalidSeverity` | error | A gain severity s scales X by 1+s, so s must be greater than -1. | `patworks.validation.challengeModel` |
+| `patworks:validation:InvalidSeverity` | error | A gain of size g scales X by 1+g, so every gain size must be greater than -1. *(+2 other messages)* | `patworks.validation.challengeModel` |
 | `patworks:validation:Limit` | error | Supply nonnegative finite limits and a positive Deming variance ratio. *(+2 other messages)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:Mapping` | error | Use canonical study field names in ColumnMap. *(+2 other messages)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Material` | error | Supply a Material column: only scans of a common material are contrasted. | `patworks.validation.assessSpectralPrecision` |

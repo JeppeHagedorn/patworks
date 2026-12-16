@@ -32,10 +32,14 @@ function comparison = compareChallenges(resultA, resultB, options)
     %
     %   Notes:
     %       The two results must share the data fingerprint and references,
-    %       the disturbance, severity grid, axis, noise and seed, criterion,
+    %       the disturbance and its combination, severity grid, axis, noise,
+    %       seed, number of repeats and their quantile, criterion,
     %       limit, mandatory range, coverage rule and confidence;
     %       otherwise patworks:validation:ChallengeMismatch. Their required
-    %       channels may differ (they belong to the procedure). The number of
+    %       channels may differ (they belong to the procedure), and so may
+    %       Response: it is a column index of each model's own predictions,
+    %       which can differ between procedures; the response itself is
+    %       matched through the references (when given). The number of
     %       severities or criteria passed is reported but never used to rank.
     %       Without references both qualified procedures share rank 1.
     %
@@ -144,8 +148,9 @@ function requireChallenge(result, name)
 end
 
 function requireSameDesign(a, b)
-    fields = ["Disturbance", "Severity", "Axis", "AxisUnits", "EdgePolicy", "Criterion", ...
-        "Limit", "MandatoryRange", "MinCoverage", "NoiseSD", "Seed", "Confidence", ...
+    fields = ["Disturbance", "Combination", "Severity", "Axis", "AxisUnits", "EdgePolicy", "Criterion", ...
+        "Limit", "MandatoryRange", "MinCoverage", "NoiseSD", "Seed", "NumRepeats", ...
+        "RepeatQuantile", "Confidence", ...
         "NumSamples", "NumChannels", "DataFingerprint", "References"];
     different = fields(arrayfun(@(f) ~isequaln(a.(f), b.(f)), fields));
     if ~isempty(different)

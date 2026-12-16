@@ -777,7 +777,7 @@
     "inputs": [
       {"name": "fittedModel", "kind": "required"},
       {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
-      {"name": "disturbance", "kind": "required", "type": ["choices={'shift','gain','offset','tilt'}"]},
+      {"name": "disturbance", "kind": "required", "type": ["choices={'shift','gain','offset','tilt','broadening','noise','combined'}"]},
       {"name": "severity", "kind": "required", "type": ["numeric", "vector"]},
       {"name": "Limit", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "Criterion", "kind": "namevalue", "type": ["choices={'MaxAbsChange','MaxRMSEP'}"]},
@@ -793,7 +793,16 @@
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "NoiseSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
-      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Combination", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "NumRepeats", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "RepeatQuantile", "kind": "namevalue", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.validation.plotChallenge": {
+    "inputs": [
+      {"name": "result", "kind": "required", "type": ["struct"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
     ]
   },
   "patworks.validation.compareChallenges": {

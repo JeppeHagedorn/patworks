@@ -164,9 +164,27 @@ All notable changes to **PATworks** are documented in this file.
   fitted model (`CalibrationX=`), silent failures, abstentions and coverage
   with their denominators; the contiguous passing range on each side of
   nominal (a later pass never bridges a failure; no failure = unresolved).
+  A NaN or Inf prediction is a failed scan that is not covered
+  (`NumNonFinite`) and fails its size whatever `MinCoverage`.
   `patworks.validation.compareChallenges` disqualifies a procedure that
   fails any size in `MandatoryRange` before ordering by nominal RMSEP.
   Guide: docs/UNCERTAINTY.md; design: docs/design/MODEL_CHALLENGE.md.
+- `challengeModel` adds `"broadening"` (Gaussian line shape of FWHM `s` in
+  axis units, kernel truncated at 8 SD and renormalised at the axis ends,
+  no wrap or extrapolation; edge channels with more than 0.1 % of the
+  kernel outside the axis reported in `EdgeChannelIndex` and
+  `Summary.EdgeChannels`), `"noise"` (Gaussian noise of SD `s`, one draw
+  per repeat from the local seeded stream shared by every size) and
+  `"combined"` (`Combination=struct(...)`: components on one severity scale,
+  applied as broadening, shift, gain, offset, tilt, noise). `NumRepeats`
+  repeats the noise draws; each size is judged on the `RepeatQuantile`
+  quantile of its per-repeat criterion (`RepeatCriterion`,
+  `Summary.CriterionMean`, `CriterionUpper`), counts are pooled over the
+  repeats (`NumEvaluations`), and repeat 1 equals the single-repeat study,
+  so every existing result is unchanged. `Summary` also gives the failure
+  and T²/Q alarm rates. `patworks.validation.plotChallenge` draws the
+  response curve (limit, contiguous passing range per side, failures by
+  detection, abstentions) and the failure and alarm rates.
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a
