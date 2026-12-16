@@ -5,6 +5,23 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `assessSpectralPrecision` options `ByMaterial` (the estimator run on each
+  material alone within each condition: `ByMaterial.Components`,
+  `.Precision` and `.Response` with a `Material` column, and a
+  `Homogeneity` summary of the largest/smallest material variance per
+  source with an interval check for responses; the pooled tables are
+  unchanged) and `SpectralIntervals` (parametric bootstrap `Lower`/`Upper`
+  SD spectra for every source and scope, vectorised over blocks of
+  channels bounded by `MaxMemoryMB`, using the response bootstrap's draws
+  scaled per channel, so a channel equal to the response reproduces its
+  interval and the result does not depend on the block size; pointwise,
+  not simultaneous). `Components` and `Precision` gain `Lower`/`Upper`
+  columns, NaN unless requested.
+- `patworks.validation.writeSpectralPrecisionReport(R, FOLDER)`: HTML
+  report with CSV tables (design, components, precision, SD spectra,
+  planning, recommendation, averaging check, contrasts, exclusions,
+  responses and per-material tables), the `plotSpectralPrecision` figures,
+  settings and the MATLAB result, written into a new or empty folder only.
 - Demos `demoKalmanFilter` (a simulated in-line API trace with a step and a
   measurement gap: the filter against raw values, persistence and a moving
   average, with Q chosen on a development run and judged on a separate run,
@@ -271,6 +288,16 @@ All notable changes to **PATworks** are documented in this file.
   0).
 
 ### Changed
+- `assessSpectralPrecision` rejects reused labels of nested factors with
+  `patworks:validation:NestedIdentity`: a Preparation ID under more than
+  one Day or Lab, or a Day ID under more than one Lab (labels
+  1..3 reused on every day merged distinct preparations and corrupted
+  every component; use compound IDs such as "Day1-P1"). Analyst and
+  Instrument are not checked (a preparation scanned on two instruments is
+  a crossed design). `assessMethodPerformance` warns with the same
+  identifier and its results are unchanged. Without a Model the planning
+  quantity is named `"RMS over channels"` (was `"Mean over channels"`): it
+  is the root-mean-square SD over channels.
 - CI (developer tooling, not shipped): `tools/probeAppLayout` and
   `tools/renderAppGallery` capture app windows with the new
   `tools/exportAppRetrying`, which retries `exportapp` at most twice
@@ -415,6 +442,13 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
   6.83, 9.27, 11.70 now.
 
 ### Fixed
+- `assessSpectralPrecision` planning: with one scan per preparation the
+  scan and preparation terms are aliased and the nonnegative fit put
+  their sum on one of them, so `FloorSD` was 0, `ScanShare` 1 and the
+  `Decision` asked for a few more scans. `FloorSD`, `ScanShare`,
+  `RequiredScans` and `OptimalScansPerPreparation` are now NaN unless
+  the terms they need are estimable, and the `Decision` asks for rescans
+  of a preparation. Designs with rescans are unchanged.
 - Explore: the map's and the influence plot's info lines no longer run into
   each other at 1024x768 (each plot is about 250 px wide there). No line
   of their info is longer than 36 characters: it breaks into the fewest

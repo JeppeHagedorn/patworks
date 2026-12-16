@@ -760,7 +760,17 @@
       {"name": "NumSimulations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
-      {"name": "ColumnMap", "kind": "namevalue", "type": ["struct", "scalar"]}
+      {"name": "ColumnMap", "kind": "namevalue", "type": ["struct", "scalar"]},
+      {"name": "SpectralIntervals", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MaxMemoryMB", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ByMaterial", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.validation.writeSpectralPrecisionReport": {
+    "inputs": [
+      {"name": "assessment", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "folder", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "IncludePlots", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.validation.challengeModel": {

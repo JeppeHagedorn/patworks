@@ -60,6 +60,14 @@ function [data,reports,design] = prepareStudy(input,options)
         data.Level = compose("%.17g",data.Reference);
         data.Level(isnan(data.Reference)) = missing;
     end
+    % Reused labels of nested factors merge distinct effects in the
+    % precision estimate. Warn only, so existing scalar results stay as
+    % they were; assessSpectralPrecision raises the same identifier.
+    nested = patworks.validation.internal.nestedIdentity(data, ...
+        ["Preparation","Day";"Preparation","Lab";"Day","Lab"]);
+    if nested~=""
+        warning('patworks:validation:NestedIdentity','%s',nested);
+    end
     if unit==""
         data.IndependentID = strings(n,1);
     else

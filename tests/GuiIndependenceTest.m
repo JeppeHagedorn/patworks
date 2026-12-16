@@ -55,17 +55,20 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
         FigureRenderers = [ ...
             "+patworks/+report/Report.m"                 % lays out report pages on an invisible figure for PDF export
             "+patworks/+validation/plotMethodPerformance.m"  % plot function; writeMethodPerformanceReport exports it
-            "+patworks/+validation/plotSpectralPrecision.m"  % plot function of assessSpectralPrecision
+            "+patworks/+validation/plotSpectralPrecision.m"  % plot function; writeSpectralPrecisionReport exports it
             "+patworks/+internal/+learn/newFigure.m"]    % figure helper of the Learn Live Scripts
         % minimal_calls.json entries the runtime check does not call: GUIs
         % and drawing code draw by design.
         RuntimeSkippedPrefixes = ["patworks.inspector." "patworks.app." ...
             "patworks.plotting." "patworks.plot."]
         RuntimeSkippedEntries = ["patworks.inspect" "patworks.validation.methodPerformanceApp"]
-        % Calls that render figures on purpose: both build a report, draw
-        % its figures with patworks.plot, export them as PNG and close them
-        % again (unless KeepFigures=true).
-        RuntimeFigureRenderers = ["patworks.report.calibration" "patworks.report.classification"]
+        % Calls that render figures on purpose: the report.* calls build a
+        % report, draw its figures with patworks.plot, export them as PNG
+        % and close them again (unless KeepFigures=true);
+        % writeSpectralPrecisionReport exports plotSpectralPrecision as PNG
+        % and closes it.
+        RuntimeFigureRenderers = ["patworks.report.calibration" "patworks.report.classification" ...
+            "patworks.validation.writeSpectralPrecisionReport"]
         UiFunctions = ["uifigure" "uicontrol" "uigridlayout" "uipanel" "uitabgroup" ...
             "uitab" "uitable" "uibutton" "uiaxes" "uimenu" "uilabel" "uidropdown" ...
             "uieditfield" "uitextarea" "uilistbox" "uicheckbox" "uislider" "uitree" ...

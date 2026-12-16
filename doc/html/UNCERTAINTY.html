@@ -518,7 +518,7 @@ are a <strong>projection</strong> here (only two were observed per preparation),
 <tbody>
 <tr><td><code>Material</code></td><td>Common material (required). Only scans of one material are contrasted; equal nominal concentrations are not assumed to be the same material</td></tr>
 <tr><td><code>ScanID</code></td><td>Unique scan identity. With a <code>SpectralData</code>, a study that has <code>ScanID</code> is joined one-to-one on <code>SampleID</code>; otherwise rows align by order</td></tr>
-<tr><td><code>Preparation</code>, <code>Day</code>, <code>Analyst</code>, <code>Instrument</code>, <code>Lab</code></td><td>Precision factors with globally unique IDs, as in <code>assessMethodPerformance</code></td></tr>
+<tr><td><code>Preparation</code>, <code>Day</code>, <code>Analyst</code>, <code>Instrument</code>, <code>Lab</code></td><td>Precision factors with globally unique IDs, as in <code>assessMethodPerformance</code>. A Preparation ID under more than one Day or Lab, or a Day ID under more than one Lab, raises <code>patworks:validation:NestedIdentity</code> (labels 1, 2, 3 reused on every day would merge different preparations): use compound IDs such as <code>&quot;Day1-P1&quot;</code>. Reusing labels across materials is harmless (pairs never cross materials)</td></tr>
 <tr><td><code>Condition</code></td><td>Separate assessments, e.g. <code>static</code> and <code>moving</code> presentation</td></tr>
 <tr><td><code>AcquisitionOrder</code>, <code>ExclusionReason</code></td><td>Scan order for the averaging check; a nonempty reason excludes the scan (listed in <code>Exclusions</code> with non-finite spectra and missing IDs)</td></tr>
 </tbody>
@@ -530,17 +530,21 @@ are a <strong>projection</strong> here (only two were observed per preparation),
 <tr><td><code>Design.Counts</code>, <code>Design.Sources</code>, <code>Design.Notes</code></td><td>See what the layout can separate: aliased factors ("aliased with Analyst"), sources that never vary, scan counts that are projections</td></tr>
 <tr><td><code>Components</code></td><td>Read the SD spectrum of each source. <code>Variance</code> is nonnegative; <code>SignedVariance</code> is the unconstrained moment estimate and can be negative (<code>Boundary</code>); <code>Share</code> is each source's part of the channel-averaged single-scan variance</td></tr>
 <tr><td><code>Precision</code>, <code>Response.Precision</code></td><td>SD by scope for every preparations × scans design; <code>Includes</code> lists the terms (<code>Scan/4 + Preparation</code>)</td></tr>
-<tr><td><code>Planning</code>, <code>Recommendation</code></td><td>SD of the reported quantity (the prediction, or the channel-averaged spectral SD without a model) at <code>Scope</code> against scans, its floor, its cost with <code>Cost=[prep scan]</code>, the first scan count and the cheapest design that meet <code>TargetSD</code>, the cost-optimal scans per preparation √(s²_scan c_prep / (s²_prep c_scan)) and a one-sentence <code>Decision</code></td></tr>
+<tr><td><code>Planning</code>, <code>Recommendation</code></td><td>SD of the reported quantity (the prediction, or without a model <code>&quot;RMS over channels&quot;</code>, the root-mean-square SD over channels: the root of the channel-mean variance) at <code>Scope</code> against scans, its floor, its cost with <code>Cost=[prep scan]</code>, the first scan count and the cheapest design that meet <code>TargetSD</code>, the cost-optimal scans per preparation √(s²_scan c_prep / (s²_prep c_scan)) and a one-sentence <code>Decision</code>. With one scan per preparation, scan and preparation cannot be separated: the floor, scan share and scan counts are NaN and the <code>Decision</code> asks for rescans</td></tr>
 <tr><td><code>AveragingCheck</code>, <code>Response.AveragingCheck</code></td><td>Test the 1/m projection: means of consecutive blocks of m rescans (same material and IDs, in <code>AcquisitionOrder</code>) should vary by s²_scan/m. A <code>Ratio</code> well above 1 means drift or correlated rescans, and more scans will help less than projected</td></tr>
 <tr><td><code>Contrasts</code>, <code>Response.Contrasts</code></td><td>Each condition minus <code>BaselineCondition</code> per source, signed, on the materials measured in both</td></tr>
 <tr><td><code>Response.Components</code></td><td>The same components for the predicted result, with parametric bootstrap intervals (<code>NumSimulations</code>, <code>Seed</code>; identical to <code>assessMethodPerformance</code> on the same predictions)</td></tr>
+<tr><td><code>Components.Lower</code>/<code>Upper</code>, <code>Precision.Lower</code>/<code>Upper</code></td><td>Per-wavelength bootstrap SD limits with <code>SpectralIntervals=true</code> (NaN otherwise)</td></tr>
+<tr><td><code>ByMaterial</code></td><td>With <code>ByMaterial=true</code>: the components and precision of each material alone (<code>Components</code>, <code>Precision</code>, <code>Response.Components</code>, <code>Response.Precision</code>, each with a <code>Material</code> column) and <code>Homogeneity</code></td></tr>
 </tbody>
 </table>
 <p>Assumptions to check before acting on the numbers:</p>
 <ul>
 <li><strong>Additive, independent effects with constant variance within a
 condition.</strong> Scatter and path length act multiplicatively, so their
-variance grows with absorbance; very different materials violate this.</li>
+variance grows with absorbance; very different materials violate this,
+and the pooled estimate is then an average that fits none of them.
+Check with <code>ByMaterial=true</code> (below).</li>
 <li><strong>The model is fixed.</strong> It is never refitted. For a linear model the
 projected components equal b′Σ_f b with the full wavelength covariance of
 each source. For a nonlinear pipeline (SNV, normalised derivatives) they
@@ -554,6 +558,42 @@ detector noise and sampling unless the design separates them.</li>
 degree of freedom per material; read <code>Response.Components.Upper</code> before
 concluding that a source is negligible.</li>
 </ul>
+<p><strong>Per material.</strong> <code>ByMaterial=true</code> runs the same estimator on each
+material's scans alone, within each condition, and adds
+<code>rr.ByMaterial.Homogeneity</code>: for every source the largest and smallest
+material variance (for spectra the channel-mean variance, and the median of
+the per-channel ratio) and their <code>Ratio</code>. For a predicted response, <code>Check</code>
+is <code>&quot;different&quot;</code> when the bootstrap SD intervals of those two materials do
+not overlap, <code>&quot;consistent&quot;</code> when they do and <code>&quot;not tested&quot;</code> without
+intervals; this is a conservative screen, not a formal test. A multiplicative
+effect scales the SD with the signal. In the study above, a second
+material whose deviations are three times larger has nine times every
+component:</p>
+<pre><code class="language-matlab">second = 50 + 3*(y - 50);
+both = [study; study];
+both.Material(17:32) = &quot;blend B&quot;;
+both.Preparation(17:32) = both.Preparation(17:32) + 100;
+byMaterial = patworks.validation.assessSpectralPrecision([y, 2*y + 7; second, 2*second + 7], both, ...
+    Model=[1; 0], ByMaterial=true, NumSimulations=0);
+byMaterial.Components.Variance(:, 1)&#x27;                        % pooled: 10 35 140 560
+byMaterial.ByMaterial.Homogeneity(:, [&quot;Quantity&quot; &quot;Source&quot; &quot;Ratio&quot;])  % 9 everywhere</code></pre>
+<p><strong>Intervals for every wavelength.</strong> <code>SpectralIntervals=true</code> adds
+<code>Lower</code>/<code>Upper</code> SD spectra to <code>Components</code> and <code>Precision</code> (off by default:
+it refits the components NumSimulations times per channel). Every channel
+uses the same standard normal draws as the response bootstrap, scaled by its
+own fitted variances, so a channel equal to the predicted result gets the
+same interval, and the result does not depend on how channels are blocked
+(<code>MaxMemoryMB</code>, default 256, bounds the working arrays of one block). The
+draws ignore the dependence between channels: the limits hold channel by
+channel, not as a simultaneous band, and must not be combined across
+channels.</p>
+<p><strong>Report.</strong> <code>writeSpectralPrecisionReport(rr, folder)</code> writes <code>index.html</code>
+(recommendation, design notes, summary tables and one figure per
+condition), a CSV per table (summaries over channels and <code>sd-spectra.csv</code>,
+the SD spectrum of every source in long form), <code>settings.json</code> and
+<code>assessment.mat</code> into a new or empty folder; it never writes into a folder
+that holds files.</p>
+<pre><code class="language-matlab">report = patworks.validation.writeSpectralPrecisionReport(rr, tempname);</code></pre>
 <p><code>demoSpectralPrecision</code> works through a static versus moving powder-blend
 study: packing dominates the raw spectral variance, the SNV-PLS model
 removes it, and the two presentations need opposite remedies (more cup

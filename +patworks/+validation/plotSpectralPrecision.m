@@ -3,7 +3,7 @@ function fig = plotSpectralPrecision(rr,options)
     %   F = patworks.validation.plotSpectralPrecision(R) draws a result of
     %   assessSpectralPrecision for one condition: the SD spectrum of each
     %   variance source (left), the SD of the planning quantity (the model
-    %   prediction, or the channel-averaged spectral SD) against scans per
+    %   prediction, or the root-mean-square SD over channels) against scans per
     %   preparation with its floor and TargetSD (middle), and, when the
     %   study has several conditions, the signed variance difference of each
     %   source against the baseline condition (right). Every value drawn is
@@ -100,7 +100,7 @@ function drawPlanning(ax,rr,condition,palette,S)
     quantity = plan.Quantity(1);
     plan = plan(plan.Quantity==quantity,:);
     units = rr.Units;
-    if quantity~="Mean over channels", units = rr.ResponseUnits; end
+    if quantity~="RMS over channels", units = rr.ResponseUnits; end
     red = palette(4,:);
     preparations = unique(plan.Preparations)';
     for k = preparations

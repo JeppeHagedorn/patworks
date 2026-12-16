@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1324 identifiers (1290 errors, 35 warnings).
+build: 1325 identifiers (1291 errors, 36 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1504,13 +1504,14 @@ build: 1324 identifiers (1290 errors, 35 warnings).
 | `patworks:validation:MissingResponses` | error | Response values are required for the %s split. | `patworks.validation.writeModelReport` |
 | `patworks:validation:MixedReport` | error | Each ReportID must share one %s. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Model` | error | Coefficients must be a finite p-by-q matrix (p = %d). *(+4 other messages)* | `patworks.validation.assessSpectralPrecision` |
+| `patworks:validation:NestedIdentity` | error and warning | %s | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:NoiseDimension` | error | NoiseSD must be scalar or match spectral width (%d). | `patworks.validation.propagateSpectralUncertainty` |
 | `patworks:validation:NoScans` | error | No scans remain after exclusions; see the exclusion reasons. | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:Numeric` | error | %s requires one finite number or NaN per row. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Options` | error | Supply Name=Value pairs. | `patworks.validation.methodPerformanceApp` |
-| `patworks:validation:OutputExists` | error | Choose a new or empty report folder. | `patworks.validation.writeMethodPerformanceReport` |
+| `patworks:validation:OutputExists` | error | Choose a new or empty report folder. | `patworks.validation.writeMethodPerformanceReport`, `patworks.validation.writeSpectralPrecisionReport` |
 | `patworks:validation:PairedEvidence` | error | Supply a completed pairedModelComparison result. | `patworks.validation.writePairedModelReport` |
-| `patworks:validation:PrecisionResult` | error | Supply a result of assessSpectralPrecision. | `patworks.validation.plotSpectralPrecision` |
+| `patworks:validation:PrecisionResult` | error | Supply a result of assessSpectralPrecision. | `patworks.validation.plotSpectralPrecision`, `patworks.validation.writeSpectralPrecisionReport` |
 | `patworks:validation:RegressionDiagnostics` | error | Specimen statistics require numeric regression observations and predictions. | `patworks.validation.internal.validationDiagnostics` |
 | `patworks:validation:ReportBusy` | error | Cannot reserve this report destination. %s | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:ReportFolderNotEmpty` | error | Report output must be new or empty. *(+1 other message)* | `patworks.validation.internal.writeReportFolder` |
