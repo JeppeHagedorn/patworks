@@ -133,13 +133,17 @@ function [Z, info] = removeCosmicRays(X, groups, options)
         options.MaxNoiseRatio (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 3
         options.MaxFlagFraction (1,1) double {mustBeReal, mustBeFinite, mustBePositive, mustBeLessThanOrEqual(options.MaxFlagFraction, 1)} = 0.05
         options.Offset (1,1) logical = true
-        options.SaturationLevel (1,1) double {mustBeReal, mustBeNonNaN} = Inf
+        options.SaturationLevel (1,1) double {mustBeReal} = Inf
         options.SigNu (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
         options.DetectOnly (1,1) logical = false
         options.ScanIDs = []
         options.XAxis = []
     end
 
+    if isnan(options.SaturationLevel)
+        error('patworks:preprocessing:CosmicRayInput', ...
+            'SaturationLevel must be a number (Inf: no saturation).');
+    end
     [X, source, axis, groups] = unwrapInput(X, groups);
     [n, p] = size(X);
     axis = resolveAxis(options.XAxis, axis, p);

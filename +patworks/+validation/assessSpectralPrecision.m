@@ -218,7 +218,7 @@ function result = assessSpectralPrecision(X,study,options)
     estimates = cell(numel(conditions),1);
     for c = 1:numel(conditions)
         rows = used.Condition==conditions(c);
-        estimates{c} = estimateCondition(info.X(used.Row(rows),:),P(rows,:), ...
+        estimates{c} = estimateCondition(info.X(used.OriginalRow(rows),:),P(rows,:), ...
             used(rows,:),factors,options);
     end
 
@@ -235,10 +235,10 @@ function result = assessSpectralPrecision(X,study,options)
     result.ResponseUnits = options.ResponseUnits;
     result.Design = designAudit(estimates,conditions,used,factors,info,options);
     excluded = data(~keep,:);
-    result.Exclusions = table(excluded.Row,excluded.ScanID,excluded.Condition,excluded.Reason, ...
+    result.Exclusions = table(excluded.OriginalRow,excluded.ScanID,excluded.Condition,excluded.Reason, ...
         VariableNames=["OriginalRow","ScanID","Condition","Reason"]);
-    observations = used(:,["Row","ScanID","Condition","Material",factors,"Order"]);
-    observations = renamevars(observations,["Row","Order"],["OriginalRow","AcquisitionOrder"]);
+    observations = used(:,["OriginalRow","ScanID","Condition","Material",factors,"Order"]);
+    observations = renamevars(observations,"Order","AcquisitionOrder");
     if q>0, observations.Prediction = P; end
     result.Observations = observations;
 
@@ -332,7 +332,7 @@ function [data,info] = alignStudy(X,study,options)
     end
     names = string(study.Properties.VariableNames);
     factors = intersect(["Preparation","Day","Analyst","Instrument","Lab"],names,'stable');
-    data = table((1:n)',VariableNames="Row");
+    data = table((1:n)',VariableNames="OriginalRow");
     if ismember("ScanID",names)
         data.ScanID = identifiers(study.ScanID,"ScanID",n,false);
     else
@@ -598,7 +598,7 @@ function a = averagingCheck(Y,rows,id,level,scanVariance,scanEstimable,scans)
     % Pooled variance of means of consecutive blocks of m rescans within
     % cells of identical material and factor IDs, against s2_scan/m.
     [~,~,group] = unique([level,id],'rows');
-    [~,order] = sortrows([group,rows.Order,rows.Row]);
+    [~,order] = sortrows([group,rows.Order,rows.OriginalRow]);
     group = group(order); Y = Y(order,:);
     counts = accumarray(group,1);
     first = cumsum([1;counts(1:end-1)]);
@@ -706,8 +706,8 @@ function [spectral,response] = conditionContrasts(X,P,used,factors,conditions,ba
             dB = nan(k,p+q); dS = dB; est = false(k,1);
         else
             local = options; local.NumSimulations = 0;
-            a = estimateCondition(X(used.Row(keepBase),:),P(keepBase,:),used(keepBase,:),factors,local);
-            b = estimateCondition(X(used.Row(keepOther),:),P(keepOther,:),used(keepOther,:),factors,local);
+            a = estimateCondition(X(used.OriginalRow(keepBase),:),P(keepBase,:),used(keepBase,:),factors,local);
+            b = estimateCondition(X(used.OriginalRow(keepOther),:),P(keepOther,:),used(keepOther,:),factors,local);
             dB = b.Variance-a.Variance; dS = b.Signed-a.Signed;
             est = (a.ComponentEstimable & b.ComponentEstimable)';
         end

@@ -1211,7 +1211,7 @@ build: 1285 identifiers (1251 errors, 35 warnings).
 | `patworks:preprocessing:CosmicRayChannels` | error | At least 3 channels are needed to compare acquisitions. | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayGroups` | error | Give one finite or nonempty acquisition-group ID per row of X (%d). | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayGroupSize` | error | Method="%s" needs groups of two acquisitions; group "%s" has %d. *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
-| `patworks:preprocessing:CosmicRayInput` | error | X must be a nonempty real numeric matrix (acquisitions in rows) or a SpectralData. | `patworks.preprocessing.removeCosmicRays` |
+| `patworks:preprocessing:CosmicRayInput` | error | SaturationLevel must be a number (Inf: no saturation). *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayNegativeVariance` | error | *(built at run time)* | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayNonFinite` | error | X contains NaN or Inf (dropouts). Remove or impute those channels first. | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayScanIDs` | error | ScanIDs must give %d unique, nonmissing IDs, one per row of X. | `patworks.preprocessing.removeCosmicRays` |
