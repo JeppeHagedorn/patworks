@@ -273,5 +273,17 @@
          <source>examples/demoBlendMonitoring</source>
          <file>examples/demoBlendMonitoring.m</file>
       </demoitem>
+      <demoitem>
+         <label>Kalman Filter for an In-line Trace</label>
+         <type>M-file</type>
+         <source>examples/demoKalmanFilter</source>
+         <file>examples/demoKalmanFilter.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Cosmic-Ray Removal across Raman Acquisitions</label>
+         <type>M-file</type>
+         <source>examples/demoCosmicRayRemoval</source>
+         <file>examples/demoCosmicRayRemoval.m</file>
+      </demoitem>
    </demosection>
 </demos>

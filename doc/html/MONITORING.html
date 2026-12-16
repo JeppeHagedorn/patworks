@@ -260,7 +260,10 @@ definite. Irregular sampling is not supported (put the series on a fixed
 grid, a missed step being a row of <code>NaN</code>), and an observation updates the
 step of its row: place a delayed assay on the row of the time it represents.
 The filter does not smooth retrospectively, estimate <code>Q</code> and <code>R</code>, or handle
-nonlinear models. Design notes: <code>docs/design/KALMAN_FILTER.md</code>.</p>
+nonlinear models. Design notes: <code>docs/design/KALMAN_FILTER.md</code>.
+<code>demoKalmanFilter</code> compares the filter with raw values, persistence and a
+moving average on a simulated trace with a step and a gap, with <code>Q</code> chosen on
+a development run and judged on a separate run.</p>
 <h2 id="choose-the-next-sample-to-assay">Choose the next sample to assay</h2>
 <p>When reference assays are expensive, <code>modelSelection.nextReferenceSample</code>
 recommends one specimen from an unassayed pool. The default, improved greedy

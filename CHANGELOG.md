@@ -5,6 +5,13 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Demos `demoKalmanFilter` (a simulated in-line API trace with a step and a
+  measurement gap: the filter against raw values, persistence and a moving
+  average, with Q chosen on a development run and judged on a separate run,
+  and misspecified Q or R) and `demoCosmicRayRemoval` (simulated Raman
+  acquisitions in counts: `Method="pair"` repairs and reviews,
+  `Method="replicates"` on a triple, `HampelFilter` clipping a narrow band and
+  `Method="ubs"` after a gain change, with SigNu the read-out noise variance).
 - `patworks.validation.assessSpectralPrecision`: repeatability and
   reproducibility of spectra at every wavelength and of the results a
   fixed model predicts from them. It reuses the pair-contrast estimator of

@@ -319,6 +319,8 @@ told from a band and is not found; with three acquisitions it can be.
 Replacing values from another acquisition makes the rows dependent, so
 compare raw and corrected results in repeatability studies. Design and
 limitations: [design/COSMIC_RAY_REMOVAL.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md).
+`demoCosmicRayRemoval` works through pairs, a triple, `HampelFilter` on a
+narrow band and `Method="ubs"` after a gain change on simulated counts.
 
 ## Missing channels
 

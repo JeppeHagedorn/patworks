@@ -312,6 +312,9 @@ grid, a missed step being a row of `NaN`), and an observation updates the
 step of its row: place a delayed assay on the row of the time it represents.
 The filter does not smooth retrospectively, estimate `Q` and `R`, or handle
 nonlinear models. Design notes: `docs/design/KALMAN_FILTER.md`.
+`demoKalmanFilter` compares the filter with raw values, persistence and a
+moving average on a simulated trace with a step and a gap, with `Q` chosen on
+a development run and judged on a separate run.
 
 ## Choose the next sample to assay
 

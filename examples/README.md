@@ -127,6 +127,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoExperimentalDesign](demoExperimentalDesign.m) | Physical bounds, randomized run sheets and response surfaces. |
 | [demoFutureBatchMonitoring](demoFutureBatchMonitoring.m) | Fitted calibration references applied to future batches. |
 | [demoBlendMonitoring](demoBlendMonitoring.m) | Blend end point from the moving-block SD of NIR scans, block RSD of the predicted content, and variograms that separate measurement error from process variation. |
+| [demoKalmanFilter](demoKalmanFilter.m) | A noisy in-line API trace with a step and a measurement gap: `kalmanFilter` against raw values, persistence and a moving average (RMSE, lag at the step, posterior SD through the gap), with Q chosen on a development run and judged on a separate run, and what a misspecified Q or R does. |
 | [demoSelectionStability](demoSelectionStability.m) | Grouped resamples, interval selection and an independent test set; then VIP selection frequencies and a permutation test with the batched PLS workflows. |
 | [demoMultiwayModels](demoMultiwayModels.m) | Native PARAFAC, Tucker, N-PLS and weighted MLPCA. |
 | [demoParallelWorkflows](demoParallelWorkflows.m) | Serial/automatic/forced searches, nested CV and actual execution plans. |
@@ -155,6 +156,7 @@ also opens Cook's distance for the selected pipeline's calibration scans.
 | [demoGeometricBaselines](demoGeometricBaselines.m) | Constant, linear, polynomial, spline, rubberband and reference corrections. |
 | [demoScaling](demoScaling.m) | Standard, Pareto, norm, row MinMax, point and band scaling. |
 | [demoOtherFilters](demoOtherFilters.m) | Mean, median, modified sinc and Norris-Williams filters. |
+| [demoCosmicRayRemoval](demoCosmicRayRemoval.m) | Simulated Raman acquisitions in counts with single- and multi-channel cosmic rays, a narrow band in every acquisition and a band in one only: what `removeCosmicRays` with `Method="pair"` replaces and sends to review, `Method="replicates"` on a triple with a shared hit, `HampelFilter` clipping the narrow band, and the historical `Method="ubs"` flagging a clean pair after a gain change. |
 | [demoSelection](demoSelection.m) | Index/range selection and training-only VIP/SR models. |
 | [demoOrthogonalCorrection](demoOrthogonalCorrection.m) | DO, OPLS, OSC and EPO on controlled nuisance variation. |
 | [demoCalibrationTransfer](demoCalibrationTransfer.m) | DS, PDS and SST on paired standards. |
