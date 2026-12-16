@@ -214,6 +214,17 @@ classdef MeasurementAlignmentTest < matlab.unittest.TestCase
             t.verifyEqual(v.PendingSampleIDs{5}, "a2");
             t.verifyEqual(v.NumPending, [1; 2; 1; 2; 1]);
             t.verifyTrue(all(ismissing(v.LatestSampleID(1:2))));
+            % Review finding: a calibration sample that can never update
+            % (here unmatched: taken at -100 s, before the first scan, so no
+            % scans fall in [-110, -90)) is not pending, although it was
+            % taken before every prediction time.
+            far = sampleTable("r", "a5", -100);
+            far.AvailableTime = -90;
+            far.Role = "calibration";
+            far.Value = 5;
+            R = patworks.monitoring.alignMeasurements(s, [a; far], 20, Causal=true, PredictionTimes=when);
+            t.verifyEqual(R.Matched.UpdateStatus(5), "unmatched");
+            t.verifyEqual(R.Availability.NumPending, [1; 2; 1; 2; 1]);
             t.verifyEqual(v.LatestSampleID(3:5), ["a1"; "a1"; "a4"]);
             t.verifyEqual(v.LatestValue, [NaN; NaN; 1; 1; 4]);
             t.verifyTrue(all(ismissing(v.ScanID)));

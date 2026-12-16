@@ -447,6 +447,36 @@ classdef CosmicRayRemovalTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(info.Flagged(:) | info.Review(:)));
             testCase.verifyEqual(Z, shifted);
         end
+
+        function ubsNeverUsesASaturatedDonor(testCase)
+            % Review finding: Method="ubs" used saturated donor channels.
+            % Channel 10 of A is a spike; the donor B is saturated there.
+            A = repmat(1000, 1, 40); B = A;
+            A(10) = 5000; B(10) = 4000;
+            [Z, info] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ...
+                Method="ubs", SigNu=25, SaturationLevel=3900);
+            testCase.verifyFalse(info.Flagged(1, 10));
+            testCase.verifyTrue(info.Review(1, 10));
+            testCase.verifyEqual(Z(1, 10), 5000);
+            testCase.verifyTrue(any(info.Events.Reason == "DonorSaturated"));
+            % Without a saturation level the historical rule replaces it.
+            [Z, info] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ...
+                Method="ubs", SigNu=25);
+            testCase.verifyTrue(info.Flagged(1, 10));
+            testCase.verifyEqual(Z(1, 10), info.Scale(1) * 4000, "replaced by cB", RelTol=1e-12);
+        end
+
+        function replicateDropoutIsAGlobalMismatch(testCase)
+            % Review finding: the replicates mismatch fraction counted only
+            % positive excursions. A row with a third of its channels 40 %
+            % low (partial occlusion) is a global mismatch, not a donor.
+            base = linspace(500, 1500, 60);
+            X = [base; base; base];
+            X(3, 1:20) = 0.6 * base(1:20);
+            [~, info] = patworks.preprocessing.removeCosmicRays(X, [1 1 1], Method="replicates");
+            testCase.verifyEqual(info.Scans.Reason(3), "GlobalMismatch");
+            testCase.verifyEqual(info.Scans.Disposition(3), "review");
+        end
     end
 
     methods (Access = private)

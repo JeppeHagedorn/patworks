@@ -32,7 +32,10 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %                      objective (found exactly, without simulannealbnd),
     %                      then A > cB + 3.5*sqrt(Gain*min(A, cB) + SigNu) is
     %                      replaced by cB; a clean gain change between the two
-    %                      rows flags every channel of the brighter one
+    %                      rows flags every channel of the brighter one.
+    %                      Threshold, Width and MaxEventWidth do not apply;
+    %                      a flagged run whose donor channel is saturated
+    %                      (SaturationLevel) goes to review, not replaced
     %   A group of one row is kept unchanged (disposition "incomplete").
     %
     %   Options:
@@ -196,7 +199,7 @@ function [Z, info] = removeCosmicRays(X, groups, options)
             case "none"
                 continue
             case "ubs"
-                part = ubsGroup(X, rows, options);
+                part = ubsGroup(X, saturated, rows, options);
             case "pair"
                 part = pairGroup(X, saturated, rows, options);
             otherwise
@@ -585,7 +588,7 @@ function part = replicateGroup(X, saturated, rows, opts)
         zu = z(usable);
         part.NoiseRatio(k) = 1.482602218505602 * median(abs(zu - median(zu)));
         mismatch(k) = part.NoiseRatio(k) > opts.MaxNoiseRatio || ...
-            mean(zu > opts.Threshold) > opts.MaxFlagFraction;
+            mean(abs(zu) > opts.Threshold) > opts.MaxFlagFraction;
         [found{k}, masks(k, :)] = detectEvents(z, opts);
     end
     part.Scale = c;
@@ -631,8 +634,12 @@ function part = replicateGroup(X, saturated, rows, opts)
     end
 end
 
-function part = ubsGroup(X, rows, opts)
+function part = ubsGroup(X, saturated, rows, opts)
     % The owner's upper-bound-spectrum rule, both directions from the originals.
+    % Threshold, Width and MaxEventWidth do not apply (the historical rule
+    % has its own 3.5 factor and replaces exactly the flagged channels); the
+    % one safeguard added is that a saturated donor channel is never used:
+    % such an event goes to review with reason DonorSaturated.
     p = size(X, 2);
     part = emptyPart(2, p);
     for k = 1:2
@@ -649,18 +656,27 @@ function part = ubsGroup(X, rows, opts)
         end
         upper = cB + 3.5 * sqrt(argument);
         flag = A > upper;
-        part.Flag(k, :) = flag;
-        part.Replacement(k, flag) = cB(flag);
-        part.Donor(k, flag) = rows(d);
-        part.DonorCount(k, flag) = 1;
         part.Limit(k, :) = upper;
         part.Scale(k) = c;
         part.Offset(k) = 0;
         [first, last] = runsOf(flag);
         for e = 1:numel(first)
-            [~, at] = max(A(first(e):last(e)) - upper(first(e):last(e)));
+            span = first(e):last(e);
+            [~, at] = max(A(span) - upper(span));
+            why = "";
+            donorText = string(rows(d));
+            if any(saturated(rows(d), span))
+                why = "DonorSaturated";
+                donorText = "";
+                part.Review(k, span) = true;
+            else
+                part.Flag(k, span) = true;
+                part.Replacement(k, span) = cB(span);
+                part.Donor(k, span) = rows(d);
+                part.DonorCount(k, span) = 1;
+            end
             part.Events = [part.Events, eventRecord(rows(k), "ubs", first(e), last(e), ...
-                first(e) + at - 1, NaN, first(e), last(e), "", string(rows(d)))];
+                first(e) + at - 1, NaN, first(e), last(e), why, donorText)];
         end
     end
 end

@@ -71,7 +71,9 @@ function result = alignMeasurements(scans, samples, window, options)
     %                      unmatched; [] without Values)
     %       Availability - with Causal=true, one row per prediction time:
     %                      RunID, ScanID, Time, NumAvailable,
-    %                      AvailableSampleIDs, NumPending, PendingSampleIDs,
+    %                      AvailableSampleIDs, NumPending, PendingSampleIDs
+    %                      (taken but not usable yet; unmatched samples and
+    %                      those with inadequate support are never pending),
     %                      LatestSampleID and LatestValue (with a numeric
     %                      Value column)
     %       Settings     - Lag, Window, TimeUnit, Aggregation, MinScans,
@@ -456,8 +458,9 @@ function result = alignMeasurements(scans, samples, window, options)
         if hasValue
             sampleValue = double(samples.Value);
         end
+        neverUsable = ismember(updateStatus, ["unmatched", "inadequate support"]);
         availability = availableAt(predRun, predScan, predT, sampleRun, sampleID, ...
-            sampleT, usable, role, sampleValue, clockType, origin);
+            sampleT, usable, role, sampleValue, clockType, origin, neverUsable);
     end
 
     result = struct('Matched', matched, 'Audit', auditTable, 'Weights', weights, ...
@@ -608,9 +611,11 @@ function [run, scan, t] = predictionTimes(p, clockType, origin)
 end
 
 function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sampleT, ...
-        usable, role, sampleValue, clockType, origin)
+        usable, role, sampleValue, clockType, origin, neverUsable)
     % For each prediction time: the calibration samples usable by then
-    % (UsableFrom < t) and those already taken but not usable yet.
+    % (UsableFrom < t) and those already taken but not usable yet. Samples
+    % that can never update (unmatched, inadequate support) are not pending;
+    % one with unknown availability is, because its result may still come.
     m = numel(predT);
     available = cell(m, 1);
     pending = cell(m, 1);
@@ -621,7 +626,7 @@ function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sample
     for k = 1:m
         inRun = calibration & sampleRun == predRun(k);
         isAvailable = inRun & usable < predT(k);   % strictly earlier, as in replayReferenceRun
-        isPending = inRun & sampleT <= predT(k) & ~isAvailable;
+        isPending = inRun & sampleT <= predT(k) & ~isAvailable & ~neverUsable;
         available{k} = orderedIDs(find(isAvailable), sampleT, sampleID);
         pending{k} = orderedIDs(find(isPending), sampleT, sampleID);
         if ~isempty(available{k})

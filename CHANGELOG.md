@@ -285,7 +285,14 @@ All notable changes to **PATworks** are documented in this file.
   loops (Code Analyzer warned of shared loop indices; the two branches never
   both run, so rankings were not affected).
 
-### Fixed: numerical results change
+### Fixed:- `removeCosmicRays`: `Method="ubs"` no longer uses a saturated donor
+  channel (the event goes to review, `DonorSaturated`); Threshold, Width and
+  MaxEventWidth are documented as not applying to it. The replicates
+  method's global-mismatch fraction now counts |z|, so a partly occluded
+  row is not used as a donor.
+- `alignMeasurements`: unmatched samples and those with inadequate support
+  are no longer listed as pending in `Availability`.
+ numerical results change
 Numbers below are from NumPy emulations of the algorithms (classical or
 simplified robust centres and loadings), not from MATLAB runs; the
 regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
