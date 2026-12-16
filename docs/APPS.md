@@ -1187,6 +1187,24 @@ on other inputs is refused: a VariableSelection or model result whose
 `Recipe` is not `ws.Recipe` with its step, or a model that does not start
 with `modelRecipe(ws)` (`patworks:app:OtherRecipe`), and a classifier fitted
 on another class column than that of `ws.Original` (`patworks:app:Response`).
+A model's CV must have scored the rows of `ws.Splits`: its training,
+validation and gap rows (`CV.Splits`, `TrainIndices`, `TestIndices`,
+`PooledSampleIndices`) are compared fold by fold, in order
+(`patworks:app:CVSplits`; a CV that keeps none of its validation rows,
+`patworks:app:CVUnverified`), and its `PooledTruth` must be `responses(ws)`
+(`patworks:app:CVResponse`). Its sample weights must be those of
+`CVOptions` (`patworks:app:CVOptions`); with `CVOptions=[]` they are read
+from `PooledWeights` in calibration-row order (a row never validated is
+written with weight 0: it enters no score). A new `Fitted` is checked by
+fitting the model once more on the calibration rows and `responses(ws)`:
+it must predict them alike (`patworks:app:FittedModel`). `setSplits` checks
+the splits as `crossValidate` does (no overlap of training, validation and
+gap rows, no repeated row, rows from 1) before anything changes
+(`patworks:app:Splits`) and keeps a logical mask as its row numbers. A
+regression `Response` that is not a column of `Y` is an error where y is
+first read (`responses`, `setModel`, the script: `patworks:app:Response`,
+or `patworks:app:NoResponse` without `Y`); the stages without y work.
+A refused call leaves the state as it was.
 A VariableSelection result with `Decision` "none" (nothing accepted or
 dismissed) sets no stage; dismissing the proposal records "none".
 `useDefaultSplits(ws)` sets the [default design](#default-cross-validation)

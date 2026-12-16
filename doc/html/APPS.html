@@ -1094,6 +1094,24 @@ on other inputs is refused: a VariableSelection or model result whose
 <code>Recipe</code> is not <code>ws.Recipe</code> with its step, or a model that does not start
 with <code>modelRecipe(ws)</code> (<code>patworks:app:OtherRecipe</code>), and a classifier fitted
 on another class column than that of <code>ws.Original</code> (<code>patworks:app:Response</code>).
+A model's CV must have scored the rows of <code>ws.Splits</code>: its training,
+validation and gap rows (<code>CV.Splits</code>, <code>TrainIndices</code>, <code>TestIndices</code>,
+<code>PooledSampleIndices</code>) are compared fold by fold, in order
+(<code>patworks:app:CVSplits</code>; a CV that keeps none of its validation rows,
+<code>patworks:app:CVUnverified</code>), and its <code>PooledTruth</code> must be <code>responses(ws)</code>
+(<code>patworks:app:CVResponse</code>). Its sample weights must be those of
+<code>CVOptions</code> (<code>patworks:app:CVOptions</code>); with <code>CVOptions=[]</code> they are read
+from <code>PooledWeights</code> in calibration-row order (a row never validated is
+written with weight 0: it enters no score). A new <code>Fitted</code> is checked by
+fitting the model once more on the calibration rows and <code>responses(ws)</code>:
+it must predict them alike (<code>patworks:app:FittedModel</code>). <code>setSplits</code> checks
+the splits as <code>crossValidate</code> does (no overlap of training, validation and
+gap rows, no repeated row, rows from 1) before anything changes
+(<code>patworks:app:Splits</code>) and keeps a logical mask as its row numbers. A
+regression <code>Response</code> that is not a column of <code>Y</code> is an error where y is
+first read (<code>responses</code>, <code>setModel</code>, the script: <code>patworks:app:Response</code>,
+or <code>patworks:app:NoResponse</code> without <code>Y</code>); the stages without y work.
+A refused call leaves the state as it was.
 A VariableSelection result with <code>Decision</code> "none" (nothing accepted or
 dismissed) sets no stage; dismissing the proposal records "none".
 <code>useDefaultSplits(ws)</code> sets the <a href="#default-cross-validation">default design</a>

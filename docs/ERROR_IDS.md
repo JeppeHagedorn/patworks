@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1262 identifiers (1228 errors, 35 warnings).
+build: 1265 identifiers (1231 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -112,14 +112,17 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:app:CurationType` | error | Curation must be one patworks.Curation. | `patworks.app.Data` |
 | `patworks:app:CutIndex` | error | Choose a cut between 1 and %d. *(+1 other message)* | `patworks.app.Data` |
 | `patworks:app:CV` | error | CV must be a crossValidate result (with PooledTruth and PooledPredictions), e.g. result(...).CV of patworks.app.Model. *(+7 other messages)* | `patworks.app.Validation`, `patworks.app.WorkflowState` |
-| `patworks:app:CVSplits` | error | The model was made on other splits than WS.Splits. *(+2 other messages)* | `patworks.app.WorkflowState` |
+| `patworks:app:CVOptions` | error | CVOptions has SampleWeights, but the CV was scored without sample weights. *(+3 other messages)* | `patworks.app.WorkflowState` |
+| `patworks:app:CVResponse` | error | *(built at run time)* | `patworks.app.WorkflowState` |
+| `patworks:app:CVSplits` | error | The model was made on other splits than WS.Splits. *(+3 other messages)* | `patworks.app.WorkflowState` |
+| `patworks:app:CVUnverified` | error | *(built at run time)* | `patworks.app.WorkflowState` |
 | `patworks:app:Data` | error | Y must be real. *(+1 other message)* | `patworks.app.CVScheme` |
 | `patworks:app:DataSize` | error | Give one SpectralData. | `patworks.app.Data` |
 | `patworks:app:DataType` | error | Pass a patworks.SpectralData or a numeric matrix X. *(+6 other messages)* | `patworks.app.Classification`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:EmptyRecipe` | error | The recipe has no step that is on: nothing to save. | `patworks.app.Preprocessing` |
 | `patworks:app:EstimatorMismatch` | error | Estimator %s is a %s, but the fitted model is a %s. | `patworks.app.Diagnostics` |
 | `patworks:app:FeatureMismatch` | error | The model takes %d variables; the data has %d (after the Curation). | `patworks.app.Explore` |
-| `patworks:app:FittedModel` | error | Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). *(+2 other messages)* | `patworks.app.Validation` |
+| `patworks:app:FittedModel` | error | Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). *(+5 other messages)* | `patworks.app.Validation`, `patworks.app.WorkflowState` |
 | `patworks:app:FittedRecipe` | error | The recipe is fitted. Pass the unfitted Pipeline: %s. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
 | `patworks:app:GivenModel` | error | The model given has %d components: NumComponents=%d would refit it. *(+4 other messages)* | `patworks.app.Explore` |
 | `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model`, `patworks.app.internal.EstimatorCatalogue` |
@@ -149,7 +152,7 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:app:NoProposal` | error | There is no curation proposal to review. | `patworks.app.Workbench` |
 | `patworks:app:NoRecipe` | error | No Recipe was given: open the window with Recipe=. | `patworks.app.Explore` |
 | `patworks:app:NoRegions` | error | No variable is selected that often: lower the threshold. | `patworks.app.VariableSelection` |
-| `patworks:app:NoResponse` | error | The data has no response (Y) to compare the predictions with. *(+4 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:NoResponse` | error | The data has no response (Y) to compare the predictions with. *(+5 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
 | `patworks:app:NoRun` | error | Run a selector first, then accept its selection. | `patworks.app.VariableSelection` |
 | `patworks:app:NoSelection` | error | Select spectra first: click or Shift+drag on the plot, or pick them in the list. *(+1 other message)* | `patworks.app.Data` |
 | `patworks:app:NoSplits` | error | Set the splits first (useDefaultSplits or CVScheme): the model must use them. *(+2 other messages)* | `patworks.app.WorkflowState` |
@@ -183,7 +186,7 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:app:RecipeType` | error | Recipe must be an unfitted patworks.Pipeline of preprocessing steps. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
 | `patworks:app:ReferenceSize` | error | Give one reference flag per row of X. | `patworks.app.internal.SpectraView` |
 | `patworks:app:ReportUnavailable` | error | No %s report: %s | `patworks.app.Validation` |
-| `patworks:app:Response` | error | No response named "%s" (the data has %s). *(+7 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
+| `patworks:app:Response` | error | No response named "%s" (the data has %s). *(+8 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
 | `patworks:app:ResponseMismatch` | error | *(built at run time)* | `patworks.app.Diagnostics` |
 | `patworks:app:ResponseValues` | error | Every calibration row needs a finite reference value. | `patworks.app.Model`, `patworks.app.Validation` |
 | `patworks:app:RestoreFormat` | error | Restore must be the Restore field of a window's result, or []. *(+2 other messages)* | `patworks.app.internal.AppWindow` |
@@ -200,7 +203,7 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:app:SortBy` | error | Sort the rows by %s. *(+3 other messages)* | `patworks.app.CVScheme` |
 | `patworks:app:SortOrder` | error | Order must be "row" or "atypical". | `patworks.app.Data` |
 | `patworks:app:SpectrumIndex` | error | Spectra are rows 1 to %d. | `patworks.app.Data`, `patworks.app.Preprocessing`, `patworks.app.internal.SpectraView` |
-| `patworks:app:Splits` | error | Splits must be a split struct (TrainIndices, TestIndices) from makeSplits. *(+9 other messages)* | `patworks.app.CVScheme`, `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
+| `patworks:app:Splits` | error | Splits must be a split struct (TrainIndices, TestIndices) from makeSplits. *(+10 other messages)* | `patworks.app.CVScheme`, `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
 | `patworks:app:SplitsRows` | error | The splits index more rows than the %d calibration rows. | `patworks.app.WorkflowState` |
 | `patworks:app:SplitsScheme` | error | Scheme must be a struct of makeSplits options, or []. *(+1 other message)* | `patworks.app.WorkflowState` |
 | `patworks:app:StaleProposal` | error | *(built at run time)* | `patworks.app.Workbench` |

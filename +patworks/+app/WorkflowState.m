@@ -61,7 +61,9 @@ classdef WorkflowState
     %       Model, Fitted, CV   - unfitted Pipeline, its fit on the
     %                             calibration rows and its crossValidate
     %       CVOptions           - the crossValidate options of CV besides
-    %                             Splits (Scoring, NJobs, Seed, ...)
+    %                             Splits (Scoring, NJobs, Seed, ...); []:
+    %                             read from CV, its sample weights
+    %                             (PooledWeights) included
     %       Diagnostics, Validation - the accepted results of those windows
     %                             (without Restore); the script notes them
     %                             as comments (their windows write their
@@ -217,7 +219,12 @@ classdef WorkflowState
             %responses - The responses of the calibration rows
             %   Y = responses(WS) is Calibration.Y(:, Response) for
             %   regression and string(Calibration.classLabels()) for
-            %   classification: the y the model windows fit on.
+            %   classification: the y the model windows fit on. A
+            %   regression on data without Y is an error
+            %   (patworks:app:NoResponse), as is a Response that is not a
+            %   column of Y (patworks:app:Response); the stages that do
+            %   not read y (curation, Explore, splits without labels,
+            %   recipe) work without them.
             %
             %   See also setTask
             arguments
@@ -227,7 +234,17 @@ classdef WorkflowState
             if obj.Task == "classification"
                 y = string(cal.classLabels());
             else
-                y = cal.Y(:, obj.Response);
+                Y = cal.Y;
+                if isempty(Y)
+                    error('patworks:app:NoResponse', ...
+                        'The data has no response (Y) to model: only the stages without y can be set.');
+                end
+                if obj.Response > size(Y, 2)
+                    error('patworks:app:Response', ...
+                        'Response %d is not a column of Y (the data has %d response(s)): use setTask(WS, "regression", Response=K).', ...
+                        obj.Response, size(Y, 2));
+                end
+                y = Y(:, obj.Response);
             end
         end
 
@@ -579,6 +596,15 @@ classdef WorkflowState
             %   must index the calibration rows and O must make S
             %   (patworks:app:SplitsScheme).
             %
+            %   S is checked by the rules crossValidate applies before
+            %   anything is stored (patworks:app:Splits): every split has
+            %   nonempty, distinct training and validation rows that are
+            %   finite integers from 1 (or a logical mask with one element
+            %   per row), training and validation do not overlap, and gap
+            %   rows (GapIndices) overlap neither. A logical mask is kept
+            %   as the column of its row numbers; numeric indices are kept
+            %   as given, in their order.
+            %
             %   See also useDefaultSplits, patworks.modelSelection.makeSplits
             arguments
                 obj (1,1) patworks.app.WorkflowState
@@ -596,7 +622,8 @@ classdef WorkflowState
                 error('patworks:app:SplitsScheme', ...
                     'Scheme must be a struct of makeSplits options, or [].');
             end
-            if obj.isCurrent("splits", options.InputStamps)
+            current = obj.isCurrent("splits", options.InputStamps);
+            if current
                 count = obj.Calibration.NumSamples;
                 largest = cellfun(@(v) max([reshape(double(v), [], 1); 0]), ...
                     [{splits.TrainIndices}, {splits.TestIndices}]);
@@ -604,6 +631,11 @@ classdef WorkflowState
                     error('patworks:app:SplitsRows', ...
                         'The splits index more rows than the %d calibration rows.', count);
                 end
+            else
+                count = splitsExtent(splits);   % made on other rows: as many as they index
+            end
+            splits = checkedSplits(splits, count);
+            if current
                 if ~isempty(scheme)
                     pairs = schemePairs(scheme);
                     remade = patworks.modelSelection.makeSplits(count, pairs{:});
@@ -723,6 +755,33 @@ classdef WorkflowState
             %   patworks:app:CVSplits). TestSeen=true records that results
             %   on the test rows were seen when the model was chosen.
             %
+            %   With current inputs the state checks what it can check, so
+            %   that generateCode makes the same values again:
+            %     - the CV scored the rows of WS.Splits: CV.Splits, its
+            %       TrainIndices, TestIndices and PooledSampleIndices, the
+            %       fold count and the rows of every fold's predictions
+            %       must be those of WS.Splits, fold by fold and in order
+            %       (patworks:app:CVSplits); a CV that keeps none of
+            %       CV.Splits, TestIndices or PooledSampleIndices cannot
+            %       be checked: run it again with Splits=WS.Splits
+            %       (patworks:app:CVUnverified)
+            %     - the CV scored responses(WS) (PooledTruth,
+            %       patworks:app:CVResponse)
+            %     - the sample weights the CV was scored with
+            %       (PooledWeights): O.SampleWeights must give them
+            %       (patworks:app:CVOptions); with O = [] they are read
+            %       from CV in calibration-row order (a row validated
+            %       more than once must have one weight; a row never
+            %       validated does not enter the score and is written
+            %       with weight 0)
+            %     - F is fit(M, Calibration, responses(WS)): F and that fit
+            %       predict the calibration rows alike (relative 1e-8),
+            %       else patworks:app:FittedModel. This fits M once more
+            %       when F is new
+            %     - a regression response that is not a column of Y
+            %       (patworks:app:Response, patworks:app:NoResponse)
+            %   A refused call leaves WS as it was (value semantics).
+            %
             %   See also accept, generateCode
             arguments
                 obj (1,1) patworks.app.WorkflowState
@@ -793,18 +852,31 @@ classdef WorkflowState
                     error('patworks:app:CVSplits', 'The model was made on other splits than WS.Splits.');
                 end
             end
+            if current && task == "regression"
+                obj.responses();   % a response that is not a column of Y: a named error here
+            end
             if ~isempty(cv) && current
                 if isempty(obj.Splits)
                     error('patworks:app:NoSplits', ...
                         'Set the splits first (useDefaultSplits or CVScheme): the CV must use them.');
                 end
-                if isfield(cv, 'TrainIndices') && iscell(cv.TrainIndices) && ~isempty(cv.TrainIndices)
-                    asColumns = @(c) cellfun(@(v) reshape(v, [], 1), reshape(c, [], 1), ...
-                        'UniformOutput', false);
-                    if ~isequal(asColumns(cv.TrainIndices), asColumns({obj.Splits.TrainIndices}))
-                        error('patworks:app:CVSplits', 'The CV was run on other splits than WS.Splits.');
+                count = obj.Calibration.NumSamples;
+                obj.checkCVDesign(cv, count);
+                obj.checkCVResponses(cv);
+                if isempty(cvOptions)
+                    [~, note, ok] = inferredCVOptions(cv, count);
+                    if ~ok
+                        error('patworks:app:CVOptions', ['The CV was scored with sample weights that ' ...
+                            'cannot be written for the calibration rows (%s): pass CVOptions= with ' ...
+                            'its SampleWeights, or run the CV again.'], note);
                     end
+                else
+                    checkCVOptions(cv, cvOptions, count);
                 end
+            end
+            if current && ~isempty(options.Fitted) && ~(isequaln(model, obj.Model) && ...
+                    isequaln(options.Fitted, obj.Fitted) && obj.status("model") == "done")
+                obj.checkFitted(model, options.Fitted);   % a model accepted before was checked then
             end
             changed = ~isequaln(obj.Model, model) || ~isequaln(obj.Fitted, options.Fitted) || ...
                 ~isequaln(obj.CV, cv) || ~isequaln(obj.CVOptions, cvOptions);
@@ -1173,6 +1245,162 @@ classdef WorkflowState
             end
         end
 
+        function checkCVDesign(obj, cv, count)
+            % The CV scored the rows of WS.Splits: the same training,
+            % validation and gap rows, fold by fold and in order (a row
+            % validated in several folds counts in each). Everything the
+            % result keeps is compared; it must keep the validation rows.
+            try
+                design = patworks.modelSelection.internal.validateSplits(obj.Splits, max(count, 2));
+            catch
+                error('patworks:app:CVSplits', ...
+                    'WS.Splits are not splits of the %d calibration rows: set the splits again.', count);
+            end
+            folds = numel(design);
+            tested = reshape({design.TestIndices}, [], 1);
+            verified = false;
+            if isfield(cv, 'Splits') && ~isempty(cv.Splits)
+                used = [];
+                if isstruct(cv.Splits)
+                    try
+                        used = patworks.modelSelection.internal.validateSplits(cv.Splits, max(count, 2));
+                    catch
+                        used = [];
+                    end
+                end
+                if isempty(used)
+                    cvSplitsError("its Splits are not splits of the " + count + " calibration rows");
+                end
+                if numel(used) ~= folds
+                    cvSplitsError(numel(used) + " folds instead of " + folds);
+                end
+                for k = 1:folds
+                    if ~isequal(used(k).TrainIndices, design(k).TrainIndices)
+                        cvSplitsError("other training rows in fold " + k);
+                    end
+                    if ~isequal(used(k).TestIndices, design(k).TestIndices)
+                        cvSplitsError("other validation rows in fold " + k);
+                    end
+                    if ~isequal(gapRows(used(k)), gapRows(design(k)))
+                        cvSplitsError("other gap rows in fold " + k);
+                    end
+                end
+                verified = true;
+            end
+            if isfield(cv, 'TrainIndices') && iscell(cv.TrainIndices) && ~isempty(cv.TrainIndices) && ...
+                    ~sameRows(cv.TrainIndices, reshape({design.TrainIndices}, [], 1))
+                cvSplitsError("other training rows (TrainIndices)");
+            end
+            if isfield(cv, 'TestIndices') && iscell(cv.TestIndices) && ~isempty(cv.TestIndices)
+                if ~sameRows(cv.TestIndices, tested)
+                    cvSplitsError("other validation rows (TestIndices)");
+                end
+                verified = true;
+            end
+            if isfield(cv, 'PooledSampleIndices') && ~isempty(cv.PooledSampleIndices)
+                if ~(isnumeric(cv.PooledSampleIndices) && ...
+                        isequal(indexColumn(cv.PooledSampleIndices), vertcat(tested{:})))
+                    cvSplitsError("other validation rows (PooledSampleIndices)");
+                end
+                verified = true;
+            end
+            if isfield(cv, 'FoldScores') && numel(cv.FoldScores) ~= folds
+                cvSplitsError(numel(cv.FoldScores) + " fold scores for " + folds + " folds");
+            end
+            if isfield(cv, 'SplitPredictions') && iscell(cv.SplitPredictions) && ~isempty(cv.SplitPredictions)
+                predicted = cellfun(@(p) size(p, 1), reshape(cv.SplitPredictions, [], 1));
+                if ~isequal(predicted, cellfun(@numel, tested))
+                    cvSplitsError("other predictions per fold (SplitPredictions)");
+                end
+            end
+            if isfield(cv, 'TestCounts') && ~isempty(cv.TestCounts)
+                coverage = accumarray(vertcat(tested{:}), 1, [count, 1]);
+                if ~(isnumeric(cv.TestCounts) && isequal(indexColumn(cv.TestCounts), coverage))
+                    cvSplitsError("other validation counts per row (TestCounts)");
+                end
+            end
+            if ~verified
+                error('patworks:app:CVUnverified', ['The CV keeps no validation rows (Splits, ' ...
+                    'TestIndices or PooledSampleIndices), so it cannot be checked against WS.Splits: ' ...
+                    'run crossValidate again with Splits=WS.Splits.']);
+            end
+        end
+
+        function checkCVResponses(obj, cv)
+            % The CV scored responses(WS) (its PooledTruth).
+            if ~isfield(cv, 'PooledTruth') || ~isfield(cv, 'PooledSampleIndices') || ...
+                    isempty(cv.PooledSampleIndices)
+                return
+            end
+            y = obj.responses();
+            expected = y(indexColumn(cv.PooledSampleIndices), :);
+            truth = cv.PooledTruth;
+            if isnumeric(expected)
+                same = (isnumeric(truth) || islogical(truth)) && isequaln(double(truth), double(expected));
+            else
+                same = isequal(size(truth), size(expected)) && ...
+                    isequal(reshape(string(truth), [], 1), reshape(string(expected), [], 1));
+            end
+            if ~same
+                error('patworks:app:CVResponse', ['The CV scored other responses than responses(WS) ' ...
+                    '(PooledTruth): run it on the calibration rows and their y.']);
+            end
+        end
+
+        function checkFitted(obj, model, fitted)
+            % FITTED predicts the calibration rows as fit(MODEL, cal, y),
+            % the fit the script makes (relative 1e-8; labels exactly).
+            cal = obj.Calibration;
+            y = obj.responses();
+            try
+                expected = predict(fit(model, cal, y), cal);
+            catch cause
+                error('patworks:app:FittedModel', ...
+                    'The model cannot be fitted on the calibration rows to check the fitted model: %s', ...
+                    cause.message);
+            end
+            try
+                got = predict(fitted, cal);
+            catch cause
+                error('patworks:app:FittedModel', ...
+                    'The fitted model does not predict the calibration rows: %s', cause.message);
+            end
+            same = isequal(size(got), size(expected));
+            if same && isnumeric(expected)
+                same = isnumeric(got);
+                if same
+                    scale = max([1; abs(double(expected(:)))]);
+                    got = double(got(:));
+                    expected = double(expected(:));
+                    same = all(abs(got - expected) <= 1e-8 * scale | (isnan(got) & isnan(expected)));
+                end
+            elseif same
+                same = isequal(string(got), string(expected));
+            end
+            if ~same
+                error('patworks:app:FittedModel', ['The fitted model is not fit(M, Calibration, ' ...
+                    'responses(WS)): it predicts the calibration rows otherwise than that fit, which ' ...
+                    'the script makes. Pass the fit on those rows and responses.']);
+            end
+        end
+
+        function text = optionCode(obj, name, value)
+            % Code for a crossValidate option: per-row Groups and
+            % SampleWeights as the calibration column they equal, if any.
+            text = "";
+            if any(name == ["Groups" "SampleWeights"])
+                cal = obj.Calibration;
+                if name == "Groups" && isequal(value, cal.SampleID)
+                    text = "cal.SampleID";
+                else
+                    text = samplesColumnCode(cal, value);
+                end
+            end
+            if strlength(text) == 0
+                text = codeFor(value);
+            end
+        end
+
         function lines = exploreLines(obj)
             explored = obj.Explore;
             lines = "% Explore: the PCA looked at in patworks.app.Explore (nothing below uses it)";
@@ -1300,7 +1528,7 @@ classdef WorkflowState
                 args = "Splits=splits";
                 names = string(fieldnames(obj.CVOptions)).';
                 for k = 1:numel(names)
-                    args = args + ", " + names(k) + "=" + codeFor(obj.CVOptions.(names(k)));
+                    args = args + ", " + names(k) + "=" + obj.optionCode(names(k), obj.CVOptions.(names(k)));
                 end
                 if ~isfield(obj.CVOptions, 'Seed')
                     args = args + ", Seed=" + codeFor(cv.Seed);
@@ -1308,24 +1536,29 @@ classdef WorkflowState
                 lines = [lines, "cv = patworks.modelSelection.crossValidate(model, cal, y, ...", ...
                     "    " + args + ");"];
             elseif ~isempty(cv)
-                args = "Splits=splits, Scoring=" + codeFor(cv.Scoring);
-                if isfield(cv, 'Aggregation')
-                    args = args + ", Aggregation=" + codeFor(cv.Aggregation);
+                % The options read from the result: Scoring, Aggregation,
+                % NJobs, Seed, ReturnModels, ReturnIndices, the sample
+                % weights (PooledWeights, in calibration-row order) and
+                % the Groups checked.
+                [values, note, ok] = inferredCVOptions(cv, obj.Calibration.NumSamples);
+                args = "Splits=splits";
+                names = string(fieldnames(values)).';
+                for k = 1:numel(names)
+                    args = args + ", " + names(k) + "=" + obj.optionCode(names(k), values.(names(k)));
                 end
-                jobs = 1;
-                if isfield(cv, 'Execution') && isstruct(cv.Execution) && ...
-                        isfield(cv.Execution, 'NJobsRequested') && isnumeric(cv.Execution.NJobsRequested)
-                    jobs = cv.Execution.NJobsRequested;
-                end
-                args = args + ", NJobs=" + codeFor(jobs) + ", Seed=" + codeFor(cv.Seed);
-                if isfield(cv, 'FittedModels') && ~isempty(cv.FittedModels)
-                    args = args + ", ReturnModels=true";
-                end
-                if isfield(cv, 'TrainIndices') && isempty(cv.TrainIndices)
-                    args = args + ", ReturnIndices=false";
-                end
-                lines = [lines, "cv = patworks.modelSelection.crossValidate(model, cal, y, ...", ...
+                call = ["cv = patworks.modelSelection.crossValidate(model, cal, y, ...", ...
                     "    " + args + ");"];
+                if ok
+                    if strlength(note) > 0
+                        lines(end+1) = "% SampleWeights: " + note;
+                    end
+                    lines = [lines, call];
+                else
+                    lines = [lines, "% The CV was scored with sample weights that cannot be written for " + ...
+                        "the calibration rows (" + note + ");", ...
+                        "% without them crossValidate gives another score than the stored CV, so it is not run:", ...
+                        "% " + call];
+                end
             end
         end
     end
@@ -1691,6 +1924,183 @@ function tf = sameValue(a, b)
         tf = strcmp(func2str(a), func2str(b));
     else
         tf = isequaln(a, b);
+    end
+end
+
+function splits = checkedSplits(splits, count)
+    % SPLITS checked by the rules crossValidate applies (validateSplits on
+    % COUNT rows), with each logical mask replaced by the column of its row
+    % numbers; numeric indices stay as given, in their order.
+    try
+        checked = patworks.modelSelection.internal.validateSplits(splits, max(count, 2));
+    catch cause
+        error('patworks:app:Splits', 'These are not valid CV splits: %s', cause.message);
+    end
+    fields = intersect(["TrainIndices" "TestIndices" "GapIndices"], string(fieldnames(splits)).', 'stable');
+    for k = 1:numel(splits)
+        for field = fields
+            if islogical(splits(k).(field))
+                splits(k).(field) = checked(k).(field);
+            end
+        end
+    end
+end
+
+function count = splitsExtent(splits)
+    % The rows splits made on other rows index (their largest index, or
+    % the length of their masks; at least 2).
+    count = 2;
+    fields = intersect(["TrainIndices" "TestIndices" "GapIndices"], string(fieldnames(splits)).', 'stable');
+    for k = 1:numel(splits)
+        for field = fields
+            value = splits(k).(field);
+            if islogical(value)
+                count = max(count, numel(value));
+            elseif isnumeric(value) && isreal(value)
+                value = double(value(isfinite(value)));
+                if ~isempty(value)
+                    count = max(count, ceil(max(value(:))));
+                end
+            end
+        end
+    end
+end
+
+function value = indexColumn(value)
+    value = double(reshape(value, [], 1));
+end
+
+function rows = gapRows(split)
+    % The gap rows of a checked split (none without GapIndices).
+    rows = zeros(0, 1);
+    if isfield(split, 'GapIndices') && ~isempty(split.GapIndices)
+        rows = indexColumn(split.GapIndices);
+    end
+end
+
+function tf = sameRows(given, expected)
+    % A cell of row indices (a CV result's TrainIndices or TestIndices)
+    % holds EXPECTED, fold by fold and in order.
+    given = reshape(given, [], 1);
+    tf = numel(given) == numel(expected);
+    for k = 1:numel(given)
+        if ~tf
+            return
+        end
+        tf = isnumeric(given{k}) && isequal(indexColumn(given{k}), expected{k});
+    end
+end
+
+function cvSplitsError(what)
+    error('patworks:app:CVSplits', ['The CV was run on other splits than WS.Splits (%s): ' ...
+        'the script would score other rows. Run it with Splits=WS.Splits.'], what);
+end
+
+function [values, note, ok] = inferredCVOptions(cv, count)
+    % The crossValidate options besides Splits that remake CV, read from
+    % it. Sample weights are put back in calibration-row order from
+    % PooledWeights (one per validated appearance); OK is false (NOTE
+    % says why) when that cannot be done.
+    values = struct('Scoring', cv.Scoring);
+    if isfield(cv, 'Aggregation')
+        values.Aggregation = cv.Aggregation;
+    end
+    jobs = 1;
+    if isfield(cv, 'Execution') && isstruct(cv.Execution) && ...
+            isfield(cv.Execution, 'NJobsRequested') && isnumeric(cv.Execution.NJobsRequested)
+        jobs = cv.Execution.NJobsRequested;
+    end
+    values.NJobs = jobs;
+    values.Seed = cv.Seed;
+    if isfield(cv, 'FittedModels') && ~isempty(cv.FittedModels)
+        values.ReturnModels = true;
+    end
+    if isfield(cv, 'TrainIndices') && isempty(cv.TrainIndices)
+        values.ReturnIndices = false;
+    end
+    note = "";
+    ok = true;
+    if isfield(cv, 'PooledWeights') && ~isempty(cv.PooledWeights)
+        [weights, note] = rowWeights(cv, count);
+        ok = ~isempty(weights);
+        if ok
+            values.SampleWeights = weights;
+        end
+    end
+    if isfield(cv, 'Groups') && ~isempty(cv.Groups)
+        values.Groups = cv.Groups;
+    end
+end
+
+function [weights, note] = rowWeights(cv, count)
+    % One weight per calibration row from PooledWeights (in the order of
+    % PooledSampleIndices). Rows never validated do not enter any score:
+    % weight 0. [] with NOTE when the weights cannot be placed.
+    weights = [];
+    note = "";
+    pooled = cv.PooledWeights;
+    if ~isfield(cv, 'PooledSampleIndices') || ~isnumeric(cv.PooledSampleIndices) || ...
+            ~isnumeric(pooled) || numel(cv.PooledSampleIndices) ~= numel(pooled)
+        note = "the result has no row for every weight";
+        return
+    end
+    rows = indexColumn(cv.PooledSampleIndices);
+    pooled = double(pooled(:));
+    if any(rows < 1 | rows > count | rows ~= fix(rows))
+        note = "its rows are not rows of the " + count + " calibration rows";
+        return
+    end
+    [validated, first] = unique(rows);
+    values = zeros(count, 1);
+    values(validated) = pooled(first);
+    if ~isequal(values(rows), pooled)
+        note = "a row validated in several folds has different weights";
+        return
+    end
+    if ~any(values > 0)
+        note = "no validated row has a positive weight";
+        return
+    end
+    weights = values;
+    missing = count - numel(validated);
+    if missing > 0
+        note = missing + " calibration row(s) never validated are written with weight 0 " + ...
+            "(their weights enter no score)";
+    end
+end
+
+function checkCVOptions(cv, options, count)
+    % Explicit crossValidate options that remake CV: its sample weights
+    % (PooledWeights) and its Seed.
+    pooled = [];
+    if isfield(cv, 'PooledWeights')
+        pooled = cv.PooledWeights;
+    end
+    given = [];
+    if isfield(options, 'SampleWeights')
+        given = options.SampleWeights;
+    end
+    if isempty(pooled) && ~isempty(given)
+        error('patworks:app:CVOptions', ...
+            'CVOptions has SampleWeights, but the CV was scored without sample weights.');
+    elseif ~isempty(pooled) && isempty(given)
+        error('patworks:app:CVOptions', ['The CV was scored with sample weights, but CVOptions ' ...
+            'has no SampleWeights: the script would score without them.']);
+    elseif ~isempty(given)
+        if ~(isnumeric(given) && isvector(given) && numel(given) == count) || ...
+                ~isfield(cv, 'PooledSampleIndices') || ~isnumeric(cv.PooledSampleIndices)
+            error('patworks:app:CVOptions', ...
+                'CVOptions SampleWeights must hold one weight per calibration row (%d).', count);
+        end
+        weights = double(given(:));
+        if ~isequal(weights(indexColumn(cv.PooledSampleIndices)), double(pooled(:)))
+            error('patworks:app:CVOptions', ['CVOptions SampleWeights are not the weights the CV ' ...
+                'was scored with (PooledWeights).']);
+        end
+    end
+    if isfield(options, 'Seed') && isfield(cv, 'Seed') && ~isequal(double(options.Seed), double(cv.Seed))
+        error('patworks:app:CVOptions', 'CVOptions Seed=%g is not the Seed of the CV (%g).', ...
+            double(options.Seed), double(cv.Seed));
     end
 end
 
