@@ -31,17 +31,30 @@
       {"name": "Method", "kind": "namevalue", "type": [["choices={'auto','pair','replicates','ubs'}"]]},
       {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "Gain", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ReadVariance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
       {"name": "ReadNoise", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "SigNu", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "NoiseModel", "kind": "namevalue", "type": ["struct"]},
       {"name": "Width", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
       {"name": "MaxEventWidth", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "MaxNoiseRatio", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "MaxFlagFraction", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "Offset", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "SaturationLevel", "kind": "namevalue", "type": ["numeric", "scalar"]},
-      {"name": "SigNu", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
       {"name": "DetectOnly", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "ScanIDs", "kind": "namevalue"},
       {"name": "XAxis", "kind": "namevalue"}
+    ]
+  },
+  "patworks.preprocessing.estimateDetectorNoise": {
+    "inputs": [
+      {"name": "X", "kind": "required"},
+      {"name": "Method", "kind": "namevalue", "type": [["choices={'darks','photonTransfer'}"]]},
+      {"name": "Groups", "kind": "namevalue"},
+      {"name": "Dark", "kind": "namevalue"},
+      {"name": "ReadVariance", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "Threshold", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "SaturationLevel", "kind": "namevalue", "type": ["numeric", "scalar"]}
     ]
   },
   "patworks.preprocessing.SNV": {

@@ -45,6 +45,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | | LOWESS, Gaussian, mean, median, modified sinc | Uneven axis, outlying points (LOWESS), simple kernel or moving filters | `LOWESSSmoother(Span=0.05)`, `GaussianSmoother(Sigma=2)`, `MeanFilter`, ... |
 | Isolated spikes (cosmic rays) | Hampel filter | Single-channel outliers in otherwise smooth spectra | `preprocessing.HampelFilter(Window=7)` |
 | | Cosmic-ray removal across acquisitions | Two or more repeat acquisitions of the same stable material; keeps narrow genuine bands | `preprocessing.removeCosmicRays(X, Groups)` |
+| | Detector noise (gain, read variance) | Repeated darks, or repeats of a stable material at several signal levels; sets the noise model of cosmic-ray removal | `preprocessing.estimateDetectorNoise(Darks)` |
 | Missing channels (NaN) | Interpolation along the axis | A few dead or removed channels; learns nothing from other samples | `FittedImputer(Strategy="interpolate")` |
 | Dilution or overall intensity | PQN | Samples differ by an unknown overall dilution | `preprocessing.PQN(Variables=idx)` |
 | | Band, peak, vector, range normalizers | Normalize to an internal standard band, a point, the norm or the range | `BandNormalizer(Start=a, End=b)`, `PeakNormalizer(Point=x)`, `VectorNormalizer` |
@@ -297,7 +298,9 @@ isequal(Z(:, 200), X(:, 200))                       % the band apex is untouched
 Rows are grouped by the second input (numbers, text, or for a `SpectralData`
 the name of a `Samples` column). Groups of two use `Method="pair"`: a robust
 gain and offset between the rows, a Poisson-plus-read-noise model with the
-noise of both rows (`Gain` in counts per electron, `ReadNoise` in counts),
+noise of both rows (`Gain` in counts per electron, `ReadVariance` in
+counts^2, or `ReadNoise` as its square root, or `NoiseModel=` from
+`estimateDetectorNoise`, below),
 and a standardized excess `z`. A run of positive excess with a channel above
 `Threshold` (5) is replaced from the other row, widened by `Width` (1)
 channel; a run wider than `MaxEventWidth` (5 channels), such as a band in one
@@ -308,7 +311,10 @@ many channels above the threshold) is refused as a whole. Groups of three or
 more use `Method="replicates"`: each row against the median of the other
 rows, repaired from the peers that are clean at that channel, each row
 separately. `Method="ubs"` reproduces the owner's upper-bound-spectrum rule
-(Zhang, Jallad and Ben-Amotz 2001) as a historical reference; it flags every
+(Zhang, Jallad and Ben-Amotz 2001) as a historical reference, with the
+detector gain added: a channel is replaced when
+`A > cB + 3.5*sqrt(Gain*min(A, cB) + SigNu)`, where `SigNu` is the read-noise
+variance in counts^2 (the same term as `ReadVariance`). It flags every
 channel of the brighter acquisition after a clean gain change.
 
 `info` keeps the input (`Original`), the masks (`Flagged`, `Replaced`,
@@ -319,6 +325,55 @@ told from a band and is not found; with three acquisitions it can be.
 Replacing values from another acquisition makes the rows dependent, so
 compare raw and corrected results in repeatability studies. Design and
 limitations: [design/COSMIC_RAY_REMOVAL.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md).
+
+### Detector noise: gain and read variance
+
+Spectrometers export counts (ADU), not photoelectrons. One acquisition at a
+dark-corrected level `L` has the variance `Gain*L + ReadVariance`, with
+`Gain` in counts per photoelectron and `ReadVariance` in counts^2 (read
+noise, plus the dark-current shot noise and quantization at that exposure).
+`estimateDetectorNoise` measures both:
+
+- `Method="darks"` (default): repeated dark acquisitions at the exposure time
+  and temperature of the samples. The variance across the repeats of each
+  channel (the fixed-pattern offset cancels), cosmic-ray hits in the darks
+  flagged against the median of the other repeats, and `ReadVariance` the
+  mean over the clean channels; `MeanDark` is the dark to subtract.
+- `Method="photonTransfer"`: repeat acquisitions of a stable material, best
+  at several laser powers or exposures (`Groups`), including a weak one. The
+  per-channel variance is fitted against the mean level (slope `Gain`,
+  intercept `ReadVariance`) with weights for the scatter of a variance
+  estimate, excluding cosmic-ray channels; `ReadVariance=` fixes the
+  intercept from darks. Source flicker or drift makes the variance grow
+  faster than linearly and biases the gain high; the result then carries
+  `Curvature` or `ScaleVariation` warnings.
+
+```matlab
+rng(7);
+pDet = 400; gainTrue = 2.5; readSD = 4;          % counts/electron, counts
+darks = 500 + readSD * randn(6, pDet);           % six dark acquisitions
+darks(3, 77) = darks(3, 77) + 900;               % a cosmic ray in a dark
+nd = patworks.preprocessing.estimateDetectorNoise(darks);
+electrons = 100 + 8000 ./ (1 + ((1:pDet) - 200).^2 / 25);
+electrons = repelem([1; 0.3; 0.02] .* electrons, 4, 1);   % 3 powers x 4 repeats
+counts = gainTrue * (electrons + sqrt(electrons) .* randn(size(electrons))) + ...
+    readSD * randn(size(electrons));
+np = patworks.preprocessing.estimateDetectorNoise(counts, Method="photonTransfer", ...
+    Groups=repelem(1:3, 4), ReadVariance=nd.ReadVariance);
+fprintf("read variance %.1f counts^2, gain %.2f +- %.2f counts/electron\n", ...
+    nd.ReadVariance, np.Gain, np.GainSE)
+[Zc, infoC] = patworks.preprocessing.removeCosmicRays(counts(1:2, :), [1 1], NoiseModel=np);
+infoC.Scans.NoiseRatio                           % near 1 with the right model
+```
+
+`NoiseModel=` sets `Gain` (unless it is NaN, as after darks only) and
+`ReadVariance` together; giving one of those options as well is an error.
+The darks estimate also reports a robust median-based value with its
+consistency constant, the per-channel spread and the degrees of freedom; the
+photon-transfer estimate reports standard errors, the per-channel table of
+levels and variances with the excluded channels, and the checks. Design and
+statistics: section 8 of
+[design/COSMIC_RAY_REMOVAL.md](https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md).
 
 ## Missing channels
 
@@ -887,6 +942,8 @@ gives AU·nm, AU and nm; unknown input units stay unspecified).
   spectra to improve solute concentration monitoring by in situ ultraviolet
   and mid-infrared spectrometries toward isothermal local model performance.
   *Org. Process Res. Dev.* 26:3096–3105.
+- Janesick JR (2007). *Photon Transfer: DN -> lambda*. SPIE Press,
+  Bellingham. <https://doi.org/10.1117/3.725073>
 - Zhang D, Jallad KN, Ben-Amotz D (2001). Stripping of cosmic spike spectral
   artifacts using a new upper-bound spectrum algorithm. *Appl. Spectrosc.*
   55(11):1523. <https://doi.org/10.1366/0003702011953757>

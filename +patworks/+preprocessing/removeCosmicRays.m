@@ -30,7 +30,7 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %       "ubs"        - the owner's upper-bound-spectrum rule (historical
     %                      reference): c in [0, 1] minimising the legacy
     %                      objective (found exactly, without simulannealbnd),
-    %                      then A > cB + 3.5*sqrt(min(A, cB) + SigNu) is
+    %                      then A > cB + 3.5*sqrt(Gain*min(A, cB) + SigNu) is
     %                      replaced by cB; a clean gain change between the two
     %                      rows flags every channel of the brighter one
     %   A group of one row is kept unchanged (disposition "incomplete").
@@ -41,8 +41,20 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %                         an event is a run of z > Threshold/2 that contains
     %                         a channel with z > Threshold
     %       Gain            - detector gain in counts per photoelectron
-    %                         (default 1): shot-noise variance is Gain*counts
-    %       ReadNoise       - read-noise SD in counts (default 0)
+    %                         (default 1): shot-noise variance is Gain*counts;
+    %                         used by every method
+    %       ReadVariance    - signal-independent variance in counts^2: read
+    %                         noise plus dark-current shot noise (default 0);
+    %                         used by every method
+    %       ReadNoise       - the same term as an SD in counts,
+    %                         ReadVariance = ReadNoise^2 (default 0)
+    %       SigNu           - the same term under its name in the UBS rule:
+    %                         the read-noise variance in counts^2 (default 0;
+    %                         25 for a 5-count read noise). Give at most one of
+    %                         ReadVariance, ReadNoise and SigNu
+    %       NoiseModel      - a struct from estimateDetectorNoise; sets Gain
+    %                         (unless NaN) and ReadVariance (default none).
+    %                         Giving an option it sets as well is an error
     %       Width           - channels added on each side of an event before it
     %                         is replaced (default 1)
     %       MaxEventWidth   - widest event, in channels, that is replaced
@@ -56,15 +68,13 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %       SaturationLevel - counts at or above which a channel is saturated
     %                         (default Inf); saturated channels are left out of
     %                         the scale fit and never serve as donors
-    %       SigNu           - the noise term of Method="ubs", added to
-    %                         min(A, cB) under the square root (default 0);
-    %                         its original units are unconfirmed; it acts as
-    %                         the read-noise variance in counts^2 (25 for a
-    %                         5-count read noise)
     %       DetectOnly      - report flags and replacement values but change
     %                         nothing (default false)
     %       ScanIDs         - one unique ID per row (default the row numbers);
-    %                         orders the rows within a group
+    %                         orders the rows within a group: default IDs by
+    %                         row, numeric IDs by value, text or categorical
+    %                         IDs as text ("10" before "9"); the first row of
+    %                         a pair is A
     %       XAxis           - axis of the p channels (default the SpectralData
     %                         axis, else 1:p); a SpectralData axis must match
     %
@@ -87,17 +97,21 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %                         NoCleanDonor or GlobalMismatch, donor rows)
     %       Changes         - table, one row per flagged channel (original and
     %                         replacement value, donor, replaced)
-    %       Thresholds      - the options that set the limits
+    %       Thresholds      - the options that set the limits, with the
+    %                         resolved Gain, ReadVariance (also as ReadNoise
+    %                         and SigNu) and NoiseSource ("options" or
+    %                         "NoiseModel (<method>)")
     %       Aggregate       - per-group median of the original rows (reported
     %                         only; it never replaces a row), AggregateGroups
     %       XAxis, Method
     %
     %   Notes:
     %       Noise model: an acquisition at level L counts has variance
-    %       max(Gain*max(L,0) + ReadNoise^2, Gain^2). The pair score is
+    %       max(Gain*max(L,0) + ReadVariance, Gain^2); estimate Gain and
+    %       ReadVariance with estimateDetectorNoise. The pair score is
     %       z = (A - cB - o) / sqrt(var(L) + c^2*var((L-o)/c)) at the lower
     %       level L = min(A, cB + o), so a spike does not inflate its own noise.
-    %       For data that are not counts, set Gain and ReadNoise so that
+    %       For data that are not counts, set Gain and ReadVariance so that
     %       INFO.Scans.NoiseRatio is near 1.
     %       A hit present in both acquisitions of a pair at the same channel
     %       cannot be told from a band and is not detected. Replacing values
@@ -120,21 +134,24 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %       The pair and replicate methods, the noise model and the exact
     %       UBS search are PATworks designs, not part of that paper.
     %
-    %   See also HampelFilter, MedianFilter, patworks.SpectralData
+    %   See also estimateDetectorNoise, HampelFilter, MedianFilter,
+    %   patworks.SpectralData
     arguments
         X
         groups
         options.Method (1,1) string {mustBeMember(options.Method, ["auto", "pair", "replicates", "ubs"])} = "auto"
         options.Threshold (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 5
-        options.Gain (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 1
-        options.ReadNoise (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
+        options.Gain (1,1) double {mustBeReal, mustBeFinite, mustBePositive}
+        options.ReadVariance (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative}
+        options.ReadNoise (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative}
+        options.SigNu (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative}
+        options.NoiseModel (1,1) struct
         options.Width (1,1) double {mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative} = 1
         options.MaxEventWidth (1,1) double {mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 5
         options.MaxNoiseRatio (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 3
         options.MaxFlagFraction (1,1) double {mustBeReal, mustBeFinite, mustBePositive, mustBeLessThanOrEqual(options.MaxFlagFraction, 1)} = 0.05
         options.Offset (1,1) logical = true
         options.SaturationLevel (1,1) double {mustBeReal} = Inf
-        options.SigNu (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative} = 0
         options.DetectOnly (1,1) logical = false
         options.ScanIDs = []
         options.XAxis = []
@@ -144,11 +161,12 @@ function [Z, info] = removeCosmicRays(X, groups, options)
         error('patworks:preprocessing:CosmicRayInput', ...
             'SaturationLevel must be a number (Inf: no saturation).');
     end
+    options = resolveNoise(options);
     [X, source, axis, groups] = unwrapInput(X, groups);
     [n, p] = size(X);
     axis = resolveAxis(options.XAxis, axis, p);
     [labels, groupOf] = groupIndex(groups, n);
-    ids = scanIds(options.ScanIDs, n);
+    [ids, orderKey] = scanIds(options.ScanIDs, n);
     saturated = X >= options.SaturationLevel;
 
     flagged = false(n, p);
@@ -169,7 +187,7 @@ function [Z, info] = removeCosmicRays(X, groups, options)
 
     for g = 1:numel(labels)
         rows = find(groupOf == g);
-        [~, order] = sort(ids(rows));
+        [~, order] = sort(orderKey(rows));
         rows = rows(order);
         aggregate(g, :) = median(X(rows, :), 1);
         method = resolveMethod(options.Method, numel(rows), labels(g));
@@ -223,7 +241,8 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     info.Changes = changeTable(X, flagged, replaced, replacement, donor, ids, axis);
     info.Thresholds = struct('Threshold', options.Threshold, ...
         'SupportThreshold', options.Threshold / 2, 'Gain', options.Gain, ...
-        'ReadNoise', options.ReadNoise, 'Width', options.Width, ...
+        'ReadVariance', options.ReadVariance, 'ReadNoise', options.ReadNoise, ...
+        'NoiseSource', options.NoiseSource, 'Width', options.Width, ...
         'MaxEventWidth', options.MaxEventWidth, 'MaxNoiseRatio', options.MaxNoiseRatio, ...
         'MaxFlagFraction', options.MaxFlagFraction, 'Offset', options.Offset, ...
         'SaturationLevel', options.SaturationLevel, 'SigNu', options.SigNu, ...
@@ -322,23 +341,103 @@ function [labels, index] = groupIndex(groups, n)
     index = reshape(index, [], 1);
 end
 
-function ids = scanIds(given, n)
+function [ids, key] = scanIds(given, n)
+    % IDS as text for the tables; KEY orders the rows of a group: the row
+    % number for default IDs, the value for numeric IDs, else the text.
     if isempty(given)
         ids = string((1:n).');
+        key = (1:n).';
         return
     end
     ids = strings(0, 1);
+    key = [];
     if ischar(given)
         ids = string(cellstr(given));
-    elseif isstring(given) || iscellstr(given) || iscategorical(given) || ...
-            (isnumeric(given) && isreal(given))
+    elseif isstring(given) || iscellstr(given) || iscategorical(given)
         ids = string(given(:));
+    elseif isnumeric(given) && isreal(given)
+        ids = string(given(:));
+        key = double(given(:));
     end
     if numel(ids) ~= n || any(ismissing(ids)) || numel(unique(ids)) ~= n
         error('patworks:preprocessing:CosmicRayScanIDs', ...
             'ScanIDs must give %d unique, nonmissing IDs, one per row of X.', n);
     end
     ids = reshape(ids, [], 1);
+    if isempty(key)
+        key = ids;
+    end
+end
+
+function opts = resolveNoise(opts)
+    % One gain and one read-noise variance for every method. ReadVariance,
+    % ReadNoise (its square root) and SigNu (its UBS name) are one term;
+    % NoiseModel (from estimateDetectorNoise) sets Gain and ReadVariance.
+    names = ["ReadVariance", "ReadNoise", "SigNu"];
+    given = names(arrayfun(@(name) isfield(opts, name), names));
+    if numel(given) > 1
+        error('patworks:preprocessing:CosmicRayNoiseConflict', ...
+            '%s give the same read-noise term; give only one of them.', strjoin(given, " and "));
+    end
+    source = "options";
+    gain = 1;
+    readVariance = 0;
+    if isfield(opts, 'Gain')
+        gain = opts.Gain;
+    end
+    if isfield(opts, 'ReadVariance')
+        readVariance = opts.ReadVariance;
+    elseif isfield(opts, 'ReadNoise')
+        readVariance = opts.ReadNoise^2;
+    elseif isfield(opts, 'SigNu')
+        readVariance = opts.SigNu;
+    end
+    if isfield(opts, 'NoiseModel')
+        [modelGain, modelVariance, method] = noiseModelTerms(opts.NoiseModel);
+        conflict = given;
+        if ~isnan(modelGain) && isfield(opts, 'Gain')
+            conflict = ["Gain", conflict];
+        end
+        if ~isempty(conflict)
+            error('patworks:preprocessing:CosmicRayNoiseConflict', ...
+                'NoiseModel already sets %s; give either NoiseModel or the option.', ...
+                strjoin(conflict, " and "));
+        end
+        if ~isnan(modelGain)
+            gain = modelGain;
+        end
+        readVariance = modelVariance;
+        source = "NoiseModel (" + method + ")";
+    end
+    opts.Gain = gain;
+    opts.ReadVariance = readVariance;
+    opts.ReadNoise = sqrt(readVariance);
+    opts.SigNu = readVariance;
+    opts.NoiseSource = source;
+end
+
+function [gain, readVariance, method] = noiseModelTerms(model)
+    gain = NaN;
+    readVariance = NaN;
+    ok = isfield(model, 'Gain') && isfield(model, 'ReadVariance') && ...
+        isnumeric(model.Gain) && isscalar(model.Gain) && isreal(model.Gain) && ...
+        isnumeric(model.ReadVariance) && isscalar(model.ReadVariance) && isreal(model.ReadVariance);
+    if ok
+        gain = double(model.Gain);
+        readVariance = double(model.ReadVariance);
+        ok = (isnan(gain) || (isfinite(gain) && gain > 0)) && ...
+            isfinite(readVariance) && readVariance >= 0;
+    end
+    if ~ok
+        error('patworks:preprocessing:CosmicRayNoiseModel', ...
+            ['NoiseModel must be a struct from estimateDetectorNoise with a positive (or NaN) ' ...
+            'Gain and a finite, nonnegative ReadVariance; fix a negative fitted ReadVariance ' ...
+            'from darks.']);
+    end
+    method = "estimate";
+    if isfield(model, 'Method') && (isstring(model.Method) || ischar(model.Method))
+        method = string(model.Method);
+    end
 end
 
 function method = resolveMethod(requested, m, label)
@@ -542,10 +641,10 @@ function part = ubsGroup(X, rows, opts)
         B = X(rows(d), :);
         c = ubsScale(A, B);
         cB = c * B;
-        argument = min(A, cB) + opts.SigNu;
+        argument = opts.Gain * min(A, cB) + opts.SigNu;
         if any(argument < 0)
             error('patworks:preprocessing:CosmicRayNegativeVariance', ...
-                ['Method="ubs" needs min(A, c*B) + SigNu >= 0 on every channel ' ...
+                ['Method="ubs" needs Gain*min(A, c*B) + SigNu >= 0 on every channel ' ...
                 '(negative dark-corrected values); raise SigNu or use Method="pair".']);
         end
         upper = cB + 3.5 * sqrt(argument);
@@ -607,7 +706,7 @@ end
 
 function v = noiseVariance(level, opts)
     % Shot noise (Gain counts per electron) plus read noise, floor one electron.
-    v = max(opts.Gain * max(level, 0) + opts.ReadNoise^2, opts.Gain^2);
+    v = max(opts.Gain * max(level, 0) + opts.ReadVariance, opts.Gain^2);
 end
 
 function f = medianFactor(m)
