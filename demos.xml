@@ -244,6 +244,12 @@
          <file>examples/demoMethodPerformance.m</file>
       </demoitem>
       <demoitem>
+         <label>Spectral Repeatability: More Scans or More Preparations?</label>
+         <type>M-file</type>
+         <source>examples/demoSpectralPrecision</source>
+         <file>examples/demoSpectralPrecision.m</file>
+      </demoitem>
+      <demoitem>
          <label>Kernel Methods: SVR, LS-SVM &amp; Gaussian Process</label>
          <type>M-file</type>
          <source>examples/demoKernelMethods</source>

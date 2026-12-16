@@ -1,0 +1,422 @@
+classdef SpectralPrecisionTest < matlab.unittest.TestCase
+    %SpectralPrecisionTest - assessSpectralPrecision against closed forms, the scalar estimator and a NumPy port
+    %   Known answers: the balanced nested study of MethodPerformanceTest
+    %   (mean squares 2, 16, 128, 1024; components 2, 7, 28, 112). The
+    %   scalar estimator: assessMethodPerformance on the same values must
+    %   give the same components, SDs and bootstrap intervals. Independent
+    %   port: tests/fixtures/spectral_precision_reference.json, written by
+    %   tests/fixtures/make_spectral_precision_fixture.py (explicit pair
+    %   enumeration, exact NNLS by support enumeration, and the check
+    %   b' Sigma_f b = projected component).
+
+    methods (Test)
+        function nestedChannelsRecoverClosedForm(t)
+            [X,study] = nestedStudy();
+            rr = assess(X,study,ScansPerResult=4,NumSimulations=0);
+            v = [2;7;28;112];
+            t.verifyEqual(rr.Components.Source',["Scan","Preparation","Day","Lab"]);
+            t.verifyEqual(rr.Components.Variance(:,1),v,AbsTol=1e-9);
+            t.verifyEqual(rr.Components.Variance(:,2),4*v,AbsTol=1e-8);
+            t.verifyEqual(rr.Components.SignedVariance,rr.Components.Variance,AbsTol=1e-9);
+            four = rr.Precision(rr.Precision.Scans==4,:);
+            t.verifyEqual(four.Scope',["scan","repeatability","intermediate","reproducibility"]);
+            t.verifyEqual(four.SD(:,1),sqrt([.5;7.5;35.5;147.5]),AbsTol=1e-8);
+            t.verifyEqual(four.SD(:,2),2*sqrt([.5;7.5;35.5;147.5]),AbsTol=1e-8);
+            t.verifyEqual(four.Includes(2),"Scan/4 + Preparation");
+            % The scalar estimator on channel 1 gives the same numbers.
+            scalar = table(X(:,1),study.Material,study.Preparation,study.Day,study.Lab, ...
+                VariableNames=["Result","Level","Preparation","Day","Lab"]);
+            a = patworks.validation.assessMethodPerformance(scalar,ScansPerResult=4,NumSimulations=0);
+            t.verifyEqual(rr.Components.Variance(:,1),a.Components.Variance,AbsTol=1e-10);
+            t.verifyEqual(four.SD(:,1),a.Precision.SD,AbsTol=1e-10);
+            % Four scans are a projection from two observed per preparation.
+            t.verifyTrue(any(contains(rr.Design.Notes,"4") & contains(rr.Design.Notes,"projection")));
+            t.verifyEqual(rr.Design.Counts.Pairs,120);
+        end
+
+        function projectionUsesTheCovarianceAcrossWavelengths(t)
+            % x2 = 2*x1 + 7, so b = [2;-1] projects every scan to -7: the
+            % predicted result has no variance. Per-wavelength variances
+            % alone (b.^2 weighting) would claim 8 times channel 1.
+            [X,study] = nestedStudy();
+            rr = assess(X,study,Model=[2;-1],NumSimulations=0);
+            t.verifyEqual(rr.Response.Components.Variance,zeros(4,1),AbsTol=1e-12);
+            t.verifyEqual(rr.Response.Precision.SD(rr.Response.Precision.Estimable), ...
+                zeros(nnz(rr.Response.Precision.Estimable),1),AbsTol=1e-12);
+            diagonalOnly = rr.Components.Variance*[4;1];
+            t.verifyEqual(diagonalOnly,8*[2;7;28;112],AbsTol=1e-8);
+            t.verifyEqual(rr.Observations.Prediction,repmat(-7,16,1));
+        end
+
+        function matchesIndependentReference(t)
+            ref = jsondecode(fileread(fullfile(fileparts(mfilename('fullpath')), ...
+                'fixtures','spectral_precision_reference.json')));
+            cases = ref.Cases;
+            if ~iscell(cases), cases = num2cell(cases); end
+            for k = 1:numel(cases)
+                c = cases{k};
+                name = string(c.Name);
+                study = table(string(c.Material),c.Order,VariableNames=["Material","AcquisitionOrder"]);
+                factors = string(fieldnames(c.IDs))';
+                for f = factors
+                    study.(f) = string(c.IDs.(f));
+                end
+                scans = unique(c.Scans)'; preps = unique(c.Preparations)';
+                args = {'ScansPerResult',scans,'PreparationsPerResult',preps,'NumSimulations',0};
+                if ~isempty(c.Coefficients)
+                    args = [args,{'Model',c.Coefficients}]; %#ok<AGROW>
+                end
+                rr = assess(c.X,study,args{:});
+                p = size(c.X,2);
+                t.verifyEqual(rr.Components.Source',string(c.Sources(:))',name);
+                t.verifyEqual(rr.Design.Counts.Pairs,c.Pairs,name);
+                t.verifyEqual(rr.Design.Counts.Patterns,c.Patterns,name);
+                t.verifyEqual(rr.Components.SignedVariance,c.Signed(1:p,:)',AbsTol=1e-10,RelTol=1e-9,name+" signed");
+                t.verifyEqual(rr.Components.Variance,c.Constrained(1:p,:)',AbsTol=1e-10,RelTol=1e-9,name+" constrained");
+                for r = 1:numel(c.Scans)
+                    row = rr.Precision(rr.Precision.Scope==string(c.Scope{r}) & ...
+                        rr.Precision.Preparations==c.Preparations(r) & rr.Precision.Scans==c.Scans(r),:);
+                    t.assertEqual(height(row),1,name);
+                    t.verifyEqual(row.Variance,c.ScopeVariance(1:p,r)',AbsTol=1e-10,RelTol=1e-9,name+" scope");
+                end
+                if ~isempty(c.Coefficients)
+                    t.verifyEqual(rr.Response.Components.SignedVariance,c.Signed(p+1,:)',AbsTol=1e-10,RelTol=1e-9,name);
+                    t.verifyEqual(rr.Response.Components.Variance,c.Constrained(p+1,:)',AbsTol=1e-10,RelTol=1e-9,name);
+                end
+                averaging = c.Averaging;
+                if iscell(averaging), averaging = [averaging{:}]; end
+                for r = 1:numel(averaging)
+                    row = rr.AveragingCheck(rr.AveragingCheck.Scans==averaging(r).Scans,:);
+                    t.verifyEqual(row.DF,averaging(r).DF,name);
+                    t.verifyEqual(row.Blocks,averaging(r).Blocks,name);
+                    if averaging(r).DF>0
+                        t.verifyEqual(row.ObservedMeanVariance,mean(averaging(r).Observed(1:p)), ...
+                            AbsTol=1e-12,RelTol=1e-10,name);
+                    else
+                        t.verifyTrue(isnan(row.ObservedMeanVariance),name);
+                    end
+                end
+                if name=="negative"
+                    prep = rr.Components.Source=="Preparation";
+                    t.verifyTrue(all(rr.Components.Boundary(prep,:)),name);
+                    t.verifyEqual(rr.Components.Variance(prep,:),[0 0],name);
+                end
+            end
+        end
+
+        function driftMakesAveragingWorseThanProjected(t)
+            % Rows are stored in reverse acquisition order; a linear drift
+            % within each preparation makes consecutive scans alike, so the
+            % mean of four consecutive scans varies 5.4 times more than
+            % s2_scan/4 (NumPy fixture "drift").
+            c = referenceCase("drift");
+            study = table(string(c.Material),string(c.IDs.Preparation),c.Order, ...
+                VariableNames=["Material","Preparation","AcquisitionOrder"]);
+            rr = assess(c.X,study,Model=[1;0],ScansPerResult=[1 2 4],NumSimulations=0);
+            check = rr.Response.AveragingCheck;
+            observed = c.Averaging(3).Observed(1);
+            projected = c.Constrained(1,1)/4;
+            t.verifyEqual(check.ObservedVariance(3),observed,RelTol=1e-10);
+            t.verifyEqual(check.ProjectedVariance(3),projected,RelTol=1e-9);
+            t.verifyGreaterThan(check.Ratio(3),5);
+            t.verifyEqual(check.Ratio(1),1,AbsTol=1e-10);
+            t.verifyEqual(rr.Design.OrderBasis,"AcquisitionOrder");
+            % Ignoring the acquisition order changes the blocks.
+            plain = assess(c.X,study(:,["Material","Preparation"]),Model=[1;0],ScansPerResult=[1 2 4],NumSimulations=0);
+            t.verifyEqual(plain.Design.OrderBasis,"row order");
+            t.verifyEqual(plain.Response.AveragingCheck.ObservedVariance(1),check.ObservedVariance(1),RelTol=1e-10);
+        end
+
+        function bootstrapEqualsScalarAssessment(t)
+            c = referenceCase("crossed");
+            study = table(string(c.Material),string(c.IDs.Preparation),string(c.IDs.Day),string(c.IDs.Instrument), ...
+                VariableNames=["Material","Preparation","Day","Instrument"]);
+            before = rng;
+            rr = assess(c.X,study,Model=c.Coefficients,ScansPerResult=2,NumSimulations=60,Seed=7);
+            t.verifyEqual(rng,before);
+            scalar = table(c.X*c.Coefficients,study.Material,study.Preparation,study.Day,study.Instrument, ...
+                VariableNames=["Result","Level","Preparation","Day","Instrument"]);
+            a = patworks.validation.assessMethodPerformance(scalar,ScansPerResult=2,NumSimulations=60,Seed=7);
+            comp = rr.Response.Components;
+            t.verifyEqual(comp.Variance,a.Components.Variance,AbsTol=1e-10);
+            t.verifyEqual(comp.Lower,a.Components.Lower,AbsTol=1e-8);
+            t.verifyEqual(comp.Upper,a.Components.Upper,AbsTol=1e-8);
+            prec = rr.Response.Precision(rr.Response.Precision.Preparations==1 & rr.Response.Precision.Scans==2,:);
+            t.verifyEqual(prec.SD,a.Precision.SD,AbsTol=1e-10);
+            t.verifyEqual(prec.Lower,a.Precision.Lower,AbsTol=1e-8);
+            t.verifyEqual(prec.Upper,a.Precision.Upper,AbsTol=1e-8);
+            t.verifyTrue(all(prec.Upper(prec.Estimable)>prec.Lower(prec.Estimable)));
+            again = assess(c.X,study,Model=c.Coefficients,ScansPerResult=2,NumSimulations=60,Seed=7);
+            t.verifyEqual(again.Response.Precision.Upper,rr.Response.Precision.Upper);
+        end
+
+        function aliasedFactorsKeepTheirSum(t)
+            [X,study] = nestedStudy();
+            study.Analyst = study.Day;
+            rr = assess(X,study,NumSimulations=0);
+            rows = ismember(rr.Components.Source,["Day","Analyst"]);
+            t.verifyFalse(any(rr.Components.Estimable(rows)));
+            t.verifyTrue(all(isnan(rr.Components.Variance(rows,:)),'all'));
+            inter = rr.Precision(rr.Precision.Scope=="intermediate" & rr.Precision.Scans==1,:);
+            t.verifyTrue(inter.Estimable);
+            t.verifyEqual(inter.SD(1),sqrt(37),AbsTol=1e-8);
+            notes = rr.Design.Sources.Note(rr.Design.Sources.Source=="Day");
+            t.verifyTrue(contains(notes,"Analyst"));
+            t.verifyTrue(any(contains(rr.Design.Notes,"Day") & contains(rr.Design.Notes,"Analyst")));
+        end
+
+        function inadequateReplicationIsDisclosed(t)
+            [X,study] = nestedStudy();
+            lab1 = study.Lab==study.Lab(1);
+            rr = assess(X(lab1,:),study(lab1,:),NumSimulations=0);
+            repro = rr.Precision(rr.Precision.Scope=="reproducibility",:);
+            t.verifyFalse(any(repro.Estimable));
+            t.verifyTrue(all(isnan(repro.SD),'all'));
+            t.verifyTrue(all(contains(repro.Reason,"laboratories")));
+            % One scan per preparation: rescans and preparations cannot be
+            % separated, so neither the scan scope nor any projection to
+            % more scans is estimable, but one scan of one preparation is.
+            first = [true;false];
+            single = repmat(first,8,1);
+            rr = assess(X(single,:),study(single,:),ScansPerResult=[1 4],NumSimulations=0);
+            scan = rr.Components(rr.Components.Source=="Scan",:);
+            t.verifyFalse(scan.Estimable);
+            t.verifyTrue(contains(rr.Design.Sources.Note(rr.Design.Sources.Source=="Scan"),"Preparation"));
+            rep = rr.Precision(rr.Precision.Scope=="repeatability",:);
+            t.verifyEqual(rep.Estimable,[true;false]);
+            t.verifyFalse(any(rr.Precision.Estimable(rr.Precision.Scope=="scan")));
+        end
+
+        function rowOrderAndIdentityAreRespected(t)
+            [X,study] = nestedStudy();
+            base = assess(X,study,NumSimulations=0);
+            order = [9 3 16 1 12 5 14 7 2 11 6 13 4 15 8 10]';
+            moved = assess(X(order,:),study(order,:),NumSimulations=0);
+            t.verifyEqual(moved.Components.Variance,base.Components.Variance,AbsTol=1e-10);
+            % A SpectralData and an independently reordered study join on ID.
+            ids = "S"+(1:16)';
+            d = patworks.SpectralData(X,SampleIDs=ids,Axis=[1100 1200],AxisUnits="nm");
+            study.ScanID = ids;
+            joined = assess(d,study(order,:),NumSimulations=0);
+            t.verifyEqual(joined.Components.Variance,base.Components.Variance,AbsTol=1e-10);
+            t.verifyEqual(joined.Design.Alignment,"joined on ScanID = SampleID");
+            t.verifyEqual(joined.Observations.ScanID,ids);
+            t.verifyEqual(joined.AxisUnits,"nm");
+            t.verifyError(@() assess(d,study(1:15,:)),'patworks:validation:ScanAlignment');
+            other = study; other.ScanID(3) = "S99";
+            t.verifyError(@() assess(d,other),'patworks:validation:ScanAlignment');
+            duplicate = study; duplicate.ScanID(2) = duplicate.ScanID(1);
+            t.verifyError(@() assess(X,duplicate),'patworks:validation:ScanID');
+            t.verifyError(@() assess(X,study(1:15,:)),'patworks:validation:ScanAlignment');
+            t.verifyError(@() assess(X,study,Axis=1:3),'patworks:validation:AxisMismatch');
+            t.verifyError(@() assess(X,removevars(study,"Material")),'patworks:validation:Material');
+        end
+
+        function exclusionsAreTraced(t)
+            [X,study] = nestedStudy();
+            X(3,2) = NaN;
+            study.ExclusionReason = strings(16,1);
+            study.ExclusionReason(5) = "probe fouled";
+            study.Preparation = string(study.Preparation);
+            study.Preparation(7) = missing;
+            rr = assess(X,study,NumSimulations=0);
+            t.verifyEqual(rr.Exclusions.OriginalRow,[3;5;7]);
+            t.verifyEqual(rr.Exclusions.Reason,["non-finite spectral values";"probe fouled";"missing Preparation ID"]);
+            t.verifyEqual(height(rr.Observations),13);
+            t.verifyEqual(rr.Design.Counts.Scans,13);
+        end
+
+        function conditionContrastsKeepTheirSign(t)
+            % Moving: scan effect +-2 instead of +-1, so its scan variance
+            % is 8 instead of 2; nothing else changes. A second material
+            % shifted by 100 changes no component.
+            [X,study] = nestedStudy();
+            [scan,~,~,~] = ndgrid([-1;1],[-1;1],[-1;1],[-1;1]);
+            moving = X+[scan(:),2*scan(:)];
+            study.Condition = repmat("static",16,1);
+            other = study; other.Condition(:) = "moving";
+            other.Preparation = other.Preparation+100;
+            shifted = other; shifted.Material(:) = 2;
+            shifted.Preparation = shifted.Preparation+100;
+            stacked = [X;moving;moving+100];
+            rr = assess(stacked,[study;other;shifted],NumSimulations=0);
+            m = rr.Components(rr.Components.Condition=="moving",:);
+            t.verifyEqual(m.Variance(:,1),[8;7;28;112],AbsTol=1e-9);
+            c = rr.Contrasts;
+            t.verifyEqual(c.Baseline(1),"static");
+            t.verifyEqual(c.Materials,ones(4,1));
+            t.verifyEqual(c.UnmatchedMaterials,ones(4,1));
+            t.verifyEqual(c.SignedDifference(:,1),[6;0;0;0],AbsTol=1e-9);
+            % Channel 2 = 2*channel 1 + 7: scan coefficient 2 (static) and 4 (moving).
+            t.verifyEqual(c.SignedDifference(:,2),[24;0;0;0],AbsTol=1e-9);
+            reverse = assess(stacked,[study;other;shifted],BaselineCondition="moving",NumSimulations=0);
+            t.verifyEqual(reverse.Contrasts.SignedDifference(:,1),[-6;0;0;0],AbsTol=1e-9);
+            t.verifyError(@() assess(stacked,[study;other;shifted],BaselineCondition="dynamic"), ...
+                'patworks:validation:Condition');
+        end
+
+        function planningReducesOnlyTheScanTerm(t)
+            [X,study] = nestedStudy();
+            rr = assess(X,study,Model=[1;0],ScansPerResult=[1 2 4 8 16], ...
+                PreparationsPerResult=[1 2],TargetSD=2.5,Cost=[10 1],NumSimulations=0);
+            plan = rr.Planning(rr.Planning.Preparations==1,:);
+            t.verifyEqual(plan.SD.^2,7+2./[1;2;4;8;16],AbsTol=1e-9);
+            t.verifyEqual(plan.FloorSD,repmat(sqrt(7),5,1),AbsTol=1e-9);
+            t.verifyEqual(plan.ScanShare(1),2/9,AbsTol=1e-12);
+            t.verifyEqual(plan.Cost,10+[1;2;4;8;16]);
+            two = rr.Planning(rr.Planning.Preparations==2,:);
+            t.verifyEqual(two.SD.^2,3.5+1./[1;2;4;8;16],AbsTol=1e-9);
+            advice = rr.Recommendation;
+            t.verifyTrue(isnan(advice.FirstScansMeetingTarget));
+            t.verifyEqual(advice.RequiredScans,Inf);
+            t.verifyEqual(advice.SuggestedDesign,"2 preparation(s) x 1 scan(s)");
+            t.verifyEqual(advice.SuggestedBasis,"lowest cost");
+            t.verifyEqual(advice.OptimalScansPerPreparation,sqrt(20/7),AbsTol=1e-9);
+            t.verifyTrue(contains(advice.Decision,"Average preparations"));
+            % A reachable target: four tested scans, three required.
+            rr = assess(X,study,Model=[1;0],ScansPerResult=[1 2 4 8],TargetSD=2.8,NumSimulations=0);
+            t.verifyEqual(rr.Recommendation.FirstScansMeetingTarget,4);
+            t.verifyEqual(rr.Recommendation.RequiredScans,3);
+            t.verifyTrue(startsWith(rr.Recommendation.Decision,"More scans help"));
+            % Below every tested floor.
+            rr = assess(X,study,Model=[1;0],TargetSD=1,NumSimulations=0);
+            t.verifyTrue(contains(rr.Recommendation.Decision,"below the floor"));
+            t.verifyEqual(rr.Recommendation.SuggestedDesign,"");
+        end
+
+        function spectraOnlyPlanOnTheChannelMean(t)
+            [X,study] = nestedStudy();
+            rr = assess(X,study,NumSimulations=0);
+            t.verifyEqual(rr.Response.Components,table());
+            t.verifyEqual(rr.Planning.Quantity(1),"Mean over channels");
+            t.verifyEqual(rr.Planning.SD(1),sqrt(mean([9 36])),AbsTol=1e-9);
+            t.verifyTrue(all(isnan(rr.Planning.Lower)));
+            prec = rr.Precision(rr.Precision.Scope=="repeatability" & rr.Precision.Scans==1,:);
+            t.verifyEqual(prec.RMSSD,sqrt(mean([9 36])),AbsTol=1e-9);
+            t.verifyEqual(rr.Components.Share,[2;7;28;112]/149,AbsTol=1e-12);
+        end
+
+        function wideSpectraMatchTheScalarEstimate(t)
+            [X,study] = nestedStudy();
+            p = 3000;
+            scale = 1+(0:p-1)/p;
+            wide = X(:,1)*scale;
+            tic; rr = assess(wide,study,NumSimulations=0); elapsed = toc;
+            t.verifyEqual(rr.Components.Variance,[2;7;28;112]*scale.^2,RelTol=1e-9);
+            t.verifyLessThan(elapsed,30);
+            t.verifyEqual(size(rr.Precision.SD,2),p);
+        end
+
+        function nonlinearPipelinePredictsEveryScan(t)
+            s = RandStream('mt19937ar','Seed',11);
+            axis = linspace(1100,2400,60);
+            band = exp(-((axis-1700)/90).^2);
+            back = exp(-((axis-2100)/200).^2);
+            calY = linspace(5,15,30)';
+            calX = (calY*band+(20-calY)*back).*(1+.05*randn(s,30,1))+.002*randn(s,30,60);
+            calibration = patworks.SpectralData(calX,Axis=axis,AxisUnits="nm",Y=calY);
+            model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2)}),calibration);
+            [~,study] = nestedStudy();
+            level = 8+study.Preparation/4;
+            X = (level*band+(20-level)*back).*(1+.03*randn(s,16,1))+.004*randn(s,16,60);
+            d = patworks.SpectralData(X,Axis=axis,AxisUnits="nm");
+            rr = assess(d,study,Model=model,ResponseNames="API",ResponseUnits="% w/w",NumSimulations=0);
+            predicted = double(predict(model,d));
+            t.verifyEqual(rr.Observations.Prediction,predicted,AbsTol=1e-12);
+            scalar = table(predicted,study.Material,study.Preparation,study.Day,study.Lab, ...
+                VariableNames=["Result","Level","Preparation","Day","Lab"]);
+            a = patworks.validation.assessMethodPerformance(scalar,NumSimulations=0);
+            t.verifyEqual(rr.Response.Components.Variance,a.Components.Variance,AbsTol=1e-10);
+            t.verifyEqual(rr.Response.Components.Response(1),"API");
+            t.verifyEqual(rr.Options.Model,"patworks.Pipeline");
+        end
+
+        function deterministicAndPortable(t)
+            [X,study] = nestedStudy();
+            X(:,1) = X(:,1)+.1*sin(1:16)';
+            before = rng;
+            a = assess(X,study,Model=[1;1],NumSimulations=40,Seed=3);
+            b = assess(X,study,Model=[1;1],NumSimulations=40,Seed=3);
+            t.verifyEqual(rng,before);
+            t.verifyEqual(a.Response.Precision,b.Response.Precision);
+            file = fullfile(t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'rr.mat');
+            save(file,'a');
+            loaded = load(file);
+            t.verifyEqual(loaded.a,a);
+            t.verifyEqual(a.Version,patworks.version);
+        end
+
+        function invalidSettingsAreRejected(t)
+            [X,study] = nestedStudy();
+            t.verifyError(@() assess(X,study,NumSimulations=1),'patworks:validation:Simulations');
+            t.verifyError(@() assess(X,study,TargetSD=-1),'patworks:validation:Limit');
+            t.verifyError(@() assess(X,study,Cost=[1 NaN]),'patworks:validation:Cost');
+            t.verifyError(@() assess(X,study,Model=ones(3,1)),'patworks:validation:Model');
+            t.verifyError(@() assess(X,study,Model=ones(2,2),ResponseNames="a"),'patworks:validation:Model');
+            t.verifyError(@() assess(X,study,Model=struct('a',1)),'patworks:validation:Model');
+            t.verifyError(@() assess(X),'patworks:validation:Input');
+            t.verifyError(@() assess({X},study),'patworks:validation:Input');
+            t.verifyError(@() assess(X,study,ColumnMap=struct('Unknown',"Lab")),'patworks:validation:Mapping');
+            bad = study; bad.ExclusionReason = repmat("bad",16,1);
+            t.verifyError(@() assess(X,bad),'patworks:validation:NoScans');
+        end
+
+        function columnMapRenamesStudyHeadings(t)
+            [X,study] = nestedStudy();
+            renamed = renamevars(study,["Material","Preparation"],["Blend","Cup"]);
+            rr = assess(X,renamed,ColumnMap=struct('Material',"Blend",'Preparation',"Cup"),NumSimulations=0);
+            t.verifyEqual(rr.Components.Variance(:,1),[2;7;28;112],AbsTol=1e-9);
+        end
+
+        function plotShowsSourcesPlanningAndContrast(t)
+            [X,study] = nestedStudy();
+            study.Condition = repmat("static",16,1);
+            other = study; other.Condition(:) = "moving";
+            rr = assess([X;X*1.5],[study;other],Model=[1;0],TargetSD=3,NumSimulations=20);
+            f = patworks.validation.plotSpectralPrecision(rr,Condition="moving",Visible="off");
+            t.addTeardown(@() close(f));
+            t.verifyEqual(numel(findall(f,'Type','axes')),3);
+            g = patworks.validation.plotSpectralPrecision(rr,Visible="off");
+            t.addTeardown(@() close(g));
+            t.verifyEqual(numel(findall(g,'Type','axes')),3);
+            t.verifyError(@() patworks.validation.plotSpectralPrecision(struct('a',1),Visible="off"), ...
+                'patworks:validation:PrecisionResult');
+            t.verifyError(@() patworks.validation.plotSpectralPrecision(rr,Condition="none",Visible="off"), ...
+                'patworks:validation:Condition');
+            single = assess(X,study(:,["Material","Preparation","Day","Lab"]),NumSimulations=0);
+            h = patworks.validation.plotSpectralPrecision(single,Visible="off");
+            t.addTeardown(@() close(h));
+            t.verifyEqual(numel(findall(h,'Type','axes')),2);
+        end
+    end
+end
+
+function rr = assess(X,varargin)
+    rr = patworks.validation.assessSpectralPrecision(X,varargin{:});
+end
+
+function [X,study] = nestedStudy()
+    % MethodPerformanceTest's balanced nested study: 2 scans x 2
+    % preparations x 2 days x 2 labs; channel 2 = 2*channel 1 + 7.
+    [scan,prep,day,lab] = ndgrid([-1;1],[-1;1],[-1;1],[-1;1]);
+    y = 50+scan(:)+2*prep(:)+4*day(:)+8*lab(:);
+    X = [y,2*y+7];
+    study = table(repmat(50,16,1),findgroups(lab(:),day(:),prep(:)),findgroups(lab(:),day(:)), ...
+        findgroups(lab(:)),VariableNames=["Material","Preparation","Day","Lab"]);
+end
+
+function c = referenceCase(name)
+    ref = jsondecode(fileread(fullfile(fileparts(mfilename('fullpath')), ...
+        'fixtures','spectral_precision_reference.json')));
+    cases = ref.Cases;
+    if ~iscell(cases), cases = num2cell(cases); end
+    for k = 1:numel(cases)
+        if string(cases{k}.Name)==name
+            c = cases{k};
+            if iscell(c.Averaging), c.Averaging = [c.Averaging{:}]; end
+            return
+        end
+    end
+    error('SpectralPrecisionTest:Fixture','No reference case %s.',name);
+end

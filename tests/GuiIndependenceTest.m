@@ -55,6 +55,7 @@ classdef GuiIndependenceTest < matlab.unittest.TestCase
         FigureRenderers = [ ...
             "+patworks/+report/Report.m"                 % lays out report pages on an invisible figure for PDF export
             "+patworks/+validation/plotMethodPerformance.m"  % plot function; writeMethodPerformanceReport exports it
+            "+patworks/+validation/plotSpectralPrecision.m"  % plot function of assessSpectralPrecision
             "+patworks/+internal/+learn/newFigure.m"]    % figure helper of the Learn Live Scripts
         % minimal_calls.json entries the runtime check does not call: GUIs
         % and drawing code draw by design.

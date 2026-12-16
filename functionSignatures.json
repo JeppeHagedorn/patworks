@@ -707,6 +707,29 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]}
     ]
   },
+  "patworks.validation.assessSpectralPrecision": {
+    "inputs": [
+      {"name": "X", "kind": "required"},
+      {"name": "study", "kind": "ordered"},
+      {"name": "Model", "kind": "namevalue"},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Units", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "AxisName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "ScansPerResult", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "PreparationsPerResult", "kind": "namevalue", "type": ["numeric", "vector", "integer", "positive"]},
+      {"name": "Scope", "kind": "namevalue", "type": [["choices={'scan','repeatability','intermediate','reproducibility'}"]]},
+      {"name": "TargetSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Cost", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "BaselineCondition", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "NumSimulations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ColumnMap", "kind": "namevalue", "type": ["struct", "scalar"]}
+    ]
+  },
   "patworks.outliers.mccvOutlierMap": {
     "inputs": [
       {"name": "template", "kind": "required"},

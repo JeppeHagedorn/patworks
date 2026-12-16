@@ -5,6 +5,23 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.validation.assessSpectralPrecision`: repeatability and
+  reproducibility of spectra at every wavelength and of the results a
+  fixed model predicts from them. It reuses the pair-contrast estimator of
+  `assessMethodPerformance` (the shared `contrastDesign` moved to its own
+  internal file; scalar results are unchanged), vectorised over channels,
+  and reports signed (unconstrained) and nonnegative components side by
+  side, a design audit (aliased and unsupported effects, projected scan
+  counts), traced exclusions, a planning grid over scans and preparations
+  per result with the floor, cost-optimal allocation and a decision
+  against `TargetSD`, an averaging check for correlated rescans, and
+  signed condition contrasts on matched materials. Projecting every scan
+  through the model keeps the cross-wavelength covariance (`b'Σb` for a
+  linear model). `plotSpectralPrecision` draws it; `demoSpectralPrecision`
+  walks a static versus moving powder study. Checked against closed forms,
+  `assessMethodPerformance` and an independent NumPy port
+  (`tests/fixtures/make_spectral_precision_fixture.py`). Design note:
+  `docs/design/SPECTRAL_PRECISION.md`.
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a

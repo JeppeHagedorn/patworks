@@ -23,6 +23,7 @@ train the model it describes.
 | Does the method agree with the reference? | Bland-Altman limits of agreement | `patworks.plot.blandAltman(model, test)` |
 | Bias, SEP, slope, Syx per cohort, batch or specimen | Regression statistics | `patworks.metrics.regressionStatistics(observed, predicted)` |
 | Repeatability, intermediate precision, accuracy, linearity, DL/QL | Method performance study | `patworks.validation.assessMethodPerformance(T)` |
+| Which wavelengths and sources make replicate spectra differ; more scans or more preparations? | Spectral precision study | `patworks.validation.assessSpectralPrecision(X, study, Model=model)` → `plotSpectralPrecision` |
 | Combine several models | Prediction ensemble | `patworks.regression.PredictionEnsemble(members)` |
 
 ## Worked example
@@ -473,6 +474,92 @@ the LOD about 17 % too low when the spectral term dominates. The default
 response variance divides by n−A−1 for the same reason; pass
 `CVPredictions` for a realistic one.
 
+## Spectral repeatability and reproducibility
+
+When a reported result is too variable, the question is what to change:
+collect more scans, prepare or sample the material differently, or look at
+the instrument, day or laboratory. `assessSpectralPrecision` answers it
+from replicate spectra of common materials. It applies the precision
+estimator of `assessMethodPerformance` to **every wavelength** (one pass
+over all channels), then, with a fixed `Model`, to the prediction of every
+scan, and plans the reported result: m scans on each of k preparations.
+
+The balanced nested study below (2 scans × 2 preparations × 2 days × 2
+labs) has known answers: the components of channel 1 are 2, 7, 28 and 112,
+channel 2 = 2·channel 1 + 7 has four times as much, and the projection
+b = [2; −1] is constant, so the predicted result has no variance at all —
+a sum of per-wavelength variances (8 times channel 1) would be badly
+wrong, because the effects are perfectly correlated across wavelengths.
+
+```matlab
+[scan, prep, day, lab] = ndgrid([-1; 1], [-1; 1], [-1; 1], [-1; 1]);
+y = 50 + scan(:) + 2*prep(:) + 4*day(:) + 8*lab(:);
+study = table(repmat("blend A", 16, 1), findgroups(lab(:), day(:), prep(:)), ...
+    findgroups(lab(:), day(:)), findgroups(lab(:)), ...
+    VariableNames=["Material" "Preparation" "Day" "Lab"]);
+rr = patworks.validation.assessSpectralPrecision([y, 2*y + 7], study, ...
+    Model=[1; 0], ScansPerResult=[1 2 4 8], TargetSD=2.8, NumSimulations=0);
+rr.Components(:, ["Source" "Variance" "SignedVariance"])
+rr.Recommendation(:, ["SingleScanSD" "FloorSD" "FirstScansMeetingTarget" "Decision"])
+flat = patworks.validation.assessSpectralPrecision([y, 2*y + 7], study, ...
+    Model=[2; -1], NumSimulations=0);
+flat.Response.Components.SD'    % all zero: the covariance cancels
+```
+
+With one scan per result the repeatability SD of the prediction is 3
+(√(2 + 7)); four scans give √(7 + 2/4) = 2.74, and no number of scans goes
+below the floor √7 = 2.65 set by the preparations. Four scans per result
+are a **projection** here (only two were observed per preparation), which
+`rr.Design.Notes` says.
+
+Study table columns, one row per scan (rename with `ColumnMap`):
+
+| Column | Meaning |
+| --- | --- |
+| `Material` | Common material (required). Only scans of one material are contrasted; equal nominal concentrations are not assumed to be the same material |
+| `ScanID` | Unique scan identity. With a `SpectralData`, a study that has `ScanID` is joined one-to-one on `SampleID`; otherwise rows align by order |
+| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | Precision factors with globally unique IDs, as in `assessMethodPerformance` |
+| `Condition` | Separate assessments, e.g. `static` and `moving` presentation |
+| `AcquisitionOrder`, `ExclusionReason` | Scan order for the averaging check; a nonempty reason excludes the scan (listed in `Exclusions` with non-finite spectra and missing IDs) |
+
+What the result holds and how to read it:
+
+| Field | Use it to |
+| --- | --- |
+| `Design.Counts`, `Design.Sources`, `Design.Notes` | See what the layout can separate: aliased factors ("aliased with Analyst"), sources that never vary, scan counts that are projections |
+| `Components` | Read the SD spectrum of each source. `Variance` is nonnegative; `SignedVariance` is the unconstrained moment estimate and can be negative (`Boundary`); `Share` is each source's part of the channel-averaged single-scan variance |
+| `Precision`, `Response.Precision` | SD by scope for every preparations × scans design; `Includes` lists the terms (`Scan/4 + Preparation`) |
+| `Planning`, `Recommendation` | SD of the reported quantity (the prediction, or the channel-averaged spectral SD without a model) at `Scope` against scans, its floor, its cost with `Cost=[prep scan]`, the first scan count and the cheapest design that meet `TargetSD`, the cost-optimal scans per preparation √(s²_scan c_prep / (s²_prep c_scan)) and a one-sentence `Decision` |
+| `AveragingCheck`, `Response.AveragingCheck` | Test the 1/m projection: means of consecutive blocks of m rescans (same material and IDs, in `AcquisitionOrder`) should vary by s²_scan/m. A `Ratio` well above 1 means drift or correlated rescans, and more scans will help less than projected |
+| `Contrasts`, `Response.Contrasts` | Each condition minus `BaselineCondition` per source, signed, on the materials measured in both |
+| `Response.Components` | The same components for the predicted result, with parametric bootstrap intervals (`NumSimulations`, `Seed`; identical to `assessMethodPerformance` on the same predictions) |
+
+Assumptions to check before acting on the numbers:
+
+- **Additive, independent effects with constant variance within a
+  condition.** Scatter and path length act multiplicatively, so their
+  variance grows with absorbance; very different materials violate this.
+- **The model is fixed.** It is never refitted. For a linear model the
+  projected components equal b′Σ_f b with the full wavelength covariance of
+  each source. For a nonlinear pipeline (SNV, normalised derivatives) they
+  describe single-scan predictions, and the 1/m projection assumes the
+  predictions, not the spectra, are averaged.
+- **"Scan" means what the presentation does.** A static probe rescans the
+  same powder; a moving presentation views new powder with every scan, so
+  its scan term includes sampling. A moving-minus-static contrast mixes
+  detector noise and sampling unless the design separates them.
+- **Few levels, wide intervals.** Two days estimate a day variance with one
+  degree of freedom per material; read `Response.Components.Upper` before
+  concluding that a source is negligible.
+
+`demoSpectralPrecision` works through a static versus moving powder-blend
+study: packing dominates the raw spectral variance, the SNV-PLS model
+removes it, and the two presentations need opposite remedies (more cup
+fills for static, more scans for moving). `plotSpectralPrecision(rr)` draws
+the SD spectra by source, the scans-per-result curve with floor and target,
+and the condition contrast. Design and assumptions:
+[design note](design/SPECTRAL_PRECISION.md).
+
 ## Combine models
 
 ```matlab
@@ -534,6 +621,8 @@ band_j = θ̂_j ± c · σ*_j.
 
 ## References
 
+- Cochran, W.G. (1977). *Sampling Techniques*, 3rd ed. Wiley, New York.
+  Chapter 10: two-stage sampling and the optimum subsample size.
 - Efron, B. (1987). Better bootstrap confidence intervals. *Journal of the
   American Statistical Association* 82, 171–185.
   [doi:10.1080/01621459.1987.10478410](https://doi.org/10.1080/01621459.1987.10478410)

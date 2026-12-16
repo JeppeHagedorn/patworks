@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1262 identifiers (1228 errors, 35 warnings).
+build: 1269 identifiers (1235 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1433,26 +1433,32 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
-| `patworks:validation:AxisMismatch` | error | Axis length (%d) must match spectral width (%d). | `patworks.validation.propagateSpectralUncertainty` |
-| `patworks:validation:Condition` | error | Unknown assessment condition %s. | `patworks.validation.plotMethodPerformance` |
+| `patworks:validation:AcquisitionOrder` | error | AcquisitionOrder requires one value per row. *(+1 other message)* | `patworks.validation.assessSpectralPrecision` |
+| `patworks:validation:AxisMismatch` | error | Axis must hold one finite value per spectral variable (%d). *(+1 other message)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.propagateSpectralUncertainty` |
+| `patworks:validation:Condition` | error | Unknown BaselineCondition %s. *(+1 other message)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.plotMethodPerformance`, `patworks.validation.plotSpectralPrecision` |
+| `patworks:validation:Cost` | error | Cost must be [NaN NaN] or two positive finite costs [preparation scan]. | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:FeatureMismatch` | error | XTest must have the same number of variables as X. | `patworks.validation.writeModelReport` |
-| `patworks:validation:Identity` | error | %s requires a nonmissing ID per row. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
-| `patworks:validation:Input` | error | Supply a study table or a table filename. | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Identity` | error | %s requires a nonmissing ID per row. *(+3 other messages)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Input` | error | Supply a study table or a table filename. *(+4 other messages)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Interrupted` | error | The assessment was interrupted (InterruptFcn returned true); no result was made. | `patworks.validation.internal.checkInterrupt` |
 | `patworks:validation:InterruptFcn` | error | InterruptFcn must return true (stop) or false (go on). *(+1 other message)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.internal.checkInterrupt` |
 | `patworks:validation:InvalidFeatureSchema` | error | Supply a fitted FeatureSchema. | `patworks.validation.writeModelReport` |
 | `patworks:validation:InvalidModel` | error | writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one. *(+1 other message)* | `patworks.validation.writeModelReport` |
 | `patworks:validation:InvalidResponses` | error | The report requires numeric continuous responses. | `patworks.validation.writeModelReport` |
-| `patworks:validation:Limit` | error | Supply nonnegative finite limits and a positive Deming variance ratio. *(+1 other message)* | `patworks.validation.assessMethodPerformance` |
-| `patworks:validation:Mapping` | error | Use canonical study field names in ColumnMap. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Limit` | error | Supply nonnegative finite limits and a positive Deming variance ratio. *(+2 other messages)* | `patworks.validation.assessMethodPerformance`, `patworks.validation.assessSpectralPrecision` |
+| `patworks:validation:Mapping` | error | Use canonical study field names in ColumnMap. *(+2 other messages)* | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Material` | error | Supply a Material column: only scans of a common material are contrasted. | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:MissingReportFolder` | error | Supply an explicit OutputFolder. | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:MissingResponses` | error | Response values are required for the %s split. | `patworks.validation.writeModelReport` |
 | `patworks:validation:MixedReport` | error | Each ReportID must share one %s. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:Model` | error | Coefficients must be a finite p-by-q matrix (p = %d). *(+4 other messages)* | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:NoiseDimension` | error | NoiseSD must be scalar or match spectral width (%d). | `patworks.validation.propagateSpectralUncertainty` |
+| `patworks:validation:NoScans` | error | No scans remain after exclusions; see the exclusion reasons. | `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:Numeric` | error | %s requires one finite number or NaN per row. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Options` | error | Supply Name=Value pairs. | `patworks.validation.methodPerformanceApp` |
 | `patworks:validation:OutputExists` | error | Choose a new or empty report folder. | `patworks.validation.writeMethodPerformanceReport` |
 | `patworks:validation:PairedEvidence` | error | Supply a completed pairedModelComparison result. | `patworks.validation.writePairedModelReport` |
+| `patworks:validation:PrecisionResult` | error | Supply a result of assessSpectralPrecision. | `patworks.validation.plotSpectralPrecision` |
 | `patworks:validation:RegressionDiagnostics` | error | Specimen statistics require numeric regression observations and predictions. | `patworks.validation.internal.validationDiagnostics` |
 | `patworks:validation:ReportBusy` | error | Cannot reserve this report destination. %s | `patworks.validation.internal.writeReportFolder` |
 | `patworks:validation:ReportFolderNotEmpty` | error | Report output must be new or empty. *(+1 other message)* | `patworks.validation.internal.writeReportFolder` |
@@ -1460,9 +1466,10 @@ build: 1262 identifiers (1228 errors, 35 warnings).
 | `patworks:validation:Result` | error | Supply at least one row and a numeric Result column. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Role` | error | Use validation, low-level, blank or system-check. | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:SampleMismatch` | error | Response rows must match predictor rows for the %s split. | `patworks.validation.writeModelReport` |
-| `patworks:validation:ScanID` | error | Each physical observation requires a unique ScanID. | `patworks.validation.internal.prepareStudy` |
+| `patworks:validation:ScanAlignment` | error | Each SampleID of X must match exactly one study ScanID (%d scans, %d study rows, %d matched). *(+1 other message)* | `patworks.validation.assessSpectralPrecision` |
+| `patworks:validation:ScanID` | error | Each physical observation requires a unique ScanID. | `patworks.validation.assessSpectralPrecision`, `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:Setting` | error | Invalid numeric setting %s. | `patworks.validation.methodPerformanceApp` |
-| `patworks:validation:Simulations` | error | Use zero for point estimates or at least two bootstrap draws. | `patworks.validation.assessMethodPerformance` |
+| `patworks:validation:Simulations` | error | Use zero for point estimates or at least two bootstrap draws. | `patworks.validation.assessMethodPerformance`, `patworks.validation.assessSpectralPrecision` |
 | `patworks:validation:UnfittedModel` | error | Supply a fitted scalar estimator or Pipeline with a predict method. | `patworks.validation.propagateSpectralUncertainty` |
 | `patworks:validation:Unit` | error | Unknown independent unit column %s. *(+1 other message)* | `patworks.validation.internal.prepareStudy` |
 | `patworks:validation:ValidationAlignment` | error | Fold scores or coverage disagree with retained splits. *(+13 other messages)* | `patworks.validation.writeValidationReport` |
