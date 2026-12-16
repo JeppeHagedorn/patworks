@@ -257,7 +257,7 @@ r = patworks.monitoring.alignMeasurements(scans, assays, seconds(10), Lag=second
 
 The rules (boundaries, exposures, coverage, clocks, time integrity) are in
 the details below and in
-[the design note](design/MEASUREMENT_ALIGNMENT.md).
+the design note `docs/design/MEASUREMENT_ALIGNMENT.md` in the repository.
 
 ## Find a blend end point
 

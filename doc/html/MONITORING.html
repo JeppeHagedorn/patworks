@@ -213,7 +213,7 @@ r = patworks.monitoring.alignMeasurements(scans, assays, seconds(10), Lag=second
     Aggregation=&quot;overlap&quot;, MinScans=3, MinCoverage=0.8, Values=predictions);</code></pre>
 <p>The rules (boundaries, exposures, coverage, clocks, time integrity) are in
 the details below and in
-<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/MEASUREMENT_ALIGNMENT.md">the design note</a>.</p>
+the design note <code>docs/design/MEASUREMENT_ALIGNMENT.md</code> in the repository.</p>
 <h2 id="find-a-blend-end-point">Find a blend end point</h2>
 <p><code>monitoring.movingBlockSD</code> takes the scans of a blender in time order and
 computes, for every block of <code>BlockSize</code> consecutive scans, the standard

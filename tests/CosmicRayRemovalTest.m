@@ -81,14 +81,14 @@ classdef CosmicRayRemovalTest < matlab.unittest.TestCase
             testCase.verifyEqual(info.Thresholds.Gain, 2.5);
             % Hand calculation: the clean 5 % gain change of the handover is
             % flagged with Gain 1 (limit 10350.44) but not with Gain 2.5:
-            % 10000 + 3.5*sqrt(2.5*10000 + 25) = 10553.67 > 10500.
+            % 10000 + 3.5*sqrt(2.5*10000 + 25) = 10553.68 > 10500.
             X = [repmat(10500, 1, 50); repmat(10000, 1, 50)];
             [Zg, gained] = patworks.preprocessing.removeCosmicRays(X, [1 1], ...
                 Method="ubs", SigNu=25, Gain=2.5);
             testCase.verifyEqual(gained.Scale(1), 1);
             testCase.verifyEqual(gained.Limit(1, :), repmat(10000 + 3.5 * sqrt(25025), 1, 50), ...
                 AbsTol=1e-9);
-            testCase.verifyEqual(10000 + 3.5 * sqrt(25025), 10553.672921, AbsTol=1e-6);
+            testCase.verifyEqual(10000 + 3.5 * sqrt(25025), 10553.675220684, AbsTol=1e-6);
             testCase.verifyFalse(any(gained.Flagged(1, :)));
             testCase.verifyEqual(Zg(1, :), X(1, :));
         end
