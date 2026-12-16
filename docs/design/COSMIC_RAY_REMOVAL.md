@@ -186,6 +186,13 @@ Limitations, kept on purpose and covered by tests:
 - **Units of SigNu are unconfirmed.** The owner calls it a sigma, the legacy
   wrapper a read-noise factor. It is added to `m`, a count (a variance under
   Poisson statistics), so it acts as a variance; an SD would need squaring.
+  The owner could not recall the original meaning (December 2026) and no
+  instrument replicates are available, so the reading adopted here is the
+  only physically consistent one: SigNu is the read-noise **variance** in
+  counts^2 (sigma_read^2, e.g. 25 for a 5-count read noise), on
+  dark-corrected spectra in counts with unit detector gain. Evaluation uses
+  simulated Raman spectra only; behaviour on real instrument data is
+  unverified.
 - **A clean gain change flags every channel.** Because c <= 1, a target
   brighter than its donor cannot be matched. With A = 10500, B = 10000 and
   SigNu = 25 the largest upper bound is 10000 + 3.5 sqrt(10025) = 10350.44,

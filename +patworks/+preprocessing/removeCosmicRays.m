@@ -58,7 +58,9 @@ function [Z, info] = removeCosmicRays(X, groups, options)
     %                         the scale fit and never serve as donors
     %       SigNu           - the noise term of Method="ubs", added to
     %                         min(A, cB) under the square root (default 0);
-    %                         its units are unconfirmed (it acts as a variance)
+    %                         its original units are unconfirmed; it acts as
+    %                         the read-noise variance in counts^2 (25 for a
+    %                         5-count read noise)
     %       DetectOnly      - report flags and replacement values but change
     %                         nothing (default false)
     %       ScanIDs         - one unique ID per row (default the row numbers);
