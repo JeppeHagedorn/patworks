@@ -227,8 +227,13 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
         end
 
         function conditionContrastsKeepTheirSign(t)
-            % Moving: scan effect +-2 instead of +-1, so its scan variance
-            % is 8 instead of 2; nothing else changes. A second material
+            % Moving: scan effect +-2 instead of +-1, so the scan mean
+            % square is 8 instead of 2. The two scans of a preparation are
+            % -2 and +2, so the preparation means (mean square 16) do not
+            % change, and the method of moments gives s2_prep = (16 - 8)/2
+            % = 4 instead of (16 - 2)/2 = 7: a deterministic, perfectly
+            % balanced scan effect is not the random effect the ANOVA
+            % expects. Day and lab are unchanged. A second material
             % shifted by 100 changes no component.
             [X,study] = nestedStudy();
             [scan,~,~,~] = ndgrid([-1;1],[-1;1],[-1;1],[-1;1]);
@@ -241,16 +246,18 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             stacked = [X;moving;moving+100];
             rr = assess(stacked,[study;other;shifted],NumSimulations=0);
             m = rr.Components(rr.Components.Condition=="moving",:);
-            t.verifyEqual(m.Variance(:,1),[8;7;28;112],AbsTol=1e-9);
+            t.verifyEqual(m.Variance(:,1),[8;4;28;112],AbsTol=1e-9);
             c = rr.Contrasts;
             t.verifyEqual(c.Baseline(1),"static");
             t.verifyEqual(c.Materials,ones(4,1));
             t.verifyEqual(c.UnmatchedMaterials,ones(4,1));
-            t.verifyEqual(c.SignedDifference(:,1),[6;0;0;0],AbsTol=1e-9);
-            % Channel 2 = 2*channel 1 + 7: scan coefficient 2 (static) and 4 (moving).
-            t.verifyEqual(c.SignedDifference(:,2),[24;0;0;0],AbsTol=1e-9);
+            t.verifyEqual(c.SignedDifference(:,1),[6;-3;0;0],AbsTol=1e-9);
+            % Channel 2 = 2*channel 1 + 7: scan coefficient 2 (static) and 4
+            % (moving); scan mean squares 8 and 32, preparation mean square
+            % 64, so preparation 28 and 16.
+            t.verifyEqual(c.SignedDifference(:,2),[24;-12;0;0],AbsTol=1e-9);
             reverse = assess(stacked,[study;other;shifted],BaselineCondition="moving",NumSimulations=0);
-            t.verifyEqual(reverse.Contrasts.SignedDifference(:,1),[-6;0;0;0],AbsTol=1e-9);
+            t.verifyEqual(reverse.Contrasts.SignedDifference(:,1),[-6;3;0;0],AbsTol=1e-9);
             t.verifyError(@() assess(stacked,[study;other;shifted],BaselineCondition="dynamic"), ...
                 'patworks:validation:Condition');
         end
