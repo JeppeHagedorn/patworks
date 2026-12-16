@@ -195,10 +195,12 @@ spectra or predictions is your choice: the two agree only for linear
 pipelines, so average predictions to compare with an assay unless you have a
 reason to average spectra.</p>
 <p>With <code>Causal=true</code> a calibration sample can be used by a prediction at time
-t only when t ≥ <code>UsableFrom</code>, the later of its <code>AvailableTime</code> and the end of
-its last contributing scan. An assay sampled at 100 s and reported at 180 s is
-pending for a prediction at 120 s:</p>
-<pre><code class="language-matlab">when = table([&quot;run1&quot;; &quot;run1&quot;; &quot;run1&quot;], [120; 180; 260], VariableNames=[&quot;RunID&quot; &quot;Time&quot;]);
+t only when <code>UsableFrom</code> &lt; t, where <code>UsableFrom</code> is the later of its
+<code>AvailableTime</code> and the end of its last contributing scan. An assay sampled at
+100 s and reported at 180 s is pending for a prediction at 120 s, still pending
+at 180 s (a result at the same instant first affects a later prediction) and
+available at 190 s:</p>
+<pre><code class="language-matlab">when = table([&quot;run1&quot;; &quot;run1&quot;; &quot;run1&quot;], [120; 180; 190], VariableNames=[&quot;RunID&quot; &quot;Time&quot;]);
 check = patworks.monitoring.alignMeasurements(scanTable, assays, 10, Lag=35, ...
     Causal=true, PredictionTimes=when);
 check.Availability(:, [&quot;Time&quot; &quot;NumAvailable&quot; &quot;NumPending&quot; &quot;LatestSampleID&quot; &quot;LatestValue&quot;])</code></pre>
@@ -455,9 +457,9 @@ a <code>Sequence</code> column (the instrument's acquisition counter) the times 
 increase with it, otherwise <code>patworks:monitoring:AlignReversedClock</code>; without
 it a reversed clock cannot be detected.</li>
 <li>Causal use: `UsableFrom = max(AvailableTime, end of the last contributing
-scan)<code>and a prediction at t may use the sample when t ≥</code>UsableFrom` (a tie
-counts). <code>replayReferenceRun</code> is stricter at scans: an equal-time result
-first affects the next scan. Evaluation samples (<code>Role=&quot;evaluation&quot;</code>),
+scan)<code>and a prediction at t may use the sample only when</code>UsableFrom` &lt; t:
+an equal-time result first affects a later prediction, the same rule as
+<code>replayReferenceRun</code> (first scan strictly after). Evaluation samples (<code>Role=&quot;evaluation&quot;</code>),
 missing <code>AvailableTime</code>, unmatched and inadequate samples are never usable
 (<code>UpdateStatus</code>). Estimate a tuned <code>Lag</code> or window on training runs only.</li>
 </ul>

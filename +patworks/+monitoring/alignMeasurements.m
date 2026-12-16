@@ -86,8 +86,10 @@ function result = alignMeasurements(scans, samples, window, options)
     %       run's first or last scan is kept with Adequate = false. Duplicate
     %       scan times in a run are an error, and so are times that do not
     %       increase with Sequence. A calibration sample is usable by a
-    %       prediction at time t when t >= UsableFrom = max(AvailableTime,
-    %       end of its last contributing scan). Averaging is linear: averaged
+    %       prediction at time t only when UsableFrom < t (strictly earlier),
+    %       with UsableFrom = max(AvailableTime, end of its last contributing
+    %       scan); an equal-time result first affects a later prediction, as
+    %       in replayReferenceRun. Averaging is linear: averaged
     %       spectra and averaged predictions differ after nonlinear steps.
     %       Design: docs/design/MEASUREMENT_ALIGNMENT.md. Guide:
     %       docs/MONITORING.md.
@@ -95,7 +97,7 @@ function result = alignMeasurements(scans, samples, window, options)
     %   Example:
     %       scans = table(repmat("run1", 21, 1), "s" + (1:21).', (50:2:90).', VariableNames=["RunID" "ScanID" "ScanTime"]);
     %       samples = table("run1", "a1", 100, 180, 4.2, VariableNames=["RunID" "SampleID" "SampleTime" "AvailableTime" "Value"]);
-    %       when = table(["run1"; "run1"], [120; 180], VariableNames=["RunID" "Time"]);
+    %       when = table(["run1"; "run1"; "run1"], [120; 180; 190], VariableNames=["RunID" "Time"]);
     %       R = patworks.monitoring.alignMeasurements(scans, samples, 10, Lag=35, Causal=true, PredictionTimes=when);
     %       disp(R.Matched(:, ["SampleID" "WindowStart" "WindowEnd" "NumScans" "Status"]))
     %       disp(R.Audit.ScanID.')      % scans at 60, 62, ..., 68 s; 70 s is outside
@@ -608,7 +610,7 @@ end
 function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sampleT, ...
         usable, role, sampleValue, clockType, origin)
     % For each prediction time: the calibration samples usable by then
-    % (UsableFrom <= t) and those already taken but not usable yet.
+    % (UsableFrom < t) and those already taken but not usable yet.
     m = numel(predT);
     available = cell(m, 1);
     pending = cell(m, 1);
@@ -618,7 +620,7 @@ function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sample
     calibration = role == "calibration" & ~isnan(sampleT);
     for k = 1:m
         inRun = calibration & sampleRun == predRun(k);
-        isAvailable = inRun & usable <= predT(k);
+        isAvailable = inRun & usable < predT(k);   % strictly earlier, as in replayReferenceRun
         isPending = inRun & sampleT <= predT(k) & ~isAvailable;
         available{k} = orderedIDs(find(isAvailable), sampleT, sampleID);
         pending{k} = orderedIDs(find(isPending), sampleT, sampleID);

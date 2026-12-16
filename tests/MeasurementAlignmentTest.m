@@ -190,46 +190,52 @@ classdef MeasurementAlignmentTest < matlab.unittest.TestCase
             a.AvailableTime = [180; NaN; 170; 200];
             a.Role = ["calibration"; "calibration"; "evaluation"; "calibration"];
             a.Value = [1; 2; 3; 4];
-            when = table(repmat("r", 4, 1), [120; 179; 180; 200], 'VariableNames', {'RunID', 'Time'});
+            when = table(repmat("r", 5, 1), [120; 180; 181; 200; 201], 'VariableNames', {'RunID', 'Time'});
             R = patworks.monitoring.alignMeasurements(s, a, 20, Causal=true, PredictionTimes=when);
-            % a1: scans 90, 100, result at 180 -> usable from 180
-            % a4: scans 190, 200, result at 200 -> usable from 200 (tie counts)
+            % a1: scans 90, 100, result at 180 -> UsableFrom 180
+            % a4: scans 190, 200, result at 200 -> UsableFrom 200
+            % Usable only when UsableFrom < t (strictly earlier), as in
+            % replayReferenceRun: the ties at 180 s and 200 s are pending.
             t.verifyEqual(R.Matched.UsableFrom, [180; NaN; NaN; 200]);
             t.verifyEqual(R.Matched.UpdateStatus, ["usable"; "unknown availability"; ...
                 "evaluation only"; "usable"]);
             v = R.Availability;
-            t.verifyEqual(v.NumAvailable, [0; 0; 1; 2]);
+            t.verifyEqual(v.NumAvailable, [0; 0; 1; 1; 2]);
             t.verifyEmpty(v.AvailableSampleIDs{1});
-            t.verifyEmpty(v.AvailableSampleIDs{2});
+            t.verifyEmpty(v.AvailableSampleIDs{2}, "a result at 180 s is not usable at 180 s");
             t.verifyEqual(v.AvailableSampleIDs{3}, "a1");
-            t.verifyEqual(v.AvailableSampleIDs{4}, ["a1"; "a4"]);
-            % Sampled at 100 s, reported at 180 s: pending at 120 s.
+            t.verifyEqual(v.AvailableSampleIDs{4}, "a1", "a4 ties at 200 s");
+            t.verifyEqual(v.AvailableSampleIDs{5}, ["a1"; "a4"]);
+            % Sampled at 100 s, reported at 180 s: pending at 120 s and 180 s.
             t.verifyEqual(v.PendingSampleIDs{1}, "a1");
             t.verifyEqual(v.PendingSampleIDs{2}, ["a1"; "a2"]);
             t.verifyEqual(v.PendingSampleIDs{3}, "a2");
-            t.verifyEqual(v.PendingSampleIDs{4}, "a2");
-            t.verifyEqual(v.NumPending, [1; 2; 1; 1]);
+            t.verifyEqual(v.PendingSampleIDs{4}, ["a2"; "a4"]);
+            t.verifyEqual(v.PendingSampleIDs{5}, "a2");
+            t.verifyEqual(v.NumPending, [1; 2; 1; 2; 1]);
             t.verifyTrue(all(ismissing(v.LatestSampleID(1:2))));
-            t.verifyEqual(v.LatestSampleID(3:4), ["a1"; "a4"]);
-            t.verifyEqual(v.LatestValue, [NaN; NaN; 1; 4]);
+            t.verifyEqual(v.LatestSampleID(3:5), ["a1"; "a1"; "a4"]);
+            t.verifyEqual(v.LatestValue, [NaN; NaN; 1; 1; 4]);
             t.verifyTrue(all(ismissing(v.ScanID)));
-            % Default prediction times: every scan.
+            % Default prediction times: every scan. The scan at 180 s
+            % does not see the result reported at 180 s; the next one does.
             D = patworks.monitoring.alignMeasurements(s, a, 20, Causal=true);
             t.verifyEqual(height(D.Availability), 31);
             t.verifyEqual(D.Availability.ScanID(1:2), ["s0"; "s10"]);
-            t.verifyEqual(D.Availability.NumAvailable(D.Availability.Time == 170), 0);
-            t.verifyEqual(D.Availability.NumAvailable(D.Availability.Time == 180), 1);
+            t.verifyEqual(D.Availability.NumAvailable(D.Availability.Time == 180), 0);
+            t.verifyEqual(D.Availability.NumAvailable(D.Availability.Time == 190), 1);
 
             % Sensor downstream (Lag -30 s): the sample at 100 s is seen at
-            % [120, 140); the result at 105 s waits for scan 130.
+            % [120, 140); the result at 105 s waits for scan 130 and is
+            % first usable after it.
             b = sampleTable("r", "b1", 100);
             b.AvailableTime = 105;
             B = patworks.monitoring.alignMeasurements(s, b, 20, Lag=-30, Causal=true);
             t.verifyEqual(B.Matched.CorrectedTime, 130);
             t.verifyEqual(B.Matched.UsableFrom, 130);
             byTime = B.Availability;
-            t.verifyEqual(byTime.NumAvailable(byTime.Time == 120), 0);
-            t.verifyEqual(byTime.NumAvailable(byTime.Time == 130), 1);
+            t.verifyEqual(byTime.NumAvailable(byTime.Time == 130), 0);
+            t.verifyEqual(byTime.NumAvailable(byTime.Time == 140), 1);
         end
 
         function changingFutureAssaysLeavesEarlierCausalOutputsUnchanged(t)

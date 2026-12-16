@@ -146,11 +146,11 @@ A reference value can update a model only once (a) its result is known and
     UsableFrom = max(AvailableTime, latest end of a contributing scan)
 
 (scan end = `ExposureEnd`, or `ScanTime` without exposures). It is usable by
-a prediction made at time t when `t >= UsableFrom` (ties count as
-available). `replayReferenceRun` applies the stricter scan rule "first scan
-strictly after", because its prediction and the result arrival at the same
-instant cannot be ordered; use a small positive delay in `AvailableTime` to
-get that behaviour here.
+a prediction made at time t only when `UsableFrom < t`, strictly earlier. A
+result that arrives at the same instant as a prediction cannot be ordered
+before it, so it first affects a later prediction. This agrees with
+`replayReferenceRun`, where an equal-time result first affects the next
+scan.
 
 `Causal=true` requires `AvailableTime`, adds `UsableFrom` and
 `UpdateStatus` to `Matched` ("usable", "evaluation only", "unknown
@@ -163,7 +163,8 @@ latest usable sample and its `Value` when the samples have a numeric `Value`
 column.
 
 **Example.** An assay sampled at 100 s and reported at 180 s is pending for
-a prediction at 120 s and available from 180 s.
+predictions at 120 s and at 180 s (the tie) and available to any prediction
+after 180 s.
 
 **Leakage guarantee.** A row of `Availability` at time t depends only on
 samples with `SampleTime <= t` (UsableFrom >= AvailableTime >= SampleTime),

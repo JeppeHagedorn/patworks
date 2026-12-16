@@ -230,12 +230,14 @@ pipelines, so average predictions to compare with an assay unless you have a
 reason to average spectra.
 
 With `Causal=true` a calibration sample can be used by a prediction at time
-t only when t ≥ `UsableFrom`, the later of its `AvailableTime` and the end of
-its last contributing scan. An assay sampled at 100 s and reported at 180 s is
-pending for a prediction at 120 s:
+t only when `UsableFrom` < t, where `UsableFrom` is the later of its
+`AvailableTime` and the end of its last contributing scan. An assay sampled at
+100 s and reported at 180 s is pending for a prediction at 120 s, still pending
+at 180 s (a result at the same instant first affects a later prediction) and
+available at 190 s:
 
 ```matlab
-when = table(["run1"; "run1"; "run1"], [120; 180; 260], VariableNames=["RunID" "Time"]);
+when = table(["run1"; "run1"; "run1"], [120; 180; 190], VariableNames=["RunID" "Time"]);
 check = patworks.monitoring.alignMeasurements(scanTable, assays, 10, Lag=35, ...
     Causal=true, PredictionTimes=when);
 check.Availability(:, ["Time" "NumAvailable" "NumPending" "LatestSampleID" "LatestValue"])
@@ -525,9 +527,9 @@ scans of one run are not independent runs.
   increase with it, otherwise `patworks:monitoring:AlignReversedClock`; without
   it a reversed clock cannot be detected.
 - Causal use: `UsableFrom = max(AvailableTime, end of the last contributing
-  scan)` and a prediction at t may use the sample when t ≥ `UsableFrom` (a tie
-  counts). `replayReferenceRun` is stricter at scans: an equal-time result
-  first affects the next scan. Evaluation samples (`Role="evaluation"`),
+  scan)` and a prediction at t may use the sample only when `UsableFrom` < t:
+  an equal-time result first affects a later prediction, the same rule as
+  `replayReferenceRun` (first scan strictly after). Evaluation samples (`Role="evaluation"`),
   missing `AvailableTime`, unmatched and inadequate samples are never usable
   (`UpdateStatus`). Estimate a tuned `Lag` or window on training runs only.
 

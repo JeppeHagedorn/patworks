@@ -17,7 +17,8 @@ All notable changes to **PATworks** are documented in this file.
   unmatched samples are kept with a reason. Returns `Matched`, an `Audit` of
   every contributing or excluded scan, the weight matrix and, with
   `Values=`, the weighted mean per sample. `Causal=true` adds `UsableFrom`
-  (later of result availability and the last contributing scan) and an
+  (later of result availability and the last contributing scan; usable by a
+  prediction only strictly after it, as in `replayReferenceRun`) and an
   `Availability` table per prediction time. Numeric (`TimeUnit`), duration
   or datetime clocks; mixed clocks, duplicate scan times and times that do
   not increase with `Sequence` are errors (`patworks:monitoring:AlignClock`,
