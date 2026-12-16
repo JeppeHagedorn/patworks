@@ -1760,6 +1760,16 @@
       "dummy": false
     },
     {
+      "name": "patworks.monitoring.alignMeasurements",
+      "args": [
+        "table([\"r\"; \"r\"; \"r\"], [\"s1\"; \"s2\"; \"s3\"], [0; 5; 10], 'VariableNames', {'RunID', 'ScanID', 'ScanTime'})",
+        "table(\"r\", \"a1\", 5, 'VariableNames', {'RunID', 'SampleID', 'SampleTime'})",
+        "4"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.monitoring.variogram",
       "args": [
         "ctx.y"
