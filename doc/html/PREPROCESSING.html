@@ -48,6 +48,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 <tr><td></td><td>Wavelet denoising</td><td>Sharp and broad features in one spectrum</td><td><code>WaveletDenoiser(Wavelet=&quot;sym8&quot;)</code></td></tr>
 <tr><td></td><td>LOWESS, Gaussian, mean, median, modified sinc</td><td>Uneven axis, outlying points (LOWESS), simple kernel or moving filters</td><td><code>LOWESSSmoother(Span=0.05)</code>, <code>GaussianSmoother(Sigma=2)</code>, <code>MeanFilter</code>, ...</td></tr>
 <tr><td>Isolated spikes (cosmic rays)</td><td>Hampel filter</td><td>Single-channel outliers in otherwise smooth spectra</td><td><code>preprocessing.HampelFilter(Window=7)</code></td></tr>
+<tr><td></td><td>Cosmic-ray removal across acquisitions</td><td>Two or more repeat acquisitions of the same stable material; keeps narrow genuine bands</td><td><code>preprocessing.removeCosmicRays(X, Groups)</code></td></tr>
 <tr><td>Missing channels (NaN)</td><td>Interpolation along the axis</td><td>A few dead or removed channels; learns nothing from other samples</td><td><code>FittedImputer(Strategy=&quot;interpolate&quot;)</code></td></tr>
 <tr><td>Dilution or overall intensity</td><td>PQN</td><td>Samples differ by an unknown overall dilution</td><td><code>preprocessing.PQN(Variables=idx)</code></td></tr>
 <tr><td></td><td>Band, peak, vector, range normalizers</td><td>Normalize to an internal standard band, a point, the norm or the range</td><td><code>BandNormalizer(Start=a, End=b)</code>, <code>PeakNormalizer(Point=x)</code>, <code>VectorNormalizer</code></td></tr>
@@ -230,6 +231,46 @@ find(info.Replaced(1, :))          % channels replaced in the first spectrum</co
 <p>Choose the window (in channels) and the intensity floor so that narrow genuine
 peaks survive. <code>Replaced</code>, <code>LocalMedian</code> and <code>RobustSigma</code> show the evidence
 for each replacement.</p>
+<h3 id="cosmic-rays-across-repeat-acquisitions">Cosmic rays across repeat acquisitions</h3>
+<p>When the same stable material is measured two or more times (Raman
+acquisitions taken back to back), compare the acquisitions channel by channel
+instead of the channels of one spectrum. A narrow genuine band is present in
+every repeat and is left alone; a cosmic ray is in one acquisition only.
+<code>removeCosmicRays</code> is a function, not a step: it needs explicit acquisition
+groups and never compares rows of different groups.</p>
+<pre><code class="language-matlab">x = 1:400;
+band = 800 + 3000 ./ (1 + ((x - 200) / 1.2).^2);    % a narrow genuine band
+rng(3);
+X = round([band; 0.97 * band] + sqrt([band; 0.97 * band]) .* randn(2, 400));
+X(1, 120) = X(1, 120) + 4000;                       % cosmic ray in the first
+X(2, 300:301) = X(2, 300:301) + [2500 1800];        % two-pixel hit in the second
+[Z, info] = patworks.preprocessing.removeCosmicRays(X, [&quot;a&quot;; &quot;a&quot;]);
+disp(info.Events(:, [&quot;OriginalRow&quot; &quot;FirstChannel&quot; &quot;Width&quot; &quot;Action&quot; &quot;Reason&quot;]))
+isequal(Z(:, 200), X(:, 200))                       % the band apex is untouched</code></pre>
+<p>Rows are grouped by the second input (numbers, text, or for a <code>SpectralData</code>
+the name of a <code>Samples</code> column). Groups of two use <code>Method=&quot;pair&quot;</code>: a robust
+gain and offset between the rows, a Poisson-plus-read-noise model with the
+noise of both rows (<code>Gain</code> in counts per electron, <code>ReadNoise</code> in counts),
+and a standardized excess <code>z</code>. A run of positive excess with a channel above
+<code>Threshold</code> (5) is replaced from the other row, widened by <code>Width</code> (1)
+channel; a run wider than <code>MaxEventWidth</code> (5 channels), such as a band in one
+acquisition only, and a run whose donor is itself flagged or saturated, are
+kept and reported for review. A pair whose difference is broad (a gain,
+background or composition change: noise ratio above <code>MaxNoiseRatio</code> or too
+many channels above the threshold) is refused as a whole. Groups of three or
+more use <code>Method=&quot;replicates&quot;</code>: each row against the median of the other
+rows, repaired from the peers that are clean at that channel, each row
+separately. <code>Method=&quot;ubs&quot;</code> reproduces the owner's upper-bound-spectrum rule
+(Zhang, Jallad and Ben-Amotz 2001) as a historical reference; it flags every
+channel of the brighter acquisition after a clean gain change.</p>
+<p><code>info</code> keeps the input (<code>Original</code>), the masks (<code>Flagged</code>, <code>Replaced</code>,
+<code>Review</code>), donors, scales, limits, scores, and tables of events, changed
+channels and scans with a disposition and reason; <code>DetectOnly=true</code> changes
+nothing. A hit at the same channel of both acquisitions of a pair cannot be
+told from a band and is not found; with three acquisitions it can be.
+Replacing values from another acquisition makes the rows dependent, so
+compare raw and corrected results in repeatability studies. Design and
+limitations: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md">design/COSMIC_RAY_REMOVAL.md</a>.</p>
 <h2 id="missing-channels">Missing channels</h2>
 <pre><code class="language-matlab">imputer = patworks.preprocessing.FittedImputer(Strategy=&quot;interpolate&quot;);
 fitted = fit(imputer, Xcal);                                % learns nothing
@@ -751,6 +792,9 @@ standardization. <em>Anal. Chem.</em> 72:1639–1644. (CPDS.)</li>
 spectra to improve solute concentration monitoring by in situ ultraviolet
 and mid-infrared spectrometries toward isothermal local model performance.
 <em>Org. Process Res. Dev.</em> 26:3096–3105.</li>
+<li>Zhang D, Jallad KN, Ben-Amotz D (2001). Stripping of cosmic spike spectral
+artifacts using a new upper-bound spectrum algorithm. <em>Appl. Spectrosc.</em>
+55(11):1523. <a href="https://doi.org/10.1366/0003702011953757">https://doi.org/10.1366/0003702011953757</a></li>
 <li>Eigenvector Research. Poisson scaling (<code>poissonscale</code>) documentation.
 <a href="https://www.software.eigenvector.com/docarchive/v79/poissonscale.html">https://www.software.eigenvector.com/docarchive/v79/poissonscale.html</a></li>
 </ul>

@@ -5,6 +5,28 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.preprocessing.removeCosmicRays(X, Groups)` repairs Raman
+  cosmic-ray spikes by comparing repeat acquisitions of the same material,
+  channel by channel and only within explicit acquisition groups (a matrix or
+  a `SpectralData`, whose `Samples` column can name the groups). Pairs
+  (`Method="pair"`, the default for two rows): a symmetric robust gain and
+  offset, a Poisson-plus-read-noise model with the noise of both rows
+  (`Gain`, `ReadNoise`), a global compatibility check (`MaxNoiseRatio`,
+  `MaxFlagFraction`) that refuses broad mismatches, replacement of narrow
+  positive excursions (`Threshold`, `Width`, `MaxEventWidth`) from an
+  unflagged, unsaturated donor (`SaturationLevel`), and review flags with the
+  original kept for anything ambiguous (a band in one acquisition only, a
+  flagged or saturated donor). Three or more rows (`Method="replicates"`):
+  each row against the median of its peers with a model noise floor, repaired
+  per row from the clean peers; a median aggregate is reported separately.
+  `Method="ubs"` reproduces the owner's upper-bound-spectrum rule with an
+  exact, deterministic search of its scale (no Global Optimization Toolbox),
+  including its documented limitations (a clean gain change flags every
+  channel). Returns the original, masks, donors, scales, limits, events,
+  changes and per-scan dispositions; `DetectOnly=true` changes nothing.
+  Errors `patworks:preprocessing:CosmicRay*`. Design:
+  `docs/design/COSMIC_RAY_REMOVAL.md`; tests against an independent NumPy
+  reference (`tests/fixtures/make_cosmic_ray_fixture.py`).
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a
