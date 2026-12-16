@@ -57,6 +57,126 @@ classdef CosmicRayRemovalTest < matlab.unittest.TestCase
             testCase.verifyEqual(Zp, X);
         end
 
+        function ubsGainScalesTheShotNoiseTerm(testCase)
+            % upper = cB + 3.5*sqrt(Gain*min(A, cB) + SigNu); the scale c
+            % does not depend on the noise terms.
+            c = testCase.Ref.UBS(1);
+            A = row(c.A);
+            B = row(c.B);
+            [~, unit] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ...
+                Method="ubs", SigNu=c.SigNu);
+            [~, explicit] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ...
+                Method="ubs", SigNu=c.SigNu, Gain=1);
+            testCase.verifyTrue(isequal(explicit.Limit, unit.Limit));
+            testCase.verifyTrue(isequal(explicit.Flagged, unit.Flagged));
+            [Z, info] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ...
+                Method="ubs", SigNu=c.SigNu, Gain=2.5);
+            testCase.verifyEqual(info.Scale, unit.Scale);
+            testCase.verifyEqual(info.Scale(1), c.ScaleA, AbsTol=1e-8);
+            cB = info.Scale(1) * B;
+            upper = cB + 3.5 * sqrt(2.5 * min(A, cB) + c.SigNu);
+            testCase.verifyEqual(info.Limit(1, :), upper, RelTol=1e-10);
+            testCase.verifyEqual(info.Flagged(1, :), A > upper);
+            testCase.verifyEqual(Z(1, info.Flagged(1, :)), cB(info.Flagged(1, :)), RelTol=1e-12);
+            testCase.verifyEqual(info.Thresholds.Gain, 2.5);
+            % Hand calculation: the clean 5 % gain change of the handover is
+            % flagged with Gain 1 (limit 10350.44) but not with Gain 2.5:
+            % 10000 + 3.5*sqrt(2.5*10000 + 25) = 10553.67 > 10500.
+            X = [repmat(10500, 1, 50); repmat(10000, 1, 50)];
+            [Zg, gained] = patworks.preprocessing.removeCosmicRays(X, [1 1], ...
+                Method="ubs", SigNu=25, Gain=2.5);
+            testCase.verifyEqual(gained.Scale(1), 1);
+            testCase.verifyEqual(gained.Limit(1, :), repmat(10000 + 3.5 * sqrt(25025), 1, 50), ...
+                AbsTol=1e-9);
+            testCase.verifyEqual(10000 + 3.5 * sqrt(25025), 10553.672921, AbsTol=1e-6);
+            testCase.verifyFalse(any(gained.Flagged(1, :)));
+            testCase.verifyEqual(Zg(1, :), X(1, :));
+        end
+
+        function readNoiseOptionsAreOneTerm(testCase)
+            % ReadVariance, ReadNoise^2 and SigNu are the same term for
+            % every method; at most one may be given.
+            f = @patworks.preprocessing.removeCosmicRays;
+            X = repmat(1000, 2, 40);
+            X(1, 10) = 1500;
+            [~, byVariance] = f(X, [1 1], Gain=2, ReadVariance=100);
+            [~, bySD] = f(X, [1 1], Gain=2, ReadNoise=10);
+            [~, bySigNu] = f(X, [1 1], Gain=2, SigNu=100);
+            testCase.verifyEqual(byVariance.Limit(1, :), repmat(1000 + 5 * sqrt(4200), 1, 40), ...
+                RelTol=1e-12);
+            testCase.verifyTrue(isequal(bySD.Limit, byVariance.Limit));
+            testCase.verifyTrue(isequal(bySigNu.Limit, byVariance.Limit));
+            testCase.verifyEqual([byVariance.Thresholds.ReadVariance, byVariance.Thresholds.ReadNoise, ...
+                byVariance.Thresholds.SigNu], [100 10 100]);
+            testCase.verifyEqual(byVariance.Thresholds.NoiseSource, "options");
+            [~, ubsVariance] = f(X, [1 1], Method="ubs", ReadVariance=25);
+            [~, ubsSigNu] = f(X, [1 1], Method="ubs", SigNu=25);
+            testCase.verifyTrue(isequal(ubsVariance.Limit, ubsSigNu.Limit));
+            testCase.verifyError(@() f(X, [1 1], 'ReadNoise', 10, 'SigNu', 100), ...
+                'patworks:preprocessing:CosmicRayNoiseConflict');
+            testCase.verifyError(@() f(X, [1 1], 'ReadVariance', 100, 'ReadNoise', 10), ...
+                'patworks:preprocessing:CosmicRayNoiseConflict');
+        end
+
+        function noiseModelSetsGainAndReadVariance(testCase)
+            f = @patworks.preprocessing.removeCosmicRays;
+            X = repmat(1000, 2, 40);
+            X(1, 10) = 1500;
+            model = struct('Method', "photonTransfer", 'Gain', 2, 'ReadVariance', 100);
+            [Z, fromModel] = f(X, [1 1], NoiseModel=model);
+            [Zo, fromOptions] = f(X, [1 1], Gain=2, ReadVariance=100);
+            testCase.verifyTrue(isequal(fromModel.Limit, fromOptions.Limit));
+            testCase.verifyTrue(isequal(Z, Zo));
+            testCase.verifyEqual(fromModel.Thresholds.NoiseSource, "NoiseModel (photonTransfer)");
+            % A darks-only model (Gain NaN) sets the read term; Gain may be given.
+            darks = struct('Method', "darks", 'Gain', NaN, 'ReadVariance', 100);
+            [~, mixed] = f(X, [1 1], NoiseModel=darks, Gain=2);
+            testCase.verifyTrue(isequal(mixed.Limit, fromOptions.Limit));
+            [~, unitGain] = f(X, [1 1], NoiseModel=darks);
+            testCase.verifyEqual(unitGain.Thresholds.Gain, 1);
+            testCase.verifyEqual(unitGain.Thresholds.ReadVariance, 100);
+            % Conflicts and invalid models.
+            testCase.verifyError(@() f(X, [1 1], 'NoiseModel', model, 'Gain', 2), ...
+                'patworks:preprocessing:CosmicRayNoiseConflict');
+            testCase.verifyError(@() f(X, [1 1], 'NoiseModel', darks, 'ReadNoise', 10), ...
+                'patworks:preprocessing:CosmicRayNoiseConflict');
+            testCase.verifyError(@() f(X, [1 1], 'NoiseModel', struct('Gain', 2)), ...
+                'patworks:preprocessing:CosmicRayNoiseModel');
+            negative = struct('Gain', 2, 'ReadVariance', -5);
+            testCase.verifyError(@() f(X, [1 1], 'NoiseModel', negative), ...
+                'patworks:preprocessing:CosmicRayNoiseModel');
+            testCase.verifyError(@() f(X, [1 1], 'NoiseModel', struct('Gain', 0, 'ReadVariance', 1)), ...
+                'patworks:preprocessing:CosmicRayNoiseModel');
+        end
+
+        function defaultScanOrderFollowsRows(testCase)
+            % Rows 9 and 10 form a pair: with default ScanIDs row 9 is A
+            % (text order would put "10" first).
+            [A, B] = testCase.spikyPair();
+            clean = testCase.Ref.Pair;
+            X = [repmat(clean, 4, 1); A; B];
+            groups = [1 1 2 2 3 3 4 4 5 5];
+            [~, alone] = patworks.preprocessing.removeCosmicRays([A; B], [1 1]);
+            for method = ["pair", "ubs"]
+                [~, info] = patworks.preprocessing.removeCosmicRays(X, groups, Method=method);
+                events = info.Events(info.Events.Group == "5", :);
+                testCase.verifyEqual(events.OriginalRow(1), 9, method);
+                testCase.verifyTrue(issorted(events.OriginalRow), method);
+                testCase.verifyEqual(info.Scans.ScanID(9:10), ["9"; "10"], method);
+            end
+            [~, info] = patworks.preprocessing.removeCosmicRays(X, groups);
+            events = info.Events(info.Events.Group == "5", :);
+            testCase.verifyEqual(events.OriginalRow, [9; 9; 10; 10; 10]);
+            testCase.verifyEqual(events.FirstChannel, [120; 340; 1; 200; 500]);
+            testCase.verifyEqual(info.Scale(9:10), alone.Scale);
+            testCase.verifyEqual(info.Limit(9:10, :), alone.Limit);
+            % Numeric IDs order by value, text IDs as text.
+            [~, numeric] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ScanIDs=[10 9]);
+            testCase.verifyEqual(numeric.Events.OriginalRow(1), 2);
+            [~, text] = patworks.preprocessing.removeCosmicRays([A; B], [1 1], ScanIDs=["10"; "9"]);
+            testCase.verifyEqual(text.Events.OriginalRow(1), 1);
+        end
+
         function pairRepairsInjectedSpikes(testCase)
             [A, B] = testCase.spikyPair();
             X = [A; B];
@@ -291,7 +411,7 @@ classdef CosmicRayRemovalTest < matlab.unittest.TestCase
             testCase.verifyEqual(infoD.Replaced, info.Replaced);
             testCase.verifyEqual(infoD.Events.PeakAxis(1), shift(120));
             testCase.verifyError(@() patworks.preprocessing.removeCosmicRays(d, "Material", ...
-                XAxis=1:500), 'patworks:preprocessing:CosmicRayAxis');
+                'XAxis', 1:500), 'patworks:preprocessing:CosmicRayAxis');
         end
 
         function invalidInputsHaveNamedErrors(testCase)
@@ -306,17 +426,17 @@ classdef CosmicRayRemovalTest < matlab.unittest.TestCase
             testCase.verifyError(@() f("spectra", [1 1]), 'patworks:preprocessing:CosmicRayInput');
             testCase.verifyError(@() f(X(:, 1:2), [1 1]), 'patworks:preprocessing:CosmicRayChannels');
             three = [X; X(1, :)];
-            testCase.verifyError(@() f(three, [1 1 1], Method="pair"), ...
+            testCase.verifyError(@() f(three, [1 1 1], 'Method', "pair"), ...
                 'patworks:preprocessing:CosmicRayGroupSize');
-            testCase.verifyError(@() f(three, [1 1 1], Method="ubs"), ...
+            testCase.verifyError(@() f(three, [1 1 1], 'Method', "ubs"), ...
                 'patworks:preprocessing:CosmicRayGroupSize');
-            testCase.verifyError(@() f(X, [1 1], Method="replicates"), ...
+            testCase.verifyError(@() f(X, [1 1], 'Method', "replicates"), ...
                 'patworks:preprocessing:CosmicRayGroupSize');
-            testCase.verifyError(@() f(X, [1 1], XAxis=1:10), 'patworks:preprocessing:CosmicRayAxis');
-            testCase.verifyError(@() f(X, [1 1], ScanIDs=["a"; "a"]), ...
+            testCase.verifyError(@() f(X, [1 1], 'XAxis', 1:10), 'patworks:preprocessing:CosmicRayAxis');
+            testCase.verifyError(@() f(X, [1 1], 'ScanIDs', ["a"; "a"]), ...
                 'patworks:preprocessing:CosmicRayScanIDs');
             negative = [repmat(-100, 1, 10); ones(1, 10)];
-            testCase.verifyError(@() f(negative, [1 1], Method="ubs"), ...
+            testCase.verifyError(@() f(negative, [1 1], 'Method', "ubs"), ...
                 'patworks:preprocessing:CosmicRayNegativeVariance');
             % The pair method accepts negative dark-corrected values; the
             % subtracted dark level appears as read noise.

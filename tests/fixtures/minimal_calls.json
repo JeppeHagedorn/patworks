@@ -17,6 +17,14 @@
       "dummy": false
     },
     {
+      "name": "patworks.preprocessing.estimateDetectorNoise",
+      "args": [
+        "ctx.X"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.preprocessing.SavGol",
       "args": [],
       "extra": [],

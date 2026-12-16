@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1309 identifiers (1275 errors, 35 warnings).
+build: 1320 identifiers (1286 errors, 35 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1223,8 +1223,19 @@ build: 1309 identifiers (1275 errors, 35 warnings).
 | `patworks:preprocessing:CosmicRayGroupSize` | error | Method="%s" needs groups of two acquisitions; group "%s" has %d. *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayInput` | error | SaturationLevel must be a number (Inf: no saturation). *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayNegativeVariance` | error | *(built at run time)* | `patworks.preprocessing.removeCosmicRays` |
+| `patworks:preprocessing:CosmicRayNoiseConflict` | error | %s give the same read-noise term; give only one of them. *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
+| `patworks:preprocessing:CosmicRayNoiseModel` | error | *(built at run time)* | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayNonFinite` | error | X contains NaN or Inf (dropouts). Remove or impute those channels first. | `patworks.preprocessing.removeCosmicRays` |
 | `patworks:preprocessing:CosmicRayScanIDs` | error | ScanIDs must give %d unique, nonmissing IDs, one per row of X. | `patworks.preprocessing.removeCosmicRays` |
+| `patworks:preprocessing:DetectorNoiseGroups` | error | Groups must give one finite or nonempty group ID per row of X (%d). | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseInput` | error | SaturationLevel must be a number (Inf: no saturation). *(+2 other messages)* | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseLevels` | error | The levels do not vary; the gain needs a range of signal levels. *(+2 other messages)* | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseNonFinite` | error | X contains NaN or Inf. Remove those channels first. | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseOption` | error | %s applies to Method="photonTransfer" only. | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseRepeats` | error | At least two repeated acquisitions (rows) are needed; X has %d. *(+1 other message)* | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseSaturated` | error | Every channel is at or above SaturationLevel (%g). | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseTooFew` | error | No dark channel is free of cosmic rays and saturation. *(+1 other message)* | `patworks.preprocessing.estimateDetectorNoise` |
+| `patworks:preprocessing:DetectorNoiseWidth` | error | Dark has %d values; X has %d channels. | `patworks.preprocessing.estimateDetectorNoise` |
 | `patworks:preprocessing:EmptyBand` | error | Baseline correction requires a nonempty band. | `patworks.preprocessing.BandNormalizer` |
 | `patworks:preprocessing:EmptyPQNReference` | error | No selected reference band exceeds the relative threshold. | `patworks.preprocessing.PQN` |
 | `patworks:preprocessing:EmptyRange` | error | Range %d [%g %g] holds no axis value (the axis runs from %g to %g). | `patworks.preprocessing.RangeSelector` |

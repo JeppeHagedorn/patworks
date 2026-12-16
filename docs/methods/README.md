@@ -1,6 +1,6 @@
 # Method catalogue
 
-Every public class and function of PATworks (398 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (399 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
@@ -14,7 +14,7 @@ Every public class and function of PATworks (398 in all), by namespace. Each nam
 
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
-| [Preprocessing](preprocessing.md) (`patworks.preprocessing`) | 62 | Scatter, baseline, smoothing, derivatives, normalization, scaling, orthogonal filters and variable ranges. |
+| [Preprocessing](preprocessing.md) (`patworks.preprocessing`) | 63 | Scatter, baseline, smoothing, derivatives, normalization, scaling, orthogonal filters and variable ranges. |
 | [Calibration transfer](adaptation.md) (`patworks.adaptation`) | 16 | Move a model to another instrument or condition: map spectra, project out instrument effects, align axes. |
 | [Augmentation](augmentation.md) (`patworks.augmentation`) | 9 | Add random, realistic variation to training spectra. |
 

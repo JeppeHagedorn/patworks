@@ -45,13 +45,38 @@ All notable changes to **PATworks** are documented in this file.
   hand calculation of a scalar filter and an independent NumPy filter
   (`tests/fixtures/make_kalman_fixture.py`); design in
   `docs/design/KALMAN_FILTER.md`, guide section in `docs/MONITORING.md`.
+- `patworks.preprocessing.estimateDetectorNoise` measures the detector noise
+  model `var(counts) = Gain*L + ReadVariance` for exported counts.
+  `Method="darks"`: from k >= 2 repeated darks, the per-channel variance
+  across repeats (fixed-pattern offsets cancel), cosmic-ray hits flagged
+  against the median of the other repeats from a robust chi-square-calibrated
+  start (consistency constant (k-1)/median(chi2(k-1))), `ReadVariance` (read
+  noise plus dark-current shot noise at that exposure) as the mean over clean
+  channels with its standard error, degrees of freedom and per-channel
+  spread, and the mean dark. `Method="photonTransfer"`: from repeat
+  acquisitions of a stable material at one or more levels (`Groups`, `Dark`),
+  a gamma-GLM fit of the per-channel variance on the mean level by
+  iteratively reweighted least squares (slope `Gain` in counts per
+  photoelectron, intercept `ReadVariance`, or `ReadVariance=` fixed from
+  darks), excluding cosmic-ray channels by their chi-square tail
+  (`Threshold`) and saturated ones (`SaturationLevel`), with approximate
+  standard errors and two checks for multiplicative noise (source flicker,
+  drift) reported as warnings: a quadratic curvature term and a chi-square
+  test of each acquisition's scale against its group mean. The result goes
+  to `removeCosmicRays(..., NoiseModel=n)`. Errors
+  `patworks:preprocessing:DetectorNoise*`. Checked against an independent
+  NumPy implementation and simulated detectors with known gain and read
+  variance (`tests/fixtures/make_detector_noise_fixture.py`); design in
+  `docs/design/COSMIC_RAY_REMOVAL.md`, section 8.
 - `patworks.preprocessing.removeCosmicRays(X, Groups)` repairs Raman
   cosmic-ray spikes by comparing repeat acquisitions of the same material,
   channel by channel and only within explicit acquisition groups (a matrix or
   a `SpectralData`, whose `Samples` column can name the groups). Pairs
   (`Method="pair"`, the default for two rows): a symmetric robust gain and
   offset, a Poisson-plus-read-noise model with the noise of both rows
-  (`Gain`, `ReadNoise`), a global compatibility check (`MaxNoiseRatio`,
+  (`Gain` in counts per photoelectron and one read-noise variance in
+  counts^2, given as `ReadVariance`, as `ReadNoise` (its square root) or as
+  `SigNu`, or both from `NoiseModel=`), a global compatibility check (`MaxNoiseRatio`,
   `MaxFlagFraction`) that refuses broad mismatches, replacement of narrow
   positive excursions (`Threshold`, `Width`, `MaxEventWidth`) from an
   unflagged, unsaturated donor (`SaturationLevel`), and review flags with the
@@ -62,7 +87,11 @@ All notable changes to **PATworks** are documented in this file.
   `Method="ubs"` reproduces the owner's upper-bound-spectrum rule with an
   exact, deterministic search of its scale (no Global Optimization Toolbox),
   including its documented limitations (a clean gain change flags every
-  channel). Returns the original, masks, donors, scales, limits, events,
+  channel); `SigNu` is the detector read-noise variance in counts^2, and the
+  bound takes the detector gain, `cB + 3.5*sqrt(Gain*min(A, cB) + SigNu)`
+  (with the default `Gain=1` exactly the original rule). Rows of a group are
+  ordered by row number with the default `ScanIDs`, by value for numeric IDs
+  and as text otherwise; the first row of a pair is A. Returns the original, masks, donors, scales, limits, events,
   changes and per-scan dispositions; `DetectOnly=true` changes nothing.
   Errors `patworks:preprocessing:CosmicRay*`. Design:
   `docs/design/COSMIC_RAY_REMOVAL.md`; tests against an independent NumPy
