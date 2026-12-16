@@ -9,7 +9,7 @@
   "tensor | tensor,y | paired = fit(obj, X, Metadata=struct('XSource', ...))); fitExpression (expression in obj, X, y and M,",
   "M being X as a numeric array, when the kind's default call is not enough); apply (expression in fitted, X, y and M);",
   "method (predict | transform | score: what apply calls, for the size check); slow (true: only the value-semantics,",
-  "SpectralData, wrong-width and save/load checks run); featureMismatchId (accepted identifier(s) for a narrower input);",
+  "SpectralData, wrong-width and save/load checks run; give the reason in slowReason); featureMismatchId (accepted identifier(s) for a narrower input);",
   "missingX / missingY (true: NaN may be accepted at fit); requires ('statistics'); manyComponents (constructor",
   "expression with too many components, or 'none'); outputColumns (predict width when not 1);",
   "exclude and knownBugs: lists of {check, reason}; check is a ConformanceTest check name, for knownBugs",
@@ -114,7 +114,8 @@
    "class": "patworks.regression.PairedBarlowRegressor",
    "fitExpression": "fit(obj, X, y, Metadata=struct('PairedView', 1.05 * M + 0.02))",
    "missingY": true,
-   "slow": true
+   "slow": true,
+   "slowReason": "learns an encoder by gradient steps over both views (80 epochs by default); the full edge-shape and determinism checks would refit it dozens of times"
   },
   {
    "class": "patworks.classification.RandomForest",
@@ -162,12 +163,14 @@
   {
    "class": "patworks.decomposition.TSNE",
    "construct": "patworks.decomposition.TSNE(Perplexity=5, MaxIterations=300, ExaggerationIterations=100, NJobs=1)",
-   "slow": true
+   "slow": true,
+   "slowReason": "an iterative embedding (hundreds of gradient iterations per fit); the edge-shape, determinism and side-effect checks would refit it many times"
   },
   {
    "class": "patworks.decomposition.UMAP",
    "construct": "patworks.decomposition.UMAP(NumNeighbors=5, MaxIterations=50, TransformEpochs=20, NJobs=1)",
-   "slow": true
+   "slow": true,
+   "slowReason": "a stochastic graph embedding optimized by epochs at fit and again at transform; the edge-shape, determinism and side-effect checks would refit it many times"
   },
   {
    "class": "patworks.multiway.MLPCA",

@@ -361,6 +361,11 @@ function result = runScreen(task, stages, components, X, y, options)
         % score is the cross-validated balanced error rate (1 - balanced
         % accuracy); the overfit ratio is RMSECV / RMSEC of the class
         % indicator predictions.
+        % A nested function shares the workspace of runScreen. It runs only
+        % for classification, and runScreen returns as soon as it has run,
+        % so the regression code never reads what it sets; every shared
+        % column is initialised here before it is read. Its loop indices
+        % have their own names, so none is shared with a runScreen loop.
         numVarsCol = nan(nModels, 1);
         errCalCol = nan(nModels, 1);
         errCVCol = nan(nModels, 1);
@@ -373,9 +378,9 @@ function result = runScreen(task, stages, components, X, y, options)
         statusCol = repmat("failed", nModels, 1);
         errIDCol = strings(nModels, 1);
         errMsgCol = strings(nModels, 1);
-        for p = 1:nPipes
-            rows = (p - 1) * nComp + (1:nComp);
-            pr = pipeResultsByPipe{p};
+        for pipeIndex = 1:nPipes
+            rows = (pipeIndex - 1) * nComp + (1:nComp);
+            pr = pipeResultsByPipe{pipeIndex};
             numVarsCol(rows) = pr.NumVariables;
             errCalCol(rows) = pr.ErrorRateCal;
             errCVCol(rows) = pr.ErrorRateCV;
@@ -445,19 +450,19 @@ function result = runScreen(task, stages, components, X, y, options)
         nElite = numel(elite);
         masks = false(nElite, nFeatures);
         oofLabels = cell(nElite, 1);
-        for e = 1:nElite
-            mID = elite(e);
+        for eliteIndex = 1:nElite
+            mID = elite(eliteIndex);
             cIdx = mod(mID - 1, nComp) + 1;
             pr = pipeResultsByPipe{pipelineID(mID)};
             if ~isempty(pr.SupportIndices) && max(pr.SupportIndices) <= nFeatures
-                masks(e, double(pr.SupportIndices)) = true;
+                masks(eliteIndex, double(pr.SupportIndices)) = true;
             elseif pr.NumVariables == nFeatures
-                masks(e, :) = true;
+                masks(eliteIndex, :) = true;
             end
             if ~isempty(pr.OOFClass)
                 index = nan(nSamples, 1);
                 index(pooledIndices) = pr.OOFClass(cIdx, :).';
-                oofLabels{e} = classesAt(classes, index);
+                oofLabels{eliteIndex} = classesAt(classes, index);
             end
         end
         axisValues = 1:nFeatures;

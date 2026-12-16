@@ -145,6 +145,18 @@ All notable changes to **PATworks** are documented in this file.
   `examples/README.md` is gone; `SKILLS.md` points to `CHANGELOG.md`), and
   `PackagingManifestTest` and `smokePackagedToolbox` refuse it in the
   package.
+- Tests (not shipped): `DemoNumbersTest` checks the numbers five registered
+  demos report (cross-validation designs, experimental design, scaling,
+  resampling metadata, intensity units) against NumPy references, closed
+  forms and stated statistical bounds; `DemoSmokeTest` still only checks that
+  every demo runs. `AppWorkflowScriptLinesTest` covers the Explore lines of
+  `WorkflowState.generateCode` (PCA settings, calibration fit, T² and Q
+  limits, selected scans counted in the curated data, stale Explore) and
+  the comment-only Diagnostics and Validation notes. The three slow
+  conformance recipes now state why in `slowReason`. `runScreen` names the
+  loop indices of its classification branch apart from the regression
+  loops (Code Analyzer warned of shared loop indices; the two branches never
+  both run, so rankings were not affected).
 
 ### Fixed: numerical results change
 Numbers below are from NumPy emulations of the algorithms (classical or
