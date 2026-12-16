@@ -558,7 +558,7 @@ removes it, and the two presentations need opposite remedies (more cup
 fills for static, more scans for moving). `plotSpectralPrecision(rr)` draws
 the SD spectra by source, the scans-per-result curve with floor and target,
 and the condition contrast. Design and assumptions:
-[design note](design/SPECTRAL_PRECISION.md).
+`docs/design/SPECTRAL_PRECISION.md` in the repository.
 
 ## Combine models
 

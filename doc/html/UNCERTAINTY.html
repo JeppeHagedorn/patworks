@@ -497,7 +497,7 @@ removes it, and the two presentations need opposite remedies (more cup
 fills for static, more scans for moving). <code>plotSpectralPrecision(rr)</code> draws
 the SD spectra by source, the scans-per-result curve with floor and target,
 and the condition contrast. Design and assumptions:
-<a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/SPECTRAL_PRECISION.md">design note</a>.</p>
+<code>docs/design/SPECTRAL_PRECISION.md</code> in the repository.</p>
 <h2 id="combine-models">Combine models</h2>
 <pre><code class="language-matlab">members = {patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)}), ...
     patworks.Pipeline({patworks.preprocessing.SavGol(Derivative=1), patworks.regression.PLS(NumComponents=3)})};
