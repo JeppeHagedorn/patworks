@@ -108,7 +108,7 @@ follows one calibration from reportable units to handover.
 | Outliers and diagnostics | `HotellingT2`, `QResiduals`, `CooksDistance`, `sampleDiagnostics`, `modelContributions`, `PLSInspector` | [Diagnostics](docs/DIAGNOSTICS.md) |
 | Explainability | `permutationImportance`, `permutationShapley` (with variable groups), `partialDependence`, `accumulatedLocalEffects` | [Explainability](docs/EXPLAINABILITY.md) |
 | Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
-| Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun` | [Monitoring](docs/MONITORING.md) |
+| Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `kalmanFilter` | [Monitoring](docs/MONITORING.md) |
 | Multiway | `PARAFAC`, `Tucker`, `NPLS`, `MultiwayPCA`, `MLPCA` | [Models](docs/MODELS.md) |
 | Design of experiments | `doe.design` (factorial, Latin hypercube, mixture; CCD, Box-Behnken and D-optimal with the Statistics toolbox), `fitResponseSurface`, `desirability`, `asca` | [Design of experiments](docs/DOE.md) |
 | Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |

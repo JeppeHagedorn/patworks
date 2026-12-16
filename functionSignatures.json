@@ -2775,6 +2775,18 @@
       {"name": "Time", "kind": "namevalue"}
     ]
   },
+  "patworks.monitoring.kalmanFilter": {
+    "inputs": [
+      {"name": "Z", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "F", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "H", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Q", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "R", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "x0", "kind": "required", "type": ["numeric", "vector"]},
+      {"name": "P0", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
   "patworks.monitoring.variogram": {
     "inputs": [
       {"name": "series", "kind": "required", "type": ["numeric", "2d"]},

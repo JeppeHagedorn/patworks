@@ -5,6 +5,22 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `patworks.monitoring.kalmanFilter(Z, F, H, Q, R, x0, P0)`: a discrete
+  linear Kalman filter for supplied model matrices at a fixed sampling
+  interval, in base MATLAB. `x0` and `P0` are the estimate before the first
+  row (each step predicts, then corrects). NaN marks a missing value: a row
+  with nothing observed only predicts, a partially missing row is corrected
+  with its observed channels (rows of `H`, rows and columns of `R`). Returns
+  prior and posterior states and covariances, innovations and their
+  covariances, gains, an `Updated` flag per step and `FinalState`, which
+  continues the filter exactly (a split run equals one run bitwise). Joseph
+  form covariance update, Cholesky solves, symmetrised covariances; errors
+  `patworks:monitoring:KalmanDimensions`, `KalmanCovariance`,
+  `KalmanObservations`, `KalmanSingularInnovation`, `KalmanNonFinite`.
+  No smoothing, noise estimation or nonlinear filters. Checked against the
+  hand calculation of a scalar filter and an independent NumPy filter
+  (`tests/fixtures/make_kalman_fixture.py`); design in
+  `docs/design/KALMAN_FILTER.md`, guide section in `docs/MONITORING.md`.
 - `patworks.app.Explore` closes the PCAInspector gaps of
   `docs/design/INSPECTOR_PARITY.md` (18-21):
   - `Model=` shows a PCA, RotatedPCA or SparsePCA fitted before (or a

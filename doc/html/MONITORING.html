@@ -30,6 +30,7 @@ refit it on a batch you are still assessing.</p>
 <tr><td>Which sample should be assayed next?</td><td>Building or extending a calibration with few assays</td><td><code>modelSelection.nextReferenceSample</code></td></tr>
 <tr><td>Has the blend stopped changing?</td><td>Time-ordered scans of a blender (or their predicted contents)</td><td><code>monitoring.movingBlockSD</code></td></tr>
 <tr><td>How variable is the process between samples, and how often must I sample?</td><td>A series of 60 or more equally spaced values</td><td><code>monitoring.variogram</code></td></tr>
+<tr><td>What is the current value of a noisy trace, and how sure am I, also through gaps?</td><td>A series at a fixed interval and a linear model of how it evolves</td><td><code>monitoring.kalmanFilter</code></td></tr>
 </tbody>
 </table>
 <h2 id="worked-example">Worked example</h2>
@@ -212,6 +213,54 @@ Systematic sampling at the period of a cycle returns a small error variance
 because it always hits the same phase: read the variogram before choosing an
 interval. <code>Mass</code> weights increments of unequal mass or flow, and a matrix
 input gives one variogram per column (for example PCA scores).</p>
+<h2 id="filter-a-noisy-trace-with-a-kalman-filter">Filter a noisy trace with a Kalman filter</h2>
+<p><code>monitoring.kalmanFilter</code> is the discrete linear Kalman filter (Kalman 1960)
+for a model you supply: a state that evolves as <code>x(k) = F*x(k-1) + w</code> and
+observations <code>z(k) = H*x(k) + v</code>, with process noise covariance <code>Q</code> and
+observation noise covariance <code>R</code>. Each row of <code>Z</code> is one step at a fixed
+interval. At every step the filter predicts the state from the previous
+estimate, then corrects it with the observed values of that row, so each
+estimate uses only the rows up to its own. <code>x0</code> and <code>P0</code> describe the state
+<em>before</em> the first row: the first step predicts, then corrects.</p>
+<p>A random-walk model of one concentration (<code>F = H = 1</code>) follows a step
+change and carries its uncertainty through a gap in the measurements:</p>
+<pre><code class="language-matlab">t = (1:120)&#x27;;
+truth = 5 + 2 * (t &gt; 60);                          % a step at scan 61
+z = truth + 0.3 * sin(2.3 * t) + 0.2 * cos(5.1 * t);
+z(80:89) = NaN;                                    % no measurement for ten scans
+r = patworks.monitoring.kalmanFilter(z, 1, 1, 0.01, 0.1, 0, 100);
+sd = sqrt(squeeze(r.Covariance));
+fprintf(&quot;SD before the gap %.2f, at its end %.2f\n&quot;, sd(79), sd(89));
+plot(t, z, &quot;.&quot;, t, r.State, &quot;-&quot;, t, r.State + 2 * sd, &quot;:&quot;, t, r.State - 2 * sd, &quot;:&quot;)</code></pre>
+<p><code>Q</code> and <code>R</code> set the trade-off. With <code>R</code> near the noise variance, a smaller
+<code>Q</code> gives a smoother trace that lags a real change (here the estimate passes
+6 at the eighth scan of the new level with <code>Q = 0.001</code>, at the third with
+<code>Q = 0.01</code> and at the first with <code>Q = 0.1</code>), and a larger <code>Q</code>
+passes more noise and widens the uncertainty faster in a gap. They are
+choices of the model, not estimated: tune them on development runs and check
+them on later, independent runs. A misspecified <code>R</code> or <code>Q</code> also makes the
+reported covariance wrong, so check that the innovations (<code>r.Innovation</code>)
+are about as large as <code>r.InnovationCovariance</code> says.</p>
+<p>A missing value is <code>NaN</code>. A row with nothing observed only predicts
+(<code>r.Updated</code> is false); a row with some channels missing is corrected with
+the observed channels alone (their rows of <code>H</code>, rows and columns of <code>R</code>).
+<code>r.FinalState</code> holds the estimate after the last row; passing it on
+continues the filter exactly where it stopped, so a process can be filtered
+in pieces as data arrive:</p>
+<pre><code class="language-matlab">first = patworks.monitoring.kalmanFilter(z(1:70), 1, 1, 0.01, 0.1, 0, 100);
+rest = patworks.monitoring.kalmanFilter(z(71:end), 1, 1, 0.01, 0.1, ...
+    first.FinalState.State, first.FinalState.Covariance);
+isequal([first.State; rest.State], r.State)         % the same as one run</code></pre>
+<p>For several channels or states pass matrices, for example a level and its
+slope with <code>F = [1 1; 0 1]</code> and <code>H = [1 0]</code>. The covariance update is the
+Joseph form (Bucy and Joseph 1968), which stays symmetric positive
+semidefinite under round-off; <code>Q</code>, <code>R</code> and <code>P0</code> must be symmetric positive
+semidefinite and the covariance of the observed innovations positive
+definite. Irregular sampling is not supported (put the series on a fixed
+grid, a missed step being a row of <code>NaN</code>), and an observation updates the
+step of its row: place a delayed assay on the row of the time it represents.
+The filter does not smooth retrospectively, estimate <code>Q</code> and <code>R</code>, or handle
+nonlinear models. Design notes: <code>docs/design/KALMAN_FILTER.md</code>.</p>
 <h2 id="choose-the-next-sample-to-assay">Choose the next sample to assay</h2>
 <p>When reference assays are expensive, <code>modelSelection.nextReferenceSample</code>
 recommends one specimen from an unassayed pool. The default, improved greedy
@@ -397,6 +446,11 @@ selection algorithms. <em>Journal of Machine Learning Research</em>, 18(174), 1�
 by near-infrared spectroscopy. <em>Analytical Chemistry</em>, 68(3), 509–513.
 <a href="https://doi.org/10.1021/ac950964m">doi:10.1021/ac950964m</a></li>
 <li>Gy, P. (1998). <em>Sampling for Analytical Purposes</em>. Wiley.</li>
+<li>Kalman, R. E. (1960). A new approach to linear filtering and prediction
+problems. <em>Journal of Basic Engineering</em>, 82(1), 35–45.
+<a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a></li>
+<li>Bucy, R. S. and Joseph, P. D. (1968). <em>Filtering for Stochastic Processes
+with Applications to Guidance</em>. Interscience.</li>
 <li>Esbensen, K. H., Friis-Petersen, H. H., Petersen, L., Holm-Nielsen, J. B. and
 Mortensen, P. P. (2007). Representative process sampling — in practice:
 variographic analysis and estimation of total sampling errors (TSE).
