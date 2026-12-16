@@ -295,7 +295,7 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             [X,study] = nestedStudy();
             rr = assess(X,study,NumSimulations=0);
             t.verifyEqual(rr.Response.Components,table());
-            t.verifyEqual(rr.Planning.Quantity(1),"Mean over channels");
+            t.verifyEqual(rr.Planning.Quantity(1),"RMS over channels");
             t.verifyEqual(rr.Planning.SD(1),sqrt(mean([9 36])),AbsTol=1e-9);
             t.verifyTrue(all(isnan(rr.Planning.Lower)));
             prec = rr.Precision(rr.Precision.Scope=="repeatability" & rr.Precision.Scans==1,:);
@@ -537,6 +537,64 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             t.verifyTrue(isfile(note));
             t.verifyError(@() patworks.validation.writeSpectralPrecisionReport(struct('a',1),fullfile(root,'x')), ...
                 'patworks:validation:PrecisionResult');
+        end
+
+        function aliasedScanAndPreparationDoNotPlanScans(t)
+            % 2 materials x 6 preparations x 1 scan: every pair of scans of
+            % a material differs in both scan and preparation (A = [1 1]),
+            % so only their sum is estimable: the mean of the two sample
+            % variances, (3.5 + 5.6)/2 = 4.55 (Python statistics.variance).
+            effect = [-2;-1;0;1;2;3;3;-3;1;-1;2;-2];
+            y = repelem([10;20],6)+effect;
+            study = table(repelem(["A";"B"],6),"P"+(1:12)',VariableNames=["Material","Preparation"]);
+            rr = assess([y,2*y],study,Model=[1;0],ScansPerResult=[1 2 4],TargetSD=1,NumSimulations=0);
+            plan = rr.Planning;
+            one = plan(plan.Preparations==1 & plan.Scans==1,:);
+            t.verifyTrue(one.Estimable);
+            t.verifyEqual(one.SD,sqrt(4.55),AbsTol=1e-12);
+            t.verifyFalse(any(plan.Estimable(plan.Scans>1)));
+            t.verifyTrue(all(isnan(plan.FloorSD)));
+            t.verifyTrue(all(isnan(plan.ScanShare)));
+            advice = rr.Recommendation;
+            t.verifyTrue(isnan(advice.FloorSD));
+            t.verifyTrue(isnan(advice.ScanShare));
+            t.verifyTrue(isnan(advice.RequiredScans));
+            t.verifyTrue(contains(advice.Decision,"rescans"));
+            t.verifyTrue(contains(advice.Decision,"cannot be separated"));
+            rep = rr.Response.Precision(rr.Response.Precision.Scope=="repeatability",:);
+            t.verifyEqual(rep.Estimable,[true;false;false]);
+            % The plot skips the missing floor.
+            f = patworks.validation.plotSpectralPrecision(rr,Visible="off");
+            t.addTeardown(@() close(f));
+            t.verifyEqual(numel(findall(f,'Type','constantline')),1);
+        end
+
+        function reusedNestedLabelsAreRejected(t)
+            [X,study] = nestedStudy();
+            reused = study;
+            reused.Preparation = mod(study.Preparation-1,2)+1;   % 1, 2 on every day
+            t.verifyError(@() assess(X,reused,NumSimulations=0),'patworks:validation:NestedIdentity');
+            days = study;
+            days.Day = mod(study.Day-1,2)+1;                     % 1, 2 in every lab
+            t.verifyError(@() assess(X,days,NumSimulations=0),'patworks:validation:NestedIdentity');
+            twice = [study;study];
+            twice.Material(17:32) = 60;                          % same preparations, new material
+            t.verifyError(@() assess([X;X+10],twice,NumSimulations=0),'patworks:validation:NestedIdentity');
+            % Compound IDs restore the closed form.
+            fixed = reused;
+            fixed.Preparation = "Day"+study.Day+"-"+reused.Preparation;
+            rr = assess(X,fixed,NumSimulations=0);
+            t.verifyEqual(rr.Components.Variance(:,1),[2;7;28;112],AbsTol=1e-9);
+            % A preparation scanned on two instruments is a crossed design.
+            crossed = study;
+            crossed.Instrument = repmat(["I1";"I2"],8,1);
+            rr = assess(X,crossed,NumSimulations=0);
+            t.verifyEqual(rr.Components.Source',["Scan","Preparation","Day","Instrument","Lab"]);
+            % The scalar estimator only warns, so its results are unchanged.
+            scalar = table(X(:,1),study.Material,reused.Preparation,study.Day,study.Lab, ...
+                VariableNames=["Result","Level","Preparation","Day","Lab"]);
+            t.verifyWarning(@() patworks.validation.assessMethodPerformance(scalar,NumSimulations=0), ...
+                'patworks:validation:NestedIdentity');
         end
     end
 end

@@ -593,7 +593,7 @@ Study table columns, one row per scan (rename with `ColumnMap`):
 | --- | --- |
 | `Material` | Common material (required). Only scans of one material are contrasted; equal nominal concentrations are not assumed to be the same material |
 | `ScanID` | Unique scan identity. With a `SpectralData`, a study that has `ScanID` is joined one-to-one on `SampleID`; otherwise rows align by order |
-| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | Precision factors with globally unique IDs, as in `assessMethodPerformance` |
+| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | Precision factors with globally unique IDs, as in `assessMethodPerformance`. A Preparation ID under more than one Material, Day or Lab, or a Day ID under more than one Lab, raises `patworks:validation:NestedIdentity` (labels 1, 2, 3 reused on every day would merge different preparations): use compound IDs such as `"Day1-P1"` |
 | `Condition` | Separate assessments, e.g. `static` and `moving` presentation |
 | `AcquisitionOrder`, `ExclusionReason` | Scan order for the averaging check; a nonempty reason excludes the scan (listed in `Exclusions` with non-finite spectra and missing IDs) |
 
@@ -604,7 +604,7 @@ What the result holds and how to read it:
 | `Design.Counts`, `Design.Sources`, `Design.Notes` | See what the layout can separate: aliased factors ("aliased with Analyst"), sources that never vary, scan counts that are projections |
 | `Components` | Read the SD spectrum of each source. `Variance` is nonnegative; `SignedVariance` is the unconstrained moment estimate and can be negative (`Boundary`); `Share` is each source's part of the channel-averaged single-scan variance |
 | `Precision`, `Response.Precision` | SD by scope for every preparations × scans design; `Includes` lists the terms (`Scan/4 + Preparation`) |
-| `Planning`, `Recommendation` | SD of the reported quantity (the prediction, or the channel-averaged spectral SD without a model) at `Scope` against scans, its floor, its cost with `Cost=[prep scan]`, the first scan count and the cheapest design that meet `TargetSD`, the cost-optimal scans per preparation √(s²_scan c_prep / (s²_prep c_scan)) and a one-sentence `Decision` |
+| `Planning`, `Recommendation` | SD of the reported quantity (the prediction, or without a model `"RMS over channels"`, the root-mean-square SD over channels: the root of the channel-mean variance) at `Scope` against scans, its floor, its cost with `Cost=[prep scan]`, the first scan count and the cheapest design that meet `TargetSD`, the cost-optimal scans per preparation √(s²_scan c_prep / (s²_prep c_scan)) and a one-sentence `Decision`. With one scan per preparation, scan and preparation cannot be separated: the floor, scan share and scan counts are NaN and the `Decision` asks for rescans |
 | `AveragingCheck`, `Response.AveragingCheck` | Test the 1/m projection: means of consecutive blocks of m rescans (same material and IDs, in `AcquisitionOrder`) should vary by s²_scan/m. A `Ratio` well above 1 means drift or correlated rescans, and more scans will help less than projected |
 | `Contrasts`, `Response.Contrasts` | Each condition minus `BaselineCondition` per source, signed, on the materials measured in both |
 | `Response.Components` | The same components for the predicted result, with parametric bootstrap intervals (`NumSimulations`, `Seed`; identical to `assessMethodPerformance` on the same predictions) |

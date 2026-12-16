@@ -20,7 +20,10 @@ function result = assessSpectralPrecision(X,study,options)
     %                         a SpectralData, a STUDY that has ScanID is joined
     %                         one-to-one on the SampleID of X
     %       Preparation, Day, Analyst, Instrument, Lab - precision factors
-    %                         with globally unique labels ("LabA-Day1")
+    %                         with globally unique labels ("LabA-Day1"). A
+    %                         Preparation ID under more than one Material,
+    %                         Day or Lab, or a Day ID under more than one Lab,
+    %                         is an error (NestedIdentity)
     %       Condition       - separate assessments, e.g. "static", "moving"
     %       AcquisitionOrder - numeric, datetime or duration scan order used
     %                         by the averaging check (default: row order)
@@ -48,7 +51,8 @@ function result = assessSpectralPrecision(X,study,options)
     %                         "reproducibility"
     %       TargetSD        - SD the reported result must not exceed, in
     %                         ResponseUnits with a Model, else in Units for the
-    %                         channel-averaged spectral SD (default NaN: none)
+    %                         root-mean-square SD over channels (default NaN:
+    %                         none)
     %       Cost            - [preparation scan] cost of one preparation and
     %                         one scan in any common unit, e.g. minutes
     %                         (default [NaN NaN]: not used)
@@ -96,7 +100,11 @@ function result = assessSpectralPrecision(X,study,options)
     %                         bootstrap Lower/Upper SDs (empty tables without Model)
     %       Planning        - SD of the planning quantity at Scope for every
     %                         Preparations x Scans design, its scan share, floor,
-    %                         cost and whether it meets TargetSD
+    %                         cost and whether it meets TargetSD. The quantity
+    %                         is each predicted response, or without a Model
+    %                         "RMS over channels" (root of the mean variance).
+    %                         Floor, scan share and scan counts are NaN when
+    %                         the scan term is not separable (no rescans)
     %       Recommendation  - per condition and quantity: single-scan SD, floor,
     %                         first scan count meeting the target, suggested
     %                         design, cost-optimal scans per preparation and a
@@ -238,6 +246,12 @@ function result = assessSpectralPrecision(X,study,options)
     factors = info.Factors;
     sources = ["Scan",factors];
     used = data(keep,:);
+    % Reused labels of nested factors would merge distinct effects.
+    nested = patworks.validation.internal.nestedIdentity(used, ...
+        ["Preparation","Material";"Preparation","Day";"Preparation","Lab";"Day","Lab"]);
+    if nested~=""
+        error('patworks:validation:NestedIdentity','%s',nested);
+    end
     conditions = unique(used.Condition,'stable');
     if isempty(conditions)
         error('patworks:validation:NoScans','No scans remain after exclusions; see the exclusion reasons.');
@@ -539,6 +553,7 @@ function e = estimateCondition(Xc,Pc,rows,factors,options)
         'W',W,'Labels',{labels},'ScopeEstimable',scopeEstimable,'Reasons',reasons, ...
         'ComponentEstimable',componentEstimable,'Groups',nGroups,'Varying',varying, ...
         'Sources',sources,'Id',id,'Level',level,'N',n,'Materials',numel(unique(rows.Material)), ...
+        'Projector',projector, ...
         'Pairs',round(sum(design.WeightedA(:,1).^2)),'Patterns',size(design.A,1), ...
         'Lower',nan(size(W,1),size(Y,2)),'Upper',nan(size(W,1),size(Y,2)), ...
         'ComponentLower',nan(f+1,size(Y,2)),'ComponentUpper',nan(f+1,size(Y,2)));
@@ -929,7 +944,7 @@ function [plan,advice] = planning(estimates,conditions,p,responseNames,options)
     if q>0
         quantities = responseNames;
     else
-        quantities = "Mean over channels";
+        quantities = "RMS over channels";
     end
     target = options.TargetSD; cost = options.Cost;
     for c = 1:numel(conditions)
@@ -938,6 +953,11 @@ function [plan,advice] = planning(estimates,conditions,p,responseNames,options)
         W = e.W(rows,:); labels = e.Labels(rows,:);
         estimable = e.ScopeEstimable(rows);
         floorW = W; floorW(:,1) = 0;
+        % The floor and the scan share need the scan term on its own: with
+        % one scan per preparation, scan and preparation are aliased and
+        % only their sum is estimable (NNLS would put it all on one).
+        floorEstimable = estimable & vecnorm(floorW-floorW*e.Projector,2,2)<1e-8;
+        scanEstimable = e.ComponentEstimable(1);
         for r = 1:numel(quantities)
             if q>0
                 column = p+r;
@@ -948,8 +968,9 @@ function [plan,advice] = planning(estimates,conditions,p,responseNames,options)
                 lower = nan(nnz(rows),1); upper = lower;
             end
             total = W*v; total(~estimable) = NaN;
-            floorValue = floorW*v; floorValue(~estimable) = NaN;
+            floorValue = floorW*v; floorValue(~floorEstimable) = NaN;
             share = (W(:,1)*v(1))./total;
+            if ~scanEstimable, share(:) = NaN; end
             sd = sqrt(total);
             designCost = labels.Preparations.*(cost(1)+labels.Scans*cost(2));
             meets = sd<=target; meets(isnan(sd) | isnan(target)) = false;
@@ -974,6 +995,7 @@ function t = recommend(block,v,e,options,condition,quantity)
     share = one.ScanShare(one.Scans==1);
     prepIndex = find(e.Sources=="Preparation",1);
     optimal = NaN;
+    scanEstimable = e.ComponentEstimable(1);
     if all(isfinite(cost)) && ~isempty(prepIndex) && all(e.ComponentEstimable([1 prepIndex]))
         optimal = sqrt(v(1)*cost(1)/(v(prepIndex)*cost(2)));
     end
@@ -981,7 +1003,7 @@ function t = recommend(block,v,e,options,condition,quantity)
     if isfinite(target)
         hit = find(one.MeetsTarget,1);
         if ~isempty(hit), firstScans = one.Scans(hit); end
-        if isfinite(floorSD) && isfinite(single)
+        if isfinite(floorSD) && isfinite(single) && scanEstimable
             if floorSD<target
                 required = ceil(v(1)/(one.Preparations(1)*(target^2-floorSD^2))-1e-9);
                 required = max(required,1);
@@ -1003,11 +1025,28 @@ function t = recommend(block,v,e,options,condition,quantity)
         end
     end
     decision = string(decide(one,single,best,bestScans,floorSD,share,target,firstScans,required,suggested,basis,options));
+    if isfinite(single) && (~scanEstimable || ~isfinite(floorSD))
+        decision = aliasedDecision(single,target,suggested,basis);
+    end
     t = table(condition,quantity,options.Scope,target,single,bestScans,best,floorSD,share, ...
         firstScans,required,suggested,basis,optimal,decision,VariableNames=["Condition","Quantity", ...
         "Scope","TargetSD","SingleScanSD","MaxScans","MaxScansSD","FloorSD","ScanShare", ...
         "FirstScansMeetingTarget","RequiredScans","SuggestedDesign","SuggestedBasis", ...
         "OptimalScansPerPreparation","Decision"]);
+end
+
+function text = aliasedDecision(single,target,suggested,basis)
+    % Scan and preparation terms are not separable: no scan planning.
+    text = sprintf(['One scan of one preparation has SD %.4g, but the scan and preparation terms ', ...
+        'cannot be separated: supply rescans of a preparation (at least two scans of one ', ...
+        'preparation under identical conditions) before planning scans per result.'],single);
+    if isfinite(target)
+        if single<=target
+            text = "Target met by one scan of one preparation. "+text;
+        elseif suggested~=""
+            text = string(text)+" Tested design that meets the target ("+basis+"): "+suggested+".";
+        end
+    end
 end
 
 function text = decide(one,single,best,bestScans,floorSD,share,target,firstScans,required,suggested,basis,options)

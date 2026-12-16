@@ -270,6 +270,16 @@ All notable changes to **PATworks** are documented in this file.
   0).
 
 ### Changed
+- `assessSpectralPrecision` rejects reused labels of nested factors with
+  `patworks:validation:NestedIdentity`: a Preparation ID under more than
+  one Material, Day or Lab, or a Day ID under more than one Lab (labels
+  1..3 reused on every day merged distinct preparations and corrupted
+  every component; use compound IDs such as "Day1-P1"). Analyst and
+  Instrument are not checked (a preparation scanned on two instruments is
+  a crossed design). `assessMethodPerformance` warns with the same
+  identifier and its results are unchanged. Without a Model the planning
+  quantity is named `"RMS over channels"` (was `"Mean over channels"`): it
+  is the root-mean-square SD over channels.
 - CI (developer tooling, not shipped): `tools/probeAppLayout` and
   `tools/renderAppGallery` capture app windows with the new
   `tools/exportAppRetrying`, which retries `exportapp` at most twice
@@ -407,6 +417,13 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
   6.83, 9.27, 11.70 now.
 
 ### Fixed
+- `assessSpectralPrecision` planning: with one scan per preparation the
+  scan and preparation terms are aliased and the nonnegative fit put
+  their sum on one of them, so `FloorSD` was 0, `ScanShare` 1 and the
+  `Decision` asked for a few more scans. `FloorSD`, `ScanShare`,
+  `RequiredScans` and `OptimalScansPerPreparation` are now NaN unless
+  the terms they need are estimable, and the `Decision` asks for rescans
+  of a preparation. Designs with rescans are unchanged.
 - Explore: the map's and the influence plot's info lines no longer run into
   each other at 1024x768 (each plot is about 250 px wide there). No line
   of their info is longer than 36 characters: it breaks into the fewest

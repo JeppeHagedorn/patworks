@@ -144,6 +144,19 @@ attainable floor. No acceptance limit is invented.
   table that has `ScanID` is joined on `SampleID` (one-to-one, otherwise
   `patworks:validation:ScanAlignment`). Without `study`, a `SpectralData`'s
   own `Samples` table is the study.
+* Labels of nested factors must be unique: a Preparation ID under more
+  than one Material, Day or Lab, or a Day ID under more than one Lab,
+  raises `patworks:validation:NestedIdentity` (reused labels merge
+  distinct effects and corrupt every component). Analyst and Instrument
+  are not checked: one preparation scanned on two instruments is a
+  legitimate crossed design. Condition is not checked either: conditions
+  are estimated separately, so the same cup scanned static and moving is
+  harmless. The scalar `assessMethodPerformance` warns with the same
+  identifier, so its results do not change.
+* Planning quantities that need the scan term alone (floor, scan share,
+  required and cost-optimal scans) are NaN when it is not estimable
+  (one scan per preparation aliases scan and preparation); the Decision
+  then asks for rescans.
 * Rows with non-finite spectra, missing material or factor IDs, or a
   non-empty `ExclusionReason` are excluded and listed with their original
   row and reason. Counts are reported per condition.

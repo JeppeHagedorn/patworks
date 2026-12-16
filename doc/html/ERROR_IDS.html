@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1320 identifiers (1286 errors, 35 warnings).</p>
+build: 1321 identifiers (1287 errors, 36 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -1531,6 +1531,7 @@ build: 1320 identifiers (1286 errors, 35 warnings).</p>
 <tr><td><code>patworks:validation:MissingResponses</code></td><td>error</td><td>Response values are required for the %s split.</td><td><code>patworks.validation.writeModelReport</code></td></tr>
 <tr><td><code>patworks:validation:MixedReport</code></td><td>error</td><td>Each ReportID must share one %s. <em>(+1 other message)</em></td><td><code>patworks.validation.internal.prepareStudy</code></td></tr>
 <tr><td><code>patworks:validation:Model</code></td><td>error</td><td>Coefficients must be a finite p-by-q matrix (p = %d). <em>(+4 other messages)</em></td><td><code>patworks.validation.assessSpectralPrecision</code></td></tr>
+<tr><td><code>patworks:validation:NestedIdentity</code></td><td>error and warning</td><td>%s</td><td><code>patworks.validation.assessSpectralPrecision</code>, <code>patworks.validation.internal.prepareStudy</code></td></tr>
 <tr><td><code>patworks:validation:NoiseDimension</code></td><td>error</td><td>NoiseSD must be scalar or match spectral width (%d).</td><td><code>patworks.validation.propagateSpectralUncertainty</code></td></tr>
 <tr><td><code>patworks:validation:NoScans</code></td><td>error</td><td>No scans remain after exclusions; see the exclusion reasons.</td><td><code>patworks.validation.assessSpectralPrecision</code></td></tr>
 <tr><td><code>patworks:validation:Numeric</code></td><td>error</td><td>%s requires one finite number or NaN per row.</td><td><code>patworks.validation.internal.prepareStudy</code></td></tr>
