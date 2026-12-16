@@ -1255,6 +1255,63 @@ staleStages(setCuration(ws, patworks.Curation()))   % "splits" and "model"
 code = generateCode(ws);
 ```
 
+### Exporting a study
+
+`exportStudy(ws, folder)` (for a Workbench, `exportStudy(wb.Workflow,
+folder)`) makes the whole workflow portable and auditable: it writes a new
+folder with the script `study.m` (a header that reads the data, then
+`generateCode(ws)`), `manifest.json`, the original data
+(`data/original.mat`), a record of every row and axis value
+(`data/rows.csv`, `data/axis.csv`), the values of the current stages
+(`study.mat`: curation, splits, recipe, selection, model, fitted model, CV)
+and the CV predictions, fold scores and Diagnostics and Validation tables as
+CSV (`tables/`). The manifest records the MATLAB and PATworks versions, the
+time, SHA-256 fingerprints of the spectra, axis, responses, SampleIDs and
+roles (also row by row), axis name and units, the curation with its
+reasons, the status of every stage, the split memberships (training,
+validation and gap rows of every fold, in order), the seeds, the resolved
+`crossValidate` options with their sample weights, the code of recipe,
+selection and model, the CV score, the predictions of a few calibration
+rows as the reference (`ReferenceRows=`, default 5) and the SHA-256 of every
+file. A stale stage is marked stale, written as comments and neither
+exported nor replayed as if it were current; what is deliberately left out
+(figures, window layouts, the stale values, an Explore map) is listed under
+`Omitted`.
+
+`CopyData=false` keeps sensitive data where it is: only its fingerprints go
+into the bundle, with the location and SHA-256 of the input files named in
+`Sources=` (derived values such as the fitted model and the CV predictions
+are still in it). A folder that already holds anything is refused
+(`patworks:app:StudyExists`), and the bundle is written into a temporary
+folder and renamed, manifest last, so a failed export leaves nothing.
+
+`patworks.app.replayStudy(folder)` runs the study again in a fresh session,
+also after the folder was moved, and checks it step by step against the
+manifest: the data (`patworks:app:StudySourceRows` names the rows whose
+spectra differ, `patworks:app:StudyAxis` the axis value,
+`patworks:app:StudySamples` the IDs or roles, `patworks:app:StudyResponse`
+the responses), the script (`patworks:app:StudyScript`), the splits it makes
+(`patworks:app:StudySplits` names the fold and rows), the reference
+predictions of the replayed and the stored fitted model
+(`patworks:app:StudyPrediction`), the CV score and fold scores
+(`patworks:app:StudyScore`) and every other file
+(`patworks:app:StudyFileChanged`), each within a relative 1e-8. Every
+message says how to recover; the replay never writes into the folder. A
+study exported with `CopyData=false` needs `Data=`
+(`patworks:app:StudyNeedsData`); a recorded source file that has changed
+gives the warning `patworks:app:StudySourceChanged`. The result holds the
+script's variables, the replayed predictions and score and a `Checks` table.
+
+<!-- not run -->
+```matlab
+folder = exportStudy(ws, fullfile(pwd, "beer-study"));     % refuses an existing study
+r = patworks.app.replayStudy(folder);                      % in a fresh session, or after a move
+disp(r.Checks)                                             % data, script, splits, prediction, score, files
+sensitive = exportStudy(ws, fullfile(pwd, "beer-study-ref"), CopyData=false, ...
+    Sources=fullfile(pwd, "beer.mat"));                    % fingerprints only
+r = patworks.app.replayStudy(sensitive, Data=d);
+```
+
 ## Validation
 
 `patworks.app.Validation(fitted, d)` reports on a model you have already

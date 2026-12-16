@@ -112,6 +112,11 @@ classdef WorkflowState
     %       modelRecipe(WS)         - Recipe and the selection step in one
     %                                 Pipeline: Recipe= of the model windows
     %       generateCode(WS)        - the whole workflow as one script
+    %       exportStudy(WS, FOLDER) - the script, the data (or its
+    %                                 fingerprints), the stage values,
+    %                                 tables and a manifest in a new
+    %                                 folder; patworks.app.replayStudy
+    %                                 runs it again and checks it
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -126,7 +131,7 @@ classdef WorkflowState
     %       disp(generateCode(ws))
     %
     %   See also patworks.Curation, patworks.app.Data, patworks.app.Model,
-    %       patworks.app.internal.defaultSplits
+    %       patworks.app.replayStudy, patworks.app.internal.defaultSplits
 
     properties (Constant)
         % The stages in workflow order.
@@ -1071,6 +1076,374 @@ classdef WorkflowState
             end
             contents = struct('workflow', obj); %#ok<NASGU> saved by name
             save(char(file), '-struct', 'contents');
+        end
+
+        function folder = exportStudy(obj, folder, options)
+            %exportStudy - Write the workflow as a portable study folder that replays verified
+            %   FOLDER = exportStudy(WS, FOLDER) writes the workflow into the
+            %   new (or empty) folder FOLDER and returns its absolute path:
+            %       study.m           - a header that loads the data copy,
+            %                           then generateCode(WS) as it is
+            %       manifest.json     - the MATLAB and PATworks versions,
+            %                           the time, SHA-256 fingerprints of the
+            %                           data (spectra, axis, responses,
+            %                           sample IDs and roles; spectra and
+            %                           responses also by row), axis and
+            %                           units, the curation with its
+            %                           reasons, the status of every stage,
+            %                           the split memberships (training,
+            %                           validation and gap rows of every
+            %                           fold, in order), the seeds, the
+            %                           resolved crossValidate options (the
+            %                           sample weights included), the code
+            %                           of recipe, selection and model, the
+            %                           CV score, the predictions of a few
+            %                           calibration rows (the reference),
+            %                           what was left out and why, and the
+            %                           SHA-256 of every other file
+            %       data/original.mat - WS.Original (CopyData=true)
+            %       data/rows.csv, data/axis.csv - the record of every row
+            %                           and axis value (fingerprints,
+            %                           curation, calibration rows)
+            %       study.mat         - the values of the current stages
+            %                           (curation, splits, recipe,
+            %                           selection, model, fitted, cv, ...)
+            %       tables/*.csv      - the CV predictions and fold scores
+            %                           and the tables of Diagnostics and
+            %                           Validation
+            %   patworks.app.replayStudy(FOLDER) runs the script again, in a
+            %   fresh session or after the folder was moved, and checks it
+            %   against the manifest. A stale stage is marked stale in the
+            %   manifest, is comments in the script and is neither exported
+            %   nor checked as if current.
+            %
+            %   A FOLDER that is a file or holds anything is refused
+            %   (patworks:app:StudyExists): a study is never overwritten.
+            %   The bundle is written into a temporary folder next to
+            %   FOLDER, the manifest last, and then renamed, so a failure
+            %   leaves no bundle behind (patworks:app:StudyWrite). WS is not
+            %   changed. A source file that does not exist is an error
+            %   (patworks:app:StudySource).
+            %
+            %   Options:
+            %       CopyData      - true (default) copies WS.Original into
+            %                       data/original.mat; false keeps only its
+            %                       fingerprints, for data that must not
+            %                       leave its place: replayStudy then needs
+            %                       Data=
+            %       Sources       - paths of the original input files: their
+            %                       location, size and SHA-256 are recorded
+            %                       (none by default)
+            %       ReferenceRows - the number of calibration rows, spread
+            %                       over the calibration set, whose
+            %                       predictions are kept as the reference
+            %                       (default 5)
+            %
+            %   See also patworks.app.replayStudy, generateCode, save
+            arguments
+                obj (1,1) patworks.app.WorkflowState
+                folder {mustBeTextScalar, mustBeNonzeroLengthText}
+                options.CopyData (1,1) logical = true
+                options.Sources (1,:) string = strings(1, 0)
+                options.ReferenceRows (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = 5
+            end
+            folder = patworks.app.internal.writeStudy(folder);   % an occupied folder: refused first
+            sources = studySources(options.Sources);
+            code = obj.generateCode();   % objects without code: patworks:app:NoCode before anything is written
+            data = obj.Original;
+            name = obj.DataName;
+            created = string(datetime("now", "TimeZone", "UTC", "Format", "yyyy-MM-dd'T'HH:mm:ss'Z'"));
+            release = "R" + string(version('-release'));
+            print = patworks.app.internal.studyFingerprint(data, Classes=(obj.Task == "classification"));
+            cal = obj.Calibration;
+            count = cal.NumSamples;
+            calIDs = string(cal.SampleID(:));
+            isDone = @(stage) obj.status(stage) == "done";
+            modelDone = isDone("model");
+
+            m = struct();
+            m.Format = "patworks-study";
+            m.FormatVersion = 1;
+            m.Complete = true;
+            m.Created = created;
+            m.MATLAB = struct('Version', string(version), 'Release', release, 'Platform', string(computer));
+            m.PATworks = patworks.version;
+            m.DataName = name;
+            m.Task = obj.Task;
+            m.Response = obj.Response;
+
+            info = struct();
+            if options.CopyData
+                info.Mode = "copy";
+                info.File = "data/original.mat";
+            else
+                info.Mode = "reference";
+                info.File = "";
+            end
+            info.Sources = sources;
+            info.Name = data.Name;
+            info.AxisName = data.AxisName;
+            info.AxisUnits = data.AxisUnits;
+            info.ResponseNames = data.ResponseNames;
+            info.ResponseUnits = data.ResponseUnits;
+            info.NumSamples = print.NumSamples;
+            info.NumVariables = print.NumVariables;
+            info.NumResponses = print.NumResponses;
+            info.AxisRange = [min(data.Axis), max(data.Axis)];
+            info.Provenance = patworks.app.internal.jsonSafe(data.Provenance);
+            info.RowsFile = "data/rows.csv";
+            info.AxisFile = "data/axis.csv";
+            info.Hashes = rmfield(print, {'NumSamples', 'NumVariables', 'NumResponses', 'RowX', 'RowY'});
+            m.Data = info;
+
+            curation = obj.Curation;
+            keepRows = reshape(curation.keepRows(data), [], 1);
+            keepColumns = reshape(curation.keepColumns(data.Axis), [], 1);
+            record = struct();
+            record.ExcludedSamples = table2struct(curation.ExcludedSamples);
+            record.ExcludedRanges = curation.ExcludedRanges;
+            record.RowsKept = nnz(keepRows);
+            record.ColumnsKept = nnz(keepColumns);
+            m.Curation = record;
+
+            names = patworks.app.WorkflowState.StageNames;
+            stages = struct('Stage', {}, 'Status', {}, 'InScript', {}, 'Exported', {}, 'Note', {});
+            stale = strings(1, 0);
+            for k = 1:numel(names)
+                stage = names(k);
+                state = obj.status(stage);
+                note = "";
+                if stage == "data"
+                    inScript = "run";
+                    note = "the curation of the original data";
+                elseif state == "empty"
+                    inScript = "none";
+                elseif ismember(stage, ["diagnostics" "validation"])
+                    inScript = "comments";
+                    note = "noted as comments in the script; its tables are in tables/";
+                elseif state == "stale"
+                    inScript = "comments";
+                else
+                    inScript = "run";
+                end
+                if state == "stale"
+                    stale(end+1) = stage; %#ok<AGROW>
+                    note = "made from inputs that changed since: comments in the script, its value " + ...
+                        "not exported; reopen its window and export again";
+                end
+                stages(end+1) = struct('Stage', stage, 'Status', state, 'InScript', inScript, ... %#ok<AGROW>
+                    'Exported', state == "done", 'Note', note);
+            end
+            m.Stages = stages;
+
+            splitsRecord = struct('Status', obj.status("splits"), 'Scheme', [], 'Folds', []);
+            seeds = struct('Splits', [], 'CV', []);
+            scheme = obj.SplitsScheme;
+            if isstruct(scheme) && isscalar(scheme)
+                splitsRecord.Scheme = patworks.app.internal.jsonSafe(scheme);
+                method = "kfold";
+                if isfield(scheme, 'Method')
+                    method = lower(string(scheme.Method));
+                end
+                if isfield(scheme, 'Seed')
+                    seeds.Splits = scheme.Seed;
+                elseif ~ismember(method, ["venetian" "contiguous" "loo" "predefined" "time" "group-time"])
+                    seeds.Splits = 2300;   % makeSplits' default, written out by the script
+                end
+            end
+            if isDone("splits")
+                folds = struct('Fold', {}, 'Train', {}, 'Validation', {}, 'Gap', {});
+                for k = 1:numel(obj.Splits)
+                    one = obj.Splits(k);
+                    gap = zeros(1, 0);
+                    if isfield(one, 'GapIndices') && ~isempty(one.GapIndices)
+                        gap = studyRow(one.GapIndices);
+                    end
+                    folds(end+1) = struct('Fold', k, 'Train', studyRow(one.TrainIndices), ... %#ok<AGROW>
+                        'Validation', studyRow(one.TestIndices), 'Gap', gap);
+                end
+                splitsRecord.Folds = folds;
+            end
+            m.Splits = splitsRecord;
+
+            m.Recipe = strings(1, 0);
+            if isDone("recipe") && ~isempty(obj.Recipe)
+                m.Recipe = stepCodes(obj.Recipe.Steps);
+            end
+            selection = struct('Status', obj.status("selection"), 'Kind', obj.Selection.Kind, ...
+                'Step', "", 'Ranges', obj.Selection.Ranges);
+            if isDone("selection") && ~isempty(obj.Selection.Step)
+                selection.Step = codeFor(obj.Selection.Step);
+            end
+            m.Selection = selection;
+            m.Model = "";
+            if modelDone
+                m.Model = codeFor(obj.Model);
+            end
+
+            cvValues = [];
+            cvNote = "";
+            cvInScript = true;
+            m.CV = [];
+            if modelDone && ~isempty(obj.CV)
+                cv = obj.CV;
+                if isempty(obj.CVOptions)
+                    [cvValues, cvNote, cvInScript] = inferredCVOptions(cv, count);
+                else
+                    cvValues = obj.CVOptions;
+                end
+                record = struct();
+                record.Score = double(cv.Score);
+                record.FoldScores = [];
+                if isfield(cv, 'FoldScores')
+                    record.FoldScores = reshape(double(cv.FoldScores), 1, []);
+                end
+                record.Scoring = patworks.app.internal.jsonSafe(cv.Scoring);
+                record.Aggregation = "";
+                if isfield(cv, 'Aggregation')
+                    record.Aggregation = patworks.app.internal.jsonSafe(cv.Aggregation);
+                end
+                record.Seed = cv.Seed;
+                record.Options = patworks.app.internal.jsonSafe(cvValues);
+                record.InScript = cvInScript;
+                record.Note = cvNote;
+                m.CV = record;
+                seeds.CV = cv.Seed;
+            end
+            m.Seeds = seeds;
+
+            m.Reference = [];
+            if modelDone && ~isempty(obj.Fitted)
+                rows = unique(round(linspace(1, count, min(double(options.ReferenceRows), count))));
+                predicted = predict(obj.Fitted, cal.rows(rows));
+                reference = struct();
+                reference.Rows = rows;
+                reference.SampleIDs = reshape(calIDs(rows), 1, []);
+                reference.PredictionSize = size(predicted);
+                if isnumeric(predicted) || islogical(predicted)
+                    reference.Predictions = reshape(double(predicted), 1, []);
+                else
+                    reference.Predictions = reshape(string(predicted), 1, []);
+                end
+                m.Reference = reference;
+            end
+            m.Tolerance = struct('Prediction', 1e-8, 'Score', 1e-8, 'Rule', ...
+                "|replayed - recorded| <= tolerance * max(1, |recorded|), element by element");
+            m.TestRowsSeen = obj.TestSeenAt > 0;
+
+            omitted = ["Figures and report outputs: views of the stages that their windows make again " + ...
+                "(writeReport), not inputs to the model"; ...
+                "Window layouts (Restores), stamps and revisions: bookkeeping of the session"];
+            if ~isempty(stale)
+                omitted(end+1) = "The value of the stale stage(s) " + strjoin(stale, ", ") + ...
+                    ": made from inputs that changed since (see Stages)";
+            end
+            if isDone("explore") && isstruct(obj.Explore) && isfield(obj.Explore, 'Map') && ...
+                    ~isempty(obj.Explore.Map)
+                omitted(end+1) = "The Explore map (UMAP or t-SNE): not written by generateCode";
+            end
+            if ~options.CopyData
+                omitted(end+1) = "The original data (CopyData=false): only its fingerprints. Derived " + ...
+                    "values are in the bundle: fitted model parameters, CV truth and predictions, the " + ...
+                    "reference predictions and the SampleIDs";
+            end
+            if ~cvInScript
+                omitted(end+1) = "The crossValidate call is a comment in study.m: " + cvNote;
+            end
+            m.Omitted = omitted;
+
+            % The files, all made before anything is written.
+            files = struct('Path', {}, 'Kind', {}, 'Value', {}, 'Role', {}, 'Optional', {});
+            header = studyHeader(name, created, release, options.CopyData);
+            files(end+1) = studyFile("study.m", "text", [header; splitlines(string(code))], ...
+                "the executable script: a header that reads the data, then generateCode", false);
+            if options.CopyData
+                copy = struct();
+                copy.(name) = data;
+                files(end+1) = studyFile("data/original.mat", "mat", copy, ...
+                    "the original data as the variable " + name + "; checked by its fingerprints", false);
+            end
+            n = print.NumSamples;
+            ids = string(data.SampleID(:));
+            ids(ismissing(ids)) = "";
+            roles = repmat("", n, 1);
+            if ismember('Role', data.Samples.Properties.VariableNames)
+                roles = string(data.Samples.Role(:));
+                roles(ismissing(roles)) = "";
+            end
+            calibrationRow = zeros(n, 1);
+            kept = find(keepRows);
+            isCal = patworks.app.internal.calibrationRows(obj.Data, Purpose="the workflow fits on those rows");
+            calibrationRow(kept(isCal)) = (1:nnz(isCal)).';
+            rowLines = ["Row,XSHA256,YSHA256,Kept,CalibrationRow,SampleID,Role"; ...
+                string((1:n).') + "," + print.RowX + "," + print.RowY + "," + string(double(keepRows)) + ...
+                "," + string(calibrationRow) + "," + csvText(ids) + "," + csvText(roles)];
+            files(end+1) = studyFile("data/rows.csv", "text", rowLines, ...
+                "one line per original row: fingerprints, curation, calibration row", false);
+            axisValues = reshape(double(data.Axis), [], 1);
+            axisLines = "Index,Value,Kept";
+            if ~isempty(axisValues)
+                axisLines = [axisLines; string((1:numel(axisValues)).') + "," + ...
+                    compose("%.17g", axisValues) + "," + string(double(keepColumns))];
+            end
+            files(end+1) = studyFile("data/axis.csv", "text", axisLines, ...
+                "one line per axis value (exact) and whether the curation keeps it", false);
+
+            values = struct();
+            values.curation = obj.Curation;
+            if isDone("explore")
+                values.explore = obj.Explore;
+            end
+            if isDone("splits")
+                values.splits = obj.Splits;
+                values.splitsScheme = obj.SplitsScheme;
+            end
+            if isDone("recipe")
+                values.recipe = obj.Recipe;
+            end
+            if isDone("selection")
+                values.selection = obj.Selection;
+            end
+            if modelDone
+                values.model = obj.Model;
+                values.fitted = obj.Fitted;
+                values.cv = obj.CV;
+                values.cvOptions = cvValues;
+            end
+            for window = ["Diagnostics" "Validation"]
+                if isDone(lower(window))
+                    values.(lower(window)) = obj.(window);
+                end
+            end
+            files(end+1) = studyFile("study.mat", "mat", values, ...
+                "the values of the current stages, exact", false);
+
+            if modelDone && ~isempty(obj.CV)
+                [predictionTable, foldTable] = cvTables(obj.CV, obj.Splits, calIDs);
+                if ~isempty(predictionTable)
+                    files(end+1) = studyFile("tables/cv_predictions.csv", "table", predictionTable, ...
+                        "every held-out appearance of the CV, in fold order", true);
+                end
+                if ~isempty(foldTable)
+                    files(end+1) = studyFile("tables/cv_folds.csv", "table", foldTable, ...
+                        "the score of every CV fold", true);
+                end
+            end
+            for window = ["Diagnostics" "Validation"]
+                stage = lower(window);
+                result = obj.(window);
+                if ~(isDone(stage) && isstruct(result) && isscalar(result))
+                    continue
+                end
+                fields = string(fieldnames(result)).';
+                for field = fields
+                    if istable(result.(field))
+                        files(end+1) = studyFile("tables/" + stage + "_" + field + ".csv", "table", ... %#ok<AGROW>
+                            result.(field), "the " + field + " table of the accepted " + window + " result", true);
+                    end
+                end
+            end
+            folder = patworks.app.internal.writeStudy(folder, files, m);
         end
     end
 
@@ -2138,5 +2511,108 @@ function text = confidenceArgument(detector)
     text = "";
     if isprop(detector, 'Confidence') && detector.Confidence ~= 0.95
         text = ", Confidence=" + patworks.app.internal.EstimatorCatalogue.literal(detector.Confidence);
+    end
+end
+
+% ---- study export (exportStudy) -------------------------------------------
+
+function sources = studySources(files)
+    % Location (as given and resolved), size and SHA-256 of each source file.
+    sources = struct('Location', {}, 'Resolved', {}, 'Bytes', {}, 'SHA256', {});
+    for k = 1:numel(files)
+        file = files(k);
+        if ~isfile(file)
+            error('patworks:app:StudySource', ...
+                'The source file "%s" does not exist: Sources= names the original input files.', file);
+        end
+        info = dir(file);
+        sources(end+1) = struct('Location', file, ... %#ok<AGROW>
+            'Resolved', string(fullfile(info(1).folder, info(1).name)), ...
+            'Bytes', info(1).bytes, 'SHA256', patworks.internal.handoffFileHash(file));
+    end
+end
+
+function value = studyRow(rows)
+    % Row numbers as a double row vector (a logical mask as its rows).
+    if islogical(rows)
+        rows = find(rows);
+    end
+    value = reshape(double(rows), 1, []);
+end
+
+function codes = stepCodes(steps)
+    codes = strings(1, numel(steps));
+    for k = 1:numel(steps)
+        codes(k) = codeFor(steps{k});
+    end
+end
+
+function entry = studyFile(path, kind, value, role, optional)
+    % One file of the bundle (patworks.app.internal.writeStudy).
+    entry = struct();
+    entry.Path = string(path);
+    entry.Kind = string(kind);
+    entry.Value = value;
+    entry.Role = string(role);
+    entry.Optional = optional;
+end
+
+function text = csvText(values)
+    % Quoted CSV fields.
+    text = """" + replace(values, """", """""") + """";
+end
+
+function lines = studyHeader(name, created, release, copy)
+    % The lines of study.m before generateCode: read the data copy, or stop.
+    lines = ["% PATworks study, exported " + created + " with PATworks " + patworks.version + ...
+        " in MATLAB " + release + "."; ...
+        "% Replay and verify it in a fresh MATLAB session (folder: the folder of this file):"; ...
+        "%     report = patworks.app.replayStudy(folder);"; ...
+        "% manifest.json records the data fingerprints, the splits, seeds and options and"; ...
+        "% the reference predictions the replay is checked against."; ...
+        "if ~exist(""" + name + """, ""var"")"];
+    if copy
+        lines = [lines; ...
+            "    studyFile = load(fullfile(fileparts(mfilename(""fullpath"")), ""data"", ""original.mat""), """ + ...
+            name + """);"; ...
+            "    " + name + " = studyFile." + name + ";"; ...
+            "    clear studyFile"];
+    else
+        lines = [lines; ...
+            "    error(""patworks:app:StudyNeedsData"", ""This study keeps no copy of its data: load it " + ...
+            "into the variable " + name + " (see manifest.json, Data) and run this script again."");"];
+    end
+    lines = [lines; "end"; ""];
+end
+
+function [predictions, folds] = cvTables(cv, splits, ids)
+    % Every held-out appearance of a CV result, and its fold scores.
+    predictions = [];
+    folds = [];
+    if isfield(cv, 'FoldScores') && ~isempty(cv.FoldScores) && isnumeric(cv.FoldScores)
+        scores = double(cv.FoldScores(:));
+        folds = table((1:numel(scores)).', scores, 'VariableNames', {'Fold', 'Score'});
+    end
+    if ~all(isfield(cv, {'PooledSampleIndices', 'PooledPredictions', 'PooledTruth'})) || ...
+            isempty(cv.PooledSampleIndices) || ~isnumeric(cv.PooledSampleIndices)
+        return
+    end
+    rows = indexColumn(cv.PooledSampleIndices);
+    count = numel(rows);
+    if size(cv.PooledPredictions, 1) ~= count || size(cv.PooledTruth, 1) ~= count || ...
+            any(rows < 1 | rows > numel(ids) | rows ~= fix(rows))
+        return
+    end
+    fold = NaN(count, 1);
+    if isstruct(splits) && isfield(splits, 'TestIndices')
+        sizes = arrayfun(@(s) numel(s.TestIndices), splits);
+        if sum(sizes) == count
+            fold = repelem((1:numel(sizes)).', sizes(:));
+        end
+    end
+    predictions = table((1:count).', fold, rows, ids(rows), cv.PooledTruth, cv.PooledPredictions, ...
+        'VariableNames', {'Appearance', 'Fold', 'CalibrationRow', 'SampleID', 'Truth', 'Predicted'});
+    if isfield(cv, 'PooledWeights') && isnumeric(cv.PooledWeights) && numel(cv.PooledWeights) == count
+        predictions.Weight = double(cv.PooledWeights(:));
     end
 end

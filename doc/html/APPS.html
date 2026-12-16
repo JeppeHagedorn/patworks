@@ -1156,6 +1156,55 @@ model = patworks.Pipeline([ws.Recipe.Steps, {patworks.regression.PLS(NumComponen
 ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
 staleStages(setCuration(ws, patworks.Curation()))   % &quot;splits&quot; and &quot;model&quot;
 code = generateCode(ws);</code></pre>
+<h3 id="exporting-a-study">Exporting a study</h3>
+<p><code>exportStudy(ws, folder)</code> (for a Workbench, `exportStudy(wb.Workflow,
+folder)`) makes the whole workflow portable and auditable: it writes a new
+folder with the script <code>study.m</code> (a header that reads the data, then
+<code>generateCode(ws)</code>), <code>manifest.json</code>, the original data
+(<code>data/original.mat</code>), a record of every row and axis value
+(<code>data/rows.csv</code>, <code>data/axis.csv</code>), the values of the current stages
+(<code>study.mat</code>: curation, splits, recipe, selection, model, fitted model, CV)
+and the CV predictions, fold scores and Diagnostics and Validation tables as
+CSV (<code>tables/</code>). The manifest records the MATLAB and PATworks versions, the
+time, SHA-256 fingerprints of the spectra, axis, responses, SampleIDs and
+roles (also row by row), axis name and units, the curation with its
+reasons, the status of every stage, the split memberships (training,
+validation and gap rows of every fold, in order), the seeds, the resolved
+<code>crossValidate</code> options with their sample weights, the code of recipe,
+selection and model, the CV score, the predictions of a few calibration
+rows as the reference (<code>ReferenceRows=</code>, default 5) and the SHA-256 of every
+file. A stale stage is marked stale, written as comments and neither
+exported nor replayed as if it were current; what is deliberately left out
+(figures, window layouts, the stale values, an Explore map) is listed under
+<code>Omitted</code>.</p>
+<p><code>CopyData=false</code> keeps sensitive data where it is: only its fingerprints go
+into the bundle, with the location and SHA-256 of the input files named in
+<code>Sources=</code> (derived values such as the fitted model and the CV predictions
+are still in it). A folder that already holds anything is refused
+(<code>patworks:app:StudyExists</code>), and the bundle is written into a temporary
+folder and renamed, manifest last, so a failed export leaves nothing.</p>
+<p><code>patworks.app.replayStudy(folder)</code> runs the study again in a fresh session,
+also after the folder was moved, and checks it step by step against the
+manifest: the data (<code>patworks:app:StudySourceRows</code> names the rows whose
+spectra differ, <code>patworks:app:StudyAxis</code> the axis value,
+<code>patworks:app:StudySamples</code> the IDs or roles, <code>patworks:app:StudyResponse</code>
+the responses), the script (<code>patworks:app:StudyScript</code>), the splits it makes
+(<code>patworks:app:StudySplits</code> names the fold and rows), the reference
+predictions of the replayed and the stored fitted model
+(<code>patworks:app:StudyPrediction</code>), the CV score and fold scores
+(<code>patworks:app:StudyScore</code>) and every other file
+(<code>patworks:app:StudyFileChanged</code>), each within a relative 1e-8. Every
+message says how to recover; the replay never writes into the folder. A
+study exported with <code>CopyData=false</code> needs <code>Data=</code>
+(<code>patworks:app:StudyNeedsData</code>); a recorded source file that has changed
+gives the warning <code>patworks:app:StudySourceChanged</code>. The result holds the
+script's variables, the replayed predictions and score and a <code>Checks</code> table.</p>
+<pre><code class="language-matlab">folder = exportStudy(ws, fullfile(pwd, &quot;beer-study&quot;));     % refuses an existing study
+r = patworks.app.replayStudy(folder);                      % in a fresh session, or after a move
+disp(r.Checks)                                             % data, script, splits, prediction, score, files
+sensitive = exportStudy(ws, fullfile(pwd, &quot;beer-study-ref&quot;), CopyData=false, ...
+    Sources=fullfile(pwd, &quot;beer.mat&quot;));                    % fingerprints only
+r = patworks.app.replayStudy(sensitive, Data=d);</code></pre>
 <h2 id="validation">Validation</h2>
 <p><code>patworks.app.Validation(fitted, d)</code> reports on a model you have already
 fitted, a regression model or a classifier (for example <code>result(...).Fitted</code>

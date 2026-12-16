@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1320 identifiers (1286 errors, 35 warnings).
+build: 1337 identifiers (1302 errors, 36 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -209,7 +209,24 @@ build: 1320 identifiers (1286 errors, 35 warnings).
 | `patworks:app:StaleProposal` | error | *(built at run time)* | `patworks.app.Workbench` |
 | `patworks:app:StepIndex` | error | Position must be between 1 and %d. *(+2 other messages)* | `patworks.app.Preprocessing` |
 | `patworks:app:StepNames` | error | StepNames must give one name per step of the fitted model (%d). | `patworks.app.Diagnostics` |
+| `patworks:app:StudyAxis` | error | %s | `patworks.app.replayStudy` |
 | `patworks:app:StudyColumns` | error | StudyColumns fields are %s; not %s. *(+1 other message)* | `patworks.app.Validation` |
+| `patworks:app:StudyData` | error | Data must be a patworks.SpectralData. | `patworks.app.replayStudy` |
+| `patworks:app:StudyExists` | error | *(built at run time)* | `patworks.app.internal.writeStudy` |
+| `patworks:app:StudyFileChanged` | error | %s %s | `patworks.app.replayStudy` |
+| `patworks:app:StudyFormat` | error | *(built at run time)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyNeedsData` | error | *(built at run time)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyNotFound` | error | The manifest.json of %s cannot be read: %s *(+3 other messages)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyPrediction` | error | study.m made no fitted model, but the study recorded one. %s *(+1 other message)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyResponse` | error | %s | `patworks.app.replayStudy` |
+| `patworks:app:StudySamples` | error | %s | `patworks.app.replayStudy` |
+| `patworks:app:StudyScore` | error | study.m made no cross-validation, but the study recorded one. %s *(+1 other message)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyScript` | error | *(built at run time)* | `patworks.app.replayStudy` |
+| `patworks:app:StudySource` | error | The source file "%s" does not exist: Sources= names the original input files. | `patworks.app.WorkflowState` |
+| `patworks:app:StudySourceChanged` | warning | *(built at run time)* | `patworks.app.replayStudy` |
+| `patworks:app:StudySourceRows` | error | %s | `patworks.app.replayStudy` |
+| `patworks:app:StudySplits` | error | study.m made no splits, but the study recorded %d folds. %s *(+1 other message)* | `patworks.app.replayStudy` |
+| `patworks:app:StudyWrite` | error | Cannot write a temporary file to hash the data (%s). *(+6 other messages)* | `patworks.app.internal.studyHash`, `patworks.app.internal.writeStudy` |
 | `patworks:app:TargetSize` | error | Y must hold one real number per spectrum. *(+4 other messages)* | `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:TargetWithData` | error | A SpectralData carries its own responses; pass Y only with a matrix. | `patworks.app.Data` |
 | `patworks:app:Task` | error | The classifier must end in a model with Classes (PLSDA, SIMCA, SVMDA, KNN, ...). | `patworks.app.Validation` |
