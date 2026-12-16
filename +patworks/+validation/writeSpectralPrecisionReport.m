@@ -51,7 +51,7 @@ function report = writeSpectralPrecisionReport(assessment,folder,options)
         folder (1,1) string
         options.IncludePlots (1,1) logical = true
     end
-    required = ["Components","Precision","Planning","Recommendation","Design","Exclusions", ...
+    required = ["Components","Precision","Planning","Recommendation","Design","Exclusions","Observations", ...
         "AveragingCheck","Contrasts","Response","Axis","Units","Options"];
     if ~all(isfield(assessment,required))
         error('patworks:validation:PrecisionResult','Supply a result of assessSpectralPrecision.');
