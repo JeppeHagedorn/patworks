@@ -270,7 +270,9 @@ nothing. A hit at the same channel of both acquisitions of a pair cannot be
 told from a band and is not found; with three acquisitions it can be.
 Replacing values from another acquisition makes the rows dependent, so
 compare raw and corrected results in repeatability studies. Design and
-limitations: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md">design/COSMIC_RAY_REMOVAL.md</a>.</p>
+limitations: <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/design/COSMIC_RAY_REMOVAL.md">design/COSMIC_RAY_REMOVAL.md</a>.
+<code>demoCosmicRayRemoval</code> works through pairs, a triple, <code>HampelFilter</code> on a
+narrow band and <code>Method=&quot;ubs&quot;</code> after a gain change on simulated counts.</p>
 <h2 id="missing-channels">Missing channels</h2>
 <pre><code class="language-matlab">imputer = patworks.preprocessing.FittedImputer(Strategy=&quot;interpolate&quot;);
 fitted = fit(imputer, Xcal);                                % learns nothing
