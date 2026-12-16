@@ -750,6 +750,36 @@
       {"name": "ColumnMap", "kind": "namevalue", "type": ["struct", "scalar"]}
     ]
   },
+  "patworks.validation.challengeModel": {
+    "inputs": [
+      {"name": "fittedModel", "kind": "required"},
+      {"name": "X", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "disturbance", "kind": "required", "type": ["choices={'shift','gain','offset','tilt'}"]},
+      {"name": "severity", "kind": "required", "type": ["numeric", "vector"]},
+      {"name": "Limit", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Criterion", "kind": "namevalue", "type": ["choices={'MaxAbsChange','MaxRMSEP'}"]},
+      {"name": "Y", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "RequiredChannels", "kind": "namevalue"},
+      {"name": "EdgePolicy", "kind": "namevalue", "type": ["choices={'abstain','error'}"]},
+      {"name": "MandatoryRange", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "MinCoverage", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "CalibrationX", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "NoiseSD", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Metadata", "kind": "namevalue", "type": ["struct"]}
+    ]
+  },
+  "patworks.validation.compareChallenges": {
+    "inputs": [
+      {"name": "resultA", "kind": "required", "type": ["struct"]},
+      {"name": "resultB", "kind": "required", "type": ["struct"]},
+      {"name": "Names", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
   "patworks.outliers.mccvOutlierMap": {
     "inputs": [
       {"name": "template", "kind": "required"},
