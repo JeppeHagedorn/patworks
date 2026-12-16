@@ -4,6 +4,48 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+### Highlights
+- **Spectral repeatability and reproducibility.**
+  `validation.assessSpectralPrecision` estimates scan, preparation, day,
+  analyst, instrument and laboratory components at every wavelength and,
+  through a fixed model, for the reported result. It plans scans and
+  preparations per result (floor, cost-optimal allocation, a decision
+  against `TargetSD`), checks the 1/m averaging assumption, contrasts
+  conditions such as static and moving presentation, and adds per-material
+  estimates, per-wavelength intervals and an HTML/CSV report
+  (`plotSpectralPrecision`, `writeSpectralPrecisionReport`,
+  `demoSpectralPrecision`).
+- **Raman cosmic-ray removal and detector noise.**
+  `preprocessing.removeCosmicRays` compares acquisitions of the same
+  material (two: robust pair method; three or more: replicate peers; the
+  owner's UBS rule kept as a reference) under one noise model,
+  var = Gain*counts + ReadVariance, and sends what it cannot resolve to
+  review. `preprocessing.estimateDetectorNoise` estimates the read
+  variance from repeated darks and the gain from replicate spectra
+  (photon transfer) with flicker checks (`demoCosmicRayRemoval`).
+- **Model challenge studies.** `validation.challengeModel` applies shift,
+  gain, baseline, broadening, noise or combined disturbances to the raw
+  spectra of a fitted procedure in both directions, reports the
+  contiguous passing range and the failures its T² and Q diagnostics miss;
+  `compareChallenges` disqualifies a procedure that fails a mandatory
+  range before ranking by nominal RMSEP; `plotChallenge` draws it.
+- **Process data.** `monitoring.kalmanFilter` (with `kalmanModel` for
+  irregular sampling) and `monitoring.alignMeasurements` (lag, window,
+  overlap weights, audit trail and causal availability of assays)
+  (`demoKalmanFilter`).
+- **Reproducible Workbench studies.** Replay checks the validation rows,
+  sample weights and options of an accepted CV, splits and supplied fitted
+  models; `exportStudy` writes a portable bundle and
+  `app.replayStudy` re-runs and verifies it.
+- Also since 1.0.0: inspector parity in Explore and Diagnostics, 2-D tuning
+  in the Model and Classification windows, held models and interruptible
+  method performance in Validation, RotatedPCA and SparsePCA in Explore.
+- Upgrading: nothing was removed. `assessMethodPerformance` warns
+  (`patworks:validation:NestedIdentity`) when a Preparation label is reused
+  across days or labs; its numbers are unchanged.
+
 ### Added
 - `assessSpectralPrecision` options `ByMaterial` (the estimator run on each
   material alone within each condition: `ByMaterial.Components`,
@@ -367,14 +409,7 @@ All notable changes to **PATworks** are documented in this file.
   loops (Code Analyzer warned of shared loop indices; the two branches never
   both run, so rankings were not affected).
 
-### Fixed:- `removeCosmicRays`: `Method="ubs"` no longer uses a saturated donor
-  channel (the event goes to review, `DonorSaturated`); Threshold, Width and
-  MaxEventWidth are documented as not applying to it. The replicates
-  method's global-mismatch fraction now counts |z|, so a partly occluded
-  row is not used as a donor.
-- `alignMeasurements`: unmatched samples and those with inadequate support
-  are no longer listed as pending in `Availability`.
- numerical results change
+### Fixed: numerical results change
 Numbers below are from NumPy emulations of the algorithms (classical or
 simplified robust centres and loadings), not from MATLAB runs; the
 regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
@@ -479,6 +514,13 @@ regression tests in `RobustCoreTest`, `NativeRobustModelsTest` and
   6.83, 9.27, 11.70 now.
 
 ### Fixed
+- `removeCosmicRays`: `Method="ubs"` no longer uses a saturated donor
+  channel (the event goes to review, `DonorSaturated`); Threshold, Width and
+  MaxEventWidth are documented as not applying to it. The replicates
+  method's global-mismatch fraction now counts |z|, so a partly occluded
+  row is not used as a donor.
+- `alignMeasurements`: unmatched samples and those with inadequate support
+  are no longer listed as pending in `Availability`.
 - `assessSpectralPrecision` planning: with one scan per preparation the
   scan and preparation terms are aliased and the nonnegative fit put
   their sum on one of them, so `FloorSD` was 0, `ScanShare` 1 and the

@@ -7,7 +7,7 @@
 
 <p align="center">
   <img alt="MATLAB R2026b" src="https://img.shields.io/badge/MATLAB-R2026b-E16737">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-4E79A7">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-4E79A7">
   <img alt="Dependencies: base MATLAB" src="https://img.shields.io/badge/dependencies-base%20MATLAB-59A14F">
   <a href="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml"><img alt="CI" src="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT with third-party exceptions" src="https://img.shields.io/badge/license-MIT%20%2B%20exceptions-79706E"></a>
@@ -212,7 +212,7 @@ non-redistributable terms.
 
 There is no citation file or DOI yet. Until there is, cite PATworks by name,
 version and URL, for example: *PATworks: chemometrics and process analytical
-technology for MATLAB, version 1.0.0, https://github.com/JeppeHagedorn/patworks*.
+technology for MATLAB, version 1.1.0, https://github.com/JeppeHagedorn/patworks*.
 Please also cite the original papers of the methods you used; each guide lists
 them under References.
 
