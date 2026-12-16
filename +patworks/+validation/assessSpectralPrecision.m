@@ -1027,7 +1027,7 @@ function t = recommend(block,v,e,options,condition,quantity)
     end
     decision = string(decide(one,single,best,bestScans,floorSD,share,target,firstScans,required,suggested,basis,options));
     if isfinite(single) && (~scanEstimable || ~isfinite(floorSD))
-        decision = aliasedDecision(single,target,suggested,basis);
+        decision = string(aliasedDecision(single,target,suggested,basis));
     end
     t = table(condition,quantity,options.Scope,target,single,bestScans,best,floorSD,share, ...
         firstScans,required,suggested,basis,optimal,decision,VariableNames=["Condition","Quantity", ...

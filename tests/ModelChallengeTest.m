@@ -469,7 +469,7 @@ classdef ModelChallengeTest < matlab.unittest.TestCase
             testCase.verifyEqual(rate.YData(:), r.Summary.FailureRate);
             testCase.verifyEqual(r.Summary.FailureRate, [1; 0; 1]);
             testCase.verifyEqual(r.Summary.AlarmRate, [0; 0; 0]);
-            testCase.verifyEmpty(findobj(response, 'Type', 'constantregion'));
+            testCase.verifyEmpty(findall(response, 'Type', 'constantregion'));
 
             % A failure without diagnostics and a passing range on one side.
             X = [1 2 3; 2 0 1; 0 1 1];
@@ -482,7 +482,7 @@ classdef ModelChallengeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(response.Legend.String), ["Contiguous passing range" ...
                 "MaxAbsChange" "Limit 0.6" "Failed, diagnostics not assessed"]);
             testCase.verifyEqual(string(alarms.Legend.String), "Failed scans");
-            region = findobj(response, 'Type', 'constantregion');
+            region = findall(response, 'Type', 'constantregion');
             testCase.verifyNumElements(region, 1);
             testCase.verifyEqual(region.Value, [0 0.25]);
 
@@ -498,7 +498,7 @@ classdef ModelChallengeTest < matlab.unittest.TestCase
             response = findobj(fig, 'Tag', 'PATworksChallengeResponse');
             testCase.verifyEqual(string(response.Legend.String), ["Contiguous passing range" ...
                 "MaxAbsChange" "Limit 100" "Abstention (no prediction; drawn at the limit)"]);
-            testCase.verifyNumElements(findobj(response, 'Type', 'constantregion'), 2);
+            testCase.verifyNumElements(findall(response, 'Type', 'constantregion'), 2);
             marker = findobj(response, 'Type', 'line', 'Marker', 'diamond');
             testCase.verifyEqual(marker.XData(:), [-3; -2; 2; 3]);
 
