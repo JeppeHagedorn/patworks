@@ -139,7 +139,8 @@ array, everything else on X alone. If that is not enough, add an entry to
 `paired`), `fitExpression` and `apply` are expressions in `obj`/`fitted`,
 `X`, `y` and `M` (X as a matrix) for calls that need metadata. Use
 `NJobs=1` and small iteration counts; mark a slow class `"slow": true`
-(value semantics, SpectralData, width and save/load only). `exclude` drops
+(value semantics, SpectralData, width and save/load only) and say why in
+`"slowReason"`. `exclude` drops
 one check and `knownBugs` records a real bug left for later (reported with
 `assumeFail("Known bug: ...")`); both need a reason. A class that cannot run
 the contract at all goes under `skipped` with its reason. The comment at the
