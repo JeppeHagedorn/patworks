@@ -14,6 +14,7 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
         multiplier = struct('one',1,'micro',1e-12,'tera',1e12,'tiny',1e-170,'huge',1e160)
         offset = struct('e12',1e12,'e15',1e15)
         shrink = struct('nano',1e-9,'pico',1e-12)
+        gain = struct('compressed',0.8,'unit',1)
         shift = struct('none',0,'e12',1e12)
         metric = {'rmse','mse','mae','r2','sep','slope','syx'}
     end
@@ -51,7 +52,7 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
             dp = q-mean(q);
             b = sum(dy.*dp)/sum(dy.^2);
             v = struct('r2',1-sum((q-y).^2)/sum(dy.^2),'slope',b, ...
-                'syx',sqrt(sum((dp-b*dy).^2)/(n-2)));
+                'syx',sqrt(sum((dp-b*dy).^2)/(n-2)),'intercept',mean(q)-b*mean(y));
         end
 
         function v = exactWeighted(s)
@@ -164,19 +165,39 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
             % were already exact; the next test offsets the errors.
         end
 
-        function offsetErrorsKeepTheirSpread(testCase,offset)
-            % Predictions with a large bias: the SD of the errors about their
-            % mean (SEP) was formed about a rounded mean. Old values in the
-            % emulation: relative error 3.7e-7 at 1e12, 3.8e-2 at 1e15
-            % (0.1443 instead of 0.1391).
+        function offsetErrorsKeepTheirSpread(testCase,offset,gain)
+            % Predictions with a large bias: P = OFFSET + GAIN*x + e. The
+            % errors P - Y are rounded at the scale of the bias, so the SD of
+            % the errors (SEP) and a line fitted through them lose digits;
+            % the line must come from P directly. Subtracting the offset
+            % from P is exact (Sterbenz), so the textbook formulas on the
+            % shifted data are the answer. Old values in a NumPy emulation:
+            % SEP off by 3.7e-7 (1e12) and 3.8e-2 (1e15) relative; the
+            % error-frame slope at gain 0.8 was 0.71250340539 instead of
+            % 0.71257362496 (1e12) and 0.78712380609 instead of
+            % 0.71521895837 (1e15), at gain 1 0.91234267031 instead of
+            % 0.91241288989 and 1.1267120202 instead of 1.0548071725.
             x = [-0.31;-0.17;-0.05;0.02;0.13;0.22;0.36];
             e = [0.11;-0.07;0.03;0.19;-0.02;-0.13;0.08];
-            q = x+(offset+e);
+            q = offset+(gain*x+e);
             errors = q-x;                     % the stored errors
             want = std(errors-offset);        % exact shift, then textbook SD
             testCase.verifyEqual(patworks.metrics.sep(x,q),want,RelTol=1e-12);
             testCase.verifyEqual(patworks.metrics.regressionStatistics(x,q).Summary.SEP,want,RelTol=1e-12);
             testCase.verifyEqual(patworks.regression.internal.predictionMetrics(x,q).SEP,want,RelTol=1e-12);
+
+            expected = MetricScaleStabilityTest.textbook(x,q-offset);
+            % The intercept is about OFFSET, so it is known to its spacing.
+            interceptTol = 4*eps(offset);
+            testCase.verifyEqual(patworks.metrics.slope(x,q),expected.slope,RelTol=1e-12);
+            testCase.verifyEqual(patworks.metrics.evaluate(x,q,Metric="slope"),expected.slope,RelTol=1e-12);
+            testCase.verifyEqual(patworks.metrics.syx(x,q),expected.syx,RelTol=1e-12);
+            s = patworks.metrics.regressionStatistics(x,q).Summary;
+            testCase.verifyEqual([s.Slope s.Syx],[expected.slope expected.syx],RelTol=1e-12);
+            testCase.verifyEqual(s.Intercept,offset+expected.intercept,AbsTol=interceptTol);
+            m = patworks.regression.internal.predictionMetrics(x,q);
+            testCase.verifyEqual([m.Slope m.Syx],[expected.slope expected.syx],RelTol=1e-12);
+            testCase.verifyEqual(m.Intercept,offset+expected.intercept,AbsTol=interceptTol);
         end
 
         function shrunkPredictionsKeepTheirSlope(testCase,shrink,shift)
@@ -197,21 +218,33 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
         end
 
         function standardDeviationsAreNeverComplex(testCase)
-            % Unequal weights with an effective count of 1.04: no degrees of
-            % freedom are left for Syx (nEff <= 2); the kernel gives NaN, not
-            % a complex number.
+            % Unequal weights with 1 < nEff < 2: the Syx divisor
+            % (nEff - 2)/nEff is negative while the weighted residual sum of
+            % squares about the line is positive, so the plain formula is
+            % complex. The kernel gives NaN; ErrorSD keeps its positive
+            % divisor (nEff - 1)/nEff (it cannot be negative, nEff >= 1).
             y = [1;2;4];
             p = [1.5;1;5];
-            w = [100;1;1];
-            [value,details] = patworks.metrics.evaluate(y,p,Metric="syx",SampleWeights=w);
+            w = [10;1;1];                      % nEff = 144/102
+            wn = w/sum(w);
+            nEff = 1/sum(wn.^2);
+            my = sum(wn.*y);
+            mp = sum(wn.*p);
+            b = sum(wn.*(y-my).*(p-mp))/sum(wn.*(y-my).^2);
+            ss = sum(wn.*(p-mp-b*(y-my)).^2);
+            testCase.assertLessThan(nEff,2);
+            testCase.assertGreaterThan(ss,0);
+            testCase.assertFalse(isreal(sqrt(ss/((nEff-2)/nEff))));
+            m = patworks.metrics.internal.agreementMoments(y,p,w,["spread","line"]);
+            testCase.verifyEqual(m.EffectiveCount,nEff,RelTol=1e-14);
+            testCase.verifyTrue(isreal(m.LineSD) && isnan(m.LineSD));
+            err = p-y;
+            sd = sqrt(sum(wn.*(err-sum(wn.*err)).^2)*nEff/(nEff-1));
+            testCase.verifyTrue(isreal(m.ErrorSD));
+            testCase.verifyEqual(m.ErrorSD,sd,RelTol=1e-13);
+            [value,details] = patworks.metrics.evaluate(y,p,Metric="syx",SampleWeights=[100;1;1]);
             testCase.verifyTrue(isreal(value) && isnan(value));
             testCase.verifyTrue(isreal(details.PerOutput) && all(isnan(details.PerOutput)));
-            m = patworks.metrics.internal.agreementMoments(y,p,w,["spread","line"]);
-            testCase.verifyTrue(isreal(m.LineSD) && isnan(m.LineSD));
-            testCase.verifyTrue(isreal(m.ErrorSD) && isfinite(m.ErrorSD));
-            m = patworks.metrics.internal.agreementMoments(5,6,1,["spread","line"]);
-            testCase.verifyTrue(isreal(m.ErrorSD) && isnan(m.ErrorSD));
-            testCase.verifyTrue(isreal(m.LineSD) && isnan(m.LineSD));
         end
 
         function responsesOfDifferentScalesKeepTheirOwnExponent(testCase)

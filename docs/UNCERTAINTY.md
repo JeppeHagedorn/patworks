@@ -443,9 +443,15 @@ intercept, Syx and R². The standalone functions are
 
 The sums of squares and cross-products behind these statistics are formed
 per response after an exact power-of-two rescale and about a local origin
-(the first counted value). The agreement line is fitted through the
-errors (slope = 1 + slope of e on observed) when the predictions track the
-reference, and on the predictions directly when the slope is below 1/2. The results therefore do not
+(the first counted value). The agreement line is fitted in whichever frame
+has the smaller rounding error, per response: through the errors (slope =
+1 + slope of e on observed), which avoids cancellation when the predictions
+track the reference, as long as the largest |e| is no larger than the
+spread of the predictions about their first value; otherwise on the
+predictions directly (predictions shrunk towards a constant, in much
+smaller units, or carrying a bias that is large against their spread,
+where e itself is rounded at the scale of the bias). Slope, intercept and
+Syx of a response always come from the same frame. The results therefore do not
 depend on the units: data multiplied by 10⁻¹⁷⁰ or 10¹⁶⁰ give RMSE, SEP
 and Syx multiplied by the same factor and the same R² and slope, and a
 large common offset (10¹⁵) does not cancel through a rounded mean. Only a value that itself lies outside the double range (an

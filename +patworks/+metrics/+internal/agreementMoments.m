@@ -21,9 +21,10 @@ function m = agreementMoments(truth,prediction,weights,parts)
     %   with exact pow2. Y, P and the errors P - Y keep separate exponents
     %   per column, so responses of very different scales stay exact. The
     %   line of P on Y is fitted through the errors E = P - Y (slope 1 plus
-    %   the slope of E on Y) when |slope| >= 1/2, which avoids cancellation
-    %   when P tracks Y, and on P directly below that (P shrunk towards a
-    %   constant or in much smaller units).
+    %   the slope of E on Y) where max|E| <= max|P - P0| (the rounding of
+    %   E is then the smaller error), which avoids cancellation when P
+    %   tracks Y; otherwise on P directly (P shrunk towards a constant, in
+    %   much smaller units, or carrying a bias large against its spread).
     %
     %   Fields (1-by-m): Count, EffectiveCount, Bias (mean of P - Y), MSE,
     %   RMS (root mean square error), MAE, AllExact (P == Y on every counted
@@ -120,36 +121,43 @@ function m = agreementMoments(truth,prediction,weights,parts)
     m.R2 = 1-pow2(squares./syy,2*(kErr-kY));
     if ~withLine, return; end
 
-    % The line of P on Y is fitted in whichever frame keeps its digits. When
-    % the predictions track the reference (|slope| >= 1/2), through the
-    % errors: P = Y + E, so the slope is 1 plus the slope of E on Y and the
-    % residuals about the two lines are the same, which avoids the
-    % cancellation in P - slope*Y. When P varies much less than Y (a slope
-    % near 0, or P in much smaller units), 1 + (slope - 1) would cancel
-    % instead, so the slope and residuals come from P directly. Both have a
-    % relative error of a few eps in their own regime.
+    % The line of P on Y is fitted in whichever frame has the smaller
+    % rounding bound, column by column; slope, intercept and LineSD of a
+    % column always come from the same frame.
+    %   Error frame: P = Y + E, so the slope is 1 plus the slope of E on Y
+    %   and the residuals about the two lines are the same. It avoids the
+    %   cancellation in P - slope*Y when P tracks Y, but E = P - Y is
+    %   rounded at its own magnitude before centring: absolute error about
+    %   eps*max|E| (large when the predictions carry a large bias).
+    %   Direct frame: P about its local origin, slope from P on Y and
+    %   residuals P - slope*Y: absolute error about eps*max|P - P0|.
+    % The error frame is kept where max|E| <= max|P - P0|. With no bias this
+    % is about slope >= 1/2; a shrunk P (slope near 0, or P in much smaller
+    % units) or a bias that is large against the spread of P selects the
+    % direct frame.
+    lineDof = dof(2);
+    meanY = pow2(y0,ky)+pow2(yMean,kY);
+    [ps,kp] = normalise(prediction);
+    [dp,kp2,p0,pMean,pMax] = centred(ps,active,origin,wn,divisor);
+    kP = kp+kp2;
+    errorMax = max(abs(e),[],1);              % in units of 2^kErr
+    viaErrors = pow2(errorMax,kErr-kP)<=pMax;  % both in units of 2^kP
+
     scaledExcess = sum(wn.*dy.*de,1)./syy; % in units of 2^(kDev - kY)
     excess = pow2(scaledExcess,kDev-kY);
-    lineDof = dof(2);
-    viaErrors = sum(wn.*(de-scaledExcess.*dy).^2,1);
     m.Slope = 1+excess;
-    m.LineSD = pow2(sqrt(viaErrors./lineDof),kDev);
-    meanY = pow2(y0,ky)+pow2(yMean,kY);
+    m.LineSD = pow2(sqrt(sum(wn.*(de-scaledExcess.*dy).^2,1)./lineDof),kDev);
     m.Intercept = m.Bias-excess.*meanY;
 
-    [ps,kp] = normalise(prediction);
-    [dp,kp2,p0,pMean] = centred(ps,active,origin,wn,divisor);
-    kP = kp+kp2;
-    scaledDirect = sum(wn.*dy.*dp,1)./syy; % in units of 2^(kP - kY)
-    direct = pow2(scaledDirect,kP-kY);
-    useDirect = abs(direct)<0.5;
+    useDirect = ~viaErrors;
     if any(useDirect)
-        viaPrediction = sum(wn.*(dp-scaledDirect.*dy).^2,1);
-        lineSD = pow2(sqrt(viaPrediction./lineDof),kP);
+        scaledDirect = sum(wn.*dy.*dp,1)./syy; % in units of 2^(kP - kY)
+        direct = pow2(scaledDirect,kP-kY);
+        lineSD = pow2(sqrt(sum(wn.*(dp-scaledDirect.*dy).^2,1)./lineDof),kP);
         meanP = pow2(p0,kp)+pow2(pMean,kP);
+        intercept = meanP-direct.*meanY;
         m.Slope(useDirect) = direct(useDirect);
         m.LineSD(useDirect) = lineSD(useDirect);
-        intercept = meanP-direct.*meanY;
         m.Intercept(useDirect) = intercept(useDirect);
     end
 end
@@ -161,15 +169,17 @@ function [x,k] = normalise(x)
     x = scaleColumns(x,-k);
 end
 
-function [d,k,originValue,localMean] = centred(x,active,origin,wn,divisor)
+function [d,k,originValue,localMean,localMax] = centred(x,active,origin,wn,divisor)
     % Deviations from the weighted mean, formed about a local origin and
     % rescaled; X has entries of magnitude below one. Returns the deviations
-    % in units of 2^k (relative to X), the origin value and the mean of
-    % X - origin in those units.
+    % in units of 2^k (relative to X), the origin value, the mean of
+    % X - origin in those units and the largest |X - origin| (in [0.5, 1)
+    % in those units, 0 for a constant column).
     originValue = x(origin);
     local = x-originValue;
     if ~isempty(active), local(~active) = 0; end
     [local,k] = normalise(local);
+    localMax = max(abs(local),[],1);
     localMean = sum(wn.*local,1)./divisor;
     d = local-localMean;
 end

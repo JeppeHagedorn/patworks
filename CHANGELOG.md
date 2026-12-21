@@ -25,10 +25,13 @@ All notable changes to **PATworks** are documented in this file.
   - `screenPLS`: RMSEC, RMSECV, SEP, R², slope and Syx, the unweighted
     bias, the fold RMSEs and their standard error (`RMSECVTolerance="1se"`).
 
-  The agreement line is fitted through the errors (slope = 1 + slope of
-  e on y) when the predictions track the reference (|slope| ≥ 1/2), and on
-  the predictions directly when they vary much less than the reference, so
-  neither 1 + (slope − 1) nor P − slope·Y cancels. A standard deviation
+  The agreement line is fitted per response in the frame with the smaller
+  rounding bound: through the errors (slope = 1 + slope of e on y, no
+  cancellation when the predictions track the reference) where
+  max|e| ≤ max|P − P₀|, otherwise on the predictions directly (shrunk
+  predictions, much smaller units, or a bias large against their spread,
+  where e = P − Y is rounded at the bias's scale). Slope, intercept and
+  Syx of a response come from the same frame. A standard deviation
   with no degrees of freedom left (weighted, nEff ≤ 1 or ≤ 2) is NaN,
   never complex. Each response keeps its own scale and its own valid
   pairs; missing pairs, zero weights, the effective count, the n − 1 and
@@ -50,6 +53,10 @@ All notable changes to **PATworks** are documented in this file.
     rational arithmetic the new Syx error is at most 6e-14, the old one up
     to 4e-12. A near-zero intercept can change by about 1e-15 of the
     response scale.
+  - Biased predictions: with P = 10¹² + 0.8·x + e on irregular 0.01-scale
+    data, a slope through the errors would be 0.71250340539 instead of
+    0.71257362496 (0.78712 instead of 0.71522 at 10¹⁵); the direct frame
+    matches exact rational arithmetic to the last digit.
   - `screenPLS` now treats an exactly constant reference as constant when
     averaging R², slope and Syx over responses (one ulp of rounding in the
     mean used to make it look variable).
