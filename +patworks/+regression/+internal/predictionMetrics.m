@@ -6,33 +6,26 @@ function stats = predictionMetrics(yTrue, yPred)
 
     [truth, prediction] = patworks.metrics.internal.regressionInputs(yTrue, yPred, false);
     [n, q] = size(truth);
-    residual = prediction - truth;
-
-    rmseVal = vecnorm(residual, 2, 1) / sqrt(n);
-    maeVal = sum(abs(residual), 1) / n;
-    biasVal = sum(residual, 1) / n;
+    % Scale- and offset-stable moments (binary rescale, local origin).
+    m = patworks.metrics.internal.agreementMoments(truth, prediction, [], ["spread", "line"]);
+    rmseVal = m.RMS;
+    maeVal = m.MAE;
+    biasVal = m.Bias;
 
     if n >= 2
-        sepVal = std(residual, 0, 1);
-        muY = sum(truth, 1) / n;
-        muP = sum(prediction, 1) / n;
-        dy = truth - muY;
-        dp = prediction - muP;
-        sumY2 = sum(dy.^2, 1);
-        constant = all(truth == truth(1, :), 1);
-
-        slopeVal = sum(dy .* dp, 1) ./ sumY2;
+        sepVal = m.ErrorSD;
+        constant = m.Constant;
+        slopeVal = m.Slope;
         slopeVal(constant) = NaN;
-        interceptVal = muP - slopeVal .* muY;
+        interceptVal = m.Intercept;
+        interceptVal(constant) = NaN;
 
-        ssRes = sum(residual.^2, 1);
-        r2Val = 1 - ssRes ./ sumY2;
-        r2Val(constant & ssRes == 0) = 1;
-        r2Val(constant & ssRes ~= 0) = 0;
+        r2Val = m.R2;
+        r2Val(constant & m.AllExact) = 1;
+        r2Val(constant & ~m.AllExact) = 0;
 
         if n >= 3
-            fitResid = dp - slopeVal .* dy;
-            syxVal = vecnorm(fitResid, 2, 1) / sqrt(n - 2);
+            syxVal = m.LineSD;
             syxVal(~isfinite(slopeVal)) = NaN;
         else
             syxVal = NaN(1, q);

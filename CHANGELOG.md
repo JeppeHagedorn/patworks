@@ -4,6 +4,39 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Fixed: numerical results change
+- Regression metrics no longer depend on the units or on a large common
+  offset. `metrics.evaluate` (and `rmse`, `mse`, `mae`, `r2`, `sep`,
+  `slope`, `syx`, with and without `SampleWeights`),
+  `metrics.regressionStatistics` (Summary, ByBatch, bootstrap intervals,
+  SpecimenSummary and the pooled repeatability SD), the component-path
+  scorer of `plsPathSearch`/`crossValidate`, the statistics stored with
+  fitted regression models and shown by `plot.predicted`, the inspectors
+  and reports, and the RMSEC/RMSECV/R²/SEP/slope/Syx columns of `screenPLS`
+  now form their sums of squares per response after an exact power-of-two
+  rescale and about a local origin, and fit the agreement line through the
+  errors (slope = 1 + slope of e on y). Each response keeps its own scale
+  and its own valid pairs; missing pairs, zero weights, the effective
+  count, the n − 1 and n − 2 divisors and the constant-reference
+  conventions are unchanged.
+  - Extremes: on the seven-row agreement fixture (reference −3…3, errors
+    1 −1 0 2 0 −1 1) the report RMSE was 0 at a unit multiplier of 1e-170
+    and Inf at 1e160, SEP 0 or Inf, and R², slope and Syx NaN (also from
+    `r2`, `slope`, `syx`); they now equal the closed forms to rounding. With
+    a common offset of 1e15, Syx was 1.21963109177 instead of
+    √(52/35) = 1.21889880044 (2e-9 off at 1e12); it is now exact to
+    rounding, as is the intercept on this fixture. An MSE that itself lies outside the
+    double range still overflows or underflows.
+  - Ordinary scale: bias is unchanged and RMSE, MSE, MAE and SEP change in
+    the last digit (relative change at most 4e-16 in a NumPy emulation over
+    2,000 random cases). Slope, Syx and R² change by up to about 1e-13
+    relative where the old formula lost digits (predictions that track the
+    reference closely, R² near 0); the new values are the more accurate
+    ones (Syx error against exact rational arithmetic at most 6e-14
+    instead of 4e-12). A near-zero intercept can change by about 1e-15 of
+    the response scale. `screenPLS` now treats a constant reference
+    exactly as constant when averaging R², slope and Syx over responses.
+
 ## [1.1.0] - 2026-12-16
 
 ### Highlights

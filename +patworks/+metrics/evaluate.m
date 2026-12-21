@@ -32,7 +32,10 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %   Notes:
     %       Regression metrics are computed per response and then averaged with
     %       equal weight (RMSE is not the square root of a pooled MSE). Numeric
-    %       inputs must be finite and of equal size. definition(NAME) gives the
+    %       inputs must be finite and of equal size. Sums of squares are formed
+    %       after an exact power-of-two rescale and about a local origin, so
+    %       results do not depend on the units (no overflow or underflow of
+    %       the squares) or on a large common offset. definition(NAME) gives the
     %       direction without computing anything.
     %
     %   Example:
@@ -63,57 +66,7 @@ function [value, details] = evaluate(yTrue,yPred,options)
         if isempty(options.SampleWeights)
             posCount = sampleCount;
             totalWeight = sampleCount;
-            invN = 1/sampleCount;
-            residual = prediction-truth;
-            switch info.Name
-                case "mse"
-                    perOutput = sum(residual.^2,1)*invN;
-                case "rmse"
-                    perOutput = vecnorm(residual,2,1)*sqrt(invN);
-                case "mae"
-                    perOutput = sum(abs(residual),1)*invN;
-                case "r2"
-                    if sampleCount>1
-                        numerator = sum(residual.^2,1);
-                        center = sum(truth,1)*invN;
-                        denominator = sum((truth-center).^2,1);
-                        perOutput = 1-numerator./denominator;
-                        constant = all(truth==truth(1,:),1);
-                        perOutput(constant & numerator==0) = 1;
-                        perOutput(constant & numerator~=0) = 0;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "sep"
-                    if sampleCount>=2
-                        perOutput = std(residual,0,1);
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "slope"
-                    if sampleCount>=2
-                        muY = sum(truth,1)*invN;
-                        muP = sum(prediction,1)*invN;
-                        dy = truth-muY;
-                        perOutput = sum(dy.*(prediction-muP),1)./sum(dy.^2,1);
-                        perOutput(all(truth==truth(1,:),1)) = NaN;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "syx"
-                    if sampleCount>=3
-                        muY = sum(truth,1)*invN;
-                        muP = sum(prediction,1)*invN;
-                        dy = truth-muY;
-                        dp = prediction-muP;
-                        slopeVals = sum(dy.*dp,1)./sum(dy.^2,1);
-                        slopeVals(all(truth==truth(1,:),1)) = NaN;
-                        perOutput = vecnorm(dp-slopeVals.*dy,2,1)/sqrt(sampleCount-2);
-                        perOutput(~isfinite(slopeVals)) = NaN;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-            end
+            weights = [];
         else
             [weights,totalWeight] = patworks.metrics.internal.weights( ...
                 options.SampleWeights,sampleCount);
@@ -121,62 +74,10 @@ function [value, details] = evaluate(yTrue,yPred,options)
             posCount = nnz(weights);
             truth = truth(active,:);
             prediction = prediction(active,:);
-            normalized = weights(active)/totalWeight;
-            residual = prediction-truth;
-            switch info.Name
-                case "mse"
-                    perOutput = sum(normalized.*residual.^2,1);
-                case "rmse"
-                    perOutput = vecnorm(sqrt(normalized).*residual,2,1);
-                case "mae"
-                    perOutput = sum(normalized.*abs(residual),1);
-                case "r2"
-                    if posCount>1
-                        numerator = sum(normalized.*residual.^2,1);
-                        center = sum(normalized.*truth,1);
-                        denominator = sum(normalized.*(truth-center).^2,1);
-                        perOutput = 1-numerator./denominator;
-                        constant = all(truth==truth(1,:),1);
-                        perOutput(constant & numerator==0) = 1;
-                        perOutput(constant & numerator~=0) = 0;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "sep"
-                    nEff = 1/sum(normalized.^2);
-                    if posCount>=2 && nEff>1
-                        bias = sum(normalized.*residual,1);
-                        perOutput = sqrt((nEff/(nEff-1))*sum(normalized.*(residual-bias).^2,1));
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "slope"
-                    if posCount>=2
-                        muY = sum(normalized.*truth,1);
-                        muP = sum(normalized.*prediction,1);
-                        dy = truth-muY;
-                        perOutput = sum(normalized.*dy.*(prediction-muP),1)./sum(normalized.*dy.^2,1);
-                        perOutput(all(truth==truth(1,:),1)) = NaN;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-                case "syx"
-                    nEff = 1/sum(normalized.^2);
-                    if posCount>=3 && nEff>2
-                        muY = sum(normalized.*truth,1);
-                        muP = sum(normalized.*prediction,1);
-                        dy = truth-muY;
-                        dp = prediction-muP;
-                        slopeVals = sum(normalized.*dy.*dp,1)./sum(normalized.*dy.^2,1);
-                        slopeVals(all(truth==truth(1,:),1)) = NaN;
-                        fitResid = dp-slopeVals.*dy;
-                        perOutput = sqrt((nEff/(nEff-2))*sum(normalized.*fitResid.^2,1));
-                        perOutput(~isfinite(slopeVals)) = NaN;
-                    else
-                        perOutput = NaN(1,size(truth,2));
-                    end
-            end
+            weights = weights(active);
         end
+        perOutput = patworks.metrics.internal.regressionMetric( ...
+            info.Name,truth,prediction,weights);
         value = mean(perOutput);
         if nargout > 1
             details = struct('Metric',info.Name,'Direction',info.Direction, ...

@@ -624,14 +624,18 @@ function se = foldStandardError(oofTensor, cIdx, yMat, splits, weights)
     foldRMSE = nan(nFolds, 1);
     for f = 1:nFolds
         rows = splits(f).TestIndices(:);
-        err = pooled(starts(f):stops(f), :) - yMat(rows, :);
+        predicted = pooled(starts(f):stops(f), :);
+        observed = yMat(rows, :);
+        % Scale-stable RMSE per response (agreementMoments), then averaged.
         if isempty(weights)
-            foldRMSE(f) = mean(sqrt(mean(err.^2, 1)));
+            foldRMSE(f) = mean(patworks.metrics.internal.agreementMoments(observed, predicted, []).RMS);
         else
             w = weights(rows);
             w = w(:);
             if sum(w) > 0
-                foldRMSE(f) = mean(sqrt(sum(w .* err.^2, 1) / sum(w)));
+                kept = w > 0;
+                foldRMSE(f) = mean(patworks.metrics.internal.agreementMoments( ...
+                    observed(kept, :), predicted(kept, :), w(kept)).RMS);
             end
         end
     end

@@ -441,6 +441,16 @@ SEP needs two pairs and Syx three; a constant reference gives NaN slope,
 intercept, Syx and R². The standalone functions are
 `patworks.metrics.rmse`, `sep`, `syx`, `slope`, `r2` and `evaluate`.
 
+The sums of squares and cross-products behind these statistics are formed
+per response after an exact power-of-two rescale and about a local origin
+(the first counted value), and the agreement line is fitted through the
+errors (slope = 1 + slope of e on observed). The results therefore do not
+depend on the units: data multiplied by 10⁻¹⁷⁰ or 10¹⁶⁰ give RMSE, SEP
+and Syx multiplied by the same factor and the same R² and slope, and a
+large common offset (10¹⁵) does not cancel through a rounded mean. Only a value that itself lies outside the double range (an
+MSE of 10³²⁰) overflows. The intercept stays sensitive to an offset: it
+changes by −mean(observed) per unit change of the slope.
+
 **Specimens and repeatability.** With one row per scan, pass `SpecimenIDs`
 (and `ScanIDs`, `Conditions`, `Batches`). `Summary` weights every scan
 equally; `SpecimenSummary` averages the scans of each specimen and weights
