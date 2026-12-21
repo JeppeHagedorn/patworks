@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1345 identifiers (1310 errors, 37 warnings).
+build: 1346 identifiers (1311 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -817,7 +817,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:missing:AllVariablesMissing` | error | *(built at run time)* | `patworks.internal.missingScores`, `patworks.internal.missingStart` |
 | `patworks:missing:CovarianceNotStored` | error | *(built at run time)* | `patworks.internal.missingScores` |
 | `patworks:missing:IllConditioned` | warning | *(built at run time)* | `patworks.internal.missingScores` |
-| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
+| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.modelSelection.internal.runCVFolds`, `patworks.regression.PLS` |
 | `patworks:missing:TooManyComponents` | error | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
 
 ## modelSelection
@@ -835,6 +835,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:modelSelection:DirectionConflict` | error | *(built at run time)* | `patworks.modelSelection.internal.checkDirection` |
 | `patworks:modelSelection:DuplicateComponents` | error | Component counts must be distinct. | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen` |
 | `patworks:modelSelection:DuplicateLabel` | error | Stage "%s" names two different options "%s". | `patworks.modelSelection.screeningPlan` |
+| `patworks:modelSelection:EMNotConverged` | error | *(built at run time)* | `patworks.modelSelection.internal.requireEMConvergence` |
 | `patworks:modelSelection:EmptyPlan` | error | The plan has no pipelines. *(+1 other message)* | `patworks.modelSelection.internal.compileScreeningTree`, `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:EmptyStage` | error | Stage "%s" holds no step candidates. | `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:FailedReplicates` | warning | %d of %d bootstrap replicates failed; inspect Diagnostics and per-element ValidCounts. | `patworks.modelSelection.internal.runLatentBootstrap` |
