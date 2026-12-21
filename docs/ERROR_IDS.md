@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1344 identifiers (1309 errors, 37 warnings).
+build: 1345 identifiers (1310 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -1358,6 +1358,7 @@ build: 1344 identifiers (1309 errors, 37 warnings).
 | `patworks:regression:BlockFeatureMismatch` | error | Each block must preserve its calibration feature count. | `patworks.regression.MultiBlockRegressor` |
 | `patworks:regression:BlockNamesMismatch` | error | Preprocessing names must refer to actual blocks. *(+1 other message)* | `patworks.regression.MultiBlockRegressor` |
 | `patworks:regression:CalibrationRange` | error | Calibration coefficients exceed numeric range. | `patworks.regression.SBC` |
+| `patworks:regression:ComponentCountsUnsupported` | error | predictComponentCounts is for a PLS regression with MissingX="error". | `patworks.regression.PLS` |
 | `patworks:regression:ConflictingCalibration` | error | Use PureSpectra or calibration concentrations, not both. *(+1 other message)* | `patworks.regression.CLS`, `patworks.regression.PACLS` |
 | `patworks:regression:ConformalEstimator` | error | Supply an unfitted value estimator. | `patworks.regression.SplitConformalRegressor` |
 | `patworks:regression:ConformalGroupLeakage` | error | Proper training and calibration groups must be disjoint. | `patworks.regression.SplitConformalRegressor` |

@@ -13,11 +13,15 @@ All notable changes to **PATworks** are documented in this file.
   arithmetic of its own fit (the IKPLS coefficients of A components do not
   depend on the fitted count), and the earlier pipeline steps are still
   fitted inside each training fold. Scores, fold scores, out-of-fold
-  predictions, ranks, errors, ties and the chosen candidate are unchanged.
-  It applies to serial searches with `Algorithm` 1 or 2, double precision,
-  `MissingX="error"`, complete numeric data and any scoring except
-  `"model"`; everything else is fitted per candidate as before
-  (docs/MODEL_SELECTION.md).
+  predictions, ranks, errors, ties, factory call counts and the chosen
+  candidate are unchanged; candidates without such a partner run exactly as
+  before. It applies to serial searches (`NJobs=1`, or no Parallel
+  Computing Toolbox) with `ErrorAction="record"`, `Algorithm` 1 or 2,
+  double precision, `MissingX="error"`, complete numeric data and any
+  scoring except `"model"`; `Results.Seconds` of shared candidates splits
+  the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
+  window the status shows the fold, and a cancel stops after the current
+  fold and still finishes the first value.
 
 ## [1.1.0] - 2026-12-16
 

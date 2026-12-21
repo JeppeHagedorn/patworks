@@ -3,16 +3,21 @@ function outcomes = crossValidateCandidates(templates, X, y, options)
     %   OUTCOMES = crossValidateCandidates(TEMPLATES, X, Y, Name=Value)
     %   takes a cell of templates (or of factories) and the options of
     %   patworks.modelSelection.crossValidate. OUTCOMES{k} is
-    %   struct('CV', CV, 'Problem', ME): CV is what
+    %   struct('CV', CV, 'Problem', ME, 'Seconds', T): CV is what
     %   crossValidate(TEMPLATES{k}, X, Y, Name=Value) returns and ME the
-    %   error it would throw ([] when it passes). Candidates that are the
+    %   error it would throw ([] when it passes), T the candidate's own time
+    %   (a shared fit split evenly across its group). Candidates that are the
     %   same PLS, or Pipeline ending in a PLS, apart from NumComponents
     %   share one fit per fold at their largest count, with each count's
     %   predictions equal to those of its own fit (runCVFolds,
     %   componentPathTemplate). OUTCOMES is [] when the design is outside
     %   that route (no responses given, X with NaN, a parallel fold plan,
     %   ReturnModels, Scoring="model", ...); call crossValidate per
-    %   candidate then. Used by gridSearch and patworks.app.Model.
+    %   candidate then. FoldFcn=F is called as F(FOLD, FOLDS) after each
+    %   fold; when it returns true the run stops and OUTCOMES is [] (the
+    %   Model window's progress and Cancel). Templates (not factories) need
+    %   at least two with the same key, else OUTCOMES is []. Used by
+    %   gridSearch and patworks.app.Model.
     %
     %   See also patworks.modelSelection.crossValidate,
     %       patworks.modelSelection.gridSearch,
@@ -33,6 +38,7 @@ function outcomes = crossValidateCandidates(templates, X, y, options)
         options.ReturnIndices (1,1) {mustBeA(options.ReturnIndices, 'logical')} = true
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
+        options.FoldFcn = []   % stop = FOLDFCN(FOLD, FOLDS) after each fold; true stops (OUTCOMES = [])
     end
     outcomes = [];
     if numel(templates) < 2 || isempty(y) || options.ReturnModels || ...

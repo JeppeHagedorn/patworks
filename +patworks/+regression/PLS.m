@@ -339,11 +339,7 @@ classdef PLS < patworks.Transformer
             X = patworks.internal.unwrapData(X);
             method = obj.missingMethod(options, X);
             if method == "error"
-                X = obj.scaledPredictors(X);
-                coefficients = reshape( ...
-                    obj.ComponentCoefficients(obj.NumComponents, :, :), ...
-                    obj.NumFeaturesIn, obj.NumResponses);
-                Y = (X * coefficients) .* obj.YStd + obj.YMean;
+                Y = obj.predictScaled(obj.scaledPredictors(X), obj.NumComponents);
                 return
             end
             X = obj.scaledMissingPredictors(X);
@@ -526,31 +522,33 @@ classdef PLS < patworks.Transformer
             %predictComponentCounts - predict of the models with COUNTS LVs, from one fit
             %   P = predictComponentCounts(FITTED, X, COUNTS) returns a cell
             %   with one prediction per entry of COUNTS (each at most
-            %   NumComponents). P{k} is computed with exactly the arithmetic
-            %   of predict (same centring, scaling and coefficient product)
-            %   on the COUNTS(k)-component coefficients. Those coefficients
-            %   are built by the same recurrence steps whatever the fitted
+            %   NumComponents). P{k} is computed by the same code as predict
+            %   (predictScaled on the centred, scaled complete rows) with the
+            %   COUNTS(k)-component coefficients. Those coefficients are
+            %   built by the same recurrence steps whatever the fitted
             %   NumComponents, so P{k} equals predict of PLS fitted with
             %   NumComponents=COUNTS(k) for Algorithm 1 or 2. Used by the
             %   shared component paths of crossValidate candidates
-            %   (gridSearch, patworks.app.Model); complete rows only.
+            %   (gridSearch, patworks.app.Model). Only for a
+            %   patworks.regression.PLS itself (not PLSDA or another
+            %   subclass) with MissingX="error".
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
                 counts {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive}
             end
-            X = patworks.internal.unwrapData(X);
-            X = obj.scaledPredictors(X);
+            if ~strcmp(class(obj), 'patworks.regression.PLS') || obj.MissingX ~= "error"
+                error('patworks:regression:ComponentCountsUnsupported', ...
+                    'predictComponentCounts is for a PLS regression with MissingX="error".');
+            end
             if any(counts(:) > obj.NumComponents)
                 error('patworks:regression:TooManyComponents', ...
                     'Counts must not exceed the fitted NumComponents (%d).', obj.NumComponents);
             end
+            X = obj.scaledPredictors(patworks.internal.unwrapData(X));
             predictions = cell(1, numel(counts));
             for index = 1:numel(counts)
-                coefficients = reshape( ...
-                    obj.ComponentCoefficients(counts(index), :, :), ...
-                    obj.NumFeaturesIn, obj.NumResponses);
-                predictions{index} = (X * coefficients) .* obj.YStd + obj.YMean;
+                predictions{index} = obj.predictScaled(X, counts(index));
             end
         end
     end
@@ -659,6 +657,15 @@ classdef PLS < patworks.Transformer
     end
 
     methods (Access = private)
+        function Y = predictScaled(obj, X, count)
+            % Predictions of centred, scaled complete rows X with COUNT
+            % components: the arithmetic of predict, shared with
+            % predictComponentCounts so the two cannot drift apart.
+            coefficients = reshape(obj.ComponentCoefficients(count, :, :), ...
+                obj.NumFeaturesIn, obj.NumResponses);
+            Y = (X * coefficients) .* obj.YStd + obj.YMean;
+        end
+
         function state = fitState(obj, X, y)
             if isnumeric(obj.Algorithm)
                 state = patworks.regression.internal.fitIKPLS( ...

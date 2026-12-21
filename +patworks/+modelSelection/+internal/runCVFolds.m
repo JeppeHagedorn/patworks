@@ -434,6 +434,9 @@ function outcomes = runCandidateFolds(templates, X, y, options)
         return
     end
     isFactory = isFactory(1);
+    if ~isFactory && ~anyPair(templates)
+        return   % no two templates share a path: nothing to gain
+    end
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     sampleCount = size(X, 1);
     options.MissingResponses = false;
@@ -521,6 +524,8 @@ function outcomes = runCandidateFolds(templates, X, y, options)
 
     tasks = cell(count, numberOfFolds);
     active = ready;
+    ownSeconds = zeros(1, count);   % each candidate's own time (a shared fit is split evenly)
+    unstableID = 'patworks:regression:UnstableComponents';
     for fold = 1:numberOfFolds
         seed = mod(double(options.Seed) + fold - 1, 4294967296);
         trainRows = splits(fold).TrainIndices;
@@ -539,6 +544,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
         counts = NaN(1, count);
         built = cell(1, count);
         for k = find(active)
+            started = tic;
             stream = RandStream('mt19937ar', 'Seed', seed);
             RandStream.setGlobalStream(stream);
             initial = stream.State;
@@ -564,50 +570,82 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                 active(k) = false;
             end
             restoreStream(originalStream, originalState);
+            ownSeconds(k) = ownSeconds(k) + toc(started);
         end
 
         % One fit per group of keys that are equal, at the largest count.
+        % That fit is the largest count's own fit (same model, data and
+        % stream), so its errors and warnings are that candidate's; the
+        % others get UnstableComponents replayed when their count exceeds
+        % the stable components (as their own fits would warn), but not
+        % the warnings of earlier steps, which are raised once.
         waiting = find(~cellfun(@isempty, built));
         while ~isempty(waiting)
-            members = waiting(cellfun(@(key) isequal(key, keys{waiting(1)}), keys(waiting)));
+            members = waiting(cellfun(@(key) isequaln(key, keys{waiting(1)}), keys(waiting)));
             waiting = setdiff(waiting, members, 'stable');
             [~, order] = sort(counts(members), 'descend');
             members = members(order);
             while numel(members) > 1
+                started = tic;
                 RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
                 try
                     fitted = built{members(1)}.fit(trainX, trainY, Metadata=trainingMetadata);
+                catch problem
+                    % e.g. more LVs than the fold allows: the largest count
+                    % fails on its own fit, as it does alone, and the
+                    % others try a shared fit at the next count
+                    restoreStream(originalStream, originalState);
+                    problems{members(1)} = problem;
+                    active(members(1)) = false;
+                    ownSeconds(members(1)) = ownSeconds(members(1)) + toc(started);
+                    members(1) = [];
+                    continue
+                end
+                try
                     predictions = sharedPredictions(fitted, testX, testMetadata, counts(members));
                 catch
-                    % e.g. more LVs than the fold allows: the largest count
-                    % passes or fails on its own fit, as it does alone, and
-                    % the others try a shared fit at the next count
                     restoreStream(originalStream, originalState);
-                    runOwn(members(1));
+                    ownSeconds(members(1)) = ownSeconds(members(1)) + toc(started);
+                    runOwn(members(1));   % its own predict decides
                     members(1) = [];
                     continue
                 end
                 restoreStream(originalStream, originalState);
+                share = toc(started) / numel(members);
+                stable = stableComponents(fitted);
                 patworks.modelSelection.internal.componentPathDispatch("record", numel(members) - 1);
                 for index = 1:numel(members)
                     k = members(index);
+                    started = tic;
                     try
+                        if index > 1 && counts(k) > stable
+                            warning(unstableID, ['Only %d components are numerically stable; ' ...
+                                'later coefficients repeat that fit and later scores and ' ...
+                                'loadings are zero.'], stable);
+                        end
                         tasks{k, fold} = scoredFold(fitted, predictions{index}, testX, y, testRows, ...
                             testMetadata, candidateOptions{k}, weights, scorers{k});
                     catch problem
                         problems{k} = problem;
                         active(k) = false;
                     end
+                    ownSeconds(k) = ownSeconds(k) + share + toc(started);
                 end
                 members = [];
             end
             runOwn(members);
+        end
+        if isfield(options, 'FoldFcn') && ~isempty(options.FoldFcn) && ...
+                options.FoldFcn(fold, numberOfFolds)
+            outcomes = [];   % stopped by the caller: nothing is kept
+            return
         end
     end
 
     outcomes = cell(1, count);
     for k = 1:count
         cv = [];
+        started = tic;
         if isempty(problems{k})
             try
                 cv = assembleCVResult(tasks(k, :), splits, coverage, foldIDs, foldValues, ...
@@ -620,13 +658,15 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                 cv = [];
             end
         end
-        outcomes{k} = struct('CV', cv, 'Problem', problems{k});
+        outcomes{k} = struct('CV', cv, 'Problem', problems{k}, ...
+            'Seconds', ownSeconds(k) + toc(started));
     end
     % restoreCaller restores the caller's stream on return
 
     function runOwn(which)
         % Fit each candidate in WHICH (already built) under a fresh fold stream.
         for member = reshape(which, 1, [])
+            ownStarted = tic;
             RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
             try
                 tasks{member, fold} = ownFold(built{member}, member);
@@ -635,6 +675,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                 active(member) = false;
             end
             restoreStream(originalStream, originalState);
+            ownSeconds(member) = ownSeconds(member) + toc(ownStarted);
         end
     end
 
@@ -675,5 +716,33 @@ function [key, count] = pathKey(model)
     catch
         key = [];
         count = NaN;
+    end
+end
+
+function stable = stableComponents(fitted)
+    % MaxStableComponents of the fitted PLS (the last step of a Pipeline).
+    if isa(fitted, 'patworks.Pipeline')
+        fitted = fitted.Steps{end};
+    end
+    stable = fitted.MaxStableComponents;
+end
+
+function tf = anyPair(templates)
+    % True when at least two templates have the same shared-path key.
+    keys = cell(1, numel(templates));
+    for k = 1:numel(templates)
+        keys{k} = pathKey(templates{k});
+    end
+    tf = false;
+    for k = 1:numel(keys)
+        if isempty(keys{k})
+            continue
+        end
+        for j = k + 1:numel(keys)
+            if isequaln(keys{k}, keys{j})
+                tf = true;
+                return
+            end
+        end
     end
 end

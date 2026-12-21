@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1344 identifiers (1309 errors, 37 warnings).</p>
+build: 1345 identifiers (1310 errors, 37 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -1385,6 +1385,7 @@ build: 1344 identifiers (1309 errors, 37 warnings).</p>
 <tr><td><code>patworks:regression:BlockFeatureMismatch</code></td><td>error</td><td>Each block must preserve its calibration feature count.</td><td><code>patworks.regression.MultiBlockRegressor</code></td></tr>
 <tr><td><code>patworks:regression:BlockNamesMismatch</code></td><td>error</td><td>Preprocessing names must refer to actual blocks. <em>(+1 other message)</em></td><td><code>patworks.regression.MultiBlockRegressor</code></td></tr>
 <tr><td><code>patworks:regression:CalibrationRange</code></td><td>error</td><td>Calibration coefficients exceed numeric range.</td><td><code>patworks.regression.SBC</code></td></tr>
+<tr><td><code>patworks:regression:ComponentCountsUnsupported</code></td><td>error</td><td>predictComponentCounts is for a PLS regression with MissingX="error".</td><td><code>patworks.regression.PLS</code></td></tr>
 <tr><td><code>patworks:regression:ConflictingCalibration</code></td><td>error</td><td>Use PureSpectra or calibration concentrations, not both. <em>(+1 other message)</em></td><td><code>patworks.regression.CLS</code>, <code>patworks.regression.PACLS</code></td></tr>
 <tr><td><code>patworks:regression:ConformalEstimator</code></td><td>error</td><td>Supply an unfitted value estimator.</td><td><code>patworks.regression.SplitConformalRegressor</code></td></tr>
 <tr><td><code>patworks:regression:ConformalGroupLeakage</code></td><td>error</td><td>Proper training and calibration groups must be disjoint.</td><td><code>patworks.regression.SplitConformalRegressor</code></td></tr>

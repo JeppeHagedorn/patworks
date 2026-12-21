@@ -159,6 +159,128 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
                 patworks.regression.PLS(Algorithm=2, Scale=true)));
         end
 
+        function factoryCallsAreUnchanged(testCase)
+            % Shared, unshared and failing candidates call their factory as
+            % often as with separate fits (the probe is the fold-1 call).
+            [X, y, splits] = scenarioData("ordinary");
+            candidates = struct('Recipe', {"none", "msc", "none", "fail", "scaled", "none"}, ...
+                'Components', {1, 2, 3, 2, 2, 4});
+            calls = zeros(1, 2);
+            flags = [true false];
+            for k = 1:2
+                patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
+                [factory, counter] = countingFactory();
+                patworks.modelSelection.gridSearch(factory, candidates, X, y, Splits=splits, NJobs=1);
+                calls(k) = counter();
+            end
+            testCase.verifyEqual(calls(1), calls(2));
+            % 5 passing candidates x 5 folds, 1 failing call, 1 refit
+            testCase.verifyEqual(calls(1), 5 * 5 + 1 + 1);
+        end
+
+        function errorActionErrorStopsAtTheFirstFailure(testCase)
+            % ErrorAction="error" keeps the search's order: no factory of a
+            % later candidate runs after the first failure.
+            [X, y, splits] = scenarioData("ordinary");
+            candidates = struct('Recipe', {"none", "none", "fail", "none", "none"}, ...
+                'Components', {1, 2, 2, 3, 4});
+            calls = zeros(1, 2);
+            flags = [true false];
+            for k = 1:2
+                patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
+                [factory, counter] = countingFactory();
+                testCase.verifyError(@() patworks.modelSelection.gridSearch(factory, candidates, ...
+                    X, y, Splits=splits, ErrorAction="error", NJobs=1), 'patworks:test:Deliberate');
+                calls(k) = counter();
+            end
+            testCase.verifyEqual(calls, [11 11]);   % two candidates x 5 folds, then the failing call
+        end
+
+        function gridsWithoutPartnersRunAsBefore(testCase)
+            % No two candidates share a key (different Scale): nothing is shared.
+            [X, y, splits, ~, ~, scale] = scenarioData("ordinary");
+            candidates = struct('Recipe', {"none", "scaled", "msc"}, 'Components', {2, 3, 4});
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                @recipeModel, candidates, X, y, Splits=splits, Refit=false, NJobs=1));
+            testCase.verifyEqual(saved, 0);
+            verifySameSearch(testCase, shared, independent, scale, "no partners");
+            testCase.verifyGreaterThan(shared.Results.Seconds, zeros(3, 1));
+        end
+
+        function unstableWarningsFollowEachCount(testCase)
+            % With UnstableComponents as an error, exactly the counts above
+            % the rank fail, in both routes.
+            [X, y, splits, ~, components] = scenarioData("rankExhausted");
+            old = warning('error', 'patworks:regression:UnstableComponents');
+            restore = onCleanup(@() warning(old));
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                @recipeModel, recipeGrid(components), X, y, Splits=splits, Refit=false, NJobs=1));
+            clear restore
+            testCase.verifyGreaterThan(saved, 0);
+            verifySameSearch(testCase, shared, independent, 1, "unstable as error");
+            failed = shared.Results.Status == "failed";
+            testCase.verifyTrue(any(failed) && ~all(failed));
+            testCase.verifyTrue(all(shared.Results.ErrorIdentifier(failed) == ...
+                "patworks:regression:UnstableComponents"));
+        end
+
+        function sharedSecondsArePerCandidate(testCase)
+            [X, y, splits, ~, components] = scenarioData("ordinary");
+            patworks.modelSelection.internal.componentPathDispatch("enable", true);
+            result = patworks.modelSelection.gridSearch(@recipeModel, recipeGrid(components), ...
+                X, y, Splits=splits, Refit=false, NJobs=1);
+            seconds = result.Results.Seconds;
+            testCase.verifyTrue(all(seconds > 0));
+            testCase.verifyGreaterThan(numel(unique(seconds)), 1, ...
+                "Each candidate's own time, not one share for all.");
+        end
+
+        function keysMatchNaNSettingsAndRefuseHandles(testCase)
+            key = @(a, step) patworks.modelSelection.internal.componentPathTemplate( ...
+                patworks.Pipeline({step, patworks.regression.PLS(NumComponents=a)}));
+            vsn = patworks.preprocessing.VSN();
+            testCase.verifyNotEmpty(key(2, vsn));
+            testCase.verifyTrue(isequaln(key(2, vsn), key(5, vsn)));
+            handled = patworks.adaptation.MetadataFunctionTransformer( ...
+                Func=@(X, ~) X, MetadataFields="factor");
+            testCase.verifyEmpty(key(2, handled));
+            testCase.verifyError(@plsdaComponentCounts, ...
+                'patworks:regression:ComponentCountsUnsupported');
+        end
+
+        function foldCallbackStopsAndKeepsNothing(testCase)
+            [X, y, splits] = scenarioData("ordinary");
+            models = {patworks.regression.PLS(NumComponents=1), patworks.regression.PLS(NumComponents=3)};
+            seen = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            seen('folds') = zeros(0, 2);
+            stopped = patworks.modelSelection.internal.crossValidateCandidates(models, X, y, ...
+                Splits=splits, NJobs=1, FoldFcn=@(fold, folds) recordFold(seen, fold, folds));
+            testCase.verifyEmpty(stopped);
+            testCase.verifyEqual(seen('folds'), [1 5; 2 5]);
+            kept = patworks.modelSelection.internal.crossValidateCandidates(models, X, y, ...
+                Splits=splits, NJobs=1, FoldFcn=@(~, ~) false);
+            testCase.verifyNumElements(kept, 2);
+        end
+
+        function largerSyntheticTimingIsLogged(testCase)
+            % 600 x 800, 1 to 15 LVs, 5 folds: equality is the criterion,
+            % the timing is logged.
+            stream = RandStream('mt19937ar', 'Seed', 600);
+            scores = randn(stream, 600, 6);
+            X = scores * randn(stream, 6, 800) + 0.05 * randn(stream, 600, 800);
+            y = scores * [1; -0.5; 0.3; 0.2; -0.1; 0.05] + 0.05 * randn(stream, 600, 1);
+            splits = patworks.modelSelection.makeSplits(600, Method="venetian", NumFolds=5);
+            candidates = struct('Recipe', "none", 'Components', num2cell(1:15));
+            search = @() patworks.modelSelection.gridSearch(@recipeModel, candidates, X, y, ...
+                Splits=splits, Refit=false, NJobs=1);
+            [shared, independent, saved, elapsed] = bothRoutes(search);
+            testCase.verifyEqual(saved, 14 * 5);
+            verifySameSearch(testCase, shared, independent, max(abs(y)), "600x800");
+            testCase.log(matlab.unittest.Verbosity.Terse, sprintf( ...
+                '600x800 gridSearch 1:15 LVs, 5 folds: shared %.3f s, independent %.3f s (%.1fx)', ...
+                elapsed(1), elapsed(2), elapsed(2) / max(elapsed(1), eps)));
+        end
+
         function beerTimingIsLogged(testCase)
             % The audit's case: five folds, 1 to 10 LVs on beer. Only the
             % equality is a pass criterion; the timing is logged.
@@ -203,6 +325,35 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
             onApp.setValue(onApp.Suggestions.Lowest);
             offApp.setValue(offApp.Suggestions.Lowest);
             verifySame(testCase, onApp.result().CV, offApp.result().CV, 1, "chosen CV");
+        end
+
+        function cancelledWindowRunKeepsSharedResults(testCase)
+            % Cancel after the second value: two values are kept, and the
+            % next run uses the shared CVs already computed (no new shared
+            % fit) and gives the independent curve.
+            [X, y] = scenarioData("ordinary");
+            patworks.modelSelection.internal.componentPathDispatch("enable", true);
+            patworks.modelSelection.internal.componentPathDispatch("reset");
+            app = patworks.app.Model(X, y, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            app.setGrid(1, 8);
+            app.ProgressFcn = @(w, k, ~) cancelAt(w, k, 2);
+            app.runCrossValidation();
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 8 values"), app.Status);
+            testCase.verifyEmpty(app.Curve);
+            saved = patworks.modelSelection.internal.componentPathDispatch("saved");
+            testCase.verifyGreaterThan(saved, 0);
+            app.ProgressFcn = @(~, ~, ~) false;
+            app.runCrossValidation();
+            testCase.verifyEqual(patworks.modelSelection.internal.componentPathDispatch("saved"), saved);
+
+            patworks.modelSelection.internal.componentPathDispatch("enable", false);
+            reference = patworks.app.Model(X, y, Visible="off");
+            testCase.addTeardown(@() closeApp(reference));
+            reference.setGrid(1, 8);
+            reference.runCrossValidation();
+            verifySame(testCase, app.Curve, reference.Curve, 1, "curve after cancel");
+            testCase.verifyEqual(app.Suggestions, reference.Suggestions);
         end
 
         function modelWindowRankExhaustionMatches(testCase)
@@ -344,6 +495,8 @@ function model = recipeModel(p)
             model = patworks.Pipeline({patworks.preprocessing.MSC(), pls});
         case "fail"
             error('patworks:test:Deliberate', 'Deliberate candidate failure.');
+        case "scaled"
+            model = patworks.regression.PLS(NumComponents=p.Components, Scale=true);
         otherwise
             model = pls;
     end
@@ -352,6 +505,36 @@ end
 function model = noisyFactory(p)
     rand();   % draws from the fold's seeded stream
     model = recipeModel(p);
+end
+
+function [factory, counter] = countingFactory()
+    calls = 0;
+    factory = @build;
+    counter = @readCount;
+    function model = build(p)
+        calls = calls + 1;
+        model = recipeModel(p);
+    end
+    function value = readCount()
+        value = calls;
+    end
+end
+
+function plsdaComponentCounts()
+    model = fit(patworks.classification.PLSDA(NumComponents=2), ...
+        reshape(sin(1:80), 20, 4), repelem(["a"; "b"], 10));
+    model.predictComponentCounts(reshape(cos(1:12), 3, 4), 1);
+end
+
+function stop = recordFold(seen, fold, folds)
+    seen('folds') = [seen('folds'); fold, folds];
+    stop = fold >= 2;
+end
+
+function cancelAt(app, k, at)
+    if k == at
+        app.cancelRun();
+    end
 end
 
 function closeApp(app)
