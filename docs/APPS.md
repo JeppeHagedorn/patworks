@@ -19,6 +19,7 @@ than a session.
 | Choose a classifier and its tuning value | `patworks.app.Classification(d)` | the same, for a classifier |
 | Find unusual or influential samples and see why | `patworks.app.Diagnostics(fitted, d)` | flags and a `Curation` proposal (back to Data, never applied) |
 | Report the model: statistics per cohort, comparison, method performance | `patworks.app.Validation(fitted, d)` | the statistics, the comparison and the reports written |
+| Apply the model to new data and see which predictions to trust | `patworks.app.Predict(fitted, newData, Calibration=cal)` | the predictions, their flags and reasons, the limits and RMSEP with references |
 | Work without windows | `patworks.app.WorkflowState(d)` | the same chain of decisions, from code |
 
 Each window can be opened on its own from the command line; the Workbench
@@ -140,6 +141,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
+| `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state, keep what it hands back, show stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 Every window follows the same rules below.
@@ -380,6 +382,7 @@ that opens this guide.
 | Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
 | H | Validation: hold this model as the baseline of Compare |
+| F | Predict: mark the next flagged sample |
 | B | Preprocessing: spectra before or after the selected step |
 | A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
 | X, Y (Shift: back) | Diagnostics: the next component on x or y of the scores map |
@@ -1914,6 +1917,90 @@ isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   
 close(app)
 ```
 
+## Predict
+
+<!-- not run -->
+```matlab
+r = patworks.app.Predict.pick(fitted, newData, Calibration=cal);   % waits until you press Use predictions
+r.Predictions(r.Predictions.Flagged, ["Row" "SampleID" "Predicted" "Reason"])
+```
+
+`patworks.app.Predict(fitted, newData, Calibration=cal)` applies a fitted
+regression model (a `Pipeline` or an estimator, for example
+`result(...).Fitted` of the Model window) to new spectra and shows, for
+every new sample, whether its prediction can be trusted. It is what comes
+after Validation: the calibration is fixed, new process data arrive. It
+fits nothing: the predictions come from `predict(fitted, newData)` and the
+checks from `patworks.diagnostics.sampleDiagnostics`,
+`patworks.monitoring.ResidualControlChart` and
+`patworks.metrics.regressionStatistics`, with limits set on the
+calibration rows only and applied unchanged, as
+[Monitoring](MONITORING.md) recommends. `newData` is a `SpectralData` or
+a matrix; `cal` the rows the model was fitted on (a `SpectralData`, or a
+matrix with `CalibrationY=`). A classifier is refused
+(`patworks:app:Task`): validate it in [Validation](#validation).
+
+Each new sample is checked, and every check that fails is named in its
+**Reason** (*Q 0.407 > 0.097; prediction 41.3 outside the calibration
+range 4.23 to 18.8*):
+
+- **Axis.** New spectra on other variables than the calibration (another
+  number of variables, or for two `SpectralData` another axis or unit)
+  are refused before anything is predicted (`patworks:app:AxisMismatch`);
+  resample them first (`resample(newData, cal)`).
+- **T² and Q.** Hotelling T² against the limit of a new row and the Q
+  residual against its Jackson-Mudholkar limit, at **Confidence** (0.95;
+  `setConfidence(app, 0.99)`), from `sampleDiagnostics` with the
+  calibration rows as training rows: for the models it supports (PLS, PCR,
+  RobustPLS). For another model, or without `Calibration=`, the check is
+  skipped and `Limits.Skipped` says why.
+- **Range.** A prediction outside the range of the calibration reference
+  values (extrapolation).
+- **Chart.** With `Reference=` (reference values of the new rows, NaN
+  where there is none), **Monitoring rule** EWMA or CUSUM
+  (`Chart="ewma"`, `setChart(app, "cusum")`) runs `ResidualControlChart`
+  on the residuals in order, with target 0 and the spread of the
+  calibration residuals: the out-of-fold residuals of `CV=` when given,
+  else the fit residuals (narrower, so the chart alarms sooner). Its
+  limits assume independent checks.
+
+The window shows the predictions over **Order** (`Order=`: `"row"`, a
+`Samples` column such as `Time`, or one number or datetime per row; by
+default the `Time` column when there is one; datetimes are drawn in hours
+from the first sample) with the calibration range as a band and the
+flagged samples in coral; T² against Q (log axes) of the calibration and
+the new rows with the limits; and the table of the new rows (row,
+SampleID, order, prediction, reference and residual when given, T², Q,
+flags and reason, flagged rows in coral). With `Reference=` the sidebar
+shows RMSEP, bias and SEP of the rows with a reference. Click a point or
+a table row to mark the sample in every view and read its reason in the
+sidebar; **Next flagged** (F) steps through the flagged samples, ↑ ↓
+through all of them, Esc clears the mark. **Use predictions** hands back
+`result(app)`.
+
+`result(app)` returns `Predictions` (the table), `Flags` (`Row`,
+`SampleID` and one logical column per check: `T2`, `Q`, `Range`, `Chart`,
+and `Flagged`), `Limits` (`Confidence`, `T2`, `Q`, `YRange`, `Chart`,
+`Skipped`; NaN for a check that did not run), `Statistics` (the
+`regressionStatistics` row of the new rows with a reference, `[]`
+without) and `Restore`. **Copy as code** writes the same calls and
+reproduces every field but `Restore` exactly (`isequaln`: T² and Q are
+NaN where they were not checked).
+
+```matlab
+d = patworks.datasets.load("beer");
+cal = d.role("calibration");
+newData = d.role("test");
+fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)}), cal);
+app = patworks.app.Predict(fitted, newData, Calibration=cal, Reference=newData.Y(:, 1), Visible="off");
+setChart(app, "ewma");                       % EWMA of the residuals (target 0)
+r = result(app);
+r.Limits                                     % T² and Q limits, calibration range, what was skipped
+r.Statistics(:, ["N" "RMSE" "Bias" "SEP"])   % RMSEP of the new rows
+code = generateCode(app);                    % eval(code) makes predictions, flags, limits, statistics
+close(app)
+```
+
 ## Workbench
 
 `patworks.app.Workbench(d)` runs a whole workflow on the `SpectralData` `d`;
@@ -2049,7 +2136,7 @@ close(wb)                          % closes the Preprocessing window too
 `examples/ipadCheck.m` is a manual check of every window with a trackpad
 and keyboard, for example in MATLAB Online on an iPad. It opens Data,
 Preprocessing, CV scheme, Variable selection, Model, Explore,
-Classification, Diagnostics, Validation and the Workbench in turn on the
+Classification, Diagnostics, Validation, Predict and the Workbench in turn on the
 bundled beer data (iris for Classification), times the call to the first
 drawn window with `tic`/`toc` against the 3 s open budget, and prints a
 checklist of the keys and gestures above for that window. Work through

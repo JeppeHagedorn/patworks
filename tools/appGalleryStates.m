@@ -46,5 +46,6 @@ function states = appGalleryStates()
         appGallery.classificationStates()
         appGallery.validationStates()
         appGallery.diagnosticsStates()
+        appGallery.predictStates()
         appGallery.workbenchStates()];
 end

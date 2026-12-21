@@ -54,6 +54,17 @@ All notable changes to **PATworks** are documented in this file.
   so `WorkflowState` accepts them (`setRecipe`, then `accept(ws, "Model",
   r)`). Runs are cached, cancellable (Esc) and reused by `Restore=`;
   `generateCode` reproduces the result (`isequal`).
+- `patworks.app.Predict`: apply a fitted regression model to new data and
+  show which predictions can be trusted. Each new sample is checked for
+  axis compatibility (`patworks:app:AxisMismatch`), Hotelling T² and Q
+  against the calibration limits (`diagnostics.sampleDiagnostics`), a
+  prediction outside the calibration range and, with reference values, an
+  EWMA or CUSUM rule on the residuals (`monitoring.ResidualControlChart`),
+  each with its reason. Predictions over order or time with the
+  calibration range as a band, T² vs Q, the table of new rows and
+  RMSEP/bias/SEP with references; `result(app)` holds `Predictions`,
+  `Flags`, `Limits`, `Statistics` and `Restore`, and **Copy as code**
+  reproduces them (`isequaln`). `examples/ipadCheck` opens it too.
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the

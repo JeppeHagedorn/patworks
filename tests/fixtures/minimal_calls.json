@@ -470,6 +470,18 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Predict",
+      "args": [
+        "ctx.plsPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.VariableSelection",
       "args": [
         "ctx.X",
