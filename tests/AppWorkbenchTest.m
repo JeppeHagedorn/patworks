@@ -851,6 +851,152 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyTrue(app.IsClosed, 'Closing the workbench closes Predict.');
         end
 
+        function predictCutsTheCuratedRangesAndMatchesResponsesByName(testCase)
+            % The model was fitted on the curated columns: Predict gets the
+            % new spectra without the ranges cut in the Data stage. The
+            % reference is the response of the modelled name only; another
+            % named column (a temperature) is no reference.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [calFile, newFile, otherFile] = deal(fullfile(folder, "cal.csv"), ...
+                fullfile(folder, "new.csv"), fullfile(folder, "other.csv"));
+            axisValues = 1100:4:1196;
+            writeSpectra(calFile, 30, axisValues, 1);
+            writeSpectra(newFile, 8, axisValues, 2);
+            writeSpectra(otherFile, 8, axisValues, 3, "Temperature");
+            ws = patworks.app.WorkflowState.fromFile(calFile, ResponseColumns="auto");
+            ws = setCuration(ws, patworks.Curation().excludeRange(1150, 1170));
+            ws = useDefaultSplits(ws);
+            cal = ws.Calibration;
+            testCase.assertLessThan(cal.NumVariables, numel(axisValues), 'A range is cut.');
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=2)});
+            y = responses(ws);
+            ws = setModel(ws, model, Fitted=fit(model, cal, y));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+
+            newData = patworks.io.readTable(newFile, ResponseColumns="Fat");
+            curated = newData.select(':', ws.Curation.keepColumns(newData.Axis));
+            expected = patworks.app.Predict(ws.Fitted, curated, Calibration=cal, Response=1, ...
+                Reference=curated.Y(:, 1), Visible="off");
+            testCase.addTeardown(@() close(expected));
+            for given = {newFile, newData, curated, newData.X}
+                app = openPredict(wb, given{1});
+                got = rmfield(result(app), 'Restore');
+                want = rmfield(result(expected), 'Restore');
+                if isnumeric(given{1})
+                    % A matrix has no SampleIDs and no references.
+                    testCase.verifyEqual(got.Predictions.Predicted, want.Predictions.Predicted, ...
+                        'AbsTol', 1e-10);
+                else
+                    testCase.verifyTrue(isequaln(got, want), class(given{1}));
+                end
+                close(app);
+            end
+
+            app = openPredict(wb, otherFile);
+            testCase.verifyFalse(ismember('Reference', result(app).Predictions.Properties.VariableNames), ...
+                'Temperature is not the reference of Fat.');
+            testCase.verifySubstring(wb.Status, "no response named Fat");
+            close(app);
+        end
+
+        function predictClosesWhenTheModelChanges(testCase)
+            % Predict applies the model the stage held when it opened: it
+            % closes when that model is cleared, and its hand-off is not
+            % among the windows the close button asks about.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d.role("calibration")));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = openPredict(wb, d.role("test"));
+            setConfidence(app, 0.99);
+            testCase.verifyTrue(app.IsDirty);
+            testCase.verifyEmpty(dirtyWindows(wb), 'Handing Predict back stores nothing.');
+            open(wb, "recipe");
+            testCase.verifyFalse(app.IsClosed, 'Opening a stage window keeps Predict open.');
+            clearStage(wb, "model");
+            testCase.verifyTrue(app.IsClosed, 'The model it applies is gone.');
+            testCase.verifySubstring(wb.Status, "Closed Predict");
+            undo(wb);
+            app = openPredict(wb, d.role("test"));
+            clearStage(wb, "splits");
+            testCase.verifyTrue(app.IsClosed, 'A stale model closes Predict too.');
+        end
+
+        function handOffAfterUndoAcrossAnImportIsRefused(testCase)
+            % Undo can take back the import a window was opened on: its
+            % hand-off is refused with a reason, not a MATLAB error.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "cal.csv");
+            writeSpectra(file, 20, 1100:4:1196, 1);
+            wb = patworks.app.Workbench(Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            importData(wb, file, ResponseColumns="auto");
+            app = open(wb, "data");
+            undo(wb);
+            testCase.verifyEmpty(wb.Workflow);
+            commit(app);
+            testCase.verifySubstring(app.Status, "Not handed back");
+            testCase.verifySubstring(wb.Status, "no data yet");
+            redo(wb);
+            commit(app);
+            testCase.verifyFalse(app.IsDirty, 'Back on its workflow: handed back.');
+            close(app);
+
+            wb2 = testCase.openWorkbench(patworks.datasets.load("beer"));
+            importData(wb2, file, ResponseColumns="auto");
+            app = open(wb2, "recipe");
+            app.addStep("SNV");
+            undo(wb2);
+            commit(app);
+            testCase.verifySubstring(app.Status, "Not handed back");
+            testCase.verifySubstring(wb2.Status, "opened on another workflow");
+            testCase.verifyEmpty(wb2.Workflow.Recipe);
+            close(app);
+        end
+
+        function compareKeepsADecisionAgainstASelection(testCase)
+            % Compare stays on with a decision against a selection; the
+            % decision holds for the recipe Compare sets, so neither it
+            % nor the model goes stale.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            ws = setSelection(ws, "none", []);
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = open(wb, "model", Window="Compare");
+            app.setGrid("PLS", 1, 3);
+            app.runCrossValidation();
+            app.selectCandidate("SNV", "PLS");
+            r = result(app);
+            commit(app);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Recipe, r.Recipe);
+            testCase.verifyEqual(ws.Selection.Kind, "none");
+            testCase.verifyEqual(ws.status("selection"), "done");
+            testCase.verifyEqual(ws.status("model"), "done");
+            testCase.verifyEmpty(ws.staleStages());
+            testCase.verifySubstring(wb.Status, "Accepted Compare");
+            testCase.verifyTrue(~contains(wb.Status, "stale"), wb.Status);
+            testCase.verifyEqual(string(findall(wb.Figure, 'Tag', 'PredictNewData').Enable), "on");
+            undo(wb);
+            testCase.verifyEqual(wb.Workflow.status("model"), "empty", 'One undo takes it back.');
+            testCase.verifyEqual(wb.Workflow.status("selection"), "done");
+            close(app);
+        end
+
+        function summaryNamesTheModelWindowsOfTheTask(testCase)
+            iris = patworks.datasets.load("iris");
+            wb = testCase.openWorkbench(iris.rows(1:3:150), Task="classification");
+            text = string(findall(wb.Figure, 'Tag', 'SummaryKeyFigures').Text);
+            testCase.verifySubstring(text, "Classification");
+            testCase.verifyTrue(~contains(text, "Compare"), 'Compare is off for classification.');
+            wb2 = testCase.openWorkbench(patworks.datasets.load("beer"));
+            testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryKeyFigures').Text), "Compare");
+        end
+
         function closingDeletesEveryTimerAndListener(testCase)
             % The workbench's one-shot Summary-plot timer and the
             % navigation and idle timers of every window (the workbench,
@@ -947,9 +1093,16 @@ function d = replicateBeer()
     d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
 end
 
-function writeSpectra(file, n, axisValues, seed)
-    % A tidy table: SampleID, Fat and one column per axis value, Fat
-    % linear in two smooth bands plus noise.
+function writeSpectra(file, n, axisValues, seed, responseName)
+    % A tidy table: SampleID, Fat (or RESPONSENAME) and one column per
+    % axis value, the response linear in two smooth bands plus noise.
+    arguments
+        file
+        n
+        axisValues
+        seed
+        responseName (1,1) string = "Fat"
+    end
     stream = RandStream('mt19937ar', 'Seed', seed);
     a = rand(stream, n, 1);
     b = rand(stream, n, 1);
@@ -958,7 +1111,7 @@ function writeSpectra(file, n, axisValues, seed)
         0.01 * randn(stream, n, numel(axisValues));
     fat = 2 * a + b + 0.01 * randn(stream, n, 1);
     ids = "s" + seed + "_" + string((1:n).');
-    writetable([table(ids, fat, VariableNames=["SampleID" "Fat"]), ...
+    writetable([table(ids, fat, VariableNames=["SampleID" responseName]), ...
         array2table(X, VariableNames=string(axisValues))], file);
 end
 

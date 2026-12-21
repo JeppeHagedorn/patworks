@@ -179,7 +179,8 @@ classdef Workbench < patworks.app.internal.AppWindow
 
     properties (Access = private)
         Registry = []             % stageRegistry(): one entry per stage
-        Children = struct('Key', {}, 'Window', {}, 'App', {}, 'Stamps', {}, 'Listeners', {})
+        Children = struct('Key', {}, 'Window', {}, 'App', {}, 'Stamps', {}, 'Origin', {}, 'Listeners', {})
+        LastOrigin (1,1) double = 1   % Origin of the latest imported or opened workflow
         ScriptText (1,1) string = ""
         ScriptProblem (1,1) string = ""
         UI = struct()
@@ -236,7 +237,10 @@ classdef Workbench < patworks.app.internal.AppWindow
             end
             visible = patworks.internal.onOff(options.Visible);
             obj.Registry = stageRegistry();
-            first = struct('Workflow', ws, 'Proposal', []);
+            % Origin numbers the workflow a state descends from: import and
+            % load start a new one, so a window opened on one cannot hand
+            % back into another that undo or redo brought back.
+            first = struct('Workflow', ws, 'Proposal', [], 'Origin', 1);
             obj.apply(first);
             obj.State = first;
 
@@ -344,7 +348,13 @@ classdef Workbench < patworks.app.internal.AppWindow
             %   response and the CV of the stage. NEWDATA is a
             %   patworks.SpectralData, or the name of a file read as
             %   Import… reads one (WorkflowState.fromFile: patworks.io,
-            %   numeric table columns besides the spectra as responses).
+            %   numeric table columns besides the spectra as responses;
+            %   a file of the same type as the imported one is read with
+            %   its Method, AxisName and AxisUnits). The axis ranges cut
+            %   in the Data stage are cut from NEWDATA too (the model was
+            %   fitted without them; a numeric matrix as wide as the
+            %   original data is cut by the original axis); the excluded
+            %   samples are rows of the calibration data and are not.
             %   Predict… in the sidebar picks the file with a dialog (a
             %   visible window only). The model stage must hold a current
             %   regression model (patworks:app:NoModel,
@@ -356,8 +366,12 @@ classdef Workbench < patworks.app.internal.AppWindow
             %       Reference - reference values of the new rows, [] for
             %                   none, or "auto" (default): NEWDATA's
             %                   response of the same name as the modelled
-            %                   one (else the same column when NEWDATA has
-            %                   as many responses as the data)
+            %                   one; only when the responses of the data
+            %                   or of NEWDATA have no names (the defaults
+            %                   y, y1, y2, ...), the same column when
+            %                   NEWDATA has as many responses as the data.
+            %                   A named response that NEWDATA lacks gives
+            %                   no reference (the status line says so)
             %       Order     - as Order= of patworks.app.Predict
             %
             %   See also patworks.app.Predict, importData
@@ -385,11 +399,14 @@ classdef Workbench < patworks.app.internal.AppWindow
                     'Predict is open: close it before predicting other data.');
             end
             if (ischar(newData) || isstring(newData)) && isscalar(string(newData))
-                newData = patworks.app.WorkflowState.fromFile(newData, ResponseColumns="auto").Original;
+                readArgs = sourceOptionsFor(ws, newData);
+                newData = patworks.app.WorkflowState.fromFile(newData, readArgs{:}).Original;
             end
+            [newData, cut] = curatedColumns(ws, newData);
             reference = options.Reference;
+            noReference = false;
             if (ischar(reference) || isstring(reference)) && isequal(string(reference), "auto")
-                reference = referenceFor(ws, newData);
+                [reference, noReference] = referenceFor(ws, newData);
             end
             args = {'Calibration', ws.Calibration, 'Response', ws.Response};
             if ~isempty(ws.CV)
@@ -401,14 +418,25 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~isempty(options.Order)
                 args = [args, {'Order', options.Order}];
             end
+            variableName = "newData";
+            if cut
+                variableName = "newDataCurated";   % newData without the cut ranges
+            end
             app = patworks.app.Predict(ws.Fitted, newData, args{:}, 'Position', obj.childPosition(), ...
-                'Visible', obj.childVisible(), 'VariableName', "newData", 'FittedName', "fitted", ...
+                'Visible', obj.childVisible(), 'VariableName', variableName, 'FittedName', "fitted", ...
                 'CalibrationName', "cal");
             listeners = {listener(app, 'Committed', @(~, event) obj.onCommitted("predict", event)), ...
                 listener(app.Figure, 'ObjectBeingDestroyed', @(~, ~) obj.onChildClosed("predict"))};
+            % Predict's ticket: the model stamp it applies (see
+            % closeOutdatedPredict).
             obj.Children(end+1) = struct('Key', "predict", 'Window', "Predict", 'App', app, ...
-                'Stamps', [], 'Listeners', {listeners});
+                'Stamps', struct('model', ws.Stamps.model), 'Origin', obj.State.Origin, ...
+                'Listeners', {listeners});
             obj.refreshView("Opened Predict");
+            if noReference
+                obj.setStatus("Opened Predict without references: the new data has no response named " + ...
+                    string(ws.Original.ResponseNames(ws.Response)) + " (pass Reference= to give them).");
+            end
             obj.focusChild(app);
         end
 
@@ -639,7 +667,9 @@ classdef Workbench < patworks.app.internal.AppWindow
             end
             ws = patworks.app.WorkflowState.load(file);
             [~, name, extension] = fileparts(string(file));
-            obj.transact("Opened the workflow " + name + extension, struct('Workflow', ws, 'Proposal', []));
+            obj.LastOrigin = obj.LastOrigin + 1;
+            obj.transact("Opened the workflow " + name + extension, ...
+                struct('Workflow', ws, 'Proposal', [], 'Origin', obj.LastOrigin));
         end
 
         function importData(obj, file, options)
@@ -684,7 +714,9 @@ classdef Workbench < patworks.app.internal.AppWindow
             ws = patworks.app.WorkflowState.fromFile(file, args{:});
             [~, name, extension] = fileparts(string(file));
             obj.Current = 1;
-            obj.transact("Imported " + name + extension, struct('Workflow', ws, 'Proposal', []));
+            obj.LastOrigin = obj.LastOrigin + 1;
+            obj.transact("Imported " + name + extension, ...
+                struct('Workflow', ws, 'Proposal', [], 'Origin', obj.LastOrigin));
             data = ws.Original;
             text = sprintf('Imported %s: %d spectra × %d variables', name + extension, ...
                 data.NumSamples, data.NumVariables);
@@ -725,10 +757,11 @@ classdef Workbench < patworks.app.internal.AppWindow
             %dirtyWindows - The open stage windows with changes not handed back
             %   NAMES = dirtyWindows(WB): closing the workbench asks about
             %   these windows before closing them.
+            %   Predict is not among them: its hand-off stores nothing.
             names = strings(1, 0);
             for k = 1:numel(obj.Children)
                 app = obj.Children(k).App;
-                if isvalid(app) && ~app.IsClosed && app.IsDirty
+                if obj.Children(k).Key ~= "predict" && isvalid(app) && ~app.IsClosed && app.IsDirty
                     names(end+1) = obj.Children(k).Window; %#ok<AGROW>
                 end
             end
@@ -912,6 +945,13 @@ classdef Workbench < patworks.app.internal.AppWindow
                 return
             end
             text = "the workflow (" + numel(value.staleStages()) + " stale stage(s))";
+        end
+
+        function refreshView(obj, action, varargin)
+            % Draw (the base refreshView), then close a Predict window
+            % whose model is no longer the workbench's current one.
+            refreshView@patworks.app.internal.AppWindow(obj, action, varargin{:});
+            obj.closeOutdatedPredict();
         end
 
         function tf = sameResult(~, a, b)
@@ -1132,7 +1172,7 @@ classdef Workbench < patworks.app.internal.AppWindow
             listeners = {listener(app, 'Committed', @(~, event) obj.onCommitted(key, event)), ...
                 listener(app.Figure, 'ObjectBeingDestroyed', @(~, ~) obj.onChildClosed(key))};
             obj.Children(end+1) = struct('Key', key, 'Window', windowName, 'App', app, ...
-                'Stamps', ticket, 'Listeners', {listeners});
+                'Stamps', ticket, 'Origin', obj.State.Origin, 'Listeners', {listeners});
             obj.refreshView("Opened " + windowName);
             obj.focusChild(app);
         end
@@ -1172,6 +1212,12 @@ classdef Workbench < patworks.app.internal.AppWindow
                 return
             end
             child = obj.Children(index);
+            obj.requireData();
+            if child.Origin ~= obj.State.Origin
+                error('patworks:app:OtherWorkflow', ['%s was opened on another workflow (undo or ' ...
+                    'redo went back across an import or an opened workflow): close it and open it ' ...
+                    'again on this one.'], child.Window);
+            end
             k = find([obj.Registry.Key] == key, 1);
             entry = obj.Registry(k);
             candidate = obj.State;
@@ -1209,6 +1255,30 @@ classdef Workbench < patworks.app.internal.AppWindow
                     % Only the sidebar is out of date; the next update draws it.
                 end
             end
+        end
+
+        function closeOutdatedPredict(obj)
+            % Predict applies the model the stage held when it opened. When
+            % that model changes or goes stale (or undo or redo brings
+            % back another workflow), Predict is closed: it stores
+            % nothing, and Predict new data… opens it on the current model.
+            index = obj.childIndex("predict");
+            if index == 0 || obj.IsClosed
+                return
+            end
+            child = obj.Children(index);
+            ws = obj.Workflow;
+            if ~isempty(ws) && child.Origin == obj.State.Origin && ...
+                    ws.Stamps.model == child.Stamps.model && ws.status("model") == "done"
+                return
+            end
+            deleteListeners(child.Listeners);
+            obj.Children(index) = [];
+            if isvalid(child.App)
+                close(child.App);
+            end
+            obj.setStatus("Closed Predict: the model stage changed since it opened. " + ...
+                "Predict new data… opens it on the current model.");
         end
 
         function closeChildren(obj)
@@ -1760,7 +1830,15 @@ function [ws, stamps] = acceptCompare(ws, result, stamps)
     if isstruct(stamps) && isfield(stamps, 'columns')
         recipeTicket = struct('columns', stamps.columns);
     end
+    % A current decision against a selection (the one selection Compare
+    % stays on with) holds for the recipe Compare sets: it is recorded
+    % again on the new recipe, so neither it nor the model goes stale.
+    keepDecision = ws.Selection.Kind == "none" && ws.status("selection") == "done";
     ws = ws.setRecipe(result.Recipe, InputStamps=recipeTicket);
+    if keepDecision && ws.isStale("selection")
+        ws = ws.accept("VariableSelection", struct('Selection', ws.Selection, ...
+            'Restore', {ws.Restores.selection}), InputStamps=ws.inputStamps("selection"));
+    end
     if isstruct(stamps) && isfield(stamps, 'recipe')
         current = ws.inputStamps("model");
         stamps.recipe = current.recipe;
@@ -1795,24 +1873,98 @@ function reason = predictReason(ws)
     end
 end
 
-function reference = referenceFor(ws, newData)
-    % The modelled response of NEWDATA: by name, else by column when it
-    % has as many responses as the workflow's data ([] when none).
+function [reference, missing] = referenceFor(ws, newData)
+    % The modelled response of NEWDATA: by name; by column only when the
+    % responses of the data or of NEWDATA have no names (the SpectralData
+    % defaults) and NEWDATA has as many responses as the data ([] when
+    % none). MISSING is true when the modelled response has a name that
+    % NEWDATA's named responses lack.
     reference = [];
+    missing = false;
     if ~isa(newData, 'patworks.SpectralData') || isempty(newData.Y)
         return
     end
-    column = [];
     names = string(ws.Original.ResponseNames);
     newNames = string(newData.ResponseNames);
-    if numel(names) >= ws.Response && strlength(names(ws.Response)) > 0
+    named = numel(names) >= ws.Response && ~defaultResponseNames(names) && ...
+        strlength(names(ws.Response)) > 0;
+    column = [];
+    if named
         column = find(newNames == names(ws.Response), 1);
     end
-    if isempty(column) && size(newData.Y, 2) == size(ws.Original.Y, 2)
-        column = ws.Response;
+    if isempty(column)
+        if (~named || defaultResponseNames(newNames)) && size(newData.Y, 2) == size(ws.Original.Y, 2)
+            column = ws.Response;
+        else
+            missing = named;
+            return
+        end
     end
-    if ~isempty(column)
-        reference = newData.Y(:, column);
+    reference = newData.Y(:, column);
+end
+
+function tf = defaultResponseNames(names)
+    % No names: empty, or the SpectralData defaults (y, or y1..yq).
+    names = reshape(string(names), 1, []);
+    count = numel(names);
+    if count == 1
+        defaults = "y";
+    else
+        defaults = "y" + string(1:count);
+    end
+    tf = all(strlength(names) == 0) || isequal(names, defaults);
+end
+
+function [newData, cut] = curatedColumns(ws, newData)
+    % NEWDATA without the axis ranges cut in the Data stage: the model
+    % was fitted on the curated columns. A SpectralData is cut by its own
+    % axis; a numeric matrix only when it is as wide as the original data
+    % (by the original axis). Anything else is left to Predict's checks.
+    cut = false;
+    if isempty(ws.Curation.ExcludedRanges)
+        return
+    end
+    if isa(newData, 'patworks.SpectralData')
+        keep = ws.Curation.keepColumns(newData.Axis);
+        if ~all(keep) && any(keep)
+            newData = newData.select(':', keep);
+            cut = true;
+        end
+    elseif isnumeric(newData) && ismatrix(newData) && size(newData, 2) == ws.Original.NumVariables
+        keep = ws.Curation.keepColumns(ws.Original.Axis);
+        if ~all(keep) && any(keep)
+            newData = newData(:, keep);
+            cut = true;
+        end
+    end
+end
+
+function args = sourceOptionsFor(ws, file)
+    % fromFile options for a new-data file: responses found as Import…
+    % finds them and, for a file of the same type as the workflow's own,
+    % its reader options (Method, AxisName, AxisUnits).
+    args = {'ResponseColumns', "auto"};
+    source = ws.Source;
+    if ~(isstruct(source) && isfield(source, 'File') && isfield(source, 'Options'))
+        return
+    end
+    [~, ~, extension] = fileparts(string(file));
+    [~, ~, own] = fileparts(string(source.File));
+    if lower(extension) ~= lower(own)
+        return
+    end
+    given = source.Options;
+    for field = ["AxisName" "AxisUnits"]
+        if isfield(given, field) && strlength(string(given.(field))) > 0
+            args = [args, {char(field), string(given.(field))}]; %#ok<AGROW>
+        end
+    end
+    if isfield(given, 'Method') && string(given.Method) ~= "auto"
+        method = string(given.Method);
+        args = [args, {'Method', method}];
+        if method ~= "table"
+            args{2} = [];   % only a table reader takes response columns
+        end
     end
 end
 
@@ -2299,8 +2451,11 @@ function html = keyFiguresHtml(ws)
         return
     end
     if ws.status("model") == "empty"
-        html = char("<b>No model yet</b>: open Model / Classification (or Compare) " + ...
-            "for RMSECV, RMSEP and the plots.");
+        if ws.Task == "regression"
+            html = '<b>No model yet</b>: open Model (or Compare) for RMSECV, RMSEP and the plots.';
+        else
+            html = '<b>No model yet</b>: open Classification for the cross-validated results and the plots.';
+        end
         return
     end
     model = ws.Model;

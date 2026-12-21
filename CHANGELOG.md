@@ -75,7 +75,15 @@ All notable changes to **PATworks** are documented in this file.
   Workbench, **Predict new data…** (`openPredict(wb, newData)`, new data
   from a file read with `patworks.io` or a `SpectralData`) opens it on the
   workflow's fitted regression model with its calibration rows and CV;
-  nothing is stored in the workflow.
+  nothing is stored in the workflow. The axis ranges cut in the Data stage
+  are cut from the new data too, a new file of the imported file's type is
+  read with its reader options, the reference is the new data's response
+  of the modelled name (by column only when the responses have no names),
+  and Predict closes when the model it applies changes or goes stale. A
+  stage window whose workflow undo or redo took back (across an import or
+  an opened workflow) is refused its hand-off (`patworks:app:OtherWorkflow`,
+  `patworks:app:NoData`), and Compare keeps a decision against a variable
+  selection current.
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the

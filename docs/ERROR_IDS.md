@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1365 identifiers (1330 errors, 37 warnings).
+build: 1366 identifiers (1331 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -187,6 +187,7 @@ build: 1365 identifiers (1330 errors, 37 warnings).
 | `patworks:app:OrderSize` | error | The order must hold one number or datetime per new row (%d). *(+2 other messages)* | `patworks.app.Predict` |
 | `patworks:app:OtherData` | error | The Data result is for other data: open Data on WS.Original. | `patworks.app.WorkflowState` |
 | `patworks:app:OtherRecipe` | error | *(built at run time)* | `patworks.app.WorkflowState` |
+| `patworks:app:OtherWorkflow` | error | *(built at run time)* | `patworks.app.Workbench` |
 | `patworks:app:PointIndex` | error | Points are 1 to %d. | `patworks.app.internal.ScatterView` |
 | `patworks:app:PointsSize` | error | X, Y, COHORT and NAMES need one value per point. | `patworks.app.internal.ScatterView` |
 | `patworks:app:Position` | error | Position must be [left bottom width height] in pixels, with a positive width and height. | `patworks.app.internal.AppWindow` |

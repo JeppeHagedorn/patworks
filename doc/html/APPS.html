@@ -1904,7 +1904,10 @@ the same from code, without a dialog (<code>ResponseColumns=&quot;auto&quot;</co
 numeric column that is neither a spectrum nor <code>SampleID</code>). It reads the
 file with <code>patworks.io.readTable</code> (when a table option is given) or
 <code>patworks.io.importSpectra</code>, and starts a new workflow on it, undoably;
-close the stage windows first. The data is named after the file
+close the stage windows first. A window opened after the import that undo
+then takes back across it cannot hand back to the workflow undo brought
+back (<code>patworks:app:OtherWorkflow</code>, or <code>patworks:app:NoData</code> before any
+data); its status bar says why, and redo makes it current again. The data is named after the file
 (<code>DataName=</code> to choose), and the script begins with the same reader call
 (<code>WorkflowState.Source</code> records it), so <code>eval(generateCode(wb))</code> reads
 the file again and makes every stage isequal to the workflow, with no
@@ -1956,8 +1959,9 @@ recipe alone (<code>setRecipe</code> keeps no Restore). Compare puts each recipe
 straight before the model, so it is off (its tooltip says why, and
 <code>open(wb, &quot;model&quot;, Window=&quot;Compare&quot;)</code> raises <code>patworks:app:NotAvailable</code>)
 for a classification task and when the Variable selection stage holds a
-selector; a decision against a selection keeps it on. Clear that stage
-first to compare recipes.</p>
+selector; a decision against a selection keeps it on (and holds for the
+recipe Compare sets, so neither it nor the model goes stale). Clear that
+stage first to compare recipes.</p>
 <p><strong>Predict new data…</strong> (<code>openPredict(wb, newData)</code>) opens
 <a href="#predict">Predict</a> on the fitted regression model of the model stage,
 with the calibration rows it was fitted on (<code>wb.Workflow.Calibration</code>),
@@ -1965,16 +1969,24 @@ its response and its CV, so the T², Q, range and chart checks use the
 workflow's own calibration. <code>newData</code> is a <code>SpectralData</code> or a file name;
 the button picks a file and reads it as <strong>Import…</strong> does
 (<code>WorkflowState.fromFile</code>: <code>patworks.io</code>, the numeric table columns
-besides the spectra as responses). The new data's response of the same
-name as the modelled one, if it has it, is the reference (RMSEP, bias,
-SEP; <code>Reference=</code> to give one or <code>[]</code> for none); <code>Order=</code> is passed on.
+besides the spectra as responses; a file of the imported file's type with
+its <code>Method</code>, <code>AxisName</code> and <code>AxisUnits</code>). The axis ranges cut in the Data
+stage are cut from the new data too, since the model was fitted without
+them; the excluded samples are calibration rows and are not. The new
+data's response of the same name as the modelled one, if it has it, is
+the reference (RMSEP, bias, SEP; <code>Reference=</code> to give one or <code>[]</code> for
+none). Only when the responses have no names (the defaults <code>y</code>, <code>y1</code>, ...)
+is the same column taken; another named column, a temperature say, is no
+reference, and the status line says so. <code>Order=</code> is passed on.
 The button is off, with the reason in its tooltip, until the model stage
 holds a current regression model (<code>openPredict</code> raises
 <code>patworks:app:NoModel</code>, <code>patworks:app:NotAvailable</code> when it is stale, and
 <code>patworks:app:Task</code> for a classifier). Predict is not a stage: nothing it
 shows is stored in the workflow or written in its script (Predict's own
-<strong>Copy as code</strong> reproduces it), one Predict window is open at a time,
-and closing the workbench closes it.</p>
+<strong>Copy as code</strong> reproduces it, with the cut new data as
+<code>newDataCurated</code>), one Predict window is open at a time, it closes when
+the model it applies changes or goes stale, and closing the workbench
+closes it without asking.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 ws = useDefaultSplits(patworks.app.WorkflowState(d.role(&quot;calibration&quot;), DataName=&quot;cal&quot;));
 model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)});

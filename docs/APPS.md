@@ -2050,7 +2050,10 @@ the same from code, without a dialog (`ResponseColumns="auto"`: every
 numeric column that is neither a spectrum nor `SampleID`). It reads the
 file with `patworks.io.readTable` (when a table option is given) or
 `patworks.io.importSpectra`, and starts a new workflow on it, undoably;
-close the stage windows first. The data is named after the file
+close the stage windows first. A window opened after the import that undo
+then takes back across it cannot hand back to the workflow undo brought
+back (`patworks:app:OtherWorkflow`, or `patworks:app:NoData` before any
+data); its status bar says why, and redo makes it current again. The data is named after the file
 (`DataName=` to choose), and the script begins with the same reader call
 (`WorkflowState.Source` records it), so `eval(generateCode(wb))` reads
 the file again and makes every stage isequal to the workflow, with no
@@ -2107,8 +2110,9 @@ recipe alone (`setRecipe` keeps no Restore). Compare puts each recipe
 straight before the model, so it is off (its tooltip says why, and
 `open(wb, "model", Window="Compare")` raises `patworks:app:NotAvailable`)
 for a classification task and when the Variable selection stage holds a
-selector; a decision against a selection keeps it on. Clear that stage
-first to compare recipes.
+selector; a decision against a selection keeps it on (and holds for the
+recipe Compare sets, so neither it nor the model goes stale). Clear that
+stage first to compare recipes.
 
 **Predict new data…** (`openPredict(wb, newData)`) opens
 [Predict](#predict) on the fitted regression model of the model stage,
@@ -2117,16 +2121,24 @@ its response and its CV, so the T², Q, range and chart checks use the
 workflow's own calibration. `newData` is a `SpectralData` or a file name;
 the button picks a file and reads it as **Import…** does
 (`WorkflowState.fromFile`: `patworks.io`, the numeric table columns
-besides the spectra as responses). The new data's response of the same
-name as the modelled one, if it has it, is the reference (RMSEP, bias,
-SEP; `Reference=` to give one or `[]` for none); `Order=` is passed on.
+besides the spectra as responses; a file of the imported file's type with
+its `Method`, `AxisName` and `AxisUnits`). The axis ranges cut in the Data
+stage are cut from the new data too, since the model was fitted without
+them; the excluded samples are calibration rows and are not. The new
+data's response of the same name as the modelled one, if it has it, is
+the reference (RMSEP, bias, SEP; `Reference=` to give one or `[]` for
+none). Only when the responses have no names (the defaults `y`, `y1`, ...)
+is the same column taken; another named column, a temperature say, is no
+reference, and the status line says so. `Order=` is passed on.
 The button is off, with the reason in its tooltip, until the model stage
 holds a current regression model (`openPredict` raises
 `patworks:app:NoModel`, `patworks:app:NotAvailable` when it is stale, and
 `patworks:app:Task` for a classifier). Predict is not a stage: nothing it
 shows is stored in the workflow or written in its script (Predict's own
-**Copy as code** reproduces it), one Predict window is open at a time,
-and closing the workbench closes it.
+**Copy as code** reproduces it, with the cut new data as
+`newDataCurated`), one Predict window is open at a time, it closes when
+the model it applies changes or goes stale, and closing the workbench
+closes it without asking.
 
 ```matlab
 d = patworks.datasets.load("beer");
