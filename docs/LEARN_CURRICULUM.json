@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 26,
+  "NewSheetCount": 28,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -332,6 +332,26 @@
       "PLSDemos": [],
       "Objective": "Put PLS or PCA scores in front of an MLP and an SVR inside one pipeline, see what leaks when the scores are computed first, tune the number of scores with the network, compare PLS, PCA and autoencoder compression and a CNN on the spectra with PLS on the same folds, and read a training history and the seed-to-seed spread.",
       "File": "examples/learn/tabletsNeuralNetworks.m"
+    },
+    {
+      "Number": 27,
+      "Name": "beerMissingBands",
+      "Title": "Assess a missing spectral band",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "PLSDemos": [],
+      "Objective": "Compare PCA reconstruction and PLS prediction on scattered and contiguous gaps of equal width.",
+      "File": "examples/learn/beerMissingBands.m"
+    },
+    {
+      "Number": 28,
+      "Name": "beerImputationCheck",
+      "Title": "Check imputation inside training folds",
+      "Track": "Beer",
+      "Dataset": "beer",
+      "PLSDemos": [],
+      "Objective": "Compare training-only means and iterative PCA imputation using hidden absorbances and out-of-fold extract predictions.",
+      "File": "examples/learn/beerImputationCheck.m"
     }
   ]
 }

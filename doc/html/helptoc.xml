@@ -2,6 +2,8 @@
 <toc version="2.0">
 <tocitem target="index.html">PATworks
     <tocitem target="index.html#start-here">Start here
+        <tocitem target="LEARN.html">Find a Learn lesson</tocitem>
+        <tocitem target="MISSING_DATA.html">Check missing values in PCA and PLS</tocitem>
         <tocitem target="concepts/index.html">Concepts
             <tocitem target="concepts/SPECTRA.html">Spectra carry their axis</tocitem>
             <tocitem target="concepts/PIPELINES.html">Steps, fitted steps and pipelines</tocitem>

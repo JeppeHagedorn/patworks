@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missing values in PCA and PLS | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="missing-values-in-pca-and-pls">Missing values in PCA and PLS</h1>
+<p>A spectrum has a gap. First find out whether the gap is in the calibration data, in a new measurement, or in a laboratory reference. The answer determines where to set the option.</p>
+<table>
+<thead><tr><th>What is missing?</th><th>First action</th><th>Check before using the result</th></tr></thead>
+<tbody>
+<tr><td>Channels in a new spectrum</td><td>Use <code>transform</code> for PCA scores or <code>predict</code> for a PLS response. Choose <code>MissingX</code> on that call.</td><td>Simulate the same gap on complete validation spectra.</td></tr>
+<tr><td>Cells in calibration X</td><td>Set <code>MissingX=&quot;em&quot;</code> on the constructor, or fit an imputer inside each fold.</td><td>Check <code>Converged</code> on every fit and estimate error on known values.</td></tr>
+<tr><td>A reference in Y</td><td>Set <code>MissingY=&quot;omit&quot;</code> on PLS if a complete-case fit is appropriate.</td><td>Check the omitted rows, batches and response range.</td></tr>
+<tr><td>A whole sample or calibration variable</td><td>Review acquisition and the axis before fitting.</td><td>Recover the measurement or explicitly revise the data and model.</td></tr>
+</tbody>
+</table>
+<p>The default is to reject NaN. A missing reading and a measured zero carry different information. Keep the original axis and mark a missing reading with NaN. Removing columns only from new spectra changes the model inputs.</p>
+<h2 id="score-a-new-spectrum">Score a new spectrum</h2>
+<p>This example uses 30 calibration beers for fitting and ten more for a practice check. It leaves the study's test partition untouched. Run the sections in order. With the installed toolbox, <code>open beerMissingBands</code> opens the full <a href="LEARN.html">Learn exercise</a>.</p>
+<pre><code class="language-matlab">beer = patworks.datasets.load(&quot;beer&quot;);
+cal = beer.role(&quot;calibration&quot;);
+channels = find(cal.Axis &gt;= 600 &amp; cal.Axis &lt;= 1320);
+x = cal.X(:,channels(1:5:end));
+y = cal.Y;
+train = mod((1:cal.NumSamples)&#x27;,4) ~= 0;
+pc = fit(patworks.decomposition.PCA(NumComponents=3,StoreCovariance=true),x(train,:));
+pls = fit(patworks.regression.PLS(NumComponents=3,StoreCovariance=true),x(train,:),y(train));</code></pre>
+<p>Hide the last eight wavelengths. Keep their true values for the check. Trimmed score regression (TSR) uses the calibration covariance factor. <code>StoreCovariance=true</code> keeps that factor during fitting. Projection to the model plane (PMP) fits the loadings to the observed channels and works without the factor.</p>
+<pre><code class="language-matlab">known = x(~train,:);
+query = known;
+lost = size(query,2)-7:size(query,2);
+query(:,lost) = NaN;
+scores = transform(pc,query,MissingX=&quot;tsr&quot;);
+rebuilt = inverseTransform(pc,scores);
+pred = [predict(pls,known), predict(pls,query,MissingX=&quot;tsr&quot;), ...
+    predict(pls,query,MissingX=&quot;pmp&quot;)];
+rmse = sqrt(mean((pred-y(~train)).^2,1));
+disp(array2table(rmse,VariableNames=[&quot;Complete&quot;,&quot;TSR&quot;,&quot;PMP&quot;]))
+hiddenRMSE = sqrt(mean((rebuilt(:,lost)-known(:,lost)).^2,&quot;all&quot;));
+disp(hiddenRMSE)</code></pre>
+<p>With this grid, the extract errors are about 0.196, 0.226 and 0.241 degrees Plato. The last number printed is an absorbance error. Compare each error with a limit in its own units. To test a different detector fault, change <code>lost</code> and repeat on the same validation rows. An entire lost response-bearing band can leave a finite prediction with very little predictive value.</p>
+<h2 id="check-a-calibration-fit">Check a calibration fit</h2>
+<p>Choose fewer components than <code>min(n-1,p)</code>. Iterative imputation starts with column means and updates the gaps from the model's reconstruction. Inspect the convergence diagnostics before using the result. The following practice fit uses only training rows.</p>
+<pre><code class="language-matlab">a = x(train,:);
+a(1:5:end,12:14) = NaN;
+fitted = fit(patworks.decomposition.PCA(NumComponents=3,MissingX=&quot;em&quot;),a);
+disp([fitted.TerminationReason,string(fitted.NumIterations)])
+assert(fitted.Converged, &quot;Review the imputation before fitting the next model.&quot;)
+disp([fitted.LastRelativeChange,fitted.MaxAbsImputed,fitted.MaxAbsObserved])
+completed = a;
+completed(fitted.MissingIndices) = fitted.ImputedValues;
+assert(isequal(completed(~isnan(a)),a(~isnan(a))))</code></pre>
+<ul>
+<li><strong>complete-data</strong> means there was nothing to impute.</li>
+<li><strong>relative-change</strong> means the update met the tolerance. Validate the hidden values and the downstream predictions separately.</li>
+<li><strong>maximum-iterations</strong> means the tolerance was not met: <code>Converged</code> is false and <code>fit</code> warns <code>patworks:missing:NotConverged</code> with the last relative update and the imputed and observed magnitudes. The model is still returned, fitted to the last completed matrix. Compare <code>MaxAbsImputed</code> with <code>MaxAbsObserved</code> and <code>ImputedValues</code> with measured values in the same channels. Increasing the cap can amplify a poor estimate. Inspect the affected rows and repeat with a simpler alternative.</li>
+</ul>
+<p>Plain <code>fit</code> and <code>crossValidate</code> keep a non-converged fit and warn; <code>crossValidate</code> also records each fold in <code>EMConverged</code> and <code>EMConvergence</code>. <code>gridSearch</code> and <code>randomSearch</code> instead count a candidate with any non-converged fold as failed (<code>patworks:modelSelection:EMNotConverged</code>) unless you pass <code>AllowNonconvergedEM=true</code>.</p>
+<p>PLS uses the response while updating the training spectra. PCA uses X alone. An EM fit defaults to TSR on incomplete new rows. In a pipeline, check whether earlier preprocessing steps accept NaN before it reaches the model.</p>
+<h2 id="keep-imputation-inside-validation">Keep imputation inside validation</h2>
+<p>For a baseline, supply an unfitted imputer. Each fold estimates its means from the training rows. These example folds assume independent samples. Keep batches or specimens together when they are the units that must generalize.</p>
+<pre><code class="language-matlab">fold = mod((1:size(a,1))&#x27;-1,5)+1;
+cv = patworks.modelSelection.imputedCrossValidate( ...
+    patworks.regression.PLS(NumComponents=3),a,y(train), ...
+    FoldIDs=fold,Imputer=patworks.preprocessing.FittedImputer(Strategy=&quot;mean&quot;), ...
+    Scoring=&quot;rmse&quot;,NJobs=1);
+disp(cv.Score)</code></pre>
+<p>For the full comparison, run <code>beerImputationCheck</code>. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.</p>
+<h2 id="when-a-reference-is-missing">When a reference is missing</h2>
+<p><code>MissingY=&quot;omit&quot;</code> drops a row from calibration if <strong>any</strong> response in that row is missing. For multiple analytes, check how many usable assays this discards. Separate models may retain more information. A prediction on an unassayed specimen cannot be counted as a validation result.</p>
+<pre><code class="language-matlab">reference = y(train);
+reference([2 7]) = NaN;
+model = fit(patworks.regression.PLS(NumComponents=3,MissingY=&quot;omit&quot;), ...
+    x(train,:),reference);
+assert(model.NumOmittedRows == 2)</code></pre>
+<h2 id="resolve-a-warning-or-error">Resolve a warning or error</h2>
+<table>
+<thead><tr><th>Identifier suffix under <code>patworks:missing</code></th><th>What to do next</th></tr></thead>
+<tbody>
+<tr><td><code>CovarianceNotStored</code></td><td>Refit with <code>StoreCovariance=true</code> on training data, or validate PMP.</td></tr>
+<tr><td><code>IllConditioned</code></td><td>Check whether observed channels resolve the required scores. Validate a smaller model or reacquire the spectrum.</td></tr>
+<tr><td><code>NotConverged</code></td><td>Compare <code>MaxAbsImputed</code> with <code>MaxAbsObserved</code> and inspect the imputed values and fold. Do not just raise <code>MaxIterations</code>; compare an alternative inside the same splits.</td></tr>
+<tr><td><code>TooManyComponents</code></td><td>Specify a smaller explicit count. PCA's full-rank default leaves no room to reconstruct gaps.</td></tr>
+<tr><td><code>AllVariablesMissing</code> or <code>AllSamplesMissing</code></td><td>Locate the empty row or column in the current training fold and review it.</td></tr>
+</tbody>
+</table>
+<p>For the formulas and pipeline behavior, see <a href="MODELS.html#missing-values">Models</a>. For isolated dead channels, see <a href="PREPROCESSING.html">Preprocessing</a>. The <a href="ERROR_IDS.html">identifier reference</a> lists the warning and error sites. In MATLAB, use <code>help patworks.decomposition.PCA</code>, <code>help patworks.regression.PLS</code> or <code>help patworks.modelSelection.imputedCrossValidate</code>.</p>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/MISSING_DATA.md">docs/MISSING_DATA.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>

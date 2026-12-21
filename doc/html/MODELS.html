@@ -1094,6 +1094,9 @@ cv = patworks.modelSelection.crossValidate(pipeline, X, y, Splits=splits, Scorin
 <code>Method=&#x27;Bag&#x27;</code> with <code>NumLearningCycles=50</code>; <code>ModelOptions.TreeOptions</code>
 configures <code>templateTree</code>. <code>demoMatlabModels</code> compares SVM and bagged trees.</p>
 <h2 id="missing-values">Missing values</h2>
+<p><a href="MISSING_DATA.html">Work through missing values in PCA and PLS</a> to compare
+two simulated detector faults, inspect convergence and check errors inside
+training folds.</p>
 <p>Most models and pipelines need finite data. <code>PCA</code>, <code>PLS</code>, <code>PLSDA</code>,
 <code>PARAFAC</code> and <code>Tucker</code> can instead be fitted on data with gaps
 (<code>MissingX=&quot;em&quot;</code>, <a href="#gaps-in-the-calibration-data-em-imputation">below</a>).
@@ -1110,8 +1113,9 @@ value at the ends) and learns nothing from other samples; see
 <table>
 <thead><tr><th>Situation</th><th>Use</th><th>Call</th></tr></thead>
 <tbody>
-<tr><td>New spectra with a few missing variables, fitted PCA/PLS</td><td>trimmed score regression</td><td><code>predict(model, X, MissingX=&quot;tsr&quot;)</code> (model fitted with <code>StoreCovariance=true</code>)</td></tr>
-<tr><td>Same, without the stored covariance</td><td>projection to the model plane</td><td><code>predict(model, X, MissingX=&quot;pmp&quot;)</code></td></tr>
+<tr><td>New spectra, fitted PCA</td><td>estimate scores by trimmed score regression</td><td><code>transform(pc,X,MissingX=&quot;tsr&quot;)</code> after fitting with <code>StoreCovariance=true</code></td></tr>
+<tr><td>New spectra, fitted PLS</td><td>predict by trimmed score regression</td><td><code>predict(pls,X,MissingX=&quot;tsr&quot;)</code> after fitting with <code>StoreCovariance=true</code></td></tr>
+<tr><td>Same, without a stored covariance factor</td><td>projection to the model plane</td><td><code>transform(pc,X,MissingX=&quot;pmp&quot;)</code> or <code>predict(pls,X,MissingX=&quot;pmp&quot;)</code></td></tr>
 <tr><td>A few dead channels in spectra, before any model</td><td>interpolation along the axis</td><td><code>FittedImputer(Strategy=&quot;interpolate&quot;)</code></td></tr>
 <tr><td>Calibration samples without a reference value</td><td>drop them from the PLS fit</td><td><code>PLS(MissingY=&quot;omit&quot;)</code></td></tr>
 <tr><td>Gaps in calibration X, PCA/PLS/PLS-DA model</td><td>iterative (EM) imputation with the model itself</td><td><code>PLS(MissingX=&quot;em&quot;)</code>, <code>PCA(MissingX=&quot;em&quot;)</code></td></tr>
@@ -1227,13 +1231,18 @@ convergence per fold (<code>EMConverged</code>, <code>EMConvergence</code>), and
 (<code>gridSearch</code>, <code>randomSearch</code>) counts a candidate with a non-converged fold
 as failed (<code>patworks:modelSelection:EMNotConverged</code>; see
 <a href="MODEL_SELECTION.html#missing-predictor-values-and-em-convergence">MODEL_SELECTION.md</a>).</p>
-<p>The stored model (scores, loadings, coefficients, explained variance) is the
-fit to the converged completed data. For data of exact rank A the
-iteration recovers the missing entries; with noise the imputed values are
-the model's best rank-A estimate, and the number of components matters
-(choose it by cross-validation, as below). PLS imputes with the X
-reconstruction of the PLS model, so its imputation also depends on Y; the
-responses must be complete, or dropped first with <code>MissingY=&quot;omit&quot;</code>.</p>
+<p>The stored model (scores, loadings, coefficients, explained variance) is
+the fit to the last completed matrix, also when the imputation stopped at
+<code>MaxIterations</code> with the warning: plain <code>fit</code> and <code>crossValidate</code> keep such
+a fit. Check <code>Converged</code> (or <code>TerminationReason</code>) in every training fold,
+and <code>MaxAbsImputed</code> against <code>MaxAbsObserved</code> and <code>ImputedValues</code> against
+the observed channel ranges, then compare another strategy on the same
+splits.</p>
+<p>Even at the correct rank, the observed entries must contain enough
+information to recover the gaps. Validate reconstruction on hidden
+measurements and evaluate the prediction error separately. PLS uses Y
+while reconstructing X. Supply complete responses or use <code>MissingY=&quot;omit&quot;</code>
+to drop incomplete response rows first.</p>
 <table>
 <thead><tr><th>Stored after fit</th><th>Meaning</th></tr></thead>
 <tbody>

@@ -1286,6 +1286,10 @@ configures `templateTree`. `demoMatlabModels` compares SVM and bagged trees.
 
 ## Missing values
 
+[Work through missing values in PCA and PLS](MISSING_DATA.md) to compare
+two simulated detector faults, inspect convergence and check errors inside
+training folds.
+
 Most models and pipelines need finite data. `PCA`, `PLS`, `PLSDA`,
 `PARAFAC` and `Tucker` can instead be fitted on data with gaps
 (`MissingX="em"`, [below](#gaps-in-the-calibration-data-em-imputation)).
@@ -1307,8 +1311,9 @@ value at the ends) and learns nothing from other samples; see
 
 | Situation | Use | Call |
 | --- | --- | --- |
-| New spectra with a few missing variables, fitted PCA/PLS | trimmed score regression | `predict(model, X, MissingX="tsr")` (model fitted with `StoreCovariance=true`) |
-| Same, without the stored covariance | projection to the model plane | `predict(model, X, MissingX="pmp")` |
+| New spectra, fitted PCA | estimate scores by trimmed score regression | `transform(pc,X,MissingX="tsr")` after fitting with `StoreCovariance=true` |
+| New spectra, fitted PLS | predict by trimmed score regression | `predict(pls,X,MissingX="tsr")` after fitting with `StoreCovariance=true` |
+| Same, without a stored covariance factor | projection to the model plane | `transform(pc,X,MissingX="pmp")` or `predict(pls,X,MissingX="pmp")` |
 | A few dead channels in spectra, before any model | interpolation along the axis | `FittedImputer(Strategy="interpolate")` |
 | Calibration samples without a reference value | drop them from the PLS fit | `PLS(MissingY="omit")` |
 | Gaps in calibration X, PCA/PLS/PLS-DA model | iterative (EM) imputation with the model itself | `PLS(MissingX="em")`, `PCA(MissingX="em")` |
@@ -1434,13 +1439,19 @@ convergence per fold (`EMConverged`, `EMConvergence`), and model selection
 as failed (`patworks:modelSelection:EMNotConverged`; see
 [MODEL_SELECTION.md](MODEL_SELECTION.md#missing-predictor-values-and-em-convergence)).
 
-The stored model (scores, loadings, coefficients, explained variance) is the
-fit to the converged completed data. For data of exact rank A the
-iteration recovers the missing entries; with noise the imputed values are
-the model's best rank-A estimate, and the number of components matters
-(choose it by cross-validation, as below). PLS imputes with the X
-reconstruction of the PLS model, so its imputation also depends on Y; the
-responses must be complete, or dropped first with `MissingY="omit"`.
+The stored model (scores, loadings, coefficients, explained variance) is
+the fit to the last completed matrix, also when the imputation stopped at
+`MaxIterations` with the warning: plain `fit` and `crossValidate` keep such
+a fit. Check `Converged` (or `TerminationReason`) in every training fold,
+and `MaxAbsImputed` against `MaxAbsObserved` and `ImputedValues` against
+the observed channel ranges, then compare another strategy on the same
+splits.
+
+Even at the correct rank, the observed entries must contain enough
+information to recover the gaps. Validate reconstruction on hidden
+measurements and evaluate the prediction error separately. PLS uses Y
+while reconstructing X. Supply complete responses or use `MissingY="omit"`
+to drop incomplete response rows first.
 
 | Stored after fit | Meaning |
 | --- | --- |

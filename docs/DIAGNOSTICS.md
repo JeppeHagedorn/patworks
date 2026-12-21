@@ -545,7 +545,7 @@ close(app);
 
 ## Details
 
-### Q and T²
+### Q and T<sup>2</sup>
 
 For the first a components, the reconstruction residual of sample i is
 e_i = x_i − x̂_i, and **Q_i = ‖e_i‖²** in squared model-input units (after

@@ -12,7 +12,7 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
         % learnResult.Figures bookkeeping.
         LiveSheet = {'beerPredictionIntervals','beerBootstrapUncertainty', ...
             'beerPipelineScreening','exploreDatasets','glucoseMonitoring', ...
-            'coffeeClassification'}
+            'coffeeClassification','beerMissingBands','beerImputationCheck'}
     end
     methods (TestClassSetup)
         function addPackageRoot(testCase)

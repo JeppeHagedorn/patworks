@@ -67,11 +67,11 @@ derivatives, baselines, centring, scaling). In PATworks they are steps of a
 <p><strong>Hotelling T².</strong> The distance of a sample from the centre of the
 calibration scores, in units of the score covariance:
 T²_i = (t_i − t̄) C⁻¹ (t_i − t̄)ᵀ over the first A scores. A large T² is an
-extreme sample that the model still describes. <a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+extreme sample that the model still describes. <a href="DIAGNOSTICS.html#q-and-t2">Diagnostics</a></p>
 <p><strong>Q residual (SPE, squared prediction error).</strong> The part of a spectrum the
 model does not describe: Q_i = ‖x_i − x̂_i‖², the squared reconstruction
 residual after A components. A large Q is a sample with something the
-calibration did not contain. <a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+calibration did not contain. <a href="DIAGNOSTICS.html#q-and-t2">Diagnostics</a></p>
 <p><strong>DModX (distance to the model in X).</strong> A normalised residual standard
 deviation, √(Q_i / (p − A)) divided by its pooled calibration value, with an
 F-distribution limit; the SIMCA form of Q. Calibration rows get the workset
@@ -93,7 +93,7 @@ the sample helped fit the model. A calibration sample is compared with
 (n−1)²/n · Beta(1−α; A/2, (n−A−1)/2) (<code>T2CalibrationLimit</code>); a new sample
 with A(n²−1)/(n(n−A)) · F(1−α; A, n−A) (<code>T2PredictionLimit</code>), which is
 larger. PATworks plots the prediction form for new samples.
-<a href="DIAGNOSTICS.html#q-and-t">Diagnostics</a></p>
+<a href="DIAGNOSTICS.html#q-and-t2">Diagnostics</a></p>
 <p><strong>Contributions.</strong> The share of each variable in a sample's T² or Q, used
 to see <em>why</em> a sample is unusual. <a href="DIAGNOSTICS.html#explain-an-unusual-sample">Diagnostics</a></p>
 <h2 id="errors-and-statistics">Errors and statistics</h2>

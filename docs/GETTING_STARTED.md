@@ -185,6 +185,8 @@ from its **Reports** section. See [Reports](REPORTS.md) and
 | Which correction (SNV, MSC, derivatives, baselines, scaling)? | [Preprocessing](PREPROCESSING.md) |
 | How do I design the folds, nest a search, use a test set? | [Validation](VALIDATION.md) |
 | How many LVs, which preprocessing, which wavelengths (iPLS, CARS, CovSel)? | [Model selection](MODEL_SELECTION.md) |
+| Which lesson can I open in MATLAB? | [Learn by doing](LEARN.md) |
+| What if a spectrum or lab reference has gaps? | [Missing values in PCA and PLS](MISSING_DATA.md) |
 | Which model for which problem (PLS, PCR, robust, multiway, SPORT, classification)? | [Models](MODELS.md) |
 | Which samples are unusual, and why? | [Diagnostics](DIAGNOSTICS.md) |
 | How uncertain is a prediction or a coefficient? | [Uncertainty](UNCERTAINTY.md) |
@@ -285,7 +287,7 @@ but they are not independent evidence.
 - [Data](DATA.md), [Preprocessing](PREPROCESSING.md), [Plotting](PLOTTING.md),
   [Apps](APPS.md), [Reports](REPORTS.md), the [glossary](GLOSSARY.md) and
   the [guide index](README.md).
-- Learn lessons ([examples/learn](../examples/learn/README.md)):
+- [Learn lessons](LEARN.md):
   `exploreDatasets`, `beerPreprocessing`, `beerPLSCalibration`.
 - Demos ([examples](../examples/README.md)): `tabletsChemometricWalkthrough`
   (every step on the IDRC 2002 tablets), `demoPATDevelopment`,

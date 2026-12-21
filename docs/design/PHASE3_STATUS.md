@@ -516,3 +516,23 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   start and a bounded iteration. Model selection now rejects non-converged
   EM folds (`patworks:modelSelection:EMNotConverged`), which is the
   current safeguard.
+  On real spectra the picture is mixed: in the Learn lesson
+  `beerImputationCheck` (40 calibration beers, one cell in nineteen hidden,
+  five folds, three-component PLS with TSR on gapped validation rows) the
+  PCA fill reconstructed the hidden training absorbances about 21 times
+  better than the column mean (RMSE 0.00185 against 0.0381) yet gave the
+  larger pooled out-of-fold extract RMSE (0.931 against 0.891 °Plato). So
+  PCA-EM-then-PLS is not a default without a nested comparison on real
+  spectra with gaps.
+- Cleanup left from the external Learn review (`CandidateFutures` and
+  `mustBeNJobs` were removed in wave 5): migrate `candidatePool`
+  (`ParallelPolicyTest`, `tools/benchmarkSearchExecution.m`) to the shared
+  scheduler, keeping the open-pool and no-pool tests; decide which
+  `+internal/+learn` helpers stay supported and replace the arity checks of
+  `verifyInstalledLearn` with checks of installed lesson behaviour; move
+  the shared `score` body of `LinearRegressor`, `NativeRegressorBase`,
+  `GaussianProcess`, `LSSVM`, `RobustPLS` and `SVR` into one internal
+  helper (compare old and new results first: row vectors, weights, missing
+  responses); share the tuning-control mapping of the Model and
+  Classification windows; and only with tests of axes, names, sample IDs
+  and row order, consolidate the repeated `transformMetadata` methods.
