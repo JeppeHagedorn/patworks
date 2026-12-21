@@ -202,6 +202,11 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(calPoints.YData(:), r.CV.OutOfFoldPredictions);
             testCase.verifyTrue(any(string(app.Axes.Predicted.Legend.String) == "Calibration (CV) · 40"));
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSECV  ");
+            % RPD of each cohort, with its denominator named.
+            statsText = string(control(app, 'Statistics').Text);
+            testCase.verifySubstring(statsText, "RPDCV ");
+            testCase.verifySubstring(statsText, "RPDC ");
+            testCase.verifySubstring(statsText, "SD/RMSE");
             % The curve: RMSECV, RMSEC, the fold range, the chosen value.
             testCase.verifyEqual(control(app, 'RMSECV').YData(:), curve.RMSECV);
             testCase.verifyEqual(control(app, 'Chosen').Value, 4);

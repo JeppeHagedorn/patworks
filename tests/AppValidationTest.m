@@ -45,7 +45,9 @@ classdef AppValidationTest < matlab.unittest.TestCase
             stats = r.Statistics;
             testCase.verifyEqual(string(stats.Cohort), ["Calibration (fit)"; "Calibration (CV)"; "Test"]);
             testCase.verifyEqual(stats.Properties.VariableNames, ...
-                {'Cohort', 'N', 'RMSE', 'Bias', 'SEP', 'R2', 'Slope', 'Intercept', 'Syx'});
+                {'Cohort', 'N', 'RMSE', 'Bias', 'SEP', 'R2', 'Slope', 'Intercept', 'Syx', 'ReferenceSD', 'RPD'});
+            testCase.verifyEqual(stats.RPD, stats.ReferenceSD ./ stats.RMSE, RelTol=1e-10);
+            testCase.verifyEqual(stats.ReferenceSD(3), std(yTest), RelTol=1e-12);
             testCase.verifyEqual(stats.N, [40; 40; 20]);
             testCase.verifyEqual(stats.RMSE(1), patworks.metrics.rmse(y, calPredicted), RelTol=1e-12);
             testCase.verifyEqual(stats.RMSE(2), cv.Score, RelTol=1e-10);
@@ -54,7 +56,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             % The test row is regressionStatistics of the test rows alone.
             summaryAlone = patworks.metrics.regressionStatistics(yTest, testPredicted);
             alone = summaryAlone.Summary;
-            for name = ["RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx"]
+            for name = ["RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx" "ReferenceSD" "RPD"]
                 testCase.verifyEqual(stats.(name)(3), alone.(name), name, AbsTol=1e-10);
             end
 
@@ -72,6 +74,9 @@ classdef AppValidationTest < matlab.unittest.TestCase
             % The statistics table in the window: RMSEC, RMSECV, RMSEP.
             shown = control(app, 'Statistics');
             testCase.verifyEqual(string(shown.Data(:, 2)), ["RMSEC"; "RMSECV"; "RMSEP"]);
+            % RPD with its set label, under a header naming the denominator.
+            testCase.verifyEqual(string(shown.ColumnName(end)), "RPD (SD/RMSE)");
+            testCase.verifyTrue(all(startsWith(string(shown.Data(:, end)), ["RPDC "; "RPDCV "; "RPDP "])));
             % CV predictions in the predicted plot for the calibration rows.
             points = cohortPoints(app.Axes.Predicted, "Calibration");
             testCase.verifyEqual(points.YData(:), cv.OutOfFoldPredictions, AbsTol=1e-12);

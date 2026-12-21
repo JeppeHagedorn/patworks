@@ -56,7 +56,7 @@ session without a screen, or leave out `Visible="off"` to watch it).
    Click a point to name the beer; F flags the selected samples with a
    reason. Press **Use** to keep the flags in the workflow.
 7. **Validation.** One row of statistics per cohort (RMSEC, RMSECV, RMSEP,
-   bias, SEP, R²). Under **Reports**, **Model report** writes the HTML
+   bias, SEP, R², the reference SD and RPDC, RPDCV or RPDP as SD/RMSE). Under **Reports**, **Model report** writes the HTML
    report of the PLS model into a new folder. Press **Use results**.
 8. **The script.** The main area of the Workbench now holds one script that
    rebuilds every stage from Data to Model (`generateCode(wb)`); Ctrl+C
