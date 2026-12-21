@@ -195,7 +195,11 @@ calibration data.</p>
 generated Python needs a standard Python 3 and nothing else; the Java needs a
 JDK 8 or later. The CI suite (<code>PortableExportRuntimeTest</code>) runs the generated
 Python and Java verifiers of one fitted case per exportable class against
-the MATLAB references on every push.</p>
+the MATLAB references on every push, with Python 3.12 and a JDK 17
+(<code>--release 8</code>). Older Python 3 versions are not run on CI. Overflow (for
+example <code>10^-v</code> of a very negative absorbance) raises the same <code>ValueError</code>
+in Python as any other nonfinite input, matching Java's
+<code>IllegalArgumentException</code>.</p>
 <p>When order changes, pass the labels, axis, per-column units and values in
 their actual incoming order. Reordering works only when the fitted schema
 permits it. Metadata checks cannot detect a file whose values have moved

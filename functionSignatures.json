@@ -191,7 +191,8 @@
       {"name": "Lambdas", "kind": "namevalue", "type": ["numeric", "vector", "numel=3", ">=0"]},
       {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Padding", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
-      {"name": "Output", "kind": "namevalue", "type": [["choices={'corrected','denoised'}"]]}
+      {"name": "Output", "kind": "namevalue", "type": [["choices={'corrected','denoised'}"]]},
+      {"name": "Solver", "kind": "namevalue", "type": [["choices={'original','pcg'}"]]}
     ]
   },
   "patworks.preprocessing.OPLEC": {

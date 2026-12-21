@@ -5,7 +5,8 @@ function s = dScoring(search, units)
     %       Scores    - one score per Results row (SelectionScore when
     %                   present, else MeanScore); failed rows are NaN
     %       Metric    - scoring name ("rmse", "accuracy", ...)
-    %       Name      - display name ("RMSECV", "CV balanced accuracy")
+    %       Name      - display name ("RMSECV", "CV balanced accuracy",
+    %                   "RPDCV (SD/RMSE)")
     %       Label     - axis/colorbar label with UNITS where they apply
     %       Direction - "minimize" or "maximize"
     %       Better    - "lower is better" or "higher is better"
@@ -50,7 +51,13 @@ function s = dScoring(search, units)
     known = ["rmse", "mse", "mae", "r2", "sep", "syx", "accuracy", "balancedaccuracy", "mcc"];
     pretty = ["RMSE", "MSE", "MAE", "R²", "SEP", "Syx", "accuracy", "balanced accuracy", "MCC"];
     hit = find(erase(lower(metric), "-") == known, 1);
-    if isempty(hit)
+    key = erase(lower(metric), "-");
+    if any(key == ["rpd", "rpdc", "rpdcv", "rpdp"])
+        % RPD is unitless; the label names its denominator.
+        name = "RPDCV (SD/RMSE)";
+    elseif key == "rpdsep"
+        name = "RPDCV (SD/SEP)";
+    elseif isempty(hit)
         name = "CV " + metric;
     elseif lower(metric) == "rmse"
         name = "RMSECV";

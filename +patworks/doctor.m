@@ -99,6 +99,7 @@ function report = doctor(options)
         if ~report.LearnAvailable
             fprintf('Learn example unavailable here. A source checkout can add examples/learn separately.\n');
         end
+        clear report   % printed already; do not also display it as ans
     end
 end
 

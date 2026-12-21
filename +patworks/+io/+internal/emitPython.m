@@ -10,6 +10,17 @@ function source = emitPython(steps, operation, width, schema,domain)
         "    if not all(math.isfinite(x) for x in values):"
         "        raise ValueError('Nonfinite input or intermediate result')"
         "    return values"
+        ""
+        "def _finite(f):"
+        "    # Float powers and math.exp raise OverflowError where Java gives"
+        "    # Infinity; report both as the nonfinite-input ValueError."
+        "    def checked(*args, **kwargs):"
+        "        try:"
+        "            return f(*args, **kwargs)"
+        "        except OverflowError:"
+        "            raise ValueError('Nonfinite input or intermediate result') from None"
+        "    checked.__name__, checked.__doc__ = f.__name__, f.__doc__"
+        "    return checked"
         ""];
     if any([steps.Kind]=="snv")
         lines = [lines
@@ -90,9 +101,11 @@ function source = emitPython(steps, operation, width, schema,domain)
     if ~isempty(domain)
         lines = [lines
             ""
+            "@_finite"
             "def "+entry+"(row):"
             "    return _finish(_prepare(row))"
             ""
+            "@_finite"
             "def _finish(x):"
             run
             "    return x"];
@@ -101,6 +114,7 @@ function source = emitPython(steps, operation, width, schema,domain)
     end
     lines = [lines
         ""
+        "@_finite"
         "def "+entry+"(row):"
         "    # One spectrum in, one list of output values out."
         "    values = list(row)"
@@ -179,6 +193,7 @@ end
 
 function lines = assessTemplate()
     lines = [
+        "@_finite"
         "def assess(row@ARGS@):"
         "    """"""Return output and calibration-relative diagnostics for one raw spectrum."""""""
         "    x = _prepare(@ROW@)"

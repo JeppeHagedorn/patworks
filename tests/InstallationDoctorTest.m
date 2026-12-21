@@ -33,6 +33,12 @@ classdef InstallationDoctorTest < matlab.unittest.TestCase
             testCase.verifyEqual(findall(groot,'Type','figure'),before);
         end
 
+        function noOutputPrintsTheSummaryWithoutAns(testCase)
+            text = string(evalc('patworks.doctor'));
+            testCase.verifySubstring(text,"PATworks ok (1 roots)");
+            testCase.verifyFalse(contains(text,"ans ="),text);
+        end
+
         function secondRootIsVisibleWithoutTakingOver(testCase)
             blank = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             mkdir(fullfile(blank.Folder,'+patworks'));

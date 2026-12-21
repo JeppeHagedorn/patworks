@@ -228,7 +228,11 @@ PATworks needs neither Python nor Java: export only writes source text. The
 generated Python needs a standard Python 3 and nothing else; the Java needs a
 JDK 8 or later. The CI suite (`PortableExportRuntimeTest`) runs the generated
 Python and Java verifiers of one fitted case per exportable class against
-the MATLAB references on every push.
+the MATLAB references on every push, with Python 3.12 and a JDK 17
+(`--release 8`). Older Python 3 versions are not run on CI. Overflow (for
+example `10^-v` of a very negative absorbance) raises the same `ValueError`
+in Python as any other nonfinite input, matching Java's
+`IllegalArgumentException`.
 
 When order changes, pass the labels, axis, per-column units and values in
 their actual incoming order. Reordering works only when the fitted schema

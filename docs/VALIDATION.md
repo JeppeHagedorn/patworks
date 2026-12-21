@@ -198,6 +198,12 @@ convention explicitly (SD/SEP). It can hide systematic prediction bias.
 `regressionStatistics`, `patworks.report.calibration`, `patworks.plot.predicted`,
 `summarizeWorkflow` and the Model and Validation windows report SD/RMSE.
 
+An exact fit (zero error) gives `RPD = Inf`, and `NaN` when the references
+are constant as well. Reports show Inf next to an RMSE of 0. `crossValidate`
+and the searches cannot rank an infinite score, so `Scoring="rpd"` or
+`"rpdsep"` stops with `patworks:modelSelection:InvalidScore` when any scored
+fold (or the pooled predictions) has zero error; use `Scoring="rmse"` there.
+
 ## Estimate the error of a tuned model: nested CV
 
 If CV also chose the preprocessing, the variables or the number of LVs, the

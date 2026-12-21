@@ -106,5 +106,56 @@ classdef RPDStagesTest < matlab.unittest.TestCase
             testCase.verifyEqual(s.Summary.RPDLabel,["RPDC";"RPDCV";"RPDP"]);
             testCase.verifyEqual(s.Summary.RPD,std(y)*[1;0.5;10],AbsTol=1e-12);
         end
+
+        function roundingLevelErrorReportsInfiniteRPD(testCase)
+            % RMSE below 1e-12*max|ref| is shown as 0; RPD must then be Inf,
+            % not SD over rounding noise (NaN for constant references).
+            y = [1;2;3];
+            a = patworks.report.internal.metricsRow("calibration","RMSEC",y,y+[2^-50;-2^-50;0]);
+            testCase.verifyEqual(a.RMSE,0);
+            testCase.verifyEqual(a.RPD,Inf);
+            b = patworks.report.internal.metricsRow("calibration","RMSEC",[2;2;2],[2;2;2]);
+            testCase.verifyTrue(isnan(b.RPD));
+            c = patworks.report.internal.metricsRow("calibration","RMSEC",y,y+1);
+            testCase.verifyEqual(c.RPD,1,AbsTol=1e-13);
+        end
+
+        function searchLabelsNameTheRPDDenominator(testCase)
+            results = table([2;3],["passed";"passed"],{struct();struct()}, ...
+                'VariableNames',{'MeanScore','Status','Parameters'});
+            search = struct('Results',results,'BestIndex',2,'Scoring',"rpd");
+            for metric = ["rpd" "rpdcv" "RPDCV" "rpdc" "rpdp"]
+                search.Scoring = metric;
+                s = patworks.plot.internal.dScoring(search,"%");
+                testCase.verifyEqual(s.Name,"RPDCV (SD/RMSE)",metric);
+                testCase.verifyEqual(s.Label,"RPDCV (SD/RMSE)",metric);
+                testCase.verifyEqual(s.Direction,"maximize",metric);
+            end
+            search.Scoring = "rpdsep";
+            s = patworks.plot.internal.dScoring(search,"%");
+            testCase.verifyEqual(s.Label,"RPDCV (SD/SEP)");
+        end
+
+        function exactOutOfFoldFitCannotBeRankedByRPD(testCase)
+            % Each held-out row has an identical twin in training, so 1-NN
+            % predicts it exactly: RPD is Inf and cannot be ranked.
+            X = [(1:4)';(1:4)'];
+            y = 10*X;
+            folds = [1;1;2;2;3;3;3;3];
+            template = patworks.regression.KNN(NumNeighbors=1);
+            testCase.verifyEqual(patworks.metrics.evaluate(y,y,Metric="rpd"),Inf);
+            for aggregation = ["pooled" "mean-fold"]
+                try
+                    patworks.modelSelection.crossValidate(template,X,y,FoldIDs=folds, ...
+                        Scoring="rpd",Aggregation=aggregation,NJobs=1);
+                    testCase.verifyFail("An infinite RPD was accepted (" + aggregation + ").");
+                catch problem
+                    testCase.verifyEqual(string(problem.identifier),"patworks:modelSelection:InvalidScore");
+                    testCase.verifySubstring(string(problem.message),"zero error");
+                end
+            end
+            cv = patworks.modelSelection.crossValidate(template,X,y,FoldIDs=folds,Scoring="rmse",NJobs=1);
+            testCase.verifyEqual(cv.Score,0);
+        end
     end
 end

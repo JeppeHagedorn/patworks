@@ -48,6 +48,29 @@ classdef ExportCoverageTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(numel(classes), 50, "Too few preprocessing classes were found.");
         end
 
+        function everyVariableSelectorIsExported(testCase)
+            % exportPlan lists the selectors by name, so a new Selector
+            % subclass would be refused at export: it must be added there
+            % (and to testSupport.exportCases) or the plan generalised.
+            selectors = ExportCoverageTest.selectorClasses(testCase.Root);
+            exported = ExportCoverageTest.exportedClasses(testCase.Root);
+            testCase.verifyGreaterThan(numel(selectors), 5, "Too few selector classes were found.");
+            testCase.verifyEmpty(setdiff(selectors, exported), ...
+                "Variable selectors with no exporter: add them to the selector case in exportPlan: " + ...
+                strjoin(setdiff(selectors, exported), ", "));
+        end
+
+        function exportedClassesComeFromCaseLabelsOnly(testCase)
+            % A class named only in a message (not a case label) is not
+            % counted as exported.
+            text = "switch name" + newline + "    case {""patworks.a.One"", ..." + newline + ...
+                "            ""patworks.a.Two""}" + newline + "    case ""patworks.a.Three""" + newline + ...
+                "    otherwise" + newline + "        error('x', ""patworks.a.Refused is not supported"");" + ...
+                newline + "end";
+            testCase.verifyEqual(ExportCoverageTest.caseLabelClasses(text), ...
+                ["patworks.a.One"; "patworks.a.Three"; "patworks.a.Two"]);
+        end
+
         function everyExportedClassExists(testCase)
             % The names in the exporters are real, concrete classes.
             for name = ExportCoverageTest.exportedClasses(testCase.Root).'
@@ -121,13 +144,34 @@ classdef ExportCoverageTest < matlab.unittest.TestCase
             end
         end
 
+        function names = selectorClasses(root)
+            % Concrete subclasses of patworks.featureSelection.internal.Selector.
+            listing = dir(fullfile(root, "+patworks", "+featureSelection", "*.m"));
+            names = strings(0, 1);
+            for k = 1:numel(listing)
+                name = "patworks.featureSelection." + erase(string(listing(k).name), ".m");
+                info = meta.class.fromName(name);
+                if ~isempty(info) && ~info.Abstract && ...
+                        any(string(superclasses(char(name))) == "patworks.featureSelection.internal.Selector")
+                    names(end + 1, 1) = name; %#ok<AGROW>
+                end
+            end
+        end
+
         function names = exportedClasses(root)
-            % Every class the export plan names: steps it maps itself and
-            % the row stages of exportRowStage.
+            % Every class a case label of the export plan names: steps it
+            % maps itself and the row stages of exportRowStage.
             io = fullfile(root, "+patworks", "+io", "+internal");
             text = string(fileread(fullfile(io, "exportPlan.m"))) + newline + ...
                 string(fileread(fullfile(io, "exportRowStage.m")));
-            tokens = regexp(text, '"(patworks\.[\w.]+)"', 'tokens');
+            names = ExportCoverageTest.caseLabelClasses(text);
+        end
+
+        function names = caseLabelClasses(text)
+            % patworks.* names inside case labels (a quoted name or a
+            % brace list, which may continue over several lines).
+            labels = regexp(text, 'case\s*(\{[^}]*\}|"[^"]*")', 'match');
+            tokens = regexp(strjoin(string(labels), " "), '"(patworks\.[\w.]+)"', 'tokens');
             names = unique(string(cellfun(@(t) t{1}, tokens, 'UniformOutput', false)));
             names = names(:);
         end

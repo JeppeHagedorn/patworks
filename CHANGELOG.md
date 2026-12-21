@@ -24,7 +24,9 @@ All notable changes to **PATworks** are documented in this file.
   terms come from the shared metrics kernel (`agreementMoments`), so RPD is
   unit- and offset-stable. `"rpdc"`, `"rpdcv"` and `"rpdp"` label the set
   (calibration, pooled out-of-fold, test). Every table, report and window
-  that shows RPD says SD/RMSE (docs/VALIDATION.md).
+  that shows RPD says SD/RMSE (docs/VALIDATION.md). An exact fit gives RPD
+  Inf; `Scoring="rpd"` then stops with `InvalidScore`, since an infinite
+  score cannot be ranked.
 - **Standalone Python and Java export of fitted models**
   (`patworks.io.exportModel`, `patworks.io.exportBundle`): every fitted
   preprocessing class, the variable selectors, PLS, PCR, MLR, PCA, SVR,
@@ -39,8 +41,12 @@ All notable changes to **PATworks** are documented in this file.
   neither Python nor Java. `PortableExportRuntimeTest` runs the generated
   Python and Java verifiers of one case per exportable class on CI (the
   validate jobs now install Python 3.12 and a Temurin 17 JDK), and
-  `ExportCoverageTest` fails when a preprocessing class has no exporter or
-  a row operation lacks a Python or Java implementation.
+  `ExportCoverageTest` fails when a preprocessing class or variable
+  selector has no exporter or a row operation lacks a Python or Java
+  implementation. Overflow in the generated Python (for example `10^-v`)
+  raises the same `ValueError` as any nonfinite input, as Java raises
+  `IllegalArgumentException`. The validate jobs also run the verifier
+  driver's own tests (`tools/test_verifyExportBundles.py`).
 - `patworks.doctor`: which copy of PATworks MATLAB resolves (current folder,
   several roots, mixed providers), without changing the path, folder or
   preferences (docs/INSTALLATION.md).

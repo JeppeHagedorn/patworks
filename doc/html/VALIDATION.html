@@ -176,6 +176,11 @@ bias-corrected denominator, specify <code>Denominator=&quot;sep&quot;</code> and
 convention explicitly (SD/SEP). It can hide systematic prediction bias.
 <code>regressionStatistics</code>, <code>patworks.report.calibration</code>, <code>patworks.plot.predicted</code>,
 <code>summarizeWorkflow</code> and the Model and Validation windows report SD/RMSE.</p>
+<p>An exact fit (zero error) gives <code>RPD = Inf</code>, and <code>NaN</code> when the references
+are constant as well. Reports show Inf next to an RMSE of 0. <code>crossValidate</code>
+and the searches cannot rank an infinite score, so <code>Scoring=&quot;rpd&quot;</code> or
+<code>&quot;rpdsep&quot;</code> stops with <code>patworks:modelSelection:InvalidScore</code> when any scored
+fold (or the pooled predictions) has zero error; use <code>Scoring=&quot;rmse&quot;</code> there.</p>
 <h2 id="estimate-the-error-of-a-tuned-model-nested-cv">Estimate the error of a tuned model: nested CV</h2>
 <p>If CV also chose the preprocessing, the variables or the number of LVs, the
 best CV score is a <em>selection</em> score: it is optimistically biased (Varma and

@@ -51,6 +51,13 @@ function result = finalizeCVScore(result,splits,y,weights,aggregation,pooledPrec
     if aggregation=="pooled"
         result.Score = result.PooledScore;
         if ~isnumeric(result.Score) || ~isreal(result.Score) || ~isscalar(result.Score) || ~isfinite(result.Score)
+            if isnumeric(result.Score) && isscalar(result.Score) && isreal(result.Score) && ...
+                    result.Score == Inf && ~isa(scorer,'function_handle') && ...
+                    startsWith(lower(string(scorer)),"rpd")
+                error('patworks:modelSelection:InvalidScore', ...
+                    ['RPD is infinite because the predictions match the references exactly ' ...
+                     '(zero error), so it cannot be ranked. Score this model with "rmse".']);
+            end
             error('patworks:modelSelection:InvalidScore','The pooled scoring rule must produce one finite real scalar.');
         end
     end
