@@ -1527,7 +1527,7 @@ classdef WorkflowState
             %       patworks.app.Workbench/importData
             arguments
                 file {mustBeTextScalar, mustBeNonzeroLengthText}
-                options.ResponseColumns = []
+                options.ResponseColumns {mustBeA(options.ResponseColumns, ["string" "char" "cell" "double"])} = []
                 options.AxisName {mustBeTextScalar} = ""
                 options.AxisUnits {mustBeTextScalar} = ""
                 options.Method {mustBeTextScalar, mustBeMember(options.Method, ...

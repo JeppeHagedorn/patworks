@@ -417,6 +417,49 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.cancelRun();   % nothing running: nothing happens
         end
 
+        function curveLegendIsOneObjectAcrossSharedPathRuns(testCase)
+            % The curve legend is made once and its entries swapped in
+            % place, across a cancelled shared-path PLS run (the values
+            % left pending are used by the next run), the completed run,
+            % and a switch to a 2-D grid and back; the curve is the
+            % crossValidate of each value.
+            [data, cal] = beer();
+            app = testCase.launch(data);
+            legendShown = app.Axes.Curve.Legend;
+            testCase.verifyNotEmpty(legendShown);
+            app.ProgressFcn = @(w, k, ~) pressEscapeAt(w, k, 2);
+            app.runCrossValidation();
+            testCase.verifyTrue(startsWith(app.Status, "Cancelled: 2 of 10 values"), app.Status);
+            testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
+            counter = newCounter();
+            app.ProgressFcn = @(~, ~, ~) bump(counter);
+            app.runCrossValidation();
+            testCase.verifyEqual(counted(counter), 8, 'The values done are not run again.');
+            testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
+            testCase.verifyEqual(string(legendShown.String(1)), "RMSECV");
+            testCase.verifyEqual(string(legendShown.Location), "northoutside");
+            testCase.verifyTrue(all(isvalid(legendShown.PlotChildren)));
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            y = cal.Y(:, 1);
+            for k = [1 3 10]
+                model = patworks.Pipeline({patworks.regression.PLS(NumComponents=k, Scale=false)});
+                cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(app.Curve.RMSECV(k), cv.Score);
+            end
+            testCase.verifyEqual(control(app, 'RMSECV').YData(:), app.Curve.RMSECV);
+
+            app.setModel("LSSVM");
+            app.setTuning2D(true);
+            app.setGrid(-1, 1, 2);
+            app.setGrid2(0.5, 1.5, 2);
+            app.runCrossValidation();
+            testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
+            testCase.verifyEqual(string(legendShown.String), ["Chosen" "Lowest RMSECV"]);
+            app.setTuning2D(false);
+            testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
+            testCase.verifyEqual(string(legendShown.String(1)), "RMSECV");
+        end
+
         function clickingAPointNamesTheSample(testCase)
             % The sample plots are ScatterViews: a click (press and release
             % without moving) names the nearest point in both plots.

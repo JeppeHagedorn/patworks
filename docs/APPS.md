@@ -142,7 +142,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
-| `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state, keep what it hands back, show stale stages and the assembled script | the `patworks.app.WorkflowState` |
+| `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 Every window follows the same rules below.
 
@@ -2011,9 +2011,12 @@ Explore, CV scheme, Preprocessing, Variable selection, Model /
 Classification, Diagnostics and Validation. Each shows its status (*not
 started*, *done*, *stale* in coral, *skipped* when a later stage is set
 without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
-0.41") and **Open** and **Clear**. The main area has two tabs.
-**Summary** (shown first; `summary(wb)` is the same as a table) gives each
-stage's key outputs as stored in the workflow: the data (spectra and
+0.41") and **Open** and **Clear** (the Model / Classification row has
+**Model**, **Classify** and **Compare**). The main area has two tabs.
+**Summary** (shown first; `summary(wb)` is the same as a table) starts
+with one line of key figures (the model and its tuning value, RMSEC,
+RMSECV, RMSEP and the flagged scans; coral when the model stage is
+stale) and gives each stage's key outputs as stored in the workflow: the data (spectra and
 variables kept of the original, axis range, the response, the excluded
 scans with their reasons and the cut ranges, and the file it was read
 from), the splits design and the rows validated per split, the recipe
@@ -2022,8 +2025,9 @@ and RMSEC, RMSECV and RMSEP (from the CV curve the Model window handed
 back, the CV and a current Validation stage), the scans Diagnostics
 flagged and the Validation statistics table. With a model it also draws
 a small CV curve (the chosen value marked) and the CV predictions against
-the reference (test rows from Validation as orange squares), just after
-the window shows so the first frame stays quick. A stale stage is in
+the reference (test rows from Validation as orange squares), one over the
+other beside the text (so at 1280 × 800 they are in view without
+scrolling), just after the window shows so the first frame stays quick. A stale stage is in
 coral there too ("stale: its inputs changed, reopen it to update"; the
 plots' titles say "(stale)"). **Script** is the assembled script,
 read-only: `generateCode(wb)`, the script of the
@@ -2083,6 +2087,52 @@ and the window keeps its changes as not handed back. Closing the workbench
 closes its windows, and asks first when one holds changes that were not
 handed back; after **Close all** it asks about the workbench's own changes
 (**Use workflow and close**) as when no window holds any.
+
+**Compare** on the Model / Classification row opens
+[Compare](#compare) on the curated data and the workflow's splits (its
+default design when there is no splits stage yet). The candidate you hand
+back sets two stages in one undoable step: its recipe becomes the
+Preprocessing stage, then its model, fit and CV the model stage, as a
+Model result (`setRecipe`, then `accept(ws, "Model", r)`). The model was
+made with that very recipe, so it is current; an upstream change while
+Compare was open makes it stale, as for every window. Compare's `Restore`
+is kept with the model stage: **Compare** reopens as it was (its CV
+results kept), **Model** opens fresh, and Preprocessing reopens on the
+recipe alone (`setRecipe` keeps no Restore). Compare puts each recipe
+straight before the model, so it is off (its tooltip says why, and
+`open(wb, "model", Window="Compare")` raises `patworks:app:NotAvailable`)
+for a classification task and when the Variable selection stage holds a
+selector; a decision against a selection keeps it on. Clear that stage
+first to compare recipes.
+
+**Predict new data…** (`openPredict(wb, newData)`) opens
+[Predict](#predict) on the fitted regression model of the model stage,
+with the calibration rows it was fitted on (`wb.Workflow.Calibration`),
+its response and its CV, so the T², Q, range and chart checks use the
+workflow's own calibration. `newData` is a `SpectralData` or a file name;
+the button picks a file and reads it as **Import…** does
+(`WorkflowState.fromFile`: `patworks.io`, the numeric table columns
+besides the spectra as responses). The new data's response of the same
+name as the modelled one, if it has it, is the reference (RMSEP, bias,
+SEP; `Reference=` to give one or `[]` for none); `Order=` is passed on.
+The button is off, with the reason in its tooltip, until the model stage
+holds a current regression model (`openPredict` raises
+`patworks:app:NoModel`, `patworks:app:NotAvailable` when it is stale, and
+`patworks:app:Task` for a classifier). Predict is not a stage: nothing it
+shows is stored in the workflow or written in its script (Predict's own
+**Copy as code** reproduces it), one Predict window is open at a time,
+and closing the workbench closes it.
+
+```matlab
+d = patworks.datasets.load("beer");
+ws = useDefaultSplits(patworks.app.WorkflowState(d.role("calibration"), DataName="cal"));
+model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)});
+ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+app = openPredict(wb, d.role("test"));   % the test rows' references give RMSEP, bias and SEP
+r = result(app);                         % Predictions, Flags, Limits, Statistics
+close(wb)                                % closes Predict too
+```
 
 The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage

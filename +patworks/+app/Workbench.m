@@ -22,6 +22,24 @@ classdef Workbench < patworks.app.internal.AppWindow
     %   (importData) reads spectra from a file and starts the workflow on
     %   them; the script then begins with that patworks.io call.
     %
+    %   Compare (on the Model / Classification row) cross-validates
+    %   preprocessing recipes x models on the workflow's splits; the
+    %   candidate it hands back sets two stages at once, the recipe and
+    %   the model (one undoable step). It is off, with the reason in its
+    %   tooltip, for a classification task or when the Variable selection
+    %   stage holds a selector (Compare puts each recipe straight before
+    %   the model). Its Restore is kept with the model stage, so Compare
+    %   reopens as it was while the Preprocessing window reopens on the
+    %   recipe alone.
+    %
+    %   Predict new data… (openPredict) applies the workflow's fitted
+    %   regression model to new spectra in patworks.app.Predict, with
+    %   the calibration rows and the CV of the model stage for the T², Q,
+    %   range and chart checks. New data come from a file read with
+    %   patworks.io, as Import… reads it, or from a SpectralData. Predict
+    %   is not a stage: what it shows is not stored in the workflow and is
+    %   not in the script (its own Copy as code writes it).
+    %
     %   WB = patworks.app.Workbench(Workflow=WS) opens the workbench on a
     %   patworks.app.WorkflowState WS, for example one read back with
     %   patworks.app.WorkflowState.load.
@@ -59,10 +77,17 @@ classdef Workbench < patworks.app.internal.AppWindow
     %       open(WB, STAGE, Window=W) - open the window of STAGE ("data",
     %                         "explore", "splits", "recipe", "selection",
     %                         "model", "diagnostics", "validation"; the
-    %                         last two need a fitted model; W "Model" or
-    %                         "Classification" for
+    %                         last two need a fitted model; W "Model",
+    %                         "Classification" or "Compare" for
     %                         the model stage, default by the task) and
     %                         return it; an open one is brought to the front
+    %       openPredict(WB, NEWDATA) - open patworks.app.Predict on the
+    %                         workflow's fitted regression model and
+    %                         NEWDATA (a patworks.SpectralData or a file
+    %                         name read with patworks.io); Reference=
+    %                         (default "auto": the modelled response of
+    %                         NEWDATA when it has it) and Order= as for
+    %                         Predict
     %       clearStage(WB, STAGE)  - forget a stage (undoable)
     %       reviewFlags(WB, C)     - open Data with the current curation
     %                         merged with the proposal C (a patworks.Curation
@@ -311,6 +336,82 @@ classdef Workbench < patworks.app.internal.AppWindow
             end
         end
 
+        function app = openPredict(obj, newData, options)
+            %openPredict - Apply the workflow's model to new data in the Predict window
+            %   APP = openPredict(WB, NEWDATA) opens patworks.app.Predict
+            %   with the fitted model of the model stage, the calibration
+            %   rows it was fitted on (WB.Workflow.Calibration), its
+            %   response and the CV of the stage. NEWDATA is a
+            %   patworks.SpectralData, or the name of a file read as
+            %   Import… reads one (WorkflowState.fromFile: patworks.io,
+            %   numeric table columns besides the spectra as responses).
+            %   Predict… in the sidebar picks the file with a dialog (a
+            %   visible window only). The model stage must hold a current
+            %   regression model (patworks:app:NoModel,
+            %   patworks:app:NotAvailable when stale, patworks:app:Task for
+            %   a classifier). Nothing is stored in the workflow; one
+            %   Predict window is open at a time (patworks:app:WindowsOpen).
+            %
+            %   Options:
+            %       Reference - reference values of the new rows, [] for
+            %                   none, or "auto" (default): NEWDATA's
+            %                   response of the same name as the modelled
+            %                   one (else the same column when NEWDATA has
+            %                   as many responses as the data)
+            %       Order     - as Order= of patworks.app.Predict
+            %
+            %   See also patworks.app.Predict, importData
+            arguments
+                obj (1,1) patworks.app.Workbench
+                newData
+                options.Reference = "auto"
+                options.Order = []
+            end
+            obj.requireWindow();
+            obj.requireData();
+            ws = obj.Workflow;
+            if ws.Task ~= "regression"
+                error('patworks:app:Task', ['Predict applies a regression model: the task is ' ...
+                    'classification (use Validation for a classifier).']);
+            end
+            requireFitted(ws, "Predict");
+            if ws.isStale("model")
+                error('patworks:app:NotAvailable', ['The model stage is stale: reopen Model so that ' ...
+                    'the model fits the current calibration rows, then predict.']);
+            end
+            index = obj.childIndex("predict");
+            if index > 0
+                error('patworks:app:WindowsOpen', ...
+                    'Predict is open: close it before predicting other data.');
+            end
+            if (ischar(newData) || isstring(newData)) && isscalar(string(newData))
+                newData = patworks.app.WorkflowState.fromFile(newData, ResponseColumns="auto").Original;
+            end
+            reference = options.Reference;
+            if (ischar(reference) || isstring(reference)) && isequal(string(reference), "auto")
+                reference = referenceFor(ws, newData);
+            end
+            args = {'Calibration', ws.Calibration, 'Response', ws.Response};
+            if ~isempty(ws.CV)
+                args = [args, {'CV', ws.CV}];
+            end
+            if ~isempty(reference)
+                args = [args, {'Reference', reference}];
+            end
+            if ~isempty(options.Order)
+                args = [args, {'Order', options.Order}];
+            end
+            app = patworks.app.Predict(ws.Fitted, newData, args{:}, 'Position', obj.childPosition(), ...
+                'Visible', obj.childVisible(), 'VariableName', "newData", 'FittedName', "fitted", ...
+                'CalibrationName', "cal");
+            listeners = {listener(app, 'Committed', @(~, event) obj.onCommitted("predict", event)), ...
+                listener(app.Figure, 'ObjectBeingDestroyed', @(~, ~) obj.onChildClosed("predict"))};
+            obj.Children(end+1) = struct('Key', "predict", 'Window', "Predict", 'App', app, ...
+                'Stamps', [], 'Listeners', {listeners});
+            obj.refreshView("Opened Predict");
+            obj.focusChild(app);
+        end
+
         function value = summary(obj)
             %summary - The outputs of every stage, as the Summary tab shows them
             %   T = summary(WB) has one row per stage: Stage, Label, Status
@@ -347,7 +448,10 @@ classdef Workbench < patworks.app.internal.AppWindow
             %   kept: when you press its primary button, the result is
             %   accepted with them (a stage whose inputs changed meanwhile
             %   is stale at once). APP = open(WB, "model", Window=W) opens
-            %   "Model" or "Classification" (default: by the task). A stage
+            %   "Model", "Classification" or "Compare" (default: by the
+            %   task; Compare is regression only and needs a workflow
+            %   without a variable selector, else
+            %   patworks:app:NotAvailable). A stage
             %   whose window is open is not opened again: that window is
             %   brought to the front and returned. Stages that are not
             %   available yet raise patworks:app:NotAvailable.
@@ -561,10 +665,11 @@ classdef Workbench < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Workbench
                 file {mustBeTextScalar, mustBeNonzeroLengthText}
-                options.ResponseColumns = []
+                options.ResponseColumns {mustBeA(options.ResponseColumns, ["string" "char" "cell" "double"])} = []
                 options.AxisName {mustBeTextScalar} = ""
                 options.AxisUnits {mustBeTextScalar} = ""
-                options.Method {mustBeTextScalar} = "auto"
+                options.Method {mustBeTextScalar, mustBeMember(options.Method, ...
+                    ["auto", "jcamp", "spc", "opus", "mrspectra", "table", "text"])} = "auto"
                 options.DataName {mustBeTextScalar} = ""
                 options.Task {mustBeTextScalar, mustBeMember(options.Task, ["regression", "classification"])} = "regression"
                 options.Response (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = 1
@@ -681,7 +786,16 @@ classdef Workbench < patworks.app.internal.AppWindow
                 set(ui.Status, 'Text', char(text), 'FontColor', color, 'Tooltip', char(text));
                 available = entry.Available && hasData;
                 for b = 1:numel(ui.Open)
-                    set(ui.Open{b}, 'Enable', matlab.lang.OnOffSwitchState(available));
+                    reason = "";
+                    if available
+                        reason = windowReason(ws, entry.Windows(min(b, numel(entry.Windows))));
+                    end
+                    tip = ui.Tips(b);
+                    if reason ~= ""
+                        tip = reason;
+                    end
+                    set(ui.Open{b}, 'Enable', matlab.lang.OnOffSwitchState(available && reason == ""), ...
+                        'Tooltip', char(tip));
                 end
                 set(ui.Clear, 'Enable', matlab.lang.OnOffSwitchState(available && ...
                     ismember(status, ["done" "stale"])));
@@ -696,6 +810,12 @@ classdef Workbench < patworks.app.internal.AppWindow
             hasProposal = ~isempty(proposal);
             obj.UI.Review.Enable = matlab.lang.OnOffSwitchState(hasProposal);
             obj.UI.Save.Enable = matlab.lang.OnOffSwitchState(hasData);
+            reason = predictReason(ws);
+            tip = "Apply the fitted model to new spectra from a file (Predict: T², Q, range and chart checks)";
+            if reason ~= ""
+                tip = reason;
+            end
+            set(obj.UI.Predict, 'Enable', matlab.lang.OnOffSwitchState(reason == ""), 'Tooltip', char(tip));
             if hasProposal
                 obj.UI.Review.Tooltip = sprintf('Open Data with the %d flagged scan(s) shown excluded for review', ...
                     height(proposal.ExcludedSamples));
@@ -780,6 +900,8 @@ classdef Workbench < patworks.app.internal.AppWindow
                 "Open", "Open the stage's window on the current state"; ...
                 "Clear", "Forget the stage (Undo brings it back)"; ...
                 "Import…", "Start the workflow on the spectra of a file"; ...
+                "Compare", "Recipes × models on the same splits: sets Preprocessing and Model"; ...
+                "Predict new data…", "Apply the fitted model to new spectra (not stored)"; ...
                 "Summary", "Each stage's outputs; stale stages in coral"; ...
                 "Script", "Read-only: select and copy, or Copy as code"];
         end
@@ -827,8 +949,10 @@ classdef Workbench < patworks.app.internal.AppWindow
             % One grid for every stage (two rows each: name and buttons,
             % then the status): a grid per stage made the window slow to
             % open.
-            side.RowHeight = [repmat({T.RowHeight, 'fit'}, 1, count), {T.HeadingHeight, T.RowHeight, T.RowHeight}];
-            side.ColumnWidth = {'1x', 'fit', 'fit', 'fit'};
+            side.RowHeight = [repmat({T.RowHeight, 'fit'}, 1, count), ...
+                {T.HeadingHeight, T.RowHeight, T.RowHeight, T.RowHeight}];
+            % Name, up to three window buttons, Clear.
+            side.ColumnWidth = {'1x', 'fit', 'fit', 'fit', 'fit'};
             side.RowSpacing = 2;
             side.ColumnSpacing = 4;
             side.Scrollable = 'on';
@@ -836,49 +960,55 @@ classdef Workbench < patworks.app.internal.AppWindow
             for k = 1:count
                 entry = obj.Registry(k);
                 row = 2 * k - 1;
-                name = uilabel(side, 'Text', sprintf(' %d  %s', k, entry.Label), 'FontName', T.FontName, ...
-                    'FontWeight', 'bold', 'FontColor', T.Text, 'Tag', char("StageName_" + entry.Key));
+                name = uilabel(side, 'Text', sprintf(' %d  %s', k, entry.Short), 'FontName', T.FontName, ...
+                    'FontWeight', 'bold', 'FontColor', T.Text, 'Tag', char("StageName_" + entry.Key), ...
+                    'Tooltip', char(entry.Label));
                 name.Layout.Row = row;
                 name.Layout.Column = 1;
                 labels = entry.Buttons;
                 buttons = cell(1, numel(labels));
+                tips = strings(1, numel(labels));
                 for b = 1:numel(labels)
                     windowName = entry.Windows(min(b, numel(entry.Windows)));
                     tip = "Open " + windowName + " on the current state";
+                    if windowName == "Compare"
+                        tip = "Compare preprocessing recipes × models on the same splits; the candidate you use sets Preprocessing and Model";
+                    end
                     if ~entry.Available
                         tip = entry.Reason;
                     end
+                    tips(b) = tip;
                     buttons{b} = uibutton(side, 'Text', labels(b), 'FontSize', T.FontSize, ...
                         'Tag', char("Open_" + entry.Key + "_" + b), 'Tooltip', char(tip), ...
                         'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.openFromButton(k, windowName)));
                     buttons{b}.Layout.Row = row;
-                    buttons{b}.Layout.Column = 4 - numel(labels) + b - 1;
+                    buttons{b}.Layout.Column = 5 - numel(labels) + b - 1;
                 end
                 clearButton = uibutton(side, 'Text', 'Clear', 'FontSize', T.FontSize, ...
                     'Tag', char("Clear_" + entry.Key), 'Tooltip', 'Forget this stage (Undo brings it back)', ...
                     'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.clearStage(entry.Key)));
                 clearButton.Layout.Row = row;
-                clearButton.Layout.Column = 4;
+                clearButton.Layout.Column = 5;
                 status = uilabel(side, 'Text', '', 'FontName', T.FontName, 'FontSize', T.StatusFontSize, ...
                     'FontColor', T.MutedText, 'WordWrap', 'on', 'VerticalAlignment', 'top', ...
                     'Tag', char("StageStatus_" + entry.Key));
                 status.Layout.Row = row + 1;
-                status.Layout.Column = [1 4];
+                status.Layout.Column = [1 5];
                 obj.UI.Stages{k} = struct('Name', name, 'Open', {buttons}, 'Clear', clearButton, ...
-                    'Status', status);
+                    'Status', status, 'Tips', tips);
             end
             first = 2 * count;
-            heading = T.heading(side, 'Flags and files');
+            heading = T.heading(side, 'Flags, files and new data');
             heading.Layout.Row = first + 1;
-            heading.Layout.Column = [1 4];
+            heading.Layout.Column = [1 5];
             obj.UI.Review = uibutton(side, 'Text', 'Review flags in Data', 'Tag', 'ReviewFlags', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.reviewFlags()));
             obj.UI.Review.Layout.Row = first + 2;
-            obj.UI.Review.Layout.Column = [1 4];
+            obj.UI.Review.Layout.Column = [1 5];
             files = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', '1x'}, 'Padding', [0 0 0 0], ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
             files.Layout.Row = first + 3;
-            files.Layout.Column = [1 4];
+            files.Layout.Column = [1 5];
             obj.UI.Import = uibutton(files, 'Text', 'Import…', 'Tag', 'ImportData', ...
                 'Tooltip', 'Read spectra from a file (CSV, Excel, JCAMP-DX, SPC, OPUS) and start the workflow on them', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.importFromDialog()));
@@ -888,6 +1018,10 @@ classdef Workbench < patworks.app.internal.AppWindow
             uibutton(files, 'Text', 'Open…', 'Tag', 'LoadWorkflow', ...
                 'Tooltip', 'Open a workflow saved before', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.loadFromDialog()));
+            obj.UI.Predict = uibutton(side, 'Text', 'Predict new data…', 'Tag', 'PredictNewData', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.predictFromDialog()));
+            obj.UI.Predict.Layout.Row = first + 4;
+            obj.UI.Predict.Layout.Column = [1 5];
 
             % The main area: the Summary of the stages (default) and the
             % assembled script. The Summary plots are made when first needed.
@@ -895,13 +1029,22 @@ classdef Workbench < patworks.app.internal.AppWindow
                 'SelectionChangedFcn', @(~, ~) obj.guarded(@() obj.onTabChanged()));
             summaryTab = uitab(tabs, 'Title', 'Summary', 'Tag', 'SummaryTab', 'BackgroundColor', T.Background);
             scriptTab = uitab(tabs, 'Title', 'Script', 'Tag', 'ScriptTab', 'BackgroundColor', T.Background);
-            page = uigridlayout(summaryTab, [2 1], 'RowHeight', {'fit', 0}, 'ColumnWidth', {'1x'}, ...
-                'Padding', [3 2 3 2] * T.Spacing, 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background, ...
-                'Scrollable', 'on', 'Tag', 'SummaryPage');
+            % The key figures in one line on top, then the stages' text
+            % with the plots beside it (column 2, width 0 without them),
+            % so at 1280 x 800 the plots are above the fold.
+            page = uigridlayout(summaryTab, [2 2], 'RowHeight', {'fit', 'fit'}, 'ColumnWidth', {'1x', 0}, ...
+                'Padding', [3 2 3 2] * T.Spacing, 'RowSpacing', T.Spacing, 'ColumnSpacing', 2 * T.Spacing, ...
+                'BackgroundColor', T.Background, 'Scrollable', 'on', 'Tag', 'SummaryPage');
+            obj.UI.KeyFigures = uilabel(page, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', ...
+                'VerticalAlignment', 'top', 'FontName', T.FontName, 'FontSize', T.FontSize + 1, ...
+                'FontColor', T.Text, 'Tag', 'SummaryKeyFigures');
+            obj.UI.KeyFigures.Layout.Row = 1;
+            obj.UI.KeyFigures.Layout.Column = [1 2];
             obj.UI.SummaryText = uilabel(page, 'Text', '', 'Interpreter', 'html', 'WordWrap', 'on', ...
                 'VerticalAlignment', 'top', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
                 'FontColor', T.Text, 'Tag', 'SummaryText');
-            obj.UI.SummaryText.Layout.Row = 1;
+            obj.UI.SummaryText.Layout.Row = 2;
+            obj.UI.SummaryText.Layout.Column = 1;
             obj.UI.SummaryPage = page;
             obj.UI.SummaryPlots = [];
             obj.UI.Tabs = tabs;
@@ -961,6 +1104,10 @@ classdef Workbench < patworks.app.internal.AppWindow
                     entry.Label, strjoin(entry.Windows, " or "), windowName);
             end
             windowName = entry.Windows(match);
+            reason = windowReason(obj.Workflow, windowName);
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s is not available here: %s', windowName, reason);
+            end
         end
 
         function app = launch(obj, k, windowName, ws)
@@ -986,6 +1133,16 @@ classdef Workbench < patworks.app.internal.AppWindow
         function onCommitted(obj, key, event)
             % A stage window handed back: accept its result (undoable).
             if ~isvalid(obj) || obj.IsClosed
+                return
+            end
+            if key == "predict"
+                % Predict is not a stage: nothing is stored.
+                count = 0;
+                if isstruct(event.Result) && isfield(event.Result, 'Predictions')
+                    count = height(event.Result.Predictions);
+                end
+                obj.setStatus(sprintf(['Predict handed back %d prediction(s): result(app) of the ' ...
+                    'Predict window has them (not stored in the workflow).'], count));
                 return
             end
             try
@@ -1232,6 +1389,25 @@ classdef Workbench < patworks.app.internal.AppWindow
                 event.SelectedOptionIndex)));
         end
 
+        function predictFromDialog(obj)
+            % Predict new data…: pick a file of new spectra (patworks.io,
+            % as Import… reads one) and open Predict on it.
+            obj.requireDialog("Predict new data…", "openPredict(wb, newData)");
+            obj.requireData();
+            reason = predictReason(obj.Workflow);
+            if reason ~= ""
+                error('patworks:app:NotAvailable', '%s', reason);
+            end
+            filters = {'*.csv;*.tsv;*.txt;*.xlsx;*.xls;*.xlsm;*.jdx;*.dx;*.jcamp;*.spc;*.opus;*.mrspectra', ...
+                'Spectra files'; '*.*', 'All files (OPUS: .0, .1, ...)'};
+            [file, folder] = uigetfile(filters, 'New spectra to predict');
+            figure(obj.Figure);
+            if isequal(file, 0)
+                return
+            end
+            obj.openPredict(string(fullfile(folder, file)));
+        end
+
         function onImportAnswer(obj, path, candidates, choice)
             if choice == 1
                 obj.importData(path, ResponseColumns=candidates);
@@ -1261,6 +1437,10 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.SummaryText.Text, html)
                 obj.UI.SummaryText.Text = html;
             end
+            figures = keyFiguresHtml(ws);
+            if ~strcmp(obj.UI.KeyFigures.Text, figures)
+                obj.UI.KeyFigures.Text = figures;
+            end
             key = summaryPlotKey(ws);
             if isequal(key, obj.SummaryKey)
                 return
@@ -1277,10 +1457,10 @@ classdef Workbench < patworks.app.internal.AppWindow
                 obj.UI.SummaryPlots = buildSummaryPlots(obj.UI.SummaryPage);
             end
             if show
-                obj.UI.SummaryPage.RowHeight = {'fit', 260};
+                obj.UI.SummaryPage.ColumnWidth = {'1.2x', '1x'};
                 drawSummaryPlots(obj.UI.SummaryPlots, ws);
             else
-                obj.UI.SummaryPage.RowHeight = {'fit', 0};
+                obj.UI.SummaryPage.ColumnWidth = {'1x', 0};
             end
         end
 
@@ -1335,24 +1515,29 @@ function registry = stageRegistry()
         stageEntry("recipe", "Preprocessing", "recipe", "Preprocessing", "Open", @launchPreprocessing, @acceptResult, @recipeSummary)
         stageEntry("selection", "Variable selection", "selection", "VariableSelection", "Open", ...
             @launchVariableSelection, @acceptWithSplits, @selectionSummary)
-        stageEntry("model", "Model / Classification", "model", ["Model" "Classification"], ["Model" "Classify"], ...
-            @launchModel, @acceptWithSplits, @modelSummary)
+        stageEntry("model", "Model / Classification", "model", ["Model" "Classification" "Compare"], ...
+            ["Model" "Classify" "Compare"], @launchModel, @acceptModel, @modelSummary, "Model")
         stageEntry("diagnostics", "Diagnostics", "diagnostics", "Diagnostics", "Open", ...
             @launchDiagnostics, @acceptResult, @diagnosticsSummary)
         stageEntry("validation", "Validation", "validation", "Validation", "Open", ...
             @launchValidation, @acceptResult, @validationSummary)];
 end
 
-function entry = stageEntry(key, label, stage, windows, buttons, launch, accept, summary)
+function entry = stageEntry(key, label, stage, windows, buttons, launch, accept, summary, short)
+    % SHORT: the name in the sidebar when it differs from LABEL (a row
+    % with three buttons).
+    if nargin < 9
+        short = label;
+    end
     entry = struct('Key', string(key), 'Label', string(label), 'Stage', string(stage), ...
         'Windows', string(windows), 'Buttons', string(buttons), 'Launch', launch, 'Accept', accept, ...
-        'Summary', summary, 'Available', true, 'Reason', "");
+        'Summary', summary, 'Available', true, 'Reason', "", 'Short', string(short));
 end
 
 function entry = unavailableEntry(key, label, reason)
     entry = struct('Key', string(key), 'Label', string(label), 'Stage', "", ...
         'Windows', string(label), 'Buttons', "Open", 'Launch', [], 'Accept', [], ...
-        'Summary', [], 'Available', false, 'Reason', string(reason));
+        'Summary', [], 'Available', false, 'Reason', string(reason), 'Short', string(label));
 end
 
 % ---- launching: the inputs of each stage --------------------------------------
@@ -1399,6 +1584,13 @@ end
 function app = launchModel(ws, windowName, restore, common)
     % The curated data is modelled; Curation= only names the scans as the
     % curation does (counted over the original data).
+    if windowName == "Compare"
+        % Every recipe of Compare is put straight before the model: no
+        % recipe or selector of the workflow is passed (windowReason).
+        args = [{'Splits', ws.Splits, 'Curation', ws.Curation}, responseArgs(ws)];
+        app = patworks.app.Compare(ws.Data, args{:}, common{:}, VariableName="curated", Restore=restore);
+        return
+    end
     args = {'Recipe', ws.modelRecipe(), 'Splits', ws.Splits, 'Curation', ws.Curation};
     if windowName == "Classification"
         app = patworks.app.Classification(ws.Data, args{:}, common{:}, VariableName="curated", ...
@@ -1535,6 +1727,86 @@ function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
         end
     end
     ws = ws.accept(windowName, result, InputStamps=stamps);
+end
+
+function [ws, stamps] = acceptModel(ws, windowName, result, stamps)
+    if windowName == "Compare"
+        [ws, stamps] = acceptCompare(ws, result, stamps);
+    else
+        [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps);
+    end
+end
+
+function [ws, stamps] = acceptCompare(ws, result, stamps)
+    % Compare sets two stages in one step: the recipe of the chosen
+    % candidate (setRecipe), then the model, its fit and CV, as a Model
+    % result. STAMPS are the model stage's inputs when Compare opened;
+    % the recipe stage's input (the columns) is one of them. The model
+    % was made with the recipe just set, so that is its recipe input.
+    % Compare's Restore is kept with the model stage (accept), the
+    % recipe stage has none (setRecipe clears it).
+    if ~(isstruct(result) && isscalar(result) && isfield(result, 'Model') && isfield(result, 'Recipe')) || ...
+            isempty(result.Model)
+        error('patworks:app:NoCandidate', 'Compare hands back a selected candidate: select one first.');
+    end
+    recipeTicket = [];
+    if isstruct(stamps) && isfield(stamps, 'columns')
+        recipeTicket = struct('columns', stamps.columns);
+    end
+    ws = ws.setRecipe(result.Recipe, InputStamps=recipeTicket);
+    if isstruct(stamps) && isfield(stamps, 'recipe')
+        current = ws.inputStamps("model");
+        stamps.recipe = current.recipe;
+    end
+    [ws, stamps] = acceptWithSplits(ws, "Model", result, stamps);
+end
+
+function reason = windowReason(ws, windowName)
+    % Why WINDOWNAME cannot open on the workflow WS ("" when it can).
+    reason = "";
+    if windowName ~= "Compare" || isempty(ws)
+        return
+    end
+    if ws.Task == "classification"
+        reason = "Compare cross-validates regression models; the task is classification.";
+    elseif ~isempty(ws.Selection.Step)
+        reason = "Compare puts each recipe straight before the model: clear the Variable selection stage first.";
+    end
+end
+
+function reason = predictReason(ws)
+    % Why Predict new data… is off ("" when it is on).
+    reason = "";
+    if isempty(ws)
+        reason = "No data yet: Import… a file first.";
+    elseif ws.Task ~= "regression"
+        reason = "Predict applies a regression model; the task is classification.";
+    elseif ws.status("model") == "empty"
+        reason = "Set the Model stage first: Predict applies its fitted model.";
+    elseif ws.status("model") == "stale"
+        reason = "The model stage is stale: reopen Model, then predict.";
+    end
+end
+
+function reference = referenceFor(ws, newData)
+    % The modelled response of NEWDATA: by name, else by column when it
+    % has as many responses as the workflow's data ([] when none).
+    reference = [];
+    if ~isa(newData, 'patworks.SpectralData') || isempty(newData.Y)
+        return
+    end
+    column = [];
+    names = string(ws.Original.ResponseNames);
+    newNames = string(newData.ResponseNames);
+    if numel(names) >= ws.Response && strlength(names(ws.Response)) > 0
+        column = find(newNames == names(ws.Response), 1);
+    end
+    if isempty(column) && size(newData.Y, 2) == size(ws.Original.Y, 2)
+        column = ws.Response;
+    end
+    if ~isempty(column)
+        reference = newData.Y(:, column);
+    end
 end
 
 function stamps = withoutSplits(stamps)
@@ -2010,6 +2282,51 @@ function html = summaryHtml(ws, table_)
     html = char(strjoin(parts, "<br><br>"));
 end
 
+function html = keyFiguresHtml(ws)
+    % One line on top of the Summary: the model, its tuning value, RMSEC,
+    % RMSECV and RMSEP (or the CV score) and the flagged scans, in coral
+    % when the model stage is stale.
+    T = patworks.app.internal.AppTheme;
+    if isempty(ws)
+        html = '<b>No data yet</b>: press Import… to read spectra from a file.';
+        return
+    end
+    if ws.status("model") == "empty"
+        html = char("<b>No model yet</b>: open Model / Classification (or Compare) " + ...
+            "for RMSECV, RMSEP and the plots.");
+        return
+    end
+    model = ws.Model;
+    last = model;
+    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
+        last = model.Steps{end};
+    end
+    parts = "<b>" + escapeHtml(shortName(last));
+    [name, value] = tuningOf(ws, last);
+    if name == "NumComponents" && isfinite(value)
+        parts = parts + " · " + sprintf('%g LV', value);
+    elseif strlength(name) > 0 && isfinite(value)
+        parts = parts + " · " + escapeHtml(name) + " " + sprintf('%g', value);
+    end
+    parts = parts + "</b>";
+    metrics = modelMetrics(ws);
+    for k = 1:size(metrics, 1)
+        parts(end+1) = escapeHtml(metrics(k, 1)) + " <b>" + metrics(k, 2) + "</b>"; %#ok<AGROW>
+    end
+    if ws.status("diagnostics") ~= "empty"
+        count = 0;
+        if hasFlags(ws)
+            count = height(ws.Diagnostics.Flags);
+        end
+        parts(end+1) = sprintf('%d flagged', count);
+    end
+    html = strjoin(parts, "&nbsp;&nbsp;·&nbsp;&nbsp;");
+    if ws.status("model") == "stale"
+        html = sprintf('<span style="color:%s">%s (stale: reopen the model)</span>', hexColor(T.Error), html);
+    end
+    html = char(html);
+end
+
 function html = statisticsHtml(statistics)
     html = "";
     if ~istable(statistics) || height(statistics) == 0
@@ -2073,9 +2390,11 @@ end
 
 function plots = buildSummaryPlots(page)
     T = patworks.app.internal.AppTheme;
-    grid = uigridlayout(page, [1 2], 'Padding', [0 0 0 0], 'ColumnSpacing', 2 * T.Spacing, ...
-        'BackgroundColor', T.Background, 'Tag', 'SummaryPlots');
+    % Beside the stages' text (column 2), one over the other.
+    grid = uigridlayout(page, [2 1], 'RowHeight', {260, 260}, 'Padding', [0 0 0 0], ...
+        'RowSpacing', 2 * T.Spacing, 'BackgroundColor', T.Background, 'Tag', 'SummaryPlots');
     grid.Layout.Row = 2;
+    grid.Layout.Column = 2;
     curve = uiaxes(grid, 'Tag', 'SummaryCurve');
     parity = uiaxes(grid, 'Tag', 'SummaryParity');
     plots = struct('Grid', grid, 'Curve', curve, 'Parity', parity);

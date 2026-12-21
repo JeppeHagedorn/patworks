@@ -25,8 +25,11 @@ All notable changes to **PATworks** are documented in this file.
   *Script* is the assembled script as before. `summary(wb)` returns the
   same as a table and `showView(wb, "summary"|"script")` switches tabs.
   Nothing is fitted or predicted; the plots are drawn just after the window
-  shows, so the first frame is not slower. The sidebar no longer makes a
-  grid per stage.
+  shows, so the first frame is not slower. A line of key figures (model,
+  tuning value, RMSEC, RMSECV, RMSEP, flagged scans; coral when stale)
+  heads the Summary, and the two plots sit beside the text, so at
+  1280 × 800 they are in view without scrolling. The sidebar no longer
+  makes a grid per stage.
 - **Start the Workbench from a file.** `patworks.app.Workbench()` opens
   empty; **Import…** (`importData(wb, file, ResponseColumns=..., ...)`)
   reads spectra with `patworks.io` (`importSpectra`, or `readTable` for a
@@ -53,7 +56,11 @@ All notable changes to **PATworks** are documented in this file.
   `CV`, `Curve` and the `Leaderboard`, shaped as the Model window's result
   so `WorkflowState` accepts them (`setRecipe`, then `accept(ws, "Model",
   r)`). Runs are cached, cancellable (Esc) and reused by `Restore=`;
-  `generateCode` reproduces the result (`isequal`).
+  `generateCode` reproduces the result (`isequal`). In the Workbench,
+  **Compare** on the Model / Classification row sets the recipe and model
+  stages in one undoable step (its Restore kept with the model stage); it
+  is off, with the reason in its tooltip, for classification and when the
+  workflow holds a variable selector.
 - `patworks.app.Predict`: apply a fitted regression model to new data and
   show which predictions can be trusted. Each new sample is checked for
   axis compatibility (`patworks:app:AxisMismatch`), Hotelling T² and Q
@@ -64,7 +71,11 @@ All notable changes to **PATworks** are documented in this file.
   calibration range as a band, T² vs Q, the table of new rows and
   RMSEP/bias/SEP with references; `result(app)` holds `Predictions`,
   `Flags`, `Limits`, `Statistics` and `Restore`, and **Copy as code**
-  reproduces them (`isequaln`). `examples/ipadCheck` opens it too.
+  reproduces them (`isequaln`). `examples/ipadCheck` opens it too. In the
+  Workbench, **Predict new data…** (`openPredict(wb, newData)`, new data
+  from a file read with `patworks.io` or a `SpectralData`) opens it on the
+  workflow's fitted regression model with its calibration rows and CV;
+  nothing is stored in the workflow.
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
@@ -109,7 +120,8 @@ All notable changes to **PATworks** are documented in this file.
   Validation shows the method performance settings with their view only
   (built when first shown) and the residual axis with Prediction only, and
   a line under the reports names what turns each one that is off on.
-  Results, generated code, Restore and shortcuts are unchanged.
+  The explanation settings sit two per row and `Restore` keeps whether
+  they are shown. Results, generated code and shortcuts are unchanged.
 - `patworks.app.Workbench()` without data no longer raises
   `patworks:app:NoData`; it opens empty (stage actions raise
   `patworks:app:NoData` until data is imported).

@@ -1447,6 +1447,26 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(shown('Settings:explain'));
         end
 
+        function restoreKeepsTheExplainSettingsAsLeft(testCase)
+            % Whether the settings of the explanations are shown is a view
+            % setting: Restore reopens them shown or hidden as left, also
+            % with an explanation in the lower plot (which shows them by
+            % itself only when the plot turns to one).
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            showExplainSettings(app, true);
+            again = testCase.launch(fitted, d, Restore=app.result().Restore);
+            testCase.verifyTrue(again.ExplainSettings);
+            testCase.verifyEqual(string(findall(again.Figure, 'Tag', 'Settings:explain').Visible), "on");
+            showDrill(again, "importance");
+            showExplainSettings(again, false);
+            third = testCase.launch(fitted, d, Restore=again.result().Restore);
+            testCase.verifyEqual(third.DrillKind, "importance");
+            testCase.verifyFalse(third.ExplainSettings, 'Hidden as left.');
+            testCase.verifyEmpty(findall(third.Figure, 'Tag', 'Settings:explain'), ...
+                'Hidden settings are still built only when first shown.');
+        end
+
         function severalFlagsKeepReasonsAndTypedText(testCase)
             % Review ui-1: flagging several with an empty reason never
             % replaces a reason given before. ui-2: a reason typed before

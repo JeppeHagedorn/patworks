@@ -1048,6 +1048,14 @@
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.Workbench.openPredict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "newData", "kind": "required"},
+      {"name": "Reference", "kind": "namevalue"},
+      {"name": "Order", "kind": "namevalue"}
+    ]
+  },
   "patworks.app.Workbench.showView": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},

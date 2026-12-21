@@ -159,6 +159,23 @@ classdef AppPredictTest < matlab.unittest.TestCase
                 'State', struct(), 'Fields', struct()), Visible="off"), 'patworks:app:RestoreWindow');
         end
 
+        function infoLinesStayClearOfTheAxesToolbar(testCase)
+            % Each plot's info line is TileHeader text broken at its " · "
+            % separators into lines of at most 30 characters (about half a
+            % 1024 px window's plot), so it never runs under the toolbar.
+            [cal, newData, fitted, reference] = beerNew();
+            app = testCase.launch(fitted, newData, Calibration=cal, Reference=reference);
+            for name = ["Order" "Influence"]
+                header = app.Views.(name).Header;
+                testCase.assertNotEmpty(header, name);
+                testCase.verifyEqual(header.InfoWidth, 30, name);
+                testCase.verifyEqual(header.InfoLines, 2, name);
+                lines = splitlines(string(header.InfoText.String));
+                testCase.verifyLessThanOrEqual(max(strlength(lines)), 30, name);
+                testCase.verifyNotEqual(strtrim(strjoin(lines, "")), "", name);
+            end
+        end
+
         function axisMismatchIsRefused(testCase)
             [cal, newData, fitted] = beerNew();
             testCase.verifyError(@() patworks.app.Predict(fitted, newData.window(500, 2000), Calibration=cal, ...

@@ -29,6 +29,10 @@ classdef SettingsForm < handle
     %   Options:
     %       Callback  - function called as FCN(NAME, VALUE) after a change
     %       EmptyText - text shown when no key is shown (show(F, "", [], []))
+    %       Columns   - 1 (default): one option per row; 2: two options
+    %                   side by side per row (label, control, label,
+    %                   control), half as tall, for a long form in a
+    %                   short sidebar
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -62,6 +66,7 @@ classdef SettingsForm < handle
         Area                    % uigridlayout cell that holds every form
         Forms                   % containers.Map: key -> struct(Grid, Controls, Specs)
         Empty                   % Form shown without a key
+        Columns (1,1) double = 1 % Options side by side per row
     end
 
     methods
@@ -70,9 +75,11 @@ classdef SettingsForm < handle
                 parent
                 options.Callback = []
                 options.EmptyText (1,1) string = "Select or add a step to edit its settings."
+                options.Columns (1,1) double {mustBeMember(options.Columns, [1 2])} = 1
             end
             T = patworks.app.internal.AppTheme;
             obj.Callback = options.Callback;
+            obj.Columns = options.Columns;
             obj.Forms = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.Panel = uigridlayout(parent, [2 1], 'RowHeight', {'fit', 0}, 'Padding', [0 0 0 0], ...
                 'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Sidebar, 'Tag', 'SettingsForm');
@@ -169,9 +176,14 @@ classdef SettingsForm < handle
             % One labelled control per option, in a grid of its own.
             T = patworks.app.internal.AppTheme;
             specs = reshape(specs, 1, []);
-            count = max(1, numel(specs));
-            grid = uigridlayout(obj.Area, [count 2], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
-                'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+            per = obj.Columns;
+            count = max(1, ceil(numel(specs) / per));
+            widths = {120, '1x'};
+            if per == 2
+                widths = {'fit', '1x', 'fit', '1x'};
+            end
+            grid = uigridlayout(obj.Area, [count 2 * per], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
+                'ColumnWidth', widths, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
                 'Tag', "Settings:" + key);
             rowIndex = numel(obj.Area.RowHeight) + 1;
@@ -182,14 +194,19 @@ classdef SettingsForm < handle
             if isempty(specs)
                 note = uilabel(grid, 'Text', key + " has no settings.", 'FontName', T.FontName, ...
                     'FontColor', T.MutedText);
-                note.Layout.Column = [1 2];
+                note.Layout.Column = [1 2 * per];
             end
-            for spec = specs
+            for index = 1:numel(specs)
+                spec = specs(index);
                 label = spec.Name;
                 if spec.Kind == "power10"
                     label = "log10 " + spec.Name;
                 end
-                uilabel(grid, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
+                row = ceil(index / per);
+                column = 2 * mod(index - 1, per) + 1;
+                labelControl = uilabel(grid, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
+                labelControl.Layout.Row = row;
+                labelControl.Layout.Column = column;
                 switch spec.Kind
                     case "choice"
                         control = uidropdown(grid, 'Items', cellstr(spec.Choices));
@@ -206,6 +223,8 @@ classdef SettingsForm < handle
                             control.ValueDisplayFormat = '%d';
                         end
                 end
+                control.Layout.Row = row;
+                control.Layout.Column = column + 1;
                 set(control, 'Tag', "option:" + spec.Name, 'Interruptible', 'off', ...
                     'ValueChangedFcn', @(source, ~) obj.onEdited(source, spec));
                 controls.(spec.Name) = control;

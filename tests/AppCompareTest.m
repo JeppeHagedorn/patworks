@@ -203,6 +203,36 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.IsRunning);
         end
 
+        function curvesLegendIsOneObjectAboveThePlot(testCase)
+            % The CV-curve legend is made once and its entries swapped in
+            % place on every redraw, above the plot in up to three columns;
+            % the curves keep the axes (1.08 x the highest RMSECV).
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            legendShown = app.Axes.Curves.Legend;
+            testCase.verifyNotEmpty(legendShown);
+            testCase.verifyEqual(string(legendShown.Visible), "off", 'Nothing run yet: the prompt shows.');
+            app.setGrid("PLS", 1, 3);
+            app.runCrossValidation();
+            app.selectCandidate("SNV", "PLS");
+            testCase.verifySameHandle(app.Axes.Curves.Legend, legendShown);
+            testCase.verifyEqual(string(legendShown.Visible), "on");
+            testCase.verifyEqual(string(legendShown.Location), "northoutside");
+            testCase.verifyEqual(legendShown.NumColumns, 3);
+            testCase.verifyEqual(string(legendShown.String), ...
+                [app.RecipeNames(1:2), "RMSEC", app.RecipeNames(3:end), "Chosen value"]);
+            testCase.verifyTrue(all(isvalid(legendShown.PlotChildren)));
+            app.selectCandidate("MSC", "PLS");
+            testCase.verifySameHandle(app.Axes.Curves.Legend, legendShown);
+            testCase.verifyNumElements(findall(app.Axes.Curves, 'Tag', 'CandidateCurve'), 5, ...
+                'The curves of the last draw are deleted.');
+            testCase.verifyTrue(all(isvalid(legendShown.PlotChildren)));
+            drawn = findall(app.Axes.Curves, 'Tag', 'CandidateCurve');
+            highest = max(arrayfun(@(h) max(h.YData), drawn));
+            testCase.verifyGreaterThanOrEqual(app.Axes.Curves.YLim(2), 1.08 * highest * (1 - 1e-12));
+            testCase.verifyLessThan(app.Axes.Curves.YLim(2), 1.5 * highest, 'No room left for a legend inside.');
+        end
+
         function theWorkflowStateAcceptsTheSelection(testCase)
             % The coordinator's hand-off: the recipe stage, then the model stage.
             [data, cal] = beer();
