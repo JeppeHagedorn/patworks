@@ -418,13 +418,13 @@ function tf = declaresPersistent(info)
     if isempty(first)
         return
     end
-    next = find(~cellfun(@isempty, regexp(cellstr(lines(first + 1:end)), '^\s*function\b', 'once')), 1);
+    next = find(~cellfun(@isempty, regexp(cellstr(lines(first + 1:end)), '^\s*function\>', 'once')), 1);
     if isempty(next)
         body = lines(first:end);
     else
         body = lines(first:first + next - 1);
     end
-    tf = any(~cellfun(@isempty, regexp(cellstr(body), '^\s*persistent\b', 'once')));
+    tf = any(~cellfun(@isempty, regexp(cellstr(body), '^\s*persistent\>', 'once')));
 end
 
 function key = candidateKey(model)
