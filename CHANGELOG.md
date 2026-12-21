@@ -43,6 +43,37 @@ All notable changes to **PATworks** are documented in this file.
   the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
   window the status shows the fold, and a cancel stops after the current
   fold and still finishes the first value.
+- Model selection rejects non-converged EM fits (results can
+  change). In `gridSearch` and `randomSearch` (also when they run inside
+  `nestedValidate`), a candidate with any cross-validation fold whose
+  `MissingX="em"` imputation (`PCA`, `PLS` or `PLSDA`, as the model or any
+  `Pipeline` step, the final estimator included) stopped at
+  `MaxIterations` is a failed candidate
+  (`patworks:modelSelection:EMNotConverged`, the message names the folds):
+  recorded and left out of the ranking with `ErrorAction="record"`, raised
+  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking. A
+  passing CV-equivalence check could hide such folds: on a noisy test
+  fixture one PLS fold imputed values up to 103 where no true value
+  exceeded 29.3, and more iterations made it worse. Plain `fit` and
+  `crossValidate` still return their results and warn.
+- `PCA`, `PLS` and `PLSDA` report EM convergence after fit: `Converged`
+  (derived from `TerminationReason`: false when unfitted or stopped at
+  `MaxIterations`), `LastRelativeChange`, `MaxAbsImputed` (from
+  `ImputedValues`) and `MaxAbsObserved` (largest absolute observed value of
+  the variables with gaps). A model saved by 1.1.0 loads with the right
+  `Converged` and `MaxAbsImputed`; if it imputed gaps, `LastRelativeChange`
+  and `MaxAbsObserved` read `NaN` (never stored). The
+  `patworks:missing:NotConverged` warning (same identifier) now states the
+  last relative update and these magnitudes and no longer advises raising
+  `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
+- `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
+  (one logical per fold) and `EMConvergence` (one row per fold and
+  `MissingX="em"` stage).
+- `gridSearch` and `randomSearch` accept `NaN` in X and check every
+  candidate on its own, as `crossValidate` does: a candidate that cannot
+  fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
+  raised as `ErrorAction` says. `nestedValidate` passes gapped X to its
+  search function and to an `InnerSplitsFcn`.
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has

@@ -39,8 +39,8 @@ Search the settings of any model or pipeline.
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`gridSearch`](../../+patworks/+modelSelection/gridSearch.m) | function | Tune model settings by cross-validating every candidate | `Scoring`, `Direction`, `Aggregation`, `Refit`, `ErrorAction`, `Groups`, `SampleWeights`, `Metadata`, and 3 more |
-| [`randomSearch`](../../+patworks/+modelSelection/randomSearch.m) | function | Tune model settings on a random subset of the candidates | `NumCandidates`, `Seed`, `Scoring`, `Direction`, `Aggregation`, `Refit`, `ErrorAction`, `Groups`, and 4 more |
+| [`gridSearch`](../../+patworks/+modelSelection/gridSearch.m) | function | Tune model settings by cross-validating every candidate | `Scoring`, `Direction`, `Aggregation`, `Refit`, `ErrorAction`, `AllowNonconvergedEM`, `Groups`, `SampleWeights`, and 4 more |
+| [`randomSearch`](../../+patworks/+modelSelection/randomSearch.m) | function | Tune model settings on a random subset of the candidates | `NumCandidates`, `Seed`, `Scoring`, `Direction`, `Aggregation`, `Refit`, `ErrorAction`, `AllowNonconvergedEM`, and 5 more |
 | [`parameterGrid`](../../+patworks/+modelSelection/parameterGrid.m) | function | List every combination of the given setting values |  |
 | [`sampleParameters`](../../+patworks/+modelSelection/sampleParameters.m) | function | Draw random settings from ranges or lists of values | `NumCandidates`, `Seed` |
 

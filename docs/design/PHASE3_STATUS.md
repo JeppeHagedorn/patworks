@@ -504,3 +504,15 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   one-call figure export.
 - 2-D tuning: left out for now: components × preprocessing, LW-PLS and
   KernelPLS grids, SIMCA components × confidence.
+- Missing calibration data, "PCA-EM imputation, then PLS": estimate only
+  the missing training cells by PCA-EM (observed training values kept),
+  then fit PLS on the completed training data with a stored covariance
+  factor for TSR of gapped test rows. An external review measured pooled
+  RMSECV 0.044 against 0.479 for PLS with `MissingX="em"` (3 LVs, 4 folds;
+  0.343 against 0.569 with 2 LVs, 3 folds; complete-training control 0.043
+  and 0.250) on the synthetic 30×12 fixture of `MissingDataFitTest` only.
+  Before it becomes an option or a default it needs a comparison on real
+  spectra with gaps under nested validation, against PLS-EM with a PCA
+  start and a bounded iteration. Model selection now rejects non-converged
+  EM folds (`patworks:modelSelection:EMNotConverged`), which is the
+  current safeguard.

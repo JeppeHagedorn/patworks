@@ -1202,9 +1202,23 @@ re-estimating the centring (and scaling, <code>PLS(Scale=true)</code>) every tim
 for PCA, the PLS X model <code>T·P&#x27;</code> (unscaled, plus the mean) for PLS;</li>
 <li>steps 2–3 repeat until the imputed values change by less than
 <code>Tolerance</code> (default <code>1e-8</code>, relative: <code>‖x_k − x_(k−1)‖ / ‖x_k‖</code>) or
-<code>MaxIterations</code> (default <code>500</code>) is reached, which warns
-<code>patworks:missing:NotConverged</code>.</li>
+<code>MaxIterations</code> (default <code>500</code>) is reached, which sets <code>Converged=false</code>
+and warns <code>patworks:missing:NotConverged</code>.</li>
 </ol>
+<p><strong>Non-convergence.</strong> The warning states the last relative update and the
+largest imputed magnitude next to the largest observed magnitude of the
+variables with gaps (<code>MaxAbsImputed</code>, <code>MaxAbsObserved</code>). Do not treat a
+higher <code>MaxIterations</code> or a looser <code>Tolerance</code> as the remedy. Unlike the
+orthogonal PCA reconstruction, the PLS X reconstruction can amplify
+changes, and the imputation can drift away from the data: on a noisy test
+fixture one PLS fold imputed values up to 103 after 500 iterations and 184
+after 5,000, where no true value exceeded 29.3, while PCA converged on every
+fold within 83 iterations. Check <code>ImputedValues</code>, use fewer components, or
+fill the gaps in a separate step (<code>FittedImputer</code>). <code>crossValidate</code> records
+convergence per fold (<code>EMConverged</code>, <code>EMConvergence</code>), and model selection
+(<code>gridSearch</code>, <code>randomSearch</code>) counts a candidate with a non-converged fold
+as failed (<code>patworks:modelSelection:EMNotConverged</code>; see
+<a href="MODEL_SELECTION.html#missing-predictor-values-and-em-convergence">MODEL_SELECTION.md</a>).</p>
 <p>The stored model (scores, loadings, coefficients, explained variance) is the
 fit to the converged completed data. For data of exact rank A the
 iteration recovers the missing entries; with noise the imputed values are
@@ -1216,6 +1230,9 @@ responses must be complete, or dropped first with <code>MissingY=&quot;omit&quot
 <thead><tr><th>Stored after fit</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td><code>NumIterations</code>, <code>TerminationReason</code></td><td>imputation iterations and why they stopped: <code>&quot;relative-change&quot;</code>, <code>&quot;maximum-iterations&quot;</code>, or <code>&quot;complete-data&quot;</code> (no <code>NaN</code>; also for <code>MissingX=&quot;error&quot;</code>)</td></tr>
+<tr><td><code>Converged</code></td><td><code>false</code> when unfitted or when the imputation stopped at <code>MaxIterations</code>, else <code>true</code> (derived from <code>TerminationReason</code>, so also right for saved models)</td></tr>
+<tr><td><code>LastRelativeChange</code></td><td>relative update of the imputed values in the last iteration (<code>0</code> when nothing was imputed; <code>NaN</code> for a model saved by PATworks 1.1.0 or earlier that imputed gaps)</td></tr>
+<tr><td><code>MaxAbsImputed</code>, <code>MaxAbsObserved</code></td><td>largest absolute imputed value (from <code>ImputedValues</code>), and largest absolute observed value of the variables with gaps (<code>0</code> when nothing was imputed; <code>MaxAbsObserved</code> is <code>NaN</code> for a 1.1.0 model that imputed gaps)</td></tr>
 <tr><td><code>NumMissing</code>, <code>MissingFraction</code></td><td>count and share of <code>NaN</code> entries in the calibration X</td></tr>
 <tr><td><code>MissingIndices</code>, <code>ImputedValues</code></td><td>linear indices of those entries (in the X given to <code>fit</code>) and their imputed values, so <code>X(m.MissingIndices) = m.ImputedValues</code> rebuilds the completed calibration data</td></tr>
 <tr><td><code>CovarianceFactor</code></td><td>factor of the covariance of the completed calibration X, always kept with <code>MissingX=&quot;em&quot;</code></td></tr>
@@ -1255,7 +1272,8 @@ class centroids are the mean scores of the completed data.</p>
 fits with missing values: <code>PLS</code>/<code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>, or a
 <code>Pipeline</code> whose first step is such a model (or a <code>FittedImputer</code>). Each
 training fold runs its own imputation; the held-out rows are never used
-for it and are predicted by TSR from the fold's model. See
+for it and are predicted by TSR from the fold's model. Each fold's
+convergence is in <code>cv.EMConverged</code> and <code>cv.EMConvergence</code>. See
 <a href="VALIDATION.html#missing-predictor-values"><code>VALIDATION.md</code></a>.</p>
 <p><strong>Multiway arrays.</strong> <code>PARAFAC(MissingX=&quot;em&quot;)</code> and <code>Tucker(MissingX=&quot;em&quot;)</code>
 impute inside the alternating least squares (Tomasi &amp; Bro 2005, single
