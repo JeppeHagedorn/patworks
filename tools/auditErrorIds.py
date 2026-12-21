@@ -79,7 +79,6 @@ FILE_AREA = {
     "+internal/matrix.m": "arguments",
     "+internal/parallelWorkerLimit.m": "parallel",
     "+internal/parallelPlan.m": "parallel",
-    "+internal/mustBeNJobs.m": "parallel",
     "+internal/mustBeParallelJobs.m": "parallel",
     "+internal/canonicalPath.m": "io",          # only io readers call it
     "+internal/handoffFileHash.m": "io",        # file reading/hashing

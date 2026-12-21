@@ -165,6 +165,42 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             end
         end
 
+        function trialTasksFindTheirModule(testCase)
+            % Each small-model trial task (tests/fixtures/skillTrials/
+            % tasks.json) lists the modules it needs, the main one first.
+            % The router routes every one of them, the main module's row
+            % shares a word with the request, and one of the task's
+            % modules is among the three rows sharing the most words with
+            % it: a deterministic stand-in for a small model's choice
+            % (tools/test_skillContext.py applies the same rule).
+            router = fileread(fullfile(testCase.Skill, "SKILL.md"));
+            rows = regexp(router, '^\|\s*([^|\n]+?)\s*\|\s*\[[\w-]+\]\(references/([\w-]+)\.md\)', ...
+                'tokens', 'lineanchors');
+            testCase.assertNotEmpty(rows);
+            names = string(cellfun(@(r) r{2}, rows, UniformOutput=false));
+            words = cellfun(@(r) routeWords(r{1}), rows, UniformOutput=false);
+            plan = jsondecode(fileread(fullfile(testCase.Root, "tests", "fixtures", ...
+                "skillTrials", "tasks.json")));
+            tasks = plan.tasks;
+            if isstruct(tasks)
+                tasks = num2cell(tasks);
+            end
+            for k = 1:numel(tasks)
+                task = tasks{k};
+                testCase.assertTrue(isfield(task, 'modules'), task.id + " lists no modules");
+                modules = string(task.modules);
+                testCase.verifyTrue(all(ismember(modules, names)), ...
+                    task.id + ": the router does not route " + strjoin(setdiff(modules, names), ", "));
+                request = routeWords(task.prompt);
+                scores = cellfun(@(w) numel(intersect(w, request)), words);
+                testCase.verifyGreaterThan(sum(scores(names == modules(1))), 0, ...
+                    task.id + ": the router row of " + modules(1) + " shares no word with the request");
+                ranks = arrayfun(@(value) 1 + nnz(scores > value), scores);
+                testCase.verifyLessThanOrEqual(min([ranks(ismember(names, modules)), Inf]), 3, ...
+                    task.id + ": none of its modules is among the three best-matching router rows");
+            end
+        end
+
         function appModulesCheckTheirResultsAgainstTheCode(testCase)
             % The app modules run headless, and their "isequal(...)   % true"
             % lines (the result of a window against its generated code)
@@ -369,6 +405,17 @@ function restoreSession(oldPath, oldVis, oldFigs, oldStream, oldState)
     oldStream.State = oldState;
     RandStream.setGlobalStream(oldStream);
     path(oldPath);
+end
+
+function words = routeWords(text)
+    % Lower-case words of three or more letters, a plural "s" dropped, for
+    % trialTasksFindTheirModule.
+    words = regexp(lower(string(text)), '[a-z0-9]+', 'match');
+    words = words(strlength(words) >= 3 & ~ismember(words, ...
+        ["the" "and" "for" "with" "from" "any" "one" "set" "two" "see" "use"]));
+    plural = endsWith(words, "s") & strlength(words) > 3;
+    words(plural) = extractBefore(words(plural), strlength(words(plural)));
+    words = unique(words);
 end
 
 function code = assertTrueLines(code)

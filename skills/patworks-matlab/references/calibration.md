@@ -89,8 +89,9 @@ patworks.plot.coefficients(model, cal);   % regression vector along the axis
 - `NumComponents` (latent variables): for a real model, choose it by
   cross-validation ([model-selection](model-selection.md)).
 - `patworks.regression.PLS` mean-centres itself and does not scale
-  (`Scale=false`); `Scale=true` only for variables in different units.
-- With several responses, model one at a time ([data](data.md)).
+  (`Scale=false`). Compare scaling inside CV when the units or spreads differ.
+- PLS supports multiple responses. For one target, select its column
+  explicitly ([data](data.md)). For NaN see [missing-data](missing-data.md).
 
 ## Mistakes to avoid
 

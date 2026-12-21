@@ -1,8 +1,8 @@
 # Readable, reproducible scripts
 
-The rules behind the template in section 3 of `SKILL.md`, for reviewing or
-tidying a script. Whoever opens it in a year must see what was done, on
-which data and with which settings, and get the same numbers.
+Use this checklist to review a script. For a full working example see
+[calibration](calibration.md). A reader should be able to repeat the
+analysis with the same data, settings and splits.
 
 ## The rules
 

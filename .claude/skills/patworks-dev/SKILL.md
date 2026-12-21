@@ -1,6 +1,6 @@
 ---
 name: patworks-dev
-description: Workflow for changing the PATworks MATLAB toolbox source - adding or fixing estimators, transformers, plots, inspectors, tests, demos or packaging under +patworks, tests, examples or buildUtilities. Use for any code change, refactor, performance optimisation, new public API or release preparation in this repository. Not for answering how to use PATworks for a chemometric analysis (that is skills/patworks-matlab).
+description: Workflow for changing the PATworks MATLAB toolbox source - adding or fixing estimators, transformers, plots, inspectors, tests, demos, Learn lessons, help text, guides or packaging under +patworks, tests, examples, docs or buildUtilities. Use for any code change, refactor, performance optimisation, new public API or release preparation in this repository. Not for writing an analysis script that uses PATworks (that is skills/patworks-matlab).
 ---
 
 # Changing PATworks
@@ -21,6 +21,18 @@ code change and points to the detail you need for specific kinds of change.
   contract. PATworks favours consistency over local cleverness.
 - Check whether the behaviour is pinned by a reference fixture
   (`tests/fixtures/*.json`). Changing pinned numbers needs a stated reason.
+
+### Changes that are not code
+
+| Change | Open first | Verify |
+| --- | --- | --- |
+| Learn lesson | [authoring checklist](../../../examples/learn/README.md) and `docs/LEARN_CURRICULUM.json` | run the lesson, inspect `learnResult`; `LearnSheetStructureTest`, `LearnHelperScopeTest` and a lesson test that recomputes its numbers independently |
+| MATLAB help | the source help and `arguments` block | run the copied example; `help` and `HelpContractTest` |
+| Guide in `docs/` | the guide and [CONTRIBUTING.md](../../../CONTRIBUTING.md) | `python3 tools/buildDocs.py`, then `--check`; `GuideExamplesTest` runs its MATLAB blocks |
+| Usage or companion skill | [SKILLS.md](../../../SKILLS.md) | `SkillExamplesTest` (examples, names, budgets, routing of the trial tasks); `python3 tools/skillContext.py` for reading size |
+
+The Learn finder (`docs/LEARN.md`), the method catalogue and `doc/html`
+are generated: edit their sources and regenerate, never the output.
 
 ## 2. Implement
 
