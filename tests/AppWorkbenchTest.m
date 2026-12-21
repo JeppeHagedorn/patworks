@@ -18,8 +18,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function needsDataOrAWorkflow(testCase)
-            testCase.verifyError(@() patworks.app.Workbench(Visible="off"), 'patworks:app:NoData');
+        function needsSpectralDataOrAWorkflow(testCase)
             testCase.verifyError(@() patworks.app.Workbench(magic(4), Visible="off"), ...
                 'patworks:app:WorkbenchData');
             d = patworks.datasets.load("beer");
@@ -600,6 +599,120 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
                 testCase.verifyEmpty(wb.OpenStages, name);
                 testCase.verifySubstring(wb.Status, "Stage Variable selection", name);
             end
+        end
+
+        function opensEmptyAndImportsAFile(testCase)
+            % No data: every stage waits for Import; importData reads the
+            % file, and the script reads it again.
+            wb = patworks.app.Workbench(Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            testCase.verifyEmpty(wb.Workflow);
+            testCase.verifyEqual(unique(overview(wb).Status), "not available yet");
+            testCase.verifyError(@() open(wb, "data"), 'patworks:app:NoData');
+            testCase.verifyError(@() save(wb, "unused.mat"), 'patworks:app:NoData');
+            testCase.verifySubstring(generateCode(wb), "% No data yet");
+            testCase.verifySubstring(strjoin(summary(wb).Details{1}), "Import");
+
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "mini.csv");
+            ids = "s" + string((1:12).');
+            X = (1:12).' / 10 + sin((1:6) / 2);
+            writetable([table(ids, (1:12).' / 4, VariableNames=["SampleID" "Fat"]), ...
+                array2table(X, VariableNames=string(1100:2:1110))], file);
+            importData(wb, file, ResponseColumns="auto");
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.DataName, "mini");
+            testCase.verifyEqual(ws.Original, patworks.io.readTable(file, ResponseColumns="Fat"));
+            testCase.verifyEqual(ws.Original.X, X, 'AbsTol', 1e-12);
+            testCase.verifyEqual(ws.Original.Y, (1:12).' / 4, 'AbsTol', 1e-12);
+            testCase.verifyEqual(overview(wb).Status(1), "not started");
+            code = generateCode(wb);
+            testCase.verifySubstring(code, "mini = patworks.io.readTable(");
+            [mini, curated] = deal([]);
+            eval(code);
+            testCase.verifyEqual(mini, ws.Original);
+            testCase.verifyEqual(curated, ws.Data);
+            testCase.verifySubstring(strjoin(summary(wb).Details{1}, " | "), "Read from mini.csv");
+            undo(wb);
+            testCase.verifyEmpty(wb.Workflow, 'Undo takes the import back.');
+            redo(wb);
+            testCase.verifyEqual(wb.Workflow, ws);
+        end
+
+        function hiddenWindowNeverOpensADialog(testCase)
+            % A file dialog or prompt would wait for an answer forever in
+            % a hidden window (tests, guide examples): the buttons say why
+            % in the status bar instead, and the close button closes.
+            wb = patworks.app.Workbench(patworks.datasets.load("beer"), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            for tag = ["ImportData" "SaveWorkflow" "LoadWorkflow"]
+                button = findall(wb.Figure, 'Tag', tag);
+                button.ButtonPushedFcn(button, []);
+                testCase.verifySubstring(wb.Status, "opens a dialog only in a visible window", tag);
+            end
+            app = open(wb, "recipe");
+            app.addStep("SNV");                    % changes not handed back
+            wb.Figure.CloseRequestFcn(wb.Figure, []);
+            testCase.verifyTrue(wb.IsClosed, 'Closed without a prompt.');
+            testCase.verifyTrue(app.IsClosed);
+        end
+
+        function summaryShowsStageOutputsAndStaleness(testCase)
+            % The Summary reads what the stages hold: the curation, the
+            % splits, the recipe, the model with the chosen value and the
+            % RMSEC of the curve the window handed back and the RMSECV of
+            % its CV; a stale stage is marked (coral) and nothing is refitted.
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d, DataName="beer");
+            ws = setCuration(ws, patworks.Curation().excludeSamples(d.SampleID(2), Reason="air spectrum"));
+            ws = useDefaultSplits(ws);
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            ws = setRecipe(ws, recipe);
+            model = patworks.Pipeline([recipe.Steps, {patworks.regression.PLS(NumComponents=2)}]);
+            cal = ws.Calibration;
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, Scoring="rmse", NJobs=1);
+            curve = table([1; 2; 3], [0.9; cv.Score; 0.7], [0.8; 0.456; 0.3], ...
+                'VariableNames', {'NumComponents', 'RMSECV', 'RMSEC'});
+            ws = accept(ws, "Model", struct('Model', model, 'Fitted', fit(model, cal, y), 'CV', cv, ...
+                'Splits', ws.Splits, 'Curve', curve));
+            testCase.verifyEqual(ws.ModelCurve, curve);
+
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            testCase.verifyEqual(wb.View, "summary");
+            table_ = summary(wb);
+            details = @(stage) strjoin(table_.Details{table_.Stage == stage}, " | ");
+            testCase.verifySubstring(details("data"), "59 of 60 spectra");
+            testCase.verifySubstring(details("data"), "1 excluded: " + d.SampleID(2) + " (air spectrum)");
+            testCase.verifySubstring(details("splits"), "venetian");
+            testCase.verifySubstring(details("recipe"), "SNV");
+            testCase.verifySubstring(details("model"), "PLS · NumComponents = 2");
+            testCase.verifySubstring(details("model"), "RMSEC 0.456");
+            testCase.verifySubstring(details("model"), "RMSECV " + sprintf('%.4g', cv.Score));
+            testCase.verifyEqual(table_.Status(table_.Stage == "model"), "done");
+            % The plots are drawn from the stored curve and CV when shown.
+            showView(wb, "script");
+            testCase.verifyEqual(wb.View, "script");
+            showView(wb, "summary");
+            curveAxes = findall(wb.Figure, 'Tag', 'SummaryCurve');
+            testCase.verifyNotEmpty(curveAxes);
+            testCase.verifyEqual(curveAxes.Title.String, 'Cross-validation');
+
+            stale = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.MSC()}));
+            wb2 = patworks.app.Workbench(Workflow=stale, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb2));
+            table_ = summary(wb2);
+            testCase.verifyEqual(table_.Status(table_.Stage == "model"), "stale");
+            modelLines = table_.Details{table_.Stage == "model"};
+            testCase.verifyEqual(modelLines(end), "stale: its inputs changed, reopen it to update");
+            testCase.verifySubstring(strjoin(modelLines, " | "), "RMSECV", 'The stale values are still shown.');
+            html = string(findall(wb2.Figure, 'Tag', 'SummaryText').Text);
+            testCase.verifySubstring(html, "color:#E15759");
+            showView(wb2, "script");
+            showView(wb2, "summary");
+            testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryCurve').Title.String), "(stale)");
+            testCase.verifyEqual(wb2.Workflow, stale, 'Nothing is refitted.');
         end
 
         function diagnosticsRefitsTheWorkflowModel(testCase)

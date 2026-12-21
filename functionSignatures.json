@@ -893,6 +893,18 @@
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.WorkflowState.fromFile": {
+    "inputs": [
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseColumns", "kind": "namevalue", "type": ["string"]},
+      {"name": "AxisName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'auto','jcamp','spc','opus','mrspectra','table','text'}"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.app.WorkflowState.accept": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.WorkflowState"]},
@@ -1021,6 +1033,25 @@
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Workbench.importData": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseColumns", "kind": "namevalue", "type": ["string"]},
+      {"name": "AxisName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'auto','jcamp','spc','opus','mrspectra','table','text'}"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.Workbench.showView": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "view", "kind": "required", "type": ["choices={'summary','script'}"]}
     ]
   },
   "patworks.app.Classification": {

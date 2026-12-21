@@ -16,6 +16,30 @@ All notable changes to **PATworks** are documented in this file.
   `SkillExamplesTest` runs their examples and checks their names, options,
   front matter and size. The contributor skill `patworks-dev` gains a
   reference on independent numerical tests and speed claims.
+- **Workbench Summary.** The Workbench main area has two tabs: *Summary*
+  (shown first) gives each stage's key outputs as stored in the workflow
+  (data size, exclusions and cuts, splits, recipe, the model with its
+  chosen tuning value and RMSEC, RMSECV and RMSEP, a small CV curve and
+  predicted-vs-reference plot drawn from the stored CV, the Diagnostics
+  flags and the Validation statistics), with stale stages in coral;
+  *Script* is the assembled script as before. `summary(wb)` returns the
+  same as a table and `showView(wb, "summary"|"script")` switches tabs.
+  Nothing is fitted or predicted; the plots are drawn just after the window
+  shows, so the first frame is not slower. The sidebar no longer makes a
+  grid per stage.
+- **Start the Workbench from a file.** `patworks.app.Workbench()` opens
+  empty; **Import…** (`importData(wb, file, ResponseColumns=..., ...)`)
+  reads spectra with `patworks.io` (`importSpectra`, or `readTable` for a
+  tidy table with response columns; `ResponseColumns="auto"` takes the
+  numeric columns besides the spectra) and starts the workflow on them,
+  undoably. `patworks.app.WorkflowState.fromFile` does the same without
+  a window and records the call in `WorkflowState.Source`; the generated
+  script begins with that reader call, so `eval(generateCode(...))`
+  makes every stage from the file again. `exportStudy` records the file
+  among its sources and keeps reading its own data copy.
+- `WorkflowState.ModelCurve` keeps the CV curve the Model or
+  Classification window handed back (shown in the Summary, not in the
+  script).
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
@@ -61,6 +85,9 @@ All notable changes to **PATworks** are documented in this file.
   (built when first shown) and the residual axis with Prediction only, and
   a line under the reports names what turns each one that is off on.
   Results, generated code, Restore and shortcuts are unchanged.
+- `patworks.app.Workbench()` without data no longer raises
+  `patworks:app:NoData`; it opens empty (stage actions raise
+  `patworks:app:NoData` until data is imported).
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has

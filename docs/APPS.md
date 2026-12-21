@@ -32,9 +32,13 @@ and key calls a public method of the window (run it as it is to replay the
 session without a screen, or leave out `Visible="off"` to watch it).
 
 1. **Open the Workbench.** `wb = patworks.app.Workbench(d)`. The sidebar
-   lists the eight stages, all *not started*; the main area is the
-   assembled script, empty for now. Choose a stage with ↑ ↓ (or 1-8) and
-   press Enter, or click its **Open**.
+   lists the eight stages, all *not started*; the main area's **Summary**
+   tab shows the data (spectra, variables, the response) and fills in as
+   the stages are done, and its **Script** tab is the assembled script.
+   Choose a stage with ↑ ↓ (or 1-8) and
+   press Enter, or click its **Open**. (No data in MATLAB yet? Open
+   `patworks.app.Workbench()` and press **Import…** to read a CSV, Excel,
+   JCAMP-DX, SPC or OPUS file; see [Workbench](#workbench).)
 2. **Data.** Above about 1330 nm water absorbs nearly all light. Type 1330
    and 2250 under the cut range and press **Cut** (or drag over the range
    with the right mouse button). Press **Use data**. The stage shows
@@ -58,13 +62,19 @@ session without a screen, or leave out `Visible="off"` to watch it).
 7. **Validation.** One row of statistics per cohort (RMSEC, RMSECV, RMSEP,
    bias, SEP, R²). Under **Reports**, **Model report** writes the HTML
    report of the PLS model into a new folder. Press **Use results**.
-8. **The script.** The main area of the Workbench now holds one script that
-   rebuilds every stage from Data to Model (`generateCode(wb)`); Ctrl+C
-   copies the selected text. **Save…** keeps the workflow in a MAT file,
-   and **Open…** (or `patworks.app.Workbench(Workflow=ws)`) reopens it.
+8. **The summary and the script.** The **Summary** tab now shows every
+   stage's outputs: the cut and the splits, SNV, PLS with 3 components and
+   its RMSEC, RMSECV and RMSEP, the CV curve with the chosen value, the
+   predicted values against the reference (CV and test), the flagged beer
+   and the statistics table (`summary(wb)`). The **Script** tab holds one
+   script that rebuilds every stage from Data to Model
+   (`generateCode(wb)`); Ctrl+C copies the selected text. **Save…** keeps
+   the workflow in a MAT file, and **Open…** (or
+   `patworks.app.Workbench(Workflow=ws)`) reopens it.
 
 Change an earlier stage, for example exclude a scan in Data, and the CV
-scheme and everything after it turn *stale* (coral): nothing is recomputed
+scheme and everything after it turn *stale* (coral, in the sidebar and in
+the Summary): nothing is recomputed
 until you reopen those stages. Ctrl+Z in the Workbench takes back the last
 hand-off.
 
@@ -99,7 +109,8 @@ writeReport(app, "model", fullfile(pwd, "beer-model-report"));   % Model report
 commit(app);                                     %    Use results
 
 overview(wb)                                     % 8  the sidebar as a table: every stage done
-code = generateCode(wb);                         %    the assembled script
+s = summary(wb);                                 %    the Summary tab: each stage's outputs
+code = generateCode(wb);                         %    the assembled script (Script tab)
 save(wb, fullfile(pwd, "beer-workflow.mat"));    %    Save…
 close(wb)                                        %    closes every window it opened
 
@@ -1217,7 +1228,12 @@ A refused call leaves the state as it was.
 A VariableSelection result with `Decision` "none" (nothing accepted or
 dismissed) sets no stage; dismissing the proposal records "none".
 `useDefaultSplits(ws)` sets the [default design](#default-cross-validation)
-of the windows. When you open Validation for a model accepted after
+of the windows. `patworks.app.WorkflowState.fromFile(file, ...)` starts a
+workflow on a file read by `patworks.io` (`readTable` or `importSpectra`;
+`ws.Source` records the call) and its script begins by reading the file
+again. A model accepted from the Model or Classification window keeps the
+CV curve the window showed in `ws.ModelCurve` (for the Workbench Summary;
+not in the script). When you open Validation for a model accepted after
 its test rows were shown (`ws.TestSeenAt`), name the cohort that was seen in
 `TestSeen=` (`TestSeen="Test"`, or `true` for the test rows), so that only
 those rows are marked as seen.
@@ -1828,9 +1844,55 @@ Explore, CV scheme, Preprocessing, Variable selection, Model /
 Classification, Diagnostics and Validation. Each shows its status (*not
 started*, *done*, *stale* in coral, *skipped* when a later stage is set
 without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
-0.41") and **Open** and **Clear**. The main area is the assembled script,
+0.41") and **Open** and **Clear**. The main area has two tabs.
+**Summary** (shown first; `summary(wb)` is the same as a table) gives each
+stage's key outputs as stored in the workflow: the data (spectra and
+variables kept of the original, axis range, the response, the excluded
+scans with their reasons and the cut ranges, and the file it was read
+from), the splits design and the rows validated per split, the recipe
+steps, the variable selection, the model with its chosen tuning value
+and RMSEC, RMSECV and RMSEP (from the CV curve the Model window handed
+back, the CV and a current Validation stage), the scans Diagnostics
+flagged and the Validation statistics table. With a model it also draws
+a small CV curve (the chosen value marked) and the CV predictions against
+the reference (test rows from Validation as orange squares), just after
+the window shows so the first frame stays quick. A stale stage is in
+coral there too ("stale: its inputs changed, reopen it to update"; the
+plots' titles say "(stale)"). **Script** is the assembled script,
 read-only: `generateCode(wb)`, the script of the
-[workflow state](#workflow-state). The workbench has no plots of its own.
+[workflow state](#workflow-state). `showView(wb, "script")` and
+`showView(wb, "summary")` switch the tabs. The Summary reads what is
+stored and fits, predicts and scores nothing.
+
+**Starting from a file.** `patworks.app.Workbench()` with no data opens an
+empty workbench: every stage waits, and **Import…** in the sidebar picks a
+file (CSV, TSV, TXT, Excel, JCAMP-DX, SPC, OPUS or MRSpectra). For a tidy
+table with numeric columns besides the spectra (named by their axis
+values) it asks whether those are the responses (Y). `importData(wb,
+file, ResponseColumns=..., AxisName=..., AxisUnits=..., Method=...)` does
+the same from code, without a dialog (`ResponseColumns="auto"`: every
+numeric column that is neither a spectrum nor `SampleID`). It reads the
+file with `patworks.io.readTable` (when a table option is given) or
+`patworks.io.importSpectra`, and starts a new workflow on it, undoably;
+close the stage windows first. The data is named after the file
+(`DataName=` to choose), and the script begins with the same reader call
+(`WorkflowState.Source` records it), so `eval(generateCode(wb))` reads
+the file again and makes every stage isequal to the workflow, with no
+variable in the workspace. `patworks.app.WorkflowState.fromFile(file,
+...)` starts such a workflow without a window. A study exported from it
+(`exportStudy`) still reads its own copy of the data and records the file
+among its sources.
+
+```matlab
+file = fullfile(pwd, "lab-spectra.csv");         % a small tidy table: SampleID, Moisture, spectra
+T = [table("s" + (1:12).', (1:12).' / 4, VariableNames=["SampleID" "Moisture"]), ...
+    array2table((1:12).' / 10 + sin((1:6) / 2), VariableNames=string(1100:2:1110))];
+writetable(T, file);
+wb = patworks.app.Workbench(Visible="off");      % empty: Import… reads a file
+importData(wb, file, ResponseColumns="Moisture", AxisUnits="nm");
+disp(generateCode(wb))                           % begins with lab_spectra = patworks.io.readTable(...)
+close(wb)
+```
 
 **Open** launches the stage's window on the current state: the curated data
 (Data gets the original and `Curation=`), `Recipe=` and `Splits=` from the
@@ -1842,7 +1904,7 @@ stage whose window is open brings that window to the front. Each window
 keeps the stamps of its inputs from when it opened (`inputStamps`), so a
 result handed back after an upstream stage changed (Data cut a range while
 Preprocessing was open) is stored and shown stale at once. The windows open
-beside the sidebar, over the script, so the stages stay in reach with a
+beside the sidebar, over the main area, so the stages stay in reach with a
 trackpad or keyboard (↑ ↓ or 1-8 choose a stage, Enter opens it, Delete
 clears it); ↑ ↓ and 1-8 also work while the read-only script has focus
 (Enter and Delete there are the script's; Ctrl+C copies the selected
