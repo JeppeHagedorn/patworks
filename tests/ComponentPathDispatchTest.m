@@ -64,7 +64,7 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
                     args = {'Scoring', Scoring};
             end
             [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
-                @recipeModel, recipeGrid(components), X, y, Splits=splits, args{:}, ...
+                @recipeModel, recipeGrid(components), X, y, args{:}, Splits=splits, ...
                 Refit=false, NJobs=1));
             testCase.verifyGreaterThan(saved, 0);
             verifySameSearch(testCase, shared, independent, scale, Scoring);
@@ -283,7 +283,7 @@ function verifySame(testCase, actual, expected, scale, label)
         end
     elseif isfloat(expected) && ~isempty(expected)
         testCase.verifyClass(actual, class(expected), label);
-        testCase.verifyEqual(actual, expected, RelTol=1e-12, AbsTol=1e-12 * scale, label);
+        testCase.verifyEqual(actual, expected, label, RelTol=1e-12, AbsTol=1e-12 * scale);
     else
         testCase.verifyEqual(actual, expected, label);
     end
