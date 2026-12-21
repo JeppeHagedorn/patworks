@@ -120,8 +120,9 @@ All notable changes to **PATworks** are documented in this file.
   Validation shows the method performance settings with their view only
   (built when first shown) and the residual axis with Prediction only, and
   a line under the reports names what turns each one that is off on.
-  The explanation settings sit two per row and `Restore` keeps whether
-  they are shown. Results, generated code and shortcuts are unchanged.
+  The explanation settings sit two per row, are only those the
+  explanation in the lower plot uses, and `Restore` keeps whether they
+  are shown. Results, generated code and shortcuts are unchanged.
 - `patworks.app.Workbench()` without data no longer raises
   `patworks:app:NoData`; it opens empty (stage actions raise
   `patworks:app:NoData` until data is imported).

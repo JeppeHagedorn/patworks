@@ -1467,6 +1467,29 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 'Hidden settings are still built only when first shown.');
         end
 
+        function anExplanationShowsOnlyTheSettingsItUses(testCase)
+            % With an explanation in the lower plot the sidebar shows only
+            % its settings, two per row, so it does not scroll at 1024 x 768.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            options = @(form) sort(erase(string(get(findall(form, '-regexp', 'Tag', '^option:'), 'Tag')), ...
+                "option:")).';
+            showDrill(app, "shapley");
+            form = findall(app.Figure, 'Tag', 'Settings:explain-shapley');
+            testCase.assertNumElements(form, 1);
+            testCase.verifyEqual(options(form), ...
+                sort(["GroupBy" "Intervals" "Background" "Permutations" "Seed" "MaxEvaluations"]));
+            testCase.verifyNumElements(form.RowHeight, 3, 'Two per row.');
+            showDrill(app, "ale");
+            setExplain(app, "Bins", 12);
+            form = findall(app.Figure, 'Tag', 'Settings:explain-effects');
+            testCase.assertNumElements(form, 1);
+            testCase.verifyEqual(options(form), ...
+                sort(["GroupBy" "Intervals" "Interval" "GridPoints" "Bins" "MaxEvaluations"]));
+            testCase.verifyEqual(findall(form, 'Tag', 'option:Bins').Value, 12);
+            testCase.verifyEqual(string(findall(app.Figure, 'Tag', 'Settings:explain-shapley').Visible), "off");
+        end
+
         function severalFlagsKeepReasonsAndTypedText(testCase)
             % Review ui-1: flagging several with an empty reason never
             % replaces a reason given before. ui-2: a reason typed before

@@ -1541,7 +1541,12 @@ rotations) and <strong>Inner y scores</strong> with the inner relation. The sett
 the explanations are hidden until you press <strong>Settings</strong> next to the
 Compute buttons (<code>showExplainSettings(app, true)</code>), and shown by themselves
 when the lower plot turns to importance, Shapley, partial dependence or
-ALE; they are built when first shown. A setting changed from code while
+ALE; they are built when first shown, sit two per row and, with an
+explanation in the lower plot, are only those it uses (importance: groups,
+Repeats, Seed, MaxEvaluations; Shapley: groups, Background, Permutations,
+Seed, MaxEvaluations; partial dependence and ALE: groups, Interval,
+GridPoints, Bins, MaxEvaluations). <code>Restore</code> keeps whether they are
+shown. A setting changed from code while
 hidden (<code>setExplain</code>, <code>showComponents</code>, ...) is shown when its row is. The
 lists use short names (<em>Leverage vs residual</em>); the tooltip has the full
 name, and a control that is off says why.</p>

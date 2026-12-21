@@ -728,7 +728,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             %   showExplainSettings(APP, TF) shows (true) or hides (false)
             %   GroupBy, Intervals, Background, Permutations, Repeats,
             %   Seed, MaxEvaluations, Interval, GridPoints and Bins under
-            %   the Compute buttons; showExplainSettings(APP) toggles them.
+            %   the Compute buttons, two per row (with an explanation in the
+            %   lower plot, only those it uses); showExplainSettings(APP)
+            %   toggles them. Restore keeps whether they are shown.
             %   They are hidden on opening and shown by themselves when the
             %   lower plot turns to an explanation (importance, Shapley,
             %   partial dependence, ALE). setExplain works either way, and
@@ -3925,7 +3927,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 "Component on x of the scores map, with its T² ellipses (X, Shift+X)"));
             obj.UI.ScoreY.Tooltip = char(whyOff(pairReason, "Component on y of the scores map (Y, Shift+Y)"));
             if obj.ExplainSettings
-                obj.Form.show("explain", obj.explainSpecs(), obj.State.Explain);
+                [formKey, specs] = obj.explainForm();
+                obj.Form.show(formKey, specs, obj.State.Explain);
             end
             settingsTip = "Show the settings of the explanations (groups, background, permutations, ...)";
             settingsText = 'Settings ▸';
@@ -4019,6 +4022,29 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if ~isequal(reshape(obj.UI.FlagList.Items, 1, []), items)
                 set(obj.UI.FlagList, 'Items', items, 'ItemsData', num2cell(flags.'));
             end
+        end
+
+        function [key, specs] = explainForm(obj)
+            % The explanation settings shown: with an explanation in the
+            % lower plot only those it uses (a form per explanation, two
+            % per row), else all of them.
+            specs = obj.explainSpecs();
+            key = "explain";
+            switch obj.DrillKind
+                case "importance"
+                    used = ["GroupBy" "Intervals" "Repeats" "Seed" "MaxEvaluations"];
+                case "shapley"
+                    used = ["GroupBy" "Intervals" "Background" "Permutations" "Seed" "MaxEvaluations"];
+                case {"pdp", "ale"}
+                    used = ["GroupBy" "Intervals" "Interval" "GridPoints" "Bins" "MaxEvaluations"];
+                otherwise
+                    return
+            end
+            key = "explain-" + obj.DrillKind;
+            if ismember(obj.DrillKind, ["pdp" "ale"])
+                key = "explain-effects";
+            end
+            specs = specs(ismember([specs.Name], used));
         end
 
         function specs = explainSpecs(obj)
