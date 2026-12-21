@@ -151,6 +151,41 @@ pooled). <code>Aggregation=&quot;mean-fold&quot;</code> averages the fold scores
 <p>Use <code>plsPathSearch</code> rather than <code>gridSearch</code> when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.</p>
+<h3 id="missing-predictor-values-and-em-convergence">Missing predictor values and EM convergence</h3>
+<p><code>gridSearch</code> and <code>randomSearch</code> accept <code>NaN</code> in X when the first candidate
+fits with missing predictors (<code>PCA</code>, <code>PLS</code> or <code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>,
+or a <code>Pipeline</code> starting with one or with a <code>FittedImputer</code>), exactly as
+<code>crossValidate</code> does; a candidate that cannot fit with gaps fails as usual.
+<code>plsPathSearch</code> and <code>screenPLS</code> build their own PLS paths and still need
+finite X. <code>nestedValidate</code> passes gapped X to your search function, which
+decides.</p>
+<p>An EM imputation that stops at <code>MaxIterations</code> has not converged, and it
+can diverge: on a noisy 30×12 test fixture, two of four three-component PLS
+folds stopped at the limit, and one of them imputed values up to 103 (184 at
+5,000 iterations) where no true value exceeded 29.3. Its fold still
+produced a score, and a CV loop written by hand stops at the same limit, so
+agreement with a manual loop does not show that the imputation worked. The
+searches therefore count a candidate with <strong>any non-converged EM fold</strong>
+(any <code>MissingX=&quot;em&quot;</code> stage of the model or pipeline, the final estimator
+included) as failed: <code>Status=&quot;failed&quot;</code>,
+<code>ErrorIdentifier=&quot;patworks:modelSelection:EMNotConverged&quot;</code>, and a message
+that names the fold(s) with each stage's last relative update and its
+largest imputed and observed magnitudes. With <code>ErrorAction=&quot;record&quot;</code>
+(default) it is left out of the ranking; with <code>&quot;error&quot;</code> the search stops.
+Its per-fold <code>patworks:missing:NotConverged</code> warnings are not repeated.</p>
+<pre><code class="language-matlab">factory = @(p) patworks.regression.PLS(NumComponents=p.NumComponents, MissingX=&quot;em&quot;);
+grid = patworks.modelSelection.parameterGrid(struct(&#x27;NumComponents&#x27;, 2:5));
+result = patworks.modelSelection.gridSearch(factory, grid, XwithNaN, y, FoldIDs=folds, NJobs=1);
+result.Results(result.Results.Status == &quot;failed&quot;, [&quot;Parameters&quot;, &quot;ErrorMessage&quot;])</code></pre>
+<p><code>AllowNonconvergedEM=true</code> ranks such candidates like the others (their
+folds then warn). A higher <code>MaxIterations</code> or a looser <code>Tolerance</code> is not
+the remedy: more iterations made the diverging fold worse. Use fewer
+components or a separate imputation step. <code>crossValidate</code> itself never
+rejects a fold; it reports <code>EMConverged</code> (one logical per fold) and
+<code>EMConvergence</code> (one row per fold and EM stage), and warns naming the fold.
+The final refit of the best candidate on all rows is a plain fit: it warns
+if its imputation does not converge, but is kept. See
+<a href="MODELS.html#gaps-in-the-calibration-data-em-imputation">MODELS.md</a>.</p>
 <h2 id="screen-many-pipelines">Screen many pipelines</h2>
 <p><code>screenPLS</code> crosses stages of preprocessing with a range of LVs and
 cross-validates every combination. Give the stages as a struct, one field per

@@ -34,6 +34,14 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       Refit            - refit the best candidate on all rows (default true)
     %       ErrorAction      - "record" (default: a failing candidate is marked
     %                        failed and skipped) or "error" (stop)
+    %       AllowNonconvergedEM - false (default): a candidate with a fold whose
+    %                        MissingX="em" imputation (PCA, PLS or PLSDA, as
+    %                        the model or any Pipeline step) stopped at
+    %                        MaxIterations fails with
+    %                        patworks:modelSelection:EMNotConverged, which
+    %                        ErrorAction records or raises; true ranks it
+    %                        like any other candidate (its folds then warn
+    %                        patworks:missing:NotConverged)
     %       Groups           - group per row; error if a fold splits a group
     %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
@@ -59,6 +67,11 @@ function result = gridSearch(factory, candidates, X, y, options)
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
     %       whole search with nestedValidate. Ties keep the earlier candidate.
+    %       X may contain NaN when the first candidate fits with missing
+    %       predictors (MissingX="em", or a Pipeline starting with an imputer),
+    %       as in crossValidate; a candidate that cannot fails as usual. The
+    %       refit of the best candidate on all rows is a plain fit: if its
+    %       imputation does not converge it warns but is kept.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -85,6 +98,7 @@ function result = gridSearch(factory, candidates, X, y, options)
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, {'auto', 'minimize', 'maximize'})} = 'auto'
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, {'record', 'error'})} = 'record'
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
+        options.AllowNonconvergedEM (1,1) {mustBeA(options.AllowNonconvergedEM, 'logical')} = false
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
@@ -104,7 +118,7 @@ function result = gridSearch(factory, candidates, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata, probe);
-    X = patworks.internal.matrix(X);
+    X = patworks.modelSelection.internal.predictorMatrix(@() factory(candidates(1)), X);
     if isempty(options.Splits) == isempty(options.FoldIDs)
         error('patworks:modelSelection:AmbiguousSplits', 'Supply exactly one of Splits/FoldIDs.');
     end

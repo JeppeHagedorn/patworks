@@ -4,6 +4,33 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Changed: model selection rejects non-converged EM fits (results can
+  change). In `gridSearch` and `randomSearch` (also when they run inside
+  `nestedValidate`), a candidate with any cross-validation fold whose
+  `MissingX="em"` imputation (`PCA`, `PLS` or `PLSDA`, as the model or any
+  `Pipeline` step, the final estimator included) stopped at
+  `MaxIterations` is a failed candidate
+  (`patworks:modelSelection:EMNotConverged`, the message names the folds):
+  recorded and left out of the ranking with `ErrorAction="record"`, raised
+  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking. A
+  passing CV-equivalence check could hide such folds: on a noisy test
+  fixture one PLS fold imputed values up to 103 where no true value
+  exceeded 29.3, and more iterations made it worse. Plain `fit` and
+  `crossValidate` still return their results and warn.
+- `PCA`, `PLS` and `PLSDA` record EM convergence after fit: `Converged`,
+  `LastRelativeChange`, `MaxAbsImputed` and `MaxAbsObserved` (largest
+  absolute observed value of the variables with gaps). The
+  `patworks:missing:NotConverged` warning (same identifier) now states the
+  last relative update and these magnitudes and no longer advises raising
+  `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
+- `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
+  (one logical per fold) and `EMConvergence` (one row per fold and
+  `MissingX="em"` stage).
+- `gridSearch` and `randomSearch` accept `NaN` in X when the first
+  candidate fits with missing predictors, as `crossValidate` does;
+  `nestedValidate` passes gapped X to its search function.
+
 ## [1.1.0] - 2026-12-16
 
 ### Highlights

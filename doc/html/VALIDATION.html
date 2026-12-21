@@ -333,9 +333,24 @@ prediction. The result is the same as a manual loop of <code>fit</code> on the
 training rows and <code>predict</code> on the test rows.</p>
 <pre><code class="language-matlab">pls = patworks.regression.PLS(NumComponents=3, MissingX=&quot;em&quot;);
 cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJobs=1);</code></pre>
+<p>Each fold records whether its EM imputation converged: <code>cv.EMConverged</code>
+holds one logical per fold and <code>cv.EMConvergence</code> one row per fold and
+<code>MissingX=&quot;em&quot;</code> stage (every such step of a <code>Pipeline</code>, the final estimator
+included) with <code>Converged</code>, <code>TerminationReason</code>, <code>NumIterations</code>,
+<code>LastRelativeChange</code>, <code>MaxAbsImputed</code> and <code>MaxAbsObserved</code>. A fold that
+stops at <code>MaxIterations</code> warns <code>patworks:missing:NotConverged</code> naming the
+fold. <code>crossValidate</code> still returns the score: agreement with a manual loop
+does not show that the imputation worked, because both stop at the same
+limit. Check <code>EMConverged</code>, or compare imputed cells with known values you
+masked yourself.</p>
 <p><code>imputedCrossValidate</code> (any model, a <code>FittedImputer</code> refitted per fold) is
-the alternative for models that cannot fit with gaps. The searches
-(<code>plsPathSearch</code>, <code>gridSearch</code>, <code>nestedValidate</code>, ...) still need finite X.</p>
+the alternative for models that cannot fit with gaps. <code>gridSearch</code> and
+<code>randomSearch</code> accept gapped X for such models and count a candidate with a
+non-converged EM fold as failed (<code>patworks:modelSelection:EMNotConverged</code>;
+opt out with <code>AllowNonconvergedEM=true</code>); see
+<a href="MODEL_SELECTION.html#missing-predictor-values-and-em-convergence">MODEL_SELECTION.md</a>.
+<code>nestedValidate</code> passes gapped X to its search. <code>plsPathSearch</code> and
+<code>screenPLS</code> still need finite X.</p>
 <h3 id="uncertainty-of-a-cv-estimate">Uncertainty of a CV estimate</h3>
 <p>There is no unbiased estimator of the variance of K-fold CV (Bengio and
 Grandvalet 2004). Report fold-to-fold or repeat-to-repeat spread as

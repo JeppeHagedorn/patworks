@@ -18,11 +18,23 @@ function result = evaluateCandidate(factory, settings, X, y, options, parallel)
         if isfield(options, 'Seed')
             seed = options.Seed;
         end
+        % A non-converged MissingX="em" fold fails the candidate (below), so
+        % its per-fold warning would only repeat the recorded error.
+        allowNonconverged = isfield(options, 'AllowNonconvergedEM') && ...
+            options.AllowNonconvergedEM;
+        if ~allowNonconverged
+            quiet = warning('off', 'patworks:missing:NotConverged');
+            restoreWarning = onCleanup(@() warning(quiet)); %#ok<NASGU>
+        end
         cv = patworks.modelSelection.crossValidate(@construct, X, y, ...
             Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
             Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
             Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
             ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=seed);
+        if ~allowNonconverged
+            clear restoreWarning
+            patworks.modelSelection.internal.requireEMConvergence(cv);
+        end
         if ~isfinite(cv.Score)
             error('patworks:modelSelection:InvalidScore', ...
                 'Candidate selection score is undefined or nonfinite and cannot be ranked.');

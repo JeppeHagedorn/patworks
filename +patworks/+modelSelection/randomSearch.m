@@ -27,6 +27,10 @@ function result = randomSearch(factory, candidates, X, y, options)
     %                        "model"), "pooled" or "mean-fold"
     %       Refit            - refit the best candidate on all rows (default true)
     %       ErrorAction      - "record" (default) or "error"
+    %       AllowNonconvergedEM - false (default: a candidate with a fold whose
+    %                        MissingX="em" imputation did not converge fails
+    %                        with patworks:modelSelection:EMNotConverged) or
+    %                        true (rank it anyway), as in gridSearch
     %       Groups           - group per row; error if a fold splits a group
     %       SampleWeights    - one nonnegative weight per row, used in scoring
     %       Metadata, SampleMetadata - passed to fit and predict
@@ -66,6 +70,7 @@ function result = randomSearch(factory, candidates, X, y, options)
         options.Direction = 'auto'
         options.ErrorAction = 'record'
         options.Refit = true
+        options.AllowNonconvergedEM (1,1) {mustBeA(options.AllowNonconvergedEM, 'logical')} = false
         options.Metadata = struct()
         options.SampleMetadata = struct()
         options.SampleWeights = []

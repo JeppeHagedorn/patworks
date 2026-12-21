@@ -50,6 +50,14 @@ classdef PCA < patworks.Transformer
     %       MissingIndices, ImputedValues - linear indices of those entries
     %                                and their imputed values: X(MissingIndices)
     %                                = ImputedValues gives the completed data
+    %       Converged              - true unless the imputation stopped at
+    %                                MaxIterations ("maximum-iterations")
+    %       LastRelativeChange     - relative update of the imputed values in
+    %                                the last iteration (0 when nothing was
+    %                                imputed)
+    %       MaxAbsImputed, MaxAbsObserved - largest |imputed value| and
+    %                                largest |observed value| of the variables
+    %                                with gaps (0 when nothing was imputed)
     %
     %   Methods: transform (scores; whitened when Whiten=true),
     %   transformLatent (raw scores), inverseTransform (rebuild spectra from
@@ -80,7 +88,10 @@ classdef PCA < patworks.Transformer
     %   components is fitted to the completed data (centring re-estimated
     %   each time) and the gaps are replaced by its reconstruction, until the
     %   imputed values change by less than Tolerance or MaxIterations is
-    %   reached (warning patworks:missing:NotConverged). The stored model
+    %   reached (warning patworks:missing:NotConverged, which states the last
+    %   relative update and the largest imputed and observed magnitudes;
+    %   Converged is then false, and model selection counts the fit as a
+    %   failed candidate). The stored model
     %   (scores, loadings, variances) is the fit to the converged completed
     %   data. NumComponents must leave fewer than min(n-1,p) components
     %   (patworks:missing:TooManyComponents); a variable missing in every
@@ -145,6 +156,10 @@ classdef PCA < patworks.Transformer
         MissingFraction = 0
         MissingIndices = zeros(0, 1)
         ImputedValues = zeros(0, 1)
+        Converged = false
+        LastRelativeChange = 0
+        MaxAbsImputed = 0
+        MaxAbsObserved = 0
     end
 
     properties (Dependent, SetAccess = private)
@@ -325,19 +340,34 @@ classdef PCA < patworks.Transformer
             obj.MissingFraction = 0;
             obj.MissingIndices = zeros(0, 1);
             obj.ImputedValues = zeros(0, 1);
+            obj.Converged = true;
+            obj.LastRelativeChange = 0;
+            obj.MaxAbsImputed = 0;
+            obj.MaxAbsObserved = 0;
             if obj.MissingX == "em"
                 gaps = isnan(X);
                 if any(gaps, 'all')
-                    [X, iterations, reason] = obj.imputeCalibration(X);
+                    observed = double(X(:, any(gaps, 1)));
+                    observed = observed(~isnan(observed));
+                    [X, iterations, reason, change] = obj.imputeCalibration(X);
                     obj.NumIterations = iterations;
                     obj.TerminationReason = reason;
                     obj.NumMissing = nnz(gaps);
                     obj.MissingFraction = nnz(gaps) / numel(gaps);
                     obj.MissingIndices = find(gaps);
                     obj.ImputedValues = X(gaps);
+                    obj.Converged = reason ~= "maximum-iterations";
+                    obj.LastRelativeChange = change;
+                    obj.MaxAbsImputed = max(abs(double(obj.ImputedValues)));
+                    obj.MaxAbsObserved = max([0; abs(observed)]);
                 end
             end
             obj = obj.fitComplete(X);
+            if ~obj.Converged
+                warning('patworks:missing:NotConverged', ...
+                    patworks.internal.emNotConvergedMessage( ...
+                    patworks.internal.emConvergenceReport(obj), ""));
+            end
         end
 
         function scores = transformCore(obj, X)
@@ -349,7 +379,7 @@ classdef PCA < patworks.Transformer
     end
 
     methods (Access = private)
-        function [filled, iterations, reason] = imputeCalibration(obj, X)
+        function [filled, iterations, reason, change] = imputeCalibration(obj, X)
             % EM-PCA (Walczak and Massart 2001): alternate an A-component fit
             % of the completed data and replacing the gaps by its
             % reconstruction, until the imputed values stop changing.
@@ -361,6 +391,7 @@ classdef PCA < patworks.Transformer
             previous = filled(gaps);
             reason = "maximum-iterations";
             iterations = 0;
+            change = 0;
             for iteration = 1:obj.MaxIterations
                 work = work.fitComplete(filled);
                 if iteration == 1 && work.NumComponentsFitted >= min(n - 1, p)
@@ -379,12 +410,6 @@ classdef PCA < patworks.Transformer
                     reason = "relative-change";
                     break
                 end
-            end
-            if reason == "maximum-iterations"
-                warning('patworks:missing:NotConverged', ...
-                    ['The imputation of the missing calibration values did not ' ...
-                     'converge in %d iterations; raise MaxIterations or Tolerance.'], ...
-                    obj.MaxIterations);
             end
         end
 

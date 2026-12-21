@@ -70,6 +70,15 @@ classdef PLS < patworks.Transformer
     %                        why they stopped ("relative-change",
     %                        "maximum-iterations", or "complete-data" when
     %                        the calibration X had no NaN)
+    %       Converged      - true unless the imputation stopped at
+    %                        MaxIterations ("maximum-iterations")
+    %       LastRelativeChange - relative update of the imputed values in
+    %                        the last iteration (0 when nothing was imputed)
+    %       MaxAbsImputed, MaxAbsObserved - largest |imputed value| and
+    %                        largest |observed value| of the variables with
+    %                        gaps (0 when nothing was imputed): an imputed
+    %                        value far beyond the observed scale marks a
+    %                        failed imputation
     %       NumMissing, MissingFraction - count and share of NaN entries in
     %                        the calibration X used for fitting
     %       MissingIndices, ImputedValues - linear indices of those entries
@@ -106,7 +115,11 @@ classdef PLS < patworks.Transformer
     %   scaling re-estimated each time) and the gaps are replaced by its X
     %   reconstruction T*P', until the imputed values change by less than
     %   Tolerance or MaxIterations is reached (warning
-    %   patworks:missing:NotConverged). The stored model is the fit to the
+    %   patworks:missing:NotConverged, which states the last relative
+    %   update and the largest imputed and observed magnitudes; Converged
+    %   is then false). A non-converged imputation can diverge, so a higher
+    %   MaxIterations is no remedy; model selection (gridSearch, ...) counts
+    %   such a fit as a failed candidate. The stored model is the fit to the
     %   converged completed data; responses must be complete or dropped by
     %   MissingY="omit" (applied first). NumComponents must be below
     %   min(n-1,p) (patworks:missing:TooManyComponents); a variable missing
@@ -237,6 +250,10 @@ classdef PLS < patworks.Transformer
         MissingFraction = 0 % Share of NaN entries in the calibration X
         MissingIndices = zeros(0, 1) % Linear indices of the NaN entries of the calibration X
         ImputedValues = zeros(0, 1) % Imputed values of those entries
+        Converged = false % True unless the imputation stopped at MaxIterations
+        LastRelativeChange = 0 % Relative update of the imputed values in the last iteration
+        MaxAbsImputed = 0 % Largest absolute imputed value
+        MaxAbsObserved = 0 % Largest absolute observed value of the variables with gaps
     end
 
     properties (Dependent, SetAccess = private)
@@ -532,6 +549,10 @@ classdef PLS < patworks.Transformer
             obj.MissingFraction = 0;
             obj.MissingIndices = zeros(0, 1);
             obj.ImputedValues = zeros(0, 1);
+            obj.Converged = true;
+            obj.LastRelativeChange = 0;
+            obj.MaxAbsImputed = 0;
+            obj.MaxAbsObserved = 0;
             rowsGiven = size(X, 1);
             kept = (1:rowsGiven).';
             if obj.MissingY == "omit"
@@ -559,7 +580,9 @@ classdef PLS < patworks.Transformer
             if obj.MissingX == "em"
                 gaps = isnan(X);
                 if any(gaps, 'all')
-                    [X, iterations, reason] = obj.imputeCalibration(X, y);
+                    observed = double(X(:, any(gaps, 1)));
+                    observed = observed(~isnan(observed));
+                    [X, iterations, reason, change] = obj.imputeCalibration(X, y);
                     [rows, columns] = find(gaps);
                     obj.NumIterations = iterations;
                     obj.TerminationReason = reason;
@@ -567,6 +590,15 @@ classdef PLS < patworks.Transformer
                     obj.MissingFraction = nnz(gaps) / numel(gaps);
                     obj.MissingIndices = sub2ind([rowsGiven, size(X, 2)], kept(rows), columns);
                     obj.ImputedValues = X(gaps);
+                    obj.Converged = reason ~= "maximum-iterations";
+                    obj.LastRelativeChange = change;
+                    obj.MaxAbsImputed = max(abs(double(obj.ImputedValues)));
+                    obj.MaxAbsObserved = max([0; abs(observed)]);
+                    if ~obj.Converged
+                        warning('patworks:missing:NotConverged', ...
+                            patworks.internal.emNotConvergedMessage( ...
+                            patworks.internal.emConvergenceReport(obj), ""));
+                    end
                 end
             end
             state = obj.fitState(X, y);
@@ -637,7 +669,7 @@ classdef PLS < patworks.Transformer
             end
         end
 
-        function [filled, iterations, reason] = imputeCalibration(obj, X, y)
+        function [filled, iterations, reason, change] = imputeCalibration(obj, X, y)
             % Iterative imputation with the PLS X model: alternate a fit of
             % the completed data and replacing the gaps by T*P' (in the
             % original units), until the imputed values stop changing.
@@ -652,6 +684,7 @@ classdef PLS < patworks.Transformer
             previous = filled(gaps);
             reason = "maximum-iterations";
             iterations = 0;
+            change = 0;
             for iteration = 1:obj.MaxIterations
                 state = obj.fitState(filled, y);
                 rebuilt = double(state.XScores * state.XLoadings.') .* double(state.XStd) ...
@@ -665,12 +698,6 @@ classdef PLS < patworks.Transformer
                     reason = "relative-change";
                     break
                 end
-            end
-            if reason == "maximum-iterations"
-                warning('patworks:missing:NotConverged', ...
-                    ['The imputation of the missing calibration values did not ' ...
-                     'converge in %d iterations; raise MaxIterations or Tolerance.'], ...
-                    obj.MaxIterations);
             end
         end
 

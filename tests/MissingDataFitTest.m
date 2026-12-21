@@ -4,7 +4,9 @@ classdef MissingDataFitTest < matlab.unittest.TestCase
     %   Walczak & Massart 2001, Tomasi & Bro 2005): exact recovery of gaps
     %   in noise-free data of exact rank, bit-identity with the default path
     %   on complete data, fold safety in crossValidate and Pipeline, error
-    %   identifiers and convergence reporting.
+    %   identifiers and convergence reporting, and (section h) held-out
+    %   masked cells that expose a non-converged PLS imputation fold, which
+    %   crossValidate reports and gridSearch rejects.
 
     methods (TestClassSetup)
         function addProject(testCase)
@@ -289,10 +291,21 @@ classdef MissingDataFitTest < matlab.unittest.TestCase
             testCase.verifyEqual(model.TerminationReason, "relative-change");
             testCase.verifyGreaterThan(model.NumIterations, 1);
             testCase.verifyLessThan(model.NumIterations, 5000);
+            testCase.verifyTrue(model.Converged);
+            testCase.verifyLessThanOrEqual(model.LastRelativeChange, model.Tolerance);
+            testCase.verifyEqual(model.MaxAbsImputed, max(abs(model.ImputedValues)));
+            observed = gapped(:, any(isnan(gapped), 1));
+            testCase.verifyEqual(model.MaxAbsObserved, max(abs(observed(~isnan(observed)))));
             limited = testCase.verifyWarning(@() fit(patworks.regression.PLS(NumComponents=3, ...
                 MissingX="em", MaxIterations=2), gapped, y), 'patworks:missing:NotConverged');
             testCase.verifyEqual(limited.NumIterations, 2);
             testCase.verifyEqual(limited.TerminationReason, "maximum-iterations");
+            testCase.verifyFalse(limited.Converged);
+            testCase.verifyGreaterThan(limited.LastRelativeChange, limited.Tolerance);
+            complete = fit(patworks.regression.PLS(NumComponents=3, MissingX="em"), X, y);
+            testCase.verifyTrue(complete.Converged);
+            testCase.verifyEqual([complete.LastRelativeChange, complete.MaxAbsImputed, ...
+                complete.MaxAbsObserved], [0 0 0]);
             tensor = trilinearTensor(0.05);
             tensor(1, 2, 3) = NaN;
             short = fit(patworks.multiway.PARAFAC(NumComponents=3, MissingX="em", ...
@@ -301,6 +314,219 @@ classdef MissingDataFitTest < matlab.unittest.TestCase
             testCase.verifyFalse(short.Converged);
             testCase.verifyEqual(short.TerminationReason, "maximum-iterations");
             testCase.verifyEqual(numel(short.ObjectiveHistory), 4);
+        end
+
+        % ---- (h) held-out masked cells and model selection
+        % The noisy fixture of crossValidateImputesInsideTrainingFolds (mask
+        % seed 3; 4 folds with 3 LVs, 3 folds with 2 LVs) has PLS folds whose
+        % imputation stops at MaxIterations. The CV-equivalence tests above
+        % pass on them because a manual loop stops at the same cap; these
+        % tests judge the imputation against the true hidden cells instead.
+        function heldOutMaskedCellsExposeNonconvergedFolds(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            quiet = warning('off', 'patworks:missing:NotConverged');
+            testCase.addTeardown(@() warning(quiet));
+            designs = {3, 4, [1 2]; 2, 3, 2};   % LVs, folds, non-converged folds
+            for d = 1:size(designs, 1)
+                [components, foldCount, failing] = designs{d, :};
+                folds = mod((1:size(X, 1)).' - 1, foldCount) + 1;
+                hiddenErrors = zeros(foldCount, 1);
+                for fold = 1:foldCount
+                    trainRows = folds ~= fold;
+                    truth = X(trainRows, :);
+                    model = fit(patworks.regression.PLS(NumComponents=components, ...
+                        MissingX="em"), gapped(trainRows, :), y(trainRows));
+                    hiddenError = sqrt(mean((model.ImputedValues - truth(model.MissingIndices)).^2));
+                    hiddenErrors(fold) = hiddenError;
+                    label = sprintf('%d LVs, fold %d of %d', components, fold, foldCount);
+                    if ismember(fold, failing)
+                        testCase.verifyFalse(model.Converged, label);
+                        testCase.verifyEqual(model.TerminationReason, "maximum-iterations", label);
+                        testCase.verifyEqual(model.NumIterations, model.MaxIterations, label);
+                        testCase.verifyGreaterThan(model.LastRelativeChange, model.Tolerance, label);
+                    else
+                        testCase.verifyTrue(model.Converged, label);
+                        testCase.verifyEqual(model.TerminationReason, "relative-change", label);
+                        testCase.verifyLessThan(model.MaxAbsImputed, 1.5 * model.MaxAbsObserved, label);
+                    end
+                end
+                % Every non-converged fold recovers its hidden cells worse
+                % than every converged fold of the same design.
+                converged = setdiff(1:foldCount, failing);
+                testCase.verifyGreaterThan(min(hiddenErrors(failing)), ...
+                    max(hiddenErrors(converged)), sprintf('%d LVs', components));
+            end
+            % The worst fold imputes far outside the observed scale.
+            trainRows = mod((1:size(X, 1)).' - 1, 4) + 1 ~= 2;
+            worst = fit(patworks.regression.PLS(NumComponents=3, MissingX="em"), ...
+                gapped(trainRows, :), y(trainRows));
+            testCase.verifyGreaterThan(worst.MaxAbsImputed, 1.5 * worst.MaxAbsObserved);
+            testCase.verifyGreaterThan(worst.MaxAbsImputed, 1.5 * max(abs(X(trainRows, :)), [], 'all'));
+        end
+
+        function crossValidateRecordsEmConvergencePerFold(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            pls = patworks.regression.PLS(NumComponents=3, MissingX="em");
+            cv = testCase.verifyWarning(@() patworks.modelSelection.crossValidate(pls, ...
+                gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1, ReturnModels=true), ...
+                'patworks:missing:NotConverged');
+            testCase.verifyEqual(cv.EMConverged, [false; false; true; true]);
+            testCase.verifyTrue(isfinite(cv.Score));   % plain CV reports, never errors
+            report = cv.EMConvergence;
+            testCase.verifySize(report, [4 1]);
+            testCase.verifyEqual([report.Fold].', (1:4).');
+            testCase.verifyEqual([report.Stage].', ones(4, 1));
+            for fold = 1:4
+                fitted = cv.FittedModels{fold};
+                testCase.verifyEqual(report(fold).Converged, fitted.Converged);
+                testCase.verifyEqual(report(fold).NumIterations, fitted.NumIterations);
+                testCase.verifyEqual(report(fold).LastRelativeChange, fitted.LastRelativeChange);
+                testCase.verifyEqual(report(fold).MaxAbsImputed, max(abs(fitted.ImputedValues)));
+                testCase.verifyEqual(report(fold).MaxAbsObserved, fitted.MaxAbsObserved);
+                testCase.verifyEqual(report(fold).Model, "patworks.regression.PLS");
+            end
+            % Every MissingX="em" stage of a Pipeline is listed, the final
+            % estimator included (here it sees complete scores).
+            pipe = patworks.Pipeline({patworks.decomposition.PCA(NumComponents=3, MissingX="em"), ...
+                patworks.regression.PLS(NumComponents=2, MissingX="em")});
+            staged = testCase.verifyWarningFree(@() patworks.modelSelection.crossValidate( ...
+                pipe, gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1));
+            testCase.verifyEqual(staged.EMConverged, true(4, 1));
+            testCase.verifySize(staged.EMConvergence, [8 1]);
+            testCase.verifyEqual([staged.EMConvergence.Stage], repmat([1 2], 1, 4));
+            second = staged.EMConvergence([staged.EMConvergence.Stage] == 2);
+            testCase.verifyEqual([second.NumIterations], zeros(1, 4));
+            testCase.verifyEqual(unique([second.TerminationReason]), "complete-data");
+            first = staged.EMConvergence([staged.EMConvergence.Stage] == 1);
+            testCase.verifyEqual(unique([first.TerminationReason]), "relative-change");
+            testCase.verifyEqual(first(1).Location, ...
+                "Pipeline step 1 (patworks.decomposition.PCA)");
+            % Models without MissingX="em" have no rows.
+            plain = patworks.modelSelection.crossValidate(patworks.regression.PLS(NumComponents=2), ...
+                X, y, FoldIDs=folds, NJobs=1);
+            testCase.verifyEqual(plain.EMConverged, true(4, 1));
+            testCase.verifyEmpty(plain.EMConvergence);
+        end
+
+        function nonconvergenceWarningStatesTheDiagnostics(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            trainRows = folds ~= 2;
+            id = 'patworks:missing:NotConverged';
+            state = warning('query', id);
+            testCase.addTeardown(@() warning(state));
+            warning('error', id);   % raise the warning as an error to read its text
+            pls = patworks.regression.PLS(NumComponents=3, MissingX="em");
+            problem = caughtError(@() fit(pls, gapped(trainRows, :), y(trainRows)));
+            testCase.assertNotEmpty(problem);
+            testCase.verifyEqual(problem.identifier, id);
+            plainFit = string(problem.message);
+            warning('off', id);
+            model = fit(pls, gapped(trainRows, :), y(trainRows));
+            warning('error', id);
+            for expected = ["MissingX=""em"" imputation of patworks.regression.PLS (3 components)", ...
+                    "MaxIterations=500", "last relative update of " + sprintf('%.3g', model.LastRelativeChange), ...
+                    "Largest imputed |value| " + sprintf('%.4g', model.MaxAbsImputed), ...
+                    "largest observed |value| of the variables with gaps " + sprintf('%.4g', model.MaxAbsObserved), ...
+                    "patworks:modelSelection:EMNotConverged"]
+                testCase.verifySubstring(plainFit, expected);
+            end
+            testCase.verifyFalse(contains(plainFit, "raise MaxIterations"));
+            testCase.verifyFalse(contains(plainFit, " in cross-validation fold"));
+            problem = caughtError(@() patworks.modelSelection.crossValidate(pls, ...
+                gapped, y, FoldIDs=folds, NJobs=1));
+            testCase.assertNotEmpty(problem);
+            testCase.verifyEqual(problem.identifier, id);
+            testCase.verifySubstring(string(problem.message), "in cross-validation fold 1 of 4");
+        end
+
+        function gridSearchRejectsNonconvergedEmCandidates(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            candidates = struct('Imputation', {"em", "mean"});
+            factory = @(p) emOrMeanPipeline(p.Imputation, 3);
+            result = testCase.verifyWarningFree(@() patworks.modelSelection.gridSearch( ...
+                factory, candidates, gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1));
+            rows = result.Results;
+            testCase.verifyEqual(rows.Status, ["failed"; "passed"]);
+            testCase.verifyEqual(rows.ErrorIdentifier(1), "patworks:modelSelection:EMNotConverged");
+            testCase.verifySubstring(rows.ErrorMessage(1), "folds 1, 2 of 4");
+            testCase.verifySubstring(rows.ErrorMessage(1), "AllowNonconvergedEM");
+            testCase.verifyEqual(rows.Rank, [Inf; 1]);
+            testCase.verifyTrue(isnan(rows.SelectionScore(1)));
+            testCase.verifyEqual(result.BestIndex, 2);
+            reference = patworks.modelSelection.crossValidate(factory(candidates(2)), gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(result.BestScore, reference.Score, AbsTol=1e-12);
+            % ErrorAction="error" stops the search with the same identifier.
+            testCase.verifyError(@() patworks.modelSelection.gridSearch(factory, candidates, ...
+                gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1, ErrorAction="error"), ...
+                'patworks:modelSelection:EMNotConverged');
+            % randomSearch passes the rule on.
+            drawn = patworks.modelSelection.randomSearch(factory, candidates, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1, NumCandidates=2, Refit=false);
+            failed = drawn.CandidateIndices(drawn.Results.Status == "failed");
+            testCase.verifyEqual(failed, 1);
+        end
+
+        function allowNonconvergedEmRanksTheCandidate(testCase)
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            candidates = struct('Imputation', {"em", "mean"});
+            factory = @(p) emOrMeanPipeline(p.Imputation, 3);
+            result = testCase.verifyWarning(@() patworks.modelSelection.gridSearch( ...
+                factory, candidates, gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1, ...
+                Refit=false, AllowNonconvergedEM=true), 'patworks:missing:NotConverged');
+            testCase.verifyEqual(result.Results.Status, ["passed"; "passed"]);
+            quiet = warning('off', 'patworks:missing:NotConverged');
+            testCase.addTeardown(@() warning(quiet));
+            reference = patworks.modelSelection.crossValidate(factory(candidates(1)), gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(result.Results.SelectionScore(1), reference.Score, AbsTol=1e-12);
+            testCase.verifyEqual(sort(result.Results.Rank), [1; 2]);
+        end
+
+        function convergedEmCandidatesAreUnaffected(testCase)
+            % PCA imputation converges on every fold of the same fixture, so
+            % the rule changes nothing for it.
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            candidates = struct('NumComponents', {2, 3});
+            factory = @(p) patworks.Pipeline({patworks.decomposition.PCA( ...
+                NumComponents=p.NumComponents, MissingX="em"), patworks.regression.MLR()});
+            strict = testCase.verifyWarningFree(@() patworks.modelSelection.gridSearch( ...
+                factory, candidates, gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1));
+            relaxed = patworks.modelSelection.gridSearch(factory, candidates, gapped, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1, AllowNonconvergedEM=true);
+            testCase.verifyEqual(strict.Results.Status, ["passed"; "passed"]);
+            testCase.verifyEqual(strict.Results.SelectionScore, relaxed.Results.SelectionScore);
+            testCase.verifyEqual(strict.BestIndex, relaxed.BestIndex);
+            testCase.verifyTrue(all(strict.BestCV.EMConverged));
+            for k = 1:2
+                cv = patworks.modelSelection.crossValidate(factory(candidates(k)), gapped, y, ...
+                    FoldIDs=folds, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(strict.Results.SelectionScore(k), cv.Score, AbsTol=1e-12);
+            end
+            % Complete data and models without MissingX="em" pass as before.
+            plain = patworks.modelSelection.gridSearch(@(p) patworks.regression.PLS( ...
+                NumComponents=p.NumComponents), candidates, X, y, FoldIDs=folds, NJobs=1);
+            testCase.verifyEqual(plain.Results.Status, ["passed"; "passed"]);
+            testCase.verifyError(@() patworks.modelSelection.gridSearch(@(p) ...
+                patworks.regression.PLS(NumComponents=p.NumComponents), candidates, gapped, y, ...
+                FoldIDs=folds, NJobs=1), 'MATLAB:validators:mustBeFinite');
         end
 
         function emModelDiagnosticsUseObservedVariables(testCase)
@@ -314,6 +540,26 @@ classdef MissingDataFitTest < matlab.unittest.TestCase
             testCase.verifyEqual(data.QResiduals, reference.QResiduals);
             testCase.verifyTrue(all(isfinite(data.QResiduals)));
         end
+    end
+end
+
+function problem = caughtError(action)
+    % The error ACTION raises, or [] when it returns normally
+    problem = [];
+    try
+        action();
+    catch problem
+    end
+end
+
+function model = emOrMeanPipeline(imputation, components)
+    % PLS imputing its own gaps (MissingX="em") or after a column-mean imputer
+    if imputation == "em"
+        model = patworks.Pipeline({patworks.regression.PLS(NumComponents=components, ...
+            MissingX="em")});
+    else
+        model = patworks.Pipeline({patworks.preprocessing.FittedImputer(), ...
+            patworks.regression.PLS(NumComponents=components)});
     end
 end
 

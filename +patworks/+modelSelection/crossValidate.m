@@ -61,6 +61,17 @@ function result = crossValidate(template, X, y, options)
     %                            appearances in fold order
     %       Splits, TestCounts, IsPartition, FoldIDs, FittedModels, Execution,
     %       TrainIndices, TestIndices (ReturnIndices=true), Seed
+    %       EMConverged          - one logical per fold: false when a PCA, PLS or
+    %                            PLSDA stage with MissingX="em" (the model,
+    %                            or any Pipeline step) stopped its imputation
+    %                            at MaxIterations; true otherwise
+    %       EMConvergence        - one row per fold and MissingX="em" stage
+    %                            (0-by-1 without such stages): Fold, Stage,
+    %                            Location, Model, NumComponents, Converged,
+    %                            TerminationReason, NumIterations,
+    %                            MaxIterations, LastRelativeChange,
+    %                            Tolerance, NumMissing, MaxAbsImputed,
+    %                            MaxAbsObserved
     %
     %   Notes:
     %       By default Score is the pooled RMSECV for regressors (lower is
@@ -80,7 +91,11 @@ function result = crossValidate(template, X, y, options)
     %       whose first step is such a model or a FittedImputer. The
     %       imputation is then learned on each training fold only, and the
     %       held-out rows with gaps are predicted by trimmed score regression
-    %       (MissingX="tsr") from the fold's model. See docs/VALIDATION.md.
+    %       (MissingX="tsr") from the fold's model. A fold whose imputation
+    %       does not converge warns patworks:missing:NotConverged naming the
+    %       fold, and is recorded in EMConverged and EMConvergence; the CV
+    %       still returns its score. The searches (gridSearch, randomSearch)
+    %       instead count such a candidate as failed. See docs/VALIDATION.md.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -118,25 +133,6 @@ function result = crossValidate(template, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata, probe);
-    X = predictorMatrix(template, X);
+    X = patworks.modelSelection.internal.predictorMatrix(template, X);
     result = patworks.modelSelection.internal.runCVFolds(template, X, y, options, []);
-end
-
-function X = predictorMatrix(template, X)
-    % NaN predictors pass only to a model that fits with them itself
-    % (MissingX="em", or a Pipeline starting with an imputer); otherwise the
-    % usual finite-matrix check reports them.
-    if isnumeric(X) && any(isnan(X), 'all') && acceptsMissingPredictors(template)
-        X = patworks.preprocessing.internal.missingMatrix(X);
-    else
-        X = patworks.internal.matrix(X);
-    end
-end
-
-function tf = acceptsMissingPredictors(template)
-    model = template;
-    if isa(template, 'function_handle')
-        model = template();
-    end
-    tf = isa(model, 'patworks.Transformer') && isscalar(model) && model.acceptsMissingX();
 end

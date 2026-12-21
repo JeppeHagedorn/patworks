@@ -372,9 +372,25 @@ pls = patworks.regression.PLS(NumComponents=3, MissingX="em");
 cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJobs=1);
 ```
 
+Each fold records whether its EM imputation converged: `cv.EMConverged`
+holds one logical per fold and `cv.EMConvergence` one row per fold and
+`MissingX="em"` stage (every such step of a `Pipeline`, the final estimator
+included) with `Converged`, `TerminationReason`, `NumIterations`,
+`LastRelativeChange`, `MaxAbsImputed` and `MaxAbsObserved`. A fold that
+stops at `MaxIterations` warns `patworks:missing:NotConverged` naming the
+fold. `crossValidate` still returns the score: agreement with a manual loop
+does not show that the imputation worked, because both stop at the same
+limit. Check `EMConverged`, or compare imputed cells with known values you
+masked yourself.
+
 `imputedCrossValidate` (any model, a `FittedImputer` refitted per fold) is
-the alternative for models that cannot fit with gaps. The searches
-(`plsPathSearch`, `gridSearch`, `nestedValidate`, ...) still need finite X.
+the alternative for models that cannot fit with gaps. `gridSearch` and
+`randomSearch` accept gapped X for such models and count a candidate with a
+non-converged EM fold as failed (`patworks:modelSelection:EMNotConverged`;
+opt out with `AllowNonconvergedEM=true`); see
+[MODEL_SELECTION.md](MODEL_SELECTION.md#missing-predictor-values-and-em-convergence).
+`nestedValidate` passes gapped X to its search. `plsPathSearch` and
+`screenPLS` still need finite X.
 
 ### Uncertainty of a CV estimate
 
