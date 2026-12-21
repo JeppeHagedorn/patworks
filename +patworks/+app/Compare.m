@@ -1769,9 +1769,9 @@ classdef Compare < patworks.app.internal.AppWindow
                     char(numberText(board.NumComponents(k))), char(status)};
             end
             uit = obj.UI.Table;
-            height = leaderboardHeight(count);
-            if ~isequal(obj.Layout.Board.RowHeight{1}, height)
-                obj.Layout.Board.RowHeight{1} = height;
+            boardHeight = leaderboardHeight(count);
+            if ~isequal(obj.Layout.Board.RowHeight{1}, boardHeight)
+                obj.Layout.Board.RowHeight{1} = boardHeight;
             end
             if ~isequal(cells, obj.TableCells)
                 obj.TableCells = cells;
