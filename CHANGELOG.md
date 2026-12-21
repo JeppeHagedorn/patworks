@@ -40,6 +40,20 @@ All notable changes to **PATworks** are documented in this file.
 - `WorkflowState.ModelCurve` keeps the CV curve the Model or
   Classification window handed back (shown in the Summary, not in the
   script).
+- **`patworks.app.Compare`: compare preprocessing recipes × models.** A new
+  app window cross-validates every candidate (a recipe of a small default
+  set — none, SNV, MSC, a Savitzky-Golay first derivative, SNV followed by
+  it — or `Recipes=`, combined with each catalogue regressor of
+  `Estimators=`) over its tuning grid on the same splits, every recipe
+  refitted in each training fold. A leaderboard ranks the candidates by
+  RMSECV at the value a rule chooses (lowest RMSECV or van der Voet), the
+  CV curves of every recipe are overlaid and the selected candidate's
+  predicted vs reference is shown. Nothing is chosen for you: select a row
+  and press **Use candidate** to hand back `Recipe`, `Model`, `Fitted`,
+  `CV`, `Curve` and the `Leaderboard`, shaped as the Model window's result
+  so `WorkflowState` accepts them (`setRecipe`, then `accept(ws, "Model",
+  r)`). Runs are cached, cancellable (Esc) and reused by `Restore=`;
+  `generateCode` reproduces the result (`isequal`).
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the

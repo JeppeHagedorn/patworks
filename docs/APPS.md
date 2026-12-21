@@ -15,6 +15,7 @@ than a session.
 | Build the preprocessing recipe | `patworks.app.Preprocessing(d)` | `Recipe=` for Variable selection, Model and Classification |
 | Select wavelengths inside the folds | `patworks.app.VariableSelection(d)` | the recipe ending in the selector |
 | Choose a regression model and its number of LVs | `patworks.app.Model(d)` | the unfitted and fitted model and its CV (to Diagnostics and Validation) |
+| Compare preprocessing recipes × models on the same splits and pick one | `patworks.app.Compare(d)` | the selected recipe, its unfitted and fitted model and its CV (the recipe and model stages) |
 | Choose a classifier and its tuning value | `patworks.app.Classification(d)` | the same, for a classifier |
 | Find unusual or influential samples and see why | `patworks.app.Diagnostics(fitted, d)` | flags and a `Curation` proposal (back to Data, never applied) |
 | Report the model: statistics per cohort, comparison, method performance | `patworks.app.Validation(fitted, d)` | the statistics, the comparison and the reports written |
@@ -134,6 +135,7 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.CVScheme` | Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes | the `makeSplits` split struct, its checks and the `makeSplits` options that make it |
 | `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency, CV error with and without | the runs, the proposed regions, the accepted selection step and the recipe ending in it |
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation; predicted vs reference | the unfitted and fitted `Pipeline` (recipe + model), the CV result and curve |
+| `patworks.app.Compare` | Cross-validate several preprocessing recipes × regressors on the same splits; ranked leaderboard, overlaid CV curves, predicted vs reference of the selected candidate | the selected recipe, the unfitted and fitted `Pipeline`, its CV and curve, and the leaderboard |
 | `patworks.app.Explore` | Explore a data set, or a fitted PCA as it is (`Model=`): PCA, rotated PCA or sparse PCA scores, UMAP or t-SNE map, loadings, T² vs Q at a chosen confidence, Q and T² contributions and Q/T² by number of components of a sample; select samples in every view | the latent model (unfitted and fitted PCA, RotatedPCA or SparsePCA), its T² and Q limits, the map and the selected scans |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation | the unfitted and fitted `Pipeline`, the CV result and the per-class reports |
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
@@ -911,6 +913,84 @@ can show for a fitted model of that kind (`Diagnostics`: residuals for
 every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
 contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks `result(app)` against `eval(generateCode(app))`.
+
+## Compare
+
+`patworks.app.Compare(d)` answers the question that usually decides a NIR
+or PAT calibration: *which preprocessing?* Instead of one recipe and one
+model at a time (Preprocessing, then Model, and back), it cross-validates
+every **candidate**, a recipe combined with a model, on the same splits and
+ranks them. It takes the data (a `SpectralData`, or `X` and `y`), the
+recipes (`Recipes=`, a cell array of unfitted `Pipeline` objects, `[]` for
+none; named by `RecipeNames=`), the models (`Estimators=`, catalogue names,
+default `"PLS"`; `patworks.app.Compare.catalogue()`) and optional splits
+(`Splits=`; by default the [shared design](#default-cross-validation)).
+Without `Recipes=` it compares five
+(`patworks.app.Compare.defaultRecipes()`): none, SNV, MSC, a Savitzky-Golay
+first derivative (window 15, order 2) and SNV followed by that derivative.
+Each model keeps its default settings; tune them further in the Model
+window.
+
+- **Run cross-validation** (R, `runCrossValidation(app)`) runs
+  `patworks.modelSelection.crossValidate` of every candidate `Pipeline` at
+  every value of its model's grid, the recipe refitted in each training
+  fold, and fits it on all calibration rows for the RMSEC. The grid of a
+  model is shared by every recipe (`setGrid(app, "PLS", 1, 8)`). The status
+  bar shows the progress; Esc (or **Cancel**) stops after the current value
+  and keeps what was computed; each value is computed once, so a second run
+  only adds what is missing. A candidate whose fit or CV fails (a derivative
+  window longer than the spectra) is marked *failed* in coral with the
+  error in the table's tooltip, and the run goes on.
+- The **leaderboard** ranks the candidates whose grid is complete by
+  RMSECV at the value the **rule** chooses for each (`setRule(app,
+  "lowest")`, the default, or `"vanDerVoet"`: the fewest components whose
+  CV errors are not significantly larger, as in the Model window, by
+  SampleID when the SampleIDs repeat; models without component counts use
+  the lowest RMSECV). It lists the recipe, the model, the value, RMSECV,
+  RMSEC, R²CV and bias of the CV predictions at that value, the number of
+  LVs and the status (*not run*, *3 of 8* after a cancel, *failed*).
+- **Nothing is chosen for you.** Click a run row (`selectRow(app, k)`,
+  `selectCandidate(app, "SNV", "PLS")`, ↑ ↓) to select a candidate; **Use
+  candidate** hands it back. The selection, the rule, the models and the
+  grids are changes you can undo.
+- The **CV curves** tile overlays the RMSECV curve of every recipe for the
+  selected candidate's model (before a selection, the first model), one
+  tab10 colour per recipe, the chosen value of each marked with a diamond;
+  the selected curve is thick, ringed at its value, with its RMSEC dashed.
+- **Predicted vs reference** shows the selected candidate's cross-validated
+  predictions of the calibration rows and the other rows predicted by it
+  fitted on the calibration rows, with the 1:1 line; click a point to name
+  the sample. The sidebar lists its RMSECV, RMSEC, R²CV, bias and RMSEP.
+
+`result(app)` holds `Recipe` (the selected recipe, `[]` for none),
+`RecipeName`, `Model` (the unfitted `Pipeline`: recipe steps and the model
+at its value, as the Model window returns it), `Fitted`, `CV`, `Curve` (the
+selected candidate's CV curve, as the Model window's), `TestPredicted`,
+`Leaderboard`, `Response`, `Splits`, `CVOptions` and `Restore`; before a
+selection the first six are empty and **Use candidate** refuses
+(`patworks:app:NoCandidate`). The recipe and model fit the workflow state:
+`ws = setRecipe(ws, r.Recipe); ws = accept(ws, "Model", r)`. Copy as code
+writes the recipes, the candidate loop with its ranking and the selected
+candidate; `eval` of it gives the same values (`isequal`).
+`patworks.modelSelection.screenPLS` screens hundreds of combinations
+without a window.
+
+```matlab
+d = patworks.datasets.load("beer");
+app = patworks.app.Compare(d, Estimators=["PLS" "PCR"], Visible="off");
+setGrid(app, "PLS", 1, 6);
+setGrid(app, "PCR", 1, 6);
+runCrossValidation(app);   % 5 recipes x 2 models
+disp(app.Leaderboard(:, ["Rank" "Recipe" "Model" "Value" "RMSECV" "R2CV"]))
+selectRow(app, 1);         % the best-ranked candidate
+r = result(app);           % Recipe, Model, Fitted, CV, Curve, Leaderboard, ...
+close(app)
+
+ws = patworks.app.WorkflowState(d);
+ws = useDefaultSplits(ws);
+ws = setRecipe(ws, r.Recipe);
+ws = accept(ws, "Model", r);
+```
 
 ## Explore
 

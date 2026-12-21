@@ -1322,6 +1322,62 @@
       {"name": "rule", "kind": "required", "type": ["choices={'lowest','vanDerVoet'}"]}
     ]
   },
+  "patworks.app.Compare": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Recipes", "kind": "namevalue"},
+      {"name": "RecipeNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "Estimators", "kind": "namevalue", "type": ["string"]},
+      {"name": "Rule", "kind": "namevalue", "type": ["choices={'lowest','vanDerVoet'}"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "TestY", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Compare.setGrid": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "name", "kind": "required", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Compare.setRule": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "rule", "kind": "required", "type": ["choices={'lowest','vanDerVoet'}"]}
+    ]
+  },
+  "patworks.app.Compare.setEstimators": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "names", "kind": "required", "type": ["string"]}
+    ]
+  },
+  "patworks.app.Compare.selectCandidate": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "recipe", "kind": "required"},
+      {"name": "name", "kind": "ordered", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]}
+    ]
+  },
+  "patworks.app.Compare.selectRow": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "row", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.app.VariableSelection": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

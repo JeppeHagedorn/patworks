@@ -445,6 +445,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Compare",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Validation",
       "args": [
         "ctx.plsPipe",
