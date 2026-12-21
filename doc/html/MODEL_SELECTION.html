@@ -151,6 +151,18 @@ pooled). <code>Aggregation=&quot;mean-fold&quot;</code> averages the fold scores
 <p>Use <code>plsPathSearch</code> rather than <code>gridSearch</code> when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.</p>
+<p><code>gridSearch</code> (and <code>randomSearch</code>) share fits by themselves when they can: in
+each fold, candidates that build the same <code>PLS</code>, or the same <code>Pipeline</code>
+ending in a <code>PLS</code>, apart from <code>NumComponents</code> are fitted once with the
+largest count, and each candidate gets the prediction of its own count from
+that fit. The earlier steps are still fitted on the training rows of each
+fold, and every score, fold score, out-of-fold prediction, rank, error and
+the chosen candidate are those of one fit per candidate (the same arithmetic,
+not an approximation). This applies to a serial search (no parallel
+candidates or folds) with <code>Algorithm</code> 1 or 2, <code>DType=&quot;double&quot;</code> and
+<code>MissingX=&quot;error&quot;</code>, complete numeric X and Y, any named or callback
+<code>Scoring</code> except <code>&quot;model&quot;</code>, and a factory that does not draw random numbers;
+other candidates are fitted one by one as before.</p>
 <h2 id="screen-many-pipelines">Screen many pipelines</h2>
 <p><code>screenPLS</code> crosses stages of preprocessing with a range of LVs and
 cross-validates every combination. Give the stages as a struct, one field per

@@ -59,6 +59,10 @@ function result = gridSearch(factory, candidates, X, y, options)
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
     %       whole search with nestedValidate. Ties keep the earlier candidate.
+    %       In a serial search, candidates that are the same PLS (or Pipeline
+    %       ending in a PLS) apart from NumComponents share one fit per fold
+    %       at the largest count, with the same results as separate fits
+    %       (docs/MODEL_SELECTION.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -131,7 +135,15 @@ function result = gridSearch(factory, candidates, X, y, options)
     task = @(index) patworks.modelSelection.internal.evaluateCandidate( ...
         factory, shared.Value.Candidates(index), shared.Value.X, ...
         shared.Value.Y, shared.Value.Options, isParallel);
-    evaluatedCandidates = patworks.internal.executeTasks(task, execution, taskOrder);
+    evaluatedCandidates = [];
+    if ~isParallel
+        % PLS candidates that differ only in NumComponents: one fit per
+        % fold, the same results (crossValidateCandidates); [] otherwise.
+        evaluatedCandidates = sharedPathCandidates(factory, candidates, X, y, options);
+    end
+    if isempty(evaluatedCandidates)
+        evaluatedCandidates = patworks.internal.executeTasks(task, execution, taskOrder);
+    end
 
     scores = NaN(count, 1);
     meanScores = NaN(count, 1);
@@ -233,6 +245,56 @@ function result = gridSearch(factory, candidates, X, y, options)
         'RefitSeconds', refitSeconds, 'Execution', execution, ...
         'Aggregation', options.Aggregation, 'Seed', double(options.Seed));
     clear restoreCaller
+end
+
+function evaluated = sharedPathCandidates(factory, candidates, X, y, options)
+    % evaluateCandidate of every candidate, in order, from one
+    % crossValidateCandidates run (the same crossValidate call per
+    % candidate, shared PLS paths inside); [] when that route does not apply.
+    evaluated = [];
+    count = numel(candidates);
+    if count < 2
+        return
+    end
+    innerJobs = 1;   % as evaluateCandidate with a serial search
+    if (ischar(options.NJobs) || isstring(options.NJobs)) && strcmp(options.NJobs, "auto")
+        innerJobs = "auto";
+    end
+    builders = cell(1, count);
+    for index = 1:count
+        settings = candidates(index);
+        builders{index} = @() factory(settings);
+    end
+    started = tic;
+    outcomes = patworks.modelSelection.internal.crossValidateCandidates(builders, X, y, ...
+        Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
+        Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
+        Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
+        ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=options.Seed);
+    if isempty(outcomes)
+        return
+    end
+    seconds = toc(started) / count;
+    evaluated = cell(count, 1);
+    for index = 1:count
+        result = struct('Score', NaN, 'CV', [], 'Problem', outcomes{index}.Problem, ...
+            'Seconds', seconds);
+        cv = outcomes{index}.CV;
+        if isempty(result.Problem) && ~isfinite(cv.Score)
+            result.Problem = MException('patworks:modelSelection:InvalidScore', ...
+                'Candidate selection score is undefined or nonfinite and cannot be ranked.');
+        end
+        if isempty(result.Problem)
+            result.Score = cv.Score;
+            result.CV = cv;
+        elseif strcmp(options.ErrorAction, 'error')
+            if isempty(result.Problem.stack)
+                throw(result.Problem);
+            end
+            rethrow(result.Problem);
+        end
+        evaluated{index} = result;
+    end
 end
 
 function direction = resolveSearchDirection(scoring, requested)

@@ -602,6 +602,7 @@ classdef Model < patworks.app.internal.AppWindow
             obj.syncRunButton();
             stopwatch = tic;
             done = 0;
+            shared = obj.sharedPathCV(state, values(missing), values2(missing));
             for k = missing
                 if obj.CancelRequested || obj.IsClosed
                     break
@@ -612,7 +613,11 @@ classdef Model < patworks.app.internal.AppWindow
                 end
                 obj.setStatus(sprintf('Cross-validating %s (%d of %d) …', at, done + 1, numel(missing)));
                 drawnow limitrate;
-                obj.computePoint(state, values(k), true, values2(k));
+                outcome = [];
+                if ~isempty(shared)
+                    outcome = shared{done + 1};
+                end
+                obj.computePoint(state, values(k), true, values2(k), outcome);
                 done = done + 1;
                 if ~isempty(obj.ProgressFcn)
                     obj.ProgressFcn(obj, done, numel(missing));
@@ -1334,11 +1339,16 @@ classdef Model < patworks.app.internal.AppWindow
             point = obj.Points(obj.pointKey(state, value, value2));
         end
 
-        function point = computePoint(obj, state, value, withCV, value2)
+        function point = computePoint(obj, state, value, withCV, value2, outcome)
             % The fit on all calibration rows (and with WITHCV the CV), as
             % the generated code computes them; each is computed once.
+            % OUTCOME (optional) is this value's sharedPathCV entry: its CV
+            % is the crossValidate result below, computed on a shared path.
             if nargin < 5
                 value2 = NaN;
+            end
+            if nargin < 6
+                outcome = [];
             end
             key = obj.pointKey(state, value, value2);
             if isKey(obj.Points, key)
@@ -1351,11 +1361,42 @@ classdef Model < patworks.app.internal.AppWindow
                     'RMSEC', patworks.metrics.rmse(obj.YCal, calPredicted), 'CV', []);
             end
             if withCV && isempty(point.CV)
-                model = obj.makeModel(state, value, value2);
-                point.CV = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
-                    obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+                if isstruct(outcome) && isempty(outcome.Problem)
+                    point.CV = outcome.CV;
+                else
+                    model = obj.makeModel(state, value, value2);
+                    point.CV = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
+                        obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+                end
             end
             obj.Points(key) = point;
+        end
+
+        function outcomes = sharedPathCV(obj, state, values, values2)
+            % The crossValidate results computePoint would compute for
+            % VALUES, from one PLS fit per fold at the largest count when
+            % the model is PLS tuned over NumComponents (one parameter);
+            % {} otherwise. An entry with a Problem is left to
+            % computePoint, which runs crossValidate (and raises it).
+            outcomes = {};
+            if numel(values) < 2 || ~isempty(state.Grid2) || any(~isnan(values2))
+                return
+            end
+            models = cell(1, numel(values));
+            for k = 1:numel(values)
+                models{k} = obj.makeModel(state, values(k), NaN);
+            end
+            if isempty(patworks.modelSelection.internal.componentPathTemplate(models{1}))
+                return   % not a plain PLS: each value keeps its own crossValidate
+            end
+            obj.setStatus(sprintf('Cross-validating %d values of %s on shared PLS paths …', ...
+                numel(values), obj.TuningName));
+            drawnow limitrate;
+            outcomes = patworks.modelSelection.internal.crossValidateCandidates(models, ...
+                obj.CalInput, obj.YCal, obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+            if isempty(outcomes)
+                outcomes = {};
+            end
         end
 
         function curve = curveFor(obj, state)

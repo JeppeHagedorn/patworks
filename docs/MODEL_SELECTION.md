@@ -164,6 +164,19 @@ Use `plsPathSearch` rather than `gridSearch` when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.
 
+`gridSearch` (and `randomSearch`) share fits by themselves when they can: in
+each fold, candidates that build the same `PLS`, or the same `Pipeline`
+ending in a `PLS`, apart from `NumComponents` are fitted once with the
+largest count, and each candidate gets the prediction of its own count from
+that fit. The earlier steps are still fitted on the training rows of each
+fold, and every score, fold score, out-of-fold prediction, rank, error and
+the chosen candidate are those of one fit per candidate (the same arithmetic,
+not an approximation). This applies to a serial search (no parallel
+candidates or folds) with `Algorithm` 1 or 2, `DType="double"` and
+`MissingX="error"`, complete numeric X and Y, any named or callback
+`Scoring` except `"model"`, and a factory that does not draw random numbers;
+other candidates are fitted one by one as before.
+
 ## Screen many pipelines
 
 `screenPLS` crosses stages of preprocessing with a range of LVs and

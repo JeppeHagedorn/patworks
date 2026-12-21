@@ -47,7 +47,9 @@ session without a screen, or leave out `Visible="off"` to watch it).
    the calibration fit). Press **Use recipe**.
 5. **Model.** PLS is selected. Set the tuning grid to 1-8 components and
    press **Run cross-validation** (R). The CV curve shows RMSECV and RMSEC
-   for every component count; press **Use** beside van der Voet's
+   for every component count (for PLS each fold is fitted once with the
+   largest count and gives every smaller count the same numbers its own
+   `crossValidate` gives, so the run is faster); press **Use** beside van der Voet's
    suggestion (or ← → to step through the grid). Press **Use model**.
 6. **Diagnostics.** The sample map (Williams plot: leverage against
    studentized residual) and the predictions open on the fitted model.

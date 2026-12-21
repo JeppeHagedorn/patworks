@@ -53,7 +53,9 @@ plot shows the spectra after SNV, test beers included (transformed by
 the calibration fit). Press <strong>Use recipe</strong>.</li>
 <li><strong>Model.</strong> PLS is selected. Set the tuning grid to 1-8 components and
 press <strong>Run cross-validation</strong> (R). The CV curve shows RMSECV and RMSEC
-for every component count; press <strong>Use</strong> beside van der Voet's
+for every component count (for PLS each fold is fitted once with the
+largest count and gives every smaller count the same numbers its own
+<code>crossValidate</code> gives, so the run is faster); press <strong>Use</strong> beside van der Voet's
 suggestion (or ← → to step through the grid). Press <strong>Use model</strong>.</li>
 <li><strong>Diagnostics.</strong> The sample map (Williams plot: leverage against
 studentized residual) and the predictions open on the fitted model.

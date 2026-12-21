@@ -521,6 +521,38 @@ classdef PLS < patworks.Transformer
             %acceptsMissingX - True when fit imputes NaN (MissingX="em")
             tf = obj.MissingX == "em";
         end
+
+        function predictions = predictComponentCounts(obj, X, counts)
+            %predictComponentCounts - predict of the models with COUNTS LVs, from one fit
+            %   P = predictComponentCounts(FITTED, X, COUNTS) returns a cell
+            %   with one prediction per entry of COUNTS (each at most
+            %   NumComponents). P{k} is computed with exactly the arithmetic
+            %   of predict (same centring, scaling and coefficient product)
+            %   on the COUNTS(k)-component coefficients. Those coefficients
+            %   are built by the same recurrence steps whatever the fitted
+            %   NumComponents, so P{k} equals predict of PLS fitted with
+            %   NumComponents=COUNTS(k) for Algorithm 1 or 2. Used by the
+            %   shared component paths of crossValidate candidates
+            %   (gridSearch, patworks.app.Model); complete rows only.
+            arguments
+                obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
+                X {patworks.internal.mustBeDataInput}
+                counts {mustBeNumeric, mustBeReal, mustBeInteger, mustBePositive}
+            end
+            X = patworks.internal.unwrapData(X);
+            X = obj.scaledPredictors(X);
+            if any(counts(:) > obj.NumComponents)
+                error('patworks:regression:TooManyComponents', ...
+                    'Counts must not exceed the fitted NumComponents (%d).', obj.NumComponents);
+            end
+            predictions = cell(1, numel(counts));
+            for index = 1:numel(counts)
+                coefficients = reshape( ...
+                    obj.ComponentCoefficients(counts(index), :, :), ...
+                    obj.NumFeaturesIn, obj.NumResponses);
+                predictions{index} = (X * coefficients) .* obj.YStd + obj.YMean;
+            end
+        end
     end
 
     methods (Access = protected)
