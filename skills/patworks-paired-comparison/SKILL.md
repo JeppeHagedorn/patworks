@@ -49,7 +49,9 @@ disp(r.BySpecimen(:, ["SpecimenID" "Pairs" "DeltaRMSE"]))
 
 Investigate unmatched IDs, changed references or duplicate rows at the
 source; never trim either table silently (mismatches stop with
-`patworks:metrics:PairAlignment` or `patworks:metrics:PairIdentity`).
+`patworks:metrics:PairAlignment` or `patworks:metrics:PairIdentity`;
+validation results with different splits, test sets or training rows stop
+with `patworks:metrics:PairSplits`).
 Inspect `r.Coverage`, `r.Appearances`, `MissingPairs` and
 `ZeroWeightPairs`. Repeated test appearances and repeated scans give some
 material more weight; resampling clusters does not equalize it.

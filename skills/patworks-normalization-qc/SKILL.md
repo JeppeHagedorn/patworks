@@ -31,16 +31,19 @@ expected = (X(1,:) - mean(X(1,:))) / std(X(1,:), 1);
 assert(max(abs(z(1,:) - expected)) < 1e-12)   % SNV divides by the population SD
 ```
 
-The same check on a fitted pipeline, with the normalizer as step 2 (the
-finite scans; a learned centring step comes first):
+The same check on a fitted pipeline (finite scans only): smoothing, then
+SNV as step 2, then centring. Put row-wise normalization (SNV, MSC) before
+column centring or scaling; after centring, SNV's divisor measures the
+distance from the calibration mean, not the scatter of the scan.
 
 ```matlab
-pipe = fit(patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
-    patworks.preprocessing.SNV()}), cal);
+pipe = fit(patworks.Pipeline({patworks.preprocessing.SavGol(Window=3, PolyOrder=1), ...
+    patworks.preprocessing.SNV(), patworks.preprocessing.MeanCenter()}), cal);
 kept = [1 2 4];
 qp = patworks.preprocessing.normalizationReport(pipe, X(kept,:), Step=2, ScanIDs=ids(kept));
 assert(qp.Method == "patworks.preprocessing.SNV" && qp.Step == 2)
 assert(isequal(qp.Scans.NeedsReview, [false; true; false]))   % no limit: tiny spread passes
+assert(qp.Scans.Divisor(3) > 0 && qp.Scans.Divisor(3) < 1e-3)   % tiny but not zero
 ```
 
 The toy lower limit `1e-3` flags the last scan although its output is

@@ -25,7 +25,7 @@ All notable changes to **PATworks** are documented in this file.
   levels) and drops the random-holdout example of related samples.
 
 ### Fixed
-- `plot.tuning` and `plot.candidates` no longer fail when every candidate has
+- `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
   a single parameter field (an empty set difference stacked as a row);
   `plot.confusion` and `report.classification` no longer fail when the
   samples contain one class only, and classes absent from a test set stay in
