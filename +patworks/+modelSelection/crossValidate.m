@@ -125,18 +125,6 @@ function result = crossValidate(template, X, y, options)
         options.ReturnIndices (1,1) {mustBeA(options.ReturnIndices, 'logical')} = true
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
-        % Internal (gridSearch, randomSearch): false leaves a non-converged
-        % EM fold to the caller's candidate error instead of warning, on
-        % parallel workers too. Not part of the documented interface.
-        options.ReissueEMWarnings (1,1) {mustBeA(options.ReissueEMWarnings, 'logical')} = true
     end
-    probe = template;
-    if isa(template, 'function_handle') && isempty(y) && isa(X, 'patworks.SpectralData')
-        probe = template();   % only to tell a classifier (labels) from a regressor
-    end
-    [X, y, options.Metadata, options.SampleMetadata] = ...
-        patworks.modelSelection.internal.splitRowMetadata( ...
-        X, y, options.Metadata, options.SampleMetadata, probe);
-    X = patworks.modelSelection.internal.predictorMatrix(template, X);
-    result = patworks.modelSelection.internal.runCVFolds(template, X, y, options, []);
+    result = patworks.modelSelection.internal.crossValidateCore(template, X, y, options);
 end

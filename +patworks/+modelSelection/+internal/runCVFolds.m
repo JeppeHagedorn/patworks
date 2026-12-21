@@ -17,7 +17,7 @@ function result = runCVFolds(template, X, y, options, imputer)
     % stage; resolved once here, not per fold.
     options.TracksEM = isFactory || ~isempty(patworks.internal.emConvergenceReport(template));
     if ~isfield(options, 'ReissueEMWarnings')
-        options.ReissueEMWarnings = true;   % imputedCrossValidate
+        options.ReissueEMWarnings = true;   % crossValidate, imputedCrossValidate
     end
     sampleCount = size(X, 1);
     % Missing numeric responses (NaN) are accepted only when the model drops
