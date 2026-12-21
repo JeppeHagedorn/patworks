@@ -6,7 +6,15 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %   Hubert, Rousseeuw and Vanden Branden (2005):
     %
     %   1. Exact reduction to the affine span of the data (thin SVD of the
-    %      mean-centred matrix, numerical rank R).
+    %      mean-centred matrix, numerical rank R: singular values above
+    %      max(N,P)*eps(s1)). With ALPHA < 1, USEMCD and K <= 20, K < N/5,
+    %      R is lowered to K when the data are of rank K up to the rounding
+    %      of their entries: s_K above and s_K+1 at most the rounding
+    %      bound b = norm(l), l_j = 8*sqrt(N)*eps(max|X(:,j)|), and the
+    %      discarded part of every centred column j at most
+    %      max(l_j, max(N,P)*eps(s1)). A constant baseline then adds no
+    %      dimensions (whose rounding scatter MCD would standardise), while
+    %      a weak genuine direction in a column of small entries is kept.
     %   2. Subset size H = max(floor(ALPHA*N), floor((N+K+1)/2)).
     %   3. If USEMCD and R <= 20 and R < N/5, reweighted FAST-MCD on the
     %      R-dimensional data (subset size raised to floor((N+R+1)/2) if
@@ -66,6 +74,25 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
         spanRank = 0;
     else
         spanRank = nnz(singularValues > max(n, p) * eps(singularValues(1)));
+    end
+    % For an exact rank-K signal on a nonzero baseline, the rounding of
+    % the stored entries (of size eps(|x|), not eps of the centred spread)
+    % alone can add dimensions; MCD then standardises their scatter and
+    % the score distances change with the baseline. Reduce to K only when
+    % the discarded variation is within the entries' rounding in EVERY
+    % column (per column, so a large baseline on one channel cannot mask
+    % a weak genuine band in another). Same rounding scale as
+    % orthogonalSpan (8*sqrt(N)*eps per column; its rank test uses the
+    % Frobenius bound 8*sqrt(N*P)*eps(max|x|)); reuses this SVD.
+    if alpha < 1 && useMCD && k <= 20 && k < n/5 && spanRank > k
+        levels = 8 * sqrt(n) * eps(max(abs(X),[],1));
+        bound = norm(levels);
+        if singularValues(k) > bound && singularValues(k+1) <= bound
+            tail = V(:,k+1:end) .* singularValues(k+1:end).';
+            if all(vecnorm(tail,2,2) <= max(levels.', max(n,p)*eps(singularValues(1))))
+                spanRank = k;
+            end
+        end
     end
     if spanRank == 0
         error('patworks:robust:ZeroRank', ...

@@ -1348,7 +1348,15 @@ separately. Rows without `NaN` give exactly (bit for bit) the result of
 `patworks:missing:AllVariablesMissing`. When the observed variables cannot
 determine all A scores (fewer observed variables than components, or
 collinear ones) the minimum-norm estimate is used and
-`patworks:missing:IllConditioned` is warned.
+`patworks:missing:IllConditioned` is warned. For TSR it is computed from the
+trimmed map Z = F(O,:)'·R* itself, as pinv(Z')·R*'x*', never from a
+pseudoinverse of the Gram matrix Z'Z, which squares the condition number
+and discarded measurable directions (singular-value ratios below about
+1e-8). With fewer observed variables than components and both R* and F(O,:)
+of full rank |O|, the equivalent F(O,:)'(F(O,:)F(O,:)')⁻¹x*' is solved by
+thin QR without forming the product. A weak observed band can then
+determine a score; whether it is reliable in noisy data is a separate
+question, which the warning flags.
 
 **What TSR stores.** TSR needs the calibration covariance restricted to the
 observed variables, `S(O,O)`, for a pattern `O` known only at prediction.
@@ -1570,6 +1578,34 @@ pairs of samples finds the h least outlying rows, the orthogonal-distance
 cutoff (97.5 %, Wilson–Hilferty) refines the subspace and FAST-MCD of the
 scores gives the final estimate. `h = max(floor(Alpha*n), floor((n+k+1)/2))`.
 Loadings are orthonormal.
+
+*Rank of the row space.* r counts the singular values σ of the centred data
+above max(n,p)·eps(σ₁). On a constant baseline the rounding of the stored
+entries is of size eps(baseline), not eps of the centred spread, so exact
+rank-k spectra on an offset gained spurious dimensions, and FAST-MCD
+standardised their rounding scatter: score distances and flags changed with
+the baseline (in an external review, offset 10 on 40 spectra of 50
+variables varying by 0.01 moved score distances by up to 1.19 and flipped
+two rows). With `Alpha < 1`, `UseMCD=true`, k ≤ 20
+and k < n/5, r is therefore lowered to k (= `NumComponents`, reported in
+`Rank`) when the data are of rank k up to the rounding of their entries:
+σₖ above and σₖ₊₁ at most the bound ‖l‖, l_j = 8·√n·eps(max|X(:,j)|), and
+the discarded part of every centred column j at most
+max(l_j, max(n,p)·eps(σ₁)). The check is per column, so a weak genuine band
+(e.g. a 1e-7 contrast) beside a large unrelated channel (a 1e10 constant)
+is kept. Limitations: the reduction only applies at rank exactly k (data of
+genuine rank above k on an offset keep the extra rounding dimensions); for
+`RobustPLS` the default `RobustComponents` is the joint rank itself, so the
+reduction does not apply there; and subtracting a reference spectrum (for
+example the first row) *after* the data were stored on a large offset
+leaves rounding of size eps(offset) in entries that are now small, which
+the per-column bound (sized from the new, small entries) treats as signal.
+In that anchored case flags still change with the offset under both rules
+(an external review found 11 changed flags in 5 of 21 anchored fits, three
+seeds and offsets 0 to 100: at offset 10 through score distances moved by
+up to 0.44, at offset 100 through a small nonzero orthogonal cutoff).
+Subtract a baseline before the data lose precision rather than after, and
+treat near-rank, mixed-scale spectra with care.
 
 **RobustPLS (RSIMPLS).** ROBPCA on `[X, Y]` with `RobustComponents`
 components (default `min(rank, max(NumComponents+q, 10), floor(n/2))`) gives
