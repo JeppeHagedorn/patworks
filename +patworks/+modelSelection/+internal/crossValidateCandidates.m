@@ -15,7 +15,10 @@ function outcomes = crossValidateCandidates(templates, X, y, options)
     %   ReturnModels, Scoring="model", ...); call crossValidate per
     %   candidate then. FoldFcn=F is called as F(FOLD, FOLDS) after each
     %   fold; when it returns true the run stops and OUTCOMES is [] (the
-    %   Model window's progress and Cancel). Templates (not factories) need
+    %   Model window's progress and Cancel). ReissueEMWarnings=false (the
+    %   searches without AllowNonconvergedEM) suppresses the per-fold
+    %   MissingX="em" warning as crossValidateCore does; each CV carries
+    %   EMConverged and EMConvergence as crossValidate's does. Templates (not factories) need
     %   at least two with the same key, else OUTCOMES is []. Used by
     %   gridSearch and patworks.app.Model.
     %
@@ -39,6 +42,7 @@ function outcomes = crossValidateCandidates(templates, X, y, options)
         options.NJobs {patworks.internal.mustBeParallelJobs} = "auto"
         options.Seed (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBeNonnegative, mustBeLessThanOrEqual(options.Seed, 4294967295)} = 2300
         options.FoldFcn = []   % stop = FOLDFCN(FOLD, FOLDS) after each fold; true stops (OUTCOMES = [])
+        options.ReissueEMWarnings (1,1) logical = true   % false: as evaluateCandidate when non-converged EM fails the candidate
     end
     outcomes = [];
     if numel(templates) < 2 || isempty(y) || options.ReturnModels || ...

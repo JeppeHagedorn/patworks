@@ -1151,7 +1151,15 @@ separately. Rows without <code>NaN</code> give exactly (bit for bit) the result 
 <code>patworks:missing:AllVariablesMissing</code>. When the observed variables cannot
 determine all A scores (fewer observed variables than components, or
 collinear ones) the minimum-norm estimate is used and
-<code>patworks:missing:IllConditioned</code> is warned.</p>
+<code>patworks:missing:IllConditioned</code> is warned. For TSR it is computed from the
+trimmed map Z = F(O,:)'·R* itself, as pinv(Z')·R*'x*', never from a
+pseudoinverse of the Gram matrix Z'Z, which squares the condition number
+and discarded measurable directions (singular-value ratios below about
+1e-8). With fewer observed variables than components and both R* and F(O,:)
+of full rank |O|, the equivalent F(O,:)'(F(O,:)F(O,:)')⁻¹x*' is solved by
+thin QR without forming the product. A weak observed band can then
+determine a score; whether it is reliable in noisy data is a separate
+question, which the warning flags.</p>
 <p><strong>What TSR stores.</strong> TSR needs the calibration covariance restricted to the
 observed variables, <code>S(O,O)</code>, for a pattern <code>O</code> known only at prediction.
 The A loadings and the A-by-A score covariance are not enough: with
@@ -1202,9 +1210,23 @@ re-estimating the centring (and scaling, <code>PLS(Scale=true)</code>) every tim
 for PCA, the PLS X model <code>T·P&#x27;</code> (unscaled, plus the mean) for PLS;</li>
 <li>steps 2–3 repeat until the imputed values change by less than
 <code>Tolerance</code> (default <code>1e-8</code>, relative: <code>‖x_k − x_(k−1)‖ / ‖x_k‖</code>) or
-<code>MaxIterations</code> (default <code>500</code>) is reached, which warns
-<code>patworks:missing:NotConverged</code>.</li>
+<code>MaxIterations</code> (default <code>500</code>) is reached, which sets <code>Converged=false</code>
+and warns <code>patworks:missing:NotConverged</code>.</li>
 </ol>
+<p><strong>Non-convergence.</strong> The warning states the last relative update and the
+largest imputed magnitude next to the largest observed magnitude of the
+variables with gaps (<code>MaxAbsImputed</code>, <code>MaxAbsObserved</code>). Do not treat a
+higher <code>MaxIterations</code> or a looser <code>Tolerance</code> as the remedy. Unlike the
+orthogonal PCA reconstruction, the PLS X reconstruction can amplify
+changes, and the imputation can drift away from the data: on a noisy test
+fixture one PLS fold imputed values up to 103 after 500 iterations and 184
+after 5,000, where no true value exceeded 29.3, while PCA converged on every
+fold within 83 iterations. Check <code>ImputedValues</code>, use fewer components, or
+fill the gaps in a separate step (<code>FittedImputer</code>). <code>crossValidate</code> records
+convergence per fold (<code>EMConverged</code>, <code>EMConvergence</code>), and model selection
+(<code>gridSearch</code>, <code>randomSearch</code>) counts a candidate with a non-converged fold
+as failed (<code>patworks:modelSelection:EMNotConverged</code>; see
+<a href="MODEL_SELECTION.html#missing-predictor-values-and-em-convergence">MODEL_SELECTION.md</a>).</p>
 <p>The stored model (scores, loadings, coefficients, explained variance) is the
 fit to the converged completed data. For data of exact rank A the
 iteration recovers the missing entries; with noise the imputed values are
@@ -1216,6 +1238,9 @@ responses must be complete, or dropped first with <code>MissingY=&quot;omit&quot
 <thead><tr><th>Stored after fit</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td><code>NumIterations</code>, <code>TerminationReason</code></td><td>imputation iterations and why they stopped: <code>&quot;relative-change&quot;</code>, <code>&quot;maximum-iterations&quot;</code>, or <code>&quot;complete-data&quot;</code> (no <code>NaN</code>; also for <code>MissingX=&quot;error&quot;</code>)</td></tr>
+<tr><td><code>Converged</code></td><td><code>false</code> when unfitted or when the imputation stopped at <code>MaxIterations</code>, else <code>true</code> (derived from <code>TerminationReason</code>, so also right for saved models)</td></tr>
+<tr><td><code>LastRelativeChange</code></td><td>relative update of the imputed values in the last iteration (<code>0</code> when nothing was imputed; <code>NaN</code> for a model saved by PATworks 1.1.0 or earlier that imputed gaps)</td></tr>
+<tr><td><code>MaxAbsImputed</code>, <code>MaxAbsObserved</code></td><td>largest absolute imputed value (from <code>ImputedValues</code>), and largest absolute observed value of the variables with gaps (<code>0</code> when nothing was imputed; <code>MaxAbsObserved</code> is <code>NaN</code> for a 1.1.0 model that imputed gaps)</td></tr>
 <tr><td><code>NumMissing</code>, <code>MissingFraction</code></td><td>count and share of <code>NaN</code> entries in the calibration X</td></tr>
 <tr><td><code>MissingIndices</code>, <code>ImputedValues</code></td><td>linear indices of those entries (in the X given to <code>fit</code>) and their imputed values, so <code>X(m.MissingIndices) = m.ImputedValues</code> rebuilds the completed calibration data</td></tr>
 <tr><td><code>CovarianceFactor</code></td><td>factor of the covariance of the completed calibration X, always kept with <code>MissingX=&quot;em&quot;</code></td></tr>
@@ -1255,7 +1280,8 @@ class centroids are the mean scores of the completed data.</p>
 fits with missing values: <code>PLS</code>/<code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>, or a
 <code>Pipeline</code> whose first step is such a model (or a <code>FittedImputer</code>). Each
 training fold runs its own imputation; the held-out rows are never used
-for it and are predicted by TSR from the fold's model. See
+for it and are predicted by TSR from the fold's model. Each fold's
+convergence is in <code>cv.EMConverged</code> and <code>cv.EMConvergence</code>. See
 <a href="VALIDATION.html#missing-predictor-values"><code>VALIDATION.md</code></a>.</p>
 <p><strong>Multiway arrays.</strong> <code>PARAFAC(MissingX=&quot;em&quot;)</code> and <code>Tucker(MissingX=&quot;em&quot;)</code>
 impute inside the alternating least squares (Tomasi &amp; Bro 2005, single
@@ -1349,6 +1375,44 @@ pairs of samples finds the h least outlying rows, the orthogonal-distance
 cutoff (97.5 %, Wilson–Hilferty) refines the subspace and FAST-MCD of the
 scores gives the final estimate. <code>h = max(floor(Alpha*n), floor((n+k+1)/2))</code>.
 Loadings are orthonormal.</p>
+<p><em>Rank of the row space.</em> r counts the singular values σ of the centred data
+above max(n,p)·eps(σ₁). On a constant baseline the rounding of the stored
+entries is of size eps(baseline), not eps of the centred spread, so exact
+rank-k spectra on an offset gained spurious dimensions, and FAST-MCD
+standardised their rounding scatter: score distances and flags changed with
+the baseline (in an external review, offset 10 on 40 spectra of 50
+variables varying by 0.01 moved score distances by up to 1.19 and flipped
+two rows). With <code>Alpha &lt; 1</code>, <code>UseMCD=true</code>, k ≤ 20
+and k &lt; n/5, r is therefore lowered to k (= <code>NumComponents</code>, reported in
+<code>Rank</code>) when the data are of rank k up to the rounding of their entries:
+σₖ above and σₖ₊₁ at most the bound ‖l‖, l_j = 8·√n·eps(max|X(:,j)|), and
+the discarded part of every centred column j at most
+max(l_j, max(n,p)·eps(σ₁)). The check is per column, so a weak genuine band
+(e.g. a 1e-7 contrast) beside a large unrelated channel (a 1e10 constant)
+is kept. When the old rank was above 20 or at least n/5, lowering it to k
+also changes the route from projection pursuit to FAST-MCD
+(<code>Metadata.Route</code>), and with it h, <code>NumDirections</code> and the refined subset.
+<code>RobustPLS</code> uses ROBPCA on [X Y] with k = max(A, min(jointRank, max(A+q,
+10), floor(n/2))), jointRank counted by the max(n,p)·eps(σ₁) rule, so its
+fit changes only when jointRank &gt; max(A+q, 10) or jointRank &gt; floor(n/2)
+and [X Y] is of rank k up to rounding (for example [X Y] of genuine rank 10
+on an offset, n = 60, A = 9, q = 1). The robust fit is equivariant under
+rotation of the variables, but this rank decision is not: rounding happens
+per stored column, so it is made in the variables' own coordinates, and a
+rotated copy of data at the rounding bound can get another rank. A
+baseline that varies across wavelengths and crosses zero (columns of very
+different magnitude) puts the decision close to the bound. Limitations:
+the reduction only applies at rank exactly k (data of genuine rank above k
+on an offset keep the extra rounding dimensions); and subtracting a reference spectrum (for
+example the first row) <em>after</em> the data were stored on a large offset
+leaves rounding of size eps(offset) in entries that are now small, which
+the per-column bound (sized from the new, small entries) treats as signal.
+In that anchored case flags still change with the offset under both rules
+(an external review found 11 changed flags in 5 of 21 anchored fits, three
+seeds and offsets 0 to 100: at offset 10 through score distances moved by
+up to 0.44, at offset 100 through a small nonzero orthogonal cutoff).
+Subtract a baseline before the data lose precision rather than after, and
+treat near-rank, mixed-scale spectra with care.</p>
 <p><strong>RobustPLS (RSIMPLS).</strong> ROBPCA on <code>[X, Y]</code> with <code>RobustComponents</code>
 components (default <code>min(rank, max(NumComponents+q, 10), floor(n/2))</code>) gives
 the robust covariance blocks; SIMPLS builds the directions from them; Y is

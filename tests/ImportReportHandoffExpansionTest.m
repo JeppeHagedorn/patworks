@@ -109,9 +109,9 @@ function file=csvFixture(testCase)
     folder=scratchFolder(testCase); file=fullfile(folder,'spectra.csv');
     writetable(array2table([1 2 3;4 5 6],VariableNames={'alpha','beta','gamma'}),file);
 end
-function folder=scratchFolder(~)
-    root=fileparts(fileparts(mfilename('fullpath')));
-    folder=tempname(fullfile(root,'artifacts')); mkdir(folder);
+function folder=scratchFolder(testCase)
+    % A new, empty folder removed when the test ends.
+    folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
 end
 function [model,X,y,Xtest,ytest]=regressionData()
     t=linspace(-1,1,30).'; X=[t t.^2 sin(2*t) cos(3*t) exp(.4*t)];

@@ -80,8 +80,7 @@ classdef GLSWExpansionTest < matlab.unittest.TestCase
         function learnedFilterSurvivesMatPersistence(testCase)
             fitted = fit(patworks.preprocessing.GLSW(), ...
                 [-2 1;0 0;2 -1]);
-            file = [tempname(artifactFolder()) '.mat'];
-            testCase.addTeardown(@() delete(file));
+            file = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
             save(file,'fitted'); loaded = load(file,'fitted');
             testCase.verifyEqual(loaded.fitted.transform([4 7]),fitted.transform([4 7]),AbsTol=1e-12);
         end
@@ -136,9 +135,4 @@ function H=covarianceFilter(C,alpha,relative)
     [vectors,diagonal]=eig((C+C.')/2);values=max(diag(diagonal),0);
     if relative,values=values/max(values);end
     H=vectors*diag(1./sqrt(1+values/alpha^2))*vectors.';
-end
-function folder = artifactFolder()
-    root = fileparts(fileparts(mfilename('fullpath')));
-    folder = fullfile(root,'artifacts');
-    if ~isfolder(folder), mkdir(folder); end
 end

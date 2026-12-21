@@ -16,6 +16,33 @@ All notable changes to **PATworks** are documented in this file.
   `SkillExamplesTest` runs their examples and checks their names, options,
   front matter and size. The contributor skill `patworks-dev` gains a
   reference on independent numerical tests and speed claims.
+- Tests: `IndependentGridTest` compares filters (Savitzky–Golay in every
+  padding mode, Norris–Williams), SNV, MSC, linear detrending,
+  autoscaling, PCA, PCR, PLS (all four algorithms), RobustPCA and RobustPLS
+  at `Alpha=1`, the T² and Q limits of `sampleDiagnostics`, weighted
+  regression and classification metrics and the raw MCD support with
+  references computed from first principles by
+  `tests/fixtures/make_independent_grid_fixture.py` (Python standard
+  library only) on synthetic data in six regimes, including 1e-9 and 1e9
+  scale. Each output is compared relative to its own reference (1e-12 for
+  direct calculations, 1e-10 for latent models and quantiles).
+- Tests: `MCDObjectiveTest` enumerates all 1,287 eight-row subsets of the
+  contaminated set and requires FAST-MCD to return the unique minimum
+  determinant support, with its consistency factors, reweighting and
+  distances against two-dimensional closed forms. `LatentGeometryTest`
+  checks three-component, two-response PLS against each solver's own
+  definition (SIMPLS: covariance maximized under orthogonal scores; IKPLS
+  1 and 2 and DSPLS: NIPALS PLS2) on every grid regime, and RobustPCA and
+  RobustPLS at `Alpha=0.75` against a known exact plane with off-plane
+  anomalies. The fixture generator gains optional `--libraries` (NumPy,
+  SciPy, scikit-learn) and `--statsmodels` cross-checks; no test needs
+  Python.
+- CI (developer tooling, not shipped): opt-in layout tracing.
+  `tools/probeAppLayout(..., Trace=FOLDER)` keeps every settle frame, a
+  per-attempt export log, a settle summary, the compared layouts and late
+  captures of a differing open; `Show=true` makes the window visible.
+  `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options
+  the tools behave as before.
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
@@ -42,7 +69,42 @@ All notable changes to **PATworks** are documented in this file.
   scoring except `"model"`; `Results.Seconds` of shared candidates splits
   the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
   window the status shows the fold, and a cancel stops after the current
-  fold and still finishes the first value.
+  fold and still finishes the first value. When X contains `NaN` (which the
+  searches now accept per candidate) no candidate is shared and no factory
+  is probed; shared candidates carry the same `EMConverged` and
+  `EMConvergence` fields as `crossValidate` and are subject to the same
+  non-converged EM rule (`AllowNonconvergedEM`).
+- Changed: model selection rejects non-converged EM fits (results can
+  change). In `gridSearch` and `randomSearch` (also when they run inside
+  `nestedValidate`), a candidate with any cross-validation fold whose
+  `MissingX="em"` imputation (`PCA`, `PLS` or `PLSDA`, as the model or any
+  `Pipeline` step, the final estimator included) stopped at
+  `MaxIterations` is a failed candidate
+  (`patworks:modelSelection:EMNotConverged`, the message names the folds):
+  recorded and left out of the ranking with `ErrorAction="record"`, raised
+  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking. A
+  passing CV-equivalence check could hide such folds: on a noisy test
+  fixture one PLS fold imputed values up to 103 where no true value
+  exceeded 29.3, and more iterations made it worse. Plain `fit` and
+  `crossValidate` still return their results and warn.
+- `PCA`, `PLS` and `PLSDA` report EM convergence after fit: `Converged`
+  (derived from `TerminationReason`: false when unfitted or stopped at
+  `MaxIterations`), `LastRelativeChange`, `MaxAbsImputed` (from
+  `ImputedValues`) and `MaxAbsObserved` (largest absolute observed value of
+  the variables with gaps). A model saved by 1.1.0 loads with the right
+  `Converged` and `MaxAbsImputed`; if it imputed gaps, `LastRelativeChange`
+  and `MaxAbsObserved` read `NaN` (never stored). The
+  `patworks:missing:NotConverged` warning (same identifier) now states the
+  last relative update and these magnitudes and no longer advises raising
+  `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
+- `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
+  (one logical per fold) and `EMConvergence` (one row per fold and
+  `MissingX="em"` stage).
+- `gridSearch` and `randomSearch` accept `NaN` in X and check every
+  candidate on its own, as `crossValidate` does: a candidate that cannot
+  fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
+  raised as `ErrorAction` says. `nestedValidate` passes gapped X to its
+  search function and to an `InnerSplitsFcn`.
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
@@ -53,6 +115,19 @@ All notable changes to **PATworks** are documented in this file.
 - Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
   of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
   the generation check with `assumeTrue` when no Python 3 is found.
+- Tests run on a clean checkout and leave no files behind: persistence,
+  report, import and entry-point tests that wrote scratch files under
+  `artifacts/` (some assuming that folder already existed, such as
+  `MissingDataExpansionTest`, `MultiwayCPExpansionTest`,
+  `IntervalSelectionExpansionTest` and `RegistrationHandoffExpansionTest`)
+  now use a `TemporaryFolderFixture`. Deliberate CI outputs (layout
+  captures, app timings, help-contract and review reports) still go to
+  `artifacts/`.
+- Workbench study export and replay fingerprint their data much faster on
+  Windows: `app.internal.studyHash` uses the .NET SHA-256 provider there,
+  as `internal.handoffFileHash` already does, and falls back to Java and
+  then the portable implementation when a runtime is unavailable. Digests
+  are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
 - Regression metrics no longer depend on the units or on a large common
@@ -117,6 +192,50 @@ All notable changes to **PATworks** are documented in this file.
     statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
     `plot.transfer`, and internal selection criteria (CARS, random-forest
     OOB error, MCCV outlier map).
+
+- Trimmed score regression (`MissingX="tsr"` of `PCA` and `PLS`, and the
+  EM default for gapped input) in the deficient case, when the observed
+  variables cannot determine all A scores. The minimum-norm estimate came
+  from `pinv` of the Gram matrix Z'Z (Z = F(O,:)'·R*), which squares the
+  condition number and dropped measurable directions with singular-value
+  ratios below about 1e-8. It is now `pinv(Z')` applied directly, and, with
+  fewer observed variables than components and both R* and F(O,:) of full
+  rank |O| (`rcond > 1e-12`), the equivalent observed-space solve by thin
+  QR of F(O,:)'. Same result in exact arithmetic; the full-rank path is
+  unchanged (bit for bit) and `patworks:missing:IllConditioned` is raised
+  exactly as before. Example (`TrimmedScoreRankTest`): orthogonal Hadamard
+  contrasts with a 1e-4 copy of the second, observing columns 1 and 4 of a
+  three-component model: PLS prediction 0.25 → 2.25 (the conditional
+  response), PCA reconstruction [3 0 0 0] → [3 2 0 2e-4]. Results change
+  only for warned (deficient) patterns whose trimmed map has a singular
+  value ratio between about 1e-15 and 3e-8, or, in the QR case, below that.
+- `RobustPCA` and the internal ROBPCA kernel on data of exact rank
+  `NumComponents` on a constant baseline (`Alpha < 1`, `UseMCD=true`,
+  k ≤ 20, k < n/5). The initial rank reduction counted the rounding of
+  entries stored on the baseline (of size eps(baseline)) as extra
+  dimensions, and FAST-MCD standardised their scatter, so score distances,
+  flags and `Rank` changed with the offset. The rank is now lowered to k
+  when σₖ₊₁ and every centred column's discarded part are within the
+  entries' rounding (8·√n·eps(max|X(:,j)|) per column). In an external
+  review (40 × 50, rank 2, variation 0.01, three seeds) the old rule gave
+  ranks up to 8 at offsets 1 to 10 with up to 167 FAST-MCD near-singular
+  warnings per fit, score-distance changes up to 1.19 and up to two flipped
+  flags; the new rule gives rank 2, no warnings and changes ≤ 2.4e-14.
+  The route can change too: where the old spurious rank was above 20 or at
+  least n/5 (e.g. 33 to 39 at offset 100 in that review), the fit moves from
+  projection pursuit to FAST-MCD (`Metadata.Route` "projection-pursuit" →
+  "mcd"), and with it h (`RobustSubsetSize`), `NumDirections` and the
+  refined subset. Data of higher genuine rank, noisy data, `Alpha=1` and
+  `UseMCD=false` are unaffected. `RobustPLS` runs ROBPCA on [X Y] with
+  k = max(A, min(jointRank, max(A+q, 10), floor(n/2))), jointRank counted
+  by the old rule; it is affected only when jointRank > max(A+q, 10) or
+  jointRank > floor(n/2) (so k < jointRank) and [X Y] is of rank k up to
+  rounding, e.g. [X Y] of genuine rank 10 on an offset with n = 60, A = 9,
+  q = 1 (old jointRank 11 at offsets 1 and 10, 31 at offset 100). The
+  decision is made per stored column, so it is not invariant under
+  rotation of the variables. Known
+  limitation (documented in `docs/MODELS.md`): subtracting a reference row
+  after storing a large offset still changes flags under both rules.
 
 ## [1.1.0] - 2026-12-16
 

@@ -149,8 +149,8 @@ classdef NativeVSNTest < matlab.unittest.TestCase
         function persistenceRetainsCalibrationWeightsAndProjection(testCase)
             [X,future]=effectData(3);
             fitted=patworks.preprocessing.VSN(NumParameters=3,ResidualTolerance=1e-7,NumCouples=5,NumIterations=20,NJobs=1).fit(X);
-            folder=artifactFolder();file=[tempname(folder) '.mat'];
-            testCase.addTeardown(@()delete(file));save(file,'fitted');restored=load(file,'fitted');
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
+            save(file,'fitted');restored=load(file,'fitted');
             testCase.verifyEqual(restored.fitted.Weights,fitted.Weights);
             testCase.verifyEqual(restored.fitted.transform(future),fitted.transform(future),AbsTol=1e-13);
         end
@@ -202,8 +202,4 @@ function mask=exhaustivePairMask(first,second,k,tolerance)
             if nnz(candidate)>best,best=nnz(candidate);mask=candidate.';end
         end
     end
-end
-function folder=artifactFolder()
-    folder=fullfile(fileparts(fileparts(mfilename('fullpath'))),'artifacts','native_vsn','tests');
-    if ~isfolder(folder),mkdir(folder);end
 end

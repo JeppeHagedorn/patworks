@@ -124,9 +124,8 @@ classdef MultiwayCPExpansionTest < matlab.unittest.TestCase
         function factorsAndCalibrationProjectionSurvivePersistence(testCase)
             [X,~,~,~]=rankOne();
             fitted=patworks.multiway.PARAFAC(NumComponents=1,Center=false,SampleMode=3).fit(X);
-            root=fileparts(fileparts(mfilename('fullpath')));
-            file=[tempname(fullfile(root,'artifacts')) '.mat'];
-            testCase.addTeardown(@() delete(file)); save(file,'fitted');
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
+            save(file,'fitted');
             restored=load(file,'fitted');
             testCase.verifyEqual(restored.fitted.transform(X),fitted.transform(X),AbsTol=0);
         end

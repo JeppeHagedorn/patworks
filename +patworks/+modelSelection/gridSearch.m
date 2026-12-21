@@ -34,6 +34,14 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       Refit            - refit the best candidate on all rows (default true)
     %       ErrorAction      - "record" (default: a failing candidate is marked
     %                        failed and skipped) or "error" (stop)
+    %       AllowNonconvergedEM - false (default): a candidate with a fold whose
+    %                        MissingX="em" imputation (PCA, PLS or PLSDA, as
+    %                        the model or any Pipeline step) stopped at
+    %                        MaxIterations fails with
+    %                        patworks:modelSelection:EMNotConverged, which
+    %                        ErrorAction records or raises; true ranks it
+    %                        like any other candidate (its folds then warn
+    %                        patworks:missing:NotConverged)
     %       Groups           - group per row; error if a fold splits a group
     %                        (build group folds with makeSplits(Method="group"))
     %       SampleWeights    - one nonnegative weight per row, used in scoring
@@ -71,6 +79,16 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       persistent variables are never shared). For the LV count alone,
     %       plsPathSearch is faster (docs/MODEL_SELECTION.md).
     %
+    %       X may contain NaN. No candidate then shares a fit: each is
+    %       checked on its own, as in crossValidate: one that fits with
+    %       missing predictors (MissingX="em", or a Pipeline starting with
+    %       an imputer) is evaluated, any other fails
+    %       (MATLAB:validators:mustBeFinite),
+    %       recorded or raised as ErrorAction says; if all fail the search
+    %       errors with NoSuccessfulCandidates. The refit of the best
+    %       candidate on all rows is a plain fit: if its imputation does not
+    %       converge it warns but is kept.
+    %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       grid = patworks.modelSelection.parameterGrid(struct('Window', [7 11 15], 'NumComponents', [2 3 4 5]));
@@ -96,6 +114,7 @@ function result = gridSearch(factory, candidates, X, y, options)
         options.Direction {mustBeTextScalar, mustBeMember(options.Direction, {'auto', 'minimize', 'maximize'})} = 'auto'
         options.ErrorAction {mustBeTextScalar, mustBeMember(options.ErrorAction, {'record', 'error'})} = 'record'
         options.Refit (1,1) {mustBeA(options.Refit, 'logical')} = true
+        options.AllowNonconvergedEM (1,1) {mustBeA(options.AllowNonconvergedEM, 'logical')} = false
         options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
         options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
         options.SampleWeights = []
@@ -115,7 +134,14 @@ function result = gridSearch(factory, candidates, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata, probe);
-    X = patworks.internal.matrix(X);
+    if isnumeric(X) && any(isnan(X), 'all')
+        % Gaps reach every candidate's crossValidate, which accepts them
+        % only for its own model when that model fits with missing values;
+        % a candidate that cannot fails like any other candidate.
+        X = patworks.preprocessing.internal.missingMatrix(X);
+    else
+        X = patworks.internal.matrix(X);
+    end
     if isempty(options.Splits) == isempty(options.FoldIDs)
         error('patworks:modelSelection:AmbiguousSplits', 'Supply exactly one of Splits/FoldIDs.');
     end
@@ -328,7 +354,8 @@ function evaluated = sharedPathCandidates(factory, candidates, X, y, options, ex
             Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
             Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
             Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
-            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=options.Seed);
+            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=options.Seed, ...
+            ReissueEMWarnings=options.AllowNonconvergedEM);
         if isempty(outcomes)
             shared(:) = false;   % outside the rule after all: every candidate on its own
         end
@@ -343,6 +370,14 @@ function evaluated = sharedPathCandidates(factory, candidates, X, y, options, ex
         outcome = outcomes{sharedIndex == index};
         result = struct('Score', NaN, 'CV', [], 'Problem', outcome.Problem, ...
             'Seconds', outcome.Seconds + probeSeconds(index));
+        if isempty(result.Problem) && ~options.AllowNonconvergedEM
+            % as evaluateCandidate (X is complete here, so this passes)
+            try
+                patworks.modelSelection.internal.requireEMConvergence(outcome.CV);
+            catch problem
+                result.Problem = problem;
+            end
+        end
         if isempty(result.Problem) && ~isfinite(outcome.CV.Score)
             result.Problem = MException('patworks:modelSelection:InvalidScore', ...
                 'Candidate selection score is undefined or nonfinite and cannot be ranked.');

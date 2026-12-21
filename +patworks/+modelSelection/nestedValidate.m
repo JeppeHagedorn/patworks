@@ -28,7 +28,9 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                        struct('Method', "venetian"); Labels or FoldIDs given
     %                        for all original rows (not Groups or Seed)
     %       InnerSplitsFcn - @(XTRAIN, YTRAIN, CONTEXT) returning the inner splits
-    %                        instead of InnerDesign
+    %                        instead of InnerDesign. When X has NaN, XTRAIN
+    %                        has them too: an X-based design (Kennard-Stone,
+    %                        duplex) must handle or reject the gaps
     %       Groups         - group per row; kept together at both levels (error if
     %                        an outer split divides a group: build OuterSplits
     %                        with makeSplits(n, Method="group", Groups=g))
@@ -63,6 +65,11 @@ function result = nestedValidate(searchFcn, X, y, options)
     %       The choices in Searches can differ between outer folds; that spread
     %       is part of what is validated. For the final model, run the search
     %       once on all data. See docs/VALIDATION.md.
+    %       X may contain NaN; SEARCH then sees the gaps and accepts them only
+    %       for models that fit with missing predictors (gridSearch or
+    %       randomSearch with MissingX="em" or an imputer step), and
+    %       their inner candidates with a non-converged imputation fail
+    %       (patworks:modelSelection:EMNotConverged; AllowNonconvergedEM).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -97,7 +104,13 @@ function result = nestedValidate(searchFcn, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata, source] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata);
-    X = patworks.internal.matrix(X);
+    if isnumeric(X) && any(isnan(X), 'all')
+        % Gaps reach SEARCH, which accepts them only for models that fit
+        % with missing predictors (e.g. gridSearch with MissingX="em").
+        X = patworks.preprocessing.internal.missingMatrix(X);
+    else
+        X = patworks.internal.matrix(X);
+    end
     n = size(X, 1);
     if isvector(y) && numel(y) == n
         y = y(:);

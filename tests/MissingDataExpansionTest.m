@@ -77,9 +77,8 @@ classdef MissingDataExpansionTest < matlab.unittest.TestCase
         end
         function imputerStateSurvivesPersistence(testCase)
             fitted=fit(patworks.preprocessing.FittedImputer(),[1 NaN;3 5]);
-            root=fileparts(fileparts(mfilename('fullpath')));
-            file=[tempname(fullfile(root,'artifacts')) '.mat'];
-            testCase.addTeardown(@() delete(file)); save(file,'fitted');
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
+            save(file,'fitted');
             loaded=load(file,'fitted');
             testCase.verifyEqual(loaded.fitted.transform([NaN NaN]),[2 5]);
         end

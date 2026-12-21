@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1345 identifiers (1310 errors, 37 warnings).
+build: 1346 identifiers (1311 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -701,7 +701,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:io:FileNotFound` | error | Input file does not exist: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra`, `patworks.io.readTable` |
 | `patworks:io:FileOpen` | error | Cannot open input file: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra` |
 | `patworks:io:FileRead` | error | Cannot read %s. *(+1 other message)* | `patworks.internal.handoffFileHash`, `patworks.internal.sha256File` |
-| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.internal.handoffFileHash` |
+| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
 | `patworks:io:HashLength` | error | SHA256 requires fewer than 2^64 input bits. | `patworks.internal.sha256File` |
 | `patworks:io:ImportFileMissing` | error | Input file does not exist: %s. | `patworks.io.importSpectra` |
 | `patworks:io:ImportMetadata` | error | Imported coordinates/labels must match the data width. | `patworks.io.importSpectra` |
@@ -724,7 +724,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:io:MetadataSize` | error | The JSON sidecar exceeds the supported 16 MiB metadata bound. | `patworks.io.readMRSpectra` |
 | `patworks:io:MissingFeatureMetadata` | error | Calibration needs Metadata.FeatureNames or Metadata.XAxis. *(+1 other message)* | `patworks.io.FeatureSchema` |
 | `patworks:io:NativeOnly` | error | The external import engine is retired. Use Engine="native" with the native spectral readers. | `patworks.io.importSpectra` |
-| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.internal.handoffFileHash` |
+| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
 | `patworks:io:NonfiniteVariables` | error | Input contains nonfinite spectral variables. *(+1 other message)* | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |
 | `patworks:io:NonNumericSpectra` | error | Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table). | `patworks.io.importSpectra` |
 | `patworks:io:NoVariables` | error | No finite spectral variables remain. | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |
@@ -817,7 +817,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:missing:AllVariablesMissing` | error | *(built at run time)* | `patworks.internal.missingScores`, `patworks.internal.missingStart` |
 | `patworks:missing:CovarianceNotStored` | error | *(built at run time)* | `patworks.internal.missingScores` |
 | `patworks:missing:IllConditioned` | warning | *(built at run time)* | `patworks.internal.missingScores` |
-| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
+| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.modelSelection.internal.runCVFolds`, `patworks.regression.PLS` |
 | `patworks:missing:TooManyComponents` | error | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
 
 ## modelSelection
@@ -835,6 +835,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:modelSelection:DirectionConflict` | error | *(built at run time)* | `patworks.modelSelection.internal.checkDirection` |
 | `patworks:modelSelection:DuplicateComponents` | error | Component counts must be distinct. | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen` |
 | `patworks:modelSelection:DuplicateLabel` | error | Stage "%s" names two different options "%s". | `patworks.modelSelection.screeningPlan` |
+| `patworks:modelSelection:EMNotConverged` | error | *(built at run time)* | `patworks.modelSelection.internal.requireEMConvergence` |
 | `patworks:modelSelection:EmptyPlan` | error | The plan has no pipelines. *(+1 other message)* | `patworks.modelSelection.internal.compileScreeningTree`, `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:EmptyStage` | error | Stage "%s" holds no step candidates. | `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:FailedReplicates` | warning | %d of %d bootstrap replicates failed; inspect Diagnostics and per-element ValidCounts. | `patworks.modelSelection.internal.runLatentBootstrap` |

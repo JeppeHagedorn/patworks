@@ -9,20 +9,6 @@ classdef PersistenceTest < matlab.unittest.TestCase
             'airPlsSparse', struct('kind', "airpls", 'solver', "sparse"));
     end
 
-    properties (Access = private)
-        ArtifactFolder
-    end
-
-    methods (TestClassSetup)
-        function prepareArtifactFolder(testCase)
-            repositoryRoot = fileparts(fileparts(mfilename('fullpath')));
-            testCase.ArtifactFolder = fullfile(repositoryRoot, 'artifacts');
-            if ~isfolder(testCase.ArtifactFolder)
-                mkdir(testCase.ArtifactFolder);
-            end
-        end
-    end
-
     methods (Test)
         function fittedPredictionsSurviveSaveAndLoad(testCase, persistenceCase)
             Xtrain = positiveSpectra(3, 17, 0);
@@ -30,8 +16,8 @@ classdef PersistenceTest < matlab.unittest.TestCase
             step = makeTransformer(persistenceCase);
             fitted = step.fit(Xtrain);
             expected = fitted.transform(Xtest);
-            temporaryFile = [tempname(testCase.ArtifactFolder), '.mat'];
-            testCase.addTeardown(@() deleteTemporaryFile(temporaryFile));
+            temporaryFile = fullfile(testCase.applyFixture( ...
+                matlab.unittest.fixtures.TemporaryFolderFixture).Folder, 'fitted.mat');
 
             save(temporaryFile, 'fitted');
             restored = load(temporaryFile, 'fitted');
@@ -63,10 +49,4 @@ function X = positiveSpectra(nSamples, nFeatures, sampleOffset)
     X = 2 + 0.1*sampleIndices + ...
         (0.8 + 0.05*sampleIndices).*exp(-((grid + 0.2)/0.3).^2) + ...
         0.1*grid + 0.02*cos((5 + sampleIndices).*grid);
-end
-
-function deleteTemporaryFile(temporaryFile)
-    if isfile(temporaryFile)
-        delete(temporaryFile);
-    end
 end

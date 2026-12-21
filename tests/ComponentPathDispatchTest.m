@@ -243,6 +243,117 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
             testCase.verifyEqual(calls, [11 11]);   % two candidates x 5 folds, then the failing call
         end
 
+        function gappedGridWithEmCandidatesRunsEachOnItsOwn(testCase)
+            % gridSearch accepts NaN in X and checks each candidate on its
+            % own (crossValidate): the shared route then declines entirely
+            % (no probes, no shared fit), so a grid mixing shared-path PLS
+            % candidates with MissingX="em" and imputer candidates gives the
+            % independent results, factory call counts and errors.
+            [X, y, splits, ~, ~, scale] = scenarioData("ordinary");
+            gapped = X;
+            gapped([3 11 20 34], [2 5 7 9]) = NaN;
+            % The "fail" factory throws: had it been probed, it would be
+            % called a second time (a probe that threw is evaluated on its
+            % own calls), so the call log tells whether anything was probed.
+            candidates = struct('Recipe', {"none", "fail", "none", "em", "mean", "mean", "msc", "em"}, ...
+                'Components', {1, 1, 2, 2, 1, 3, 2, 3});
+            quiet = warning('off', 'patworks:missing:NotConverged');
+            testCase.addTeardown(@() warning(quiet));
+            calls = zeros(1, 2);
+            saved = zeros(1, 2);
+            order = cell(1, 2);
+            results = cell(1, 2);
+            flags = [true false];
+            for k = 1:2
+                patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
+                patworks.modelSelection.internal.componentPathDispatch("reset");
+                callLog("reset");
+                results{k} = patworks.modelSelection.gridSearch(@loggedRecipeModel, candidates, ...
+                    gapped, y, Splits=splits, Refit=false, NJobs=1);
+                calls(k) = callLog("read");
+                order{k} = callLog("sequence");
+                saved(k) = patworks.modelSelection.internal.componentPathDispatch("saved");
+            end
+            testCase.verifyEqual(saved, [0 0], "Gapped X never takes the shared route.");
+            testCase.verifyEqual(calls(1), calls(2), "No probe calls with gapped X.");
+            testCase.verifyEqual(order{1}, order{2}, ...
+                "Gapped X calls the factories in the same order on both routes.");
+            testCase.verifyEqual(nnz(order{1} == "fail/1"), 1, ...
+                "The throwing factory is called once (it was not probed).");
+            verifySameSearch(testCase, results{1}, results{2}, scale, "gapped mixed grid");
+            status = results{1}.Results.Status;
+            plain = ismember([candidates.Recipe], ["none", "msc"]).';
+            testCase.verifyTrue(all(status(plain) == "failed"));
+            throwing = [candidates.Recipe].' == "fail";
+            testCase.verifyEqual(status(throwing), "failed");
+            testCase.verifyEqual(results{1}.Results.ErrorIdentifier(throwing), ...
+                "patworks:test:Deliberate");
+            testCase.verifyTrue(all(status([candidates.Recipe].' == "mean") == "passed"));
+            emRows = [candidates.Recipe].' == "em";
+            testCase.verifyTrue(all(ismember(results{1}.Results.ErrorIdentifier(emRows), ...
+                ["", "patworks:modelSelection:EMNotConverged"])));
+            testCase.verifyTrue(all(results{1}.Results.Seconds > 0));
+            for k = find(status == "passed").'
+                expected = patworks.modelSelection.crossValidate(recipeModel(candidates(k)), ...
+                    gapped, y, Splits=splits, NJobs=1);
+                verifySame(testCase, results{1}.Results.SelectionScore(k), expected.Score, ...
+                    scale, "candidate " + k);
+            end
+            % ErrorAction="error" never takes the shared route (it needs
+            % ErrorAction="record"), so this only pins which error is
+            % raised first: the first failing candidate in order.
+            patworks.modelSelection.internal.componentPathDispatch("enable", true);
+            testCase.verifyError(@() patworks.modelSelection.gridSearch(@recipeModel, ...
+                candidates, gapped, y, Splits=splits, ErrorAction="error", NJobs=1), ...
+                'MATLAB:validators:mustBeFinite');
+        end
+
+        function completeGridWithEmCandidatesSharesOnlyThePlainPaths(testCase)
+            % On complete X the same mixed grid shares the MissingX="error"
+            % PLS paths; EM candidates (nothing to impute) keep their own
+            % fits. Results, BestCV (with EMConverged and EMConvergence)
+            % and factory call counts equal the independent route.
+            [X, y, splits, ~, ~, scale] = scenarioData("ordinary");
+            candidates = struct('Recipe', {"none", "none", "em", "mean", "mean", "msc", "em"}, ...
+                'Components', {1, 2, 2, 1, 3, 2, 3});
+            calls = zeros(1, 2);
+            results = cell(1, 2);
+            flags = [true false];
+            for k = 1:2
+                patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
+                patworks.modelSelection.internal.componentPathDispatch("reset");
+                callLog("reset");
+                results{k} = patworks.modelSelection.gridSearch(@loggedRecipeModel, candidates, ...
+                    X, y, Splits=splits, Refit=false, NJobs=1);
+                calls(k) = callLog("read");
+            end
+            patworks.modelSelection.internal.componentPathDispatch("enable", true);
+            patworks.modelSelection.internal.componentPathDispatch("reset");
+            callLog("reset");
+            patworks.modelSelection.gridSearch(@loggedRecipeModel, candidates, X, y, ...
+                Splits=splits, Refit=false, NJobs=1);
+            testCase.verifyGreaterThan(patworks.modelSelection.internal.componentPathDispatch("saved"), 0);
+            testCase.verifyEqual(calls(1), calls(2));
+            testCase.verifyEqual(calls(2), numel(candidates) * numel(splits));
+            verifySameSearch(testCase, results{1}, results{2}, scale, "complete mixed grid");
+            testCase.verifyTrue(all(results{1}.Results.Status == "passed"));
+            % The internal entry point: every candidate's CV has the fields
+            % and EM convergence of crossValidate's (the EM ones have rows).
+            models = arrayfun(@recipeModel, candidates, UniformOutput=false);
+            outcomes = patworks.modelSelection.internal.crossValidateCandidates(models, X, y, ...
+                Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.assertNotEmpty(outcomes);
+            for k = 1:numel(models)
+                expected = patworks.modelSelection.crossValidate(models{k}, X, y, ...
+                    Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEmpty(outcomes{k}.Problem);
+                verifySame(testCase, outcomes{k}.CV, expected, scale, "candidate " + k);
+                testCase.verifyEqual(outcomes{k}.CV.EMConverged, true(numel(splits), 1));
+                testCase.verifyEqual(numel(outcomes{k}.CV.EMConvergence), ...
+                    numel(splits) * double(candidates(k).Recipe == "em"));
+            end
+        end
+
         function gridsWithoutPartnersRunAsBefore(testCase)
             % No two candidates share a key (different Scale): nothing is shared.
             [X, y, splits, ~, ~, scale] = scenarioData("ordinary");
@@ -551,6 +662,10 @@ function model = recipeModel(p)
             error('patworks:test:Deliberate', 'Deliberate candidate failure.');
         case "scaled"
             model = patworks.regression.PLS(NumComponents=p.Components, Scale=true);
+        case "em"
+            model = patworks.regression.PLS(NumComponents=p.Components, MissingX="em");
+        case "mean"
+            model = patworks.Pipeline({patworks.preprocessing.FittedImputer(), pls});
         otherwise
             model = pls;
     end
@@ -599,20 +714,32 @@ function cancelAt(app, k, at)
     end
 end
 
-function n = callLog(action)
+function n = callLog(action, p)
     % Calls of loggedRecipeModel and ownStreamModel (a call log kept out of
-    % the factories themselves, so they stay pure).
-    persistent count
+    % the factories themselves, so they stay pure). "read" returns the call
+    % count, "sequence" the candidate settings of the logged calls in call
+    % order ("Recipe/Components"; "" for calls logged without settings).
+    persistent count order
     if isempty(count) || action == "reset"
         count = 0;
+        order = strings(0, 1);
     elseif action == "add"
         count = count + 1;
+        if nargin > 1
+            order(end+1, 1) = string(p.Recipe) + "/" + string(p.Components);
+        else
+            order(end+1, 1) = "";
+        end
     end
-    n = count;
+    if action == "sequence"
+        n = order;
+    else
+        n = count;
+    end
 end
 
 function model = loggedRecipeModel(p)
-    callLog("add");
+    callLog("add", p);
     model = recipeModel(p);
 end
 

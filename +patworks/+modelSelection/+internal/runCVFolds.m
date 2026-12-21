@@ -24,6 +24,13 @@ function result = runCVFolds(template, X, y, options, imputer)
         % are still used to score its predictions.
         fitResponses = ~(ismethod(template, 'usesResponses') && ~template.usesResponses());
     end
+    % EM convergence is read from each fold's fit only when the template
+    % (or a factory's model, known only per fold) can have a MissingX="em"
+    % stage; resolved once here, not per fold.
+    options.TracksEM = isFactory || ~isempty(patworks.internal.emConvergenceReport(template));
+    if ~isfield(options, 'ReissueEMWarnings')
+        options.ReissueEMWarnings = true;   % crossValidate, imputedCrossValidate
+    end
     sampleCount = size(X, 1);
     % Missing numeric responses (NaN) are accepted only when the model drops
     % them itself (PLS with MissingY="omit"); those rows are still predicted
@@ -197,6 +204,50 @@ function result = assembleCVResult( ...
         end
     end
     result.MeanScore = mean(result.FoldScores);
+    [result.EMConverged, result.EMConvergence] = emFoldConvergence(tasks);
+end
+
+function [fitted, stages] = fitFold(model, X, y, metadata, fold, foldCount, tracksEM, reissue)
+    % Fit one training fold. A MissingX="em" stage that does not converge
+    % warns once, naming the fold, instead of the model's own warning;
+    % with REISSUE false (a search that fails such candidates) not at all.
+    if ~tracksEM
+        fitted = model.fit(X, y, Metadata=metadata);
+        stages = patworks.internal.emConvergenceReport([]);
+        return
+    end
+    id = 'patworks:missing:NotConverged';
+    previous = warning('off', id);
+    restore = onCleanup(@() warning(previous)); %#ok<NASGU>
+    fitted = model.fit(X, y, Metadata=metadata);
+    clear restore
+    stages = patworks.internal.emConvergenceReport(fitted);
+    if ~reissue
+        return
+    end
+    where = sprintf('cross-validation fold %d of %d', fold, foldCount);
+    for index = reshape(find(~[stages.Converged]), 1, [])
+        % One argument after the identifier: the text is shown literally.
+        warning('patworks:missing:NotConverged', ...
+            patworks.internal.emNotConvergedMessage(stages(index), where));
+    end
+end
+
+function [converged, report] = emFoldConvergence(tasks)
+    % EMConverged (one logical per fold) and EMConvergence (one row per
+    % fold and MissingX="em" stage) of the cross-validation result.
+    count = numel(tasks);
+    converged = true(count, 1);
+    names = [{'Fold'}; fieldnames(tasks{1}.EM)];
+    report = cell2struct(cell(numel(names), 0), names, 1);
+    for fold = 1:count
+        stages = tasks{fold}.EM;
+        converged(fold) = all([stages.Converged]);
+        for index = 1:numel(stages)
+            values = [{fold}; struct2cell(stages(index))];
+            report(end + 1, 1) = cell2struct(values, names, 1); %#ok<AGROW>
+        end
+    end
 end
 
 function result = evaluateFold( ...
@@ -237,10 +288,12 @@ function result = evaluateFold( ...
     if fitResponses
         trainY = y(trainRows, :);
     end
-    fitted = current.fit(trainX, trainY, Metadata=trainingMetadata);
+    [fitted, emStages] = fitFold(current, trainX, trainY, trainingMetadata, ...
+        fold, numel(splits), options.TracksEM, options.ReissueEMWarnings);
     predicted = fitted.predict(testX, Metadata=testMetadata);
     result = scoredFold(fitted, predicted, testX, y, testRows, testMetadata, ...
         options, weights, scorer);
+    result.EM = emStages;
     if options.ReturnModels
         result.Fitted = fitted;
         if ~isempty(imputer)
@@ -278,7 +331,7 @@ function result = scoredFold(fitted, predicted, testX, y, testRows, testMetadata
             weights, testRows, scorer, options.Aggregation);
     end
     result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', [], ...
-        'Scoring', resolved);
+        'Scoring', resolved, 'EM', {[]});
 end
 
 function value = scoreFold(fitted, testX, truth, predicted, testMetadata, weights, testRows, scorer, aggregation)
@@ -440,14 +493,24 @@ function outcomes = runCandidateFolds(templates, X, y, options)
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     sampleCount = size(X, 1);
     options.MissingResponses = false;
+    if ~isfield(options, 'ReissueEMWarnings')
+        options.ReissueEMWarnings = true;   % as runCVFolds for one candidate
+    end
     problems = cell(1, count);
     fitResponses = true(1, count);
+    % EM convergence is read from the fold fits exactly when runCVFolds
+    % would read it for the candidate alone (TracksEM), so EMConverged and
+    % EMConvergence match its result. X is complete here, so an EM stage
+    % (only possible in an own-fit candidate or a shared Pipeline's earlier
+    % steps) has nothing to impute and converges.
+    tracksEM = true(1, count);
     if ~isFactory
         for k = 1:count
             try
                 patworks.modelSelection.internal.validateEstimator(templates{k});
                 fitResponses(k) = ~(ismethod(templates{k}, 'usesResponses') && ...
                     ~templates{k}.usesResponses());
+                tracksEM(k) = ~isempty(patworks.internal.emConvergenceReport(templates{k}));
             catch problem
                 problems{k} = problem;
             end
@@ -589,7 +652,9 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                 started = tic;
                 RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
                 try
-                    fitted = built{members(1)}.fit(trainX, trainY, Metadata=trainingMetadata);
+                    [fitted, emStages] = fitFold(built{members(1)}, trainX, trainY, ...
+                        trainingMetadata, fold, numberOfFolds, tracksEM(members(1)), ...
+                        options.ReissueEMWarnings);
                 catch problem
                     % e.g. more LVs than the fold allows: the largest count
                     % fails on its own fit, as it does alone, and the
@@ -625,6 +690,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                         end
                         tasks{k, fold} = scoredFold(fitted, predictions{index}, testX, y, testRows, ...
                             testMetadata, candidateOptions{k}, weights, scorers{k});
+                        tasks{k, fold}.EM = emStages;   % the same key: the same earlier steps
                     catch problem
                         problems{k} = problem;
                         active(k) = false;
@@ -686,10 +752,12 @@ function outcomes = runCandidateFolds(templates, X, y, options)
         if fitResponses(index)
             foldY = trainY;
         end
-        model = current.fit(trainX, foldY, Metadata=trainingMetadata);
+        [model, stages] = fitFold(current, trainX, foldY, trainingMetadata, ...
+            fold, numberOfFolds, tracksEM(index), options.ReissueEMWarnings);
         predicted = model.predict(testX, Metadata=testMetadata);
         task = scoredFold(model, predicted, testX, y, testRows, testMetadata, ...
             candidateOptions{index}, weights, scorers{index});
+        task.EM = stages;
     end
 end
 
