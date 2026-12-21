@@ -35,8 +35,8 @@ All notable changes to **PATworks** are documented in this file.
 - The `patworks-matlab` router is about 3,500 characters instead of 6,100:
   it states that it is for analysis scripts (source maintenance is
   `patworks-dev`), routes to every module and names the three companion
-  skills, and keeps one runnable PLS model and the rules in place of the
-  script template. Each skill trial task lists the modules it needs, and
+  skills, and replaces the long script template with a short runnable
+  PLS script of the same shape and the rules. Each skill trial task lists the modules it needs, and
   `SkillExamplesTest` checks that the router still routes each task to one
   of them. `PCA` and `PLS` help describe a non-converged `MissingX="em"`
   fit (kept by `fit` and `crossValidate`, rejected by model selection) and

@@ -23,10 +23,9 @@ analysis with the same data, settings and splits.
    they were computed, printed with units.
 7. **Save what is needed to rerun**: `settings`, `results` and the fitted
    `model` in one MAT file; figures as files.
-8. **Plain code.** A script, not a function, unless asked. No `clear`,
-   `clc` or `close all` (they destroy the caller's work); no `try`/`catch`
-   around analysis steps (an error should stop the script); nothing the
-   stated purpose does not need.
+8. **Plain code.** A script unless asked. No `clear`, `clc` or `close all`
+   (they destroy the caller's work); no `try`/`catch` around analysis (an
+   error should stop the script); nothing the purpose does not need.
 9. **Comments say why, not what**: `% above 1330 nm water absorbs nearly
    all light`, not `% fit the model`.
 
