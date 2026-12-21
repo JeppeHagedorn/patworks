@@ -17,6 +17,6 @@ release
 **/*.py
 **/*.pyc
 **/*.asv
-% Only the five public-study MAT resources explicitly named in
+% Only the public-study MAT resources explicitly named in
 % buildUtilities/tbxManifest.m enter the distribution.
 **/__pycache__

@@ -2,7 +2,7 @@ function report=verifyInstalledLearn(packageRoot)
     %verifyInstalledLearn - Check Learn assets from an installed toolbox
     %   REPORT = verifyInstalledLearn(packageRoot) checks that all cataloged
     %   live sheets and their sources exist inside the supplied toolbox.
-    %   It verifies the seven qualified lesson helpers and runs the native
+    %   It verifies the qualified lesson helpers and runs the native
     %   simulated-design live sheet using the installed public paths.
     %
     %   The caller verifies scratch add-on registration before this check.
@@ -47,16 +47,20 @@ function report=verifyInstalledLearn(packageRoot)
             'patworks:installedLearn:WrongLiveSource', ...
             'A public lesson name did not resolve to its installed Live Script.');
     end
-    helperNames="patworks.internal.learn."+["styleFigures","restoreSession", ...
-        "newFigure","beerRecipe","beerIntervalSearch","selectBeerSubsample"];
-    helperFiles=strings(size(helperNames)); helperInputs=zeros(size(helperNames));
+    % Keep each arity with its name so the two lists cannot drift apart.
+    helpers={"styleFigures",1; "restoreSession",3; "newFigure",2; ...
+        "beerRecipe",1; "beerIntervalSearch",4; "selectBeerSubsample",3};
+    helperNames="patworks.internal.learn."+[helpers{:,1}];
+    helperFiles=strings(size(helperNames));
     for index=1:numel(helperNames)
         helperFiles(index)=string(which(char(helperNames(index))));
         requireContained(packageRoot,helperFiles(index));
-        helperInputs(index)=nargin(str2func(char(helperNames(index))));
+        actual=nargin(str2func(char(helperNames(index))));
+        expected=helpers{index,2};
+        assert(actual==expected, ...
+            'patworks:installedLearn:HelperSignature', ...
+            '%s takes %d inputs. Expected %d.',helperNames(index),actual,expected);
     end
-    assert(isequal(helperInputs,[1 3 2 1 4 3 1]), ...
-        'patworks:installedLearn:HelperSignature','Installed helper signatures differ.');
     entries=string(strsplit(path,pathsep));
     exampleRoot=string(fullfile(packageRoot,'examples'));
     learnRoot=string(fullfile(exampleRoot,'learn'));
@@ -82,7 +86,7 @@ function report=verifyInstalledLearn(packageRoot)
         'ExampleFoldersOnDefaultPath',true,'LearnFolderOnDefaultPath',true, ...
         'SourceCompanionsOnDefaultPath',false,'NativeLiveFile',string(nativeLive), ...
         'NativeLiveName',string(nativeResult.Name),'NativeLiveStatus',string(nativeResult.Status), ...
-        'NativeLiveMetrics',nativeResult.Metrics,'NativeLiveExecution',"run actual installed MLX; no readable source executed first");
+        'NativeLiveMetrics',nativeResult.Metrics,'NativeLiveExecution',"run the installed plain-text Live Script");
 end
 
 function result=runNativeLive(file)
