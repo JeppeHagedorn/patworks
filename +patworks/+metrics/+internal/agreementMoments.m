@@ -21,7 +21,9 @@ function m = agreementMoments(truth,prediction,weights,parts)
     %   with exact pow2. Y, P and the errors P - Y keep separate exponents
     %   per column, so responses of very different scales stay exact. The
     %   line of P on Y is fitted through the errors E = P - Y (slope 1 plus
-    %   the slope of E on Y), which avoids cancellation when P tracks Y.
+    %   the slope of E on Y) when |slope| >= 1/2, which avoids cancellation
+    %   when P tracks Y, and on P directly below that (P shrunk towards a
+    %   constant or in much smaller units).
     %
     %   Fields (1-by-m): Count, EffectiveCount, Bias (mean of P - Y), MSE,
     %   RMS (root mean square error), MAE, AllExact (P == Y on every counted
@@ -30,7 +32,8 @@ function m = agreementMoments(truth,prediction,weights,parts)
     %   ReferenceSpread (root mean square of Y about its mean), R2
     %   (1 - MSE/ReferenceSpread^2); "line": Slope and Intercept of P on Y
     %   and LineSD (SD about that line, divisor n - 2 or nEff/(nEff - 2)).
-    %   Means are weighted; a column with no counted row gives NaN. Callers
+    %   An SD with no degrees of freedom left is NaN (never complex). Means
+    %   are weighted; a column with no counted row gives NaN. Callers
     %   apply their own conventions for constant references and small n.
     if nargin<4, parts = strings(1,0); end
     withLine = any(parts=="line");
@@ -68,9 +71,9 @@ function m = agreementMoments(truth,prediction,weights,parts)
         end
     end
     if equal
-        dof = @(k) count-k;
+        dof = @(k) positiveOrNaN(count-k);
     else
-        dof = @(k) (effective-k)./effective;
+        dof = @(k) positiveOrNaN((effective-k)./effective);
     end
     if isempty(active)
         first = ones(1,cols);
@@ -117,17 +120,38 @@ function m = agreementMoments(truth,prediction,weights,parts)
     m.R2 = 1-pow2(squares./syy,2*(kErr-kY));
     if ~withLine, return; end
 
-    % The line of P on Y is fitted through the errors: P = Y + E, so its
-    % slope is 1 plus the slope of E on Y and the residuals about the two
-    % lines are the same. This avoids the cancellation in P - slope*Y when
-    % the predictions track the reference.
+    % The line of P on Y is fitted in whichever frame keeps its digits. When
+    % the predictions track the reference (|slope| >= 1/2), through the
+    % errors: P = Y + E, so the slope is 1 plus the slope of E on Y and the
+    % residuals about the two lines are the same, which avoids the
+    % cancellation in P - slope*Y. When P varies much less than Y (a slope
+    % near 0, or P in much smaller units), 1 + (slope - 1) would cancel
+    % instead, so the slope and residuals come from P directly. Both have a
+    % relative error of a few eps in their own regime.
     scaledExcess = sum(wn.*dy.*de,1)./syy; % in units of 2^(kDev - kY)
     excess = pow2(scaledExcess,kDev-kY);
+    lineDof = dof(2);
+    viaErrors = sum(wn.*(de-scaledExcess.*dy).^2,1);
     m.Slope = 1+excess;
-    residual = de-scaledExcess.*dy;
-    m.LineSD = pow2(sqrt(sum(wn.*residual.^2,1)./dof(2)),kDev);
+    m.LineSD = pow2(sqrt(viaErrors./lineDof),kDev);
     meanY = pow2(y0,ky)+pow2(yMean,kY);
     m.Intercept = m.Bias-excess.*meanY;
+
+    [ps,kp] = normalise(prediction);
+    [dp,kp2,p0,pMean] = centred(ps,active,origin,wn,divisor);
+    kP = kp+kp2;
+    scaledDirect = sum(wn.*dy.*dp,1)./syy; % in units of 2^(kP - kY)
+    direct = pow2(scaledDirect,kP-kY);
+    useDirect = abs(direct)<0.5;
+    if any(useDirect)
+        viaPrediction = sum(wn.*(dp-scaledDirect.*dy).^2,1);
+        lineSD = pow2(sqrt(viaPrediction./lineDof),kP);
+        meanP = pow2(p0,kp)+pow2(pMean,kP);
+        m.Slope(useDirect) = direct(useDirect);
+        m.LineSD(useDirect) = lineSD(useDirect);
+        intercept = meanP-direct.*meanY;
+        m.Intercept(useDirect) = intercept(useDirect);
+    end
 end
 
 function [x,k] = normalise(x)
@@ -148,6 +172,12 @@ function [d,k,originValue,localMean] = centred(x,active,origin,wn,divisor)
     [local,k] = normalise(local);
     localMean = sum(wn.*local,1)./divisor;
     d = local-localMean;
+end
+
+function d = positiveOrNaN(d)
+    % Divisor corrections n - k (or (nEff - k)/nEff): NaN where no degrees
+    % of freedom are left, so a standard deviation is never complex.
+    d(~(d>0)) = NaN;
 end
 
 function y = scaleColumns(x,k)

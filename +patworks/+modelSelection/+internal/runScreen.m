@@ -639,7 +639,19 @@ function se = foldStandardError(oofTensor, cIdx, yMat, splits, weights)
             end
         end
     end
-    se = std(foldRMSE, 'omitnan') / sqrt(nnz(isfinite(foldRMSE)));
+    % SD of the fold RMSEs without squaring them raw (finite at extreme
+    % units); one fold gives 0 and none NaN, as std(..., 'omitnan').
+    kept = ~isnan(foldRMSE);
+    switch nnz(kept)
+        case 0
+            spread = NaN;
+        case 1
+            spread = 0;
+        otherwise
+            spread = patworks.metrics.internal.agreementMoments( ...
+                zeros(nnz(kept), 1), foldRMSE(kept), [], "spread").ErrorSD;
+    end
+    se = spread / sqrt(nnz(isfinite(foldRMSE)));
 end
 
 function text = screenSummary(result)

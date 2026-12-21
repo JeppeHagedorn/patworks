@@ -12,7 +12,9 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
 
     properties (TestParameter)
         multiplier = struct('one',1,'micro',1e-12,'tera',1e12,'tiny',1e-170,'huge',1e160)
-        offset = struct('e8',1e8,'e12',1e12,'e15',1e15)
+        offset = struct('e12',1e12,'e15',1e15)
+        shrink = struct('nano',1e-9,'pico',1e-12)
+        shift = struct('none',0,'e12',1e12)
         metric = {'rmse','mse','mae','r2','sep','slope','syx'}
     end
 
@@ -33,6 +35,23 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
             % Closed-form statistics of the fixture at unit multiplier s.
             v = struct('rmse',s*sqrt(8/7),'mse',(s^2)*(8/7),'mae',s*6/7,'bias',s*2/7, ...
                 'sep',s*sqrt(26/21),'r2',5/7,'slope',1,'intercept',s*2/7,'syx',s*sqrt(52/35));
+        end
+
+        function [X,y,splits] = screeningData()
+            stream = RandStream('mt19937ar','Seed',2027);
+            X = randn(stream,30,6);
+            y = X*[1;-2;0.5;0;0;1]+0.3*randn(stream,30,1);
+            splits = patworks.modelSelection.makeSplits(30,Method="venetian",NumFolds=5);
+        end
+
+        function v = textbook(y,q)
+            % Plain formulas for well-conditioned (shifted) data.
+            n = numel(y);
+            dy = y-mean(y);
+            dp = q-mean(q);
+            b = sum(dy.*dp)/sum(dy.^2);
+            v = struct('r2',1-sum((q-y).^2)/sum(dy.^2),'slope',b, ...
+                'syx',sqrt(sum((dp-b*dy).^2)/(n-2)));
         end
 
         function v = exactWeighted(s)
@@ -117,24 +136,82 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
         end
 
         function commonOffsetDoesNotCancel(testCase,offset)
-            [x,p] = MetricScaleStabilityTest.fixture();
-            y = x+offset;   % integers below 2^53: exactly representable
-            q = p+offset;
-            want = MetricScaleStabilityTest.exact(1);
-            for name = ["rmse","mae","sep","syx"]
-                testCase.verifyEqual(patworks.metrics.evaluate(y,q,Metric=name),want.(name), ...
-                    sprintf('%s at offset %g',name,offset),RelTol=1e-13);
-            end
+            % Irregular 0.01-scale data with a common offset. Subtracting
+            % the offset is exact (Sterbenz), so the textbook formulas on
+            % the shifted data are an independent, well-conditioned answer.
+            % The old formulas centred about a rounded mean: in a NumPy
+            % emulation they gave, at 1e12 and 1e15, R2 off by 2e-9 and 4e-2
+            % (0.6316 instead of 0.6048), slope by 3e-8 and 1.5e-2 (1.1053
+            % instead of 1.0887) and Syx by 2.5e-7 and 5.3e-3 relative.
+            x = [-0.31;-0.17;-0.05;0.02;0.13;0.22;0.36];
+            e = [0.11;-0.07;0.03;0.19;-0.02;-0.13;0.08];
+            y = offset+x;
+            q = offset+(x+e);
+            want = MetricScaleStabilityTest.textbook(y-offset,q-offset);
             for name = ["r2","slope"]
                 testCase.verifyEqual(patworks.metrics.evaluate(y,q,Metric=name),want.(name), ...
                     sprintf('%s at offset %g',name,offset),AbsTol=1e-13);
             end
+            testCase.verifyEqual(patworks.metrics.syx(y,q),want.syx, ...
+                sprintf('syx at offset %g',offset),RelTol=1e-12);
             s = patworks.metrics.regressionStatistics(y,q).Summary;
-            testCase.verifyEqual([s.RMSE s.MAE s.Bias s.SEP s.Syx], ...
-                [want.rmse want.mae want.bias want.sep want.syx],RelTol=1e-13);
             testCase.verifyEqual([s.R2 s.Slope],[want.r2 want.slope],AbsTol=1e-13);
-            % The intercept is ill-conditioned at an offset (its derivative
-            % with respect to the slope is -mean(y)), so it is not checked.
+            testCase.verifyEqual(s.Syx,want.syx,RelTol=1e-12);
+            m = patworks.regression.internal.predictionMetrics(y,q);
+            testCase.verifyEqual([m.R2 m.Slope],[want.r2 want.slope],AbsTol=1e-13);
+            testCase.verifyEqual(m.Syx,want.syx,RelTol=1e-12);
+            % The errors carry no offset here, so RMSE, MAE, bias and SEP
+            % were already exact; the next test offsets the errors.
+        end
+
+        function offsetErrorsKeepTheirSpread(testCase,offset)
+            % Predictions with a large bias: the SD of the errors about their
+            % mean (SEP) was formed about a rounded mean. Old values in the
+            % emulation: relative error 3.7e-7 at 1e12, 3.8e-2 at 1e15
+            % (0.1443 instead of 0.1391).
+            x = [-0.31;-0.17;-0.05;0.02;0.13;0.22;0.36];
+            e = [0.11;-0.07;0.03;0.19;-0.02;-0.13;0.08];
+            q = x+(offset+e);
+            errors = q-x;                     % the stored errors
+            want = std(errors-offset);        % exact shift, then textbook SD
+            testCase.verifyEqual(patworks.metrics.sep(x,q),want,RelTol=1e-12);
+            testCase.verifyEqual(patworks.metrics.regressionStatistics(x,q).Summary.SEP,want,RelTol=1e-12);
+            testCase.verifyEqual(patworks.regression.internal.predictionMetrics(x,q).SEP,want,RelTol=1e-12);
+        end
+
+        function shrunkPredictionsKeepTheirSlope(testCase,shrink,shift)
+            % Predictions in much smaller units than the reference: slope b
+            % = SHRINK. The error form 1 + (b - 1) would cancel to a relative
+            % error of eps/b (2e-7 at b = 1e-9), so this regime fits P on Y
+            % directly. Closed forms: slope b, Syx b*sqrt(52/35), intercept
+            % b*2/7 - b*SHIFT.
+            [x,p] = MetricScaleStabilityTest.fixture();
+            y = x+shift;
+            q = shrink*p;
+            testCase.verifyEqual(patworks.metrics.slope(y,q),shrink,RelTol=1e-12);
+            testCase.verifyEqual(patworks.metrics.syx(y,q),shrink*sqrt(52/35),RelTol=1e-12);
+            s = patworks.metrics.regressionStatistics(y,q).Summary;
+            testCase.verifyEqual([s.Slope s.Syx],[shrink shrink*sqrt(52/35)],RelTol=1e-12);
+            testCase.verifyEqual(s.Intercept,shrink*2/7-shrink*shift,RelTol=1e-10);
+            testCase.verifyEqual(patworks.metrics.r2(y,q),1-(sum((q-y).^2))/28,RelTol=1e-12);
+        end
+
+        function standardDeviationsAreNeverComplex(testCase)
+            % Unequal weights with an effective count of 1.04: no degrees of
+            % freedom are left for Syx (nEff <= 2); the kernel gives NaN, not
+            % a complex number.
+            y = [1;2;4];
+            p = [1.5;1;5];
+            w = [100;1;1];
+            [value,details] = patworks.metrics.evaluate(y,p,Metric="syx",SampleWeights=w);
+            testCase.verifyTrue(isreal(value) && isnan(value));
+            testCase.verifyTrue(isreal(details.PerOutput) && all(isnan(details.PerOutput)));
+            m = patworks.metrics.internal.agreementMoments(y,p,w,["spread","line"]);
+            testCase.verifyTrue(isreal(m.LineSD) && isnan(m.LineSD));
+            testCase.verifyTrue(isreal(m.ErrorSD) && isfinite(m.ErrorSD));
+            m = patworks.metrics.internal.agreementMoments(5,6,1,["spread","line"]);
+            testCase.verifyTrue(isreal(m.ErrorSD) && isnan(m.ErrorSD));
+            testCase.verifyTrue(isreal(m.LineSD) && isnan(m.LineSD));
         end
 
         function responsesOfDifferentScalesKeepTheirOwnExponent(testCase)
@@ -197,10 +274,87 @@ classdef MetricScaleStabilityTest < matlab.unittest.TestCase
                 testCase.verifyEqual(r.DegreesOfFreedom,2);
                 testCase.verifyEqual(r.PooledSD,s*sqrt(5/64),sprintf('multiplier %g',s),RelTol=1e-13);
             end
-            % Values exactly representable at 1e15 (spacing 1/8).
-            r = patworks.metrics.regressionStatistics(y+1e15,p+1e15,SpecimenIDs=id).Repeatability;
-            testCase.verifyEqual(r.WithinSumSquares,5/32,RelTol=1e-13);
-            testCase.verifyEqual(r.PooledSD,sqrt(5/64),RelTol=1e-13);
+            % Non-dyadic scans at an offset of 1e12: the old cell means were
+            % rounded, which moved the pooled SD by 1.2e-7 relative in a
+            % NumPy emulation. Subtracting the offset is exact, so the
+            % textbook pooled SD of the shifted scans is the answer.
+            c = 1e12;
+            reference = c+[1;1;1;2;2;2];
+            scans = c+[1.13;0.91;1.02;2.27;1.71;2.05];
+            shifted = scans-c;
+            groups = {shifted(1:3),shifted(4:6)};
+            ss = sum((groups{1}-mean(groups{1})).^2)+sum((groups{2}-mean(groups{2})).^2);
+            r = patworks.metrics.regressionStatistics(reference,scans,SpecimenIDs=[1;1;1;2;2;2]).Repeatability;
+            testCase.verifyEqual(r.DegreesOfFreedom,4);
+            testCase.verifyEqual(r.WithinSumSquares,ss,RelTol=1e-12);
+            testCase.verifyEqual(r.PooledSD,sqrt(ss/4),RelTol=1e-12);
+        end
+
+        function screeningStatisticsFollowTheUnits(testCase)
+            % screenPLS columns and its one-standard-error rule at units
+            % 2^-565 (about 1e-170) and 2^531 (about 1e160). An exact power
+            % of two scales the PLS predictions exactly, so every column must
+            % scale with it. Before, RMSEC and RMSECV were 0 or Inf, R2,
+            % slope and Syx NaN, and the fold-RMSE standard error 0 or NaN.
+            [X,y,splits] = MetricScaleStabilityTest.screeningData();
+            screen = @(response) patworks.modelSelection.screenPLS({{[]}},[1 3],X,response, ...
+                Splits=splits,Refit=false,NJobs=1,RMSECVTolerance="1se");
+            base = screen(y);
+            testCase.assertTrue(all(base.Models.Status=="passed"));
+            withUnits = ["RMSEC","RMSECV","BiasCV","SEPCV","SyxCV"];
+            unitFree = ["Ratio","R2Cal","R2CV","SlopeCV"];
+            for k = [-565 531]
+                s = pow2(1,k);
+                r = screen(s*y);
+                label = sprintf('unit 2^%d',k);
+                testCase.verifyTrue(all(r.Models.Status=="passed"),label);
+                testCase.verifyEqual(r.Models{:,withUnits},s*base.Models{:,withUnits},label, ...
+                    RelTol=1e-12,AbsTol=1e-12*s);
+                testCase.verifyEqual(r.Models{:,unitFree},base.Models{:,unitFree},label,AbsTol=1e-12);
+                testCase.verifyEqual(r.Thresholds.RMSECVStandardError, ...
+                    s*base.Thresholds.RMSECVStandardError,label,RelTol=1e-12);
+                testCase.verifyEqual(r.BestModelID,base.BestModelID,label);
+            end
+        end
+
+        function screeningKeepsTheConstantReferenceConvention(testCase)
+            % A constant reference has no R2, slope or Syx. mean(98.6*ones(n,1))
+            % can differ from 98.6 in the last bit, which made the old screen
+            % see a tiny nonzero spread and report finite values.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                "patworks:regression:UnstableComponents"));
+            [X,~,splits] = MetricScaleStabilityTest.screeningData();
+            for s = [1 1e-170 1e160]
+                r = patworks.modelSelection.screenPLS({{[]}},1,X,s*98.6*ones(30,1), ...
+                    Splits=splits,Refit=false,NJobs=1);
+                label = sprintf('multiplier %g',s);
+                testCase.verifyTrue(all(r.Models.Status=="passed"),label);
+                testCase.verifyTrue(all(isnan([r.Models.R2Cal r.Models.R2CV ...
+                    r.Models.SlopeCV r.Models.SyxCV]),'all'),label);
+                testCase.verifyTrue(all(isfinite([r.Models.RMSEC r.Models.RMSECV])),label);
+            end
+        end
+
+        function methodAgreementFollowsTheUnits(testCase,multiplier)
+            % assessMethodPerformance's agreement engine: errors +-1/4,
+            % +-1/2, +-1/4 at three reference levels. Overall bias 0, RMSE
+            % sqrt(1/8), level SDs sqrt(1/8), sqrt(1/2), sqrt(1/8), slope 1.
+            % Before, RMSE and SD were 0 or Inf and the slope NaN at the
+            % extremes.
+            s = multiplier;
+            reference = s*[1;1;2;2;3;3];
+            result = reference+s*[0.25;-0.25;0.5;-0.5;0.25;-0.25];
+            reports = table(reference,result,result-reference,(1:6)', ...
+                VariableNames=["Reference","Result","Error","IndependentID"]);
+            options = struct('IndependentUnit',"",'Confidence',0.95,'Coverage',0.95, ...
+                'ErrorLimit',Inf,'VarianceRatio',NaN);
+            [summary,levels] = patworks.validation.internal.agreementStudy(reports,"c",options);
+            testCase.verifyEqual(summary.Bias,0,AbsTol=1e-14*s);
+            testCase.verifyEqual(summary.RMSE,s*sqrt(1/8),RelTol=1e-13);
+            testCase.verifyEqual(summary.Slope,1,AbsTol=1e-13);
+            testCase.verifyEqual(summary.Intercept,0,AbsTol=1e-13*s);
+            testCase.verifyEqual(levels.SD,s*sqrt([1/8;1/2;1/8]),RelTol=1e-13);
+            testCase.verifyEqual(levels.RMSE,s*sqrt([1/16;1/4;1/16]),RelTol=1e-13);
         end
 
         function conventionsSurviveTheRescale(testCase)

@@ -381,8 +381,9 @@ intercept, Syx and R². The standalone functions are
 <code>patworks.metrics.rmse</code>, <code>sep</code>, <code>syx</code>, <code>slope</code>, <code>r2</code> and <code>evaluate</code>.</p>
 <p>The sums of squares and cross-products behind these statistics are formed
 per response after an exact power-of-two rescale and about a local origin
-(the first counted value), and the agreement line is fitted through the
-errors (slope = 1 + slope of e on observed). The results therefore do not
+(the first counted value). The agreement line is fitted through the
+errors (slope = 1 + slope of e on observed) when the predictions track the
+reference, and on the predictions directly when the slope is below 1/2. The results therefore do not
 depend on the units: data multiplied by 10⁻¹⁷⁰ or 10¹⁶⁰ give RMSE, SEP
 and Syx multiplied by the same factor and the same R² and slope, and a
 large common offset (10¹⁵) does not cancel through a rounded mean. Only a value that itself lies outside the double range (an

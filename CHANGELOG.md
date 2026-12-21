@@ -6,36 +6,60 @@ All notable changes to **PATworks** are documented in this file.
 
 ### Fixed: numerical results change
 - Regression metrics no longer depend on the units or on a large common
-  offset. `metrics.evaluate` (and `rmse`, `mse`, `mae`, `r2`, `sep`,
-  `slope`, `syx`, with and without `SampleWeights`),
-  `metrics.regressionStatistics` (Summary, ByBatch, bootstrap intervals,
-  SpecimenSummary and the pooled repeatability SD), the component-path
-  scorer of `plsPathSearch`/`crossValidate`, the statistics stored with
-  fitted regression models and shown by `plot.predicted`, the inspectors
-  and reports, and the RMSEC/RMSECV/R²/SEP/slope/Syx columns of `screenPLS`
-  now form their sums of squares per response after an exact power-of-two
-  rescale and about a local origin, and fit the agreement line through the
-  errors (slope = 1 + slope of e on y). Each response keeps its own scale
-  and its own valid pairs; missing pairs, zero weights, the effective
-  count, the n − 1 and n − 2 divisors and the constant-reference
-  conventions are unchanged.
+  offset. These now form their sums of squares per response after an
+  exact power-of-two rescale and about a local origin (the first counted
+  value), in one kernel:
+  - `metrics.evaluate` and `rmse`, `mse`, `mae`, `r2`, `sep`, `slope`,
+    `syx`, with and without `SampleWeights`;
+  - `metrics.regressionStatistics`: Summary, ByBatch, bootstrap intervals,
+    SpecimenSummary and the pooled repeatability SD;
+  - the component-path scorer of `plsPathSearch` and `crossValidate`;
+  - the per-response statistics stored with fitted regression models and
+    shown by `plot.predicted`, the inspectors and the model reports, and
+    `BiasCorrectedRegressor`'s calibration RMSE before and after;
+  - the RMSE, bias and ±2 SD limits of `plot.residuals`, and the cohort
+    RMSE and bias of `plotting.plotRegressionResiduals`;
+  - `validation.assessMethodPerformance`: overall and per-level bias, RMSE,
+    SD, RSD, the future-error interval and the least-squares agreement
+    line;
+  - `screenPLS`: RMSEC, RMSECV, SEP, R², slope and Syx, the unweighted
+    bias, the fold RMSEs and their standard error (`RMSECVTolerance="1se"`).
+
+  The agreement line is fitted through the errors (slope = 1 + slope of
+  e on y) when the predictions track the reference (|slope| ≥ 1/2), and on
+  the predictions directly when they vary much less than the reference, so
+  neither 1 + (slope − 1) nor P − slope·Y cancels. A standard deviation
+  with no degrees of freedom left (weighted, nEff ≤ 1 or ≤ 2) is NaN,
+  never complex. Each response keeps its own scale and its own valid
+  pairs; missing pairs, zero weights, the effective count, the n − 1 and
+  n − 2 divisors and the constant-reference conventions are unchanged.
   - Extremes: on the seven-row agreement fixture (reference −3…3, errors
     1 −1 0 2 0 −1 1) the report RMSE was 0 at a unit multiplier of 1e-170
     and Inf at 1e160, SEP 0 or Inf, and R², slope and Syx NaN (also from
     `r2`, `slope`, `syx`); they now equal the closed forms to rounding. With
     a common offset of 1e15, Syx was 1.21963109177 instead of
     √(52/35) = 1.21889880044 (2e-9 off at 1e12); it is now exact to
-    rounding, as is the intercept on this fixture. An MSE that itself lies outside the
-    double range still overflows or underflows.
-  - Ordinary scale: bias is unchanged and RMSE, MSE, MAE and SEP change in
-    the last digit (relative change at most 4e-16 in a NumPy emulation over
-    2,000 random cases). Slope, Syx and R² change by up to about 1e-13
-    relative where the old formula lost digits (predictions that track the
-    reference closely, R² near 0); the new values are the more accurate
-    ones (Syx error against exact rational arithmetic at most 6e-14
-    instead of 4e-12). A near-zero intercept can change by about 1e-15 of
-    the response scale. `screenPLS` now treats a constant reference
-    exactly as constant when averaging R², slope and Syx over responses.
+    rounding, as is the intercept on this fixture. An MSE that itself lies
+    outside the double range still overflows or underflows.
+  - Ordinary scale: bias is unchanged (identical bits) and RMSE, MSE, MAE
+    and SEP change in the last digit (relative change at most 4.4e-16 in a
+    NumPy emulation over 2,000 random cases). Slope changes by at most
+    1e-15; R² by up to 2e-13 relative, only where R² is near 0; Syx by up
+    to 4e-12 relative on tight fits (predictions that track the
+    reference closely), where the old formula lost digits: against exact
+    rational arithmetic the new Syx error is at most 6e-14, the old one up
+    to 4e-12. A near-zero intercept can change by about 1e-15 of the
+    response scale.
+  - `screenPLS` now treats an exactly constant reference as constant when
+    averaging R², slope and Syx over responses (one ulp of rounding in the
+    mean used to make it look variable).
+  - Not changed: the Deming line, cluster-robust intervals and lack-of-fit
+    test of `assessMethodPerformance`, the pseudo-univariate line of
+    `metrics.limitOfDetection`, the squared-error losses of
+    `pairedModelComparison` and `randomizationTest`, the score-relation
+    statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
+    `plot.transfer`, and internal selection criteria (CARS, random-forest
+    OOB error, MCCV outlier map).
 
 ## [1.1.0] - 2026-12-16
 
