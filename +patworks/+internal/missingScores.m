@@ -28,7 +28,11 @@ function scores = missingScores(centered, method, loadings, rotations, factor)
     %   the observed variables cannot determine the A scores (fewer observed
     %   variables than components, or a rank-deficient factor) the
     %   minimum-norm solution is used and patworks:missing:IllConditioned is
-    %   warned once per call.
+    %   warned once per call. For TSR that solution is pinv(Z')*R*'x*' with
+    %   Z = F(O,:)'R* (never a pseudoinverse of the Gram matrix Z'Z, which
+    %   would square the condition number); with fewer observed variables
+    %   than components and R*, F(O,:) of full rank |O| it is the
+    %   equivalent F(O,:)'(F(O,:)F(O,:)')^-1 x*' by thin QR of F(O,:)'.
     %
     %   See also patworks.decomposition.PCA, patworks.regression.PLS
     arguments
@@ -68,8 +72,7 @@ function scores = missingScores(centered, method, loadings, rotations, factor)
             [estimate, ok] = leastSquares(loadings(observed, :), values);
         else
             key = rotations(observed, :);            % R*
-            trimmed = factor(observed, :).' * key;   % r-by-A, T*'T*/(n-1) = trimmed'*trimmed
-            [estimate, ok] = tsrSolve(trimmed, scoreMap, key.' * values);
+            [estimate, ok] = tsrSolve(factor(observed, :), key, scoreMap, values);
         end
         scores(rows, :) = estimate.';
         if ~ok && ~warned
@@ -97,9 +100,12 @@ function [coefficients, ok] = leastSquares(A, B)
     coefficients = pinv(A) * B;
 end
 
-function [estimate, ok] = tsrSolve(trimmed, scoreMap, trimmedScores)
-    % estimate = scoreMap' * Z * (Z'Z)^-1 * trimmedScores with Z = trimmed.
+function [estimate, ok] = tsrSolve(observedFactor, key, scoreMap, values)
+    % estimate = scoreMap' * Z * (Z'Z)^-1 * trimmedScores with Z = F_O'*R*
+    % (r-by-A, T*'T*/(n-1) = Z'Z) and trimmedScores = R*'*x*.
     % With Z = Q*R (thin QR), Z*(Z'Z)^-1 = Q*R'^-1.
+    trimmed = observedFactor.' * key;
+    trimmedScores = key.' * values;
     ok = size(trimmed, 1) >= size(trimmed, 2);
     if ok
         [Q, R] = qr(trimmed, "econ");
@@ -109,5 +115,23 @@ function [estimate, ok] = tsrSolve(trimmed, scoreMap, trimmedScores)
             return
         end
     end
-    estimate = scoreMap.' * (trimmed * (pinv(trimmed.' * trimmed) * trimmedScores));
+    % Deficient: the minimum-norm solution a of Z'*a = trimmedScores,
+    % estimate = scoreMap'*a. Z*pinv(Z'Z) = pinv(Z') in exact arithmetic,
+    % but pinv of the Gram matrix squares Z's condition number and drops
+    % directions with singular-value ratios below about sqrt(eps).
+    % With fewer observed variables than components, when R*' (A-by-|O|)
+    % has full column rank and F_O (|O|-by-r) full row rank, Z'*a = R*'*x*
+    % reads R*'*(F_O*a - x*) = 0, so it is F_O*a = x* (consistent, same
+    % solution set) and a = F_O' * (F_O*F_O')^-1 * x*, by thin QR of F_O'
+    % without multiplying the two maps.
+    observedCount = size(key, 1);
+    if observedCount < size(key, 2) && observedCount <= size(observedFactor, 2)
+        [~, keyFactor] = qr(key.', "econ");
+        [Q, R] = qr(observedFactor.', "econ");
+        if rcond(keyFactor) > 1e-12 && rcond(R) > 1e-12
+            estimate = scoreMap.' * (Q * (R.' \ values));
+            return
+        end
+    end
+    estimate = scoreMap.' * (pinv(trimmed.') * trimmedScores);
 end

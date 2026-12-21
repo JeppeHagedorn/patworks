@@ -148,6 +148,49 @@ All notable changes to **PATworks** are documented in this file.
     statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
     `plot.transfer`, and internal selection criteria (CARS, random-forest
     OOB error, MCCV outlier map).
+- Trimmed score regression (`MissingX="tsr"` of `PCA` and `PLS`, and the
+  EM default for gapped input) in the deficient case, when the observed
+  variables cannot determine all A scores. The minimum-norm estimate came
+  from `pinv` of the Gram matrix Z'Z (Z = F(O,:)'·R*), which squares the
+  condition number and dropped measurable directions with singular-value
+  ratios below about 1e-8. It is now `pinv(Z')` applied directly, and, with
+  fewer observed variables than components and both R* and F(O,:) of full
+  rank |O| (`rcond > 1e-12`), the equivalent observed-space solve by thin
+  QR of F(O,:)'. Same result in exact arithmetic; the full-rank path is
+  unchanged (bit for bit) and `patworks:missing:IllConditioned` is raised
+  exactly as before. Example (`TrimmedScoreRankTest`): orthogonal Hadamard
+  contrasts with a 1e-4 copy of the second, observing columns 1 and 4 of a
+  three-component model: PLS prediction 0.25 → 2.25 (the conditional
+  response), PCA reconstruction [3 0 0 0] → [3 2 0 2e-4]. Results change
+  only for warned (deficient) patterns whose trimmed map has a singular
+  value ratio between about 1e-15 and 3e-8, or, in the QR case, below that.
+- `RobustPCA` and the internal ROBPCA kernel on data of exact rank
+  `NumComponents` on a constant baseline (`Alpha < 1`, `UseMCD=true`,
+  k ≤ 20, k < n/5). The initial rank reduction counted the rounding of
+  entries stored on the baseline (of size eps(baseline)) as extra
+  dimensions, and FAST-MCD standardised their scatter, so score distances,
+  flags and `Rank` changed with the offset. The rank is now lowered to k
+  when σₖ₊₁ and every centred column's discarded part are within the
+  entries' rounding (8·√n·eps(max|X(:,j)|) per column). In an external
+  review (40 × 50, rank 2, variation 0.01, three seeds) the old rule gave
+  ranks up to 8 at offsets 1 to 10 with up to 167 FAST-MCD near-singular
+  warnings per fit, score-distance changes up to 1.19 and up to two flipped
+  flags; the new rule gives rank 2, no warnings and changes ≤ 2.4e-14.
+  The route can change too: where the old spurious rank was above 20 or at
+  least n/5 (e.g. 33 to 39 at offset 100 in that review), the fit moves from
+  projection pursuit to FAST-MCD (`Metadata.Route` "projection-pursuit" →
+  "mcd"), and with it h (`RobustSubsetSize`), `NumDirections` and the
+  refined subset. Data of higher genuine rank, noisy data, `Alpha=1` and
+  `UseMCD=false` are unaffected. `RobustPLS` runs ROBPCA on [X Y] with
+  k = max(A, min(jointRank, max(A+q, 10), floor(n/2))), jointRank counted
+  by the old rule; it is affected only when jointRank > max(A+q, 10) or
+  jointRank > floor(n/2) (so k < jointRank) and [X Y] is of rank k up to
+  rounding, e.g. [X Y] of genuine rank 10 on an offset with n = 60, A = 9,
+  q = 1 (old jointRank 11 at offsets 1 and 10, 31 at offset 100). The
+  decision is made per stored column, so it is not invariant under
+  rotation of the variables. Known
+  limitation (documented in `docs/MODELS.md`): subtracting a reference row
+  after storing a large offset still changes flags under both rules.
 
 ## [1.1.0] - 2026-12-16
 
