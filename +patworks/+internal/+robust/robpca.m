@@ -50,8 +50,12 @@ function result = robpca(X, k, alpha, cutoff, numTrials, useMCD, stream)
     %
     %   Loadings are signed so that the entry of largest magnitude in each
     %   column is positive. STREAM is a RandStream and the only source of
-    %   randomness; pair directions are drawn by row index, so the result is
-    %   equivariant under translation and orthogonal rotation of X.
+    %   randomness; pair directions are drawn by row index, so the robust
+    %   fit is equivariant under translation and orthogonal rotation of X.
+    %   The rounding-level rank decision of stage 1 is not: it is made in
+    %   the variables' own coordinates (rounding happens per stored
+    %   column), so a rotated copy of data at the rounding bound can get a
+    %   different rank, and with it a different route.
     %
     %   See also Hubert, M., Rousseeuw, P.J. & Vanden Branden, K. (2005),
     %   ROBPCA: a new approach to robust principal component analysis,

@@ -1593,10 +1593,21 @@ and k < n/5, r is therefore lowered to k (= `NumComponents`, reported in
 the discarded part of every centred column j at most
 max(l_j, max(n,p)·eps(σ₁)). The check is per column, so a weak genuine band
 (e.g. a 1e-7 contrast) beside a large unrelated channel (a 1e10 constant)
-is kept. Limitations: the reduction only applies at rank exactly k (data of
-genuine rank above k on an offset keep the extra rounding dimensions); for
-`RobustPLS` the default `RobustComponents` is the joint rank itself, so the
-reduction does not apply there; and subtracting a reference spectrum (for
+is kept. When the old rank was above 20 or at least n/5, lowering it to k
+also changes the route from projection pursuit to FAST-MCD
+(`Metadata.Route`), and with it h, `NumDirections` and the refined subset.
+`RobustPLS` uses ROBPCA on [X Y] with k = max(A, min(jointRank, max(A+q,
+10), floor(n/2))), jointRank counted by the max(n,p)·eps(σ₁) rule, so its
+fit changes only when jointRank > max(A+q, 10) or jointRank > floor(n/2)
+and [X Y] is of rank k up to rounding (for example [X Y] of genuine rank 10
+on an offset, n = 60, A = 9, q = 1). The robust fit is equivariant under
+rotation of the variables, but this rank decision is not: rounding happens
+per stored column, so it is made in the variables' own coordinates, and a
+rotated copy of data at the rounding bound can get another rank. A
+baseline that varies across wavelengths and crosses zero (columns of very
+different magnitude) puts the decision close to the bound. Limitations:
+the reduction only applies at rank exactly k (data of genuine rank above k
+on an offset keep the extra rounding dimensions); and subtracting a reference spectrum (for
 example the first row) *after* the data were stored on a large offset
 leaves rounding of size eps(offset) in entries that are now small, which
 the per-column bound (sized from the new, small entries) treats as signal.

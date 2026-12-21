@@ -33,8 +33,19 @@ All notable changes to **PATworks** are documented in this file.
   ranks up to 8 at offsets 1 to 10 with up to 167 FAST-MCD near-singular
   warnings per fit, score-distance changes up to 1.19 and up to two flipped
   flags; the new rule gives rank 2, no warnings and changes ≤ 2.4e-14.
-  Data of higher genuine rank, noisy data, `Alpha=1`, `UseMCD=false` and
-  `RobustPLS` with the default `RobustComponents` are unaffected. Known
+  The route can change too: where the old spurious rank was above 20 or at
+  least n/5 (e.g. 33 to 39 at offset 100 in that review), the fit moves from
+  projection pursuit to FAST-MCD (`Metadata.Route` "projection-pursuit" →
+  "mcd"), and with it h (`RobustSubsetSize`), `NumDirections` and the
+  refined subset. Data of higher genuine rank, noisy data, `Alpha=1` and
+  `UseMCD=false` are unaffected. `RobustPLS` runs ROBPCA on [X Y] with
+  k = max(A, min(jointRank, max(A+q, 10), floor(n/2))), jointRank counted
+  by the old rule; it is affected only when jointRank > max(A+q, 10) or
+  jointRank > floor(n/2) (so k < jointRank) and [X Y] is of rank k up to
+  rounding, e.g. [X Y] of genuine rank 10 on an offset with n = 60, A = 9,
+  q = 1 (old jointRank 11 at offsets 1 and 10, 31 at offset 100). The
+  decision is made per stored column, so it is not invariant under
+  rotation of the variables. Known
   limitation (documented in `docs/MODELS.md`): subtracting a reference row
   after storing a large offset still changes flags under both rules.
 

@@ -252,15 +252,39 @@ classdef NativeRobustModelsTest < matlab.unittest.TestCase
         end
 
         function pcaOffsetSpectraOfRankAHaveAZeroCutoff(testCase)
-            % Spectra with offset 1 and variation 0.01, of exact rank 2:
-            % the rounding of the entries counts as rank under a threshold
-            % from the centred spread alone; the span is still found, so
-            % the cutoff is 0 and no row is an orthogonal outlier.
+            % Spectra with offset 1 and variation 0.01, of exact rank 2.
+            % The rounding of the entries (eps(1), not eps of the centred
+            % spread) used to count as extra rank before FAST-MCD; the
+            % rounding-level rank test now drops it (Rank is 2, see
+            % RobustOffsetTest). The span is found, so the cutoff is 0 and
+            % no row is an orthogonal outlier.
             for seed = 1:3
                 stream = RandStream('mt19937ar', 'Seed', 900 + seed);
                 X = 1 + 0.01 * (randn(stream, 40, 2) .* [2 1]) * randn(stream, 2, 50);
                 model = fit(patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed), X);
                 label = sprintf('seed %d', seed);
+                testCase.verifySize(model.OrthogonalSpan.Basis, [50 2], label);
+                testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
+                D = diagnostics(model, X);
+                testCase.verifyEqual(model.InlierMask, D.ScoreDistance <= model.ScoreCutoff, label);
+            end
+        end
+
+        function pcaSpuriousRoundingRankStillFindsTheSpan(testCase)
+            % The path the test above used to take: offset 10 makes the
+            % entries' rounding count as rank under max(n,p)*eps(s1)
+            % (third singular value about 8e-14 of the first, threshold
+            % 1.1e-14). UseMCD=false keeps that rank (the rounding-level
+            % reduction applies only to the MCD route), so projection
+            % pursuit runs with the spurious dimensions; the span is still
+            % found, the cutoff is 0 and no row is an orthogonal outlier.
+            for seed = 1:3
+                stream = RandStream('mt19937ar', 'Seed', 900 + seed);
+                X = 10 + 0.01 * (randn(stream, 40, 2) .* [2 1]) * randn(stream, 2, 50);
+                model = fit(patworks.decomposition.RobustPCA(NumComponents=2, Seed=seed, ...
+                    UseMCD=false), X);
+                label = sprintf('seed %d', seed);
+                testCase.verifyGreaterThan(model.Rank, 2, label);
                 testCase.verifySize(model.OrthogonalSpan.Basis, [50 2], label);
                 testCase.verifyEqual(model.OrthogonalCutoff, 0, label);
                 D = diagnostics(model, X);
