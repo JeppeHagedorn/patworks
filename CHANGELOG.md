@@ -23,6 +23,23 @@ All notable changes to **PATworks** are documented in this file.
   read a module per workflow a request spans; the validation module separates
   exchangeable from future-batch designs (`"group-time"` at both nested
   levels) and drops the random-holdout example of related samples.
+- **Faster PLS component tuning (performance only).** `gridSearch` and
+  `randomSearch` (also inside `nestedValidate`), and the Model window's
+  **Run cross-validation**, fit candidates that are the same `PLS`, or the
+  same `Pipeline` ending in a `PLS`, apart from `NumComponents` once per
+  fold at the largest count; each count's predictions use exactly the
+  arithmetic of its own fit (the IKPLS coefficients of A components do not
+  depend on the fitted count), and the earlier pipeline steps are still
+  fitted inside each training fold. Scores, fold scores, out-of-fold
+  predictions, ranks, errors, ties, factory call counts and the chosen
+  candidate are unchanged; candidates without such a partner run exactly as
+  before. It applies to serial searches (`NJobs=1`, or no Parallel
+  Computing Toolbox) with `ErrorAction="record"`, `Algorithm` 1 or 2,
+  double precision, `MissingX="error"`, complete numeric data and any
+  scoring except `"model"`; `Results.Seconds` of shared candidates splits
+  the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
+  window the status shows the fold, and a cancel stops after the current
+  fold and still finishes the first value.
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
@@ -33,6 +50,7 @@ All notable changes to **PATworks** are documented in this file.
 - Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
   of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
   the generation check with `assumeTrue` when no Python 3 is found.
+
 ### Fixed: numerical results change
 - Regression metrics no longer depend on the units or on a large common
   offset. These now form their sums of squares per response after an
@@ -96,24 +114,6 @@ All notable changes to **PATworks** are documented in this file.
     statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
     `plot.transfer`, and internal selection criteria (CARS, random-forest
     OOB error, MCCV outlier map).
-### Changed
-- **Faster PLS component tuning (performance only).** `gridSearch` and
-  `randomSearch` (also inside `nestedValidate`), and the Model window's
-  **Run cross-validation**, fit candidates that are the same `PLS`, or the
-  same `Pipeline` ending in a `PLS`, apart from `NumComponents` once per
-  fold at the largest count; each count's predictions use exactly the
-  arithmetic of its own fit (the IKPLS coefficients of A components do not
-  depend on the fitted count), and the earlier pipeline steps are still
-  fitted inside each training fold. Scores, fold scores, out-of-fold
-  predictions, ranks, errors, ties, factory call counts and the chosen
-  candidate are unchanged; candidates without such a partner run exactly as
-  before. It applies to serial searches (`NJobs=1`, or no Parallel
-  Computing Toolbox) with `ErrorAction="record"`, `Algorithm` 1 or 2,
-  double precision, `MissingX="error"`, complete numeric data and any
-  scoring except `"model"`; `Results.Seconds` of shared candidates splits
-  the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
-  window the status shows the fold, and a cancel stops after the current
-  fold and still finishes the first value.
 
 ## [1.1.0] - 2026-12-16
 
