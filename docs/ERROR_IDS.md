@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1343 identifiers (1308 errors, 37 warnings).
+build: 1345 identifiers (1310 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -866,7 +866,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).
 | `patworks:modelSelection:InvalidPlan` | error | Supply stages or a plan made by screeningPlan (a table with a Steps column). *(+3 other messages)* | `patworks.modelSelection.internal.compileScreeningTree` |
 | `patworks:modelSelection:InvalidPreprocessor` | error | Factory must return one fresh transformer or []. *(+1 other message)* | `patworks.modelSelection.internal.intervalPrefix`, `patworks.modelSelection.internal.validatePrefix` |
 | `patworks:modelSelection:InvalidRMSECVTolerance` | error | RMSECVTolerance must be a nonnegative fraction (e.g. 0.05) or "1se". | `patworks.modelSelection.internal.runScreen` |
-| `patworks:modelSelection:InvalidScore` | error | Candidate selection score is nonfinite and cannot be ranked. *(+5 other messages)* | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateCandidate`, `patworks.modelSelection.internal.finalizeCVScore`, `patworks.modelSelection.internal.runCVFolds`, `patworks.modelSelection.nestedValidate`, `patworks.modelSelection.permutationTest` |
+| `patworks:modelSelection:InvalidScore` | error | Candidate selection score is nonfinite and cannot be ranked. *(+5 other messages)* | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateCandidate`, `patworks.modelSelection.internal.finalizeCVScore`, `patworks.modelSelection.internal.runCVFolds`, `patworks.modelSelection.nestedValidate`, `patworks.modelSelection.permutationTest` |
 | `patworks:modelSelection:InvalidScoring` | error | Supply a metric name or callback. | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runCVFolds` |
 | `patworks:modelSelection:InvalidScreeningStep` | error | Stage entries must be unfitted PATworks Transformers, [], or stepGrid cells. *(+1 other message)* | `patworks.modelSelection.internal.checkScreeningStep`, `patworks.modelSelection.stepGrid` |
 | `patworks:modelSelection:InvalidSplits` | error | Splits must be a nonempty structure vector with TrainIndices and TestIndices. *(+6 other messages)* | `patworks.modelSelection.internal.validateSplits` |
@@ -892,6 +892,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).
 | `patworks:modelSelection:NoSuccessfulCandidates` | error | All %d path candidates failed. First failure [%s]: %s *(+3 other messages)* | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen`, `patworks.modelSelection.multiIntervalPLSSearch` |
 | `patworks:modelSelection:NoVariablesSelected` | error | *(built at run time)* | `patworks.modelSelection.internal.evaluateScreeningUnit` |
 | `patworks:modelSelection:PartialSelectionGroup` | error | IncludedRows must include or exclude every member of each group. | `patworks.modelSelection.selectSamples` |
+| `patworks:modelSelection:PathDispatchAction` | error | Unknown action "%s". | `patworks.modelSelection.internal.componentPathDispatch` |
 | `patworks:modelSelection:PathModelOptions` | error | Set component counts through COMPONENTS, not ModelOptions. *(+1 other message)* | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen` |
 | `patworks:modelSelection:PathScoring` | error | This path search requires a %s metric. | `patworks.modelSelection.internal.componentPathSearch` |
 | `patworks:modelSelection:PermutationExchangeability` | error | Each whole group must belong to one exchangeability block. *(+3 other messages)* | `patworks.modelSelection.permutationTest` |
@@ -1357,6 +1358,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).
 | `patworks:regression:BlockFeatureMismatch` | error | Each block must preserve its calibration feature count. | `patworks.regression.MultiBlockRegressor` |
 | `patworks:regression:BlockNamesMismatch` | error | Preprocessing names must refer to actual blocks. *(+1 other message)* | `patworks.regression.MultiBlockRegressor` |
 | `patworks:regression:CalibrationRange` | error | Calibration coefficients exceed numeric range. | `patworks.regression.SBC` |
+| `patworks:regression:ComponentCountsUnsupported` | error | predictComponentCounts is for a PLS regression with MissingX="error". | `patworks.regression.PLS` |
 | `patworks:regression:ConflictingCalibration` | error | Use PureSpectra or calibration concentrations, not both. *(+1 other message)* | `patworks.regression.CLS`, `patworks.regression.PACLS` |
 | `patworks:regression:ConformalEstimator` | error | Supply an unfitted value estimator. | `patworks.regression.SplitConformalRegressor` |
 | `patworks:regression:ConformalGroupLeakage` | error | Proper training and calibration groups must be disjoint. | `patworks.regression.SplitConformalRegressor` |
@@ -1425,7 +1427,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).
 | `patworks:regression:SPORTSamples` | error | Supply at least two training specimens. | `patworks.regression.SPORT` |
 | `patworks:regression:SPORTViewRows` | error | Every preprocessing view must preserve specimens. | `patworks.regression.SPORT` |
 | `patworks:regression:TooFewSamples` | error | At least two calibration rows are required. *(+3 other messages)* | `patworks.regression.GaussianProcess`, `patworks.regression.LSSVM`, `patworks.regression.MultiBlockRegressor`, `patworks.regression.PLS`, `patworks.regression.SVR`, `patworks.regression.internal.LinearRegressor`, `patworks.regression.internal.NativeRegressorBase` |
-| `patworks:regression:TooManyComponents` | error | NumComponents must not exceed min(samples,features) in every training split. *(+11 other messages)* | `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateScreeningUnit`, `patworks.regression.DomainInvariantPLS`, `patworks.regression.HuberPLS`, `patworks.regression.KernelPLS`, `patworks.regression.LocallyWeightedPLS`, `patworks.regression.PACLS`, `patworks.regression.PCR`, `patworks.regression.PLS`, `patworks.regression.SPORT` |
+| `patworks:regression:TooManyComponents` | error | NumComponents must not exceed min(samples,features) in every training split. *(+12 other messages)* | `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateScreeningUnit`, `patworks.regression.DomainInvariantPLS`, `patworks.regression.HuberPLS`, `patworks.regression.KernelPLS`, `patworks.regression.LocallyWeightedPLS`, `patworks.regression.PACLS`, `patworks.regression.PCR`, `patworks.regression.PLS`, `patworks.regression.SPORT` |
 | `patworks:regression:TransferData` | error | Supply at least two spectra per domain and a common feature count. | `patworks.regression.DomainInvariantPLS` |
 | `patworks:regression:TransferPrefix` | error | Preprocessing must preserve specimens and produce common feature columns. | `patworks.regression.DomainInvariantPLS` |
 | `patworks:regression:TransferTarget` | error | Pass a separate unlabeled adaptation matrix as the third fit input. | `patworks.regression.DomainInvariantPLS` |

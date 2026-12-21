@@ -2,7 +2,19 @@ function result = runCVFolds(template, X, y, options, imputer)
     %runCVFolds - Evaluate ordinary and missing-data models on identical folds
     %   A supplied imputer learns its replacement values inside each fold.
     %   Both entry points use the same scorer, seeds, and aggregation.
+    %
+    %   OUTCOMES = runCVFolds(TEMPLATES, X, Y, OPTIONS, []) with a cell of
+    %   templates (or of factories) cross-validates them all on the same
+    %   folds: OUTCOMES{k} is struct('CV', CV, 'Problem', ME), CV being
+    %   the result runCVFolds(TEMPLATES{k}, ...) returns (ME the error it
+    %   throws). PLS candidates that differ only in NumComponents share
+    %   one fit per fold (runCandidateFolds). OUTCOMES is [] when the
+    %   design is outside that route; the caller then runs each candidate.
 
+    if iscell(template)
+        result = runCandidateFolds(template, X, y, options);
+        return
+    end
     serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
     isFactory = isa(template, 'function_handle');
     fitResponses = true;
@@ -227,6 +239,19 @@ function result = evaluateFold( ...
     end
     fitted = current.fit(trainX, trainY, Metadata=trainingMetadata);
     predicted = fitted.predict(testX, Metadata=testMetadata);
+    result = scoredFold(fitted, predicted, testX, y, testRows, testMetadata, ...
+        options, weights, scorer);
+    if options.ReturnModels
+        result.Fitted = fitted;
+        if ~isempty(imputer)
+            result.Imputer = fittedImputer;
+        end
+    end
+    clear cleanup
+end
+
+function result = scoredFold(fitted, predicted, testX, y, testRows, testMetadata, options, weights, scorer)
+    % The fold result of evaluateFold from the fitted model's predictions.
     if ~ismatrix(predicted) || size(predicted, 1) ~= numel(testRows)
         error('patworks:modelSelection:PredictionSize', ...
             'Each prediction must have one row per test sample.');
@@ -254,13 +279,6 @@ function result = evaluateFold( ...
     end
     result = struct('Predictions', {predicted}, 'Score', value, 'Fitted', [], ...
         'Scoring', resolved);
-    if options.ReturnModels
-        result.Fitted = fitted;
-        if ~isempty(imputer)
-            result.Imputer = fittedImputer;
-        end
-    end
-    clear cleanup
 end
 
 function value = scoreFold(fitted, testX, truth, predicted, testMetadata, weights, testRows, scorer, aggregation)
@@ -380,5 +398,351 @@ function y = validateResponses(y, count, missingAllowed)
         error('patworks:modelSelection:ResponseSize', 'Class labels cannot be undefined.');
     elseif isstring(y) && any(ismissing(y), 'all')
         error('patworks:modelSelection:ResponseSize', 'Class labels cannot be missing.');
+    end
+end
+
+function outcomes = runCandidateFolds(templates, X, y, options)
+    % Cross-validate several candidates on the same folds, giving each the
+    % result (or the error) runCVFolds gives it alone. Within a fold the
+    % candidates whose models are the same PLS (or Pipeline ending in one)
+    % apart from NumComponents (componentPathTemplate) are fitted once,
+    % with the largest count, and every candidate's prediction is that
+    % fit's predict at its own count (PLS.predictComponentCounts, the
+    % arithmetic of predict on coefficients the IKPLS recurrence builds
+    % identically for every NumComponents). Other candidates, and grouped
+    % ones whose shared fit fails, are fitted one by one as evaluateFold
+    % does. Factories are called once per candidate and fold under the
+    % fold's seeded stream, as crossValidate calls them; a factory that
+    % draws from that stream keeps its candidate on its own fit.
+    %
+    % Design rule: returns [] (the caller cross-validates each candidate
+    % itself) unless shared paths are enabled (componentPathDispatch), there
+    % are at least two candidates of one kind (all templates or all
+    % factories), X and Y are complete real numeric matrices, ReturnModels
+    % is false, Scoring is not "model", every candidate's fold plan is
+    % serial outside a parallel worker, and the shared setup (responses,
+    % splits, groups, weights) passes.
+    outcomes = [];
+    count = numel(templates);
+    isFactory = cellfun(@(t) isa(t, 'function_handle'), templates);
+    if count < 2 || ~patworks.modelSelection.internal.componentPathDispatch() || ...
+            patworks.internal.isParallelWorker() || options.ReturnModels || ...
+            ~(all(isFactory) || ~any(isFactory)) || ...
+            ~(isnumeric(X) && isreal(X) && ismatrix(X) && all(isfinite(X), 'all')) || ...
+            ~(isnumeric(y) && isreal(y) && ~isempty(y) && all(isfinite(y), 'all')) || ...
+            isModelScoring(options.Scoring)
+        return
+    end
+    isFactory = isFactory(1);
+    if ~isFactory && ~anyPair(templates)
+        return   % no two templates share a path: nothing to gain
+    end
+    serialCleanup = patworks.internal.serialExecutionScope(options.NJobs); %#ok<NASGU>
+    sampleCount = size(X, 1);
+    options.MissingResponses = false;
+    problems = cell(1, count);
+    fitResponses = true(1, count);
+    if ~isFactory
+        for k = 1:count
+            try
+                patworks.modelSelection.internal.validateEstimator(templates{k});
+                fitResponses(k) = ~(ismethod(templates{k}, 'usesResponses') && ...
+                    ~templates{k}.usesResponses());
+            catch problem
+                problems{k} = problem;
+            end
+        end
+    end
+    try
+        y = validateResponses(y, sampleCount, false);
+        [splits, coverage, foldIDs, foldValues] = patworks.modelSelection.internal.resolveSplits( ...
+            options.Splits, options.FoldIDs, sampleCount);
+        patworks.modelSelection.internal.checkSplitGroups(splits, options.Groups, sampleCount);
+        weights = validateWeights(options.SampleWeights, sampleCount);
+        sampleNames = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, [], sampleCount);
+    catch
+        return   % each candidate's own crossValidate raises it
+    end
+
+    numberOfFolds = numel(splits);
+    originalStream = RandStream.getGlobalStream;
+    originalState = originalStream.State;
+    restoreCaller = onCleanup(@() restoreStream(originalStream, originalState)); %#ok<NASGU>
+
+    % Per candidate: scoring, aggregation and fold plan exactly as
+    % runCVFolds resolves them.
+    scorers = cell(1, count);
+    aggregations = strings(1, count);
+    candidateOptions = cell(1, count);   % OPTIONS with Aggregation resolved, as evaluateFold sees them
+    executions = cell(1, count);
+    preserved = false(1, count);
+    for k = 1:count
+        if ~isempty(problems{k})
+            continue
+        end
+        try
+            scoring = options.Scoring;
+            if ~isFactory
+                scoring = patworks.modelSelection.internal.resolveScoring(scoring, templates{k}, y);
+            end
+            aggregations(k) = patworks.modelSelection.internal.resolveAggregation( ...
+                options.Aggregation, scoring);
+            scorers{k} = validateScorer(scoring, aggregations(k));
+            candidateOptions{k} = options;
+            candidateOptions{k}.Aggregation = aggregations(k);
+        catch problem
+            problems{k} = problem;
+            continue
+        end
+        if isModelScoring(scorers{k})
+            return
+        end
+        jobs = options.NJobs;
+        preserved(k) = (ischar(jobs) || isstring(jobs)) && ~isFactory && ...
+            ~hasIndependentAugmentation(templates{k});
+        if preserved(k)
+            jobs = 1;
+        end
+        executions{k} = patworks.internal.parallelPlan(numberOfFolds, ...
+            NJobs=jobs, WorkEstimate=numel(X) * numberOfFolds, TaskName="cross-validation folds");
+        if preserved(k)
+            executions{k}.NJobsRequested = "auto";
+            executions{k}.Reason = "shared-augmentation-stream";
+        end
+        if executions{k}.Method ~= "serial"
+            return
+        end
+    end
+    ready = cellfun(@isempty, problems);
+    if any(preserved(ready)) && ~all(preserved(ready))
+        return   % one serial scope cannot serve both kinds
+    end
+    if any(preserved(ready))
+        sharedStreamScope = patworks.internal.serialExecutionScope(1); %#ok<NASGU>
+    end
+
+    tasks = cell(count, numberOfFolds);
+    active = ready;
+    ownSeconds = zeros(1, count);   % each candidate's own time (a shared fit is split evenly)
+    unstableID = 'patworks:regression:UnstableComponents';
+    for fold = 1:numberOfFolds
+        seed = mod(double(options.Seed) + fold - 1, 4294967296);
+        trainRows = splits(fold).TrainIndices;
+        testRows = splits(fold).TestIndices;
+        trainingMetadata = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, trainRows, sampleNames);
+        testMetadata = patworks.modelSelection.internal.sliceMetadata( ...
+            options.Metadata, options.SampleMetadata, testRows, sampleNames);
+        trainX = X(trainRows, :);
+        testX = X(testRows, :);
+        trainY = y(trainRows, :);
+
+        % Build every candidate under the fold's stream (as evaluateFold);
+        % those that cannot share a path are fitted at once.
+        keys = cell(1, count);
+        counts = NaN(1, count);
+        built = cell(1, count);
+        for k = find(active)
+            started = tic;
+            stream = RandStream('mt19937ar', 'Seed', seed);
+            RandStream.setGlobalStream(stream);
+            initial = stream.State;
+            try
+                current = templates{k};
+                untouched = true;
+                if isFactory
+                    current = current();
+                    patworks.modelSelection.internal.validateEstimator(current, true);
+                    untouched = RandStream.getGlobalStream() == stream && ...
+                        isequal(stream.State, initial);
+                end
+                if untouched
+                    [keys{k}, counts(k)] = pathKey(current);
+                end
+                if isempty(keys{k})
+                    tasks{k, fold} = ownFold(current, k);
+                else
+                    built{k} = current;
+                end
+            catch problem
+                problems{k} = problem;
+                active(k) = false;
+            end
+            restoreStream(originalStream, originalState);
+            ownSeconds(k) = ownSeconds(k) + toc(started);
+        end
+
+        % One fit per group of keys that are equal, at the largest count.
+        % That fit is the largest count's own fit (same model, data and
+        % stream), so its errors and warnings are that candidate's; the
+        % others get UnstableComponents replayed when their count exceeds
+        % the stable components (as their own fits would warn), but not
+        % the warnings of earlier steps, which are raised once.
+        waiting = find(~cellfun(@isempty, built));
+        while ~isempty(waiting)
+            members = waiting(cellfun(@(key) isequaln(key, keys{waiting(1)}), keys(waiting)));
+            waiting = setdiff(waiting, members, 'stable');
+            [~, order] = sort(counts(members), 'descend');
+            members = members(order);
+            while numel(members) > 1
+                started = tic;
+                RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+                try
+                    fitted = built{members(1)}.fit(trainX, trainY, Metadata=trainingMetadata);
+                catch problem
+                    % e.g. more LVs than the fold allows: the largest count
+                    % fails on its own fit, as it does alone, and the
+                    % others try a shared fit at the next count
+                    restoreStream(originalStream, originalState);
+                    problems{members(1)} = problem;
+                    active(members(1)) = false;
+                    ownSeconds(members(1)) = ownSeconds(members(1)) + toc(started);
+                    members(1) = [];
+                    continue
+                end
+                try
+                    predictions = sharedPredictions(fitted, testX, testMetadata, counts(members));
+                catch
+                    restoreStream(originalStream, originalState);
+                    ownSeconds(members(1)) = ownSeconds(members(1)) + toc(started);
+                    runOwn(members(1));   % its own predict decides
+                    members(1) = [];
+                    continue
+                end
+                restoreStream(originalStream, originalState);
+                share = toc(started) / numel(members);
+                stable = stableComponents(fitted);
+                patworks.modelSelection.internal.componentPathDispatch("record", numel(members) - 1);
+                for index = 1:numel(members)
+                    k = members(index);
+                    started = tic;
+                    try
+                        if index > 1 && counts(k) > stable
+                            warning(unstableID, ['Only %d components are numerically stable; ' ...
+                                'later coefficients repeat that fit and later scores and ' ...
+                                'loadings are zero.'], stable);
+                        end
+                        tasks{k, fold} = scoredFold(fitted, predictions{index}, testX, y, testRows, ...
+                            testMetadata, candidateOptions{k}, weights, scorers{k});
+                    catch problem
+                        problems{k} = problem;
+                        active(k) = false;
+                    end
+                    ownSeconds(k) = ownSeconds(k) + share + toc(started);
+                end
+                members = [];
+            end
+            runOwn(members);
+        end
+        if isfield(options, 'FoldFcn') && ~isempty(options.FoldFcn) && ...
+                options.FoldFcn(fold, numberOfFolds)
+            outcomes = [];   % stopped by the caller: nothing is kept
+            return
+        end
+    end
+
+    outcomes = cell(1, count);
+    for k = 1:count
+        cv = [];
+        started = tic;
+        if isempty(problems{k})
+            try
+                cv = assembleCVResult(tasks(k, :), splits, coverage, foldIDs, foldValues, ...
+                    scorers{k}, executions{k}, sampleCount, candidateOptions{k}, []);
+                cv = patworks.modelSelection.internal.finalizeCVScore( ...
+                    cv, splits, y, weights, aggregations(k));
+                cv.Groups = options.Groups(:);
+            catch problem
+                problems{k} = problem;
+                cv = [];
+            end
+        end
+        outcomes{k} = struct('CV', cv, 'Problem', problems{k}, ...
+            'Seconds', ownSeconds(k) + toc(started));
+    end
+    % restoreCaller restores the caller's stream on return
+
+    function runOwn(which)
+        % Fit each candidate in WHICH (already built) under a fresh fold stream.
+        for member = reshape(which, 1, [])
+            ownStarted = tic;
+            RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', seed));
+            try
+                tasks{member, fold} = ownFold(built{member}, member);
+            catch problem
+                problems{member} = problem;
+                active(member) = false;
+            end
+            restoreStream(originalStream, originalState);
+            ownSeconds(member) = ownSeconds(member) + toc(ownStarted);
+        end
+    end
+
+    function task = ownFold(current, index)
+        % evaluateFold of candidate INDEX after its model is built, on the
+        % current stream.
+        foldY = [];
+        if fitResponses(index)
+            foldY = trainY;
+        end
+        model = current.fit(trainX, foldY, Metadata=trainingMetadata);
+        predicted = model.predict(testX, Metadata=testMetadata);
+        task = scoredFold(model, predicted, testX, y, testRows, testMetadata, ...
+            candidateOptions{index}, weights, scorers{index});
+    end
+end
+
+function predictions = sharedPredictions(fitted, testX, testMetadata, counts)
+    % What predict of the candidate with each count returns (Pipeline.predict
+    % routes the test rows and metadata through the fitted earlier steps).
+    if isa(fitted, 'patworks.Pipeline')
+        [testX, ~, metadataIn] = patworks.internal.unwrapData(testX, [], testMetadata);
+        testX = fitted.transformThrough(testX, numel(fitted.Steps) - 1, Metadata=metadataIn);
+        fitted = fitted.Steps{end};
+    end
+    predictions = fitted.predictComponentCounts(testX, counts);
+end
+
+function tf = isModelScoring(scoring)
+    tf = (ischar(scoring) && isrow(scoring) || isstring(scoring) && isscalar(scoring)) && ...
+        strcmpi(scoring, 'model');
+end
+
+function [key, count] = pathKey(model)
+    % componentPathTemplate, with [] (own fit) for anything it cannot read.
+    try
+        [key, count] = patworks.modelSelection.internal.componentPathTemplate(model);
+    catch
+        key = [];
+        count = NaN;
+    end
+end
+
+function stable = stableComponents(fitted)
+    % MaxStableComponents of the fitted PLS (the last step of a Pipeline).
+    if isa(fitted, 'patworks.Pipeline')
+        fitted = fitted.Steps{end};
+    end
+    stable = fitted.MaxStableComponents;
+end
+
+function tf = anyPair(templates)
+    % True when at least two templates have the same shared-path key.
+    keys = cell(1, numel(templates));
+    for k = 1:numel(templates)
+        keys{k} = pathKey(templates{k});
+    end
+    tf = false;
+    for k = 1:numel(keys)
+        if isempty(keys{k})
+            continue
+        end
+        for j = k + 1:numel(keys)
+            if isequaln(keys{k}, keys{j})
+                tf = true;
+                return
+            end
+        end
     end
 end

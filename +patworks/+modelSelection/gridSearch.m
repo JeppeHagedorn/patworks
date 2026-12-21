@@ -59,6 +59,13 @@ function result = gridSearch(factory, candidates, X, y, options)
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
     %       whole search with nestedValidate. Ties keep the earlier candidate.
+    %       In a serial search (NJobs=1, or no Parallel Computing Toolbox)
+    %       with ErrorAction="record", candidates that are the same PLS (or
+    %       Pipeline ending in a PLS) apart from NumComponents share one fit
+    %       per fold at the largest count, with the same results as separate
+    %       fits; their Seconds split that fit's time. Other candidates run
+    %       as before. For the LV count alone, plsPathSearch is faster
+    %       (docs/MODEL_SELECTION.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -131,7 +138,15 @@ function result = gridSearch(factory, candidates, X, y, options)
     task = @(index) patworks.modelSelection.internal.evaluateCandidate( ...
         factory, shared.Value.Candidates(index), shared.Value.X, ...
         shared.Value.Y, shared.Value.Options, isParallel);
-    evaluatedCandidates = patworks.internal.executeTasks(task, execution, taskOrder);
+    evaluatedCandidates = [];
+    if ~isParallel
+        % PLS candidates that differ only in NumComponents: one fit per
+        % fold, the same results (crossValidateCandidates); [] otherwise.
+        evaluatedCandidates = sharedPathCandidates(factory, candidates, X, y, options, execution);
+    end
+    if isempty(evaluatedCandidates)
+        evaluatedCandidates = patworks.internal.executeTasks(task, execution, taskOrder);
+    end
 
     scores = NaN(count, 1);
     meanScores = NaN(count, 1);
@@ -233,6 +248,153 @@ function result = gridSearch(factory, candidates, X, y, options)
         'RefitSeconds', refitSeconds, 'Execution', execution, ...
         'Aggregation', options.Aggregation, 'Seed', double(options.Seed));
     clear restoreCaller
+end
+
+function evaluated = sharedPathCandidates(factory, candidates, X, y, options, execution)
+    % The evaluateCandidate result of every candidate, or [] (the search
+    % runs as before) when the shared route does not apply. Rule: a serial
+    % search that cannot start parallel folds (NJobs=1, or no Parallel
+    % Computing Toolbox), ErrorAction="record", at least two candidates,
+    % complete real numeric X and Y. Each candidate's factory is called
+    % once under fold 1's stream (the probe, which stands in for its fold-1
+    % call, so every factory is called as often as before). Candidates
+    % whose probes share a componentPathTemplate key with at least one
+    % other run on shared paths (crossValidateCandidates); every other
+    % candidate runs evaluateCandidate exactly as before.
+    evaluated = [];
+    count = numel(candidates);
+    if count < 2 || ~strcmp(options.ErrorAction, 'record') || ...
+            ~patworks.modelSelection.internal.componentPathDispatch() || ...
+            ~any(execution.Reason == ["explicit-serial", "serial-scope", "parallel-unavailable"]) || ...
+            ~(isnumeric(X) && isreal(X) && ismatrix(X) && all(isfinite(X), 'all')) || ...
+            ~(isnumeric(y) && isreal(y) && ~isempty(y) && all(isfinite(y), 'all'))
+        return
+    end
+    seed = mod(double(options.Seed), 4294967296);   % fold 1's stream
+    builders = cell(1, count);
+    keys = cell(1, count);
+    for index = 1:count
+        [builders{index}, model, untouched] = probedFactory(factory, candidates(index), seed);
+        if untouched && ~isempty(model)
+            keys{index} = candidateKey(model);
+        end
+    end
+    shared = false(1, count);
+    for index = 1:count
+        if isempty(keys{index}) || shared(index)
+            continue
+        end
+        same = find(cellfun(@(key) ~isempty(key) && isequaln(key, keys{index}), keys));
+        shared(same) = numel(same) > 1;
+    end
+
+    innerJobs = 1;   % as evaluateCandidate with a serial search
+    if (ischar(options.NJobs) || isstring(options.NJobs)) && strcmp(options.NJobs, "auto")
+        innerJobs = "auto";
+    end
+    outcomes = {};
+    if any(shared)
+        outcomes = patworks.modelSelection.internal.crossValidateCandidates(builders(shared), X, y, ...
+            Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
+            Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
+            Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
+            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=options.Seed);
+        if isempty(outcomes)
+            shared(:) = false;   % outside the rule after all: every candidate on its own
+        end
+    end
+    evaluated = cell(count, 1);
+    sharedIndex = find(shared);
+    for index = 1:count
+        if ~shared(index)
+            % evaluateCandidate as before; the probe is its fold-1 factory call
+            builder = builders{index};
+            evaluated{index} = patworks.modelSelection.internal.evaluateCandidate( ...
+                @(~) builder(), candidates(index), X, y, options, false);
+            continue
+        end
+        outcome = outcomes{sharedIndex == index};
+        result = struct('Score', NaN, 'CV', [], 'Problem', outcome.Problem, ...
+            'Seconds', outcome.Seconds);
+        if isempty(result.Problem) && ~isfinite(outcome.CV.Score)
+            result.Problem = MException('patworks:modelSelection:InvalidScore', ...
+                'Candidate selection score is undefined or nonfinite and cannot be ranked.');
+        end
+        if isempty(result.Problem)
+            result.Score = outcome.CV.Score;
+            result.CV = outcome.CV;
+        end
+        evaluated{index} = result;
+    end
+end
+
+function key = candidateKey(model)
+    try
+        key = patworks.modelSelection.internal.componentPathTemplate(model);
+    catch
+        key = [];
+    end
+end
+
+function [builder, model, untouched] = probedFactory(factory, settings, seed)
+    % FACTORY(SETTINGS) called once under fold 1's seeded stream (the
+    % probe), and BUILDER, a factory that returns the probe on its first
+    % call (leaving the stream as the real call leaves it) and calls
+    % FACTORY after that. UNTOUCHED: the call drew no random numbers.
+    probe = probeCall(factory, settings, seed);
+    model = probe.Model;
+    untouched = probe.Untouched;
+    builder = probeBuilder(factory, settings, probe);
+end
+
+function probe = probeCall(factory, settings, seed)
+    caller = RandStream.getGlobalStream();
+    callerState = caller.State;
+    restore = onCleanup(@() restoreCallerStream(caller, callerState)); %#ok<NASGU>
+    stream = RandStream('mt19937ar', 'Seed', seed);
+    RandStream.setGlobalStream(stream);
+    probe = struct('Model', [], 'Problem', [], 'Initial', stream.State, ...
+        'Installed', [], 'After', [], 'Untouched', false);
+    try
+        probe.Model = factory(settings);
+    catch problem
+        probe.Problem = problem;
+    end
+    installed = RandStream.getGlobalStream();
+    probe.After = installed.State;
+    if installed ~= stream
+        probe.Installed = installed;   % the factory set a stream of its own
+    end
+    probe.Untouched = isempty(probe.Problem) && isempty(probe.Installed) && ...
+        isequal(probe.After, probe.Initial);
+end
+
+function builder = probeBuilder(factory, settings, probe)
+    used = false;
+    builder = @build;
+
+    function value = build()
+        if used
+            value = factory(settings);
+            return
+        end
+        used = true;
+        current = RandStream.getGlobalStream();
+        if ~isequal(current.State, probe.Initial)
+            value = factory(settings);   % not at fold 1's start: call it for real
+            return
+        end
+        if ~isempty(probe.Problem)
+            rethrow(probe.Problem);
+        end
+        if isempty(probe.Installed)
+            current.State = probe.After;
+        else
+            RandStream.setGlobalStream(probe.Installed);
+            probe.Installed.State = probe.After;
+        end
+        value = probe.Model;
+    end
 end
 
 function direction = resolveSearchDirection(scoring, requested)

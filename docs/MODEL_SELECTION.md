@@ -144,6 +144,10 @@ at the edge of the grid means the grid is too small.
   structs). It uses a local seed and returns ordinary candidate structs.
 - `Results` keeps candidate order and holds `SelectionScore`, `MeanScore`,
   `PooledScore`, `Rank`, `Status`, `Seconds` and failure messages.
+  `Seconds` is each candidate's own cross-validation time; for candidates
+  on a shared PLS path (below) it is the shared fit time split evenly across
+  the candidates that shared it, plus the candidate's own build, prediction
+  and scoring time.
   `BestIndex`, `BestParameters`, `BestScore` and `BestCV` identify the winner.
 - `Refit=false` leaves `BestEstimator` empty. `ErrorAction="record"`
   (default) records failed candidates and continues; `"error"` stops at the
@@ -163,6 +167,33 @@ at the edge of the grid means the grid is too small.
 Use `plsPathSearch` rather than `gridSearch` when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.
+
+`gridSearch` (and `randomSearch`) share fits by themselves when they can: in
+each fold, candidates that build the same `PLS`, or the same `Pipeline`
+ending in a `PLS`, apart from `NumComponents` are fitted once with the
+largest count, and each candidate gets the prediction of its own count from
+that fit. The earlier steps are still fitted on the training rows of each
+fold, and every score, fold score, out-of-fold prediction, rank, error and
+the chosen candidate are those of one fit per candidate (the same arithmetic,
+not an approximation). Only candidates with at least one such partner take
+this route; every other candidate is cross-validated exactly as before, and
+a grid without partners runs as before (each factory is called once under
+fold 1's stream to find the partners, and that call stands in for its
+fold-1 call, so factories are called as often as before).
+
+The shared route is **serial only**: it needs `NJobs=1`, or the default
+`NJobs="auto"` without Parallel Computing Toolbox; with the toolbox,
+`"auto"` may cross-validate candidates or folds in parallel, and then every
+candidate has its own fits. It also needs `ErrorAction="record"` (with
+`"error"` the search stops at the first failing candidate, in order, as
+before), `Algorithm` 1 or 2, `DType="double"`, `MissingX="error"`, complete
+numeric X and Y, any named or callback `Scoring` except `"model"`, earlier
+steps that hold no function handle or handle object, and a factory that
+does not draw random numbers. Warnings of the earlier steps are raised once
+for a shared fit, not once per candidate; `UnstableComponents` is raised for
+each candidate whose count exceeds the stable components, as its own fit
+would. For tuning only the number of LVs, `plsPathSearch` remains the
+fastest route.
 
 ## Screen many pipelines
 

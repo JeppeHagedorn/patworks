@@ -132,6 +132,10 @@ inclusive <code>&quot;integer&quot;</code> and <code>&quot;categorical&quot;</co
 structs). It uses a local seed and returns ordinary candidate structs.</li>
 <li><code>Results</code> keeps candidate order and holds <code>SelectionScore</code>, <code>MeanScore</code>,
 <code>PooledScore</code>, <code>Rank</code>, <code>Status</code>, <code>Seconds</code> and failure messages.
+<code>Seconds</code> is each candidate's own cross-validation time; for candidates
+on a shared PLS path (below) it is the shared fit time split evenly across
+the candidates that shared it, plus the candidate's own build, prediction
+and scoring time.
 <code>BestIndex</code>, <code>BestParameters</code>, <code>BestScore</code> and <code>BestCV</code> identify the winner.</li>
 <li><code>Refit=false</code> leaves <code>BestEstimator</code> empty. <code>ErrorAction=&quot;record&quot;</code>
 (default) records failed candidates and continues; <code>&quot;error&quot;</code> stops at the
@@ -151,6 +155,31 @@ pooled). <code>Aggregation=&quot;mean-fold&quot;</code> averages the fold scores
 <p>Use <code>plsPathSearch</code> rather than <code>gridSearch</code> when only the LV count varies
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.</p>
+<p><code>gridSearch</code> (and <code>randomSearch</code>) share fits by themselves when they can: in
+each fold, candidates that build the same <code>PLS</code>, or the same <code>Pipeline</code>
+ending in a <code>PLS</code>, apart from <code>NumComponents</code> are fitted once with the
+largest count, and each candidate gets the prediction of its own count from
+that fit. The earlier steps are still fitted on the training rows of each
+fold, and every score, fold score, out-of-fold prediction, rank, error and
+the chosen candidate are those of one fit per candidate (the same arithmetic,
+not an approximation). Only candidates with at least one such partner take
+this route; every other candidate is cross-validated exactly as before, and
+a grid without partners runs as before (each factory is called once under
+fold 1's stream to find the partners, and that call stands in for its
+fold-1 call, so factories are called as often as before).</p>
+<p>The shared route is <strong>serial only</strong>: it needs <code>NJobs=1</code>, or the default
+<code>NJobs=&quot;auto&quot;</code> without Parallel Computing Toolbox; with the toolbox,
+<code>&quot;auto&quot;</code> may cross-validate candidates or folds in parallel, and then every
+candidate has its own fits. It also needs <code>ErrorAction=&quot;record&quot;</code> (with
+<code>&quot;error&quot;</code> the search stops at the first failing candidate, in order, as
+before), <code>Algorithm</code> 1 or 2, <code>DType=&quot;double&quot;</code>, <code>MissingX=&quot;error&quot;</code>, complete
+numeric X and Y, any named or callback <code>Scoring</code> except <code>&quot;model&quot;</code>, earlier
+steps that hold no function handle or handle object, and a factory that
+does not draw random numbers. Warnings of the earlier steps are raised once
+for a shared fit, not once per candidate; <code>UnstableComponents</code> is raised for
+each candidate whose count exceeds the stable components, as its own fit
+would. For tuning only the number of LVs, <code>plsPathSearch</code> remains the
+fastest route.</p>
 <h2 id="screen-many-pipelines">Screen many pipelines</h2>
 <p><code>screenPLS</code> crosses stages of preprocessing with a range of LVs and
 cross-validates every combination. Give the stages as a struct, one field per

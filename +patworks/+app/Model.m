@@ -192,6 +192,7 @@ classdef Model < patworks.app.internal.AppWindow
         DataContext = struct('NumTrain', 0, 'NumVariables', 0)
         Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV
         SuggestionCache          % containers.Map: curve key -> suggestions
+        PendingCV                % containers.Map: point key -> CV from a shared PLS path, not yet used
         CancelRequested (1,1) logical = false
         View = struct()          % What draw shows (computed by apply)
         UI = struct()
@@ -240,6 +241,7 @@ classdef Model < patworks.app.internal.AppWindow
             visible = patworks.internal.onOff(options.Visible);
             obj.Points = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.SuggestionCache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.PendingCV = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.readData(data, y, options);
             obj.readRecipe(options.Recipe);
             obj.readSplits(options.Splits);
@@ -580,7 +582,12 @@ classdef Model < patworks.app.internal.AppWindow
             %   settings are not run again. The status bar shows the
             %   progress; cancelRun (or the Cancel button) stops after the
             %   current value and keeps what was computed. The time of the
-            %   run is shown in the curve's subtitle (RunSeconds).
+            %   run is shown in the curve's subtitle (RunSeconds). For PLS
+            %   tuned over NumComponents the values are first
+            %   cross-validated together, one fit per fold at the largest
+            %   count, with the same results (the status shows the fold); a
+            %   cancel during that stops after the current fold and the
+            %   first value then finishes on its own.
             arguments
                 obj (1,1) patworks.app.Model
             end
@@ -602,8 +609,11 @@ classdef Model < patworks.app.internal.AppWindow
             obj.syncRunButton();
             stopwatch = tic;
             done = 0;
+            obj.sharedPathCV(state, values(missing), values2(missing));
             for k = missing
-                if obj.CancelRequested || obj.IsClosed
+                % A cancel during the shared paths still lets the current
+                % (first) value finish on its own crossValidate.
+                if (obj.CancelRequested && done > 0) || obj.IsClosed
                     break
                 end
                 at = obj.TuningName + " = " + shortNumber(values(k));
@@ -1336,7 +1346,9 @@ classdef Model < patworks.app.internal.AppWindow
 
         function point = computePoint(obj, state, value, withCV, value2)
             % The fit on all calibration rows (and with WITHCV the CV), as
-            % the generated code computes them; each is computed once.
+            % the generated code computes them; each is computed once. A CV
+            % that sharedPathCV left in PendingCV is the crossValidate
+            % result below, computed on a shared path.
             if nargin < 5
                 value2 = NaN;
             end
@@ -1351,11 +1363,71 @@ classdef Model < patworks.app.internal.AppWindow
                     'RMSEC', patworks.metrics.rmse(obj.YCal, calPredicted), 'CV', []);
             end
             if withCV && isempty(point.CV)
-                model = obj.makeModel(state, value, value2);
-                point.CV = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
-                    obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+                if isKey(obj.PendingCV, key)
+                    point.CV = obj.PendingCV(key);
+                    remove(obj.PendingCV, key);
+                else
+                    model = obj.makeModel(state, value, value2);
+                    point.CV = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
+                        obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
+                end
             end
             obj.Points(key) = point;
+        end
+
+        function sharedPathCV(obj, state, values, values2)
+            % The crossValidate results computePoint would compute for
+            % VALUES, from one PLS fit per fold at the largest count, left
+            % in PendingCV, when the model is PLS tuned over NumComponents
+            % (one parameter); nothing otherwise. The status shows the
+            % fold; Cancel (or closing) stops after the current fold and
+            % keeps nothing of this call (runCrossValidation then finishes
+            % the first value on its own crossValidate and stops).
+            % Values with a problem are left to computePoint, whose
+            % crossValidate raises it. A CV left unused by a cancel stays
+            % in PendingCV for the next run.
+            if ~isempty(state.Grid2) || any(~isnan(values2))
+                return
+            end
+            pending = arrayfun(@(v) isKey(obj.PendingCV, obj.pointKey(state, v, NaN)), values);
+            values = values(~pending);   % left by a cancelled run: used as they are
+            if numel(values) < 2
+                return
+            end
+            models = cell(1, numel(values));
+            for k = 1:numel(values)
+                models{k} = obj.makeModel(state, values(k), NaN);
+            end
+            if isempty(patworks.modelSelection.internal.componentPathTemplate(models{1}))
+                return   % not a plain PLS: each value keeps its own crossValidate
+            end
+            first = obj.TuningName + " = " + shortNumber(values(1));
+            progress = @(fold, folds) obj.sharedFoldDone(first, numel(values), fold, folds);
+            progress(0, numel(obj.Splits));
+            outcomes = patworks.modelSelection.internal.crossValidateCandidates(models, ...
+                obj.CalInput, obj.YCal, obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", ...
+                NJobs=1, FoldFcn=progress);
+            for k = 1:numel(outcomes)
+                if isempty(outcomes{k}.Problem)
+                    obj.PendingCV(obj.pointKey(state, values(k), NaN)) = outcomes{k}.CV;
+                end
+            end
+        end
+
+        function stop = sharedFoldDone(obj, first, count, fold, folds)
+            % Status of the shared paths after FOLD of FOLDS; true stops them.
+            if fold >= folds
+                stop = false;   % complete: keep every value (a cancel stops the loop after the first)
+                return
+            end
+            stop = obj.CancelRequested || obj.IsClosed;
+            if stop
+                return
+            end
+            obj.setStatus(sprintf('Cross-validating %s (1 of %d) on shared PLS paths: fold %d of %d …', ...
+                first, count, fold + 1, folds));
+            drawnow limitrate;
+            stop = obj.CancelRequested || obj.IsClosed;
         end
 
         function curve = curveFor(obj, state)
