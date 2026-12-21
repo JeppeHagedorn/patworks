@@ -72,6 +72,26 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(contains(card, "NumComponents = " + result.BestParameters.NumComponents)));
         end
 
+        function tuningSingleFieldNamedN(testCase)
+            % Candidates differing only in one field N: each candidate has
+            % one field name, so the new names of the second are an empty
+            % set difference that must stack with the names found so far.
+            columns = patworks.plot.internal.dParameters({struct('N', 1); struct('N', 2)});
+            testCase.verifyEqual([columns.Name], "N");
+            testCase.verifyTrue(columns.IsNumeric);
+            testCase.verifyEqual(columns.Values, [1; 2]);
+            testCase.verifyTrue(columns.Varying);
+            cal = testCase.Data.role("calibration");
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, NumFolds=4);
+            factory = @(p) patworks.regression.PLS(NumComponents=p.N);
+            result = patworks.modelSelection.gridSearch(factory, ...
+                struct('N', {1, 2}), cal.X, cal.Y, Splits=splits, NJobs=1);
+            h = patworks.plot.tuning(result, Visible="off");
+            testCase.verifyEqual(h.Info.Layout, "line");
+            testCase.verifyEqual(h.Data.N, [1; 2]);
+            testCase.verifyEqual(h.Data.Score, result.Results.SelectionScore, AbsTol=1e-12);
+        end
+
         function tuningSvmHeatmapOnLogAxes(testCase)
             X = testCase.ClassX; labels = testCase.ClassLabels;
             splits = patworks.modelSelection.makeSplits(numel(labels), Method="stratified", ...

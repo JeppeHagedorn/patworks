@@ -79,8 +79,8 @@ classdef ConformalExpansionTest < matlab.unittest.TestCase
             [X,y,Xcal,ycal,Xtest] = data();
             fitted = patworks.regression.SplitConformalRegressor(template(),Coverage=.8);
             fitted = fitted.fitCalibration(X,y,Xcal,ycal);
-            folder = fullfile(fileparts(fileparts(mfilename('fullpath'))),'artifacts');
-            file = [tempname(folder) '.mat']; testCase.addTeardown(@() delete(file));
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder,'fitted.mat');
             save(file,'fitted'); restored = load(file,'fitted');
             [expectedLow,expectedHigh] = fitted.predictInterval(Xtest);
             [actualLow,actualHigh] = restored.fitted.predictInterval(Xtest);

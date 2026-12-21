@@ -13,6 +13,10 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
     %     - the router and each module stay within a size budget, so that a
     %       task loads about ten thousand characters, not the whole skill
     %       (tools/runSkillTrial.py records what a small model really reads).
+    %   The same holds for the companion skills (every other skills/*/SKILL.md,
+    %   each a stand-alone file within CompanionBudget) and for the runnable
+    %   contributor references listed in contributorFiles; their examples
+    %   run and their names and options exist.
     %
     %   See also testSupport.markdownBlocks, GuideExamplesTest
 
@@ -20,10 +24,12 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
         RouterBudget = 6500    % characters of SKILL.md (rules, template, routing table)
         ModuleBudget = 5000    % characters of one module
         SkillBudget = 60000    % characters of all files together
+        CompanionBudget = 5000 % characters of one companion skill
     end
 
     properties (TestParameter)
         File = SkillExamplesTest.runnableFiles()
+        Companion = SkillExamplesTest.companionParameter()
     end
 
     properties
@@ -41,6 +47,16 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
 
     methods (Test, TestTags = {'Graphics', 'SkillExamples'})
         function examplesRun(testCase, File)
+            runExamples(testCase, fullfile(testCase.Skill, File), File);
+        end
+
+        function companionExamplesRun(testCase, Companion)
+            runExamples(testCase, fullfile(testCase.Root, Companion), Companion);
+        end
+    end
+
+    methods
+        function runExamples(testCase, file, label)
             oldPath = path;
             oldVis = get(groot, 'DefaultFigureVisible');
             oldFigs = findall(groot, 'Type', 'figure');
@@ -51,12 +67,13 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             % Examples write figures and reports to the current folder.
             testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
 
-            [code, numbers, skipped] = testSupport.markdownBlocks(fullfile(testCase.Skill, File));
+            [code, numbers, skipped] = testSupport.markdownBlocks(file);
+            testCase.verifyNotEmpty(code, label + " has no runnable ```matlab example");
             code = assertTrueLines(code);
             [failures, seconds] = testSupport.runMarkdownBlocks(code, numbers);
             fprintf("%s: ran %d blocks in %.0f s, skipped %d, %d failed\n", ...
-                File, numel(code), sum(seconds), skipped, numel(failures));
-            testCase.verifyEmpty(failures, File + ":" + newline + strjoin(failures, newline));
+                label, numel(code), sum(seconds), skipped, numel(failures));
+            testCase.verifyEmpty(failures, label + ":" + newline + strjoin(failures, newline));
         end
     end
 
@@ -71,6 +88,48 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             end
             testCase.verifyEmpty(problems, "Names or options that do not exist:" + newline + ...
                 strjoin(problems, newline));
+        end
+
+        function companionNamesAndOptionsExist(testCase)
+            files = [SkillExamplesTest.companionFiles(); SkillExamplesTest.contributorFiles()];
+            testCase.verifyNotEmpty(files);
+            problems = strings(0, 1);
+            for k = 1:numel(files)
+                text = string(fileread(fullfile(testCase.Root, files(k))));
+                problems = [problems; checkNames(testCase.Root, files(k), text)]; %#ok<AGROW>
+            end
+            testCase.verifyEmpty(problems, "Names or options that do not exist:" + newline + ...
+                strjoin(problems, newline));
+        end
+
+        function companionSkillsStandAlone(testCase)
+            % Each companion skill is one SKILL.md whose front matter names
+            % its folder, links nowhere, and fits its budget (it ships whole:
+            % PackagingManifestTest).
+            files = SkillExamplesTest.companionFiles();
+            testCase.verifyGreaterThanOrEqual(numel(files), 3);
+            for k = 1:numel(files)
+                text = regexprep(string(fileread(fullfile(testCase.Root, files(k)))), '\r\n', '\n');
+                folder = extractBetween(files(k), "skills/", "/SKILL.md");
+                front = regexp(text, '^---\n(.*?)\n---\n', 'tokens', 'once');
+                testCase.verifyNotEmpty(front, files(k) + " has no front matter");
+                if ~isempty(front)
+                    testCase.verifyTrue(contains(front{1}, "name: " + folder + newline), ...
+                        files(k) + ": the front matter name must be the folder name");
+                    testCase.verifyTrue(contains(front{1}, "description: "), ...
+                        files(k) + " has no description");
+                end
+                testCase.verifyFalse(contains(text, "]("), ...
+                    files(k) + " links to another file; a companion skill stands alone");
+                testCase.verifyFalse(contains(text, "docs/") || contains(text, "+patworks"), ...
+                    files(k) + " points outside the skill (docs/ or +patworks)");
+                testCase.verifyLessThanOrEqual(strlength(text), testCase.CompanionBudget, ...
+                    sprintf("%s has %d characters; its budget is %d.", files(k), ...
+                    strlength(text), testCase.CompanionBudget));
+                others = dir(fullfile(testCase.Root, "skills", folder, "**", "*"));
+                testCase.verifyEqual(nnz(~[others.isdir]), 1, ...
+                    files(k) + ": a companion skill is the SKILL.md alone");
+            end
         end
 
         function linksStayInsideTheSkill(testCase)
@@ -160,6 +219,28 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             skill = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'skills', 'patworks-matlab');
             modules = dir(fullfile(skill, 'references', '*.md'));
             files = ["SKILL.md"; "references/" + string({modules.name}).'];
+        end
+
+        function files = companionFiles()
+            % Every skills/<name>/SKILL.md except patworks-matlab, relative to the root.
+            root = fileparts(fileparts(mfilename('fullpath')));
+            found = dir(fullfile(root, 'skills', '*', 'SKILL.md'));
+            names = regexprep(string({found.folder}).', '^.*[\\/]', '');
+            names = sort(names(names ~= "patworks-matlab"));
+            files = "skills/" + names + "/SKILL.md";
+            files = reshape(files, [], 1);
+        end
+
+        function files = contributorFiles()
+            % Contributor skill references whose examples run (not shipped).
+            files = ".claude/skills/patworks-dev/references/numerical-tests.md";
+        end
+
+        function parameter = companionParameter()
+            files = [SkillExamplesTest.companionFiles(); SkillExamplesTest.contributorFiles()];
+            stems = regexprep(files, '^.*/skills/|/SKILL\.md$|\.md$', '');
+            stems = regexprep(stems, '^\.claude/skills/|^skills/', '');
+            parameter = cell2struct(cellstr(files), cellstr(matlab.lang.makeValidName(stems)), 1);
         end
 
         function parameter = runnableFiles()

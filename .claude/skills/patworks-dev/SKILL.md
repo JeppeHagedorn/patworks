@@ -42,9 +42,13 @@ code change and points to the detail you need for specific kinds of change.
   `verifyError(@() ..., "patworks:<area>:<Reason>")`.
 - Numerical tests compare to a closed form, a fixture or an independent
   computation with an explicit tolerance (`AbsTol`/`RelTol`). Never compare
-  an algorithm with itself.
+  an algorithm with itself. For choosing the independent check, metric
+  edge cases and speed claims see
+  [references/numerical-tests.md](references/numerical-tests.md).
 - Tag Windows-only tests `Windows`. Tests needing optional toolboxes must
   feature-test and use `assumeTrue`, so the base profile records a skip.
+- If MATLAB is available locally (`which matlab`), run the focused tests
+  first (`runtests("tests/<Name>Test.m")`). CI remains the gate.
 - **No MATLAB in a cloud session.** Push to `main` and read the CI run as
   described in `CLAUDE.md` ("Running MATLAB"). Do not report a change as
   working until a CI run (or the owner's `reportPATworksTests`) shows it

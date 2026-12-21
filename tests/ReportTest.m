@@ -295,6 +295,46 @@ classdef ReportTest < matlab.unittest.TestCase
             wrong = block.Table;
             testCase.verifyEqual(nnz(wrong.Set == "test"), nnz(predicted ~= truth));
         end
+
+        function classificationReportKeepsClassesAbsentFromTheTestSet(testCase)
+            % A test set of one class, all predicted as it: the other model
+            % classes are an empty set difference that must still stack.
+            % They stay in the per-class table with N = 0 and an undefined
+            % (NaN) sensitivity, distinct from a class that is never found (0).
+            d = patworks.datasets.load("iris");
+            cal = d.rows(1:2:150);
+            candidates = d.rows(2:2:150);
+            model = fit(patworks.classification.PLSDA(NumComponents=3), cal.X, cal.Samples.Class);
+            predicted = string(predict(model, candidates.X));
+            truth = string(candidates.Samples.Class);
+            only = truth == "setosa" & predicted == "setosa";
+            testCase.assertGreaterThan(nnz(only), 0);
+            test = candidates.rows(only);
+            r = patworks.report.classification(model, cal, test, Resolution=60, ...
+                Sections=["summary" "performance"]);
+            block = findBlock(r, "Performance", "metrics");
+            testRows = block.Table(block.Table.Set == "test", :);
+            testCase.verifyEqual(testRows.Class, ["setosa"; "versicolor"; "virginica"]);
+            testCase.verifyEqual(testRows.N, [nnz(only); 0; 0]);
+            testCase.verifyEqual(testRows.Sensitivity(1), 1);
+            testCase.verifyTrue(all(isnan(testRows.Sensitivity(2:3))), ...
+                'A class without test samples has an undefined sensitivity.');
+            testCase.verifyEqual(testRows.Specificity(2:3), [1; 1]);
+
+            % The same spectra labelled versicolor: versicolor is present and
+            % never found (sensitivity 0); virginica stays undefined.
+            samples = test.Samples;
+            samples.Class = repmat("versicolor", height(samples), 1);
+            relabelled = patworks.SpectralData(test.X, Axis=test.Axis, Samples=samples);
+            r = patworks.report.classification(model, cal, relabelled, Resolution=60, ...
+                Sections=["summary" "performance"]);
+            block = findBlock(r, "Performance", "metrics");
+            testRows = block.Table(block.Table.Set == "test", :);
+            testCase.verifyEqual(testRows.N, [0; nnz(only); 0]);
+            testCase.verifyEqual(testRows.Sensitivity(2), 0);
+            testCase.verifyTrue(isnan(testRows.Sensitivity(1)) && isnan(testRows.Sensitivity(3)));
+            testCase.verifyEqual(testRows.Precision(1), 0);
+        end
     end
 
     methods (Access = private)

@@ -503,7 +503,8 @@ function [detail, problem] = assignmentDetail(model, sets)
 end
 
 function [counts, order] = confusionCounts(truth, predicted, classes)
-    order = [classes; setdiff(unique([truth; predicted], 'stable'), [classes; "Not assigned"], 'stable')];
+    extraClasses = setdiff(unique([truth; predicted], 'stable'), [classes; "Not assigned"], 'stable');
+    order = [classes; extraClasses(:)];
     if any(predicted == "Not assigned")
         order(end+1, 1) = "Not assigned";
     end
@@ -546,7 +547,8 @@ function counts = classCounts(sets, classes)
         present = [present; sets(k).Truth(sets(k).Labelled)]; %#ok<AGROW>
         unlabelled = unlabelled || any(~sets(k).Labelled);
     end
-    listed = [classes; setdiff(unique(present, 'stable'), classes, 'stable')];
+    extraClasses = setdiff(unique(present, 'stable'), classes, 'stable');
+    listed = [classes; extraClasses(:)];
     names = strings(0, 1);
     columns = zeros(numel(listed) + double(unlabelled), 0);
     for k = 1:numel(sets)

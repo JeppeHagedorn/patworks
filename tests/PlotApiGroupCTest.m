@@ -252,6 +252,23 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(h.Graphics.Colorbar.Label.String), "Share of true class (%)");
         end
 
+        function confusionKeepsClassesAbsentFromTheData(testCase)
+            % Every sample is of one class and predicted as it: the other
+            % model classes are an empty set difference that must still
+            % stack as columns of the confusion matrix.
+            d = testCase.Classes;
+            model = fit(patworks.classification.PLSDA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);
+            predicted = string(model.predict(testCase.ClassX));
+            only = testCase.ClassLabels == "a" & predicted == "a";
+            testCase.assertGreaterThan(nnz(only), 0);
+            h = patworks.plot.confusion(model, d.rows(only), Visible="off");
+            testCase.verifyEqual(h.Info.TrueClasses, "a");
+            testCase.verifyEqual(h.Info.PredictedClasses, ["a"; "b"; "c"]);
+            testCase.verifyEqual(h.Info.Counts, [nnz(only) 0 0]);
+            testCase.verifyEqual(h.Info.Accuracy, 1);
+            testCase.verifyEqual(size(h.Graphics.Text), [1 3]);
+        end
+
         function confusionShowsSamplesSIMCARejects(testCase)
             d = testCase.Classes;
             model = fit(patworks.classification.SIMCA(NumComponents=2), testCase.ClassX, testCase.ClassLabels);

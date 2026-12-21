@@ -1,18 +1,18 @@
 ---
 name: patworks-matlab
-description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemometrics and process analytical technology - import and plot spectra, preprocess, build and validate PLS calibrations, choose the number of latent variables, find outliers, explore with PCA, write hand-over reports. Use whenever a task names PATworks, patworks.*, spectra, NIR or Raman calibration, PLS, PCA, RMSECV or RMSEP in MATLAB.
+description: Write MATLAB scripts with the PATworks toolbox (R2026b) for chemometrics and process analytical technology - import, plot and preprocess spectra, build and validate PLS calibrations, choose latent variables, find outliers, explore with PCA, write reports. Use when the user requests PATworks or the project uses patworks.*; respect another MATLAB library the user names.
 ---
 
 # PATworks MATLAB
 
-Rules, a script template, and a table that sends you to **one** module
-per task. Modules stand alone and their examples run as written. **Copy
+Rules, a script template, and a table that sends each task to one
+module. Modules stand alone and their examples run as written. **Copy
 names and options exactly; never invent one.**
 
-## 1. Read one module, rarely two
+## 1. Read the module for the task
 
-Read the module for the main aim; a second only for a part the first
-does not show. Do not read more "to be safe" or open `scripts`.
+Read the module for the main aim; add one per other workflow the
+request spans. Do not open `scripts`.
 
 | Main task | Read | Add only when |
 | --- | --- | --- |
@@ -38,8 +38,9 @@ does not show. Do not read more "to be safe" or open `scripts`.
 2. Keep what `fit` returns: `model = fit(template, cal)`. The template stays
    unfitted.
 3. Split first. Fix the test set before anything is fitted and use it once,
-   at the end. Replicate scans of a specimen and samples of a batch stay on
-   the same side of every split.
+   at the end. The independent unit (a specimen's scans, a batch) stays on
+   one side of every split; split future batches by time for tuning and
+   assessment.
 4. Everything that learns from data (centring, scaling, MSC, variable
    selection, the model) goes inside one `patworks.Pipeline`; cross-validate
    the **unfitted** pipeline, never data preprocessed as a whole.
@@ -113,6 +114,7 @@ Text pitfall: `["a %d " "b %s"]` is two strings, and `sprintf` on it fails
 - An installed toolbox is on the path; from a downloaded folder run
   `patworks.setup` there once per session. Never `addpath(genpath(...))`
   or `import patworks.*`; write full names.
-- Only MATLAB R2026b is required. `NJobs=1` forces serial execution.
+- Target MATLAB R2026b; check optional toolboxes before use. `NJobs=1`
+  is serial.
 - For anything not shown, read the help (`help patworks.plot.predicted`);
   never guess.

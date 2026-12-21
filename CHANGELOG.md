@@ -4,6 +4,36 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Companion usage skills** (shipped, stand-alone): `skills/patworks-grouped-validation`
+  (nested PLS validation with replicate scans, specimens, batches or time
+  order: group separation at both levels via `InnerSplitsOriginal`, forward
+  `"group-time"` folds with `InnerDesign`, coverage of warm-up batches),
+  `skills/patworks-normalization-qc` (scan divisors and review flags from
+  `normalizationReport`, for a normalizer alone or a pipeline step) and
+  `skills/patworks-paired-comparison` (matched held-out predictions with
+  `pairedModelComparison`, row-order invariance, specimen bootstrap).
+  `SkillExamplesTest` runs their examples and checks their names, options,
+  front matter and size. The contributor skill `patworks-dev` gains a
+  reference on independent numerical tests and speed claims.
+
+### Changed
+- The `patworks-matlab` skill triggers when the user asks for PATworks or the
+  project uses `patworks.*` (not on any PLS or PCA task in MATLAB) and may
+  read a module per workflow a request spans; the validation module separates
+  exchangeable from future-batch designs (`"group-time"` at both nested
+  levels) and drops the random-holdout example of related samples.
+
+### Fixed
+- `plot.tuning` and `plot.candidates` no longer fail when every candidate has
+  a single parameter field (an empty set difference stacked as a row);
+  `plot.confusion` and `report.classification` no longer fail when the
+  samples contain one class only, and classes absent from a test set stay in
+  the per-class table with N = 0 and an undefined (NaN) sensitivity.
+- Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
+  of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
+  the generation check with `assumeTrue` when no Python 3 is found.
+
 ## [1.1.0] - 2026-12-16
 
 ### Highlights

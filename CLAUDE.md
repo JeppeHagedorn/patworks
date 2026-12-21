@@ -17,7 +17,7 @@ employer or third-party restricted material (see CONTRIBUTING.md).
 | `buildfile.m`, `buildUtilities/` | `buildtool` gates and the packaging allowlist (`tbxManifest.m`) |
 | `tools/` | CI validation (`ciValidate.m`), audits, benchmarks, packaging helpers |
 | `third_party/` | Upstream licences and provenance notices |
-| `skills/patworks-matlab/` | User-facing skill for *using* PATworks (shipped in the toolbox) |
+| `skills/` | User-facing skills for *using* PATworks (shipped): the `patworks-matlab` router and stand-alone companions |
 
 ## Non-negotiable conventions
 
@@ -74,7 +74,8 @@ one (so batch fixes rather than pushing one at a time).
 The owner can also run `patworks.setup; reportPATworksTests` in MATLAB Online
 and paste the summary (saved to `artifacts/test-report.txt`).
 
-Local MATLAB tips: iterate with `runtests("tests/<Name>Test.m")`; run full
+Local MATLAB (if `which matlab` finds one): run the focused tests first and
+iterate with `runtests("tests/<Name>Test.m")`; CI remains the gate. Run full
 gates with `matlab -batch "runPATworksTests"` or `buildtool`. Set
 `PATWORKS_DEMO_STEPS=echo` to stop demo walkthroughs pausing for input.
 

@@ -181,7 +181,9 @@ names removed since 0.19. Check the installed copy with `patworks.version`.
 - **[Method catalogue](docs/methods/README.md).** Every public class and
   function by namespace, generated from the help text.
 - **[Usage skill](skills/patworks-matlab/SKILL.md).** Instructions for AI
-  coding assistants writing PATworks code ([SKILLS.md](SKILLS.md)).
+  coding assistants writing PATworks code, with three stand-alone companion
+  skills for grouped or time-ordered nested validation, normalization QC and
+  paired model comparison ([SKILLS.md](SKILLS.md)).
 
 ## Testing
 

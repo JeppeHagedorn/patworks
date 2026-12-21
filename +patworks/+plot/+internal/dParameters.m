@@ -15,7 +15,8 @@ function columns = dParameters(parameters)
         if ~isstruct(parameters{k}) || ~isscalar(parameters{k})
             error('patworks:plot:Search', 'Every candidate''s Parameters must be a scalar struct.');
         end
-        names = [names; setdiff(string(fieldnames(parameters{k})), names, 'stable')]; %#ok<AGROW>
+        fresh = setdiff(string(fieldnames(parameters{k})), names, 'stable');
+        names = [names; fresh(:)]; %#ok<AGROW>
     end
     columns = repmat(struct('Name', "", 'IsNumeric', false, 'Values', [], ...
         'Text', strings(0, 1), 'Varying', false), numel(names), 1);

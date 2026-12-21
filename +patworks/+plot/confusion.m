@@ -51,7 +51,8 @@ function h = confusion(model, data, options)
         classes = estimator.Classes;
     end
     classes = reshape(string(classes), [], 1);
-    classes = [classes; setdiff(unique([truth; predicted(~notAssigned)], 'stable'), classes, 'stable')];
+    extraClasses = setdiff(unique([truth; predicted(~notAssigned)], 'stable'), classes, 'stable');
+    classes = [classes; extraClasses(:)];
     order = classes;
     if any(notAssigned)
         order(end+1, 1) = "Not assigned";

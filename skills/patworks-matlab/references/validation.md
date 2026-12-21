@@ -12,24 +12,20 @@ data = patworks.datasets.load("glucose");   % 786 spectra, 5 bioreactor runs
 isTest = data.Samples.Batch == 5;   % a whole run held out
 cal  = data.rows(~isTest);
 test = data.rows(isTest);
-% Unrelated samples: a seeded random 25 % (Groups= keeps groups whole).
-holdout = patworks.modelSelection.makeSplits(data.NumSamples, Method="holdout", ...
-    TestFraction=0.25, Seed=1);
-randomTest = data.rows(holdout(1).TestIndices);
 ```
 
-Record how the test set was made; a random split of related samples gives
-too low an RMSEP.
+Record how the test set was made. Unrelated rows: a random holdout with
+`makeSplits(n, Method="holdout", TestFraction=0.25, Seed=1)`.
 
 ## Choose the folds
 
 | Samples are | Design |
 | --- | --- |
 | unrelated | `makeSplits(n, NumFolds=5, Seed=1)` (shuffled K-fold) |
-| sorted (by time or reference value) | `makeSplits(n, Method="venetian", NumFolds=5)` |
+| sorted by response, exchangeable rows | `makeSplits(n, Method="venetian", NumFolds=5)` |
 | replicates, specimens or batches | `makeSplits(n, Method="group", Groups=g, NumFolds=4)` |
-| very few (under about 20) | `makeSplits(n, Method="loo")` |
-| a time series; the model predicts the future | `makeSplits(n, Method="time", NumFolds=4)` |
+| few independent rows | `makeSplits(n, Method="loo")` |
+| future observations in time order | `makeSplits(n, Method="time", NumFolds=4)` |
 
 `n` is the number of calibration samples, `g` one label per sample.
 
@@ -46,9 +42,11 @@ fprintf("RMSECV (leave-batch-out) %.2f, RMSEP (batch 5) %.2f %s\n", cv.Score, rm
 patworks.plot.splits(splits, cal, GroupBy="Batch");   % which samples each fold tests
 ```
 
-`Groups=` in `crossValidate` raises an error if a fold splits a group.
+`Groups=` in `crossValidate` errors if a fold splits a group.
 `cv.FoldScores`: one RMSE per fold; `cv.OutOfFoldPredictions`: one per
-sample.
+sample. Future batches: `Method="group-time"` (rows in time order); in
+nested CV also `Groups=` and `InnerDesign=struct('Method', "group-time")`.
+Check both levels for time overlap; time folds never test the first rows.
 
 ## Honest error of a tuned model: nested CV
 
@@ -71,9 +69,8 @@ window: [apps-workflow](apps-workflow.md).
 
 ## Mistakes to avoid
 
-- Random folds for replicates or batches: RMSECV is too low.
+- Random folds for replicates or batches: RMSECV may be optimistic.
 - Making the test set after looking at errors, or using it to choose
   settings; if it was seen first, say so.
-- Calling a CV score "RMSEP": RMSEP needs samples untouched by fitting
-  and choosing.
+- Calling a CV score "RMSEP": RMSEP needs samples untouched by fitting.
 - Different folds for compared models: make `splits` once.

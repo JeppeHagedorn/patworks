@@ -75,7 +75,7 @@ classdef DocumentationBrowserTest < matlab.unittest.TestCase
 
         function pagesMatchAFreshGeneration(testCase)
             python = findPython();
-            testCase.assumeNotEmpty(python, "Python 3 is not installed: generation not checked");
+            testCase.assumeTrue(strlength(python) > 0, "Python 3 is not installed: generation not checked");
             command = sprintf('"%s" "%s" --check', python, fullfile(testCase.Root, "tools", "buildDocs.py"));
             [status, output] = system(command);
             testCase.verifyEqual(status, 0, "Run python3 tools/buildDocs.py and commit doc/html:" + newline + output);
