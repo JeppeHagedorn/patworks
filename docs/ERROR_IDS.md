@@ -701,7 +701,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:io:FileNotFound` | error | Input file does not exist: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra`, `patworks.io.readTable` |
 | `patworks:io:FileOpen` | error | Cannot open input file: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra` |
 | `patworks:io:FileRead` | error | Cannot read %s. *(+1 other message)* | `patworks.internal.handoffFileHash`, `patworks.internal.sha256File` |
-| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.internal.handoffFileHash` |
+| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
 | `patworks:io:HashLength` | error | SHA256 requires fewer than 2^64 input bits. | `patworks.internal.sha256File` |
 | `patworks:io:ImportFileMissing` | error | Input file does not exist: %s. | `patworks.io.importSpectra` |
 | `patworks:io:ImportMetadata` | error | Imported coordinates/labels must match the data width. | `patworks.io.importSpectra` |
@@ -724,7 +724,7 @@ build: 1345 identifiers (1310 errors, 37 warnings).
 | `patworks:io:MetadataSize` | error | The JSON sidecar exceeds the supported 16 MiB metadata bound. | `patworks.io.readMRSpectra` |
 | `patworks:io:MissingFeatureMetadata` | error | Calibration needs Metadata.FeatureNames or Metadata.XAxis. *(+1 other message)* | `patworks.io.FeatureSchema` |
 | `patworks:io:NativeOnly` | error | The external import engine is retired. Use Engine="native" with the native spectral readers. | `patworks.io.importSpectra` |
-| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.internal.handoffFileHash` |
+| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
 | `patworks:io:NonfiniteVariables` | error | Input contains nonfinite spectral variables. *(+1 other message)* | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |
 | `patworks:io:NonNumericSpectra` | error | Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table). | `patworks.io.importSpectra` |
 | `patworks:io:NoVariables` | error | No finite spectral variables remain. | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |

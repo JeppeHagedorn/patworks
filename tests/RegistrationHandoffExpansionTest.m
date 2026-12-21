@@ -79,8 +79,7 @@ classdef RegistrationHandoffExpansionTest < matlab.unittest.TestCase
             metadata=struct('XAxis',axis,'XAxisUnits',"nm");
             model=fit(patworks.adaptation.SpectralRegistration(MaxShift=.8), ...
                 reference,Metadata=metadata);
-            folder=fullfile(fileparts(fileparts(mfilename('fullpath'))),'artifacts');
-            file=[tempname(folder) '.mat']; testCase.addTeardown(@()delete(file));
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'model.mat');
             save(file,'model'); restored=load(file,'model');
             testCase.verifyEqual(restored.model.transform(observed,Metadata=metadata), ...
                 model.transform(observed,Metadata=metadata),AbsTol=1e-12);

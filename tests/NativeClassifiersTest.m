@@ -241,8 +241,8 @@ classdef NativeClassifiersTest < matlab.unittest.TestCase
         function classifierSerializationPreservesFittedPrediction(testCase)
             [X,y]=threeClasses();
             model=patworks.classification.SVMDA(NJobs=1).fit(X,y);
-            file=[tempname(tempFolder()) '.mat'];
-            testCase.addTeardown(@()delete(file));save(file,'model');loaded=load(file,'model');
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'model.mat');
+            save(file,'model');loaded=load(file,'model');
             testCase.verifyEqual(loaded.model.predict(X),model.predict(X));
         end
         function simcaInvalidInputsHaveExplicitErrors(testCase)
@@ -320,9 +320,4 @@ function [X,y,centers]=simcaData()
     second=[8 -8 4 2]+t*[-.2 1 0 .3]+u*[1 .2 .3 0];
     X=[first;second];y=[repmat("amber",40,1);repmat("violet",40,1)];
     centers=[mean(first,1);mean(second,1)];
-end
-function folder=tempFolder()
-    root=fileparts(fileparts(mfilename('fullpath')));
-    folder=fullfile(root,'artifacts','native_models','classifiers','test_temp');
-    if ~isfolder(folder),mkdir(folder);end
 end

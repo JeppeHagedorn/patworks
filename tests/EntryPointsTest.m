@@ -15,13 +15,13 @@ classdef EntryPointsTest < matlab.unittest.TestCase
             originalFigures = findall(groot,'Type','figure');
             originalStream = RandStream.getGlobalStream();
             originalState = originalStream.State;
+            % Applied first, so the folder is removed after the session
+            % (current folder and path) has been restored.
+            shadow = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             testCase.addTeardown(@() EntryPointsTest.restoreSession( ...
                 originalPath,originalFolder,originalVisibility,originalFigures, ...
                 originalStream,originalState));
-            parent = fullfile(testCase.ProjectRoot,'artifacts','entrypoint_checks');
-            if ~isfolder(parent), mkdir(parent); end
-            testCase.ShadowFolder = tempname(parent);
-            mkdir(testCase.ShadowFolder);
+            testCase.ShadowFolder = shadow;
             testCase.writeShadow('setup');
             testCase.writeShadow('GettingStarted');
             cd(testCase.ShadowFolder);

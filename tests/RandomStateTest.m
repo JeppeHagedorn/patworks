@@ -130,10 +130,7 @@ classdef RandomStateTest < matlab.unittest.TestCase
         end
 
         function savedStreamContinuesExactMixedDraws(testCase)
-            folder = fullfile(fileparts(fileparts(mfilename('fullpath'))),'artifacts');
-            [~,~] = mkdir(folder);
-            filename = [tempname(folder) '.mat'];
-            testCase.addTeardown(@() delete(filename));
+            filename = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'generator.mat');
             generator = patworks.augmentation.internal.RandomState(2300);
             generator.normal(0,1,[1 3]);
             save(filename,'generator');

@@ -16,6 +16,33 @@ All notable changes to **PATworks** are documented in this file.
   `SkillExamplesTest` runs their examples and checks their names, options,
   front matter and size. The contributor skill `patworks-dev` gains a
   reference on independent numerical tests and speed claims.
+- Tests: `IndependentGridTest` compares filters (Savitzky–Golay in every
+  padding mode, Norris–Williams), SNV, MSC, linear detrending,
+  autoscaling, PCA, PCR, PLS (all four algorithms), RobustPCA and RobustPLS
+  at `Alpha=1`, the T² and Q limits of `sampleDiagnostics`, weighted
+  regression and classification metrics and the raw MCD support with
+  references computed from first principles by
+  `tests/fixtures/make_independent_grid_fixture.py` (Python standard
+  library only) on synthetic data in six regimes, including 1e-9 and 1e9
+  scale. Each output is compared relative to its own reference (1e-12 for
+  direct calculations, 1e-10 for latent models and quantiles).
+- Tests: `MCDObjectiveTest` enumerates all 1,287 eight-row subsets of the
+  contaminated set and requires FAST-MCD to return the unique minimum
+  determinant support, with its consistency factors, reweighting and
+  distances against two-dimensional closed forms. `LatentGeometryTest`
+  checks three-component, two-response PLS against each solver's own
+  definition (SIMPLS: covariance maximized under orthogonal scores; IKPLS
+  1 and 2 and DSPLS: NIPALS PLS2) on every grid regime, and RobustPCA and
+  RobustPLS at `Alpha=0.75` against a known exact plane with off-plane
+  anomalies. The fixture generator gains optional `--libraries` (NumPy,
+  SciPy, scikit-learn) and `--statsmodels` cross-checks; no test needs
+  Python.
+- CI (developer tooling, not shipped): opt-in layout tracing.
+  `tools/probeAppLayout(..., Trace=FOLDER)` keeps every settle frame, a
+  per-attempt export log, a settle summary, the compared layouts and late
+  captures of a differing open; `Show=true` makes the window visible.
+  `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options
+  the tools behave as before.
 
 ### Changed
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
@@ -53,6 +80,19 @@ All notable changes to **PATworks** are documented in this file.
 - Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
   of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
   the generation check with `assumeTrue` when no Python 3 is found.
+- Tests run on a clean checkout and leave no files behind: persistence,
+  report, import and entry-point tests that wrote scratch files under
+  `artifacts/` (some assuming that folder already existed, such as
+  `MissingDataExpansionTest`, `MultiwayCPExpansionTest`,
+  `IntervalSelectionExpansionTest` and `RegistrationHandoffExpansionTest`)
+  now use a `TemporaryFolderFixture`. Deliberate CI outputs (layout
+  captures, app timings, help-contract and review reports) still go to
+  `artifacts/`.
+- Workbench study export and replay fingerprint their data much faster on
+  Windows: `app.internal.studyHash` uses the .NET SHA-256 provider there,
+  as `internal.handoffFileHash` already does, and falls back to Java and
+  then the portable implementation when a runtime is unavailable. Digests
+  are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
 - Regression metrics no longer depend on the units or on a large common

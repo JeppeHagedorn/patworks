@@ -248,6 +248,17 @@ share of the pixels (`Resize.ChangedShare`); above 2 % with every capture
 settled the state fails, and with a capture that never settled the check is
 only reported (`unsettled`).
 
+To investigate an intermittent layout difference on a machine with a
+display, `tools/probeAppLayout(STATE, Trace=FOLDER)` keeps a trace of every
+open in a new subfolder of FOLDER (choose one outside the repository, for
+example under `tempdir`): every settle frame, `attempts.csv` (each
+`exportapp` attempt with its time and error identifier), `settle.csv`
+(frames, consecutive matches and whether each phase settled) and
+`layout.mat`; an open that differs by more than 2 % is also captured about
+1, 3 and 8 s later (`late.csv`) without changing its verdict. `Show=true`
+makes the window visible. Tracing is opt-in: CI never passes `Trace`, so
+its captures, timings and verdicts are those of the untraced tool.
+
 A state that fails is recorded in the manifest and on the contact sheet, the
 other states still run, the folder is uploaded (artifact `app-gallery`, kept
 14 days) and then the job fails. A new state is one `appGallery.entry` line in
