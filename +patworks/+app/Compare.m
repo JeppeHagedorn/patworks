@@ -1635,7 +1635,11 @@ classdef Compare < patworks.app.internal.AppWindow
 
         function buildPlots(obj)
             T = patworks.app.internal.AppTheme;
-            area = uigridlayout(obj.Layout.Plots, [2 1], 'RowHeight', {leaderboardHeight(0), '1x'}, ...
+            % The leaderboard as tall as its rows from the start: a height
+            % changed in the first draw left the legends below measured
+            % for the old size (stretched boxes and rows).
+            rowCount = numel(obj.Recipes) * numel(obj.State.Estimators);
+            area = uigridlayout(obj.Layout.Plots, [2 1], 'RowHeight', {leaderboardHeight(rowCount), '1x'}, ...
                 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background);
             obj.Layout.Board = area;
             obj.UI.Table = uitable(area, 'Tag', 'Leaderboard', 'RowName', {}, 'SelectionType', 'row', ...

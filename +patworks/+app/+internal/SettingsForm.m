@@ -31,8 +31,10 @@ classdef SettingsForm < handle
     %       EmptyText - text shown when no key is shown (show(F, "", [], []))
     %       Columns   - 1 (default): one option per row; 2: two options
     %                   side by side per row (label, control, label,
-    %                   control), half as tall, for a long form in a
-    %                   short sidebar
+    %                   control), about half as tall, for a long form in a
+    %                   short sidebar; a drop-down, or a number of six or
+    %                   more digits when the form is built, takes a row of
+    %                   its own
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -129,7 +131,7 @@ classdef SettingsForm < handle
                 obj.Empty.Visible = matlab.lang.OnOffSwitchState(key == "");
                 if key ~= ""
                     if ~isKey(obj.Forms, char(key))
-                        obj.Forms(char(key)) = obj.build(key, specs);
+                        obj.Forms(char(key)) = obj.build(key, specs, values);
                     end
                     form = obj.Forms(char(key));
                     form.Grid.Visible = 'on';
@@ -172,12 +174,13 @@ classdef SettingsForm < handle
     end
 
     methods (Access = private)
-        function form = build(obj, key, specs)
+        function form = build(obj, key, specs, values)
             % One labelled control per option, in a grid of its own.
             T = patworks.app.internal.AppTheme;
             specs = reshape(specs, 1, []);
             per = obj.Columns;
-            count = max(1, ceil(numel(specs) / per));
+            [rows, columns, wide] = placement(specs, values, per);
+            count = max([1, rows]);
             widths = {120, '1x'};
             if per == 2
                 widths = {'fit', '1x', 'fit', '1x'};
@@ -202,8 +205,8 @@ classdef SettingsForm < handle
                 if spec.Kind == "power10"
                     label = "log10 " + spec.Name;
                 end
-                row = ceil(index / per);
-                column = 2 * mod(index - 1, per) + 1;
+                row = rows(index);
+                column = columns(index);
                 labelControl = uilabel(grid, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
                 labelControl.Layout.Row = row;
                 labelControl.Layout.Column = column;
@@ -225,6 +228,9 @@ classdef SettingsForm < handle
                 end
                 control.Layout.Row = row;
                 control.Layout.Column = column + 1;
+                if wide(index)
+                    control.Layout.Column = [2 2 * per];
+                end
                 set(control, 'Tag', "option:" + spec.Name, 'Interruptible', 'off', ...
                     'ValueChangedFcn', @(source, ~) obj.onEdited(source, spec));
                 controls.(spec.Name) = control;
@@ -256,6 +262,44 @@ classdef SettingsForm < handle
             if ~isempty(obj.Callback)
                 obj.Callback(spec.Name, value);
             end
+        end
+    end
+end
+
+function [rows, columns, wide] = placement(specs, values, per)
+    % Row and first column of each option. With two per row, a drop-down
+    % or a number of six or more digits takes a row of its own; the
+    % others fill the free half of the last row left half-full.
+    n = numel(specs);
+    rows = zeros(1, n);
+    columns = ones(1, n);
+    wide = false(1, n);
+    row = 0;
+    halfRow = 0;   % a row whose right half is free
+    for k = 1:n
+        if per == 1
+            row = row + 1;
+            rows(k) = row;
+            continue
+        end
+        spec = specs(k);
+        value = [];
+        if isstruct(values) && isfield(values, spec.Name)
+            value = values.(spec.Name);
+        end
+        wide(k) = spec.Kind == "choice" || ...
+            (isnumeric(value) && isscalar(value) && isfinite(value) && abs(value) >= 1e5);
+        if wide(k)
+            row = row + 1;
+            rows(k) = row;
+        elseif halfRow > 0
+            rows(k) = halfRow;
+            columns(k) = 3;
+            halfRow = 0;
+        else
+            row = row + 1;
+            rows(k) = row;
+            halfRow = row;
         end
     end
 end

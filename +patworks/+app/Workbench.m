@@ -963,9 +963,16 @@ classdef Workbench < patworks.app.internal.AppWindow
                 name = uilabel(side, 'Text', sprintf(' %d  %s', k, entry.Short), 'FontName', T.FontName, ...
                     'FontWeight', 'bold', 'FontColor', T.Text, 'Tag', char("StageName_" + entry.Key), ...
                     'Tooltip', char(entry.Label));
-                name.Layout.Row = row;
-                name.Layout.Column = 1;
                 labels = entry.Buttons;
+                name.Layout.Row = row;
+                % Up to the first button: a row with fewer buttons keeps
+                % the width the Model row's three take from the others.
+                last = max(1, 4 - numel(labels));
+                if last > 1
+                    name.Layout.Column = [1 last];
+                else
+                    name.Layout.Column = 1;
+                end
                 buttons = cell(1, numel(labels));
                 tips = strings(1, numel(labels));
                 for b = 1:numel(labels)
