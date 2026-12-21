@@ -186,6 +186,18 @@ classdef OptionContractTest < matlab.unittest.TestCase
                 identifier = string(problem.identifier);
                 detail = string(problem.message);
             end
+            if identifier == "MATLAB:TooManyOutputs"
+                % An entry without outputs (patworks.app.Workbench.importData):
+                % called again without asking for one.
+                identifier = string(missing);
+                detail = "";
+                try
+                    feval(target, args{:}, extra{:});
+                catch problem
+                    identifier = string(problem.identifier);
+                    detail = string(problem.message);
+                end
+            end
         end
 
         function target = callTarget(entry)

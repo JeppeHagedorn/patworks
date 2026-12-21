@@ -1,5 +1,5 @@
 classdef Compare < patworks.app.internal.AppWindow
-    %Compare - Cross-validate several preprocessing recipes × models on the same splits and pick one
+    %Compare - Cross-validate preprocessing recipes × models on the same splits
     %   APP = patworks.app.Compare(D) opens a window on a patworks.SpectralData
     %   D that compares candidates: every preprocessing recipe of a small
     %   set (none, SNV, MSC, a Savitzky-Golay first derivative and SNV
@@ -1900,16 +1900,19 @@ classdef Compare < patworks.app.internal.AppWindow
             g.Lines(end+1) = key;
             handles(end+1) = key;
             labels(end+1) = "Chosen value";
-            % Above the plot, in rows, so the curves keep the whole axes.
+            % Inside the plot, top right, in two columns (the curves fall
+            % to the right): an outside legend in this row of tiles is
+            % measured by the tiled layout and upset the legend of the
+            % predictions beside it (as in the Model window).
             if isempty(g.Legend) || ~isvalid(g.Legend)
-                g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northoutside', 'Box', 'off', ...
+                g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northeast', 'Box', 'off', ...
                     'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2, ...
-                    'NumColumns', min(numel(handles), 3));
+                    'NumColumns', min(numel(handles), 2));
                 patworks.plotting.internal.enableInteractiveLegend(g.Legend);
             else
                 g.Legend.PlotChildren = handles;
                 g.Legend.String = cellstr(labels);
-                g.Legend.NumColumns = min(numel(handles), 3);
+                g.Legend.NumColumns = min(numel(handles), 2);
                 g.Legend.Visible = 'on';
             end
             delete(previous(isgraphics(previous)));
@@ -1926,7 +1929,8 @@ classdef Compare < patworks.app.internal.AppWindow
                 g.Prompt.Visible = 'off';
                 values = cell2mat(curves(:));
                 ax.YLimMode = 'manual';
-                ax.YLim = [0, 1.08 * max(values(:), [], 'omitnan')];
+                % Headroom for the two-column legend above the curves.
+                ax.YLim = [0, 1.4 * max(values(:), [], 'omitnan')];
             else
                 g.Prompt.String = {'Run cross-validation (R)', sprintf('%d candidates, the same %d splits', ...
                     numel(obj.Recipes) * numel(state.Estimators), numel(obj.Splits))};

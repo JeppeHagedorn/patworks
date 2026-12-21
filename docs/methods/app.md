@@ -9,7 +9,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`Classification`](../../+patworks/+app/Classification.m) | class | Choose a classifier and its tuning value by cross-validation | `Curation`, `Recipe`, `Splits`, `Estimator`, `Axis`, `Test`, `TestLabels`, `VariableName`, and 5 more |
-| [`Compare`](../../+patworks/+app/Compare.m) | class | Cross-validate several preprocessing recipes × models on the same splits and pick one | `Recipes`, `RecipeNames`, `Estimators`, `Rule`, `YName`, `Restore`, `Title`, `Position`, and 1 more |
+| [`Compare`](../../+patworks/+app/Compare.m) | class | Cross-validate preprocessing recipes × models on the same splits | `Recipes`, `RecipeNames`, `Estimators`, `Rule`, `YName`, `Restore`, `Title`, `Position`, and 1 more |
 | [`CVScheme`](../../+patworks/+app/CVScheme.m) | class | Choose and inspect a cross-validation scheme before it is used | `Method`, `NumFolds`, `NumRepeats`, `Seed`, `BlockSize`, `TestFraction`, `Gap`, `InitialTrainSize`, and 12 more |
 | [`Data`](../../+patworks/+app/Data.m) | class | First look at spectra: cut axis ranges and exclude spectra by hand | `Curation`, `Axis`, `LineBudget`, `IdleDelay`, `VariableName`, `Restore`, `Title`, `Position`, and 1 more |
 | [`Diagnostics`](../../+patworks/+app/Diagnostics.m) | class | Look inside one fitted model: residuals, influence, its parameters, explanations | `Response`, `Confidence`, `Curation`, `Estimator`, `StepNames`, `Recipe`, `Splits`, `Model`, and 8 more |

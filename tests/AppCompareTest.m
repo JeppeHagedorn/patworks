@@ -203,10 +203,10 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.IsRunning);
         end
 
-        function curvesLegendIsOneObjectAboveThePlot(testCase)
+        function curvesLegendIsOneObjectInThePlot(testCase)
             % The CV-curve legend is made once and its entries swapped in
-            % place on every redraw, above the plot in up to three columns;
-            % the curves keep the axes (1.08 x the highest RMSECV).
+            % place on every redraw, inside the plot at the top right in
+            % two columns, with headroom above the curves (1.4 x).
             [data, ~] = beer();
             app = testCase.launch(data);
             legendShown = app.Axes.Curves.Legend;
@@ -217,8 +217,8 @@ classdef AppCompareTest < matlab.unittest.TestCase
             app.selectCandidate("SNV", "PLS");
             testCase.verifySameHandle(app.Axes.Curves.Legend, legendShown);
             testCase.verifyEqual(string(legendShown.Visible), "on");
-            testCase.verifyEqual(string(legendShown.Location), "northoutside");
-            testCase.verifyEqual(legendShown.NumColumns, 3);
+            testCase.verifyEqual(string(legendShown.Location), "northeast");
+            testCase.verifyEqual(legendShown.NumColumns, 2);
             testCase.verifyEqual(string(legendShown.String), ...
                 [app.RecipeNames(1:2), "RMSEC", app.RecipeNames(3:end), "Chosen value"]);
             testCase.verifyTrue(all(isvalid(legendShown.PlotChildren)));
@@ -229,8 +229,8 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isvalid(legendShown.PlotChildren)));
             drawn = findall(app.Axes.Curves, 'Tag', 'CandidateCurve');
             highest = max(arrayfun(@(h) max(h.YData), drawn));
-            testCase.verifyGreaterThanOrEqual(app.Axes.Curves.YLim(2), 1.08 * highest * (1 - 1e-12));
-            testCase.verifyLessThan(app.Axes.Curves.YLim(2), 1.5 * highest, 'No room left for a legend inside.');
+            testCase.verifyGreaterThanOrEqual(app.Axes.Curves.YLim(2), 1.4 * highest * (1 - 1e-12));
+            testCase.verifyLessThan(app.Axes.Curves.YLim(2), 1.75 * highest, 'Less headroom than before.');
         end
 
         function helpAndNavigationFollowTheSharedWindow(testCase)
