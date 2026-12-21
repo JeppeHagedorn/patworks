@@ -42,7 +42,7 @@ rmse = sqrt(mean((pred-y(~train)).^2,1));
 disp(array2table(rmse,VariableNames=[&quot;Complete&quot;,&quot;TSR&quot;,&quot;PMP&quot;]))
 hiddenRMSE = sqrt(mean((rebuilt(:,lost)-known(:,lost)).^2,&quot;all&quot;));
 disp(hiddenRMSE)</code></pre>
-<p>With this grid, the extract errors are about 0.196, 0.226 and 0.241 degrees Plato. The last number printed is an absorbance error. Compare each error with a limit in its own units. To test a different detector fault, change <code>lost</code> and repeat on the same validation rows. An entire lost response-bearing band can leave a finite prediction with very little predictive value.</p>
+<p>With this grid, the extract errors are about 0.196, 0.226 and 0.241 degrees Plato. Ten beers give a very uncertain error, and these ten happen to be easy: the same model fits its 30 training beers with an error of about 0.59, and rotating the validation role through all four groups of ten gives about 0.69. Read the gapped errors relative to the complete one on the same rows (about 1.15 times for TSR and 1.23 for PMP), and judge an absolute limit on a larger validation set. The last number printed is an absorbance error. Compare each error with a limit in its own units. To test a different detector fault, change <code>lost</code> and repeat on the same validation rows. An entire lost response-bearing band can leave a finite prediction with very little predictive value.</p>
 <h2 id="check-a-calibration-fit">Check a calibration fit</h2>
 <p>Choose fewer components than <code>min(n-1,p)</code>. Iterative imputation starts with column means and updates the gaps from the model's reconstruction. Inspect the convergence diagnostics before using the result. The following practice fit uses only training rows.</p>
 <pre><code class="language-matlab">a = x(train,:);
@@ -69,7 +69,7 @@ cv = patworks.modelSelection.imputedCrossValidate( ...
     FoldIDs=fold,Imputer=patworks.preprocessing.FittedImputer(Strategy=&quot;mean&quot;), ...
     Scoring=&quot;rmse&quot;,NJobs=1);
 disp(cv.Score)</code></pre>
-<p>For the full comparison, run <code>beerImputationCheck</code>. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.</p>
+<p>For the full comparison, run <code>beerImputationCheck</code>. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error, and both gapped errors are at or below the cross-validated error on complete spectra (0.891 and 0.931 against 0.935 degrees Plato): the gaps do not measurably worsen prediction here. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.</p>
 <h2 id="when-a-reference-is-missing">When a reference is missing</h2>
 <p><code>MissingY=&quot;omit&quot;</code> drops a row from calibration if <strong>any</strong> response in that row is missing. For multiple analytes, check how many usable assays this discards. Separate models may retain more information. A prediction on an unassayed specimen cannot be counted as a validation result.</p>
 <pre><code class="language-matlab">reference = y(train);

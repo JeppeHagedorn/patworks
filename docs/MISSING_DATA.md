@@ -43,7 +43,7 @@ hiddenRMSE = sqrt(mean((rebuilt(:,lost)-known(:,lost)).^2,"all"));
 disp(hiddenRMSE)
 ```
 
-With this grid, the extract errors are about 0.196, 0.226 and 0.241 degrees Plato. The last number printed is an absorbance error. Compare each error with a limit in its own units. To test a different detector fault, change `lost` and repeat on the same validation rows. An entire lost response-bearing band can leave a finite prediction with very little predictive value.
+With this grid, the extract errors are about 0.196, 0.226 and 0.241 degrees Plato. Ten beers give a very uncertain error, and these ten happen to be easy: the same model fits its 30 training beers with an error of about 0.59, and rotating the validation role through all four groups of ten gives about 0.69. Read the gapped errors relative to the complete one on the same rows (about 1.15 times for TSR and 1.23 for PMP), and judge an absolute limit on a larger validation set. The last number printed is an absorbance error. Compare each error with a limit in its own units. To test a different detector fault, change `lost` and repeat on the same validation rows. An entire lost response-bearing band can leave a finite prediction with very little predictive value.
 
 ## Check a calibration fit
 
@@ -82,7 +82,7 @@ cv = patworks.modelSelection.imputedCrossValidate( ...
 disp(cv.Score)
 ```
 
-For the full comparison, run `beerImputationCheck`. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.
+For the full comparison, run `beerImputationCheck`. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error, and both gapped errors are at or below the cross-validated error on complete spectra (0.891 and 0.931 against 0.935 degrees Plato): the gaps do not measurably worsen prediction here. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.
 
 ## When a reference is missing
 

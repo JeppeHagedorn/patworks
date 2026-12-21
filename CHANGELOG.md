@@ -10,13 +10,25 @@ All notable changes to **PATworks** are documented in this file.
   `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
   for eight scattered against eight adjacent hidden channels, and
   `beerImputationCheck` compares training-only column means with PCA-EM
-  fills inside five folds (PCA reconstructs the hidden absorbances about 21
-  times better, yet the pooled out-of-fold extract RMSE is 0.931 against
-  0.891 °Plato). `LearnMissingDataTest` recomputes both independently. New
+  fills inside five folds against a complete-spectrum control (PCA
+  reconstructs the hidden absorbances about 21 times better; the pooled
+  out-of-fold extract RMSEs, 0.891 mean fill, 0.931 PCA fill and 0.935
+  complete °Plato, show no measurable cost of the gaps). `beerMissingBands`
+  reports its ten validation beers next to the training fit and the error
+  rotated over all four groups of ten, and compares the gaps as ratios to
+  the complete-spectrum error on the same rows. `LearnMissingDataTest` pins
+  the quoted numbers and recomputes each lesson's predictions and errors
+  from the same splits with its own fits. New
   guide `docs/MISSING_DATA.md` (gaps in new spectra, in calibration X and in
   Y; convergence checks; identifiers) and a Learn finder `docs/LEARN.md`,
   generated from the curriculum and the lesson table by
-  `tools/learnCatalogue.py`. The usage skill gains a `missing-data` module,
+  `tools/learnCatalogue.py`. The usage skill gains a `missing-data` module
+  (including which `Pipeline` first steps pass NaN), `readable-scripts`
+  carries its own example script that follows every rule (header,
+  `settings`, `%%` sections, one seed, one MAT file), the router names the
+  Classification window again, and `SkillExamplesTest` now requires each
+  trial request's main module among the three best-matching router rows
+  (with routing-only missing-data requests in `tasks.json`),
   and `tools/skillContext.py` prints the router with the modules a task
   needs (or recounts the saved trial's reading volume).
 - **Companion usage skills** (shipped, stand-alone): `skills/patworks-grouped-validation`

@@ -4,7 +4,7 @@
 
 Fit on complete training rows. Keep the covariance factor to use trimmed
 score regression (TSR). Use `transform` for PCA scores and `predict` for
-a PLS response. This exercise masks a calibration subset for validation.
+a PLS response.
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -29,7 +29,7 @@ coverage before using the prediction.
 ## Calibration spectra have gaps
 
 For column means, learn the fill values separately inside each fold.
-Supply an unfitted estimator. This example uses independent beer samples.
+Supply an unfitted estimator.
 
 ```matlab
 d = patworks.datasets.load("beer");
@@ -51,6 +51,10 @@ and try another strategy. Raising `MaxIterations` can worsen the
 estimates. `crossValidate` keeps such folds and records `EMConverged`;
 `gridSearch` and `randomSearch` reject the candidate unless
 `AllowNonconvergedEM=true`. EM fits default to TSR for new gaps.
+
+A `Pipeline` passes NaN only when its first step is a `FittedImputer` or
+a PCA, PLS or PLSDA with `MissingX="em"`. SNV and other steps reject NaN:
+put them after the imputer.
 
 ## Reference values are missing
 

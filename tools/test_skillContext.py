@@ -58,8 +58,10 @@ class RoutingTableTest(unittest.TestCase):
         rows = re.findall(r"(?m)^\|\s*([^|\n]+?)\s*\|\s*\[[\w-]+\]\(references/([\w-]+)\.md\)", router)
         names = [name for _, name in rows]
         words = [self.words(text) for text, _ in rows]
-        tasks = json.loads((context.ROOT / "tests" / "fixtures" / "skillTrials" / "tasks.json")
-                           .read_text(encoding="utf-8"))["tasks"]
+        plan = json.loads((context.ROOT / "tests" / "fixtures" / "skillTrials" / "tasks.json")
+                          .read_text(encoding="utf-8"))
+        tasks = plan["tasks"] + plan["routingOnly"]
+        self.assertIn("missing-data", [task["modules"][0] for task in tasks])
         for task in tasks:
             with self.subTest(task=task["id"]):
                 modules = task["modules"]
@@ -68,4 +70,4 @@ class RoutingTableTest(unittest.TestCase):
                 scores = [len(w & request) for w in words]
                 self.assertGreater(scores[names.index(modules[0])], 0)
                 ranks = [1 + sum(other > s for other in scores) for s in scores]
-                self.assertLessEqual(min(r for r, n in zip(ranks, names) if n in modules), 3)
+                self.assertLessEqual(ranks[names.index(modules[0])], 3)

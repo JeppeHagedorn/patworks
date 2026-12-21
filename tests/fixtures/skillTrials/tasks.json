@@ -133,7 +133,8 @@
       "modules": [
         "calibration",
         "data",
-        "diagnostics"
+        "diagnostics",
+        "missing-data"
       ]
     },
     {
@@ -151,5 +152,24 @@
       ]
     }
   ],
-  "probeNote": "A task with probe=true asks for something the skill only points to (advanced.md). Its script is run and the outcome is printed, but it cannot fail the test: it measures where the skill ends."
+  "probeNote": "A task with probe=true asks for something the skill only points to (advanced.md). Its script is run and the outcome is printed, but it cannot fail the test: it measures where the skill ends.",
+  "routingOnlyNote": "Requests in routingOnly have no generated script yet: only the routing rule of SkillExamplesTest/trialTasksFindTheirModule checks them.",
+  "routingOnly": [
+    {
+      "id": "predictWithMissingBand",
+      "prompt": "After a detector fault some new beer spectra are missing a band of eight wavelengths (the readings are NaN). Fit a PLS model with 3 latent variables on the complete calibration spectra, predict extract for the incomplete test spectra, and compare the error with the same model on the complete test spectra.",
+      "modules": [
+        "missing-data",
+        "calibration"
+      ]
+    },
+    {
+      "id": "imputeCalibrationGaps",
+      "prompt": "My calibration spectra have NaN readings scattered across the matrix. Cross-validate a PLS model with 3 latent variables so that the missing values are filled inside each training fold only, and report RMSECV.",
+      "modules": [
+        "missing-data",
+        "validation"
+      ]
+    }
+  ]
 }

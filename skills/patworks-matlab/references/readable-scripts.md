@@ -1,53 +1,64 @@
 # Readable, reproducible scripts
 
-Use this checklist to review a script. For a full working example see
-[calibration](calibration.md). A reader should be able to repeat the
-analysis with the same data, settings and splits.
+Use this checklist to review a script. The example below follows every
+rule: a reader can repeat it with the same data, settings and splits.
 
 ## The rules
 
-1. **Header** (comments): purpose, data (what, how many samples, units), how
-   the split was made, outputs, requirements.
-2. **Settings at the top.** Every number a reader might change (components,
-   folds, seeds, ranges, file names) appears once, in `settings`, with its
-   meaning or unit. No unexplained numbers further down.
-3. **One `%%` section per step**, titled by what it does: load and split,
-   define the model, cross-validate and fit, evaluate, save.
-4. **Split before fitting.** The test set is defined when loading and next
-   appears in the evaluation, once.
+1. **Header** (comments): purpose, data (what, how many samples, units),
+   split, outputs, requirements.
+2. **Settings at the top.** Every number a reader might change
+   (components, folds, seeds, ranges, file names) appears once, in
+   `settings`, with its meaning or unit.
+3. **One `%%` section per step**, titled by what it does.
+4. **Split before fitting.** Every `fit` sees calibration samples only;
+   the test set next appears in the evaluation, once.
 5. **Explicit seeds.** `Seed=settings.Seed` to every function that
-   shuffles; random numbers drawn by the script come from its own stream
-   (below), not the global one.
-6. **Names say what a value is** (`rmsecv`, `calSpectra`, `numComponents`;
-   not `r`, `X2`, `tmp`). Errors are named RMSEC, RMSECV or RMSEP for how
-   they were computed, printed with units.
+   shuffles; draw your own random numbers from
+   `RandStream("twister", Seed=settings.Seed)`.
+6. **Names say what a value is** (`rmsecv`, `calSpectra`; not `r`, `X2`).
+   Name errors RMSEC, RMSECV or RMSEP for how they were computed; print
+   units.
 7. **Save what is needed to rerun**: `settings`, `results` and the fitted
    `model` in one MAT file; figures as files.
-8. **Plain code.** A script unless asked. No `clear`, `clc` or `close all`
-   (they destroy the caller's work); no `try`/`catch` around analysis (an
-   error should stop the script); nothing the purpose does not need.
+8. **Plain code.** No `clear`, `clc` or `close all`; no `try`/`catch`
+   around analysis; no line the purpose does not need.
 9. **Comments say why, not what**: `% above 1330 nm water absorbs nearly
    all light`, not `% fit the model`.
 
-## Output folder and seeded random numbers
+## A script that follows the rules
 
 ```matlab
-settings.Seed         = 1;
-settings.OutputFolder = "results";
+%% Beer extract: SNV + PLS calibration
+% Purpose: predict extract from NIR spectra. Data: bundled beer study,
+% 40 calibration and 20 test beers. Split: the study's test set, used
+% once; 5-fold CV inside calibration. Outputs: results.mat.
+% Requires: PATworks only.
 
-if ~isfolder(settings.OutputFolder), mkdir(settings.OutputFolder); end
-stream = RandStream("twister", Seed=settings.Seed);
-noise  = 0.01 * randn(stream, 5, 3);   % same numbers on every run
+%% Settings
+settings.NumComponents = 4;   % PLS latent variables
+settings.NumFolds = 5;        % cross-validation folds
+settings.Seed = 1;            % fold assignment
 
-provenance = struct("Created", string(datetime("now")), "MATLAB", string(version), ...
-    "PATworks", patworks.version);
-save(fullfile(settings.OutputFolder, "results.mat"), "settings", "provenance", "noise");
+%% Load and split
+data = patworks.datasets.load("beer");
+cal = data.role("calibration");
+test = data.role("test");
+
+%% Cross-validate and fit SNV + PLS
+template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
+    patworks.regression.PLS(NumComponents=settings.NumComponents)});
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    NumFolds=settings.NumFolds, Seed=settings.Seed);
+cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits);
+results.RMSECV = cv.Score;
+model = fit(template, cal);
+
+%% Evaluate on the test set, once
+results.RMSEP = patworks.metrics.rmse(test.Y, predict(model, test));
+fprintf("RMSECV %.3f, RMSEP %.3f %s\n", results.RMSECV, results.RMSEP, ...
+    cal.ResponseUnits(1));
+
+%% Save what is needed to rerun
+save("results.mat", "settings", "results", "model");
 ```
-
-## Checklist before handing a script over
-
-- Does every `fit` see calibration samples only, and is everything that
-  learns from data inside the cross-validated pipeline?
-- Is each error named for how it was computed, with units?
-- Same numbers when run twice? Components changeable in ten seconds?
-- Any line the stated purpose does not need? Remove it.

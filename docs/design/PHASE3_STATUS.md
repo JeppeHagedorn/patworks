@@ -516,14 +516,16 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   start and a bounded iteration. Model selection now rejects non-converged
   EM folds (`patworks:modelSelection:EMNotConverged`), which is the
   current safeguard.
-  On real spectra the picture is mixed: in the Learn lesson
+  On real spectra the beer lesson shows no difference either way: in
   `beerImputationCheck` (40 calibration beers, one cell in nineteen hidden,
   five folds, three-component PLS with TSR on gapped validation rows) the
   PCA fill reconstructed the hidden training absorbances about 21 times
-  better than the column mean (RMSE 0.00185 against 0.0381) yet gave the
-  larger pooled out-of-fold extract RMSE (0.931 against 0.891 °Plato). So
-  PCA-EM-then-PLS is not a default without a nested comparison on real
-  spectra with gaps.
+  better than the column mean (RMSE 0.00185 against 0.0381), and the pooled
+  out-of-fold extract RMSEs (0.931 PCA fill, 0.891 mean fill, 0.935 on
+  complete spectra, °Plato) show that these gaps do not measurably worsen
+  prediction. That is no evidence against PCA-EM-then-PLS, and none for it:
+  it needs a nested comparison on real spectra with larger gaps before it
+  becomes an option or a default.
 - Cleanup left from the external Learn review (`CandidateFutures` and
   `mustBeNJobs` were removed in wave 5): migrate `candidatePool`
   (`ParallelPolicyTest`, `tools/benchmarkSearchExecution.m`) to the shared

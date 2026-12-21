@@ -167,11 +167,11 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
 
         function trialTasksFindTheirModule(testCase)
             % Each small-model trial task (tests/fixtures/skillTrials/
-            % tasks.json) lists the modules it needs, the main one first.
-            % The router routes every one of them, the main module's row
-            % shares a word with the request, and one of the task's
-            % modules is among the three rows sharing the most words with
-            % it: a deterministic stand-in for a small model's choice
+            % tasks.json, its tasks and its routingOnly requests) lists the
+            % modules it needs, the main one first. The router routes every
+            % one of them, and the main module's row shares a word with the
+            % request and is among the three rows sharing the most words
+            % with it: a deterministic stand-in for a small model's choice
             % (tools/test_skillContext.py applies the same rule).
             router = fileread(fullfile(testCase.Skill, "SKILL.md"));
             rows = regexp(router, '^\|\s*([^|\n]+?)\s*\|\s*\[[\w-]+\]\(references/([\w-]+)\.md\)', ...
@@ -185,6 +185,13 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             if isstruct(tasks)
                 tasks = num2cell(tasks);
             end
+            extra = plan.routingOnly;
+            if isstruct(extra)
+                extra = num2cell(extra);
+            end
+            tasks = [reshape(tasks, 1, []), reshape(extra, 1, [])];
+            testCase.verifyTrue(any(cellfun(@(t) string(t.modules{1}) == "missing-data", tasks)), ...
+                "No trial request has missing-data as its main module");
             for k = 1:numel(tasks)
                 task = tasks{k};
                 testCase.assertTrue(isfield(task, 'modules'), task.id + " lists no modules");
@@ -196,8 +203,9 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
                 testCase.verifyGreaterThan(sum(scores(names == modules(1))), 0, ...
                     task.id + ": the router row of " + modules(1) + " shares no word with the request");
                 ranks = arrayfun(@(value) 1 + nnz(scores > value), scores);
-                testCase.verifyLessThanOrEqual(min([ranks(ismember(names, modules)), Inf]), 3, ...
-                    task.id + ": none of its modules is among the three best-matching router rows");
+                testCase.verifyLessThanOrEqual(ranks(names == modules(1)), 3, ...
+                    task.id + ": its main module " + modules(1) + ...
+                    " is not among the three best-matching router rows");
             end
         end
 

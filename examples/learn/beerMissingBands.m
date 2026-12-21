@@ -51,15 +51,31 @@ comparison = table(pattern,predictionError(:,1),predictionError(:,2), ...
 disp(comparison)
 %%
 %[text] ## 4. Would you release the prediction?
-%[text] Compare the extract errors with the same model on complete spectra and with predicting the training mean. A small reconstruction error in absorbance does not establish an acceptable error in degrees Plato. Use an application limit chosen independently of these ten beers.
+%[text] Compare the extract errors with the same model on complete spectra and with predicting the training mean. A small reconstruction error in absorbance does not establish an acceptable error in degrees Plato. Ten beers also give a very uncertain error, so compare it with the fit to the training beers and with the error when the validation role rotates through all four groups of ten.
 completeRMSE = sqrt(mean((predict(pls,xKnown)-yKnown).^2));
+trainingRMSE = sqrt(mean((predict(pls,xTrain)-yTrain).^2));
 meanRMSE = sqrt(mean((mean(yTrain)-yKnown).^2));
-disp(table(completeRMSE,meanRMSE))
-%[text] With these settings the two TSR extract errors are both about 0.23 degrees Plato, even though the block is harder for PCA to reconstruct. Would that change your decision if the application required an extract error below 0.21?
+group = mod((1:cal.NumSamples)',4);
+rotated = zeros(cal.NumSamples,1);
+for g = 0:3
+    out = group == g;
+    model = fit(patworks.regression.PLS(NumComponents=3),cal.X(~out,channels),cal.Y(~out));
+    rotated(out) = predict(model,cal.X(out,channels));
+end
+rotatedRMSE = sqrt(mean((rotated-cal.Y).^2));
+disp(table(completeRMSE,trainingRMSE,rotatedRMSE,meanRMSE))
+ratio = comparison{:,["Extract_TSR","Extract_PMP"]}/completeRMSE;
+relative = table(pattern,ratio(:,1),ratio(:,2), ...
+    VariableNames=["Pattern","TSR_vs_Complete","PMP_vs_Complete"]);
+disp(relative)
+%[text] These ten beers happen to be easy. Their complete-spectrum error, about 0.20 degrees Plato, is below the model's fit to its own 30 training beers (about 0.59). When every beer is predicted once by a model fitted without its group, the pooled error is about 0.69, and the four groups alone range from 0.20 to 1.03. That spread is far larger than the gap between the methods, so ten beers cannot show whether a prediction meets an absolute limit such as 0.21 degrees Plato. Choose such a limit independently of these beers, and judge it on a larger validation set.
+%[text] The gapped and complete errors come from the same ten beers, so their ratio is the steadier comparison. With these settings TSR raises the extract error about 1.15 times for both gaps, even though the block is harder for PCA to reconstruct, and PMP about 1.23 times. Which number would you report, and which would you compare with the limit?
 learnResult = struct('Name',"beerMissingBands",'Status',"passed", ...
-    'Metrics',struct('CompleteRMSE',completeRMSE,'MeanRMSE',meanRMSE, ...
+    'Metrics',struct('CompleteRMSE',completeRMSE,'TrainingRMSE',trainingRMSE, ...
+    'RotatedRMSE',rotatedRMSE,'MeanRMSE',meanRMSE, ...
     'ValidationRows',nnz(validation),'HiddenPerRow',width), ...
-    'Comparison',comparison,'HiddenWavelengths',[wave(spread);wave(window)]);
+    'Comparison',comparison,'Relative',relative, ...
+    'HiddenWavelengths',[wave(spread);wave(window)]);
 %%
 %[text] ## Recap
 %[text] - Equal numbers of missing readings can hide different chemical information. Reproduce the detector fault you expect in use.
@@ -67,7 +83,7 @@ learnResult = struct('Name',"beerMissingBands",'Status',"passed", ...
 %%
 %[text] ## Try this
 %[text] - Move the block to the shortest wavelengths with `window = 1:width`. Rerun from section 2. Does the same method still have the smaller extract error?
-%[text] - Change `width` to 16. Compare errors with the training mean again. Keep the published test rows for a later independent check.
+%[text] - Change `width` to 16. Compare the ratios and the errors with the training mean again. Keep the published test rows for a later independent check.
 
 %[appendix]{"version":"1.0"}
 %---

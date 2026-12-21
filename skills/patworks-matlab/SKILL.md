@@ -5,8 +5,7 @@ description: Write MATLAB R2026b analysis scripts with PATworks - import, plot a
 
 # PATworks MATLAB
 
-For analysis scripts that *use* PATworks. To change the toolbox itself
-(source, tests, help) use the contributor skill `patworks-dev`.
+For analysis scripts that *use* PATworks, not for changing PATworks itself.
 
 ## Pick the module
 
@@ -17,8 +16,8 @@ Never open `scripts` (tooling, not help).
 | I need to… | Read |
 | --- | --- |
 | Plot or colour raw spectra; save figures | [plotting](references/plotting.md) |
-| Import a CSV, Excel, SPC, OPUS, JCAMP file; join lab results | [import-files](references/import-files.md) |
-| Select rows, instruments, ranges, targets; wrap a matrix | [data](references/data.md) |
+| Import CSV columns, Excel, SPC, OPUS, JCAMP files; join lab results | [import-files](references/import-files.md) |
+| Select samples, instruments, ranges, targets; wrap a matrix | [data](references/data.md) |
 | SNV, MSC, baseline, derivatives; compare preprocessing | [preprocessing](references/preprocessing.md) |
 | PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) |
 | Choose the number of components (LVs); screen preprocessing | [model-selection](references/model-selection.md) |
@@ -29,7 +28,7 @@ Never open `scripts` (tooling, not help).
 | PLS-DA classifier, instrument transfer, monitoring | [advanced](references/advanced.md) |
 | HTML report; save or hand over a model | [reporting](references/reporting.md) |
 | Data or preprocessing windows, headless | [apps](references/apps.md) |
-| Model, split, variable or PCA windows | [apps-modelling](references/apps-modelling.md) |
+| Model, split, variable, classifier or PCA windows | [apps-modelling](references/apps-modelling.md) |
 | Workbench; Diagnostics or Validation window | [apps-workflow](references/apps-workflow.md) |
 | Review or tidy a script | [readable-scripts](references/readable-scripts.md) |
 
