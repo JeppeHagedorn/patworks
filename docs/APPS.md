@@ -2135,7 +2135,7 @@ close(wb)                          % closes the Preprocessing window too
 
 `examples/ipadCheck.m` is a manual check of every window with a trackpad
 and keyboard, for example in MATLAB Online on an iPad. It opens Data,
-Preprocessing, CV scheme, Variable selection, Model, Explore,
+Preprocessing, CV scheme, Variable selection, Model, Compare, Explore,
 Classification, Diagnostics, Validation, Predict and the Workbench in turn on the
 bundled beer data (iris for Classification), times the call to the first
 drawn window with `tic`/`toc` against the 3 s open budget, and prints a

@@ -1635,8 +1635,9 @@ classdef Compare < patworks.app.internal.AppWindow
 
         function buildPlots(obj)
             T = patworks.app.internal.AppTheme;
-            area = uigridlayout(obj.Layout.Plots, [2 1], 'RowHeight', {'1x', '1.7x'}, ...
+            area = uigridlayout(obj.Layout.Plots, [2 1], 'RowHeight', {leaderboardHeight(0), '1x'}, ...
                 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            obj.Layout.Board = area;
             obj.UI.Table = uitable(area, 'Tag', 'Leaderboard', 'RowName', {}, 'SelectionType', 'row', ...
                 'Multiselect', 'off', 'FontSize', T.StatusFontSize, ...
                 'ColumnName', {'#', 'Recipe', 'Model', 'Value', 'RMSECV', 'RMSEC', 'R²CV', 'Bias', 'LVs', 'Status'}, ...
@@ -1768,6 +1769,10 @@ classdef Compare < patworks.app.internal.AppWindow
                     char(numberText(board.NumComponents(k))), char(status)};
             end
             uit = obj.UI.Table;
+            height = leaderboardHeight(count);
+            if ~isequal(obj.Layout.Board.RowHeight{1}, height)
+                obj.Layout.Board.RowHeight{1} = height;
+            end
             if ~isequal(cells, obj.TableCells)
                 obj.TableCells = cells;
                 uit.Data = cells;
@@ -1892,8 +1897,10 @@ classdef Compare < patworks.app.internal.AppWindow
             g.Lines(end+1) = key;
             handles(end+1) = key;
             labels(end+1) = "Chosen value";
-            g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northeast', 'Box', 'off', ...
-                'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2);
+            % Above the plot, in rows, so the curves keep the whole axes.
+            g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northoutside', 'Box', 'off', ...
+                'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2, ...
+                'NumColumns', min(numel(handles), 3));
             patworks.plotting.internal.enableInteractiveLegend(g.Legend);
             if entry.Tuning.Scale == "log"
                 ax.XScale = 'log';
@@ -1906,10 +1913,9 @@ classdef Compare < patworks.app.internal.AppWindow
             ax.XLabel.String = entry.Tuning.Label;
             if hasPoints
                 g.Prompt.Visible = 'off';
-                % Headroom above the curves for the legend inside the plot.
                 values = cell2mat(curves(:));
                 ax.YLimMode = 'manual';
-                ax.YLim = [0, 1.75 * max(values(:), [], 'omitnan')];
+                ax.YLim = [0, 1.08 * max(values(:), [], 'omitnan')];
             else
                 g.Prompt.String = {'Run cross-validation (R)', sprintf('%d candidates, the same %d splits', ...
                     numel(obj.Recipes) * numel(state.Estimators), numel(obj.Splits))};
@@ -2189,6 +2195,12 @@ function text = unitsText(units)
     if strlength(units) > 0
         text = " (" + units + ")";
     end
+end
+
+function pixels = leaderboardHeight(count)
+    % Header and border plus one row per candidate (at least three, at most
+    % ten shown; more scroll), so the plots get the rest of the height.
+    pixels = 30 + 22 * min(max(count, 3), 10);
 end
 
 function refill(cache, fields, keyField, valueField)

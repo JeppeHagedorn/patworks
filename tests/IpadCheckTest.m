@@ -18,7 +18,7 @@ classdef IpadCheckTest < matlab.unittest.TestCase
             before = findall(groot, 'Type', 'figure');
             testCase.addTeardown(@() delete(setdiff(findall(groot, 'Type', 'figure'), before)));
             report = ipadCheck(Visible="off", PauseBetweenSteps=false);
-            expected = ["Data" "Preprocessing" "CVScheme" "VariableSelection" "Model" ...
+            expected = ["Data" "Preprocessing" "CVScheme" "VariableSelection" "Model" "Compare" ...
                 "Explore" "Classification" "Diagnostics" "Validation" "Predict" "Workbench"];
             testCase.verifyClass(report, 'table');
             testCase.verifyEqual(report.Window, expected(:));
