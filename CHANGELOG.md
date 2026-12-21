@@ -14,8 +14,11 @@ All notable changes to **PATworks** are documented in this file.
   depend on the fitted count), and the earlier pipeline steps are still
   fitted inside each training fold. Scores, fold scores, out-of-fold
   predictions, ranks, errors, ties, factory call counts and the chosen
-  candidate are unchanged; candidates without such a partner run exactly as
-  before. It applies to serial searches (`NJobs=1`, or no Parallel
+  candidate are unchanged; candidates without such a partner run as before.
+  Shared candidates may call their factory in a different order, so
+  factories should be pure; factories that may hold state (nested
+  functions, handle-holding anonymous functions, `persistent` variables)
+  are never shared. It applies to serial searches (`NJobs=1`, or no Parallel
   Computing Toolbox) with `ErrorAction="record"`, `Algorithm` 1 or 2,
   double precision, `MissingX="error"`, complete numeric data and any
   scoring except `"model"`; `Results.Seconds` of shared candidates splits

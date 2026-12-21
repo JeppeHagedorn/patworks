@@ -64,8 +64,12 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       Pipeline ending in a PLS) apart from NumComponents share one fit
     %       per fold at the largest count, with the same results as separate
     %       fits; their Seconds split that fit's time. Other candidates run
-    %       as before. For the LV count alone, plsPathSearch is faster
-    %       (docs/MODEL_SELECTION.md).
+    %       as before. On that route factory calls may come in a different
+    %       order than one candidate at a time, so factories should be pure
+    %       functions of their settings and the fold's random stream (nested
+    %       functions, handle-holding anonymous functions and functions with
+    %       persistent variables are never shared). For the LV count alone,
+    %       plsPathSearch is faster (docs/MODEL_SELECTION.md).
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -255,36 +259,62 @@ function evaluated = sharedPathCandidates(factory, candidates, X, y, options, ex
     % runs as before) when the shared route does not apply. Rule: a serial
     % search that cannot start parallel folds (NJobs=1, or no Parallel
     % Computing Toolbox), ErrorAction="record", at least two candidates,
-    % complete real numeric X and Y. Each candidate's factory is called
+    % complete real numeric X and Y, and a factory that cannot carry state
+    % between calls (factoryMayHoldState: not a nested function, an
+    % anonymous function holding handles, or one with persistent
+    % variables). Candidates are taken in order: each factory is called
     % once under fold 1's stream (the probe, which stands in for its fold-1
-    % call, so every factory is called as often as before). Candidates
-    % whose probes share a componentPathTemplate key with at least one
-    % other run on shared paths (crossValidateCandidates); every other
-    % candidate runs evaluateCandidate exactly as before.
+    % call). A candidate whose probe is not a shared-path PLS is evaluated
+    % at once, as before, with the probe as its fold-1 call; one whose
+    % probe threw or installed a random stream of its own is evaluated at
+    % once on its own calls (one extra factory call). Candidates whose
+    % probes are shared-path PLS are deferred: those with a partner (the
+    % same componentPathTemplate key) run on shared paths
+    % (crossValidateCandidates), the others afterwards as before. Deferred
+    % candidates therefore call their factory in a different order than a
+    % search of one candidate at a time.
     evaluated = [];
     count = numel(candidates);
     if count < 2 || ~strcmp(options.ErrorAction, 'record') || ...
             ~patworks.modelSelection.internal.componentPathDispatch() || ...
             ~any(execution.Reason == ["explicit-serial", "serial-scope", "parallel-unavailable"]) || ...
             ~(isnumeric(X) && isreal(X) && ismatrix(X) && all(isfinite(X), 'all')) || ...
-            ~(isnumeric(y) && isreal(y) && ~isempty(y) && all(isfinite(y), 'all'))
+            ~(isnumeric(y) && isreal(y) && ~isempty(y) && all(isfinite(y), 'all')) || ...
+            factoryMayHoldState(factory)
         return
     end
     seed = mod(double(options.Seed), 4294967296);   % fold 1's stream
+    evaluated = cell(count, 1);
     builders = cell(1, count);
     keys = cell(1, count);
+    probeSeconds = zeros(1, count);
+    deferred = false(1, count);
     for index = 1:count
-        [builders{index}, model, untouched] = probedFactory(factory, candidates(index), seed);
+        started = tic;
+        [builders{index}, model, untouched, installed] = probedFactory(factory, candidates(index), seed);
+        probeSeconds(index) = toc(started);
+        if installed
+            % its own stream (or an error): the probe is discarded and its
+            % fold-1 call runs for real, as in a search without probes
+            evaluated{index} = ownCandidate(factory, candidates(index), X, y, options, probeSeconds(index));
+            continue
+        end
         if untouched && ~isempty(model)
             keys{index} = candidateKey(model);
         end
+        if isempty(keys{index})
+            evaluated{index} = ownCandidate(builders{index}, candidates(index), X, y, options, ...
+                probeSeconds(index));
+        else
+            deferred(index) = true;
+        end
     end
     shared = false(1, count);
-    for index = 1:count
-        if isempty(keys{index}) || shared(index)
+    for index = find(deferred)
+        if shared(index)
             continue
         end
-        same = find(cellfun(@(key) ~isempty(key) && isequaln(key, keys{index}), keys));
+        same = find(deferred & cellfun(@(key) ~isempty(key) && isequaln(key, keys{index}), keys));
         shared(same) = numel(same) > 1;
     end
 
@@ -303,19 +333,16 @@ function evaluated = sharedPathCandidates(factory, candidates, X, y, options, ex
             shared(:) = false;   % outside the rule after all: every candidate on its own
         end
     end
-    evaluated = cell(count, 1);
     sharedIndex = find(shared);
-    for index = 1:count
+    for index = find(deferred)
         if ~shared(index)
-            % evaluateCandidate as before; the probe is its fold-1 factory call
-            builder = builders{index};
-            evaluated{index} = patworks.modelSelection.internal.evaluateCandidate( ...
-                @(~) builder(), candidates(index), X, y, options, false);
+            evaluated{index} = ownCandidate(builders{index}, candidates(index), X, y, options, ...
+                probeSeconds(index));
             continue
         end
         outcome = outcomes{sharedIndex == index};
         result = struct('Score', NaN, 'CV', [], 'Problem', outcome.Problem, ...
-            'Seconds', outcome.Seconds);
+            'Seconds', outcome.Seconds + probeSeconds(index));
         if isempty(result.Problem) && ~isfinite(outcome.CV.Score)
             result.Problem = MException('patworks:modelSelection:InvalidScore', ...
                 'Candidate selection score is undefined or nonfinite and cannot be ranked.');
@@ -328,6 +355,78 @@ function evaluated = sharedPathCandidates(factory, candidates, X, y, options, ex
     end
 end
 
+function result = ownCandidate(build, settings, X, y, options, probeSeconds)
+    % evaluateCandidate as in the search without shared paths. BUILD is
+    % the factory itself, or a probedFactory builder (its first call
+    % returns the probe); the probe's time is part of the candidate's.
+    if nargin(build) == 0
+        build = @(~) build();
+    end
+    result = patworks.modelSelection.internal.evaluateCandidate( ...
+        build, settings, X, y, options, false);
+    result.Seconds = result.Seconds + probeSeconds;
+end
+
+function tf = factoryMayHoldState(factory)
+    % True when FACTORY may carry state from one call to the next (so a
+    % different call order could change what it returns): a nested
+    % function (it shares its parent's workspace), an anonymous function
+    % holding a handle object or a function handle that may, or a
+    % function whose own body declares persistent variables. Functions it
+    % calls are not inspected: the documented contract is that factories
+    % are pure functions of their settings and the fold's random stream.
+    info = functions(factory);
+    switch info.type
+        case 'nested'
+            tf = true;
+        case 'anonymous'
+            tf = false;
+            for workspace = reshape(info.workspace, 1, [])
+                values = struct2cell(workspace{1});
+                for k = 1:numel(values)
+                    value = values{k};
+                    if isa(value, 'function_handle')
+                        tf = factoryMayHoldState(value);
+                    else
+                        tf = isa(value, 'handle') || (iscell(value) && ...
+                            any(cellfun(@(v) isa(v, 'handle') || isa(v, 'function_handle'), value(:))));
+                    end
+                    if tf
+                        return
+                    end
+                end
+            end
+        case {'simple', 'scopedfunction'}
+            tf = declaresPersistent(info);
+        otherwise
+            tf = true;
+    end
+end
+
+function tf = declaresPersistent(info)
+    % True when the factory's own function body (in its file) declares a
+    % persistent variable, or when the body cannot be found.
+    tf = true;
+    file = string(info.file);
+    if strlength(file) == 0 || ~isfile(file)
+        return
+    end
+    name = regexprep(string(info.function), '^.*[>.]', '');
+    lines = splitlines(string(fileread(file)));
+    header = '^\s*function\s+(\[[^\]]*\]\s*=\s*|\w+\s*=\s*)?' + name + '\s*(\(|%|$)';
+    first = find(~cellfun(@isempty, regexp(cellstr(lines), header, 'once')), 1);
+    if isempty(first)
+        return
+    end
+    next = find(~cellfun(@isempty, regexp(cellstr(lines(first + 1:end)), '^\s*function\b', 'once')), 1);
+    if isempty(next)
+        body = lines(first:end);
+    else
+        body = lines(first:first + next - 1);
+    end
+    tf = any(~cellfun(@isempty, regexp(cellstr(body), '^\s*persistent\b', 'once')));
+end
+
 function key = candidateKey(model)
     try
         key = patworks.modelSelection.internal.componentPathTemplate(model);
@@ -336,14 +435,17 @@ function key = candidateKey(model)
     end
 end
 
-function [builder, model, untouched] = probedFactory(factory, settings, seed)
+function [builder, model, untouched, discard] = probedFactory(factory, settings, seed)
     % FACTORY(SETTINGS) called once under fold 1's seeded stream (the
     % probe), and BUILDER, a factory that returns the probe on its first
     % call (leaving the stream as the real call leaves it) and calls
-    % FACTORY after that. UNTOUCHED: the call drew no random numbers.
+    % FACTORY after that; use BUILDER only when DISCARD is false.
+    % UNTOUCHED: the call drew no random numbers. DISCARD: the call threw or installed a stream of its own (its state
+    % could not be replayed in order), so the probe is not to be used.
     probe = probeCall(factory, settings, seed);
     model = probe.Model;
     untouched = probe.Untouched;
+    discard = ~isempty(probe.Problem) || ~isempty(probe.Installed);
     builder = probeBuilder(factory, settings, probe);
 end
 
@@ -384,15 +486,7 @@ function builder = probeBuilder(factory, settings, probe)
             value = factory(settings);   % not at fold 1's start: call it for real
             return
         end
-        if ~isempty(probe.Problem)
-            rethrow(probe.Problem);
-        end
-        if isempty(probe.Installed)
-            current.State = probe.After;
-        else
-            RandStream.setGlobalStream(probe.Installed);
-            probe.Installed.State = probe.After;
-        end
+        current.State = probe.After;   % as the real call leaves it (no error, no stream of its own)
         value = probe.Model;
     end
 end

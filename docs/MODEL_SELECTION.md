@@ -144,10 +144,10 @@ at the edge of the grid means the grid is too small.
   structs). It uses a local seed and returns ordinary candidate structs.
 - `Results` keeps candidate order and holds `SelectionScore`, `MeanScore`,
   `PooledScore`, `Rank`, `Status`, `Seconds` and failure messages.
-  `Seconds` is each candidate's own cross-validation time; for candidates
-  on a shared PLS path (below) it is the shared fit time split evenly across
-  the candidates that shared it, plus the candidate's own build, prediction
-  and scoring time.
+  `Seconds` is each candidate's own cross-validation time, including its
+  fold-1 factory call; for candidates on a shared PLS path (below) it is the
+  shared fit time split evenly across the candidates that shared it, plus
+  the candidate's own build, prediction and scoring time.
   `BestIndex`, `BestParameters`, `BestScore` and `BestCV` identify the winner.
 - `Refit=false` leaves `BestEstimator` empty. `ErrorAction="record"`
   (default) records failed candidates and continues; `"error"` stops at the
@@ -176,10 +176,19 @@ that fit. The earlier steps are still fitted on the training rows of each
 fold, and every score, fold score, out-of-fold prediction, rank, error and
 the chosen candidate are those of one fit per candidate (the same arithmetic,
 not an approximation). Only candidates with at least one such partner take
-this route; every other candidate is cross-validated exactly as before, and
-a grid without partners runs as before (each factory is called once under
-fold 1's stream to find the partners, and that call stands in for its
-fold-1 call, so factories are called as often as before).
+this route; every other candidate is cross-validated as before. Candidates
+are taken in order and each factory is called once under fold 1's stream to
+find the partners; that call stands in for the candidate's fold-1 call, so
+a candidate that does not build such a PLS is evaluated at once and its
+factory is called as often, and in the same order, as before. Candidates
+that do build one are deferred, so **their factory calls may come in a
+different order than in a search of one candidate at a time**: factories
+should be pure functions of their settings and the fold's random stream. A
+factory that may carry state between calls (a nested function, an
+anonymous function holding a handle, or one declaring `persistent`
+variables) never takes the shared route; a call that throws or installs a
+random stream of its own takes that candidate off it, at the cost of one
+extra factory call.
 
 The shared route is **serial only**: it needs `NJobs=1`, or the default
 `NJobs="auto"` without Parallel Computing Toolbox; with the toolbox,
