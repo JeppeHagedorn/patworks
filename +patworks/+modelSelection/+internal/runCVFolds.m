@@ -471,6 +471,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
     % runCVFolds resolves them.
     scorers = cell(1, count);
     aggregations = strings(1, count);
+    candidateOptions = cell(1, count);   % OPTIONS with Aggregation resolved, as evaluateFold sees them
     executions = cell(1, count);
     preserved = false(1, count);
     for k = 1:count
@@ -485,6 +486,8 @@ function outcomes = runCandidateFolds(templates, X, y, options)
             aggregations(k) = patworks.modelSelection.internal.resolveAggregation( ...
                 options.Aggregation, scoring);
             scorers{k} = validateScorer(scoring, aggregations(k));
+            candidateOptions{k} = options;
+            candidateOptions{k}.Aggregation = aggregations(k);
         catch problem
             problems{k} = problem;
             continue
@@ -590,7 +593,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
                     k = members(index);
                     try
                         tasks{k, fold} = scoredFold(fitted, predictions{index}, testX, y, testRows, ...
-                            testMetadata, options, weights, scorers{k});
+                            testMetadata, candidateOptions{k}, weights, scorers{k});
                     catch problem
                         problems{k} = problem;
                         active(k) = false;
@@ -607,10 +610,8 @@ function outcomes = runCandidateFolds(templates, X, y, options)
         cv = [];
         if isempty(problems{k})
             try
-                candidateOptions = options;
-                candidateOptions.Aggregation = aggregations(k);
                 cv = assembleCVResult(tasks(k, :), splits, coverage, foldIDs, foldValues, ...
-                    scorers{k}, executions{k}, sampleCount, candidateOptions, []);
+                    scorers{k}, executions{k}, sampleCount, candidateOptions{k}, []);
                 cv = patworks.modelSelection.internal.finalizeCVScore( ...
                     cv, splits, y, weights, aggregations(k));
                 cv.Groups = options.Groups(:);
@@ -647,7 +648,7 @@ function outcomes = runCandidateFolds(templates, X, y, options)
         model = current.fit(trainX, foldY, Metadata=trainingMetadata);
         predicted = model.predict(testX, Metadata=testMetadata);
         task = scoredFold(model, predicted, testX, y, testRows, testMetadata, ...
-            options, weights, scorers{index});
+            candidateOptions{index}, weights, scorers{index});
     end
 end
 
