@@ -1,10 +1,12 @@
 classdef StudyDigestTest < matlab.unittest.TestCase
     %StudyDigestTest - Study byte digests agree across hash backends
     %   Expected values are hashlib.sha256(b).hexdigest() for each vector.
-    %   Every backend this host has (.NET on Windows, Java with a JVM, the
-    %   portable MATLAB implementation always) is checked without
-    %   assumptions, so no case is skipped in the base profile; the
-    %   Windows-tagged case also requires .NET to be the automatic choice.
+    %   Every backend this host has is checked without assumptions, so no
+    %   case is skipped in the base profile: the portable MATLAB
+    %   implementation always, Java with a JVM, and .NET on Windows (where
+    %   it must work and is the automatic choice, see the Windows-tagged
+    %   case) or wherever else MATLAB can call it (.NET on Linux and macOS
+    %   is optional, so there it is used only when explicitly requested).
     properties (TestParameter)
         backend = struct('automatic', "auto", 'portable', "matlab");
         vector = struct( ...
@@ -55,16 +57,22 @@ classdef StudyDigestTest < matlab.unittest.TestCase
                 testCase.verifyEqual(selected, name);
             end
         end
-        function unavailableExplicitBackendHasDedicatedError(testCase)
-            % Automatic selection falls back silently; an explicit backend
-            % the host lacks raises. Hosts with every runtime have none.
-            missing = setdiff(["dotnet", "java"], availableBackends(), 'stable');
-            for name = missing
-                testCase.verifyError(@() patworks.app.internal.studyHash(uint8('abc'), Backend=name), ...
-                    'patworks:io:HashBackendUnavailable');
+        function explicitBackendHashesOrRaisesDedicatedError(testCase)
+            % An explicit runtime either gives the right digest or, where the
+            % host lacks it, raises the dedicated error, never another one.
+            expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            for name = ["dotnet", "java"]
+                try
+                    [actual, selected] = patworks.app.internal.studyHash(uint8('abc'), Backend=name);
+                catch problem
+                    testCase.verifyEqual(string(problem.identifier), "patworks:io:HashBackendUnavailable", ...
+                        "Backend " + name);
+                    continue
+                end
+                testCase.verifyEqual(actual, expected, "Backend " + name);
+                testCase.verifyEqual(selected, name);
             end
-            testCase.verifyEqual(patworks.app.internal.studyHash(uint8('abc')), ...
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+            testCase.verifyEqual(patworks.app.internal.studyHash(uint8('abc')), expected);
         end
     end
     methods (Test, TestTags = {'Windows'})
@@ -78,8 +86,19 @@ classdef StudyDigestTest < matlab.unittest.TestCase
 end
 
 function names = availableBackends()
-    % The runtimes this host offers, in automatic-selection order.
+    % The runtimes this host offers, in automatic-selection order. On
+    % Windows .NET is required (a failure there fails the test); elsewhere
+    % it is included when MATLAB can call it.
     names = "matlab";
     if usejava('jvm'), names = ["java", names]; end
-    if ispc, names = ["dotnet", names]; end
+    if ispc || dotnetCallable(), names = ["dotnet", names]; end
+end
+
+function tf = dotnetCallable()
+    try
+        patworks.app.internal.studyHash(uint8([]), Backend="dotnet");
+        tf = true;
+    catch
+        tf = false;
+    end
 end
