@@ -69,7 +69,11 @@ All notable changes to **PATworks** are documented in this file.
   scoring except `"model"`; `Results.Seconds` of shared candidates splits
   the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
   window the status shows the fold, and a cancel stops after the current
-  fold and still finishes the first value.
+  fold and still finishes the first value. When X contains `NaN` (which the
+  searches now accept per candidate) no candidate is shared and no factory
+  is probed; shared candidates carry the same `EMConverged` and
+  `EMConvergence` fields as `crossValidate` and are subject to the same
+  non-converged EM rule (`AllowNonconvergedEM`).
 - Changed: model selection rejects non-converged EM fits (results can
   change). In `gridSearch` and `randomSearch` (also when they run inside
   `nestedValidate`), a candidate with any cross-validation fold whose

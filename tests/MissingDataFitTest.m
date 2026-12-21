@@ -585,6 +585,70 @@ classdef MissingDataFitTest < matlab.unittest.TestCase
             end
         end
 
+        function gappedGridMixingSharedPathAndEmCandidates(testCase)
+            % PLS candidates that would share a component path on complete
+            % data ("plain" and "mean" at several counts) mixed with EM
+            % candidates: with NaN in X the shared route declines, so the
+            % search equals the one-candidate-at-a-time search, the plain
+            % candidates fail on the gaps, the non-converged EM candidate is
+            % rejected, and on complete X the plain paths are shared while
+            % the same EM rule still applies.
+            [X, ~, y] = lowRankData(0.05);
+            gapped = X;
+            gapped(mcarMask(size(X), 0.1, 3)) = NaN;
+            folds = mod((1:size(X, 1)).' - 1, 4) + 1;
+            candidates = struct('Imputation', {"plain", "plain", "em", "mean", "mean", "em"}, ...
+                'NumComponents', {2, 3, 3, 2, 3, 1});
+            factory = @(p) emOrMeanPipeline(p.Imputation, p.NumComponents);
+            dispatch = @patworks.modelSelection.internal.componentPathDispatch;
+            testCase.addTeardown(@() dispatch("enable", true));
+            routes = cell(1, 2);
+            flags = [true false];
+            for k = 1:2
+                dispatch("enable", flags(k));
+                dispatch("reset");
+                routes{k} = testCase.verifyWarningFree(@() patworks.modelSelection.gridSearch( ...
+                    factory, candidates, gapped, y, FoldIDs=folds, Scoring="rmse", ...
+                    NJobs=1, Refit=false));
+                testCase.verifyEqual(dispatch("saved"), 0);
+            end
+            for name = ["Status", "ErrorIdentifier", "ErrorMessage", "Rank", "SelectionScore"]
+                testCase.verifyEqual(routes{1}.Results.(name), routes{2}.Results.(name), name);
+            end
+            testCase.verifyEqual(routes{1}.BestIndex, routes{2}.BestIndex);
+            testCase.verifyEqual(sort(fieldnames(routes{1}.BestCV)), sort(fieldnames(routes{2}.BestCV)));
+            rows = routes{1}.Results;
+            testCase.verifyEqual(rows.Status(1:5), ["failed"; "failed"; "failed"; "passed"; "passed"]);
+            testCase.verifyEqual(rows.ErrorIdentifier(1:3), ["MATLAB:validators:mustBeFinite"; ...
+                "MATLAB:validators:mustBeFinite"; "patworks:modelSelection:EMNotConverged"]);
+            for k = find(rows.Status == "passed").'
+                quiet = warning('off', 'patworks:missing:NotConverged');
+                reference = patworks.modelSelection.crossValidate(factory(candidates(k)), ...
+                    gapped, y, FoldIDs=folds, Scoring="rmse", NJobs=1);
+                warning(quiet);
+                testCase.verifyEqual(rows.SelectionScore(k), reference.Score, AbsTol=1e-12);
+                if candidates(k).Imputation == "em"
+                    testCase.verifyTrue(all(reference.EMConverged), "only converged EM passes");
+                end
+            end
+            % Complete X: the plain and mean paths are shared, the EM
+            % candidates keep their own fits and converge (nothing to impute).
+            dispatch("enable", true);
+            dispatch("reset");
+            complete = patworks.modelSelection.gridSearch(factory, candidates, X, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1, Refit=false);
+            testCase.verifyGreaterThan(dispatch("saved"), 0);
+            dispatch("enable", false);
+            alone = patworks.modelSelection.gridSearch(factory, candidates, X, y, ...
+                FoldIDs=folds, Scoring="rmse", NJobs=1, Refit=false);
+            testCase.verifyEqual(complete.Results.Status, repmat("passed", 6, 1));
+            testCase.verifyEqual(complete.Results.Rank, alone.Results.Rank);
+            testCase.verifyEqual(complete.Results.SelectionScore, alone.Results.SelectionScore, ...
+                RelTol=1e-12, AbsTol=1e-12);
+            testCase.verifyEqual(complete.BestCV.EMConverged, alone.BestCV.EMConverged);
+            testCase.verifyEqual(numel(complete.BestCV.EMConvergence), numel(alone.BestCV.EMConvergence));
+        end
+
         function modelsSavedBeforeEmDiagnosticsLoadHonestly(testCase)
             % A model saved by PATworks 1.1.0 loads the new stored fields with
             % their defaults (withoutEMDiagnostics gives that state):
