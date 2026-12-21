@@ -1841,12 +1841,11 @@ classdef Compare < patworks.app.internal.AppWindow
                 return
             end
             g.Drawn = key;
-            delete(g.Lines(isgraphics(g.Lines)));
+            % The old curves go once the legend names the new ones: the
+            % legend is made once and its entries swapped in place (a new
+            % legend costs about a second to build and measure).
+            previous = g.Lines;
             g.Lines = gobjects(1, 0);
-            if ~isempty(g.Legend) && isvalid(g.Legend)
-                delete(g.Legend);
-            end
-            g.Legend = [];
             palette = patworks.plotting.internal.colorMap('tab10');
             palette = palette([1 2 3 5 6 10 9 7 8], :);   % no coral: it marks limits and failures
             handles = gobjects(1, 0);
@@ -1898,10 +1897,18 @@ classdef Compare < patworks.app.internal.AppWindow
             handles(end+1) = key;
             labels(end+1) = "Chosen value";
             % Above the plot, in rows, so the curves keep the whole axes.
-            g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northoutside', 'Box', 'off', ...
-                'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2, ...
-                'NumColumns', min(numel(handles), 3));
-            patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+            if isempty(g.Legend) || ~isvalid(g.Legend)
+                g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northoutside', 'Box', 'off', ...
+                    'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2, ...
+                    'NumColumns', min(numel(handles), 3));
+                patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+            else
+                g.Legend.PlotChildren = handles;
+                g.Legend.String = cellstr(labels);
+                g.Legend.NumColumns = min(numel(handles), 3);
+                g.Legend.Visible = 'on';
+            end
+            delete(previous(isgraphics(previous)));
             if entry.Tuning.Scale == "log"
                 ax.XScale = 'log';
                 ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
