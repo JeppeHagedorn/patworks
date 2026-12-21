@@ -13,6 +13,9 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
         LiveSheet = {'beerPredictionIntervals','beerBootstrapUncertainty', ...
             'beerPipelineScreening','exploreDatasets','glucoseMonitoring', ...
             'coffeeClassification'}
+        % Plain-text Live Scripts whose results are tables only: they must
+        % leave no figure behind.
+        TableSheet = {'beerMissingBands','beerImputationCheck'}
     end
     methods (TestClassSetup)
         function addPackageRoot(testCase)
@@ -28,6 +31,10 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
         function liveSheetBodyDoesNotDependOnLocalScope(testCase,LiveSheet)
             verifyIndependentBody(testCase,LiveSheet,false);
         end
+
+        function tableSheetBodyDoesNotDependOnLocalScope(testCase,TableSheet)
+            verifyIndependentBody(testCase,TableSheet,false,false);
+        end
     end
     methods (Test,TestTags={'Learn'})
         function nativeDesignBodyDoesNotDependOnLocalScope(testCase)
@@ -36,11 +43,12 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
     end
 end
 
-function verifyIndependentBody(testCase,name,checkFigures)
+function verifyIndependentBody(testCase,name,checkFigures,drawsFigures)
     arguments
         testCase
         name
         checkFigures (1,1) logical = true
+        drawsFigures (1,1) logical = true
     end
     scopeTestRoot=fileparts(fileparts(mfilename('fullpath')));
     scopeTestFile=fullfile(scopeTestRoot,'examples','learn', ...
@@ -77,7 +85,11 @@ function verifyIndependentBody(testCase,name,checkFigures)
     testCase.verifyEqual(string(get(groot,'DefaultFigureVisible')),"off");
     testCase.verifyTrue(isgraphics(scopeTestSentinel));
     testCase.verifyEqual(scopeTestSentinel.UserData,"caller state");
-    testCase.verifyGreaterThanOrEqual(numel(scopeTestCreated),1);
+    if drawsFigures
+        testCase.verifyGreaterThanOrEqual(numel(scopeTestCreated),1);
+    else
+        testCase.verifyEmpty(scopeTestCreated);
+    end
     if checkFigures
         testCase.verifyLessThanOrEqual(numel(scopeTestCreated),4);
         testCase.verifyTrue(all(isgraphics(scopeTestResult.Figures,'figure')));

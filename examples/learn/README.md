@@ -31,6 +31,8 @@ open exploreDatasets
 | [A tour of the bundled datasets](exploreDatasets.m) | What is in each study, and how do roles, instruments and batches select data? |
 | [Beer preprocessing](beerPreprocessing.m) | What does a correction do, and does it help prediction? |
 | [Beer PLS calibration](beerPLSCalibration.m) | How many latent variables, and what are RMSEC, RMSECV and RMSEP? |
+| [Missing bands](beerMissingBands.m) | How do scattered gaps and a lost wavelength block affect PCA and PLS? |
+| [Check imputation](beerImputationCheck.m) | Does better reconstruction inside training folds improve prediction? |
 | [Beer inner relations](beerInnerRelations.m) | Is each PLS component a linear X–Y relation? |
 | [Beer influence diagnostics](beerInfluenceDiagnostics.m) | Which beers are unusual, and why? |
 | [Beer interval selection](beerIntervalSelection.m) | Which spectral region predicts extract, validated as a whole procedure? |
@@ -60,6 +62,26 @@ open exploreDatasets
 
 Start with the dataset tour and beer preprocessing and calibration; the other
 lessons stand on their own.
+
+## Add a Learn lesson
+
+1. Start with one decision and a small dataset. Copy the outline of
+   [beerMissingBands](beerMissingBands.m) for a table-based lesson. Use
+   [beerPLSCalibration](beerPLSCalibration.m) for a plotted example.
+2. Keep it a plain-text Live Script. State the units and validation rows.
+   Make the choice before examining the test responses. Set `learnResult`
+   before Recap. Give readers two changes to try and say what to compare.
+3. Add a lesson row to the table above and a numbered record in
+   [the curriculum](../../docs/LEARN_CURRICULUM.json). Update `NewSheetCount`.
+   Keep the same filename in both places. The toolbox manifest reads this
+   catalogue. The documentation builder checks every entry.
+4. Add a test that recomputes an important result independently. See
+   [LearnMissingDataTest](https://github.com/JeppeHagedorn/patworks/blob/main/tests/LearnMissingDataTest.m). Run the lesson
+   from the checkout, then run `runtests("tests/LearnSheetStructureTest.m")`
+   and the test for the new lesson.
+5. Run `python tools/buildDocs.py` from the repository root to regenerate
+   the [lesson finder](../../docs/LEARN.md) and MATLAB browser pages.
+   Check the output with `python tools/buildDocs.py --check`.
 
 ## Scope and credits
 

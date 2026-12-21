@@ -41,8 +41,6 @@ patworks.plot.spectra(cal, ColorBy="y", Title="Raw");
 patworks.plot.spectra(calOut, ColorBy="y", Title="After derivative and SNV", YLabel="Preprocessed signal");
 ```
 
-A single step works the same way:
-`[out, fitted] = fitTransform(patworks.preprocessing.SNV(), cal)`.
 Transforming data yourself is for looking only; for a model, put steps and
 model in one pipeline.
 

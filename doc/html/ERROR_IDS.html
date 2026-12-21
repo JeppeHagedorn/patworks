@@ -1068,7 +1068,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).</p>
 <table>
 <thead><tr><th>Identifier</th><th>Kind</th><th>Message</th><th>Raised in</th></tr></thead>
 <tbody>
-<tr><td><code>patworks:parallel:InvalidNJobs</code></td><td>error</td><td>NJobs must be empty or a finite nonzero integer. <em>(+1 other message)</em></td><td><code>patworks.internal.mustBeNJobs</code>, <code>patworks.internal.mustBeParallelJobs</code></td></tr>
+<tr><td><code>patworks:parallel:InvalidNJobs</code></td><td>error</td><td>NJobs must be auto, empty numeric input, or a finite nonzero real integer.</td><td><code>patworks.internal.mustBeParallelJobs</code></td></tr>
 <tr><td><code>patworks:parallel:InvalidPoolKind</code></td><td>error</td><td>Pool must be "auto", "threads", or "processes". <em>(+1 other message)</em></td><td><code>patworks.internal.parallelPlan</code>, <code>patworks.internal.parallelWorkerLimit</code></td></tr>
 <tr><td><code>patworks:parallel:ParallelPoolUnavailable</code></td><td>error</td><td>Could not create a pool. Start a compatible pool or use NJobs=1.</td><td><code>patworks.internal.parallelPlan</code></td></tr>
 <tr><td><code>patworks:parallel:ParallelUnavailable</code></td><td>error</td><td>Parallel execution requires PCT. Use NJobs=1 for serial execution.</td><td><code>patworks.internal.parallelPlan</code></td></tr>

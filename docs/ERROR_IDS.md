@@ -1046,7 +1046,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
-| `patworks:parallel:InvalidNJobs` | error | NJobs must be empty or a finite nonzero integer. *(+1 other message)* | `patworks.internal.mustBeNJobs`, `patworks.internal.mustBeParallelJobs` |
+| `patworks:parallel:InvalidNJobs` | error | NJobs must be auto, empty numeric input, or a finite nonzero real integer. | `patworks.internal.mustBeParallelJobs` |
 | `patworks:parallel:InvalidPoolKind` | error | Pool must be "auto", "threads", or "processes". *(+1 other message)* | `patworks.internal.parallelPlan`, `patworks.internal.parallelWorkerLimit` |
 | `patworks:parallel:ParallelPoolUnavailable` | error | Could not create a pool. Start a compatible pool or use NJobs=1. | `patworks.internal.parallelPlan` |
 | `patworks:parallel:ParallelUnavailable` | error | Parallel execution requires PCT. Use NJobs=1 for serial execution. | `patworks.internal.parallelPlan` |

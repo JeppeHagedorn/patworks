@@ -287,7 +287,7 @@ lists the files that raise the new identifier.
 | `patworks:integration:ValidationAlignment` | `patworks:validation:ValidationAlignment` | +validation/writeValidationReport.m |
 | `patworks:integration:ValidationEvidence` | `patworks:validation:ValidationEvidence` | +validation/writeModelReport.m, +validation/writeValidationReport.m |
 | `patworks:InvalidMatrix` | `patworks:arguments:InvalidMatrix` | +internal/matrix.m |
-| `patworks:InvalidNJobs` | `patworks:parallel:InvalidNJobs` | +internal/mustBeNJobs.m, +internal/mustBeParallelJobs.m |
+| `patworks:InvalidNJobs` | `patworks:parallel:InvalidNJobs` | +internal/mustBeParallelJobs.m |
 | `patworks:InvalidPath` | `patworks:io:InvalidPath` | +internal/canonicalPath.m |
 | `patworks:InvalidPolynomialOrder` | `patworks:preprocessing:InvalidPolynomialOrder` | +preprocessing/SavGol.m |
 | `patworks:InvalidPoolKind` | `patworks:parallel:InvalidPoolKind` | +internal/parallelPlan.m, +internal/parallelWorkerLimit.m |

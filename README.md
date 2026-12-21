@@ -174,8 +174,10 @@ names removed since 0.19. Check the installed copy with `patworks.version`.
   "Which one do I use?" table, a runnable example on bundled data and
   references, plus [concept pages](docs/concepts/README.md) on pipelines,
   leakage, optimism and latent variables.
-- **[Learn curriculum](examples/learn/README.md).** Plain-text Live Scripts,
-  each answering one chemometric question on bundled data.
+- **[Learn by doing](docs/LEARN.md).** Pick a question and open its Live
+  Script in MATLAB. Start with `exploreDatasets` or `beerPLSCalibration`.
+- **[Missing values in PCA and PLS](docs/MISSING_DATA.md).** Work through a
+  detector gap, an imputation warning or a missing laboratory reference.
 - **[Demos](examples/README.md).** One runnable script per method or
   workflow; `runDemos` runs them all.
 - **[Method catalogue](docs/methods/README.md).** Every public class and

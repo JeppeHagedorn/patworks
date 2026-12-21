@@ -3,7 +3,7 @@ function mustBeParallelJobs(value)
     %   mustBeParallelJobs(VALUE) accepts "auto", empty numeric input,
     %   or a finite real nonzero integer scalar. Logical values reject.
     %
-    %   See also mustBeNJobs, parallelPlan
+    %   See also parallelPlan
     automatic=(isstring(value) && isscalar(value) && ~ismissing(value) || ...
         ischar(value) && isrow(value)) && strcmp(value,'auto');
     numeric=isnumeric(value) && isreal(value) && ...

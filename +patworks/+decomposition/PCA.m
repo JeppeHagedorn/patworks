@@ -93,11 +93,16 @@ classdef PCA < patworks.Transformer
     %   each time) and the gaps are replaced by its reconstruction, until the
     %   imputed values change by less than Tolerance or MaxIterations is
     %   reached (warning patworks:missing:NotConverged, which states the last
-    %   relative update and the largest imputed and observed magnitudes;
-    %   Converged is then false, and model selection counts the fit as a
-    %   failed candidate). The stored model
-    %   (scores, loadings, variances) is the fit to the converged completed
-    %   data. NumComponents must leave fewer than min(n-1,p) components
+    %   relative update and the largest imputed and observed magnitudes).
+    %   The stored model (scores, loadings, variances) is the fit to the last
+    %   completed matrix, also after that warning: check Converged (false
+    %   when TerminationReason is "maximum-iterations"), LastRelativeChange,
+    %   MaxAbsImputed against MaxAbsObserved, and ImputedValues before using
+    %   it. A non-converged imputation can diverge, so a higher MaxIterations
+    %   is no remedy: validate another way to fill the gaps inside each
+    %   training fold. gridSearch and randomSearch count such a fit as a
+    %   failed candidate (AllowNonconvergedEM=true to rank it anyway).
+    %   NumComponents must leave fewer than min(n-1,p) components
     %   (patworks:missing:TooManyComponents); a variable missing in every
     %   sample (patworks:missing:AllSamplesMissing) or a sample with every
     %   variable missing (patworks:missing:AllVariablesMissing) is an error.

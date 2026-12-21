@@ -12,7 +12,7 @@ Supplemental Software once the repository root is on the path.
 It first regenerates the method catalogue (docs/methods, see
 tools/methodCatalogue.py) from the help text and the error and warning
 identifier page (docs/ERROR_IDS.md, see tools/errorIdReference.py) from the
-source, so they and their HTML stay current together.
+source. The Learn finder uses the lesson questions and shipped curriculum.
 
 Standard library only. The converter covers the markdown the guides use:
 ATX headings, paragraphs, nested lists, fenced code, pipe tables, block
@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import html
+from html.parser import HTMLParser
+from urllib.parse import unquote, urlsplit
 import re
 import shutil
 import sys
@@ -33,6 +35,7 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import methodCatalogue  # noqa: E402  (tools/methodCatalogue.py)
 import errorIdReference  # noqa: E402  (tools/errorIdReference.py)
+import learnCatalogue  # noqa: E402  (tools/learnCatalogue.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -549,6 +552,43 @@ def table_of_contents(rendered: dict) -> str:
     return "\n".join(lines)
 
 
+class _PageLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id" and value:
+                self.ids.add(value)
+            if key in ("href", "src") and value:
+                self.links.append(value)
+
+
+def broken_links(folder: Path) -> list[str]:
+    """Check links in the generated tree, including same-page heading anchors."""
+    folder = folder.resolve()
+    pages = {}
+    for file in sorted(folder.rglob("*.html")):
+        page = _PageLinks()
+        page.feed(file.read_text(encoding="utf-8"))
+        page.close()
+        pages[file] = page
+    problems = []
+    for file, page in pages.items():
+        for link in page.links:
+            target = urlsplit(link)
+            if target.scheme or target.netloc:
+                continue
+            path = (file.parent / unquote(target.path)).resolve() if target.path else file
+            missing = not path.is_relative_to(folder) or not path.is_file()
+            if missing or (target.fragment and path in pages
+                           and unquote(target.fragment) not in pages[path].ids):
+                problems.append(f"{file.relative_to(folder).as_posix()} links to missing {link}")
+    return problems
+
+
 def compare(expected: Path, actual: Path) -> list[str]:
     differences = []
     expected_files = {p.relative_to(expected) for p in expected.rglob("*") if p.is_file()}
@@ -572,12 +612,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="report differences instead of writing doc/html")
     args = parser.parse_args(argv)
     try:
+        lessons = learnCatalogue.generate()
         catalogue = methodCatalogue.generate()
-    except methodCatalogue.CatalogueError as err:
+    except (methodCatalogue.CatalogueError, ValueError) as err:
         print(err, file=sys.stderr)
         return 2
     identifiers = errorIdReference.generate()
     if args.check:
+        if (not learnCatalogue.TARGET.is_file()
+                or learnCatalogue.TARGET.read_text(encoding="utf-8") != lessons):
+            print("docs/LEARN.md is out of date. Run python3 tools/buildDocs.py", file=sys.stderr)
+            return 1
         stale = methodCatalogue.differences(catalogue)
         if stale:
             print("docs/methods is out of date; run python3 tools/buildDocs.py", file=sys.stderr)
@@ -591,13 +636,14 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory() as scratch:
             fresh = Path(scratch) / "html"
             build(fresh)
-            differences = compare(fresh, OUTPUT)
+            differences = compare(fresh, OUTPUT) + broken_links(fresh)
         if differences:
             print("doc/html is out of date; run python3 tools/buildDocs.py", file=sys.stderr)
             print("\n".join(differences), file=sys.stderr)
             return 1
         print("doc/html is up to date")
         return 0
+    learnCatalogue.TARGET.write_bytes(lessons.encode("utf-8"))
     methodCatalogue.write(catalogue)
     errorIdReference.write(identifiers)
     build(OUTPUT)

@@ -224,6 +224,26 @@ the cached upstream snapshots and demo reports); regenerate them rather than
 editing by hand. They stay in the repository and are not shipped in the
 toolbox; users have the method catalogue (`docs/methods/`).
 
+### Teach one task across Learn, guides and help
+
+Begin with a question someone can answer from a result. For example,
+"Can I still predict with a lost wavelength band?" has three entry points.
+
+| Surface | Author here | Verify |
+| --- | --- | --- |
+| Learn | [Lesson checklist](https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/README.md#add-a-learn-lesson) and the [curriculum](docs/LEARN_CURRICULUM.json) | Run the lesson, inspect `learnResult` and test the decision independently. |
+| Documentation browser | A guide such as [Missing values](docs/MISSING_DATA.md) plus a link in [the guide index](docs/README.md) | Run the guide's examples in order, rebuild and check the page and its section links. |
+| Command Window | The public function or class help | Include the syntax, defaults, a small runnable example, failure guidance and related methods. Check `help` and `HelpContractTest`. |
+| Portable skill | [Task modules](skills/patworks-matlab/references) | Keep the example standalone and run `SkillExamplesTest`. Use `python3 tools/skillContext.py` to check reading size. |
+
+The lesson finder in `docs/LEARN.md` is generated. Edit the lesson questions
+in `examples/learn/README.md` or the starting paths in `tools/learnCatalogue.py`.
+The build checks that every lesson file appears exactly once in the table
+and in the curriculum. In a checkout, run `python3 tools/buildDocs.py`,
+then `python3 tools/buildDocs.py --check`.
+Run the fast maintenance checks from the repository root with
+`python3 -m unittest discover -s tools -p "test_*.py"`.
+
 `doc/html/` (the guides in MATLAB's documentation browser) is generated from
 `docs/*.md` by `tools/buildDocs.py` (Python 3, standard library only). After
 editing a guide, run `python3 tools/buildDocs.py` and commit `doc/html` with

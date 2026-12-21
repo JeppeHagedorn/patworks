@@ -50,6 +50,8 @@ projects other samples onto the same components.
 - Look at the raw spectra of samples far from the rest
   ([diagnostics](diagnostics.md) gives T² and Q limits for PCA too).
 
+For incomplete rows, see [missing-data](missing-data.md) before fitting.
+
 ## Mistakes to avoid
 
 - Reading PCA of raw spectra as chemistry when scatter dominates: compare

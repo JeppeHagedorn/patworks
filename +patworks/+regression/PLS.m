@@ -119,11 +119,16 @@ classdef PLS < patworks.Transformer
     %   reconstruction T*P', until the imputed values change by less than
     %   Tolerance or MaxIterations is reached (warning
     %   patworks:missing:NotConverged, which states the last relative
-    %   update and the largest imputed and observed magnitudes; Converged
-    %   is then false). A non-converged imputation can diverge, so a higher
-    %   MaxIterations is no remedy; model selection (gridSearch, ...) counts
-    %   such a fit as a failed candidate. The stored model is the fit to the
-    %   converged completed data; responses must be complete or dropped by
+    %   update and the largest imputed and observed magnitudes). The stored
+    %   model is the fit to the last completed matrix, also after that
+    %   warning: check Converged (false when TerminationReason is
+    %   "maximum-iterations"), LastRelativeChange, MaxAbsImputed against
+    %   MaxAbsObserved, and ImputedValues before using it. A non-converged
+    %   imputation can diverge, so a higher MaxIterations is no remedy:
+    %   validate another way to fill the gaps inside each training fold.
+    %   gridSearch and randomSearch count such a fit as a failed candidate
+    %   (AllowNonconvergedEM=true to rank it anyway). Responses must be
+    %   complete or dropped by
     %   MissingY="omit" (applied first). NumComponents must be below
     %   min(n-1,p) (patworks:missing:TooManyComponents); a variable missing
     %   in every sample (patworks:missing:AllSamplesMissing) or a sample with

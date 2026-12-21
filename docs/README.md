@@ -7,6 +7,10 @@
 - **New to PATworks?** [Getting started](GETTING_STARTED.md) goes from
   bundled spectra to a cross-validated, test-set-checked PLS model and its
   plots in about ten minutes.
+- **Prefer to learn by doing?** [Find a Learn lesson](LEARN.md) by
+  question and open it directly in MATLAB.
+- **Seeing NaN or an imputation warning?** [Check missing values in PCA and PLS](MISSING_DATA.md)
+  before reporting prediction error.
 - **Know chemometrics, new to the toolbox?** Read the
   [Concepts](concepts/README.md): spectra and their axis, pipelines,
   leakage, the optimism of choosing, latent variables and orthogonal
@@ -44,6 +48,8 @@ PATworks** (desktop MATLAB).
 
 | Guide | Read it when you want to |
 | --- | --- |
+| [Learn by doing](LEARN.md) | Choose a lesson, open it in the Live Editor and inspect the result |
+| [Missing values in PCA and PLS](MISSING_DATA.md) | Handle gaps in measurements and responses and check convergence |
 | [Concepts](concepts/README.md) | Understand how PATworks works: pipelines, leakage, the optimism of choosing, reading LV models |
 | [Getting started](GETTING_STARTED.md) | Go from data to a validated model and plots, and find the next guide |
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
@@ -94,7 +100,7 @@ PATworks** (desktop MATLAB).
 
 ## Elsewhere in the repository
 
-- [Learn lessons](../examples/learn/README.md): short Live Scripts, one
+- [Learn lessons](LEARN.md): short Live Scripts, one
   question per section, on the bundled studies.
 - [Demos](../examples/README.md): runnable scripts for every method family;
   `tabletsChemometricWalkthrough` is the reference walkthrough.

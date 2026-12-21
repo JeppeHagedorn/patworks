@@ -15,6 +15,7 @@ from verifyPackage import verify_report
 class PackageVerificationTest(unittest.TestCase):
     def setUp(self):
         artifacts = Path(__file__).resolve().parents[1] / "artifacts"
+        artifacts.mkdir(exist_ok=True)
         self.temporary = tempfile.TemporaryDirectory(dir=artifacts)
         self.root = Path(self.temporary.name).resolve()
         self.assertTrue(self.root.is_relative_to(artifacts.resolve()))

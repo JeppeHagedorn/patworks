@@ -1,10 +1,9 @@
 # Advanced topics: where to look
 
-The tools for what other modules do not cover, with examples for
-classification and calibration transfer. For the rest, **read
+Examples for classification and calibration transfer. For the rest, **read
 the MATLAB help of the named function before writing code**
 (`help patworks.classification.SIMCA`): it lists the options and has a
-runnable example. Do not guess options.
+runnable example.
 
 ## Classification (PLS-DA)
 

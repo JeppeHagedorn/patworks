@@ -75,6 +75,7 @@ class MethodsAuditTest(unittest.TestCase):
         url = audit.BASE + "index.html"
         data = b"<article>snapshot</article>"
         entry = dict(URL=url, HTTPStatus=200, SHA256=hashlib.sha256(data).hexdigest(), Bytes=len(data))
+        (audit.ROOT / "artifacts").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=audit.ROOT / "artifacts") as folder:
             with patch.object(audit, "CACHE", Path(folder)):
                 self.assertTrue(audit.cache_errors([], [url]))

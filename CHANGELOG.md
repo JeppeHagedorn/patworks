@@ -5,6 +5,32 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Missing data in Learn and the guides.** Two Learn lessons on the 40
+  calibration beers (the published test beers stay untouched):
+  `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
+  for eight scattered against eight adjacent hidden channels, and
+  `beerImputationCheck` compares training-only column means with PCA-EM
+  fills inside five folds against a complete-spectrum control (PCA
+  reconstructs the hidden absorbances about 21 times better; the pooled
+  out-of-fold extract RMSEs, 0.891 mean fill, 0.931 PCA fill and 0.935
+  complete °Plato, show no measurable cost of the gaps). `beerMissingBands`
+  reports its ten validation beers next to the training fit and the error
+  rotated over all four groups of ten, and compares the gaps as ratios to
+  the complete-spectrum error on the same rows. `LearnMissingDataTest` pins
+  the quoted numbers and recomputes each lesson's predictions and errors
+  from the same splits with its own fits. New
+  guide `docs/MISSING_DATA.md` (gaps in new spectra, in calibration X and in
+  Y; convergence checks; identifiers) and a Learn finder `docs/LEARN.md`,
+  generated from the curriculum and the lesson table by
+  `tools/learnCatalogue.py`. The usage skill gains a `missing-data` module
+  (including which `Pipeline` first steps pass NaN), `readable-scripts`
+  carries its own example script that follows every rule (header,
+  `settings`, `%%` sections, one seed, one MAT file), the router names the
+  Classification window again, and `SkillExamplesTest` now requires each
+  trial request's main module among the three best-matching router rows
+  (with routing-only missing-data requests in `tasks.json`),
+  and `tools/skillContext.py` prints the router with the modules a task
+  needs (or recounts the saved trial's reading volume).
 - **Companion usage skills** (shipped, stand-alone): `skills/patworks-grouped-validation`
   (nested PLS validation with replicate scans, specimens, batches or time
   order: group separation at both levels via `InnerSplitsOriginal`, forward
@@ -45,6 +71,18 @@ All notable changes to **PATworks** are documented in this file.
   the tools behave as before.
 
 ### Changed
+- The `patworks-matlab` router is about 3,500 characters instead of 6,100:
+  it states that it is for analysis scripts (source maintenance is
+  `patworks-dev`), routes to every module and names the three companion
+  skills, and replaces the long script template with a short runnable
+  PLS script of the same shape and the rules. Each skill trial task lists the modules it needs, and
+  `SkillExamplesTest` checks that the router still routes each task to one
+  of them. `PCA` and `PLS` help describe a non-converged `MissingX="em"`
+  fit (kept by `fit` and `crossValidate`, rejected by model selection) and
+  its diagnostics. `tools/buildDocs.py --check` also checks local links and
+  heading anchors and that the Learn finder is current. The unused internal
+  `CandidateFutures` class and `mustBeNJobs` validator are removed
+  (`mustBeParallelJobs` remains).
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
   project uses `patworks.*` (not on any PLS or PCA task in MATLAB) and may
   read a module per workflow a request spans; the validation module separates
@@ -74,7 +112,7 @@ All notable changes to **PATworks** are documented in this file.
   is probed; shared candidates carry the same `EMConverged` and
   `EMConvergence` fields as `crossValidate` and are subject to the same
   non-converged EM rule (`AllowNonconvergedEM`).
-- Changed: model selection rejects non-converged EM fits (results can
+- Model selection rejects non-converged EM fits (results can
   change). In `gridSearch` and `randomSearch` (also when they run inside
   `nestedValidate`), a candidate with any cross-validation fold whose
   `MissingX="em"` imputation (`PCA`, `PLS` or `PLSDA`, as the model or any
@@ -107,6 +145,13 @@ All notable changes to **PATworks** are documented in this file.
   search function and to an `InnerSplitsFcn`.
 
 ### Fixed
+- `tools/verifyInstalledLearn.m` compared six lesson helpers against seven
+  expected input counts, so it always failed with
+  `patworks:installedLearn:HelperSignature`; each count now sits with its
+  helper and a mismatch names the helper. The Python tool tests create
+  `artifacts/` themselves and pass on a clean checkout. Three glossary links
+  to the Q and T² section of the diagnostics guide pointed to a missing
+  anchor.
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
   a single parameter field (an empty set difference stacked as a row);
   `plot.confusion` and `report.classification` no longer fail when the

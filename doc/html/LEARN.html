@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learn PATworks by doing | PATworks</title>
+<link rel="stylesheet" href="patworks.css">
+</head>
+<body>
+<header class="site"><a href="index.html">PATworks documentation</a></header>
+<h1 id="learn-patworks-by-doing">Learn PATworks by doing</h1>
+<p>Choose a question below and copy its <code>open</code> command into MATLAB R2026b.
+Run the sections in order in the Live Editor. Each lesson leaves
+<code>learnResult</code> in the workspace. Its fields contain the results to inspect.
+Use the page's Find command to search for a dataset, method or lesson name.</p>
+<h2 id="pick-a-starting-point">Pick a starting point</h2>
+<table>
+<thead><tr><th>I want to</th><th>Start with</th><th>Then try</th></tr></thead>
+<tbody>
+<tr><td>Understand a spectral dataset</td><td><code>open exploreDatasets</code></td><td><a href="DATA.html">Read the axis and sample roles</a></td></tr>
+<tr><td>Build my first calibration</td><td><code>open beerPreprocessing</code></td><td><code>open beerPLSCalibration</code></td></tr>
+<tr><td>Check whether a model generalizes</td><td><code>open glucoseValidationDesign</code></td><td><a href="MODEL_SELECTION.html">Plan validation</a></td></tr>
+<tr><td>Work with incomplete spectra</td><td><code>open beerMissingBands</code></td><td><code>open beerImputationCheck</code></td></tr>
+<tr><td>Classify samples</td><td><code>open coffeeClassification</code></td><td><code>open coffeeSVMTuning</code></td></tr>
+<tr><td>Explain a prediction</td><td><code>open beerExplainingPredictions</code></td><td><a href="EXPLAINABILITY.html">Explainability</a></td></tr>
+<tr><td>Hand a calibration to a colleague</td><td><code>open tabletsFromModelToReport</code></td><td><a href="REPORTS.html">Reports</a></td></tr>
+</tbody>
+</table>
+<h2 id="find-a-lesson-on-your-installation">Find a lesson on your installation</h2>
+<p>An installed toolbox includes the lessons on the path. From a checkout,
+run <code>patworks.setup</code> at the repository root and add only the lesson folder
+with <code>addpath(fullfile(pwd,&#x27;examples&#x27;,&#x27;learn&#x27;))</code>. Check the resolved file
+with <code>which beerMissingBands -all</code> if MATLAB opens an older copy.</p>
+<p>Try a short lesson without opening an editor. The first table identifies
+the hidden wavelengths. The next one compares two ways of handling the
+gaps. Read <a href="MISSING_DATA.html">Missing values in PCA and PLS</a> for the method
+calls and the warnings that merit investigation.</p>
+<pre><code class="language-matlab">root = fileparts(fileparts(which(&quot;patworks.version&quot;)));
+run(fullfile(root,&quot;examples&quot;,&quot;learn&quot;,&quot;beerMissingBands.m&quot;))
+disp(learnResult.Comparison)</code></pre>
+<h2 id="look-up-a-method-while-working">Look up a method while working</h2>
+<p>Use <code>help patworks.regression.PLS</code> for the calling syntax in MATLAB.
+For an explanation of the options, open <a href="MODELS.html">Models</a>.
+Browse <a href="methods/index.html">the method catalogue</a> to find related functions
+and <a href="GLOSSARY.html">the glossary</a> to interpret unfamiliar statistics.</p>
+<h2 id="all-lessons">All lessons</h2>
+<table>
+<thead><tr><th>Open in MATLAB</th><th>Question or activity</th></tr></thead>
+<tbody>
+<tr><td><code>open exploreDatasets</code></td><td>What is in each study, and how do roles, instruments and batches select data?</td></tr>
+<tr><td><code>open beerPreprocessing</code></td><td>What does a correction do, and does it help prediction?</td></tr>
+<tr><td><code>open beerPLSCalibration</code></td><td>How many latent variables, and what are RMSEC, RMSECV and RMSEP?</td></tr>
+<tr><td><code>open beerMissingBands</code></td><td>How do scattered gaps and a lost wavelength block affect PCA and PLS?</td></tr>
+<tr><td><code>open beerImputationCheck</code></td><td>Does better reconstruction inside training folds improve prediction?</td></tr>
+<tr><td><code>open beerInnerRelations</code></td><td>Is each PLS component a linear X–Y relation?</td></tr>
+<tr><td><code>open beerInfluenceDiagnostics</code></td><td>Which beers are unusual, and why?</td></tr>
+<tr><td><code>open beerIntervalSelection</code></td><td>Which spectral region predicts extract, validated as a whole procedure?</td></tr>
+<tr><td><code>open beerSelectionStability</code></td><td>Would a different set of beers pick the same region?</td></tr>
+<tr><td><code>open beerPredictionIntervals</code></td><td>How wide is an honest interval (split conformal)?</td></tr>
+<tr><td><code>open beerBootstrapUncertainty</code></td><td>Which wavelengths matter beyond resampling noise; JaB+ intervals.</td></tr>
+<tr><td><code>open beerPipelineScreening</code></td><td>Screening preprocessing pipelines without leakage.</td></tr>
+<tr><td><code>open glucoseMonitoring</code></td><td>From calibration runs to monitoring new bioreactor runs.</td></tr>
+<tr><td><code>open coffeeClassification</code></td><td>Classify the origin of brewed coffee with PLS-DA.</td></tr>
+<tr><td><code>open tabletsCalibrationTransfer</code></td><td>Which transfer method moves a tablet assay to a second instrument, and how many standards does it need?</td></tr>
+<tr><td><code>open cornCalibrationTransfer</code></td><td>Moving a moisture model from one instrument to another (DS, PDS).</td></tr>
+<tr><td><code>open cornGLSWFiltering</code></td><td>Make a calibration blind to instrument differences.</td></tr>
+<tr><td><code>open cornTransferWithoutStandards</code></td><td>What can be done when no sample was measured on both instruments (DOP, di-PLS)?</td></tr>
+<tr><td><code>open cornMultiblockFusion</code></td><td>Do three instruments predict better than one?</td></tr>
+<tr><td><code>open cornDeploymentMonitoring</code></td><td>Is the model still on familiar ground?</td></tr>
+<tr><td><code>open fluorescenceMultiwayModels</code></td><td>PARAFAC, Tucker and unfolded PCA on excitation–emission data.</td></tr>
+<tr><td><code>open experimentalDesignPlanning</code></td><td>Plan the runs before you fit the response surface.</td></tr>
+<tr><td><code>open beerExplainingPredictions</code></td><td>Do Shapley values, ALE, VIP and the regression vector tell the same story?</td></tr>
+<tr><td><code>open exploringWithEmbeddings</code></td><td>When is a UMAP or t-SNE map worth making, how do you choose its settings, and what must not be read from it?</td></tr>
+<tr><td><code>open coffeeSVMTuning</code></td><td>Does a tuned SVM beat PLS-DA, and can the tuning itself be trusted?</td></tr>
+<tr><td><code>open glucoseValidationDesign</code></td><td>How much does the cross-validation design change the error you report?</td></tr>
+<tr><td><code>open beerSelectionUnderUncertainty</code></td><td>Is the selected region real, or an artefact of this calibration set?</td></tr>
+<tr><td><code>open tabletsFromModelToReport</code></td><td>How do you document a calibration so that someone else can check it: step table, pipeline diagram, search path, report and its checks?</td></tr>
+<tr><td><code>open blendCompositionWithoutCalibration</code></td><td>How far do pure-component spectra get you (IOT, PACLS), and when do you need calibration blends? Simulated blends.</td></tr>
+<tr><td><code>open cornRobustCalibration</code></td><td>What do a few bad references or spectra do to PLS, and do robust models help?</td></tr>
+<tr><td><code>open tabletsNeuralNetworks</code></td><td>Do an MLP, an SVR or a CNN add anything to PLS, and where does the PCA or PLS compression belong?</td></tr>
+</tbody>
+</table>
+<footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/LEARN.md">docs/LEARN.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
+</body>
+</html>
