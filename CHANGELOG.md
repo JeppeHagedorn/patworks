@@ -18,18 +18,24 @@ All notable changes to **PATworks** are documented in this file.
   fixture one PLS fold imputed values up to 103 where no true value
   exceeded 29.3, and more iterations made it worse. Plain `fit` and
   `crossValidate` still return their results and warn.
-- `PCA`, `PLS` and `PLSDA` record EM convergence after fit: `Converged`,
-  `LastRelativeChange`, `MaxAbsImputed` and `MaxAbsObserved` (largest
-  absolute observed value of the variables with gaps). The
+- `PCA`, `PLS` and `PLSDA` report EM convergence after fit: `Converged`
+  (derived from `TerminationReason`: false when unfitted or stopped at
+  `MaxIterations`), `LastRelativeChange`, `MaxAbsImputed` (from
+  `ImputedValues`) and `MaxAbsObserved` (largest absolute observed value of
+  the variables with gaps). A model saved by 1.1.0 loads with the right
+  `Converged` and `MaxAbsImputed`; if it imputed gaps, `LastRelativeChange`
+  and `MaxAbsObserved` read `NaN` (never stored). The
   `patworks:missing:NotConverged` warning (same identifier) now states the
   last relative update and these magnitudes and no longer advises raising
   `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
 - `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
   (one logical per fold) and `EMConvergence` (one row per fold and
   `MissingX="em"` stage).
-- `gridSearch` and `randomSearch` accept `NaN` in X when the first
-  candidate fits with missing predictors, as `crossValidate` does;
-  `nestedValidate` passes gapped X to its search function.
+- `gridSearch` and `randomSearch` accept `NaN` in X and check every
+  candidate on its own, as `crossValidate` does: a candidate that cannot
+  fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
+  raised as `ErrorAction` says. `nestedValidate` passes gapped X to its
+  search function and to an `InnerSplitsFcn`.
 
 ## [1.1.0] - 2026-12-16
 

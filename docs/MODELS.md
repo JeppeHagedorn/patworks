@@ -1437,9 +1437,9 @@ responses must be complete, or dropped first with `MissingY="omit"`.
 | Stored after fit | Meaning |
 | --- | --- |
 | `NumIterations`, `TerminationReason` | imputation iterations and why they stopped: `"relative-change"`, `"maximum-iterations"`, or `"complete-data"` (no `NaN`; also for `MissingX="error"`) |
-| `Converged` | `false` when the imputation stopped at `MaxIterations`, else `true` |
-| `LastRelativeChange` | relative update of the imputed values in the last iteration (`0` when nothing was imputed) |
-| `MaxAbsImputed`, `MaxAbsObserved` | largest absolute imputed value, and largest absolute observed value of the variables with gaps (`0` when nothing was imputed) |
+| `Converged` | `false` when unfitted or when the imputation stopped at `MaxIterations`, else `true` (derived from `TerminationReason`, so also right for saved models) |
+| `LastRelativeChange` | relative update of the imputed values in the last iteration (`0` when nothing was imputed; `NaN` for a model saved by PATworks 1.1.0 or earlier that imputed gaps) |
+| `MaxAbsImputed`, `MaxAbsObserved` | largest absolute imputed value (from `ImputedValues`), and largest absolute observed value of the variables with gaps (`0` when nothing was imputed; `MaxAbsObserved` is `NaN` for a 1.1.0 model that imputed gaps) |
 | `NumMissing`, `MissingFraction` | count and share of `NaN` entries in the calibration X |
 | `MissingIndices`, `ImputedValues` | linear indices of those entries (in the X given to `fit`) and their imputed values, so `X(m.MissingIndices) = m.ImputedValues` rebuilds the completed calibration data |
 | `CovarianceFactor` | factor of the covariance of the completed calibration X, always kept with `MissingX="em"` |

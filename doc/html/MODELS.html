@@ -1230,9 +1230,9 @@ responses must be complete, or dropped first with <code>MissingY=&quot;omit&quot
 <thead><tr><th>Stored after fit</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td><code>NumIterations</code>, <code>TerminationReason</code></td><td>imputation iterations and why they stopped: <code>&quot;relative-change&quot;</code>, <code>&quot;maximum-iterations&quot;</code>, or <code>&quot;complete-data&quot;</code> (no <code>NaN</code>; also for <code>MissingX=&quot;error&quot;</code>)</td></tr>
-<tr><td><code>Converged</code></td><td><code>false</code> when the imputation stopped at <code>MaxIterations</code>, else <code>true</code></td></tr>
-<tr><td><code>LastRelativeChange</code></td><td>relative update of the imputed values in the last iteration (<code>0</code> when nothing was imputed)</td></tr>
-<tr><td><code>MaxAbsImputed</code>, <code>MaxAbsObserved</code></td><td>largest absolute imputed value, and largest absolute observed value of the variables with gaps (<code>0</code> when nothing was imputed)</td></tr>
+<tr><td><code>Converged</code></td><td><code>false</code> when unfitted or when the imputation stopped at <code>MaxIterations</code>, else <code>true</code> (derived from <code>TerminationReason</code>, so also right for saved models)</td></tr>
+<tr><td><code>LastRelativeChange</code></td><td>relative update of the imputed values in the last iteration (<code>0</code> when nothing was imputed; <code>NaN</code> for a model saved by PATworks 1.1.0 or earlier that imputed gaps)</td></tr>
+<tr><td><code>MaxAbsImputed</code>, <code>MaxAbsObserved</code></td><td>largest absolute imputed value (from <code>ImputedValues</code>), and largest absolute observed value of the variables with gaps (<code>0</code> when nothing was imputed; <code>MaxAbsObserved</code> is <code>NaN</code> for a 1.1.0 model that imputed gaps)</td></tr>
 <tr><td><code>NumMissing</code>, <code>MissingFraction</code></td><td>count and share of <code>NaN</code> entries in the calibration X</td></tr>
 <tr><td><code>MissingIndices</code>, <code>ImputedValues</code></td><td>linear indices of those entries (in the X given to <code>fit</code>) and their imputed values, so <code>X(m.MissingIndices) = m.ImputedValues</code> rebuilds the completed calibration data</td></tr>
 <tr><td><code>CovarianceFactor</code></td><td>factor of the covariance of the completed calibration X, always kept with <code>MissingX=&quot;em&quot;</code></td></tr>

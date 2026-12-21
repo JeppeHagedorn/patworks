@@ -28,7 +28,9 @@ function result = nestedValidate(searchFcn, X, y, options)
     %                        struct('Method', "venetian"); Labels or FoldIDs given
     %                        for all original rows (not Groups or Seed)
     %       InnerSplitsFcn - @(XTRAIN, YTRAIN, CONTEXT) returning the inner splits
-    %                        instead of InnerDesign
+    %                        instead of InnerDesign. When X has NaN, XTRAIN
+    %                        has them too: an X-based design (Kennard-Stone,
+    %                        duplex) must handle or reject the gaps
     %       Groups         - group per row; kept together at both levels (error if
     %                        an outer split divides a group: build OuterSplits
     %                        with makeSplits(n, Method="group", Groups=g))

@@ -385,7 +385,7 @@ masked yourself.
 
 `imputedCrossValidate` (any model, a `FittedImputer` refitted per fold) is
 the alternative for models that cannot fit with gaps. `gridSearch` and
-`randomSearch` accept gapped X for such models and count a candidate with a
+`randomSearch` accept gapped X (each candidate checked on its own) and count a candidate with a
 non-converged EM fold as failed (`patworks:modelSelection:EMNotConverged`;
 opt out with `AllowNonconvergedEM=true`); see
 [MODEL_SELECTION.md](MODEL_SELECTION.md#missing-predictor-values-and-em-convergence).

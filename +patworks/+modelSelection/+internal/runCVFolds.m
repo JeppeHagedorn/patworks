@@ -16,6 +16,9 @@ function result = runCVFolds(template, X, y, options, imputer)
     % (or a factory's model, known only per fold) can have a MissingX="em"
     % stage; resolved once here, not per fold.
     options.TracksEM = isFactory || ~isempty(patworks.internal.emConvergenceReport(template));
+    if ~isfield(options, 'ReissueEMWarnings')
+        options.ReissueEMWarnings = true;   % imputedCrossValidate
+    end
     sampleCount = size(X, 1);
     % Missing numeric responses (NaN) are accepted only when the model drops
     % them itself (PLS with MissingY="omit"); those rows are still predicted
@@ -192,9 +195,10 @@ function result = assembleCVResult( ...
     [result.EMConverged, result.EMConvergence] = emFoldConvergence(tasks);
 end
 
-function [fitted, stages] = fitFold(model, X, y, metadata, fold, foldCount, tracksEM)
+function [fitted, stages] = fitFold(model, X, y, metadata, fold, foldCount, tracksEM, reissue)
     % Fit one training fold. A MissingX="em" stage that does not converge
-    % warns once, naming the fold, instead of the model's own warning.
+    % warns once, naming the fold, instead of the model's own warning;
+    % with REISSUE false (a search that fails such candidates) not at all.
     if ~tracksEM
         fitted = model.fit(X, y, Metadata=metadata);
         stages = patworks.internal.emConvergenceReport([]);
@@ -206,6 +210,9 @@ function [fitted, stages] = fitFold(model, X, y, metadata, fold, foldCount, trac
     fitted = model.fit(X, y, Metadata=metadata);
     clear restore
     stages = patworks.internal.emConvergenceReport(fitted);
+    if ~reissue
+        return
+    end
     where = sprintf('cross-validation fold %d of %d', fold, foldCount);
     for index = reshape(find(~[stages.Converged]), 1, [])
         % One argument after the identifier: the text is shown literally.
@@ -270,7 +277,7 @@ function result = evaluateFold( ...
         trainY = y(trainRows, :);
     end
     [fitted, emStages] = fitFold(current, trainX, trainY, trainingMetadata, ...
-        fold, numel(splits), options.TracksEM);
+        fold, numel(splits), options.TracksEM, options.ReissueEMWarnings);
     predicted = fitted.predict(testX, Metadata=testMetadata);
     if ~ismatrix(predicted) || size(predicted, 1) ~= numel(testRows)
         error('patworks:modelSelection:PredictionSize', ...

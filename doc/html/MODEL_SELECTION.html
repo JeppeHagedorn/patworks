@@ -152,13 +152,17 @@ pooled). <code>Aggregation=&quot;mean-fold&quot;</code> averages the fold scores
 for PLS: it gives the same scores (within floating-point tolerance) at a
 fraction of the cost.</p>
 <h3 id="missing-predictor-values-and-em-convergence">Missing predictor values and EM convergence</h3>
-<p><code>gridSearch</code> and <code>randomSearch</code> accept <code>NaN</code> in X when the first candidate
-fits with missing predictors (<code>PCA</code>, <code>PLS</code> or <code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>,
-or a <code>Pipeline</code> starting with one or with a <code>FittedImputer</code>), exactly as
-<code>crossValidate</code> does; a candidate that cannot fit with gaps fails as usual.
-<code>plsPathSearch</code> and <code>screenPLS</code> build their own PLS paths and still need
-finite X. <code>nestedValidate</code> passes gapped X to your search function, which
-decides.</p>
+<p><code>gridSearch</code> and <code>randomSearch</code> accept <code>NaN</code> in X and check each candidate
+on its own, exactly as <code>crossValidate</code> does: a candidate that fits with
+missing predictors (<code>PCA</code>, <code>PLS</code> or <code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>, or a
+<code>Pipeline</code> starting with one or with a <code>FittedImputer</code>) is evaluated, any
+other fails with <code>MATLAB:validators:mustBeFinite</code> (recorded, or raised
+with <code>ErrorAction=&quot;error&quot;</code>; a grid where every candidate fails ends in
+<code>NoSuccessfulCandidates</code>). <code>plsPathSearch</code> and <code>screenPLS</code> build their own
+PLS paths and still need finite X. <code>nestedValidate</code> passes gapped X to your
+search function, which decides, and to an <code>InnerSplitsFcn</code>: an X-based
+inner design (Kennard–Stone, duplex) then receives the training rows with
+<code>NaN</code> and must handle or reject them.</p>
 <p>An EM imputation that stops at <code>MaxIterations</code> has not converged, and it
 can diverge: on a noisy 30×12 test fixture, two of four three-component PLS
 folds stopped at the limit, and one of them imputed values up to 103 (184 at

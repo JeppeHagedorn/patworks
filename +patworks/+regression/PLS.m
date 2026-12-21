@@ -70,15 +70,18 @@ classdef PLS < patworks.Transformer
     %                        why they stopped ("relative-change",
     %                        "maximum-iterations", or "complete-data" when
     %                        the calibration X had no NaN)
-    %       Converged      - true unless the imputation stopped at
-    %                        MaxIterations ("maximum-iterations")
+    %       Converged      - false when unfitted or when the imputation
+    %                        stopped at MaxIterations ("maximum-iterations"),
+    %                        else true (derived from TerminationReason)
     %       LastRelativeChange - relative update of the imputed values in
     %                        the last iteration (0 when nothing was imputed)
     %       MaxAbsImputed, MaxAbsObserved - largest |imputed value| and
     %                        largest |observed value| of the variables with
     %                        gaps (0 when nothing was imputed): an imputed
     %                        value far beyond the observed scale marks a
-    %                        failed imputation
+    %                        failed imputation. A model saved by PATworks
+    %                        1.1.0 or earlier that imputed gaps reads NaN
+    %                        for LastRelativeChange and MaxAbsObserved
     %       NumMissing, MissingFraction - count and share of NaN entries in
     %                        the calibration X used for fitting
     %       MissingIndices, ImputedValues - linear indices of those entries
@@ -250,13 +253,21 @@ classdef PLS < patworks.Transformer
         MissingFraction = 0 % Share of NaN entries in the calibration X
         MissingIndices = zeros(0, 1) % Linear indices of the NaN entries of the calibration X
         ImputedValues = zeros(0, 1) % Imputed values of those entries
-        Converged = false % True unless the imputation stopped at MaxIterations
-        LastRelativeChange = 0 % Relative update of the imputed values in the last iteration
-        MaxAbsImputed = 0 % Largest absolute imputed value
-        MaxAbsObserved = 0 % Largest absolute observed value of the variables with gaps
+    end
+
+    properties (SetAccess = protected, Hidden)
+        % Set by fit; a model saved by PATworks 1.1.0 or earlier loads
+        % with the defaults, and its EM diagnostics then read NaN.
+        EMDiagnosticsRecorded = false
+        StoredLastRelativeChange = 0
+        StoredMaxAbsObserved = 0
     end
 
     properties (Dependent, SetAccess = private)
+        Converged % False when unfitted or the imputation stopped at MaxIterations
+        LastRelativeChange % Relative update of the imputed values in the last iteration
+        MaxAbsImputed % Largest absolute imputed value (0 without gaps)
+        MaxAbsObserved % Largest absolute observed value of the variables with gaps
         YRotations % Response rotations with the NumPy relative-eps cutoff
     end
 
@@ -538,6 +549,38 @@ classdef PLS < patworks.Transformer
             %acceptsMissingX - True when fit imputes NaN (MissingX="em")
             tf = obj.MissingX == "em";
         end
+
+        function obj = withoutEMDiagnostics(obj)
+            %withoutEMDiagnostics - The model as loaded from PATworks 1.1.0 or earlier
+            %   Resets the stored EM diagnostics to their defaults, as load
+            %   does for a model saved before they existed (for tests).
+            obj.EMDiagnosticsRecorded = false;
+            obj.StoredLastRelativeChange = 0;
+            obj.StoredMaxAbsObserved = 0;
+        end
+    end
+
+    methods
+        function value = get.Converged(obj)
+            value = ~any(string(obj.TerminationReason) == ["unfitted", "maximum-iterations"]);
+        end
+
+        function value = get.LastRelativeChange(obj)
+            value = patworks.internal.emStoredDiagnostic(obj.TerminationReason, ...
+                obj.EMDiagnosticsRecorded, obj.StoredLastRelativeChange);
+        end
+
+        function value = get.MaxAbsImputed(obj)
+            value = 0;
+            if ~isempty(obj.ImputedValues)
+                value = max(abs(double(obj.ImputedValues)));
+            end
+        end
+
+        function value = get.MaxAbsObserved(obj)
+            value = patworks.internal.emStoredDiagnostic(obj.TerminationReason, ...
+                obj.EMDiagnosticsRecorded, obj.StoredMaxAbsObserved);
+        end
     end
 
     methods (Access = protected)
@@ -549,10 +592,9 @@ classdef PLS < patworks.Transformer
             obj.MissingFraction = 0;
             obj.MissingIndices = zeros(0, 1);
             obj.ImputedValues = zeros(0, 1);
-            obj.Converged = true;
-            obj.LastRelativeChange = 0;
-            obj.MaxAbsImputed = 0;
-            obj.MaxAbsObserved = 0;
+            obj.EMDiagnosticsRecorded = true;
+            obj.StoredLastRelativeChange = 0;
+            obj.StoredMaxAbsObserved = 0;
             rowsGiven = size(X, 1);
             kept = (1:rowsGiven).';
             if obj.MissingY == "omit"
@@ -590,10 +632,8 @@ classdef PLS < patworks.Transformer
                     obj.MissingFraction = nnz(gaps) / numel(gaps);
                     obj.MissingIndices = sub2ind([rowsGiven, size(X, 2)], kept(rows), columns);
                     obj.ImputedValues = X(gaps);
-                    obj.Converged = reason ~= "maximum-iterations";
-                    obj.LastRelativeChange = change;
-                    obj.MaxAbsImputed = max(abs(double(obj.ImputedValues)));
-                    obj.MaxAbsObserved = max([0; abs(observed)]);
+                    obj.StoredLastRelativeChange = double(change);
+                    obj.StoredMaxAbsObserved = max([0; abs(observed)]);
                     if ~obj.Converged
                         warning('patworks:missing:NotConverged', ...
                             patworks.internal.emNotConvergedMessage( ...

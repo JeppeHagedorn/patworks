@@ -67,11 +67,14 @@ function result = gridSearch(factory, candidates, X, y, options)
     %   Notes:
     %       BestScore is optimistic because it was used to choose; validate the
     %       whole search with nestedValidate. Ties keep the earlier candidate.
-    %       X may contain NaN when the first candidate fits with missing
-    %       predictors (MissingX="em", or a Pipeline starting with an imputer),
-    %       as in crossValidate; a candidate that cannot fails as usual. The
-    %       refit of the best candidate on all rows is a plain fit: if its
-    %       imputation does not converge it warns but is kept.
+    %       X may contain NaN. Each candidate is then checked on its own, as
+    %       in crossValidate: one that fits with missing predictors
+    %       (MissingX="em", or a Pipeline starting with an imputer) is
+    %       evaluated, any other fails (MATLAB:validators:mustBeFinite),
+    %       recorded or raised as ErrorAction says; if all fail the search
+    %       errors with NoSuccessfulCandidates. The refit of the best
+    %       candidate on all rows is a plain fit: if its imputation does not
+    %       converge it warns but is kept.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -118,7 +121,14 @@ function result = gridSearch(factory, candidates, X, y, options)
     [X, y, options.Metadata, options.SampleMetadata] = ...
         patworks.modelSelection.internal.splitRowMetadata( ...
         X, y, options.Metadata, options.SampleMetadata, probe);
-    X = patworks.modelSelection.internal.predictorMatrix(@() factory(candidates(1)), X);
+    if isnumeric(X) && any(isnan(X), 'all')
+        % Gaps reach every candidate's crossValidate, which accepts them
+        % only for its own model when that model fits with missing values;
+        % a candidate that cannot fails like any other candidate.
+        X = patworks.preprocessing.internal.missingMatrix(X);
+    else
+        X = patworks.internal.matrix(X);
+    end
     if isempty(options.Splits) == isempty(options.FoldIDs)
         error('patworks:modelSelection:AmbiguousSplits', 'Supply exactly one of Splits/FoldIDs.');
     end

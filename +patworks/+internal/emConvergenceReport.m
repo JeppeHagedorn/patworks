@@ -7,23 +7,23 @@ function report = emConvergenceReport(model)
     %   is listed with Converged=true and NumIterations=0. Other models give
     %   a 0-by-1 struct with the same fields.
     %
-    %   Fields: Stage (step index, 1 for a bare model), Location (text for
-    %   messages, e.g. "Pipeline step 1 (patworks.regression.PLS)"), Model
-    %   (class name), NumComponents, Converged, TerminationReason,
+    %   Fields: Stage (top-level step index, 1 for a bare model), Location ("" for a
+    %   bare model, else e.g. "Pipeline step 1", or "Pipeline step 2.1"
+    %   inside a nested Pipeline), Model (class name), NumComponents, Converged, TerminationReason,
     %   NumIterations, MaxIterations, LastRelativeChange, Tolerance,
     %   NumMissing, MaxAbsImputed, MaxAbsObserved.
     %
     %   See also patworks.internal.emNotConvergedMessage,
     %   patworks.modelSelection.crossValidate
-    report = collect(model, "", 1);
+    report = collect(model, zeros(1, 0));
 end
 
-function report = collect(model, prefix, stage)
+function report = collect(model, path)
     report = repmat(entry(), 0, 1);
     if isa(model, 'patworks.Pipeline')
         steps = model.Steps;
         for k = 1:numel(steps)
-            report = [report; collect(steps{k}, prefix + "Pipeline step " + k + " ", k)]; %#ok<AGROW>
+            report = [report; collect(steps{k}, [path, k])]; %#ok<AGROW>
         end
         return
     end
@@ -33,11 +33,11 @@ function report = collect(model, prefix, stage)
     end
     name = string(class(model));
     row = entry();
-    row.Stage = stage;
+    row.Stage = 1;
     row.Model = name;
-    row.Location = name;
-    if strlength(prefix) > 0
-        row.Location = strip(prefix) + " (" + name + ")";
+    if ~isempty(path)
+        row.Stage = path(1);
+        row.Location = "Pipeline step " + strjoin(string(path), ".");
     end
     if isPLS
         row.NumComponents = double(model.NumComponents);

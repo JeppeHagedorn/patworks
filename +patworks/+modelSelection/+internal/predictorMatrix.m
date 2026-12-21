@@ -7,8 +7,7 @@ function X = predictorMatrix(template, X)
     %   the usual finite-matrix check reports them
     %   (MATLAB:validators:mustBeFinite).
     %
-    %   See also patworks.modelSelection.crossValidate,
-    %   patworks.modelSelection.gridSearch
+    %   See also patworks.modelSelection.crossValidate
     if isnumeric(X) && any(isnan(X), 'all') && acceptsMissingPredictors(template)
         X = patworks.preprocessing.internal.missingMatrix(X);
     else

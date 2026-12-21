@@ -19,20 +19,17 @@ function result = evaluateCandidate(factory, settings, X, y, options, parallel)
             seed = options.Seed;
         end
         % A non-converged MissingX="em" fold fails the candidate (below), so
-        % its per-fold warning would only repeat the recorded error.
+        % its per-fold warning (also on parallel workers) would only repeat
+        % the recorded error.
         allowNonconverged = isfield(options, 'AllowNonconvergedEM') && ...
             options.AllowNonconvergedEM;
-        if ~allowNonconverged
-            quiet = warning('off', 'patworks:missing:NotConverged');
-            restoreWarning = onCleanup(@() warning(quiet)); %#ok<NASGU>
-        end
         cv = patworks.modelSelection.crossValidate(@construct, X, y, ...
             Splits=options.Splits, FoldIDs=options.FoldIDs, Groups=options.Groups, ...
             Scoring=options.Scoring, SampleWeights=options.SampleWeights, ...
             Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
-            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=seed);
+            ReturnIndices=true, NJobs=innerJobs, Aggregation=options.Aggregation, Seed=seed, ...
+            ReissueEMWarnings=allowNonconverged);
         if ~allowNonconverged
-            clear restoreWarning
             patworks.modelSelection.internal.requireEMConvergence(cv);
         end
         if ~isfinite(cv.Score)

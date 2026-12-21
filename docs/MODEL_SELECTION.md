@@ -166,13 +166,17 @@ fraction of the cost.
 
 ### Missing predictor values and EM convergence
 
-`gridSearch` and `randomSearch` accept `NaN` in X when the first candidate
-fits with missing predictors (`PCA`, `PLS` or `PLSDA` with `MissingX="em"`,
-or a `Pipeline` starting with one or with a `FittedImputer`), exactly as
-`crossValidate` does; a candidate that cannot fit with gaps fails as usual.
-`plsPathSearch` and `screenPLS` build their own PLS paths and still need
-finite X. `nestedValidate` passes gapped X to your search function, which
-decides.
+`gridSearch` and `randomSearch` accept `NaN` in X and check each candidate
+on its own, exactly as `crossValidate` does: a candidate that fits with
+missing predictors (`PCA`, `PLS` or `PLSDA` with `MissingX="em"`, or a
+`Pipeline` starting with one or with a `FittedImputer`) is evaluated, any
+other fails with `MATLAB:validators:mustBeFinite` (recorded, or raised
+with `ErrorAction="error"`; a grid where every candidate fails ends in
+`NoSuccessfulCandidates`). `plsPathSearch` and `screenPLS` build their own
+PLS paths and still need finite X. `nestedValidate` passes gapped X to your
+search function, which decides, and to an `InnerSplitsFcn`: an X-based
+inner design (Kennard–Stone, duplex) then receives the training rows with
+`NaN` and must handle or reject them.
 
 An EM imputation that stops at `MaxIterations` has not converged, and it
 can diverge: on a noisy 30×12 test fixture, two of four three-component PLS
