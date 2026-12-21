@@ -179,14 +179,13 @@ classdef DemoSupportTest < matlab.unittest.TestCase
         end
 
         function runnerKeepsPreExistingFiguresAndClosesItsOwn(testCase)
-            root = fileparts(fileparts(mfilename('fullpath')));
             before = findall(groot,'Type','figure');
             kept = figure('Visible','off','Name','Pre-existing demo-test figure');
             testCase.addTeardown(@() closeIfValid(kept));
             ax = axes(kept);
             line = plot(ax,[0 1],[1 2]);
             originalPath = path;
-            outputFolder = tempname(fullfile(root,'artifacts'));
+            outputFolder = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'demos');
             report = runDemos(Names="demoSNV",Visible='off', ...
                 ExportFigures=false,CloseFigures=true, ...
                 OutputFolder=outputFolder,PauseBetweenSteps=false);

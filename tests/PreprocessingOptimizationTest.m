@@ -98,11 +98,7 @@ classdef PreprocessingOptimizationTest < matlab.unittest.TestCase
             template=patworks.preprocessing.EMSC( ...
                 Reference=reference,Interferences=interference,Weights=weights,Order=2);
             fitted=template.fit(calibration);
-            root=fileparts(fileparts(mfilename('fullpath')));
-            folder=fullfile(root,'artifacts');
-            [~,~]=mkdir(folder);
-            file=[tempname(folder) '.mat'];
-            testCase.addTeardown(@() delete(file));
+            file=fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
             save(file,'fitted');
             restored=load(file,'fitted');
             testCase.verifyEqual(restored.fitted.transform(test), ...

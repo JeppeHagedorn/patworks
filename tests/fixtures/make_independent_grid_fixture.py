@@ -16,11 +16,16 @@ differ in the last bit, so a regenerated file agrees with the checked-in one
 to about 1e-16 relative per array (integer supports exactly), far inside the
 test's 1e-12 and 1e-10 budgets.
 
-Optional: --libraries additionally computes the same quantities with NumPy,
-SciPy, scikit-learn and statsmodels, records their versions and writes
-library_grid.json to the current directory (never over the checked-in
-fixture). Pass that file to testSupport.comparisonGrid to compare against
-the libraries; the test itself never needs Python or these packages.
+Optional: --libraries recomputes the same quantities with NumPy, SciPy and
+scikit-learn (the weighted slope with sklearn LinearRegression; pass
+--statsmodels to use statsmodels WLS instead), records their versions and
+writes library_grid.json to the current directory, never over the
+checked-in fixture. Pass that file to testSupport.comparisonGrid to compare
+against the libraries; the tests never need Python or these packages.
+scikit-learn's MinCovDet is a randomized search that can stop in a local
+minimum, so its support and center are kept as a separate witness
+(MCD-sklearn*); the committed fixture and MCDObjectiveTest use the
+exhaustive optimum.
 """
 import json
 import math
@@ -182,46 +187,90 @@ def mcd():
     return dict(x=x,subset=[i+1 for i in best],center=list(map(mean,transpose([x[i] for i in best]))))
 
 
-def libraries(data):
+def libraries(data, use_statsmodels=False):
+    """Second implementation of every calculation in the six regimes."""
     import numpy as np
     import scipy
-    from scipy import signal, stats
+    from scipy import linalg, ndimage, signal, stats
     import sklearn
     from sklearn import metrics
     from sklearn.preprocessing import StandardScaler
     from sklearn.cross_decomposition import PLSRegression
     from sklearn.covariance import MinCovDet
-    import statsmodels
-    import statsmodels.api as sm
-    data['versions'].update(numpy=np.__version__,scipy=scipy.__version__,sklearn=sklearn.__version__,statsmodels=statsmodels.__version__)
+    from sklearn.linear_model import LinearRegression
+
+    data['versions'].update(numpy=np.__version__, scipy=scipy.__version__,
+                            sklearn=sklearn.__version__, statsmodels="not run")
+    if use_statsmodels:
+        import statsmodels
+        import statsmodels.api as sm
+        data['versions']['statsmodels'] = statsmodels.__version__
+    data['wls'] = "statsmodels.WLS" if use_statsmodels else "sklearn.LinearRegression"
+
     for c in data['cases']:
-        x,z,y,p,w = [np.array(c[k],float) for k in ('x','z','y','yhat','w')]
-        c['pls']=PLSRegression(n_components=2,scale=False).fit(x,y).predict(z).ravel().tolist()
-        u,s,v=np.linalg.svd(x-x.mean(0),full_matrices=False)
-        scores=(z-x.mean(0))@v[:2].T
-        c['pca']=(scores@v[:2]+x.mean(0)).tolist()
-        c['pcr']=(scores@((u[:,:2].T@(y-y.mean()))/s[:2])+y.mean()).tolist()
-        c['snv']=stats.zscore(z,axis=1).tolist()
-        c['autoscale']=StandardScaler().fit(x).transform(z).tolist()
-        c['detrend']=signal.detrend(z).tolist()
-        coeff=np.linalg.lstsq(np.c_[x.mean(0),np.ones(x.shape[1])],z.T,rcond=None)[0]
-        c['msc']=((z-coeff[1,:,None])/coeff[0,:,None]).tolist()
+        x, z, y, p, w = [np.asarray(c[key], float) for key in ('x', 'z', 'y', 'yhat', 'w')]
+        pls = PLSRegression(n_components=2, scale=False).fit(x, y)
+        c['pls'] = pls.predict(z).ravel().tolist()
+
+        # Compare projections and predictions without aligning loading signs.
+        mu = x.mean(0)
+        u, s, v = np.linalg.svd(x-mu, full_matrices=False)
+        scores = (z-mu) @ v[:2].T
+        c['pca'] = (scores @ v[:2]+mu).tolist()
+        c['pcr'] = (scores @ ((u[:, :2].T @ (y-y.mean()))/s[:2])+y.mean()).tolist()
+        c['snv'] = stats.zscore(z, axis=1).tolist()
+        c['autoscale'] = StandardScaler().fit(x).transform(z).tolist()
+        c['detrend'] = signal.detrend(z).tolist()
+        design = np.c_[mu, np.ones(x.shape[1])]
+        coeff = np.linalg.lstsq(design, z.T, rcond=None)[0]
+        c['msc'] = ((z-coeff[1, :, None])/coeff[0, :, None]).tolist()
         for key in c['filters']:
-            c['filters'][key]=signal.savgol_filter(z[0],7,3,deriv=int(key[-1]),mode=key[:-1]).tolist()
-        c['reg'][:4]=[np.sqrt(metrics.mean_squared_error(y,p,sample_weight=w)),metrics.mean_absolute_error(y,p,sample_weight=w),
-                      metrics.r2_score(y,p,sample_weight=w),sm.WLS(p,sm.add_constant(y),weights=w).fit().params[1]]
-        c['classification']=[f(c['truth'],c['labels'],sample_weight=w) for f in
-                              (metrics.accuracy_score,metrics.balanced_accuracy_score,metrics.matthews_corrcoef)]
-    model=MinCovDet(support_fraction=8/13,random_state=319).fit(np.array(data['mcd']['x']))
-    data['mcd']['sklearnSubset']=(np.flatnonzero(model.raw_support_)+1).tolist()
+            c['filters'][key] = signal.savgol_filter(
+                z[0], 7, 3, deriv=int(key[-1]), mode=key[:-1]).tolist()
+        smooth = ndimage.uniform_filter1d(z[0], 3, mode='nearest')
+        for key, taps in [('first', [-1., 0., 1.]), ('second', [1., -2., 1.])]:
+            result = ndimage.correlate1d(smooth, np.asarray(taps)/3, mode='nearest')
+            c[key] = result[2:-2].tolist()
+
+        # Reconstruct the training residuals in scikit-learn. Use their
+        # singular values and SciPy quantiles, independently of limits().
+        n = len(x)
+        res = x-pls.inverse_transform(pls.transform(x))
+        eig = linalg.svdvals(res-res.mean(0))**2/(n-1)
+        a, b, d = [(eig**k).sum() for k in (1, 2, 3)]
+        h = 1-2*a*d/(3*b**2)
+        q = a*(1+stats.norm.ppf(.95)*h*np.sqrt(2*b)/a + b*h*(h-1)/a**2)**(1/h)
+        c['limits'] = [(n-1)**2/n * stats.beta.ppf(.95, 1, (n-3)/2),
+                       2*(n*n-1)/(n*(n-2)) * stats.f.ppf(.95, 2, n-2), q]
+
+        if use_statsmodels:
+            regression = sm.WLS(p, sm.add_constant(y), weights=w).fit()
+            slope, residual = regression.params[1], regression.resid
+        else:
+            regression = LinearRegression().fit(y[:, None], p, sample_weight=w)
+            slope = regression.coef_[0]
+            residual = p-regression.predict(y[:, None])
+        # PATworks treats weights as reliability weights, not replication counts.
+        k = np.sum((w/w.sum())**2)
+        c['reg'] = [np.sqrt(metrics.mean_squared_error(y, p, sample_weight=w)),
+                    metrics.mean_absolute_error(y, p, sample_weight=w),
+                    metrics.r2_score(y, p, sample_weight=w), slope,
+                    np.sqrt(np.cov(p-y, aweights=w, ddof=1)),
+                    np.sqrt(np.average(residual**2, weights=w)/(1-2*k))]
+        c['classification'] = [f(c['truth'], c['labels'], sample_weight=w)
+                               for f in (metrics.accuracy_score, metrics.balanced_accuracy_score,
+                                         metrics.matthews_corrcoef)]
+    model = MinCovDet(support_fraction=8/13, random_state=319).fit(np.array(data['mcd']['x']))
+    data['mcd']['sklearnSubset'] = (np.flatnonzero(model.raw_support_)+1).tolist()
+    data['mcd']['sklearnCenter'] = model.raw_location_.tolist()
 
 
 if __name__=="__main__":
     data=dict(versions=dict(python=platform.python_version()),mcd=mcd(),
               cases=[case(name,9 if name=='wide' else 24,19 if name=='wide' else 11,scale)
                      for name,scale in [('ordinary',1),('collinear',1),('wide',1),('weighted',1),('tiny',1e-9),('large',1e9)]])
-    optional='--libraries' in sys.argv
+    optional = '--libraries' in sys.argv or '--statsmodels' in sys.argv
     if optional:
-        libraries(data)
+        libraries(data, use_statsmodels='--statsmodels' in sys.argv)
     target=Path.cwd()/'library_grid.json' if optional else Path(__file__).with_name('independent_grid.json')
     target.write_text(json.dumps(data,allow_nan=False,indent=2)+'\n',encoding='utf-8',newline='\n')

@@ -70,6 +70,9 @@ function report = comparisonGrid(filename)
     if isfield(data.mcd,'sklearnSubset')
         check("MCD-sklearn",@() sort(m.Subset(:)),data.mcd.sklearnSubset,0)
     end
+    if isfield(data.mcd,'sklearnCenter')
+        check("MCD-sklearn-center",@() m.RawCenter(:),data.mcd.sklearnCenter,1e-12)
+    end
     report = cell2table(rows,VariableNames={'Scenario','Check','MaxAbs','Relative','Passed','Problem'});
 
     function check(name,calculate,expected,tol)

@@ -75,10 +75,7 @@ classdef IntervalSelectionExpansionTest < matlab.unittest.TestCase
             actual = patworks.modelSelection.intervalPLSSearch(X,y, ...
                 Width=4,Components=1,FoldIDs=folds);
             fitted = actual.BestEstimator;
-            folder = fileparts(fileparts(mfilename('fullpath')));
-            folder = fullfile(folder,'artifacts');
-            file = [tempname(folder) '.mat'];
-            testCase.addTeardown(@() delete(file));
+            file = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
             save(file,'fitted');
             restored = load(file,'fitted');
             testCase.verifyEqual(restored.fitted.predict(Xtest),fitted.predict(Xtest),AbsTol=1e-12);

@@ -98,9 +98,7 @@ classdef MultiBlockExpansionTest < matlab.unittest.TestCase
             [blocks,y,ids,testBlocks,expected] = data();
             fitted = fit(patworks.regression.MultiBlockRegressor( ...
                 Estimator=estimator(),BlockScaling='unit-variance'),blocks,y,SampleIDs=ids);
-            folder = fullfile(fileparts(fileparts(mfilename('fullpath'))),'artifacts');
-            file = [tempname(folder),'.mat'];
-            testCase.addTeardown(@() delete(file));
+            file = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder,'fitted.mat');
             save(file,'fitted'); restored = load(file,'fitted');
             testCase.verifyEqual(restored.fitted.predict(testBlocks),expected,AbsTol=3e-10);
             testCase.verifyTrue(all(fitted.BlockScale>0));
