@@ -43,6 +43,13 @@ All notable changes to **PATworks** are documented in this file.
   the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
   window the status shows the fold, and a cancel stops after the current
   fold and still finishes the first value.
+- App windows open faster: the help overlay is built the first time it is
+  shown, MATLAB's axes toolbar and interactions are put on the plots at the
+  first idle moment after the first frame instead of while the window is
+  built, and the Model and Classification curve legends swap their entries
+  in place instead of being rebuilt on the first draw. Nothing a window
+  shows, returns or generates changes. `tools/benchmarkAppStartup` times
+  every window's cold and warm open.
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
@@ -117,6 +124,7 @@ All notable changes to **PATworks** are documented in this file.
     statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
     `plot.transfer`, and internal selection criteria (CARS, random-forest
     OOB error, MCCV outlier map).
+
 
 ## [1.1.0] - 2026-12-16
 

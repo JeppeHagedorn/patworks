@@ -202,6 +202,7 @@ benchmarkModelExpansion
 benchmarkNativeModels(Name="native_current",Reference=false,Profile=true)
 benchmarkFastPLS1(Quick=true)
 benchmarkPreprocessingApp          % app startup and redraw; needs a visible window
+benchmarkAppStartup                % every app window's open time, cold and warm
 ```
 
 `probeAppLayout(STATE, Count=N)` opens one gallery state N times at

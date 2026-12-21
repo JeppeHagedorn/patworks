@@ -13,8 +13,10 @@ function nativeNavigation(ax, enabled)
 %   toolbar stays), for a gesture that needs the drag: a Shift+drag box or
 %   a range brushed in "Brush to cut". nativeNavigation(AX, true) turns
 %   them on again. nativeNavigation(AX) applies them as last set (on,
-%   unless they were turned off): AppWindow calls it on every plot once
-%   the window is built, after the plots' ButtonDownFcn are set.
+%   unless they were turned off): AppWindow calls it on every plot at the
+%   first idle moment after the window's first frame, once the plots'
+%   ButtonDownFcn are set. Until then (an app window's figure carries the
+%   appdata PATworksNavigationDeferred) a call only records the setting.
 %
 %   A click on a plot still reaches the axes' ButtonDownFcn while the
 %   interactions are on, so click and Shift+click selection keep working.
@@ -43,6 +45,9 @@ function nativeNavigation(ax, enabled)
         else
             setappdata(target, 'PATworksInteractionsOff', true);
         end
+        if isDeferred(target)
+            continue   % the app window applies it after its first frame
+        end
         try
             if on
                 enableDefaultInteractivity(target);
@@ -63,4 +68,11 @@ function nativeNavigation(ax, enabled)
             % An axes without a toolbar here: the interactions still work.
         end
     end
+end
+
+function tf = isDeferred(target)
+    % An app window between its build and its first frame (AppWindow sets
+    % this on its figure): what is set is recorded, applied afterwards.
+    fig = ancestor(target, 'figure');
+    tf = ~isempty(fig) && isappdata(fig, 'PATworksNavigationDeferred');
 end

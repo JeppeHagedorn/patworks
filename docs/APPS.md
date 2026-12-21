@@ -409,7 +409,11 @@ Shift+click or the sample table instead. In Data, **Brush to cut** turns
 the interactions off while it is on, so a drag cuts a range; the toolbar
 still zooms. The view is never part of a window's state: zooming changes
 neither `result(app)`, `generateCode(app)` nor `Restore`, and undo skips
-it. A spectra plot fits its vertical range to the spectra in the visible
+it. To open sooner, a window puts the toolbar and interactions on its
+plots at the first idle moment after its first frame is shown, not while
+it is built (`StartupSeconds` ends at the first frame); the help overlay
+is likewise built the first time it is shown. A spectra plot fits its
+vertical range to the spectra in the visible
 axis range after every zoom or pan. MATLAB keeps the view from before your
 first zoom for **Restore View**; when a window redraws a plot with new
 limits (new data, another component, the 1:1 range of new predictions), it
@@ -483,6 +487,9 @@ range follows the visible part of the axis.
 `tools/benchmarkPreprocessingApp.m` times start-up, edits and drawing on 500
 × 2000 generated spectra in both views. Draw times depend on the graphics
 hardware: measure with a visible window on the computer you work on.
+`tools/benchmarkAppStartup.m` opens every window on the bundled data, cold
+and warm, and reports the open time, `StartupSeconds` and where the first
+frame's time went (`Phases`).
 
 ## Data
 
