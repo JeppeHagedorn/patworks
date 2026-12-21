@@ -512,20 +512,21 @@ function res = scoreLeafModels( ...
             continue
         end
 
-        errCal = predCal - y;
         errCV = predCV - yEval;
         if isempty(wAll)
-            % Mean of the per-response RMSE, as patworks.metrics.rmse.
-            rmsec(cIdx) = mean(sqrt(mean(errCal.^2, 1)));
-            rmsecv(cIdx) = mean(sqrt(mean(errCV.^2, 1)));
-            bVec = mean(errCV, 1);
-            biasCV(cIdx) = mean(bVec);
+            % Mean of the per-response RMSE, as patworks.metrics.rmse; the
+            % moments are scale- and offset-stable (agreementMoments).
+            momentsCal = patworks.metrics.internal.agreementMoments(y, predCal, [], "reference");
+            momentsCV = patworks.metrics.internal.agreementMoments(yEval, predCV, [], ["spread", "line"]);
+            rmsec(cIdx) = mean(momentsCal.RMS);
+            rmsecv(cIdx) = mean(momentsCV.RMS);
+            biasCV(cIdx) = mean(momentsCV.Bias);
             if size(errCV, 1) >= 2
-                sepCV(cIdx) = mean(std(errCV, 0, 1));
+                sepCV(cIdx) = mean(momentsCV.ErrorSD);
             end
-            r2Cal(cIdx) = quickR2(y, predCal);
-            r2CV(cIdx) = quickR2(yEval, predCV);
-            [slopeCV(cIdx), syxCV(cIdx)] = quickSlopeSyx(yEval, predCV);
+            r2Cal(cIdx) = quickR2(momentsCal);
+            r2CV(cIdx) = quickR2(momentsCV);
+            [slopeCV(cIdx), syxCV(cIdx)] = quickSlopeSyx(momentsCV, size(errCV, 1));
         else
             rmsec(cIdx) = patworks.metrics.rmse(y, predCal, SampleWeights=wAll);
             rmsecv(cIdx) = patworks.metrics.rmse(yEval, predCV, SampleWeights=wEval);
@@ -644,39 +645,26 @@ function res = scoreLeafClassifiers(components, cfg, calPath, oofTensor, calClas
         'OOFClass', oofClass);
 end
 
-function val = quickR2(yTrue, yPred)
-    ssRes = sum((yTrue - yPred).^2, 1);
-    ssTot = sum((yTrue - mean(yTrue, 1)).^2, 1);
-    valid = ssTot > 0;
+function val = quickR2(moments)
+    % Mean R2 over the responses whose reference is not constant.
+    valid = ~moments.Constant;
     if ~any(valid)
         val = NaN;
     else
-        val = mean(1 - ssRes(valid) ./ ssTot(valid));
+        val = mean(moments.R2(valid));
     end
 end
 
-function [slopeVal, syxVal] = quickSlopeSyx(yTrue, yPred)
-    n = size(yTrue, 1);
-    if n < 2
+function [slopeVal, syxVal] = quickSlopeSyx(moments, n)
+    valid = ~moments.Constant;
+    if n < 2 || ~any(valid)
         slopeVal = NaN;
         syxVal = NaN;
         return
     end
-    dy = yTrue - mean(yTrue, 1);
-    dp = yPred - mean(yPred, 1);
-    den = sum(dy.^2, 1);
-    valid = den > 0;
-    if ~any(valid)
-        slopeVal = NaN;
-        syxVal = NaN;
-        return
-    end
-    slopes = nan(1, size(yTrue, 2));
-    slopes(valid) = sum(dy(:, valid) .* dp(:, valid), 1) ./ den(valid);
-    slopeVal = mean(slopes(valid));
+    slopeVal = mean(moments.Slope(valid));
     if n >= 3
-        fitRes = dp(:, valid) - slopes(valid) .* dy(:, valid);
-        syxVal = mean(vecnorm(fitRes, 2, 1) / sqrt(n - 2));
+        syxVal = mean(moments.LineSD(valid));
     else
         syxVal = NaN;
     end

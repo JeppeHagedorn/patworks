@@ -88,16 +88,24 @@ function [summary,levels] = agreementStudy(reports,condition,options)
         levels.MissingPairs(k) = levels.AttemptedReports(k)-nr;
         levels.Reports(k) = nr;
         if nr==0, continue; end
-        bias = mean(err); levels.Bias(k) = bias;
-        levels.RMSE(k) = sqrt(mean(err.^2));
+        % Scale- and offset-stable moments of the errors and results
+        % (agreementMoments); the bias is the plain mean.
+        errorMoments = patworks.metrics.internal.agreementMoments(zeros(nr,1),err,[],"spread");
+        bias = errorMoments.Bias; levels.Bias(k) = bias;
+        levels.RMSE(k) = errorMoments.RMS;
+        errorSD = NaN;
+        if nr>1, errorSD = errorMoments.ErrorSD; end
         % Pure-error SS of this level (errors about their level mean). The
         % SS is shift-invariant; subtracting err(1) first only reduces
         % round-off when the errors share a large offset.
         centered = err-err(1);
         pureSS = pureSS+sum((centered-mean(centered)).^2);
         if nr>1
-            levels.SD(k) = std(err);
-            if mean(value)~=0, levels.RSDPercent(k) = 100*std(value)/abs(mean(value)); end
+            levels.SD(k) = errorSD;
+            resultMoments = patworks.metrics.internal.agreementMoments(zeros(nr,1),value,[],"spread");
+            if resultMoments.Bias~=0
+                levels.RSDPercent(k) = 100*resultMoments.ErrorSD/abs(resultMoments.Bias);
+            end
         end
         if labels(k)~=0, levels.RecoveryPercent(k) = 100*mean(value)/labels(k); end
         levels.Departure(k) = mean(value-fitted(rows));
@@ -117,7 +125,7 @@ function [summary,levels] = agreementStudy(reports,condition,options)
             % One observation per independent unit at this level is
             % required for the individual normal-theory prediction interval.
             if m==nr
-                h = tCritical(options.Coverage,nr-1)*std(err)*sqrt(1+1/nr);
+                h = tCritical(options.Coverage,nr-1)*errorSD*sqrt(1+1/nr);
                 levels.FutureLower(k) = bias-h; levels.FutureUpper(k) = bias+h;
             end
         end
@@ -135,7 +143,12 @@ function [summary,levels] = agreementStudy(reports,condition,options)
             end
         end
     end
-    summary = table(condition,n,validLevels,mean(e),sqrt(mean(e.^2)),slope,intercept, ...
+    overallBias = NaN; overallRMSE = NaN;
+    if n>0
+        overall = patworks.metrics.internal.agreementMoments(zeros(n,1),e,[]);
+        overallBias = overall.Bias; overallRMSE = overall.RMS;
+    end
+    summary = table(condition,n,validLevels,overallBias,overallRMSE,slope,intercept, ...
         slopeCI(1),slopeCI(2),interceptCI(1),interceptCI(2),ds,di,maxDeparture,lackF,lackP, ...
         VariableNames=["Condition","Reports","Levels","Bias","RMSE","Slope","Intercept", ...
         "SlopeLower","SlopeUpper","InterceptLower","InterceptUpper","DemingSlope","DemingIntercept", ...
@@ -144,12 +157,14 @@ end
 
 function [slope,intercept,fitted] = fitLine(x,y)
     % Ordinary least-squares line of y on x (NaN with fewer than 2 levels).
+    % The slope and intercept come from agreementMoments, so they neither
+    % overflow nor cancel at extreme units or under a large offset.
     slope = NaN; intercept = NaN; fitted = nan(size(x));
     if numel(unique(x))<2, return; end
-    dx = x-mean(x);
-    slope = sum(dx.*(y-mean(y)))/sum(dx.^2);
-    intercept = mean(y)-slope*mean(x);
-    fitted = mean(y)+slope*dx;
+    agreementLine = patworks.metrics.internal.agreementMoments(x,y,[],"line");
+    slope = agreementLine.Slope;
+    intercept = agreementLine.Intercept;
+    fitted = mean(y)+slope*(x-mean(x));
 end
 
 function value = tCritical(probability,df)

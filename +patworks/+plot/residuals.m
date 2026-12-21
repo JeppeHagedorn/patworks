@@ -106,9 +106,14 @@ function h = residuals(model, data, options)
         ax, x, residual, spec, ids, XLabel=xText, YLabel="Residual");
 
     n = numel(residual);
-    rmse = sqrt(mean(residual.^2));
-    bias = mean(residual);
-    sd = std(residual, 0);
+    % Scale- and offset-stable moments, as plot.predicted and the reports.
+    moments = patworks.metrics.internal.agreementMoments(reference(:), prediction(:), [], "spread");
+    rmse = moments.RMS;
+    bias = moments.Bias;
+    sd = 0;   % std of a single residual
+    if n > 1
+        sd = moments.ErrorSD;
+    end
     limits = zeros(1, 0);
     outside = false(n, 1);
     graphics.Limits = gobjects(0, 1);

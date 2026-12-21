@@ -624,18 +624,34 @@ function se = foldStandardError(oofTensor, cIdx, yMat, splits, weights)
     foldRMSE = nan(nFolds, 1);
     for f = 1:nFolds
         rows = splits(f).TestIndices(:);
-        err = pooled(starts(f):stops(f), :) - yMat(rows, :);
+        predicted = pooled(starts(f):stops(f), :);
+        observed = yMat(rows, :);
+        % Scale-stable RMSE per response (agreementMoments), then averaged.
         if isempty(weights)
-            foldRMSE(f) = mean(sqrt(mean(err.^2, 1)));
+            foldRMSE(f) = mean(patworks.metrics.internal.agreementMoments(observed, predicted, []).RMS);
         else
             w = weights(rows);
             w = w(:);
             if sum(w) > 0
-                foldRMSE(f) = mean(sqrt(sum(w .* err.^2, 1) / sum(w)));
+                kept = w > 0;
+                foldRMSE(f) = mean(patworks.metrics.internal.agreementMoments( ...
+                    observed(kept, :), predicted(kept, :), w(kept)).RMS);
             end
         end
     end
-    se = std(foldRMSE, 'omitnan') / sqrt(nnz(isfinite(foldRMSE)));
+    % SD of the fold RMSEs without squaring them raw (finite at extreme
+    % units); one fold gives 0 and none NaN, as std(..., 'omitnan').
+    kept = ~isnan(foldRMSE);
+    switch nnz(kept)
+        case 0
+            spread = NaN;
+        case 1
+            spread = 0;
+        otherwise
+            spread = patworks.metrics.internal.agreementMoments( ...
+                zeros(nnz(kept), 1), foldRMSE(kept), [], "spread").ErrorSD;
+    end
+    se = spread / sqrt(nnz(isfinite(foldRMSE)));
 end
 
 function text = screenSummary(result)

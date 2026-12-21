@@ -136,8 +136,10 @@ function [fig,view] = plotRegressionResiduals(stats,options)
                 points(k).DataTipTemplate.DataTipRows(end+1) = dataTipTextRow('Batch',stats.Batches(rows));
             end
             points(k).DataTipTemplate.Interpreter = 'none';
-            rmseCohort = sqrt(mean(e(rows).^2));
-            biasCohort = mean(e(rows));
+            % Scale-stable, as the RMSE and bias of regressionStatistics.
+            moments = patworks.metrics.internal.agreementMoments(zeros(numel(rows),1),e(rows),[]);
+            rmseCohort = moments.RMS;
+            biasCohort = moments.Bias;
             patworks.plotting.internal.metricsBox(ax, ...
                 sprintf('n = %d | RMSE = %.3g | Bias = %+.2g', ...
                 numel(rows),rmseCohort,biasCohort),Location="southeast");

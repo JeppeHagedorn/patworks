@@ -33,6 +33,69 @@ All notable changes to **PATworks** are documented in this file.
 - Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
   of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
   the generation check with `assumeTrue` when no Python 3 is found.
+### Fixed: numerical results change
+- Regression metrics no longer depend on the units or on a large common
+  offset. These now form their sums of squares per response after an
+  exact power-of-two rescale and about a local origin (the first counted
+  value), in one kernel:
+  - `metrics.evaluate` and `rmse`, `mse`, `mae`, `r2`, `sep`, `slope`,
+    `syx`, with and without `SampleWeights`;
+  - `metrics.regressionStatistics`: Summary, ByBatch, bootstrap intervals,
+    SpecimenSummary and the pooled repeatability SD;
+  - the component-path scorer of `plsPathSearch` and `crossValidate`;
+  - the per-response statistics stored with fitted regression models and
+    shown by `plot.predicted`, the inspectors and the model reports, and
+    `BiasCorrectedRegressor`'s calibration RMSE before and after;
+  - the RMSE, bias and ±2 SD limits of `plot.residuals`, and the cohort
+    RMSE and bias of `plotting.plotRegressionResiduals`;
+  - `validation.assessMethodPerformance`: overall and per-level bias, RMSE,
+    SD, RSD, the future-error interval and the least-squares agreement
+    line;
+  - `screenPLS`: RMSEC, RMSECV, SEP, R², slope and Syx, the unweighted
+    bias, the fold RMSEs and their standard error (`RMSECVTolerance="1se"`).
+
+  The agreement line is fitted per response in the frame with the smaller
+  rounding bound: through the errors (slope = 1 + slope of e on y, no
+  cancellation when the predictions track the reference) where
+  max|e| ≤ max|P − P₀|, otherwise on the predictions directly (shrunk
+  predictions, much smaller units, or a bias large against their spread,
+  where e = P − Y is rounded at the bias's scale). Slope, intercept and
+  Syx of a response come from the same frame. A standard deviation
+  with no degrees of freedom left (weighted, nEff ≤ 1 or ≤ 2) is NaN,
+  never complex. Each response keeps its own scale and its own valid
+  pairs; missing pairs, zero weights, the effective count, the n − 1 and
+  n − 2 divisors and the constant-reference conventions are unchanged.
+  - Extremes: on the seven-row agreement fixture (reference −3…3, errors
+    1 −1 0 2 0 −1 1) the report RMSE was 0 at a unit multiplier of 1e-170
+    and Inf at 1e160, SEP 0 or Inf, and R², slope and Syx NaN (also from
+    `r2`, `slope`, `syx`); they now equal the closed forms to rounding. With
+    a common offset of 1e15, Syx was 1.21963109177 instead of
+    √(52/35) = 1.21889880044 (2e-9 off at 1e12); it is now exact to
+    rounding, as is the intercept on this fixture. An MSE that itself lies
+    outside the double range still overflows or underflows.
+  - Ordinary scale: bias is unchanged (identical bits) and RMSE, MSE, MAE
+    and SEP change in the last digit (relative change at most 4.4e-16 in a
+    NumPy emulation over 2,000 random cases). Slope changes by at most
+    1e-15; R² by up to 2e-13 relative, only where R² is near 0; Syx by up
+    to 4e-12 relative on tight fits (predictions that track the
+    reference closely), where the old formula lost digits: against exact
+    rational arithmetic the new Syx error is at most 6e-14, the old one up
+    to 4e-12. A near-zero intercept can change by about 1e-15 of the
+    response scale.
+  - Biased predictions: with P = 10¹² + 0.8·x + e on irregular 0.01-scale
+    data, a slope through the errors would be 0.71250340539 instead of
+    0.71257362496 (0.78712 instead of 0.71522 at 10¹⁵); the direct frame
+    matches exact rational arithmetic to the last digit.
+  - `screenPLS` now treats an exactly constant reference as constant when
+    averaging R², slope and Syx over responses (one ulp of rounding in the
+    mean used to make it look variable).
+  - Not changed: the Deming line, cluster-robust intervals and lack-of-fit
+    test of `assessMethodPerformance`, the pseudo-univariate line of
+    `metrics.limitOfDetection`, the squared-error losses of
+    `pairedModelComparison` and `randomizationTest`, the score-relation
+    statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
+    `plot.transfer`, and internal selection criteria (CARS, random-forest
+    OOB error, MCCV outlier map).
 
 ## [1.1.0] - 2026-12-16
 

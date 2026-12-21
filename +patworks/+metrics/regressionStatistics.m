@@ -38,7 +38,10 @@ function result = regressionStatistics(observed,predicted,options)
     %       Bias and residuals are prediction minus reference. SEP divides by
     %       n - 1 and Syx by n - 2; the slope is of predicted on observed. A pair
     %       with NaN in either value is skipped and counted in MissingPairs.
-    %       All finite reference values of one specimen must agree.
+    %       All finite reference values of one specimen must agree. Sums of
+    %       squares are formed per response after an exact power-of-two
+    %       rescale and about a local origin, so the statistics do not depend
+    %       on the units or on a large common offset.
     %
     %   Example:
     %       d = patworks.datasets.load("tablets");
@@ -181,14 +184,13 @@ function [details,summary,repeatability] = specimenStatistics(y,p,cohorts,batche
     [design,~,unit] = unique(cells,'rows','stable');
     scans = accumarray(unit,(1:numel(unit))',[],@(v){v});
     nScans = zeros(height(design),numel(names));
-    sumSquares = zeros(size(nScans));
+    deviations = nan(size(p));
     for i = 1:height(design)
         rows = scans{i};
         estimates = p(rows,:);
         estimates(isnan(y(rows,:))) = NaN;
         nScans(i,:) = sum(~isnan(estimates),1);
-        deviations = estimates-mean(estimates,1,'omitnan');
-        sumSquares(i,:) = sum(deviations.^2,1,'omitnan');
+        deviations(rows,:) = centredDeviations(estimates);
     end
     [strata,~,stratum] = unique(design(:,{'Cohort','Condition'}),'rows','stable');
     tables = cell(height(strata),1);
@@ -196,15 +198,39 @@ function [details,summary,repeatability] = specimenStatistics(y,p,cohorts,batche
         selected = stratum==i;
         counts = nScans(selected,:);
         df = sum(max(counts-1,0),1)';
-        ss = sum(sumSquares(selected,:),1)';
+        % Pool the squared deviations after an exact binary rescale, so the
+        % pooled SD stays finite where the sum of squares itself would not.
+        d = deviations(ismember(unit,find(selected)),:);
+        d(isnan(d)) = 0;
+        [~,k] = log2(max(abs(d),[],1));
+        scaledSquares = sum(pow2(d,repmat(-k,size(d,1),1)).^2,1);
+        ss = pow2(scaledSquares,2*k)';
         sd = nan(size(df));
-        sd(df>0) = sqrt(ss(df>0)./df(df>0));
+        rootMean = pow2(sqrt(scaledSquares'./df),k');
+        sd(df>0) = rootMean(df>0);
         tables{i} = [repmat(strata(i,:),numel(names),1), ...
             table(names,sum(counts,1)',sum(counts>1,1)',df,ss,sd, ...
             'VariableNames',{'Response','ValidScans','ReplicatedSets', ...
             'DegreesOfFreedom','WithinSumSquares','PooledSD'})];
     end
     repeatability = vertcat(tables{:});
+end
+
+function d = centredDeviations(x)
+    % Deviations of each column from its mean (NaN entries ignored and kept),
+    % formed after an exact power-of-two rescale and about a local origin so
+    % that a large common offset does not cancel through a rounded mean.
+    valid = ~isnan(x);
+    z = x;
+    z(~valid) = 0;
+    [~,k] = log2(max(abs(z),[],1));
+    z = pow2(z,repmat(-k,size(z,1),1));
+    [~,first] = max(valid,[],1);
+    z = z-z(sub2ind(size(z),first,1:size(z,2)));
+    z(~valid) = 0;
+    z = z-sum(z,1)./sum(valid,1);
+    d = pow2(z,repmat(k,size(z,1),1));
+    d(~valid) = NaN;
 end
 
 function out = labels(value,n,name)
@@ -222,30 +248,27 @@ function out = labels(value,n,name)
 end
 
 function [values,count] = measures(y,p)
-    missing = isnan(y) | isnan(p);
-    y(missing) = NaN;
-    p(missing) = NaN;
-    count = sum(~missing,1)';
-    e = p-y;
-    bias = mean(e,1,'omitnan');
-    sep = std(e,0,1,'omitnan');
-    sep(count<2) = NaN;
-    muY = mean(y,1,'omitnan');
-    muP = mean(p,1,'omitnan');
+    % Each response has its own valid pairs and its own binary scale; the
+    % moments are formed about a local origin (agreementMoments), so the
+    % statistics do not overflow, underflow or cancel at extreme units or
+    % under a large common offset.
+    valid = ~(isnan(y) | isnan(p));
+    count = sum(valid,1)';
+    m = patworks.metrics.internal.agreementMoments(y,p,valid,["spread","line"]);
+    n = count';
+    sep = m.ErrorSD;
+    sep(n<2) = NaN;
     % Constant references have no identifiable regression slope or R2.
-    dy = y-muY;
-    sumY2 = sum(dy.^2,1,'omitnan');
-    constant = max(y,[],1,'omitnan')==min(y,[],1,'omitnan');
-    sumY2(constant | count'<2) = NaN;
-    slope = sum(dy.*(p-muP),1,'omitnan')./sumY2;
-    intercept = muP-slope.*muY;
-    fitResid = p-(intercept+slope.*y);
-    syx = sqrt(sum(fitResid.^2,1,'omitnan')./(count'-2));
-    syx(count'<3 | ~isfinite(slope)) = NaN;
-    r2 = 1-sum(e.^2,1,'omitnan')./sumY2;
-    rmse = sqrt(mean(e.^2,1,'omitnan'));
-    mae = mean(abs(e),1,'omitnan');
-    values = [rmse',mae',bias',sep',syx',r2',slope',intercept'];
+    undefined = m.Constant | n<2;
+    slope = m.Slope;
+    slope(undefined) = NaN;
+    intercept = m.Intercept;
+    intercept(undefined) = NaN;
+    r2 = m.R2;
+    r2(undefined) = NaN;
+    syx = m.LineSD;
+    syx(n<3 | ~isfinite(slope)) = NaN;
+    values = [m.RMS',m.MAE',m.Bias',sep',syx',r2',slope',intercept'];
 end
 
 function out = metricTable(cohort,names,total,count,values,metrics)
