@@ -43,7 +43,7 @@ classdef LearnHelperScopeTest < matlab.unittest.TestCase
     end
 end
 
-function verifyIndependentBody(testCase,name,checkFigures)
+function verifyIndependentBody(testCase,name,checkFigures,drawsFigures)
     arguments
         testCase
         name
