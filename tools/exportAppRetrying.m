@@ -11,7 +11,11 @@ function exportAppRetrying(fig, file, options)
     %   Options (for tracing and tests; the defaults change nothing):
     %       AttemptLog - CSV file to which every attempt appends a row
     %                    Frame,Attempt,Seconds,Status (Status is "ok" or
-    %                    the error identifier); default "": no log
+    %                    the error identifier); default "": no log. A log
+    %                    that cannot be written warns
+    %                    (patworks:tools:TraceWrite) and changes nothing
+    %                    else: the retries and the error rethrown are the
+    %                    same as without a log.
     %       ExportFcn  - function called as EXPORTFCN(FIG, FILE) in place
     %                    of exportapp (default @exportapp)
     %
@@ -53,10 +57,13 @@ end
 
 function record(logFile, file, attempt, elapsed, status)
     % One CSV row per attempt; the header is written with the first row.
+    % The log is diagnostic only: a log that cannot be written gives a
+    % warning, so the export's own error and the retries are unchanged.
     header = ~isfile(logFile);
     descriptor = fopen(logFile, 'a');
     if descriptor < 0
-        error('patworks:tools:TraceWrite', 'Cannot append to the attempt log %s.', logFile);
+        warning('patworks:tools:TraceWrite', 'Cannot append to the attempt log %s.', logFile);
+        return
     end
     closeLog = onCleanup(@() fclose(descriptor));
     if header

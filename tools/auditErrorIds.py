@@ -106,6 +106,12 @@ SITE_AREA = {
         "regression",
         "re-raises, once per fit, the PLS warning it silences per window, so "
         "one warning('off', ...) covers both"),
+    ("+app/+internal/studyHash.m", "NoJVM"): (
+        "io",
+        "shares handoffFileHash's backend identifiers so one catch covers both"),
+    ("+app/+internal/studyHash.m", "HashBackendUnavailable"): (
+        "io",
+        "shares handoffFileHash's backend identifiers so one catch covers both"),
 }
 
 # Files that only list identifiers raised elsewhere.

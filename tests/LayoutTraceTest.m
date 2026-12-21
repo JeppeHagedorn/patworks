@@ -60,6 +60,22 @@ classdef LayoutTraceTest < matlab.unittest.TestCase
             testCase.verifyEqual(t.Status, "patworks:tools:Unexpected");
         end
     end
+    methods (Test)
+        function unwritableLogWarnsAndKeepsRetrySemantics(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "missing", "attempts.csv");   % its folder does not exist
+            % One transient failure: retried and then exported, with warnings only.
+            testCase.verifyWarning(@() exportAppRetrying([], "a.png", AttemptLog=file, ...
+                ExportFcn=@(~, ~) testCase.export(1)), 'patworks:tools:TraceWrite');
+            testCase.verifyEqual(testCase.Attempts, 2);
+            % Another error: the original identifier still propagates at once.
+            testCase.Attempts = 0;
+            testCase.verifyError(@() quietly(@() exportAppRetrying([], "a.png", AttemptLog=file, ...
+                ExportFcn=@(~, ~) testCase.export(-1))), 'patworks:tools:Unexpected');
+            testCase.verifyEqual(testCase.Attempts, 1);
+            testCase.verifyFalse(isfile(file));
+        end
+    end
     methods (Access = private)
         function export(testCase, failures)
             testCase.Attempts = testCase.Attempts + 1;
@@ -70,4 +86,11 @@ classdef LayoutTraceTest < matlab.unittest.TestCase
             end
         end
     end
+end
+
+function quietly(action)
+    % Run ACTION with the trace-write warning silenced (restored after).
+    state = warning('off', 'patworks:tools:TraceWrite');
+    restore = onCleanup(@() warning(state));
+    action();
 end

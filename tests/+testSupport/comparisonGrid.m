@@ -5,8 +5,13 @@ function report = comparisonGrid(filename)
 %   the Python standard library) and returns one table row per check:
 %   Scenario, Check, MaxAbs (infinity norm of the difference), Relative
 %   (MaxAbs over the infinity norm of the reference; zero references and
-%   integer supports must match exactly), Passed and Problem (the error,
-%   if the calculation failed).
+%   integer supports must match exactly), Agrees (within tolerance),
+%   Witness, Passed and Problem (the error, if the calculation failed).
+%   Witness rows (MCD-sklearn, MCD-sklearn-center, only in a library grid)
+%   record how a randomized third-party search compares: scikit-learn's
+%   MinCovDet can stop in a local minimum, so they report Agrees but do not
+%   count towards Passed (Passed = Agrees or Witness). The exhaustive
+%   optimum (MCD-support, MCD-center) is the reference.
 %
 %   REPORT = testSupport.comparisonGrid(FILE) reads another grid, such as
 %   the optional library_grid.json from the generator's --libraries mode.
@@ -17,7 +22,7 @@ function report = comparisonGrid(filename)
             'fixtures','independent_grid.json')
     end
     data = jsondecode(fileread(filename));
-    rows = cell(0,6);
+    rows = cell(0,8);
     for c = data.cases(:)'
         scenario = string(c.name);
         x = c.x;
@@ -68,14 +73,16 @@ function report = comparisonGrid(filename)
     check("MCD-support",@() sort(m.Subset(:)),data.mcd.subset,0)
     check("MCD-center",@() m.RawCenter(:),data.mcd.center,1e-12)
     if isfield(data.mcd,'sklearnSubset')
-        check("MCD-sklearn",@() sort(m.Subset(:)),data.mcd.sklearnSubset,0)
+        check("MCD-sklearn",@() sort(m.Subset(:)),data.mcd.sklearnSubset,0,true)
     end
     if isfield(data.mcd,'sklearnCenter')
-        check("MCD-sklearn-center",@() m.RawCenter(:),data.mcd.sklearnCenter,1e-12)
+        check("MCD-sklearn-center",@() m.RawCenter(:),data.mcd.sklearnCenter,1e-12,true)
     end
-    report = cell2table(rows,VariableNames={'Scenario','Check','MaxAbs','Relative','Passed','Problem'});
+    report = cell2table(rows,VariableNames={'Scenario','Check','MaxAbs','Relative', ...
+        'Agrees','Witness','Passed','Problem'});
 
-    function check(name,calculate,expected,tol)
+    function check(name,calculate,expected,tol,witness)
+        if nargin < 5, witness = false; end
         try
             actual = calculate();
             assert(isequal(size(actual),size(expected)),'Unexpected output dimensions')
@@ -83,9 +90,10 @@ function report = comparisonGrid(filename)
             scale = norm(expected(:),Inf);
             relative = difference / scale;
             if scale == 0 && difference == 0, relative = 0; end
-            rows(end+1,:) = {scenario,name,difference,relative,isfinite(relative) && relative<=tol,""};
+            agrees = isfinite(relative) && relative<=tol;
+            rows(end+1,:) = {scenario,name,difference,relative,agrees,witness,agrees||witness,""};
         catch e
-            rows(end+1,:) = {scenario,name,NaN,NaN,false,string(e.identifier)+" "+string(e.message)};
+            rows(end+1,:) = {scenario,name,NaN,NaN,false,witness,witness,string(e.identifier)+" "+string(e.message)};
         end
     end
 end

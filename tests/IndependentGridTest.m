@@ -21,6 +21,9 @@ classdef IndependentGridTest < matlab.unittest.TestCase
             testCase.assertEqual(height(r), 6*51 + 2);
             testCase.verifyEqual(numel(unique(r.Scenario + "." + r.Check)), height(r));
             testCase.verifyEmpty(r(~r.Passed, :));
+            % The committed grid has no third-party witness rows.
+            testCase.verifyFalse(any(r.Witness));
+            testCase.verifyEqual(r.Agrees, r.Passed);
             % Recorded for the CI log: the worst relative discrepancy.
             [worst, at] = max(r.Relative);
             testCase.log(matlab.unittest.Verbosity.Terse, sprintf( ...
