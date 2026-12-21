@@ -1,0 +1,79 @@
+function report = exportModel(model,filename,options)
+    %exportModel - Write a fitted model as standalone Python or Java source
+    %   REPORT = patworks.io.exportModel(MODEL,FILENAME) uses the .py or .java
+    %   extension to choose the language. The output folder must exist. Choose
+    %   a new filename and use a capitalized Java class name. REPORT gives the
+    %   operation, dimensions, language, file and PATworks source version.
+    %
+    %   Supply complete numeric rows in training order. Validate units and
+    %   wavelength identity upstream for numeric models. When the pipeline
+    %   begins with FeatureSchema, pass the fitted metadata fields with every
+    %   prediction. Python takes a dictionary and Java takes the generated
+    %   Metadata class. See REPORT.RequiredMetadata for the field names.
+    %   Models include double PLS, PCR, MLR, PCA, SVR, LS-SVM and SVM-DA.
+    %   Supported pipeline steps include MeanCenter,
+    %   StandardScaler, SNV, MSC, EMSC, SavGol, MeanFilter, cropped
+    %   SIMCADerivative, NorrisWilliamsDerivative, fitted channel selectors
+    %   and PCA. Only row-wise spectral filters can be exported.
+    %
+    %   Pass CalibrationX=Xcal to add assess for PLS, PCA or PCR. Supply
+    %   the raw training rows in their original order and, for FeatureSchema,
+    %   CalibrationMetadata=calMeta. Defaults are [] and an empty struct.
+    %   Confidence sets the empirical calibration percentile (default 0.95)
+    %   for T2, Q and leverage. Only fitted parameters and aggregate limits
+    %   are exported for these checks. A flag calls for review. It does
+    %   not measure prediction uncertainty or guarantee future coverage.
+    %
+    %   Supply the unprocessed row to the fitted pipeline. Keep its axis and
+    %   units together. SVR and LS-SVM expose predict. SVM-DA exposes decision
+    %   (ordered scores) and classify (text label).
+    %
+    %   Confidentiality: the source file contains every fitted parameter as
+    %   plain numbers: loadings, coefficients, centring and scaling vectors,
+    %   reference spectra (MSC, EMSC, EISC, PQN), fitted baselines and, with
+    %   CalibrationX, aggregate calibration limits. These can reveal the mean
+    %   and spread of the calibration spectra. A nonlinear SVR or SVM-DA
+    %   stores its support vectors and a nonlinear LS-SVM every training
+    %   spectrum (standardized): individual training rows. Those exports are
+    %   refused unless AllowTrainingData=true; REPORT.SVM.DataIncluded says
+    %   what was written. Share an export only with recipients allowed to
+    %   see the calibration data.
+    %
+    %   Options:
+    %       CalibrationX        - raw training rows in fit order, for assess
+    %                             (default [], no domain checks)
+    %       CalibrationMetadata - metadata of CalibrationX (default struct())
+    %       Confidence          - calibration percentile of the T2, Q and
+    %                             leverage limits (default 0.95)
+    %       AllowTrainingData   - allow an export that embeds individual
+    %                             training rows (default false)
+    %
+    %   The export only writes source text: PATworks needs neither Python
+    %   nor Java, and the generated files need nothing but a standard
+    %   Python 3 or a JDK 8 or later.
+    %
+    %   Example:
+    %       x = reshape(sin(1:40),10,4);
+    %       model = fit(patworks.regression.PLS(NumComponents=1),x,x(:,1));
+    %       outputFile = string(tempname)+".py";
+    %       info = patworks.io.exportModel(model,outputFile);
+    %       disp(info.Operation)
+    %       delete(outputFile)
+    %
+    %   See also patworks.io.exportBundle, patworks.Pipeline, patworks.regression.PLS,
+    %   patworks.decomposition.PCA
+    arguments
+        model
+        filename {mustBeTextScalar}
+        options.CalibrationX = []
+        options.CalibrationMetadata (1,1) struct = struct()
+        options.Confidence (1,1) double {mustBeReal,mustBeFinite,mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
+        options.AllowTrainingData (1,1) logical = false
+    end
+    plan = cell(1,6);
+    [plan{:}] = patworks.io.internal.exportPlan(model);
+    patworks.io.internal.requireDisclosure(plan{6},options.AllowTrainingData);
+    domain = patworks.io.internal.exportDomain(model,options.CalibrationX, ...
+        options.CalibrationMetadata,options.Confidence,[],struct());
+    report = patworks.io.internal.writeModel(plan,filename,domain);
+end

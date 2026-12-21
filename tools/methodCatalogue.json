@@ -251,8 +251,8 @@
     },
     "io": {
       "title": "Reading spectra",
-      "summary": "Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.",
-      "guides": ["DATA.md"]
+      "summary": "Read JCAMP-DX, SPC, OPUS and text files, check axis and units at prediction time, and export fitted models as standalone Python and Java.",
+      "guides": ["DATA.md", "HANDOFF_EXPANSION.md"]
     },
     "datasets": {
       "title": "Bundled datasets",

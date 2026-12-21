@@ -38,7 +38,7 @@ classdef RegressionStatisticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isnan(t.SEP(t.Cohort=="test"))));
             missing = t(t.Cohort=="blank" & t.Response=="Response 2",:);
             testCase.verifyEqual(missing.N,0);
-            testCase.verifyTrue(all(isnan(missing{:,["RMSE","MAE","Bias","SEP","Syx","R2","Slope","Intercept"]})));
+            testCase.verifyTrue(all(isnan(missing{:,["RMSE","MAE","Bias","SEP","Syx","R2","Slope","Intercept","RPD","ReferenceSD"]})));
             testCase.verifyEqual(height(r.ByBatch),8);
         end
 
@@ -71,7 +71,7 @@ classdef RegressionStatisticsTest < matlab.unittest.TestCase
             r = patworks.metrics.regressionStatistics([1;2;3;4],[0;3;NaN;NaN], ...
                 Batches=[1;1;2;2],NumBootstraps=5);
             testCase.verifyEqual(r.Summary.NumBatches,1);
-            testCase.verifyEqual(r.Intervals.ValidReplicates,zeros(8,1));
+            testCase.verifyEqual(r.Intervals.ValidReplicates,zeros(9,1));
             testCase.verifyTrue(all(isnan(r.Intervals.Lower)));
         end
 

@@ -1,13 +1,15 @@
 # Reading spectra
 
-`patworks.io`: Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.
+`patworks.io`: Read JCAMP-DX, SPC, OPUS and text files, check axis and units at prediction time, and export fitted models as standalone Python and Java.
 
-Guides: [Working with spectral data](../DATA.md).
+Guides: [Working with spectral data](../DATA.md), [Handoff: input identity, registration and model reports](../HANDOFF_EXPANSION.md).
 
 Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.io.<name>` shows the same.
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
+| [`exportBundle`](../../+patworks/+io/exportBundle.m) | function | Export fitted Python and Java models with MATLAB verification rows | `Metadata`, `ModelID`, `AbsTol`, `RelTol`, `CalibrationX`, `CalibrationMetadata`, `Confidence`, `AllowTrainingData` |
+| [`exportModel`](../../+patworks/+io/exportModel.m) | function | Write a fitted model as standalone Python or Java source | `CalibrationX`, `CalibrationMetadata`, `Confidence`, `AllowTrainingData` |
 | [`FeatureSchema`](../../+patworks/+io/FeatureSchema.m) | class | Check that new spectra have the calibration axis, order and units | `Alignment`, `AxisTolerance` |
 | [`importSpectra`](../../+patworks/+io/importSpectra.m) | function | Read spectra from a table, JCAMP-DX, SPC, OPUS or MRSpectra file | `Metadata`, `Method`, `MissingVariables`, `PeakTables`, `Block`, `SingleChannel`, `SortByTime`, `MaxBytes`, and 1 more |
 | [`readJCAMP`](../../+patworks/+io/readJCAMP.m) | function | Read JCAMP-DX infrared, Raman and UV-Vis spectra | `PeakTables`, `MaxBytes` |

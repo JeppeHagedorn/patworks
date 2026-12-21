@@ -30,7 +30,7 @@ Estimate a smooth background under the peaks and subtract it.
 | [`AsLS`](../../+patworks/+preprocessing/AsLS.m) | class | Remove baselines by asymmetric least squares | `Lambda`, `Asymmetry`, `MaxIterations`, `MaxIterationsAfterWarmStart`, `Solver`, `NJobs` |
 | [`AirPLS`](../../+patworks/+preprocessing/AirPLS.m) | class | Remove curved baselines by adaptive iteratively reweighted least squares | `Lambda`, `MaxIterations`, `MaxIterationsAfterWarmStart`, `Solver`, `NJobs` |
 | [`ArPLS`](../../+patworks/+preprocessing/ArPLS.m) | class | Remove baselines by asymmetrically reweighted penalized least squares | `Lambda`, `Tolerance`, `MaxIterations`, `MaxIterationsAfterWarmStart`, `Solver`, `NJobs` |
-| [`BEADS`](../../+patworks/+preprocessing/BEADS.m) | class | Remove the baseline and noise together with sparsity (BEADS) | `Cutoff`, `FilterOrder`, `Asymmetry`, `Lambdas`, `MaxIterations`, `Padding`, `Output` |
+| [`BEADS`](../../+patworks/+preprocessing/BEADS.m) | class | Remove the baseline and noise together with sparsity (BEADS) | `Solver`, `Cutoff`, `FilterOrder`, `Asymmetry`, `Lambdas`, `MaxIterations`, `Padding`, `Output` |
 | [`IModPolyBaseline`](../../+patworks/+preprocessing/IModPolyBaseline.m) | class | Remove fluorescence baselines by improved modified polyfit | `Order`, `Tolerance`, `MaxIterations` |
 | [`SNIPBaseline`](../../+patworks/+preprocessing/SNIPBaseline.m) | class | Remove baselines by iterative peak clipping (SNIP) | `MaxHalfWidth`, `Decreasing`, `Transform`, `PositionUnits`, `Axis` |
 | [`TopHatBaseline`](../../+patworks/+preprocessing/TopHatBaseline.m) | class | Remove baselines by morphological opening (top-hat filter) | `HalfWidth`, `SmoothBaseline`, `PositionUnits`, `Axis` |

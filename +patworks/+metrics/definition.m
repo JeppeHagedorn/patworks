@@ -7,12 +7,14 @@ function info = definition(metric)
     %   computes the metric itself.
     %
     %   Inputs:
-    %       NAME - "rmse", "mse", "mae", "r2", "sep", "syx", "slope", "accuracy",
+    %       NAME - "rmse", "mse", "mae", "r2", "rpd", "rpdsep", "sep", "syx", "slope", "accuracy",
     %              "balancedAccuracy" or "mcc" (any case; "balanced-accuracy",
     %              "matthewsCorrelation" too); other names are an error
     %
     %   Notes:
-    %       RMSE, MSE, MAE, SEP and Syx are minimized; R2, accuracy, balanced
+    %       RPDC, RPDCV and RPDP are set-specific labels for RPD. Supply the
+    %       matching calibration, pooled CV or prediction rows to evaluate.
+    %       RMSE, MSE, MAE, SEP and Syx are minimized; R2, RPD, RPDSEP, accuracy, balanced
     %       accuracy and MCC (Matthews correlation) are maximized; slope has Direction "none" (its target is 1),
     %       so searches cannot use it with Direction="auto".
     %
@@ -20,26 +22,29 @@ function info = definition(metric)
     %       info = patworks.metrics.definition("RMSE");
     %       fprintf("%s: %s task, %s\n", info.Name, info.Task, info.Direction);
     %
-    %   See also evaluate, rmse, sep, slope, matthewsCorrelation
+    %   See also evaluate, rmse, rpd, sep, slope, matthewsCorrelation
     arguments
         metric {mustBeTextScalar}
     end
     requested = erase(lower(string(metric)), ["-", "_", " "]);
-    names = ["mse","rmse","mae","r2","sep","syx","slope","accuracy","balancedaccuracy","mcc"];
+    names = ["mse","rmse","mae","r2","rpd","rpdsep","sep","syx","slope","accuracy","balancedaccuracy","mcc"];
     if any(requested == ["matthewscorrelation","matthewscorrcoef","matthews"])
         requested = "mcc";
+    end
+    if any(requested==["rpdc","rpdcv","rpdp"])
+        requested = "rpd";
     end
     index = find(requested==names,1);
     if isempty(index)
         error('patworks:metrics:UnknownMetric', ...
-            'Metric must be mse, rmse, mae, r2, sep, syx, slope, accuracy, balancedAccuracy or mcc.');
+            'Metric must be mse, rmse, mae, r2, rpd, rpdsep, sep, syx, slope, accuracy, balancedAccuracy or mcc.');
     end
-    canonical = ["mse","rmse","mae","r2","sep","syx","slope","accuracy","balancedAccuracy","mcc"];
+    canonical = ["mse","rmse","mae","r2","rpd","rpdsep","sep","syx","slope","accuracy","balancedAccuracy","mcc"];
     tasks = ["regression","regression","regression","regression", ...
-        "regression","regression","regression", ...
+        "regression","regression","regression","regression","regression", ...
         "classification","classification","classification"];
     directions = ["minimize","minimize","minimize","maximize", ...
-        "minimize","minimize","none", ...
+        "maximize","maximize","minimize","minimize","none", ...
         "maximize","maximize","maximize"];
     info = struct('Name',canonical(index),'Task',tasks(index), ...
         'Direction',directions(index));

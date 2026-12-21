@@ -3,9 +3,10 @@ function row = metricsRow(setName, metricName, reference, prediction)
     %   ROW = metricsRow(SET,METRIC,REF,PRED) uses the pairs where both
     %   REF and PRED are finite and returns a one-row table: Set, Metric
     %   (RMSEC, RMSECV, RMSEP), N, RMSE, SEP, Bias, R2, Slope, Intercept,
-    %   Syx and SlopeSE, the standard error of the slope of predicted on
-    %   reference, Syx / sqrt(sum((ref - mean(ref)).^2)). Empty table when
-    %   no pair is finite.
+    %   Syx, SlopeSE (the standard error of the slope of predicted on
+    %   reference, Syx / sqrt(sum((ref - mean(ref)).^2))), RPDLabel (RPDC,
+    %   RPDCV, RPDP), ReferenceSD (sample SD of REF, divisor n - 1) and RPD
+    %   = ReferenceSD / RMSE (SD/RMSE). Empty table when no pair is finite.
     %
     %   The errors in response units (RMSE, SEP, Bias, Intercept, Syx) that
     %   are zero up to rounding error are returned as exactly 0: magnitude
@@ -27,4 +28,7 @@ function row = metricsRow(setName, metricName, reference, prediction)
     row = table(string(setName), string(metricName), s.NumSamples, clean(s.RMSE), clean(s.SEP), ...
         clean(s.Bias), s.R2, s.Slope, clean(s.Intercept), clean(s.Syx), slopeSE, 'VariableNames', ...
         {'Set', 'Metric', 'N', 'RMSE', 'SEP', 'Bias', 'R2', 'Slope', 'Intercept', 'Syx', 'SlopeSE'});
+    row.RPDLabel = replace(string(metricName),"RMSE","RPD");
+    row.ReferenceSD = s.ReferenceSD;
+    row.RPD = s.RPD;
 end

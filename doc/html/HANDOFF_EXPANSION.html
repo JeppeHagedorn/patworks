@@ -158,6 +158,189 @@ age-delete existing reports, open a browser, automate Office or save a
 permanent MATLAB path. Only figures it creates are closed. The caller's
 folder and original random-stream handle/state are restored, including
 error cleanup.</p>
+<h2 id="export-a-fitted-model-to-python-or-java">Export a fitted model to Python or Java</h2>
+<p>Use <code>patworks.io.exportModel(fitted, &quot;beer_model.py&quot;)</code> or
+<code>patworks.io.exportModel(fitted, &quot;BeerModel.java&quot;)</code> with a new filename.
+The Java class name must begin with a capital letter. Both files store the
+fitted parameters. Treat them as part of the calibration.</p>
+<p>The exporter supports double-precision PLS, PCR, multiple linear regression,
+PCA, SVR, LS-SVM and SVM-DA. A fitted FeatureSchema can lead the pipeline.
+Unsupported stages stop the export. For optional latent diagnostics, supply
+the original calibration rows. Prediction intervals are outside the
+exported interface.</p>
+<p>Check <code>info.RequiredMetadata</code>, <code>info.Alignment</code> and <code>info.Operation</code> in the
+returned struct. A schema-aware Python file expects <code>predict(row, metadata)</code>
+or <code>predict_many(rows, metadata)</code>. Pass a dictionary using the same field
+names as MATLAB. For Java use the generated nested
+<code>BeerModel.Metadata(featureNames, xAxis, xAxisUnits, featureUnits)</code> constructor
+with string arrays, a double array, a string and a string array respectively.
+Use <code>null</code> for absent optional fields. Then call <code>BeerModel.predict(row, meta)</code>
+or <code>BeerModel.predictMany(rows, meta)</code>. PCA exposes <code>transform</code> instead.
+Models without a schema take numeric rows alone, in the original order.</p>
+<blockquote>
+<p><strong>Confidentiality.</strong> An export is the calibration in plain text. Every
+fitted parameter is written as numbers: loadings and coefficients,
+centring and scaling vectors, reference spectra (MSC, EMSC, EISC, PQN),
+fitted baselines and, with <code>CalibrationX</code>, aggregate calibration limits.
+These reveal the mean and spread of the calibration spectra. A bundle
+also contains the probe rows and their MATLAB outputs. A nonlinear SVR or
+SVM-DA stores its support vectors and a nonlinear LS-SVM every training
+spectrum (standardized), that is, individual training rows; such an export
+is refused unless you pass <code>AllowTrainingData=true</code>, and
+<code>info.SVM.DataIncluded</code> records what was written. Use synthetic or
+approved probes and share an export only with recipients who may see the
+calibration data.</p>
+</blockquote>
+<p>PATworks needs neither Python nor Java: export only writes source text. The
+generated Python needs a standard Python 3 and nothing else; the Java needs a
+JDK 8 or later. The CI suite (<code>PortableExportRuntimeTest</code>) runs the generated
+Python and Java verifiers of one fitted case per exportable class against
+the MATLAB references on every push.</p>
+<p>When order changes, pass the labels, axis, per-column units and values in
+their actual incoming order. Reordering works only when the fitted schema
+permits it. Metadata checks cannot detect a file whose values have moved
+under stale column labels. Verify the instrument export with a known sample
+before depending on a new reader.</p>
+<h2 id="check-a-deployment-on-the-receiving-computer">Check a deployment on the receiving computer</h2>
+<p>Use <code>patworks.io.exportBundle</code> to send standalone Python and Java source
+with a set of predictions obtained from the fitted MATLAB object. Keep a
+unique ModelID in the calibration record. Choose synthetic or approved
+probe rows covering the working range. The folder contains those rows,
+their predicted values, model parameters and any fitted channel metadata.
+It can be used without the original reference responses or MATLAB.</p>
+<pre><code class="language-matlab">k = (1:30)&#x27;;
+X = sin(k*(1:4)/5) + cos(k/7);
+meta = struct(&quot;XAxis&quot;,900:10:930,&quot;XAxisUnits&quot;,&quot;nm&quot;);
+pipe = patworks.Pipeline({patworks.io.FeatureSchema(Alignment=&quot;reorder&quot;), ...
+    patworks.regression.PLS(NumComponents=2)});
+fitted = fit(pipe,X,k/10,Metadata=meta);
+probe = [0.2 0.4 0.3 0.5; 0.6 0.7 0.8 0.9];
+dest = string(tempname);
+info = patworks.io.exportBundle(fitted,dest,probe,Metadata=meta,ModelID=&quot;demo-01&quot;);
+disp(dest)
+disp(info.Checks)</code></pre>
+<p>Open the new folder on the receiving computer. Confirm the sender and
+ModelID before running code. For Python run <code>python -I -B verify.py</code>. For
+Java run <code>javac Calibration.java Verify.java</code>, then <code>java -cp . Verify</code>.
+Both programs read the same checks. A failure returns a nonzero exit code.
+A numerical failure names the first row and output, both values and the
+error limit. Set the tolerance in the export call. By default the allowed
+absolute difference is <code>1e-10 + 1e-10 * abs(MATLAB output)</code>.</p>
+<p>A schema adds two checks when there are at least two channels. One changes
+units or removes a required field. The other reverses the channels and
+their header together. The receiving program must follow the fitted
+alignment rule. For positional input, verify channel identity upstream.</p>
+<p>A successful check establishes numerical agreement on the probe rows.
+Evaluate accuracy on independent samples and confirm that the instrument
+reader preserves the correspondence between measurements and labels.
+Treat the manifest as a record. It provides no signature or authentication.</p>
+<h2 id="transfer-a-raw-spectrum-and-inspect-its-applicability">Transfer a raw spectrum and inspect its applicability</h2>
+<p>Use the fitted pipeline as the export input. A standalone regressor trained
+on a preprocessed matrix has no record of how that matrix was produced.
+A fitted pipeline carries the input order, preprocessing and selected
+variables into each prediction. Supply the entire instrument row in its
+original units. A second round of preprocessing would change the prediction.</p>
+<pre><code class="language-matlab">i = (1:60)&#x27;;
+t = linspace(-1,1,71);
+X = 2+cos(5*t)+sin(i/6).*exp(-10*(t-.3).^2)+cos(i/4).*exp(-12*(t+.5).^2) ...
+    +0.01*cos(i*(1:71));
+Y = [sin(i/6) cos(i/4)];
+meta = struct(&quot;XAxis&quot;,900:970,&quot;XAxisUnits&quot;,&quot;nm&quot;,&quot;FeatureNames&quot;,&quot;nm_&quot;+(900:970));
+pipe = patworks.Pipeline({patworks.io.FeatureSchema(Alignment=&quot;reorder&quot;), ...
+    patworks.preprocessing.MSC(), ...
+    patworks.preprocessing.SavGol(Window=9,PolyOrder=3,Derivative=1,PaddingMode=&quot;interp&quot;), ...
+    patworks.preprocessing.RangeSelector(Ranges=[900 927;940 970]), ...
+    patworks.regression.PLS(NumComponents=2,Scale=true)});
+fitted = fit(pipe,X(1:50,:),Y(1:50,:),Metadata=meta);
+folder = string(tempname);
+info = patworks.io.exportBundle(fitted,folder,X(51:60,:),Metadata=meta, ...
+    CalibrationX=X(1:50,:),CalibrationMetadata=meta,ModelID=&quot;spectrum-01&quot;);
+disp(info.Domain)
+disp(folder)</code></pre>
+<p>On the receiving computer, use the live header from the same measurement
+as the values. The exported model needs 71 channels. It first aligns the
+header, then uses fitted scatter correction, differentiates, retains the
+two wavelength ranges and applies the scaled PLS model.</p>
+<pre><code class="language-python">import Calibration
+result = Calibration.assess(raw_spectrum, instrument_metadata)
+print(result[&quot;output&quot;])
+if result[&quot;outside_domain&quot;]:
+    print(result[&quot;t2_flag&quot;], result[&quot;q_flag&quot;], result[&quot;leverage_flag&quot;])</code></pre>
+<pre><code class="language-java">Calibration.Assessment result = Calibration.assess(rawSpectrum, metadata);
+if (result.outsideDomain) {
+    System.out.println(&quot;Review this spectrum before using the prediction.&quot;);
+}</code></pre>
+<p>Use <code>CalibrationX</code> for pipelines ending in PLS, PCA or PCR. Supply every
+original raw fitting row in training order. The exporter checks the
+recomputed latent scores against the fitted scores. This catches many
+mix-ups, but scores alone cannot authenticate spectra. For a fitted
+FeatureSchema provide <code>CalibrationMetadata</code> in the calibration order and
+<code>Metadata</code> in the probe order. Use <code>Confidence=0.99</code> to change the default
+0.95 empirical calibration percentile. The verification rows never set limits.</p>
+<table>
+<thead><tr><th>Check</th><th>Interpretation when high</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>Hotelling T²</td><td>Extreme score position</td><td>Sum of squared raw scores divided by fitted score variances, before PCA whitening</td></tr>
+<tr><td>Q residual</td><td>Spectral structure the retained factors cannot reconstruct</td><td>Squared reconstruction error in the final estimator's input space</td></tr>
+<tr><td>Leverage</td><td>Unusual position relative to the calibration sample centre</td><td>Intercept contribution 1/N plus squared centred score distance using the calibration SVD</td></tr>
+</tbody>
+</table>
+<p>These are separate empirical limits, consistent with the final component of
+<code>patworks.diagnostics.latentDiagnostics</code> for T² and Q. In PCR without an
+intercept the score distance uses the fitted zero origin. Leverage still
+uses centred scores. A value strictly above any bound triggers review.
+The combined flag has no guaranteed false-alarm rate. Inspect the raw
+spectrum and the instrument before accepting or rejecting a result. A
+removed wavelength, a baseline removed by preprocessing or an earlier
+PCA projection can hide a change. Check instrument health separately.</p>
+<p>Without <code>CalibrationX</code>, the exported model exposes its ordinary prediction
+or transform operation. It makes no claim about applicability. A request
+for unsupported diagnostics raises an error. For deployment decisions,
+prefer the combined <code>assess</code> call. It preprocesses a spectrum once and
+returns both the output and all three diagnostics.</p>
+<h2 id="support-vector-models">Support vector models</h2>
+<p>Export fitted epsilon-SVR, nu-SVR, LS-SVM or SVM-DA. The fitted kernel
+scale, centring, support vectors, intercepts and response transformations
+travel with the file. Linear machines export weights. Nonlinear SVR and
+SVM-DA expose standardized support vectors. Nonlinear LS-SVM exposes
+<strong>all standardized training spectra</strong>. These exports need
+<code>AllowTrainingData=true</code> (otherwise <code>patworks:io:TrainingDataExport</code>).
+Review <code>info.SVM.DataIncluded</code> and obtain any necessary permission before
+sharing a file.</p>
+<p>SVR and LS-SVM provide <code>predict</code>. SVM-DA provides <code>classify</code> for the
+winning text label and <code>decision</code> for the ordered class scores. The
+manifest lists <code>SVM.Classes</code>. Numeric labels use text representations.
+Pairwise votes and the bounded tie contribution follow the fitted model.
+Scores do not represent class probabilities. A nonconverged solver blocks
+export. T², Q and score leverage apply only to supported latent models.</p>
+<h2 id="which-fitted-preprocessing-steps-transfer">Which fitted preprocessing steps transfer?</h2>
+<p>Use a leading FeatureSchema to enforce wavelength identity. Selection uses
+the fitted support mask. The exporter never fits a replacement transform.
+Pass only complete, finite, dense double rows as bundle probes. Missing
+measurements in deployed numeric rows require a supported leading imputer.</p>
+<table>
+<thead><tr><th>Family</th><th>Available fitted classes</th><th>Conditions</th></tr></thead>
+<tbody>
+<tr><td>Channel selection</td><td>RangeSelector, IndexSelector and the nine native feature selectors</td><td>Nonempty fitted masks, in the fitted order</td></tr>
+<tr><td>Scaling</td><td>MeanCenter, StandardScaler, MinMaxScaler, BlockScaler, ParetoScaler, VastScaler, PoissonScaler, GroupCenter, FeatureModeScaler</td><td>GroupCenter requires centroid mode. Within-group centring needs the row's group label.</td></tr>
+<tr><td>Normalization</td><td>SNV, SubsetSNV, CenteredVectorNormalizer, RangeNormalizer, VectorNormalizer, RNV, VSN, PQN, PeakNormalizer, BandNormalizer</td><td>A flat interval may reject a row or produce zeros according to the fitted policy.</td></tr>
+<tr><td>Scatter and nuisance correction</td><td>MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC</td><td>Use the original reference and learned weights. Unresolved scatter slopes and nonpositive path lengths fail.</td></tr>
+<tr><td>Smoothing and derivatives</td><td>SavGol, MeanFilter, MedianFilter, ModifiedSincFilter, GaussianSmoother, LOWESSSmoother, WhittakerFilter, PSplineSmoother, NorrisWilliamsDerivative, SIMCADerivative</td><td>Filters run along channels. Use cropped SIMCA, nonrobust LOWESS and a fixed or calibration-selected smoothing penalty.</td></tr>
+<tr><td>Baselines</td><td>ConstantBaseline, LinearBaseline, PolynomialBaseline, ReferenceBaseline, RubberbandBaseline, SplineBaseline, SNIPBaseline, TopHatBaseline, IModPolyBaseline, BackgroundFit, AirPLS, ArPLS, AsLS</td><td>Use the banded solver for reweighted methods. BackgroundFit requires one background, polynomial or no baseline, and asymmetry strictly between zero and one.</td></tr>
+<tr><td>Signal processing</td><td>NonNegativeClip, IntensityConverter, HampelFilter, WaveletDenoiser, FittedImputer, SpectralBandFeatures</td><td>Fit the imputer first with mean, median or constant replacement. Only NaN marks a missing measurement. For band features supply a leading FeatureSchema with the fitted axis.</td></tr>
+</tbody>
+</table>
+<p>For a new BEADS pipeline use <code>patworks.preprocessing.BEADS(Solver=&quot;pcg&quot;)</code>.
+It works in signal coordinates with a banded preconditioner and checks
+the residual of every iterative solve. The original solver remains the
+default for compatibility. Its low-cutoff results can be unstable and
+export is blocked. Changing the solver requires a new fit and validation.</p>
+<p>Retain the original MATLAB pipeline for spectrum-specific smoothing searches,
+robust LOWESS, group-dependent centring, interpolating imputers, unsupported
+background configurations and sample-axis filters. No unsupported step is
+dropped. Test the actual combination on the receiving computer, including
+flat, low-signal and unusual spectra. Data-dependent corrections can change
+branch near a cutoff. Fixed dense operators can produce large files for wide spectra.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="DATA.html">Data</a>: <code>SpectralData</code>, file readers and a <code>FeatureSchema</code>-first

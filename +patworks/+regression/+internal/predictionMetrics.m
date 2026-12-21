@@ -1,8 +1,11 @@
 function stats = predictionMetrics(yTrue, yPred)
     %predictionMetrics - Compute standard chemometric prediction metrics per response
     %   STATS = predictionMetrics(YTRUE, YPRED) returns a struct with fields
-    %   RMSE, MAE, Bias, SEP, Syx, R2, Slope, Intercept, and NumSamples.
-    %   Each metric is a 1-by-Q row vector (scalar for single-response data).
+    %   RMSE, MAE, Bias, SEP, Syx, R2, Slope, Intercept, ReferenceSD, RPD
+    %   and NumSamples. Each metric is a 1-by-Q row vector (scalar for
+    %   single-response data). ReferenceSD is the sample SD of YTRUE
+    %   (divisor n - 1) and RPD = ReferenceSD / RMSE (SD/RMSE, the default
+    %   of patworks.metrics.rpd), from the same kernel moments.
 
     [truth, prediction] = patworks.metrics.internal.regressionInputs(yTrue, yPred, false);
     [n, q] = size(truth);
@@ -12,6 +15,8 @@ function stats = predictionMetrics(yTrue, yPred)
     maeVal = m.MAE;
     biasVal = m.Bias;
 
+    rpdVal = m.RPD;
+    referenceSD = m.ReferenceSD;
     if n >= 2
         sepVal = m.ErrorSD;
         constant = m.Constant;
@@ -36,6 +41,8 @@ function stats = predictionMetrics(yTrue, yPred)
         r2Val = NaN(1, q);
         slopeVal = NaN(1, q);
         interceptVal = NaN(1, q);
+        rpdVal = NaN(1, q);
+        referenceSD = NaN(1, q);
     end
 
     stats = struct( ...
@@ -47,5 +54,7 @@ function stats = predictionMetrics(yTrue, yPred)
         'R2', r2Val, ...
         'Slope', slopeVal, ...
         'Intercept', interceptVal, ...
+        'ReferenceSD', referenceSD, ...
+        'RPD', rpdVal, ...
         'NumSamples', n);
 end

@@ -104,6 +104,10 @@ classdef VSN < patworks.Transformer
     end
 
     methods (Hidden)
+        function map = fittedBaselineMap(obj)
+            map = [obj.BaselineProjection obj.BaselineDesign];
+        end
+
         function [Y, d] = normalizeRows(obj, X)
             %normalizeRows - Weighted baseline removal and weighted-spread division
             [Y, d] = patworks.preprocessing.internal.applyVariableSorting( ...

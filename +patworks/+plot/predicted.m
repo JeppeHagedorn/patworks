@@ -46,7 +46,9 @@ function h = predicted(model, data, more, options)
     %
     %   H.Data has one row per sample (Set, SampleID, Reference, Predicted,
     %   Residual); H.Info.Metrics has one row per set with N, RMSE, SEP,
-    %   Bias, R2, Slope, Intercept and Syx.
+    %   Bias, R2, Slope, Intercept, Syx, RPDLabel (RPDC, RPDCV, RPDP),
+    %   ReferenceSD and RPD = ReferenceSD / RMSE (SD/RMSE; the "full" card
+    %   shows it as "RPDP (SD/RMSE)").
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -89,6 +91,8 @@ function h = predicted(model, data, more, options)
     end
 
     rows = cell(numel(sets), 1);
+    referenceSD = nan(numel(sets),1);
+    ratios = nan(numel(sets),1);
     metrics = table('Size', [0 10], 'VariableTypes', ["string","string", repmat("double", 1, 8)], ...
         'VariableNames', ["Set","Metric","N","RMSE","SEP","Bias","R2","Slope","Intercept","Syx"]);
     for k = 1:numel(sets)
@@ -112,9 +116,14 @@ function h = predicted(model, data, more, options)
             prediction(keep), residual(keep), ...
             'VariableNames', {'Set','SampleID','Reference','Predicted','Residual'});
         s = patworks.regression.internal.predictionMetrics(reference(keep), prediction(keep));
+        referenceSD(k) = s.ReferenceSD;
+        ratios(k) = s.RPD;
         metrics(end+1, :) = {names(k), metricNames(k), s.NumSamples, s.RMSE, s.SEP, ...
             s.Bias, s.R2, s.Slope, s.Intercept, s.Syx}; %#ok<AGROW>
     end
+    metrics.RPDLabel = replace(metrics.Metric,"RMSE","RPD");
+    metrics.ReferenceSD = referenceSD;
+    metrics.RPD = ratios;
     data = vertcat(rows{:});
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "square", options.Visible);
@@ -181,8 +190,8 @@ function card = metricsCard(metrics, units, style, responseScale)
         else
             card(end+1, 1) = sprintf("%s %s  ·  SEP %s  ·  Bias %s", metrics.Metric(k), ...
                 withUnits(metrics.RMSE(k)), withUnits(metrics.SEP(k)), withUnits(metrics.Bias(k))); %#ok<AGROW>
-            card(end+1, 1) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s", fmt(metrics.R2(k)), ...
-                fmt(metrics.Slope(k)), withUnits(metrics.Syx(k))); %#ok<AGROW>
+            card(end+1, 1) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s  ·  %s (SD/RMSE) %s", fmt(metrics.R2(k)), ...
+                fmt(metrics.Slope(k)), withUnits(metrics.Syx(k)), metrics.RPDLabel(k), fmt(metrics.RPD(k))); %#ok<AGROW>
         end
     end
 end

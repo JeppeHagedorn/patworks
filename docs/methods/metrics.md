@@ -25,6 +25,7 @@ Each name links to its source, whose help text has the full description, the opt
 | [`randomizationTest`](../../+patworks/+metrics/randomizationTest.m) | function | Test whether two models differ in prediction error (paired) | `Groups`, `Loss`, `Tail`, `NumPermutations`, `Seed` |
 | [`regressionStatistics`](../../+patworks/+metrics/regressionStatistics.m) | function | Summarize prediction errors per response, cohort and batch | `Cohorts`, `Batches`, `NumBootstraps`, `Confidence`, `Seed`, `SpecimenIDs`, `ScanIDs`, `Conditions`, and 1 more |
 | [`rmse`](../../+patworks/+metrics/rmse.m) | function | Root mean squared error of predictions | `SampleWeights`, `VectorAsSamples` |
+| [`rpd`](../../+patworks/+metrics/rpd.m) | function | Ratio of performance to deviation (reference SD over RMSE or SEP) | `Denominator`, `SampleWeights`, `VectorAsSamples` |
 | [`sep`](../../+patworks/+metrics/sep.m) | function | Standard error of prediction (SEP), the bias-corrected error SD | `SampleWeights`, `VectorAsSamples` |
 | [`slope`](../../+patworks/+metrics/slope.m) | function | Slope of predicted against reference values | `SampleWeights`, `VectorAsSamples` |
 | [`spectralDistance`](../../+patworks/+metrics/spectralDistance.m) | function | Distances between every pair of spectra in two sets | `Method`, `Calibration`, `Regularization` |

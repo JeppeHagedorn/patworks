@@ -9,8 +9,9 @@ function m = agreementMoments(truth,prediction,weights,parts)
     %       numeric     n-by-1 nonnegative weights with a positive sum
     %                   (zero-weight rows are ignored)
     %   PARTS is a string array with any of "spread" (ErrorSD), "reference"
-    %   (ReferenceSpread, R2) and "line" (Slope, Intercept, LineSD; implies
-    %   "reference"). The error moments are always returned.
+    %   (ReferenceSpread, ReferenceSD, R2, RPD; with "spread" also RPDSEP)
+    %   and "line" (Slope, Intercept, LineSD; implies "reference"). The
+    %   error moments are always returned.
     %
     %   Every quantity is formed in a binary-rescaled frame. A column is
     %   multiplied by 2^-k (pow2, exact) so its largest magnitude lies in
@@ -30,8 +31,12 @@ function m = agreementMoments(truth,prediction,weights,parts)
     %   RMS (root mean square error), MAE, AllExact (P == Y on every counted
     %   row), Constant (counted references all equal); "spread": ErrorSD (SD
     %   of P - Y with divisor n - 1, weighted: nEff/(nEff - 1)); "reference":
-    %   ReferenceSpread (root mean square of Y about its mean), R2
-    %   (1 - MSE/ReferenceSpread^2); "line": Slope and Intercept of P on Y
+    %   ReferenceSpread (root mean square of Y about its mean), ReferenceSD
+    %   (sample SD of Y, the same n - 1 or nEff/(nEff - 1) convention as
+    %   ErrorSD), R2 (1 - MSE/ReferenceSpread^2), RPD (ReferenceSD/RMS) and,
+    %   with "spread", RPDSEP (ReferenceSD/ErrorSD); the two ratios are
+    %   formed in the rescaled frames, so they stay finite when Y and the
+    %   errors differ by any power of two; "line": Slope and Intercept of P on Y
     %   and LineSD (SD about that line, divisor n - 2 or nEff/(nEff - 2)).
     %   An SD with no degrees of freedom left is NaN (never complex). Means
     %   are weighted; a column with no counted row gives NaN. Callers
@@ -119,6 +124,17 @@ function m = agreementMoments(truth,prediction,weights,parts)
     syy = sum(wn.*dy.^2,1);
     m.ReferenceSpread = pow2(sqrt(syy./divisor),kY);
     m.R2 = 1-pow2(squares./syy,2*(kErr-kY));
+    % Sample SD of the references and the RPD ratios. A ratio is formed
+    % from the two rescaled moments and only then returned to data units
+    % (pow2), so neither factor overflows or underflows on its own. No
+    % degrees of freedom left (n < 2 or nEff <= 1) gives NaN; a zero
+    % denominator gives Inf (NaN when the references are constant too).
+    sdUnits = sqrt(syy./dof(1));
+    m.ReferenceSD = pow2(sdUnits,kY);
+    m.RPD = pow2(sdUnits./sqrt(squares./divisor),kY-kErr);
+    if withSpread
+        m.RPDSEP = pow2(sdUnits./sqrt(sum(wn.*de.^2,1)./dof(1)),kY-kDev);
+    end
     if ~withLine, return; end
 
     % The line of P on Y is fitted in whichever frame has the smaller

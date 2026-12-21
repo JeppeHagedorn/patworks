@@ -2,8 +2,8 @@ function result = regressionStatistics(observed,predicted,options)
     %regressionStatistics - Summarize prediction errors per response, cohort and batch
     %   R = patworks.metrics.regressionStatistics(Y, YP) compares observed
     %   values Y with predictions YP (rows = samples, columns = responses) and
-    %   returns a table with RMSE, MAE, bias, SEP, Syx, R², slope and intercept
-    %   per response. Use it for the full validation table of a test set or of
+    %   returns a table with RMSE, MAE, bias, SEP, Syx, R², slope, intercept,
+    %   RPD and the reference SD per response. Use it for the full validation table of a test set or of
     %   cross-validated predictions, optionally per cohort, batch or specimen;
     %   use rmse, sep, ... for a single number.
     %
@@ -26,7 +26,9 @@ function result = regressionStatistics(observed,predicted,options)
     %   Result:
     %       Summary          - one row per cohort and response: Cohort, Response, N,
     %                          MissingPairs, RMSE, MAE, Bias, SEP, Syx, R2, Slope,
-    %                          Intercept (NumBatches with Batches)
+    %                          Intercept, RPD, ReferenceSD (NumBatches with
+    %                          Batches); RPD is SD/RMSE (its variable
+    %                          description says so)
     %       ByBatch          - the same per cohort, batch and response
     %       Intervals        - bootstrap limits per metric (with NumBootstraps)
     %       SpecimenSummary  - statistics of the equally weighted specimen means
@@ -35,7 +37,10 @@ function result = regressionStatistics(observed,predicted,options)
     %       Residuals        - YP - Y; also Observed, Predicted, Cohorts, Batches
     %
     %   Notes:
-    %       Bias and residuals are prediction minus reference. SEP divides by
+    %       RPD is the sample SD of the references divided by the RMSE, both
+    %       on the same valid pairs of each response (SD/RMSE, as the default
+    %       of patworks.metrics.rpd); ReferenceSD is that SD (divisor n - 1)
+    %       in response units. Bias and residuals are prediction minus reference. SEP divides by
     %       n - 1 and Syx by n - 2; the slope is of predicted on observed. A pair
     %       with NaN in either value is skipped and counted in MissingPairs.
     %       All finite reference values of one specimen must agree. Sums of
@@ -101,13 +106,13 @@ function result = regressionStatistics(observed,predicted,options)
     batchTables = cell(numel(groups),1);
     intervalTables = cell(numel(groups),1);
     stream = RandStream('mt19937ar','Seed',options.Seed);
-    metricNames = ["RMSE","MAE","Bias","SEP","Syx","R2","Slope","Intercept"];
+    metricNames = ["RMSE","MAE","Bias","SEP","Syx","R2","Slope","Intercept","RPD"];
     for g = 1:numel(groups)
         rows = find(cohorts==groups(g));
         y = observed(rows,:);
         p = predicted(rows,:);
-        [values,count] = measures(y,p);
-        cohortTables{g} = metricTable(groups(g),names,numel(rows),count,values,metricNames);
+        [values,count,sd] = measures(y,p);
+        cohortTables{g} = metricTable(groups(g),names,numel(rows),count,values,metricNames,sd);
         if isempty(batches), continue; end
         [batchNames,~,batchIDs] = unique(batches(rows),'stable');
         members = accumarray(batchIDs,(1:numel(rows))',[],@(x){x});
@@ -115,9 +120,9 @@ function result = regressionStatistics(observed,predicted,options)
         represented = zeros(r,1);
         for b = 1:numel(members)
             idx = members{b};
-            [batchValues,batchCount] = measures(y(idx,:),p(idx,:));
+            [batchValues,batchCount,batchSD] = measures(y(idx,:),p(idx,:));
             represented = represented + (batchCount>0);
-            t = metricTable(groups(g),names,numel(idx),batchCount,batchValues,metricNames);
+            t = metricTable(groups(g),names,numel(idx),batchCount,batchValues,metricNames,batchSD);
             perBatch{b} = addvars(t,repmat(batchNames(b),r,1),'After','Cohort','NewVariableNames','Batch');
         end
         batchTables{g} = vertcat(perBatch{:});
@@ -174,8 +179,8 @@ function [details,summary,repeatability] = specimenStatistics(y,p,cohorts,batche
     tables = cell(numel(cohortNames),1);
     for c = 1:numel(cohortNames)
         selected = ids.Cohort==cohortNames(c);
-        [values,n] = measures(reference(selected,:),prediction(selected,:));
-        tables{c} = metricTable(cohortNames(c),names,nnz(selected),n,values,metrics);
+        [values,n,sd] = measures(reference(selected,:),prediction(selected,:));
+        tables{c} = metricTable(cohortNames(c),names,nnz(selected),n,values,metrics,sd);
     end
     summary = vertcat(tables{:});
 
@@ -247,7 +252,7 @@ function out = labels(value,n,name)
     end
 end
 
-function [values,count] = measures(y,p)
+function [values,count,referenceSD] = measures(y,p)
     % Each response has its own valid pairs and its own binary scale; the
     % moments are formed about a local origin (agreementMoments), so the
     % statistics do not overflow, underflow or cancel at extreme units or
@@ -268,13 +273,26 @@ function [values,count] = measures(y,p)
     r2(undefined) = NaN;
     syx = m.LineSD;
     syx(n<3 | ~isfinite(slope)) = NaN;
-    values = [m.RMS',m.MAE',m.Bias',sep',syx',r2',slope',intercept'];
+    % RPD (SD/RMSE) and its SD from the same masked moments; NaN below two
+    % pairs (agreementMoments has no degrees of freedom left there).
+    rpd = m.RPD;
+    referenceSD = m.ReferenceSD;
+    rpd(n<2) = NaN;
+    referenceSD(n<2) = NaN;
+    values = [m.RMS',m.MAE',m.Bias',sep',syx',r2',slope',intercept',rpd'];
 end
 
-function out = metricTable(cohort,names,total,count,values,metrics)
+function out = metricTable(cohort,names,total,count,values,metrics,referenceSD)
     out = [table(repmat(cohort,numel(names),1),names,count,total-count, ...
         'VariableNames',{'Cohort','Response','N','MissingPairs'}), ...
         array2table(values,'VariableNames',metrics)];
+    out.ReferenceSD = referenceSD(:);
+    % Say which denominator RPD uses wherever the table is shown.
+    variables = out.Properties.VariableNames;
+    descriptions = repmat({''},1,numel(variables));
+    descriptions(strcmp(variables,'RPD')) = {'RPD = reference SD / RMSE (SD/RMSE)'};
+    descriptions(strcmp(variables,'ReferenceSD')) = {'Sample SD of the references (divisor n - 1)'};
+    out.Properties.VariableDescriptions = descriptions;
 end
 
 function out = clusterIntervals(y,p,members,represented,point,cohort,names,metrics,stream,B,confidence)

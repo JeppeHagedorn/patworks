@@ -37,19 +37,25 @@ classdef SpecimenRegressionTest < matlab.unittest.TestCase
         end
 
         function missingResponsesAndReusedIDsAcrossCohorts(t)
-            y=[1 NaN;1 4;8 6;NaN 6]; p=[2 100;4 NaN;8 7;8 5];
-            s=patworks.metrics.regressionStatistics(y,p,SpecimenIDs=ones(4,1), ...
-                ScanIDs=[1;2;1;2],Cohorts=["A";"A";"B";"B"],ResponseNames=["x","y"]);
+            s=missingSpecimenResults();
             t.verifyEqual(s.SpecimenMeans.ValidPairs,[2;1;0;2]);
             t.verifyEqual(s.SpecimenMeans.MeanPrediction,[3;8;NaN;6]);
             t.verifyEqual(s.SpecimenMeans.Observed,[1;8;4;6]);
             t.verifyEqual(s.SpecimenSummary.N,[1;0;1;1]);
+            t.verifyTrue(all(isnan(s.SpecimenSummary.RPD)));
+        end
+    end
+    methods (Test,TestTags={'Graphics','Validation'})
+        function plotKeepsOriginalRowsWithMissingResponses(t)
+            s=missingSpecimenResults();
             [fig,v]=patworks.plotting.plotRegressionResiduals(s,Unit="specimen",Response="y",Visible="off");
             t.addTeardown(@()delete(fig));
             t.verifyEqual(v.OriginalRows,{zeros(0,1);4});
             t.verifyEqual(v.ResponseIndex,2);
         end
 
+    end
+    methods (Test,TestTags={'Unit','Native','Validation'})
         function rejectsInconsistentReferencesEvenWhenAPredictionIsMissing(t)
             t.verifyError(@()patworks.metrics.regressionStatistics([1;2],[NaN;2],SpecimenIDs=[1;1]), ...
                 'patworks:metrics:SpecimenReference');
@@ -112,4 +118,10 @@ function cv=specimenRun()
     cv=struct('Splits',splits,'FoldScores',[1;1],'MeanScore',1, ...
         'PooledTruth',[2;2;2;8],'SplitPredictions',{{[1;3];[2;9]}}, ...
         'TestCounts',[2;1;0;1],'Scoring',"rmse");
+end
+
+function s=missingSpecimenResults()
+    y=[1 NaN;1 4;8 6;NaN 6]; p=[2 100;4 NaN;8 7;8 5];
+    s=patworks.metrics.regressionStatistics(y,p,SpecimenIDs=ones(4,1), ...
+        ScanIDs=[1;2;1;2],Cohorts=["A";"A";"B";"B"],ResponseNames=["x","y"]);
 end

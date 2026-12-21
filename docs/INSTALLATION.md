@@ -187,6 +187,18 @@ Not affected:
 
 ## Which version is running?
 
+Run `patworks.doctor()` in a fresh MATLAB session if a new function seems
+missing or results change after an upgrade. It checks which copy provides
+several core symbols. The default report uses numbered roots. To see the
+local paths, use `h = patworks.doctor(IncludePaths=true)` and inspect
+`h.Roots` and `h.Providers`. Keep that detailed output local.
+
+A mixed report means MATLAB found a symbol in a different location.
+Check the Current Folder as well as the search path. A second root can also
+be present without supplying any of the sampled functions. The diagnostic
+leaves your path untouched. The optional Learn folder may be absent from a
+source-only setup.
+
 ```matlab
 patworks.version                          % for example "1.1.0"
 which('patworks.Pipeline', '-all')        % the copy MATLAB runs

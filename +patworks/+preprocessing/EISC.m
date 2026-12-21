@@ -133,6 +133,16 @@ classdef EISC < patworks.Transformer
         end
     end
 
+    methods (Hidden)
+        function [sizes,map] = fittedCorrectionMap(obj)
+            q = obj.FixedOrth_;
+            n = obj.Order+1;
+            ref = obj.ReferenceSpectrum(:);
+            sizes = [size(q,2) n];
+            map = [ref,ref-q*(q.'*ref),q,obj.FixedPinv_(1:n,:).',obj.Fixed_(:,1:n)];
+        end
+    end
+
     methods (Access = private)
         function obj = setFixed(obj, reference, fixed)
             obj.ReferenceSpectrum = reference;
