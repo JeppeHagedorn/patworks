@@ -74,7 +74,7 @@ function [x, y] = twoResponses(c)
 end
 
 function verifyScaled(testCase, actual, expected, label)
-    testCase.verifyEqual(actual, expected, AbsTol=1e-10 * max(abs(expected), [], 'all'), string(label));
+    testCase.verifyEqual(actual, expected, 'AbsTol', 1e-10 * max(abs(expected), [], 'all'), string(label));
 end
 
 function predictions = constrainedPredictions(x, y, z, k)
