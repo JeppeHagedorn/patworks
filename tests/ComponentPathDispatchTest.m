@@ -159,23 +159,70 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
                 patworks.regression.PLS(Algorithm=2, Scale=true)));
         end
 
-        function factoryCallsAreUnchanged(testCase)
-            % Shared, unshared and failing candidates call their factory as
-            % often as with separate fits (the probe is the fold-1 call).
+        function factoryCallsAreCountedExplicitly(testCase)
+            % Shared, unshared and failing candidates call a pure factory as
+            % often as with separate fits (the probe is the fold-1 call),
+            % except a probe that throws: it is discarded and the real
+            % fold-1 call runs, one extra call.
             [X, y, splits] = scenarioData("ordinary");
             candidates = struct('Recipe', {"none", "msc", "none", "fail", "scaled", "none"}, ...
                 'Components', {1, 2, 3, 2, 2, 4});
             calls = zeros(1, 2);
+            saved = zeros(1, 2);
             flags = [true false];
             for k = 1:2
                 patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
-                [factory, counter] = countingFactory();
-                patworks.modelSelection.gridSearch(factory, candidates, X, y, Splits=splits, NJobs=1);
-                calls(k) = counter();
+                patworks.modelSelection.internal.componentPathDispatch("reset");
+                callLog("reset");
+                patworks.modelSelection.gridSearch(@loggedRecipeModel, candidates, X, y, ...
+                    Splits=splits, NJobs=1);
+                calls(k) = callLog("read");
+                saved(k) = patworks.modelSelection.internal.componentPathDispatch("saved");
             end
-            testCase.verifyEqual(calls(1), calls(2));
-            % 5 passing candidates x 5 folds, 1 failing call, 1 refit
-            testCase.verifyEqual(calls(1), 5 * 5 + 1 + 1);
+            testCase.verifyGreaterThan(saved(1), 0);
+            % 5 passing candidates x 5 folds, 1 failing call, 1 refit ...
+            testCase.verifyEqual(calls(2), 5 * 5 + 1 + 1);
+            % ... and the failing candidate's discarded probe
+            testCase.verifyEqual(calls(1), calls(2) + 1);
+        end
+
+        function statefulFactoriesAreNeverShared(testCase)
+            % A factory whose models depend on how often it was called
+            % (counter-based settings through a handle or a persistent
+            % variable) gives the results of separate fits: it is routed off
+            % the shared path.
+            [X, y, splits, ~, components, scale] = scenarioData("ordinary");
+            % a fresh nested counter for each route
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                countingFactory(true), recipeGrid(components), X, y, Splits=splits, ...
+                Refit=false, NJobs=1));
+            testCase.verifyEqual(saved, 0, "nested counter");
+            verifySameSearch(testCase, shared, independent, scale, "nested counter");
+
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                @persistentCounterModel, recipeGrid(components), X, y, Splits=splits, ...
+                Refit=false, NJobs=1), @() persistentCounterModel("reset"));
+            testCase.verifyEqual(saved, 0, "persistent counter");
+            verifySameSearch(testCase, shared, independent, scale, "persistent counter");
+        end
+
+        function factoriesWithTheirOwnStreamMatchSeparateFits(testCase)
+            % A factory that installs a random stream of its own: its probe
+            % is discarded (one extra call per candidate) and the results
+            % are those of separate fits; a persistent stream is never
+            % shared.
+            [X, y, splits, ~, components, scale] = scenarioData("ordinary");
+            callLog("reset");
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                @ownStreamModel, recipeGrid(components), X, y, Splits=splits, Refit=false, NJobs=1));
+            testCase.verifyEqual(saved, 0);
+            verifySameSearch(testCase, shared, independent, scale, "own stream");
+
+            [shared, independent, saved] = bothRoutes(@() patworks.modelSelection.gridSearch( ...
+                @persistentStreamModel, recipeGrid(components), X, y, Splits=splits, ...
+                Refit=false, NJobs=1), @() persistentStreamModel("reset"));
+            testCase.verifyEqual(saved, 0);
+            verifySameSearch(testCase, shared, independent, scale, "persistent stream");
         end
 
         function errorActionErrorStopsAtTheFirstFailure(testCase)
@@ -376,15 +423,22 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
     end
 end
 
-function [shared, independent, saved, elapsed] = bothRoutes(run)
+function [shared, independent, saved, elapsed] = bothRoutes(run, reset)
+    % RESET (optional) is called before each route, e.g. to rewind a
+    % factory's persistent state.
+    if nargin < 2
+        reset = @() [];
+    end
     patworks.modelSelection.internal.componentPathDispatch("enable", true);
     patworks.modelSelection.internal.componentPathDispatch("reset");
+    reset();
     started = tic;
     shared = run();
     elapsed(1) = toc(started);
     saved = patworks.modelSelection.internal.componentPathDispatch("saved");
     old = patworks.modelSelection.internal.componentPathDispatch("enable", false);
     restore = onCleanup(@() patworks.modelSelection.internal.componentPathDispatch("enable", old));
+    reset();
     started = tic;
     independent = run();
     elapsed(2) = toc(started);
@@ -507,12 +561,20 @@ function model = noisyFactory(p)
     model = recipeModel(p);
 end
 
-function [factory, counter] = countingFactory()
+function [factory, counter] = countingFactory(counterSettings)
+    % A nested-function factory counting its calls; with COUNTERSETTINGS
+    % true, each model's NumComponents comes from the call counter.
+    if nargin < 1
+        counterSettings = false;
+    end
     calls = 0;
     factory = @build;
     counter = @readCount;
     function model = build(p)
         calls = calls + 1;
+        if counterSettings
+            p.Components = mod(calls, 3) + 1;
+        end
         model = recipeModel(p);
     end
     function value = readCount()
@@ -535,6 +597,59 @@ function cancelAt(app, k, at)
     if k == at
         app.cancelRun();
     end
+end
+
+function n = callLog(action)
+    % Calls of loggedRecipeModel and ownStreamModel (a call log kept out of
+    % the factories themselves, so they stay pure).
+    persistent count
+    if isempty(count) || action == "reset"
+        count = 0;
+    elseif action == "add"
+        count = count + 1;
+    end
+    n = count;
+end
+
+function model = loggedRecipeModel(p)
+    callLog("add");
+    model = recipeModel(p);
+end
+
+function model = ownStreamModel(p)
+    callLog("add");
+    RandStream.setGlobalStream(RandStream('mt19937ar', 'Seed', 11));
+    model = recipeModel(p);
+end
+
+function model = persistentCounterModel(p)
+    % Counter-based settings through a persistent variable.
+    persistent calls
+    if isempty(calls) || (isstring(p) && p == "reset")
+        calls = 0;
+        model = [];
+        if isstring(p)
+            return
+        end
+    end
+    calls = calls + 1;
+    p.Components = mod(calls, 3) + 1;
+    model = recipeModel(p);
+end
+
+function model = persistentStreamModel(p)
+    % A random stream of its own, kept between calls, drawn from each call.
+    persistent stream
+    if isempty(stream) || (isstring(p) && p == "reset")
+        stream = RandStream('mt19937ar', 'Seed', 23);
+        model = [];
+        if isstring(p)
+            return
+        end
+    end
+    RandStream.setGlobalStream(stream);
+    p.Components = randi(3);
+    model = recipeModel(p);
 end
 
 function closeApp(app)

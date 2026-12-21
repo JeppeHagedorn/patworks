@@ -1401,8 +1401,7 @@ classdef Model < patworks.app.internal.AppWindow
             if isempty(patworks.modelSelection.internal.componentPathTemplate(models{1}))
                 return   % not a plain PLS: each value keeps its own crossValidate
             end
-            first = obj.TuningName + " = " + shortNumber(values(1));
-            progress = @(fold, folds) obj.sharedFoldDone(first, numel(values), fold, folds);
+            progress = @(fold, folds) obj.sharedFoldDone(numel(values), fold, folds);
             progress(0, numel(obj.Splits));
             outcomes = patworks.modelSelection.internal.crossValidateCandidates(models, ...
                 obj.CalInput, obj.YCal, obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", ...
@@ -1414,7 +1413,7 @@ classdef Model < patworks.app.internal.AppWindow
             end
         end
 
-        function stop = sharedFoldDone(obj, first, count, fold, folds)
+        function stop = sharedFoldDone(obj, count, fold, folds)
             % Status of the shared paths after FOLD of FOLDS; true stops them.
             if fold >= folds
                 stop = false;   % complete: keep every value (a cancel stops the loop after the first)
@@ -1424,8 +1423,8 @@ classdef Model < patworks.app.internal.AppWindow
             if stop
                 return
             end
-            obj.setStatus(sprintf('Cross-validating %s (1 of %d) on shared PLS paths: fold %d of %d …', ...
-                first, count, fold + 1, folds));
+            obj.setStatus(sprintf('Cross-validating %d values of %s on shared PLS paths: fold %d of %d …', ...
+                count, obj.TuningName, fold + 1, folds));
             drawnow limitrate;
             stop = obj.CancelRequested || obj.IsClosed;
         end
