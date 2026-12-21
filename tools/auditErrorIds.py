@@ -98,6 +98,10 @@ SITE_AREA = {
         "regression",
         "path searches record the error PLS raises for an infeasible "
         "component count, so result tables show one identifier"),
+    ("+modelSelection/+internal/runCVFolds.m", "UnstableComponents"): (
+        "regression",
+        "shared PLS paths replay the warning PLS raises for a component count "
+        "above the stable rank, so each candidate sees the PLS identifier"),
     ("+modelSelection/+internal/evaluateScreeningUnit.m", "TooManyComponents"): (
         "regression",
         "screenPLS records the error PLS raises for an infeasible component "
