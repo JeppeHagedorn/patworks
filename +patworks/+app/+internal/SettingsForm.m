@@ -31,10 +31,9 @@ classdef SettingsForm < handle
     %       EmptyText - text shown when no key is shown (show(F, "", [], []))
     %       Columns   - 1 (default): one option per row; 2: two options
     %                   side by side per row (label, control, label,
-    %                   control), about half as tall, for a long form in a
-    %                   short sidebar; a drop-down, or a number of six or
-    %                   more digits when the form is built, takes a row of
-    %                   its own
+    %                   control; each row sizes its own labels), half as
+    %                   tall, for a long form in a short sidebar; an odd
+    %                   last option takes its row's width
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -131,7 +130,7 @@ classdef SettingsForm < handle
                 obj.Empty.Visible = matlab.lang.OnOffSwitchState(key == "");
                 if key ~= ""
                     if ~isKey(obj.Forms, char(key))
-                        obj.Forms(char(key)) = obj.build(key, specs, values);
+                        obj.Forms(char(key)) = obj.build(key, specs);
                     end
                     form = obj.Forms(char(key));
                     form.Grid.Visible = 'on';
@@ -174,30 +173,45 @@ classdef SettingsForm < handle
     end
 
     methods (Access = private)
-        function form = build(obj, key, specs, values)
+        function form = build(obj, key, specs)
             % One labelled control per option, in a grid of its own.
             T = patworks.app.internal.AppTheme;
             specs = reshape(specs, 1, []);
             per = obj.Columns;
-            [rows, columns, wide] = placement(specs, values, per);
-            count = max([1, rows]);
-            widths = {120, '1x'};
+            count = max(1, ceil(numel(specs) / per));
             if per == 2
-                widths = {'fit', '1x', 'fit', '1x'};
+                % A grid per row, so each row's labels take only their
+                % own width and its two controls share the rest.
+                grid = uigridlayout(obj.Area, [count 1], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
+                    'ColumnWidth', {'1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+                    'BackgroundColor', T.Sidebar, 'Visible', 'off', 'Tag', "Settings:" + key);
+                rowGrids = cell(1, count);
+                for r = 1:count
+                    rowGrids{r} = uigridlayout(grid, [1 4], 'ColumnWidth', {'fit', '1x', 'fit', '1x'}, ...
+                        'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+                    rowGrids{r}.Layout.Row = r;
+                    rowGrids{r}.Layout.Column = 1;
+                end
+            else
+                grid = uigridlayout(obj.Area, [count 2], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
+                    'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+                    'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
+                    'Tag', "Settings:" + key);
             end
-            grid = uigridlayout(obj.Area, [count 2 * per], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
-                'ColumnWidth', widths, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
-                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
-                'Tag', "Settings:" + key);
             rowIndex = numel(obj.Area.RowHeight) + 1;
             obj.Area.RowHeight{rowIndex} = 0;
             grid.Layout.Row = rowIndex;
             grid.Layout.Column = 1;
             controls = struct();
             if isempty(specs)
-                note = uilabel(grid, 'Text', key + " has no settings.", 'FontName', T.FontName, ...
+                parent = grid;
+                if per == 2
+                    parent = rowGrids{1};
+                end
+                note = uilabel(parent, 'Text', key + " has no settings.", 'FontName', T.FontName, ...
                     'FontColor', T.MutedText);
-                note.Layout.Column = [1 2 * per];
+                note.Layout.Row = 1;
+                note.Layout.Column = [1 2];
             end
             for index = 1:numel(specs)
                 spec = specs(index);
@@ -205,21 +219,29 @@ classdef SettingsForm < handle
                 if spec.Kind == "power10"
                     label = "log10 " + spec.Name;
                 end
-                row = rows(index);
-                column = columns(index);
-                labelControl = uilabel(grid, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
+                row = index;
+                column = 1;
+                parent = grid;
+                alone = false;
+                if per == 2
+                    parent = rowGrids{ceil(index / 2)};
+                    row = 1;
+                    column = 2 * mod(index - 1, 2) + 1;
+                    alone = column == 1 && index == numel(specs);
+                end
+                labelControl = uilabel(parent, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
                 labelControl.Layout.Row = row;
                 labelControl.Layout.Column = column;
                 switch spec.Kind
                     case "choice"
-                        control = uidropdown(grid, 'Items', cellstr(spec.Choices));
+                        control = uidropdown(parent, 'Items', cellstr(spec.Choices));
                     case "flag"
-                        control = uicheckbox(grid, 'Text', '');
+                        control = uicheckbox(parent, 'Text', '');
                     case "position"
-                        control = uieditfield(grid, 'numeric');
+                        control = uieditfield(parent, 'numeric');
                     otherwise
                         limits = spec.Limits;
-                        control = uispinner(grid, 'Limits', limits, 'Step', spec.Step, ...
+                        control = uispinner(parent, 'Limits', limits, 'Step', spec.Step, ...
                             'Value', min(max(0, limits(1)), limits(2)));
                         if spec.Kind == "integer"
                             control.RoundFractionalValues = 'on';
@@ -228,8 +250,8 @@ classdef SettingsForm < handle
                 end
                 control.Layout.Row = row;
                 control.Layout.Column = column + 1;
-                if wide(index)
-                    control.Layout.Column = [2 2 * per];
+                if alone
+                    control.Layout.Column = [2 4];   % an odd last option: the row's width
                 end
                 set(control, 'Tag', "option:" + spec.Name, 'Interruptible', 'off', ...
                     'ValueChangedFcn', @(source, ~) obj.onEdited(source, spec));
@@ -262,44 +284,6 @@ classdef SettingsForm < handle
             if ~isempty(obj.Callback)
                 obj.Callback(spec.Name, value);
             end
-        end
-    end
-end
-
-function [rows, columns, wide] = placement(specs, values, per)
-    % Row and first column of each option. With two per row, a drop-down
-    % or a number of six or more digits takes a row of its own; the
-    % others fill the free half of the last row left half-full.
-    n = numel(specs);
-    rows = zeros(1, n);
-    columns = ones(1, n);
-    wide = false(1, n);
-    row = 0;
-    halfRow = 0;   % a row whose right half is free
-    for k = 1:n
-        if per == 1
-            row = row + 1;
-            rows(k) = row;
-            continue
-        end
-        spec = specs(k);
-        value = [];
-        if isstruct(values) && isfield(values, spec.Name)
-            value = values.(spec.Name);
-        end
-        wide(k) = spec.Kind == "choice" || ...
-            (isnumeric(value) && isscalar(value) && isfinite(value) && abs(value) >= 1e5);
-        if wide(k)
-            row = row + 1;
-            rows(k) = row;
-        elseif halfRow > 0
-            rows(k) = halfRow;
-            columns(k) = 3;
-            halfRow = 0;
-        else
-            row = row + 1;
-            rows(k) = row;
-            halfRow = row;
         end
     end
 end

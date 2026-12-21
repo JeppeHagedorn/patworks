@@ -233,6 +233,27 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyLessThan(app.Axes.Curves.YLim(2), 1.5 * highest, 'No room left for a legend inside.');
         end
 
+        function helpAndNavigationFollowTheSharedWindow(testCase)
+            % As every app window: the help overlay is built when first
+            % shown, and MATLAB's toolbar and interactions are put on the
+            % plots at the first idle moment after the first frame.
+            app = testCase.launch(beer());
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'HelpPanel'), 'Not built before it is shown.');
+            waited = tic;
+            while app.NavigationPending && toc(waited) < 20
+                drawnow;
+                pause(0.02);
+            end
+            testCase.verifyFalse(app.NavigationPending, 'Navigation applied after the first frame.');
+            testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
+            for ax = [app.Axes.Curves, app.Axes.Predicted]
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
+            end
+            app.showHelp(true);
+            testCase.verifyNotEmpty(findall(app.Figure, 'Tag', 'HelpPanel'));
+            app.showHelp(false);
+        end
+
         function theWorkflowStateAcceptsTheSelection(testCase)
             % The coordinator's hand-off: the recipe stage, then the model stage.
             [data, cal] = beer();

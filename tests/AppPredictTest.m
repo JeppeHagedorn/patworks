@@ -176,6 +176,28 @@ classdef AppPredictTest < matlab.unittest.TestCase
             end
         end
 
+        function helpAndNavigationFollowTheSharedWindow(testCase)
+            % As every app window: the help overlay is built when first
+            % shown, and MATLAB's toolbar and interactions are put on the
+            % plots at the first idle moment after the first frame.
+            [cal, newData, fitted] = beerNew();
+            app = testCase.launch(fitted, newData, Calibration=cal);
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'HelpPanel'), 'Not built before it is shown.');
+            waited = tic;
+            while app.NavigationPending && toc(waited) < 20
+                drawnow;
+                pause(0.02);
+            end
+            testCase.verifyFalse(app.NavigationPending, 'Navigation applied after the first frame.');
+            testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
+            for ax = [app.Axes.Order, app.Axes.Influence]
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
+            end
+            app.showHelp(true);
+            testCase.verifyNotEmpty(findall(app.Figure, 'Tag', 'HelpPanel'));
+            app.showHelp(false);
+        end
+
         function axisMismatchIsRefused(testCase)
             [cal, newData, fitted] = beerNew();
             testCase.verifyError(@() patworks.app.Predict(fitted, newData.window(500, 2000), Calibration=cal, ...

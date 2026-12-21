@@ -1479,9 +1479,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.assertNumElements(form, 1);
             testCase.verifyEqual(options(form), ...
                 sort(["GroupBy" "Intervals" "Background" "Permutations" "Seed" "MaxEvaluations"]));
-            testCase.verifyNumElements(form.RowHeight, 4, ...
-                'Two per row; GroupBy (a list) and MaxEvaluations (six digits) on rows of their own.');
-            testCase.verifyEqual(findall(form, 'Tag', 'option:MaxEvaluations').Layout.Column, [2 4]);
+            testCase.verifyNumElements(form.RowHeight, 3, 'Two per row.');
+            % Each row sizes its own labels: Seed beside MaxEvaluations.
+            maxEvaluations = findall(form, 'Tag', 'option:MaxEvaluations');
+            testCase.verifySameHandle(maxEvaluations.Parent, findall(form, 'Tag', 'option:Seed').Parent);
+            testCase.verifyEqual(maxEvaluations.Value, app.Explain.MaxEvaluations);
             showDrill(app, "ale");
             setExplain(app, "Bins", 12);
             form = findall(app.Figure, 'Tag', 'Settings:explain-effects');
