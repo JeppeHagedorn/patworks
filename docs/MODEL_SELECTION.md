@@ -206,6 +206,7 @@ fastest route.
 With `NaN` anywhere in X no candidate takes the shared route (the factories
 are not probed): every candidate is cross-validated on its own, as described
 below.
+
 ### Missing predictor values and EM convergence
 
 `gridSearch` and `randomSearch` accept `NaN` in X and check each candidate

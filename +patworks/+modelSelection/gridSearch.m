@@ -78,11 +78,12 @@ function result = gridSearch(factory, candidates, X, y, options)
     %       functions, handle-holding anonymous functions and functions with
     %       persistent variables are never shared). For the LV count alone,
     %       plsPathSearch is faster (docs/MODEL_SELECTION.md).
-    %       With NaN in X no candidate shares a fit.
-    %       X may contain NaN. Each candidate is then checked on its own, as
-    %       in crossValidate: one that fits with missing predictors
-    %       (MissingX="em", or a Pipeline starting with an imputer) is
-    %       evaluated, any other fails (MATLAB:validators:mustBeFinite),
+    %
+    %       X may contain NaN. No candidate then shares a fit: each is
+    %       checked on its own, as in crossValidate: one that fits with
+    %       missing predictors (MissingX="em", or a Pipeline starting with
+    %       an imputer) is evaluated, any other fails
+    %       (MATLAB:validators:mustBeFinite),
     %       recorded or raised as ErrorAction says; if all fail the search
     %       errors with NoSuccessfulCandidates. The refit of the best
     %       candidate on all rows is a plain fit: if its imputation does not

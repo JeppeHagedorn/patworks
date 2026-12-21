@@ -252,12 +252,16 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
             [X, y, splits, ~, ~, scale] = scenarioData("ordinary");
             gapped = X;
             gapped([3 11 20 34], [2 5 7 9]) = NaN;
-            candidates = struct('Recipe', {"none", "none", "em", "mean", "mean", "msc", "em"}, ...
-                'Components', {1, 2, 2, 1, 3, 2, 3});
+            % The "fail" factory throws: had it been probed, it would be
+            % called a second time (a probe that threw is evaluated on its
+            % own calls), so the call log tells whether anything was probed.
+            candidates = struct('Recipe', {"none", "fail", "none", "em", "mean", "mean", "msc", "em"}, ...
+                'Components', {1, 1, 2, 2, 1, 3, 2, 3});
             quiet = warning('off', 'patworks:missing:NotConverged');
             testCase.addTeardown(@() warning(quiet));
             calls = zeros(1, 2);
             saved = zeros(1, 2);
+            order = cell(1, 2);
             results = cell(1, 2);
             flags = [true false];
             for k = 1:2
@@ -267,14 +271,23 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
                 results{k} = patworks.modelSelection.gridSearch(@loggedRecipeModel, candidates, ...
                     gapped, y, Splits=splits, Refit=false, NJobs=1);
                 calls(k) = callLog("read");
+                order{k} = callLog("sequence");
                 saved(k) = patworks.modelSelection.internal.componentPathDispatch("saved");
             end
             testCase.verifyEqual(saved, [0 0], "Gapped X never takes the shared route.");
             testCase.verifyEqual(calls(1), calls(2), "No probe calls with gapped X.");
+            testCase.verifyEqual(order{1}, order{2}, ...
+                "Gapped X calls the factories in the same order on both routes.");
+            testCase.verifyEqual(nnz(order{1} == "fail/1"), 1, ...
+                "The throwing factory is called once (it was not probed).");
             verifySameSearch(testCase, results{1}, results{2}, scale, "gapped mixed grid");
             status = results{1}.Results.Status;
             plain = ismember([candidates.Recipe], ["none", "msc"]).';
             testCase.verifyTrue(all(status(plain) == "failed"));
+            throwing = [candidates.Recipe].' == "fail";
+            testCase.verifyEqual(status(throwing), "failed");
+            testCase.verifyEqual(results{1}.Results.ErrorIdentifier(throwing), ...
+                "patworks:test:Deliberate");
             testCase.verifyTrue(all(status([candidates.Recipe].' == "mean") == "passed"));
             emRows = [candidates.Recipe].' == "em";
             testCase.verifyTrue(all(ismember(results{1}.Results.ErrorIdentifier(emRows), ...
@@ -286,13 +299,13 @@ classdef ComponentPathDispatchTest < matlab.unittest.TestCase
                 verifySame(testCase, results{1}.Results.SelectionScore(k), expected.Score, ...
                     scale, "candidate " + k);
             end
-            % ErrorAction="error": the first failing candidate in order, on both routes.
-            for k = 1:2
-                patworks.modelSelection.internal.componentPathDispatch("enable", flags(k));
-                testCase.verifyError(@() patworks.modelSelection.gridSearch(@recipeModel, ...
-                    candidates, gapped, y, Splits=splits, ErrorAction="error", NJobs=1), ...
-                    'MATLAB:validators:mustBeFinite');
-            end
+            % ErrorAction="error" never takes the shared route (it needs
+            % ErrorAction="record"), so this only pins which error is
+            % raised first: the first failing candidate in order.
+            patworks.modelSelection.internal.componentPathDispatch("enable", true);
+            testCase.verifyError(@() patworks.modelSelection.gridSearch(@recipeModel, ...
+                candidates, gapped, y, Splits=splits, ErrorAction="error", NJobs=1), ...
+                'MATLAB:validators:mustBeFinite');
         end
 
         function completeGridWithEmCandidatesSharesOnlyThePlainPaths(testCase)
@@ -701,20 +714,32 @@ function cancelAt(app, k, at)
     end
 end
 
-function n = callLog(action)
+function n = callLog(action, p)
     % Calls of loggedRecipeModel and ownStreamModel (a call log kept out of
-    % the factories themselves, so they stay pure).
-    persistent count
+    % the factories themselves, so they stay pure). "read" returns the call
+    % count, "sequence" the candidate settings of the logged calls in call
+    % order ("Recipe/Components"; "" for calls logged without settings).
+    persistent count order
     if isempty(count) || action == "reset"
         count = 0;
+        order = strings(0, 1);
     elseif action == "add"
         count = count + 1;
+        if nargin > 1
+            order(end+1, 1) = string(p.Recipe) + "/" + string(p.Components);
+        else
+            order(end+1, 1) = "";
+        end
     end
-    n = count;
+    if action == "sequence"
+        n = order;
+    else
+        n = count;
+    end
 end
 
 function model = loggedRecipeModel(p)
-    callLog("add");
+    callLog("add", p);
     model = recipeModel(p);
 end
 
