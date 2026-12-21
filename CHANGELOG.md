@@ -50,6 +50,17 @@ All notable changes to **PATworks** are documented in this file.
   in place instead of being rebuilt on the first draw. Nothing a window
   shows, returns or generates changes. `tools/benchmarkAppStartup` times
   every window's cold and warm open.
+- Diagnostics and Validation windows: the sidebar shows only the settings
+  of what is shown. Diagnostics shows the score pair, the free scatter's
+  columns, Against, the component and Inner y scores with their views,
+  and the explanation settings under **Settings** (new
+  `showExplainSettings(app, tf)`; shown by themselves with an
+  explanation plot, built when first shown); its lists use short names
+  with the full name in the tooltip, and controls that are off say why.
+  Validation shows the method performance settings with their view only
+  (built when first shown) and the residual axis with Prediction only, and
+  a line under the reports names what turns each one that is off on.
+  Results, generated code, Restore and shortcuts are unchanged.
 
 ### Fixed
 - `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has

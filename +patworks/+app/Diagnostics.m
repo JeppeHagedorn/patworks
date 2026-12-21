@@ -135,6 +135,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                                      stops it, pressing again resumes)
     %       setExplain(APP, NAME, VALUE) - a setting of the explanations
     %                                      (see the Explain property)
+    %       showExplainSettings(APP, TF) - show or hide those settings in
+    %                                      the sidebar (shown by
+    %                                      themselves with an explanation
+    %                                      in the lower plot)
     %       runCrossValidation(APP)      - cross-validate the model (R)
     %       computeImportance(APP)       - permutation importance (I)
     %       computeShapley(APP)          - Shapley values of the selected
@@ -289,6 +293,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         DiagnosticAxes (1,3) string = ["", "", "cohort"]   % Free diagnostic scatter: x, y and colour column
         YScoreMode (1,1) string = "deflated" % y scores of the inner relation (plsInnerRelations YScoreMode)
         IsRunning (1,1) logical = false      % A Shapley, importance or refit run is in progress
+        ExplainSettings (1,1) logical = false   % The settings of the explanations shown in the sidebar
     end
 
     properties (SetAccess = private, Hidden)
@@ -357,6 +362,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         View = struct()
         UI = struct()
         Form = []
+        Side = struct('Handle', {}, 'Height', {}, 'Shown', {})   % Sidebar rows in order (layoutSidebar)
         Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'Table', "")
         Bundled (1,1) logical = false
         StepNames = strings(1, 0)             % StepNames= (one per Pipeline step), or none
@@ -384,6 +390,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             "Accumulated local effects (ALE)", "X weights", "X rotations", "Residual distribution", ...
             "Cook's distance by components", "Model-input spectra (every row)"]
         YScoreModes = ["deflated", "unit-direction", "direct-scores", "projection"]
+        % Short items of the sidebar lists (the full labels above are the
+        % plot titles and the tooltips): no item is cut off in a 340 px
+        % sidebar.
+        MapItems = ["Leverage vs residual", "T² vs Q", "Cook's distance", "Scores", ...
+            "SIMCA distances", "Dual coefficients", "Robust weights", "k-NN neighbours", ...
+            "Q vs y residual", "Free scatter"]
+        DrillItems = ["Q contributions", "T² contributions", "Q, T² by components", ...
+            "Inner relation", "Residual Q-Q plot", "Model-input spectrum", "Loadings", ...
+            "Variance per LV", "Coefficients", "ARD length scales", "Tree importance", "Boosting loss", ...
+            "Permutation importance", "Shapley values", "Partial dependence", "ALE", "X weights", ...
+            "X rotations", "Residual distribution", "Cook's by components", "All model-input spectra"]
+        ExplainDrills = ["importance", "shapley", "pdp", "ale"]   % Lower plots of the explanations
+        ComponentDrills = ["inner", "loadings", "xweights", "rotations"]   % Lower plots of one component
     end
 
     methods
@@ -702,6 +721,30 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.YScoreMode = obj.member(mode, obj.YScoreModes, "y score mode");
             obj.DrillKind = "inner";
             obj.refreshView("Inner relation: " + obj.YScoreMode + " y scores", 0, obj.SelectBudgetMs);
+        end
+
+        function showExplainSettings(obj, tf)
+            %showExplainSettings - Show or hide the settings of the explanations in the sidebar
+            %   showExplainSettings(APP, TF) shows (true) or hides (false)
+            %   GroupBy, Intervals, Background, Permutations, Repeats,
+            %   Seed, MaxEvaluations, Interval, GridPoints and Bins under
+            %   the Compute buttons; showExplainSettings(APP) toggles them.
+            %   They are hidden on opening and shown by themselves when the
+            %   lower plot turns to an explanation (importance, Shapley,
+            %   partial dependence, ALE). setExplain works either way, and
+            %   the settings show its values when shown. A view setting:
+            %   undo skips it.
+            arguments
+                obj (1,1) patworks.app.Diagnostics
+                tf (1,1) logical = ~obj.ExplainSettings
+            end
+            obj.requireWindow();
+            obj.ExplainSettings = tf;
+            action = "Explain settings hidden";
+            if tf
+                action = "Explain settings shown";
+            end
+            obj.refreshView(action, 0, obj.SelectBudgetMs);
         end
 
         function showDiagnostic(obj, x, y, colorBy)
@@ -3519,34 +3562,44 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            % The compute buttons take two rows (five full labels did not
-            % fit a 340 px sidebar); the sample text has four lines and
-            % wraps; the sidebar scrolls when the window is too short for
-            % it (an iPad), so the flag row and list are never squeezed
-            % away. The model text wraps in a row of fixed height, set
-            % with the text (syncControls), never 'fit': a 'fit' row
-            % measured while the hidden window got its size moved every
-            % row under it (AppLayoutStabilityTest on Windows).
-            side.RowHeight = {row, row, heading, row, row, row, row, row, row, row, row, heading, 'fit', ...
-                2 * row + T.Spacing / 2, heading, 4 * 16, row, 5 * row};
+            % Only the settings of what is shown are in the sidebar: the
+            % score pair with the scores map, the free scatter's columns
+            % with that map, Against with residuals or class scores, the
+            % component with the plots of one component, the inner y
+            % scores with the inner relation, and the settings of the
+            % explanations when shown (Settings, or an explanation in the
+            % lower plot). Each control is a row of its own (layoutSidebar
+            % moves hidden rows to the end, at height 0, so no gaps are
+            % left). The compute buttons take two rows; the sample text
+            % has four lines and wraps; the sidebar scrolls when the
+            % window is too short for it (an iPad), so the flag row and
+            % list are never squeezed away. The model text wraps in a row
+            % of fixed height, set with the text (syncControls), never
+            % 'fit': a 'fit' row measured while the hidden window got its
+            % size moved every row under it (AppLayoutStabilityTest on
+            % Windows).
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             side.Scrollable = 'on';
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
+            label = 96;
+            obj.Side = struct('Handle', {}, 'Height', {}, 'Shown', {});
 
             summary = obj.dataSummary();
-            uilabel(side, 'Text', summary, 'Tooltip', summary, 'FontColor', T.MutedText, 'Tag', 'Summary');
+            obj.addSide(uilabel(side, 'Text', summary, 'Tooltip', summary, 'FontColor', T.MutedText, ...
+                'Tag', 'Summary'), row);
             obj.UI.Model = uilabel(side, 'Text', '', 'WordWrap', 'on', 'FontColor', T.Text, ...
                 'Tag', 'ModelText', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.Model, row);
 
-            T.heading(side, 'Views');
-            obj.UI.Map = uidropdown(labelled(side, 'Sample map'), 'Tag', 'MapKind', ...
-                'Items', cellstr(obj.MapLabels), 'ItemsData', cellstr(obj.MapKinds), ...
-                'Tooltip', 'Upper left: a map of the samples (a map this model lacks says why)', ...
+            obj.addSide(T.heading(side, 'Views'), heading);
+            obj.UI.Map = uidropdown(obj.labelledSide(side, 'Sample map', row), 'Tag', 'MapKind', ...
+                'Items', cellstr(obj.MapItems), 'ItemsData', cellstr(obj.MapKinds), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showMap(source.Value)));
             % The component pair of the scores map (X, Y and Shift step them).
-            pairRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', '1x'}, plain{:});
-            uilabel(pairRow, 'Text', 'Score components', 'FontColor', T.Text);
+            pairRow = uigridlayout(side, [1 3], 'ColumnWidth', {label, '1x', '1x'}, plain{:});
+            obj.addSide(pairRow, row, "pair");
+            uilabel(pairRow, 'Text', 'Components', 'FontColor', T.Text);
             limit = max(2, obj.stableComponents());
             obj.UI.ScoreX = uispinner(pairRow, 'Tag', 'ScoreX', 'Limits', [1 limit], 'Step', 1, ...
                 'RoundFractionalValues', 'on', 'ValueDisplayFormat', 'x: %d', ...
@@ -3558,12 +3611,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'Value', min(obj.ScoreComponents(2), limit), ...
                 'Tooltip', 'Component on y of the scores map (Y, Shift+Y)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onPairEdited(2, source.Value)));
-            % The columns of the free diagnostic scatter: x, y and colour.
-            freeRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', '1x'}, plain{:});
+            % The columns of the free diagnostic scatter: x, y and colour,
+            % one row each so that no column name is cut off.
             columns = obj.diagnosticColumns();
             if isempty(columns)
                 columns = "";
             end
+            names = ["x", "y", "Colour"];
             tips = ["Free diagnostic scatter: the column on x", "Free diagnostic scatter: the column on y", ...
                 "Free diagnostic scatter: colour by a column (viridis) or by cohort"];
             tags = ["FreeX", "FreeY", "FreeColor"];
@@ -3572,56 +3626,56 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if k == 3
                     items = ["cohort", columns];
                 end
-                prefix = ["x: ", "y: ", "colour: "];
-                obj.UI.(tags(k)) = uidropdown(freeRow, 'Tag', char(tags(k)), ...
-                    'Items', cellstr(prefix(k) + items), 'ItemsData', cellstr(items), 'Tooltip', char(tips(k)), ...
+                obj.UI.(tags(k)) = uidropdown(obj.labelledSide(side, names(k), row, "free"), ...
+                    'Tag', char(tags(k)), 'Items', cellstr(items), 'ItemsData', cellstr(items), ...
+                    'Tooltip', char(tips(k)), ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onFreeEdited(k, source.Value)));
             end
-            predictionRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', 'fit'}, plain{:});
+            predictionRow = uigridlayout(side, [1 3], 'ColumnWidth', {label, '1x', 'fit'}, plain{:});
+            obj.addSide(predictionRow, row);
             uilabel(predictionRow, 'Text', 'Predictions', 'FontColor', T.Text);
             obj.UI.Predictions = uidropdown(predictionRow, 'Tag', 'PredictionKind', ...
-                'Items', {'Predicted vs reference', 'Residuals'}, 'ItemsData', {'predicted', 'residuals'}, ...
+                'Items', {'Predicted', 'Residuals'}, 'ItemsData', {'predicted', 'residuals'}, ...
+                'Tooltip', 'Upper right: predicted against reference, or the residuals', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showPredictions(source.Value)));
             obj.UI.UseCV = uicheckbox(predictionRow, 'Text', 'CV', 'Tag', 'UseCV', ...
                 'Tooltip', 'Cross-validated predictions of the calibration rows (Run cross-validation first)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.useCrossValidated(source.Value)));
             axes = obj.residualAxes();
-            obj.UI.ResidualAxis = uidropdown(labelled(side, 'Against'), 'Tag', 'ResidualAxis', ...
-                'Items', cellstr(axes), 'ItemsData', cellstr(axes), ...
+            obj.UI.ResidualAxis = uidropdown(obj.labelledSide(side, 'Against', row, "against"), ...
+                'Tag', 'ResidualAxis', 'Items', cellstr(axes), 'ItemsData', cellstr(axes), ...
                 'Tooltip', 'x of the residuals (and class scores): reference, row or a sample column', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.residualsAgainst(source.Value)));
-            drillRow = uigridlayout(side, [1 3], 'ColumnWidth', {120, '1x', 52}, plain{:});
+            drillRow = uigridlayout(side, [1 3], 'ColumnWidth', {label, '1x', 52}, plain{:});
+            obj.addSide(drillRow, row);
             uilabel(drillRow, 'Text', 'Lower plot', 'FontColor', T.Text);
             obj.UI.Drill = uidropdown(drillRow, 'Tag', 'DrillKind', ...
-                'Items', cellstr(obj.DrillLabels), 'ItemsData', cellstr(obj.DrillKinds), ...
-                'Tooltip', 'Lower plot over the axis (← →)', ...
+                'Items', cellstr(obj.DrillItems), 'ItemsData', cellstr(obj.DrillKinds), ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.showDrill(source.Value)));
             obj.UI.Component = uispinner(drillRow, 'Tag', 'Component', 'Limits', [1 max(2, obj.numComponents())], ...
                 'Step', 1, 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Value', 1, ...
                 'Tooltip', 'Component of the inner relation, the loadings, weights and rotations', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setComponent(source.Value)));
-            obj.UI.YScoreMode = uidropdown(labelled(side, 'Inner y scores'), 'Tag', 'YScoreMode', ...
-                'Items', cellstr(obj.YScoreModes), 'ItemsData', cellstr(obj.YScoreModes), ...
+            obj.UI.YScoreMode = uidropdown(obj.labelledSide(side, 'Inner y scores', row, "inner"), ...
+                'Tag', 'YScoreMode', 'Items', cellstr(obj.YScoreModes), 'ItemsData', cellstr(obj.YScoreModes), ...
                 'Tooltip', 'How the inner relation computes u (YScoreMode of plsInnerRelations)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setYScoreMode(source.Value)));
             if obj.TaskName == "classification"
-                obj.UI.Class = uidropdown(labelled(side, 'Class'), 'Tag', 'ClassLabel', ...
+                obj.UI.Class = uidropdown(obj.labelledSide(side, 'Class', row), 'Tag', 'ClassLabel', ...
                     'Items', cellstr(obj.Classes), 'ItemsData', cellstr(obj.Classes), ...
                     'Tooltip', 'The class whose score is shown and explained (ClassLabel=)', ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setClass(source.Value)));
             else
-                obj.UI.Method = uidropdown(labelled(side, 'Cook''s distance'), 'Tag', 'Method', ...
+                obj.UI.Method = uidropdown(obj.labelledSide(side, 'Cook''s distance', row), 'Tag', 'Method', ...
                     'Items', {'Conditional (fast)', 'Refit (slow)'}, 'ItemsData', {'conditional', 'refit'}, ...
                     'Tooltip', 'Cook''s distance of sampleDiagnostics', ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setMethod(source.Value)));
             end
 
-            T.heading(side, 'Explain (on Compute only)');
-            obj.Form = patworks.app.internal.SettingsForm(side, ...
-                Callback=@(name, value) obj.guarded(@() obj.onExplainEdited(name, value)), EmptyText="");
-            obj.own(obj.Form);
+            obj.addSide(T.heading(side, 'Explain (on Compute only)'), heading);
             computeRow = uigridlayout(side, [2 3], 'ColumnWidth', {'1x', '1x', '1x'}, ...
                 'RowHeight', {row, row}, 'RowSpacing', T.Spacing / 2, plain{:});
+            obj.addSide(computeRow, 2 * row + T.Spacing / 2);
             obj.UI.CV = uibutton(computeRow, 'Text', 'CV', 'Tag', 'RunCV', ...
                 'Tooltip', 'Run cross-validation (R)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.runCrossValidation()));
@@ -3637,11 +3691,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             uibutton(computeRow, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Every point visible again (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
+            obj.UI.ExplainSettings = uibutton(computeRow, 'Text', 'Settings ▸', 'Tag', 'ExplainSettings', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.showExplainSettings()));
+            % The settings of the explanations: built the first time they
+            % are shown (SettingsForm builds a form when first shown).
+            obj.Form = patworks.app.internal.SettingsForm(side, ...
+                Callback=@(name, value) obj.guarded(@() obj.onExplainEdited(name, value)), EmptyText="");
+            obj.own(obj.Form);
+            obj.addSide(obj.Form.Panel, 'fit', "explain");
 
-            T.heading(side, 'Sample (flag: a proposal, never applied)');
+            obj.addSide(T.heading(side, 'Sample (flag: a proposal, never applied)'), heading);
             obj.UI.SampleText = uilabel(side, 'Text', 'No sample selected', 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'SampleText', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.SampleText, 4 * 16);
             flagRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', 48, 60}, plain{:});
+            obj.addSide(flagRow, row);
             obj.UI.Reason = uieditfield(flagRow, 'text', 'Tag', 'Reason', 'Value', '', ...
                 'Tooltip', ['Why the selected sample is flagged (filled with its statistics; edit it). ' ...
                 'Several selected: empty gives each its own statistics'], ...
@@ -3655,8 +3719,78 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.UI.FlagList = uilistbox(side, 'Tag', 'FlagList', 'Items', {}, ...
                 'Tooltip', 'The flagged samples and their reasons (result(app).Flags)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onFlagListPicked(source.Value)));
+            obj.addSide(obj.UI.FlagList, 5 * row);
+            obj.layoutSidebar();
 
             obj.buildPlots();
+        end
+
+        function addSide(obj, handle, height, name)
+            % A sidebar row: shown always (NAME "") or while NAME is shown.
+            if nargin < 4
+                name = "";
+            end
+            obj.Side(end+1) = struct('Handle', handle, 'Height', {height}, 'Shown', string(name));
+        end
+
+        function control = labelledSide(obj, side, text, height, name)
+            % A sidebar row of a label and the control the caller adds.
+            if nargin < 5
+                name = "";
+            end
+            T = patworks.app.internal.AppTheme;
+            control = uigridlayout(side, [1 2], 'ColumnWidth', {96, '1x'}, 'Padding', [0 0 0 0], ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            uilabel(control, 'Text', text, 'FontColor', T.Text);
+            obj.addSide(control, height, name);
+        end
+
+        function shown = sidebarShown(obj)
+            % Which named rows of the sidebar belong to what is shown.
+            shown = struct( ...
+                'pair', obj.MapKind == "scores", ...
+                'free', obj.MapKind == "free", ...
+                'against', obj.PredictionKind ~= "predicted", ...
+                'inner', obj.DrillKind == "inner", ...
+                'explain', obj.ExplainSettings);
+        end
+
+        function layoutSidebar(obj)
+            % The rows shown first, in order, each at its height; the
+            % hidden ones after them, at height 0 and not visible (a
+            % hidden row between two shown ones would leave two row
+            % spacings of gap).
+            shown = obj.sidebarShown();
+            side = obj.Layout.Sidebar;
+            count = numel(obj.Side);
+            on = true(1, count);
+            for k = 1:count
+                if obj.Side(k).Shown ~= ""
+                    on(k) = shown.(obj.Side(k).Shown);
+                end
+            end
+            order = [find(on), find(~on)];
+            heights = cell(1, count);
+            for r = 1:count
+                k = order(r);
+                heights{r} = 0;
+                if on(k)
+                    heights{r} = obj.Side(k).Height;
+                end
+            end
+            if ~isequal(side.RowHeight, heights)
+                side.RowHeight = heights;
+            end
+            for r = 1:count
+                handle = obj.Side(order(r)).Handle;
+                if handle.Layout.Row ~= r
+                    handle.Layout.Row = r;
+                end
+                visible = matlab.lang.OnOffSwitchState(on(order(r)));
+                if handle.Visible ~= visible
+                    handle.Visible = visible;
+                end
+            end
         end
 
         function buildPlots(obj)
@@ -3707,11 +3841,30 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 % Its row as tall as its wrapped lines (a scrolling
                 % sidebar: its scroll bar takes about 16 px of the width).
                 T = patworks.app.internal.AppTheme;
-                label = obj.UI.Model;
-                label.Parent.RowHeight{label.Layout.Row} = T.wrappedHeight(modelText, ...
-                    T.SidebarWidth - 4 * T.Spacing - 16);
+                at = arrayfun(@(entry) isequal(entry.Handle, obj.UI.Model), obj.Side);
+                obj.Side(at).Height = T.wrappedHeight(modelText, T.SidebarWidth - 4 * T.Spacing - 16);
             end
+            % An explanation in the lower plot shows its settings (once:
+            % hidden again with Settings, they stay hidden for that plot).
+            if ~isfield(obj.Drawn, 'SideDrill') || obj.Drawn.SideDrill ~= obj.DrillKind
+                if ismember(obj.DrillKind, obj.ExplainDrills)
+                    obj.ExplainSettings = true;
+                end
+                obj.Drawn.SideDrill = obj.DrillKind;
+            end
+            obj.layoutSidebar();
             setValue(obj.UI.Map, obj.MapKind);
+            obj.UI.Map.Tooltip = char("Upper left: " + obj.MapLabels(obj.MapKinds == obj.MapKind) + ...
+                " (a map this model lacks says why)");
+            obj.UI.Drill.Tooltip = char("Lower plot: " + obj.DrillLabels(obj.DrillKinds == obj.DrillKind) + ...
+                " (← →)");
+            componentOn = ismember(obj.DrillKind, obj.ComponentDrills);
+            drillRow = obj.UI.Drill.Parent;
+            if componentOn ~= isequal(drillRow.ColumnWidth{3}, 52)
+                widths = {0, 52};
+                drillRow.ColumnWidth{3} = widths{componentOn + 1};
+                obj.UI.Component.Visible = matlab.lang.OnOffSwitchState(componentOn);
+            end
             if obj.TaskName == "classification"
                 set(obj.UI.Predictions, 'Items', {'Class score'}, 'ItemsData', {'score'}, 'Value', 'score');
                 setValue(obj.UI.Class, obj.Classes(obj.State.ClassIndex));
@@ -3719,6 +3872,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 setValue(obj.UI.Predictions, obj.PredictionKind);
                 setValue(obj.UI.Method, obj.State.Method);
                 obj.UI.Method.Enable = matlab.lang.OnOffSwitchState(obj.Available.cooks == "" && ~obj.IsRunning);
+                obj.UI.Method.Tooltip = char(whyOff(obj.Available.cooks, "Cook's distance of sampleDiagnostics"));
             end
             obj.UI.UseCV.Value = obj.UseCV;
             obj.UI.UseCV.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.CVResult) && ...
@@ -3732,12 +3886,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.UI.Component.Value = obj.Component;
             end
             freeTags = ["FreeX", "FreeY", "FreeColor"];
+            freeTips = ["Free diagnostic scatter: the column on x", "Free diagnostic scatter: the column on y", ...
+                "Free diagnostic scatter: colour by a column (viridis) or by cohort"];
             for k = 1:3
                 setValue(obj.UI.(freeTags(k)), obj.DiagnosticAxes(k));
                 obj.UI.(freeTags(k)).Enable = matlab.lang.OnOffSwitchState(obj.Available.free == "");
+                obj.UI.(freeTags(k)).Tooltip = char(whyOff(obj.Available.free, freeTips(k)));
             end
             setValue(obj.UI.YScoreMode, obj.YScoreMode);
             obj.UI.YScoreMode.Enable = matlab.lang.OnOffSwitchState(obj.Available.inner == "");
+            obj.UI.YScoreMode.Tooltip = char(whyOff(obj.Available.inner, ...
+                "How the inner relation computes u (YScoreMode of plsInnerRelations)"));
             pairOn = matlab.lang.OnOffSwitchState(obj.Available.scores == "" && obj.stableComponents() >= 2);
             limit = max(obj.UI.ScoreX.Limits(2), 2);
             spinners = [obj.UI.ScoreX, obj.UI.ScoreY];
@@ -3748,19 +3907,38 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 spinners(k).Enable = pairOn;
             end
-            obj.Form.show("explain", obj.explainSpecs(), obj.State.Explain);
+            pairReason = obj.Available.scores;
+            if pairReason == "" && obj.stableComponents() < 2
+                pairReason = "The model has one stable component: there is no pair to plot.";
+            end
+            obj.UI.ScoreX.Tooltip = char(whyOff(pairReason, ...
+                "Component on x of the scores map, with its T² ellipses (X, Shift+X)"));
+            obj.UI.ScoreY.Tooltip = char(whyOff(pairReason, "Component on y of the scores map (Y, Shift+Y)"));
+            if obj.ExplainSettings
+                obj.Form.show("explain", obj.explainSpecs(), obj.State.Explain);
+            end
+            settingsTip = "Show the settings of the explanations (groups, background, permutations, ...)";
+            settingsText = 'Settings ▸';
+            if obj.ExplainSettings
+                settingsTip = "Hide the settings of the explanations";
+                settingsText = 'Settings ▾';
+            end
+            set(obj.UI.ExplainSettings, 'Text', settingsText, 'Tooltip', char(settingsTip));
             cvTip = "Run cross-validation (R)";
             if obj.TemplateReason ~= ""
                 cvTip = obj.TemplateReason;
             end
             set(obj.UI.CV, 'Enable', matlab.lang.OnOffSwitchState(obj.TemplateReason == "" && ~obj.IsRunning), ...
                 'Tooltip', char(cvTip));
-            for name = ["importance", "shapley", "pdp"]
+            tips = ["Permutation importance of the groups (I)", ...
+                "Shapley values of the selected samples, at most 32 rows (S); Esc stops", ...
+                "Partial dependence and ALE of the interval Interval, calibration rows (E)"];
+            names = ["importance", "shapley", "pdp"];
+            for k = 1:3
+                name = names(k);
                 button = obj.UI.(upper(extractBefore(name, 2)) + extractAfter(name, 1));
                 button.Enable = matlab.lang.OnOffSwitchState(obj.Available.(name) == "");
-                if obj.Available.(name) ~= ""
-                    button.Tooltip = char(obj.Available.(name));
-                end
+                button.Tooltip = char(whyOff(obj.Available.(name), tips(k)));
             end
             if obj.IsRunning
                 obj.UI.Shapley.Text = 'Stop';
@@ -5158,12 +5336,11 @@ end
 
 % ---- local functions -----------------------------------------------------
 
-function row = labelled(parent, text)
-    % A sidebar row: a label, then the control the caller adds.
-    T = patworks.app.internal.AppTheme;
-    row = uigridlayout(parent, [1 2], 'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], ...
-        'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
-    uilabel(row, 'Text', text, 'FontColor', T.Text);
+function tip = whyOff(reason, tip)
+    % The tooltip of a control: what it does, or why it is off.
+    if reason ~= ""
+        tip = "Off: " + reason;
+    end
 end
 
 function setValue(control, value)

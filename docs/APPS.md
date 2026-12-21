@@ -1361,7 +1361,8 @@ close(app)
   calibration fit (RMSEC), the cross-validation (RMSECV, from the held-out
   predictions of `CV=`) and each other cohort (RMSEP), with N, bias, SEP, R²,
   slope, intercept and Syx. Click a point to name the sample and ring it in
-  every plot; ↑ ↓ move the mark, Esc clears it.
+  every plot; ↑ ↓ move the mark, Esc clears it. **Residuals vs** is in the
+  sidebar with this view only (**Reset view** also with Compare).
 - **Compare** (2) pairs this model with `Baseline=` (another fitted model)
   on the cohort's rows with `patworks.metrics.pairedModelComparison`: the
   absolute error of the baseline against this model with the equal-error
@@ -1407,7 +1408,8 @@ close(app)
   Samples columns as precision factors (Preparation, Day, Analyst,
   Instrument, Lab), `Condition` or `Level`. Its settings (scope, scans per
   result, independent unit, confidence, coverage, simulations) are in the
-  sidebar and its criteria (bias, error, precision and linearity limits,
+  sidebar while this view is shown (built when first shown; an option set
+  from code before shows its value) and its criteria (bias, error, precision and linearity limits,
   slope and intercept ranges; blank for none) in the table under the plots;
   each edit is a change you can undo (`setStudyOption(app, name, value)`).
   With `NumSimulations=0` (point estimates) the view assesses when shown
@@ -1433,7 +1435,9 @@ close(app)
   (`writeMethodPerformanceReport`). A button asks for a parent folder and
   writes into a new folder in it; `writeReport(app, kind, folder)` writes
   into a new or empty `folder`, and a folder with files in it is never
-  overwritten. `result(app).Reports` lists them with what each was written
+  overwritten. A report that is off says why in its tooltip, and a line
+  under the buttons names what turns each one on (*Reports off · CV: open
+  with CV= · Comparison: Baseline= or Hold (H)*). `result(app).Reports` lists them with what each was written
   from: Kind, Folder, Cohort and Settings (the `assessMethodPerformance`
   options of a method report). The generated code writes the same reports
   under `outputRoot`, defined at the top of the script (point it at a new
@@ -1556,6 +1560,19 @@ prediction limit). The sample text in the sidebar wraps over four lines (its
 tooltip has all of it), and the sidebar scrolls when the window is too
 short for it.
 
+The sidebar shows the settings of what is shown, nothing more: the score
+components with the *Scores* map, the free scatter's x, y and colour with
+that map, **Against** with the residuals (or class scores), the component
+with the plots of one component (inner relation, loadings, X weights and
+rotations) and **Inner y scores** with the inner relation. The settings of
+the explanations are hidden until you press **Settings** next to the
+Compute buttons (`showExplainSettings(app, true)`), and shown by themselves
+when the lower plot turns to importance, Shapley, partial dependence or
+ALE; they are built when first shown. A setting changed from code while
+hidden (`setExplain`, `showComponents`, ...) is shown when its row is. The
+lists use short names (*Leverage vs residual*); the tooltip has the full
+name, and a control that is off says why.
+
 The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (`app.Available`),
 nothing is hidden:
@@ -1584,7 +1601,7 @@ nothing is hidden:
   default, at most 32), or **GroupBy** "ranges" when the model has a
   `RangeSelector`. The Shapley background is at most **Background** (32,
   at most 64) calibration rows drawn with **Seed**; **Permutations**,
-  **Repeats** and **MaxEvaluations** are in the form. **Effects** (E,
+  **Repeats** and **MaxEvaluations** are in the form (under **Settings**). **Effects** (E,
   `computeEffects(app)`) runs `patworks.explain.partialDependence` (with
   the ICE curves) and `accumulatedLocalEffects` of one column, the middle
   column of the group **Interval** of the form, over the calibration rows

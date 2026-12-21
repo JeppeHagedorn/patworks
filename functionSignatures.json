@@ -986,6 +986,12 @@
       {"name": "mode", "kind": "required", "type": ["choices={'deflated','unit-direction','direct-scores','projection'}"]}
     ]
   },
+  "patworks.app.Diagnostics.showExplainSettings": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "tf", "kind": "ordered", "type": ["logical", "scalar"]}
+    ]
+  },
   "patworks.app.Diagnostics.showComponents": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},

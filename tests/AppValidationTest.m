@@ -273,6 +273,37 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(pls.Status, "Not applied");
         end
 
+        function theSidebarShowsTheSettingsOfTheViewShown(testCase)
+            % The method performance settings are in the sidebar only with
+            % their view (built when first shown, with values set from
+            % code before); the residual axis only with Prediction; the
+            % reports that are off say in a line what turns them on.
+            [d, ~, ~, fitted] = beer();
+            app = testCase.launch(fitted, d, NumSimulations=0);
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'Settings:Study'));
+            testCase.verifyEqual(string(control(app, 'ResidualAxis').Visible), "on");
+            hint = string(control(app, 'ReportHint').Text);
+            testCase.verifySubstring(hint, "CV: open with CV=");
+            testCase.verifySubstring(hint, "Comparison: Baseline= or Hold");
+            testCase.verifySubstring(string(control(app, 'ReleaseModel').Tooltip), "no model is held");
+            app.setStudyOption("Confidence", 0.9);
+            app.showView("methodPerformance");
+            form = findall(app.Figure, 'Tag', 'Settings:Study');
+            testCase.verifyEqual(string(form.Visible), "on");
+            testCase.verifyNotEmpty(findall(form, 'Type', 'uispinner', 'Value', 0.9));
+            testCase.verifyEqual(string(control(app, 'ResidualAxis').Visible), "off");
+            testCase.verifyEqual(string(control(app, 'ResetView').Parent.Visible), "off");
+            app.showView("compare");
+            testCase.verifyEqual(string(form.Parent.Parent.Visible), "off");
+            testCase.verifyEqual(string(control(app, 'ResetView').Parent.Visible), "on");
+            testCase.verifyEqual(string(control(app, 'ResidualAxis').Visible), "off");
+            % Hidden rows have no height and come after the shown ones.
+            panel = form.Parent.Parent;
+            side = panel.Parent;
+            testCase.verifyEqual(side.RowHeight{panel.Layout.Row}, 0);
+            testCase.verifyGreaterThan(panel.Layout.Row, control(app, 'ReportList').Layout.Row);
+        end
+
         function seenTestRowsAreNamed(testCase)
             [d, ~, ~, fitted] = beer();
             app = testCase.launch(fitted, d, TestSeen=true);
