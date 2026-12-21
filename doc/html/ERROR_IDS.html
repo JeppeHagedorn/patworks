@@ -716,7 +716,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).</p>
 <tr><td><code>patworks:io:FileNotFound</code></td><td>error</td><td>Input file does not exist: %s <em>(+1 other message)</em></td><td><code>patworks.io.internal.instrumentRead</code>, <code>patworks.io.readMRSpectra</code>, <code>patworks.io.readTable</code></td></tr>
 <tr><td><code>patworks:io:FileOpen</code></td><td>error</td><td>Cannot open input file: %s <em>(+1 other message)</em></td><td><code>patworks.io.internal.instrumentRead</code>, <code>patworks.io.readMRSpectra</code></td></tr>
 <tr><td><code>patworks:io:FileRead</code></td><td>error</td><td>Cannot read %s. <em>(+1 other message)</em></td><td><code>patworks.internal.handoffFileHash</code>, <code>patworks.internal.sha256File</code></td></tr>
-<tr><td><code>patworks:io:HashBackendUnavailable</code></td><td>error</td><td>The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab".</td><td><code>patworks.internal.handoffFileHash</code></td></tr>
+<tr><td><code>patworks:io:HashBackendUnavailable</code></td><td>error</td><td>The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab".</td><td><code>patworks.app.internal.studyHash</code>, <code>patworks.internal.handoffFileHash</code></td></tr>
 <tr><td><code>patworks:io:HashLength</code></td><td>error</td><td>SHA256 requires fewer than 2^64 input bits.</td><td><code>patworks.internal.sha256File</code></td></tr>
 <tr><td><code>patworks:io:ImportFileMissing</code></td><td>error</td><td>Input file does not exist: %s.</td><td><code>patworks.io.importSpectra</code></td></tr>
 <tr><td><code>patworks:io:ImportMetadata</code></td><td>error</td><td>Imported coordinates/labels must match the data width.</td><td><code>patworks.io.importSpectra</code></td></tr>
@@ -739,7 +739,7 @@ build: 1343 identifiers (1308 errors, 37 warnings).</p>
 <tr><td><code>patworks:io:MetadataSize</code></td><td>error</td><td>The JSON sidecar exceeds the supported 16 MiB metadata bound.</td><td><code>patworks.io.readMRSpectra</code></td></tr>
 <tr><td><code>patworks:io:MissingFeatureMetadata</code></td><td>error</td><td>Calibration needs Metadata.FeatureNames or Metadata.XAxis. <em>(+1 other message)</em></td><td><code>patworks.io.FeatureSchema</code></td></tr>
 <tr><td><code>patworks:io:NativeOnly</code></td><td>error</td><td>The external import engine is retired. Use Engine="native" with the native spectral readers.</td><td><code>patworks.io.importSpectra</code></td></tr>
-<tr><td><code>patworks:io:NoJVM</code></td><td>error</td><td>Java is unavailable.</td><td><code>patworks.internal.handoffFileHash</code></td></tr>
+<tr><td><code>patworks:io:NoJVM</code></td><td>error</td><td>Java is unavailable.</td><td><code>patworks.app.internal.studyHash</code>, <code>patworks.internal.handoffFileHash</code></td></tr>
 <tr><td><code>patworks:io:NonfiniteVariables</code></td><td>error</td><td>Input contains nonfinite spectral variables. <em>(+1 other message)</em></td><td><code>patworks.io.importSpectra</code>, <code>patworks.io.readMRSpectra</code></td></tr>
 <tr><td><code>patworks:io:NonNumericSpectra</code></td><td>error</td><td>Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table).</td><td><code>patworks.io.importSpectra</code></td></tr>
 <tr><td><code>patworks:io:NoVariables</code></td><td>error</td><td>No finite spectral variables remain.</td><td><code>patworks.io.importSpectra</code>, <code>patworks.io.readMRSpectra</code></td></tr>

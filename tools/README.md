@@ -214,11 +214,19 @@ and extents, legends, components' text and positions, tables), and with
 `Save=FOLDER` writes its captures there (opened, at the detour size, and
 resized back); `AppLayoutStabilityTest` saves them to the CI job's artifact
 (`artifacts/ci/<profile>/layout`).
+With `Trace=FOLDER` (opt-in; pick a folder outside the repository) it also
+keeps every settle frame, a per-attempt export log, a settle summary, the
+compared layouts and, for an open that differs by more than 2 %, late
+captures about 1, 3 and 8 s after the verdict; `Show=true` makes the
+window visible (see `docs/CI.md`).
 
 Both capture app windows with `exportAppRetrying(FIG, FILE)`: `exportapp`,
 retried at most twice (drawnow, 0.5 s pause, a logged line) when it throws
 `MATLAB:ui:figure:ExportUnsuccessful`, as it sometimes does on the Windows
 runner; the image comparisons and layout checks are never retried.
+`AttemptLog=FILE` appends one CSV row per attempt (frame, attempt,
+seconds, status); `tests/LayoutTraceTest.m` checks the retry contract with a
+synthetic export function.
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`

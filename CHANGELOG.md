@@ -4,6 +4,31 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Tests: `IndependentGridTest` compares filters (Savitzky–Golay in every
+  padding mode, Norris–Williams), SNV, MSC, linear detrending,
+  autoscaling, PCA, PCR, PLS (all four algorithms), RobustPCA and RobustPLS
+  at `Alpha=1`, the T² and Q limits of `sampleDiagnostics`, weighted
+  regression and classification metrics and the raw MCD support with
+  references computed from first principles by
+  `tests/fixtures/make_independent_grid_fixture.py` (Python standard
+  library only) on synthetic data in six regimes, including 1e-9 and 1e9
+  scale. Each output is compared relative to its own reference (1e-12 for
+  direct calculations, 1e-10 for latent models and quantiles).
+- CI (developer tooling, not shipped): opt-in layout tracing.
+  `tools/probeAppLayout(..., Trace=FOLDER)` keeps every settle frame, a
+  per-attempt export log, a settle summary, the compared layouts and late
+  captures of a differing open; `Show=true` makes the window visible.
+  `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options
+  the tools behave as before.
+
+### Fixed
+- Workbench study export and replay fingerprint their data much faster on
+  Windows: `app.internal.studyHash` uses the .NET SHA-256 provider there,
+  as `internal.handoffFileHash` already does, and falls back to Java and
+  then the portable implementation when a runtime is unavailable. Digests
+  are unchanged, so existing studies replay as before (`StudyDigestTest`).
+
 ## [1.1.0] - 2026-12-16
 
 ### Highlights

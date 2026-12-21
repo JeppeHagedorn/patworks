@@ -20,6 +20,24 @@ function report = probeAppLayout(stateName, options)
     %       Save   - folder: an open that differs by more than 2 % writes
     %                its captures there (<state>-open<k>-opened.png,
     %                -detour.png, -resized.png) (default "": none)
+    %       Trace  - folder for a trace of every open (default "": no
+    %                trace, and nothing below is done). Each open writes
+    %                a new subfolder <state>-open<kkk> (an existing one is
+    %                an error, patworks:tools:TraceExists) holding every
+    %                settle frame (<phase>-<nn>.png for opened, detour and
+    %                resized), attempts.csv (each export attempt,
+    %                exportAppRetrying's AttemptLog), settle.csv (frames,
+    %                consecutive matches, seconds and whether each phase
+    %                settled) and layout.mat (the layouts compared). An
+    %                open that differs by more than 2 % is captured again
+    %                about 1, 3 and 8 s later (late-01.png, -03, -08; late.csv:
+    %                delay, seconds, changed share against the opened
+    %                capture); these observations never change Changed.
+    %                Tracing writes more files and, for a differing open,
+    %                waits longer, so pick a folder outside the
+    %                repository (for example under tempdir).
+    %       Show   - make the window visible before the first settle
+    %                (default false: hidden, as renderAppGallery)
     %
     %   An open that differs by more than 2 % also lists, under Moves,
     %   where the pixels differ (bounding box) and every property of the
@@ -40,6 +58,8 @@ function report = probeAppLayout(stateName, options)
         options.Detour (1,2) double = [1280 800]
         options.Stages (1,1) logical = false
         options.Save (1,1) string = ""
+        options.Trace (1,1) string = ""
+        options.Show (1,1) logical = false
     end
     states = appGalleryStates();
     state = states([states.Name] == stateName);
@@ -58,24 +78,36 @@ function report = probeAppLayout(stateName, options)
         else
             app = state.Build(data, [80 60 options.Size]);
         end
+        closeApp = onCleanup(@() delete(app));
         fig = app.Figure;
-        settle(fig, file);
+        if options.Show
+            fig.Visible = 'on';
+        end
+        traceFolder = "";
+        if options.Trace ~= ""
+            traceFolder = fullfile(options.Trace, sprintf("%s-open%03d", stateName, k));
+            if isfolder(traceFolder)
+                error('patworks:tools:TraceExists', 'Choose a new trace folder: %s already exists.', traceFolder);
+            end
+            mkdir(traceFolder);
+        end
+        first = settle(fig, file, traceFolder, "opened");
         if options.Stages
             fprintf("  settled: %s\n", stageText(fig));
         end
         before = layoutOf(fig);
         detailBefore = detailOf(fig);
         figBefore = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
-        opened = imread(file);
+        opened = imread(first);
         fig.Position = [80 60 options.Detour];
-        settle(fig, file);
-        detour = imread(file);
+        middle = settle(fig, file, traceFolder, "detour");
+        detour = imread(middle);
         fig.Position = [80 60 options.Size];
-        settle(fig, file);
+        last = settle(fig, file, traceFolder, "resized");
         after = layoutOf(fig);
         detailAfter = detailOf(fig);
         figAfter = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
-        resized = imread(file);
+        resized = imread(last);
         changed = changedShare(opened, resized);
         moves = describeMoves(before, after);
         if ~isequal(figBefore, figAfter)
@@ -97,7 +129,23 @@ function report = probeAppLayout(stateName, options)
         end
         rows(k, :) = {k, changed, before, after, moves};
         fprintf("%s open %d: %.2f %% changed%s\n", stateName, k, 100 * changed, rows{k, 5});
-        delete(app);
+        if traceFolder ~= ""
+            save(fullfile(traceFolder, "layout.mat"), "before", "after", "detailBefore", "detailAfter", ...
+                "figBefore", "figAfter", "changed", "moves");
+            if changed > 0.02
+                % Extra observations are never substituted for the verdict.
+                start = tic;
+                for delay = [1 3 8]
+                    pause(max(0, delay - toc(start)));
+                    drawnow;
+                    late = capture(fig, file, traceFolder, "late", delay);
+                    share = changedShare(opened, imread(late));
+                    appendRow(fullfile(traceFolder, "late.csv"), "Delay,Seconds,Changed", ...
+                        "%g,%.6f,%.6g", delay, toc(start), share);
+                end
+            end
+        end
+        clear closeApp
     end
     report = cell2table(rows, 'VariableNames', {'Open', 'Changed', 'Before', 'After', 'Moves'});
 end
@@ -155,7 +203,7 @@ function text = stageText(fig)
     end
 end
 
-function settle(fig, file)
+function result = settle(fig, file, traceFolder, phase)
     % As renderAppGallery: drawnow, a short pause, then captures until
     % three in a row match and 1.5 s have passed (at most about 4 s).
     % exportAppRetrying retries a failed export only (Windows runner),
@@ -164,20 +212,51 @@ function settle(fig, file)
     pause(0.3);
     drawnow;
     started = tic;
-    exportAppRetrying(fig, file);
-    previous = imread(file);
+    frame = 1;
+    result = capture(fig, file, traceFolder, phase, frame);
+    previous = imread(result);
     matches = 0;
     while toc(started) < 4
         drawnow;
         pause(0.2);
-        exportAppRetrying(fig, file);
-        image = imread(file);
+        frame = frame + 1;
+        result = capture(fig, file, traceFolder, phase, frame);
+        image = imread(result);
         matches = (changedShare(previous, image) <= 0.005) * (matches + 1);
         previous = image;
         if matches >= 2 && toc(started) >= 1.5
-            return
+            break
         end
     end
+    if traceFolder ~= ""
+        appendRow(fullfile(traceFolder, "settle.csv"), "Phase,Frames,ConsecutiveMatches,Seconds,Settled", ...
+            "%s,%d,%d,%.6f,%d", phase, frame, matches, toc(started), matches >= 2);
+    end
+end
+
+function result = capture(fig, file, traceFolder, phase, frame)
+    result = file;
+    if traceFolder == ""
+        exportAppRetrying(fig, file);
+    else
+        result = fullfile(traceFolder, sprintf("%s-%02d.png", phase, frame));
+        exportAppRetrying(fig, result, AttemptLog=fullfile(traceFolder, "attempts.csv"));
+    end
+end
+
+function appendRow(file, header, format, varargin)
+    % One CSV row; the header is written with the first row of a new file.
+    fresh = ~isfile(file);
+    descriptor = fopen(file, 'a');
+    if descriptor < 0
+        error('patworks:tools:TraceWrite', 'Cannot append to %s.', file);
+    end
+    closeFile = onCleanup(@() fclose(descriptor));
+    if fresh
+        fprintf(descriptor, '%s\n', header);
+    end
+    fprintf(descriptor, format + "\n", varargin{:});
+    clear closeFile
 end
 
 function share = changedShare(a, b)

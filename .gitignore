@@ -2,6 +2,7 @@
 /artifacts/
 /outputs/
 /.venv/
+/library_grid.json
 /release/
 /.buildtool/
 __pycache__/
