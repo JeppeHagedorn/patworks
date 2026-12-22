@@ -305,7 +305,8 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:io:ExportCalibrationMissing`. A `FittedImputer` may follow a
   leading `FeatureSchema` (in MATLAB too: `FeatureSchema` now passes NaN,
   and a `Pipeline` decides by the step after a leading schema whether NaN
-  may enter); the probes of such a pipeline may hold NaN, the
+  may enter; `latentDiagnostics` accepts NaN for a pipeline that starts
+  with a `FittedImputer`); the probes of such a pipeline may hold NaN, the
   verifiers check how they are filled (manifest `MissingInputs`) and
   `PortableExportRuntimeTest` runs such a bundle. The guides and the
   usage skill say that exported code has no TSR or PMP.
@@ -325,8 +326,7 @@ All notable changes to **PATworks** are documented in this file.
   sample no longer leaves an occasional two-row legend band when the
   window opens at its size; `AppLayoutStabilityTest` now covers the
   Validation prediction and classifier states.
-- `patworks.doctor` also samples the Workbench, Compare and Predict
-  windows and the `beerMissingBands` lesson. The usage skill routes model
+- `patworks.doctor` also samples the `beerMissingBands` lesson. The usage skill routes model
   export, RPD, the Compare and Predict windows and an empty Workbench
   (`importData`); docs/APPS.md says which windows show RPD.
 - `tools/verifyInstalledLearn.m` compared six lesson helpers against seven

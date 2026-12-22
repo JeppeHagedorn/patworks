@@ -189,6 +189,14 @@ classdef ExportMissingDataTest < matlab.unittest.TestCase
             plain = fit(patworks.Pipeline({schema, patworks.regression.PLS(NumComponents=2)}), ...
                 X, y, Metadata=meta);
             testCase.verifyError(@() predict(plain, gapped, Metadata=meta), ?MException);
+            % latentDiagnostics lets NaN reach the leading imputer only.
+            withSchema = patworks.diagnostics.latentDiagnostics(imputed, gapped, Metadata=meta, ...
+                XTest=gapped(1:3, :), TestMetadata=meta);
+            alone = patworks.diagnostics.latentDiagnostics(bare, gapped, XTest=gapped(1:3, :));
+            testCase.verifyEqual(withSchema.Calibration.Q, alone.Calibration.Q, AbsTol=1e-12, RelTol=1e-12);
+            testCase.verifyEqual(withSchema.Test.T2, alone.Test.T2, AbsTol=1e-12, RelTol=1e-12);
+            testCase.verifyError(@() patworks.diagnostics.latentDiagnostics(plain, gapped, ...
+                Metadata=meta), 'MATLAB:validators:mustBeFinite');
         end
 
         function gapsAreRefusedWithoutALeadingImputer(testCase)

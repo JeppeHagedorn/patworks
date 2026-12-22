@@ -13,7 +13,9 @@ function result=latentDiagnostics(model,Xcal,options)
     %       MODEL - fitted PCA, PLS, PCR, RobustPCA or RobustPLS, or a fitted
     %               Pipeline ending in one (rotated and sparse models are not
     %               supported)
-    %       XCAL  - calibration spectra in raw units (sets the limits)
+    %       XCAL  - calibration spectra in raw units (sets the limits); NaN
+    %               only for a Pipeline whose first step (after a
+    %               FeatureSchema) is a FittedImputer, which fills them
     %
     %   Options:
     %       XTest, XValidation  - other spectra to evaluate ([] = none)
@@ -64,7 +66,8 @@ function result=latentDiagnostics(model,Xcal,options)
         options.T2LimitMethod {mustBeTextScalar,mustBeMember(options.T2LimitMethod,"percentile")}="percentile"
     end
     [estimator,prefix]=extractLatent(model);
-    Xcal=patworks.internal.matrix(Xcal);rawWidth=size(Xcal,2);
+    gaps=leadingImputer(prefix);
+    Xcal=rawMatrix(Xcal,gaps);rawWidth=size(Xcal,2);
     [calibration,metadata]=applyLatentPrefix(Xcal,prefix,options.Metadata);
     geometry=patworks.diagnostics.internal.latentPathGeometry(estimator);
     requested=selectedComponents(options.Components,geometry.NumRequestedComponents);
@@ -87,13 +90,13 @@ function result=latentDiagnostics(model,Xcal,options)
     test=[];validation=[];testMetadata=struct();validationMetadata=struct();
     % Every limit and training quantity above is finalized before query data.
     if ~isempty(options.XTest)
-        X=checkedQuery(options.XTest,rawWidth);
+        X=checkedQuery(options.XTest,rawWidth,gaps);
         [X,testMetadata]=applyLatentPrefix(X,prefix,overlay(options.Metadata,options.TestMetadata));
         test=maskInvalid(patworks.diagnostics.internal.latentPathCohort(X,geometry),valid);
         test=selectCohort(test,requested);
     end
     if ~isempty(options.XValidation)
-        X=checkedQuery(options.XValidation,rawWidth);
+        X=checkedQuery(options.XValidation,rawWidth,gaps);
         [X,validationMetadata]=applyLatentPrefix(X,prefix,overlay(options.Metadata,options.ValidationMetadata));
         validation=maskInvalid(patworks.diagnostics.internal.latentPathCohort(X,geometry),valid);
         validation=selectCohort(validation,requested);
@@ -152,8 +155,22 @@ function [X,metadata]=applyLatentPrefix(X,prefix,metadata)
         metadata=step.transformMetadata(metadata);
     end
 end
-function X=checkedQuery(X,width)
-    X=patworks.internal.matrix(X);
+function tf=leadingImputer(prefix)
+    % NaN may enter only when the fitted prefix starts, after any
+    % FeatureSchema, with a FittedImputer: it fills them before the model.
+    k=1;
+    while k<=numel(prefix) && isa(prefix{k},'patworks.io.FeatureSchema'),k=k+1;end
+    tf=k<=numel(prefix) && isa(prefix{k},'patworks.preprocessing.FittedImputer');
+end
+function X=rawMatrix(X,gaps)
+    if gaps
+        X=patworks.preprocessing.internal.missingMatrix(X);
+    else
+        X=patworks.internal.matrix(X);
+    end
+end
+function X=checkedQuery(X,width,gaps)
+    X=rawMatrix(X,gaps);
     if size(X,2)~=width,error('patworks:estimator:FeatureMismatch','All cohorts need the calibration input width.');end
 end
 function requested=selectedComponents(requested,count)

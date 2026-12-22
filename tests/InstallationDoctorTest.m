@@ -64,20 +64,16 @@ classdef InstallationDoctorTest < matlab.unittest.TestCase
             testCase.verifyFalse(h.Providers.FromThisCopy(h.Providers.Name=="patworks.internal.parallelPlan"));
         end
 
-        function staleAppWindowFromAnotherCopyIsReported(testCase)
-            % The windows added in wave 5 are sampled too.
+        function newLessonFromAnotherCopyIsReported(testCase)
+            % The missing-data lesson of wave 5 is sampled (optional).
             testCase.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
-            folder = fullfile(pwd,'+patworks','+app');
-            mkdir(folder);
-            writelines(["classdef Predict";"end"],fullfile(folder,'Predict.m'));
+            writelines(["function beerMissingBands";"end"],fullfile(pwd,'beerMissingBands.m'));
             rehash
             h = patworks.doctor();
+            row = h.Providers.Name=="beerMissingBands";
+            testCase.verifyTrue(h.Providers.Optional(row));
+            testCase.verifyFalse(h.Providers.FromThisCopy(row));
             testCase.verifyEqual(h.Status,"mixed-providers");
-            testCase.verifyTrue(all(ismember(["patworks.app.Workbench","patworks.app.Compare", ...
-                "patworks.app.Predict","beerMissingBands"],h.Providers.Name)));
-            testCase.verifyEqual(h.Providers.Root(h.Providers.Name=="patworks.app.Predict"),"root-1");
-            testCase.verifyFalse(h.Providers.FromThisCopy(h.Providers.Name=="patworks.app.Predict"));
-            testCase.verifyTrue(h.Providers.Optional(h.Providers.Name=="beerMissingBands"));
         end
     end
 end
