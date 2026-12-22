@@ -53,6 +53,30 @@ classdef MultiwayExpansionTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.multiway.Tucker().fit(tensor), ...
                 'patworks:multiway:Ranks');
         end
+        function relativeReconstructionErrorIgnoresDataUnits(testCase)
+            % The fitted pattern is the entry (1,1) alone. The query has
+            % length 5, of which 4 lies in (2,2): the ratio is 4/5.
+            X=zeros(4,2,2); X(:,1,1)=[1;-1;1;-1];
+            query=zeros(2,2,2); query(1,1,1)=3; query(2,2,2)=4;
+            models={patworks.multiway.PARAFAC(NumComponents=1,Center=false), ...
+                patworks.multiway.Tucker(Ranks=[1 1 1],Center=false)};
+            for k=1:numel(models)
+                fitted=models{k}.fit(X);
+                for unit=[1 1e-9 1e-12]
+                    result=fitted.diagnostics(unit*query);
+                    testCase.verifyEqual(result.RelativeReconstructionError,0.8,RelTol=1e-13);
+                end
+                result=fitted.diagnostics(zeros(2,2,2));
+                testCase.verifyEqual(result.RelativeReconstructionError,0);
+            end
+            % A blank query against a model with a nonzero mean outside the
+            % pattern: the residual is that mean, the data length is zero.
+            X(:,2,2)=4;
+            fitted=patworks.multiway.Tucker(Ranks=[1 1 1],Center=true).fit(X);
+            result=fitted.diagnostics(zeros(1,2,2));
+            testCase.verifyEqual(result.QResiduals,16,RelTol=1e-13);
+            testCase.verifyEqual(result.RelativeReconstructionError,Inf);
+        end
         function changingANonsampleDimensionIsRejected(testCase)
             [tensor,~]=tensorFixture(3);
             fitted=fit(patworks.multiway.MultiwayPCA(NumComponents=2,SampleMode=3),tensor);

@@ -395,6 +395,14 @@ All notable changes to **PATworks** are documented in this file.
   are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
+- `diagnostics` of `multiway.PARAFAC` and `multiway.Tucker`:
+  `RelativeReconstructionError` no longer depends on the units of the array.
+  The sum of squares of the data had an absolute floor of 2.2e-16, so an
+  array whose total norm is below about 1.5e-8 (for example currents in
+  ampere) looked better reconstructed than it was: a true ratio of 0.8 was
+  reported as 0.27 at a norm of 5e-9 and as 0.00027 at 5e-12. Larger arrays
+  give the same values as before. A nonzero residual against an all-zero
+  array now gives `Inf` (it was a large finite number); an exact fit gives 0.
 - `summarizeWorkflow` RPD uses the shared kernel: an exact fit (RMSE 0)
   now gives `Inf` instead of a huge finite ratio from dividing by `realmin`;
   other values agree with `std(y)/RMSE` to rounding.
