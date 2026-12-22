@@ -399,6 +399,26 @@ function value = settingValue(value)
     end
 end
 
+function label = scoreLabel(scoring)
+    % Name the metric beside the scores; RPD always states its denominator.
+    label = "custom";
+    if ~(ischar(scoring) || (isstring(scoring) && isscalar(scoring)))
+        return
+    end
+    try
+        name = patworks.metrics.definition(scoring).Name;
+    catch
+        label = patworks.validation.internal.escapeHTML(string(scoring));
+        return
+    end
+    label = "<strong>"+name+"</strong>";
+    if name=="rpd"
+        label = "<strong>RPDCV (SD/RMSE)</strong>";
+    elseif name=="rpdsep"
+        label = "<strong>RPDCV (SD/SEP)</strong>";
+    end
+end
+
 function html = htmlSummary(s,diagnostics)
     reportTitle = patworks.validation.internal.escapeHTML(s.Title);
     css = patworks.validation.internal.reportStyle();
@@ -408,7 +428,7 @@ function html = htmlSummary(s,diagnostics)
     html = ["<!doctype html><html lang=""en""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>"+reportTitle+"</title>";
         css; "</head>";
         "<body><h1>"+reportTitle+"</h1><p>"+s.Type+". "+s.Folds+" folds, "+s.Samples+" original observations and "+s.TestAppearances+" held-out appearances.</p>";
-        "<p>Mean fold score <strong>"+meanScore+"</strong>. Score on pooled test appearances <strong>"+pooled+"</strong>.</p>";
+        "<p>Scoring rule "+scoreLabel(s.Scoring)+". Mean fold score <strong>"+meanScore+"</strong>. Score on pooled test appearances <strong>"+pooled+"</strong>.</p>";
         "<p>"+s.NeverTested+" rows were never tested. "+s.RepeatedTestRows+" rows were tested more than once.</p>";
         "<ul><li><a href=""predictions.csv"">Held-out predictions and observed values</a></li>";
         "<li><a href=""samples.csv"">All rows and coverage counts</a></li>";

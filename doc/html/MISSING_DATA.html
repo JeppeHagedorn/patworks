@@ -70,6 +70,20 @@ cv = patworks.modelSelection.imputedCrossValidate( ...
     Scoring=&quot;rmse&quot;,NJobs=1);
 disp(cv.Score)</code></pre>
 <p>For the full comparison, run <code>beerImputationCheck</code>. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error, and both gapped errors are at or below the cross-validated error on complete spectra (0.891 and 0.931 against 0.935 degrees Plato): the gaps do not measurably worsen prediction here. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.</p>
+<h2 id="deploy-a-model-fitted-to-data-with-gaps">Deploy a model fitted to data with gaps</h2>
+<p>Exported Python and Java code (<code>patworks.io.exportModel</code>,
+<code>patworks.io.exportBundle</code>) has no TSR or PMP. An exported
+<code>MissingX=&quot;em&quot;</code> PLS or PCA raises an error on any NaN, although MATLAB
+predicts the same row by TSR. To deploy gap handling, fit and validate a
+pipeline whose first step, after an optional <code>FeatureSchema</code>, is a mean,
+median or constant <code>FittedImputer</code>; its export fills a NaN channel with
+the fitted statistic. An imputer later in the pipeline is refused.</p>
+<p>Export refuses a <code>MissingX=&quot;em&quot;</code> stage that did not converge
+(<code>patworks:io:NonconvergedEM</code>) unless you pass <code>AllowNonconvergedEM=true</code>,
+and the export report records every EM stage (<code>EM</code>). For <code>CalibrationX</code>,
+keep the NaN of the raw training rows: an imputer pipeline fills them, and
+a bare EM model completes them from <code>ImputedValues</code>. See
+<a href="HANDOFF_EXPANSION.html#deploying-a-model-fitted-to-data-with-gaps">Handoff</a>.</p>
 <h2 id="when-a-reference-is-missing">When a reference is missing</h2>
 <p><code>MissingY=&quot;omit&quot;</code> drops a row from calibration if <strong>any</strong> response in that row is missing. For multiple analytes, check how many usable assays this discards. Separate models may retain more information. A prediction on an unassayed specimen cannot be counted as a validation result.</p>
 <pre><code class="language-matlab">reference = y(train);

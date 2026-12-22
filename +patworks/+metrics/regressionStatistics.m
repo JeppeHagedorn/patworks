@@ -28,9 +28,12 @@ function result = regressionStatistics(observed,predicted,options)
     %                          MissingPairs, RMSE, MAE, Bias, SEP, Syx, R2, Slope,
     %                          Intercept, RPD, ReferenceSD (NumBatches with
     %                          Batches); RPD is SD/RMSE (its variable
-    %                          description says so)
+    %                          description says so, and the CSV files of
+    %                          writeValidationReport and saved studies
+    %                          head the column "RPD (SD/RMSE)")
     %       ByBatch          - the same per cohort, batch and response
-    %       Intervals        - bootstrap limits per metric (with NumBootstraps)
+    %       Intervals        - bootstrap limits per metric (with NumBootstraps);
+    %                          its Metric "RPD" is also SD/RMSE
     %       SpecimenSummary  - statistics of the equally weighted specimen means
     %       SpecimenMeans    - one row per specimen and response
     %       Repeatability    - pooled within-specimen SD (with SpecimenIDs)
@@ -324,4 +327,8 @@ function out = clusterIntervals(y,p,members,represented,point,cohort,names,metri
     out = table(repmat(cohort,numel(point),1),repmat(names,nMetrics,1), ...
         repelem(metrics(:),nResponses),point(:),lower(:),upper(:),valid(:), ...
         'VariableNames',{'Cohort','Response','Metric','Estimate','Lower','Upper','ValidReplicates'});
+    % The Metric value "RPD" is reference SD / RMSE, as in Summary.
+    descriptions = repmat({''},1,width(out));
+    descriptions{3} = 'Metric of the row; RPD = reference SD / RMSE (SD/RMSE)';
+    out.Properties.VariableDescriptions = descriptions;
 end

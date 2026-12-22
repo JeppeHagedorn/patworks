@@ -72,6 +72,14 @@ function [steps,operation,width,outputs,schema,svm] = exportPlan(model)
                 steps(end+1) = stage("scale",item.Centroid,item.Scale,[]); %#ok<AGROW>
             case "patworks.preprocessing.SNV"
                 steps(end+1) = stage("snv",[],[],[]); %#ok<AGROW>
+            case "patworks.preprocessing.FittedImputer"
+                % The imputer must see the raw row first. A leading
+                % FeatureSchema adds no stage, so it may precede it.
+                position = k;
+                if isempty(steps)
+                    position = 1;
+                end
+                steps(end+1) = patworks.io.internal.exportRowStage(item,position,outputs); %#ok<AGROW>
             case "patworks.decomposition.PCA"
                 % Centre before projection to avoid cancelling two large products.
                 steps(end+1) = stage("scale",item.Mean,ones(1,outputs),[]); %#ok<AGROW>

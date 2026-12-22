@@ -2945,7 +2945,8 @@
       {"name": "CalibrationX", "kind": "namevalue"},
       {"name": "CalibrationMetadata", "kind": "namevalue"},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
-      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]}
+      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "AllowNonconvergedEM", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.io.exportBundle": {
@@ -2960,7 +2961,8 @@
       {"name": "CalibrationX", "kind": "namevalue"},
       {"name": "CalibrationMetadata", "kind": "namevalue"},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
-      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]}
+      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "AllowNonconvergedEM", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.io.readTable": {

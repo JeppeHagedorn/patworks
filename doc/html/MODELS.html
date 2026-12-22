@@ -1187,7 +1187,9 @@ model (a model-based imputation); <code>PCA.diagnostics</code> leaves <code>Resi
 <code>NaN</code> there.</p>
 <p><code>MissingX</code> is an option of the model methods. A <code>Pipeline</code> passes <code>NaN</code>
 only when its first step accepts it: a <code>FittedImputer</code>, or a model fitted
-with <code>MissingX=&quot;em&quot;</code> (whose methods then default to <code>&quot;tsr&quot;</code>, see below).</p>
+with <code>MissingX=&quot;em&quot;</code> (whose methods then default to <code>&quot;tsr&quot;</code>, see below). A
+leading <code>FeatureSchema</code> checks identities only and passes <code>NaN</code> to the step
+after it, so <code>{FeatureSchema, FittedImputer, ...}</code> accepts gaps too.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
 model = fit(patworks.regression.PLS(NumComponents=4, StoreCovariance=true), cal);
 test = d.role(&quot;test&quot;);

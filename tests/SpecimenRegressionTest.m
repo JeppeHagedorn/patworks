@@ -102,6 +102,45 @@ classdef SpecimenRegressionTest < matlab.unittest.TestCase
             t.verifyEqual(means.N,1); t.verifyEqual(means.RMSE,0);
         end
 
+        function rpdScoringWritesRegressionDiagnostics(t)
+            % RPD scorers are regression metrics: the report keeps its
+            % regression section, and the CSV header and the summary name
+            % the denominator.
+            for scoring = ["rpd" "rpdsep" "RPDCV"]
+                cv=specimenRun(); cv.Scoring=scoring;
+                f=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+                out=patworks.validation.writeValidationReport(cv,OutputFolder=fullfile(f.Folder,'run'),IncludePlots=true);
+                d=out.Diagnostics;
+                t.verifyEqual(d.ScanStatistics,"scan-statistics.csv",scoring);
+                t.verifyNotEmpty(d.ResidualFigures,scoring);
+                t.verifyTrue(all(isfile(fullfile(out.OutputFolder,d.ResidualFigures))),scoring);
+                header=readlines(fullfile(out.OutputFolder,d.ScanStatistics),Encoding="UTF-8");
+                t.verifyTrue(contains(header(1),"RPD (SD/RMSE)"),scoring);
+                t.verifyEmpty(regexp(header(1),'(^|,)"?RPD"?(,|$)','once'),scoring);
+                text=string(fileread(out.HTMLFile));
+                t.verifyTrue(contains(text,"Regression diagnostics"),scoring);
+                if scoring=="rpdsep"
+                    t.verifyTrue(contains(text,"RPDCV (SD/SEP)"));
+                else
+                    t.verifyTrue(contains(text,"RPDCV (SD/RMSE)"),scoring);
+                end
+            end
+            % The CSV helper leaves the table values and other names alone.
+            s=patworks.metrics.regressionStatistics([1;2;4],[1.5;2;3]);
+            c=patworks.internal.csvReadyTable(s.Summary);
+            t.verifyEqual(c.("RPD (SD/RMSE)"),s.Summary.RPD);
+            t.verifyEqual(setdiff(c.Properties.VariableNames,s.Summary.Properties.VariableNames),{'RPD (SD/RMSE)'});
+            % A saved study writes accepted result tables the same way.
+            f=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            entry=struct('Path',"tables/validation_Statistics.csv",'Kind',"table", ...
+                'Value',s.Summary,'Role',"statistics",'Optional',false);
+            study=patworks.app.internal.writeStudy(fullfile(f.Folder,'study'),entry,struct());
+            header=readlines(fullfile(study,'tables','validation_Statistics.csv'),Encoding="UTF-8");
+            t.verifyTrue(contains(header(1),"RPD (SD/RMSE)"));
+            b=patworks.metrics.regressionStatistics([1;2;4;5],[1.5;2;3;5],Batches=[1;1;2;2],NumBootstraps=20);
+            t.verifySubstring(b.Intervals.Properties.VariableDescriptions{3},"SD/RMSE");
+        end
+
         function numericClassificationPlotsOnlyTheDesign(t)
             cv=specimenRun(); cv.Scoring="accuracy";
             f=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);

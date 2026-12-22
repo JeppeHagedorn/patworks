@@ -19,17 +19,17 @@ Never open `scripts` (tooling, not help).
 | Import CSV columns, Excel, SPC, OPUS, JCAMP files; join lab results | [import-files](references/import-files.md) |
 | Select samples, instruments, ranges, targets; wrap a matrix | [data](references/data.md) |
 | SNV, MSC, baseline, derivatives; compare preprocessing | [preprocessing](references/preprocessing.md) |
-| PLS calibration; RMSEC, RMSECV, RMSEP | [calibration](references/calibration.md) |
+| PLS calibration; RMSEC, RMSECV, RMSEP, RPD | [calibration](references/calibration.md) |
 | Choose the number of components (LVs); screen preprocessing | [model-selection](references/model-selection.md) |
 | Test set; cross-validation by batch, run or time; nested CV | [validation](references/validation.md) |
 | NaN, missing bands or reference values | [missing-data](references/missing-data.md) |
 | Outliers, Hotelling T2, Q residuals, limits | [diagnostics](references/diagnostics.md) |
 | PCA scores, loadings, explained variance | [exploration](references/exploration.md) |
 | PLS-DA classifier, instrument transfer, monitoring | [advanced](references/advanced.md) |
-| HTML report; save or hand over a model | [reporting](references/reporting.md) |
+| HTML report; save, hand over or export a model to Python or Java | [reporting](references/reporting.md) |
 | Data or preprocessing windows, headless | [apps](references/apps.md) |
-| Model, split, variable, classifier or PCA windows | [apps-modelling](references/apps-modelling.md) |
-| Workbench; Diagnostics or Validation window | [apps-workflow](references/apps-workflow.md) |
+| Model, split, variable, classifier, PCA or Compare windows | [apps-modelling](references/apps-modelling.md) |
+| Workbench; Diagnostics, Validation or Predict window; new data | [apps-workflow](references/apps-workflow.md) |
 | Review or tidy a script | [readable-scripts](references/readable-scripts.md) |
 
 Companion skills, if installed: `patworks-grouped-validation` (nested CV

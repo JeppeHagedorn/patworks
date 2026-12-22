@@ -1,6 +1,6 @@
 # Apps: splits, variables, models, classes, exploring
 
-Five more `patworks.app` windows, used like Data and Preprocessing
+Six more `patworks.app` windows, used like Data and Preprocessing
 ([apps](apps.md)); every result also has `Restore` (pass `Restore=` to
 reopen a window as it was).
 
@@ -11,6 +11,7 @@ reopen a window as it was).
 | `patworks.app.Model(d)` | regressor (PLS, PCR, LS-SVM, k-NN) and tuning value by CV | `Model` (unfitted), `Fitted`, `CV`, `Curve`, `TestPredicted` |
 | `patworks.app.Explore(d)` | PCA, rotated or sparse PCA, UMAP or t-SNE, T² vs Q; select samples | `PCA`, `Fitted`, `T2`, `Q`, `Map`, `Samples` |
 | `patworks.app.Classification(d)` | classifier (PLS-DA, SIMCA, SVM-DA, k-NN) by CV | `Model`, `Fitted`, `CV`, `Curve`, `Report`, `TestPredicted` |
+| `patworks.app.Compare(d)` | rank preprocessing recipes × regressors on the same splits | `Recipe`, `Model`, `Fitted`, `CV`, `Leaderboard` |
 
 All fit on calibration rows only. Without `Splits=` every window uses
 venetian blinds, 5 splits, replicate scans (repeated SampleIDs) kept

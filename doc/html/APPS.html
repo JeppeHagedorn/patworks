@@ -146,6 +146,11 @@ reference for each window: the <a href="#workflow-state">workflow state</a> and 
 <tr><td><code>patworks.app.Workbench</code></td><td>Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script</td><td>the <code>patworks.app.WorkflowState</code></td></tr>
 </tbody>
 </table>
+<p>RPD (always labelled SD/RMSE) and the reference SD appear only in the
+Model and Validation windows and their results. Predict, Compare and the
+Workbench Summary show RMSE, bias and the other error statistics without
+RPD; compute it from their predictions with <code>patworks.metrics.rpd</code> and
+state the denominator.</p>
 <p>Every window follows the same rules below.</p>
 <h2 id="the-window">The window</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);

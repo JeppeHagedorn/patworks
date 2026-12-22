@@ -59,5 +59,3 @@ For incomplete rows, see [missing-data](missing-data.md) before fitting.
 - PCA on calibration and test samples together when it feeds a model or
   sets limits. For pure looking all samples is fine; say so.
 - Interpreting a component's sign: scores and loadings can flip together.
-- Too many components: stop when the scree plot flattens and loadings look
-  like noise.

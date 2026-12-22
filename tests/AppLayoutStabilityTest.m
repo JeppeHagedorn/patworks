@@ -23,13 +23,16 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   lists every property of the window that differs and saves its
     %   captures (opened, detour, resized) to the CI job's artifact
     %   (layout/). Explore's selection
-    %   state covers its wrapped selection text.
+    %   state covers its wrapped selection text. The Validation prediction
+    %   and classifier states (a clicked sample adds a legend entry after
+    %   the first frame) are here since the wave 5 review: the gallery
+    %   caught their outside-legend band in about one run in five.
 
     properties (TestParameter)
         State = {"model-pls-cv", "model-lssvm-2d", "class-plsda-cv", "class-svmda-2d", ...
             "diagnostics-pls-triage", "diagnostics-simca", ...
             "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
-            "explore-sparse-pca", "explore-selection"}
+            "explore-sparse-pca", "explore-selection", "validation-prediction", "validation-classifier"}
     end
 
     methods (TestClassSetup)

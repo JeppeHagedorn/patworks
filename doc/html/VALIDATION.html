@@ -177,10 +177,16 @@ convention explicitly (SD/SEP). It can hide systematic prediction bias.
 <code>regressionStatistics</code>, <code>patworks.report.calibration</code>, <code>patworks.plot.predicted</code>,
 <code>summarizeWorkflow</code> and the Model and Validation windows report SD/RMSE.</p>
 <p>An exact fit (zero error) gives <code>RPD = Inf</code>, and <code>NaN</code> when the references
-are constant as well. Reports show Inf next to an RMSE of 0. <code>crossValidate</code>
-and the searches cannot rank an infinite score, so <code>Scoring=&quot;rpd&quot;</code> or
-<code>&quot;rpdsep&quot;</code> stops with <code>patworks:modelSelection:InvalidScore</code> when any scored
-fold (or the pooled predictions) has zero error; use <code>Scoring=&quot;rmse&quot;</code> there.</p>
+are constant as well. <code>rpdsep</code> is also infinite when the predictions differ
+from the references only by a constant offset (SEP 0 while RMSE &gt; 0).
+<code>patworks.report.calibration</code> treats an RMSE below 1e-12 times the largest
+absolute reference as exactly 0, so it shows RPD Inf next to an RMSE of 0.
+<code>evaluate</code>, <code>regressionStatistics</code>, <code>summarizeWorkflow</code>, <code>plot.predicted</code>
+and the windows divide by the computed RMSE, so the same near-exact fit
+there shows a very large finite RPD. <code>crossValidate</code> and the searches
+cannot rank an infinite score, so <code>Scoring=&quot;rpd&quot;</code> or <code>&quot;rpdsep&quot;</code> stops with
+<code>patworks:modelSelection:InvalidScore</code> when any scored fold (or the pooled
+predictions) has a zero denominator; use <code>Scoring=&quot;rmse&quot;</code> there.</p>
 <h2 id="estimate-the-error-of-a-tuned-model-nested-cv">Estimate the error of a tuned model: nested CV</h2>
 <p>If CV also chose the preprocessing, the variables or the number of LVs, the
 best CV score is a <em>selection</em> score: it is optimistically biased (Varma and

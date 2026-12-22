@@ -86,9 +86,6 @@ patworks.plot.screening(screen, ColorBy="Scatter");
 `screen.Models` has one row per pipeline and number of LVs. The chosen model
 has a low RMSECV **and** a small RMSECV/RMSEC ratio, then the fewest LVs.
 
-`patworks.modelSelection.gridSearch` tunes any setting of any model (read
-its help); for PLS LVs `plsPathSearch` is much faster.
-
 ## Mistakes to avoid
 
 - `patworks.regression.PLS` inside the `plsPathSearch` factory.

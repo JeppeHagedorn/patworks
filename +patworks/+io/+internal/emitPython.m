@@ -148,8 +148,9 @@ function source = emitPython(steps, operation, width, schema,domain)
             [args,row,string(domain.Summary.CalibrationRows)]);
         lines = [lines; ""; block; ""];
     end
-    if ~isempty(steps) && steps(1).Kind=="row" && steps(1).Offset=="impute"
+    if patworks.io.internal.leadingImputer(steps)
         lines = replace(lines,"    x = _checked([float(v) for v in values])", "    x = [float(v) for v in values]");
+        lines(1) = lines(1)+" NaN marks a missing channel; the fitted imputer fills it.";
     end
     source = join(lines,newline);
 end

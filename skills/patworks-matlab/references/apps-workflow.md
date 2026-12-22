@@ -38,7 +38,10 @@ open during the change hands back. `reviewFlags(wb)` opens Data with
 changes until Data hands back; flags of a stale Diagnostics stage raise
 `patworks:app:StaleProposal`. `generateCode(wb)` rebuilds Data to the
 model; Diagnostics and Validation are comments. `save(wb, file)`;
-`patworks.app.Workbench(Workflow=ws)` opens a state.
+`patworks.app.Workbench(Workflow=ws)` opens a state, `patworks.app.Workbench()`
+an empty one (`importData(wb, file)` reads spectra). `openPredict(wb, newData)`
+or `patworks.app.Predict(fitted, newData, Calibration=cal)` flags new rows by
+T², Q and range.
 
 ## The same chain by script: WorkflowState
 

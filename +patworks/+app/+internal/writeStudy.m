@@ -108,7 +108,10 @@ function writeOne(target, entry)
             contents = entry.Value; %#ok<NASGU> saved by name
             save(char(target), '-struct', 'contents');
         otherwise   % table
-            writetable(entry.Value, target, 'WriteRowNames', ~isempty(entry.Value.Properties.RowNames));
+            % The CSV header names the RPD denominator (writetable drops
+            % VariableDescriptions).
+            writetable(patworks.internal.csvReadyTable(entry.Value), target, ...
+                'WriteRowNames', ~isempty(entry.Value.Properties.RowNames));
     end
 end
 

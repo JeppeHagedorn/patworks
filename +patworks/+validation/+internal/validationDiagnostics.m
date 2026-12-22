@@ -25,7 +25,14 @@ function [info,html] = validationDiagnostics(cv,options,labels,splits,truth,pred
     if isfield(cv,'Scoring') && (ischar(cv.Scoring) || (isstring(cv.Scoring) && isscalar(cv.Scoring)))
         scoring = erase(lower(string(cv.Scoring)), "-");
     end
-    namedRegression = any(scoring==["rmse","r2","mae","mse","sep","syx","slope"]);
+    namedRegression = false;
+    if strlength(scoring) > 0
+        try
+            namedRegression = patworks.metrics.definition(scoring).Task == "regression";
+        catch
+            % A custom or unknown scorer name selects nothing.
+        end
+    end
     if ~(requested || namedRegression), return; end
     if ~isnumeric(truth) || ~isnumeric(predicted) || any(scoring==["accuracy","balancedaccuracy","mcc"])
         error('patworks:validation:RegressionDiagnostics', ...
@@ -122,7 +129,8 @@ function tag = figureTag(file,caption)
 end
 
 function [file,html] = tableSection(t,stage,file,heading,columns)
-    writetable(t,fullfile(stage,file),'Encoding','UTF-8','QuoteStrings','all');
+    % The CSV header names the RPD denominator (writetable drops descriptions).
+    writetable(patworks.internal.csvReadyTable(t),fullfile(stage,file),'Encoding','UTF-8','QuoteStrings','all');
     html = ["<h3>"+heading+"</h3>"; ...
         "<table><thead><tr><th>"+join(columns,"</th><th>")+"</th></tr></thead><tbody>"];
     n = min(height(t),12);

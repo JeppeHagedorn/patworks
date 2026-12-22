@@ -1388,7 +1388,9 @@ model (a model-based imputation); `PCA.diagnostics` leaves `Residuals`
 
 `MissingX` is an option of the model methods. A `Pipeline` passes `NaN`
 only when its first step accepts it: a `FittedImputer`, or a model fitted
-with `MissingX="em"` (whose methods then default to `"tsr"`, see below).
+with `MissingX="em"` (whose methods then default to `"tsr"`, see below). A
+leading `FeatureSchema` checks identities only and passes `NaN` to the step
+after it, so `{FeatureSchema, FittedImputer, ...}` accepts gaps too.
 
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");

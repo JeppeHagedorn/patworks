@@ -2,9 +2,10 @@ function info = exportBundle(model,folder,probes,options)
     %exportBundle - Export fitted Python and Java models with MATLAB verification rows
     %   INFO = patworks.io.exportBundle(MODEL,FOLDER,PROBES) creates a new
     %   folder with standalone source, a manifest and local verification
-    %   programs. Supply finite double rows in model input units. These rows
-    %   and their model outputs travel with the source. Use synthetic or
-    %   approved rows. No training data or response labels are required.
+    %   programs. Supply finite double rows in model input units (NaN marks
+    %   a missing channel when the pipeline starts with a FittedImputer).
+    %   These rows and their model outputs travel with the source. Use
+    %   synthetic or approved rows. No training data or response labels are required.
     %
     %   Supply Metadata=metadata when a fitted pipeline starts with
     %   FeatureSchema. Include the channel names, coordinates and units that
@@ -19,7 +20,11 @@ function info = exportBundle(model,folder,probes,options)
     %
     %   Pass CalibrationX=Xcal to add assess for PLS, PCA or PCR. Supply
     %   the raw training rows in their original order and, for FeatureSchema,
-    %   CalibrationMetadata=calMeta. Defaults are [] and an empty struct.
+    %   CalibrationMetadata=calMeta. Keep the NaN of the training rows when
+    %   the pipeline starts with a FittedImputer. For a bare MissingX="em"
+    %   model the NaN must sit where fit imputed them; they are completed
+    %   with ImputedValues (patworks:io:ExportCalibrationMissing otherwise).
+    %   Defaults are [] and an empty struct.
     %   Confidence sets the empirical calibration percentile (default 0.95)
     %   for T2, Q and leverage. Only fitted parameters and aggregate limits
     %   are exported for these checks. A flag calls for review. It does
@@ -55,6 +60,16 @@ function info = exportBundle(model,folder,probes,options)
     %                             leverage limits (default 0.95)
     %       AllowTrainingData   - allow an export that embeds individual
     %                             training rows (default false)
+    %       AllowNonconvergedEM - allow a MissingX="em" PLS or PCA whose
+    %                             imputation stopped at MaxIterations
+    %                             (default false: patworks:io:NonconvergedEM)
+    %
+    %   Missing values: the generated code has no TSR or PMP, so an exported
+    %   MissingX="em" model rejects NaN input. Only a leading mean, median
+    %   or constant FittedImputer (after an optional FeatureSchema) carries
+    %   gap handling into the bundle. INFO.EM and manifest.json list every
+    %   MissingX="em" stage with Converged, TerminationReason,
+    %   NumIterations and LastRelativeChange.
     %
     %   The export only writes text files: PATworks needs neither Python nor
     %   Java. The CI suite runs the generated verifiers of a representative
@@ -82,6 +97,7 @@ function info = exportBundle(model,folder,probes,options)
         options.AbsTol (1,1) double {mustBeFinite,mustBeReal,mustBeNonnegative} = 1e-10
         options.RelTol (1,1) double {mustBeFinite,mustBeReal,mustBeNonnegative} = 1e-10
         options.AllowTrainingData (1,1) logical = false
+        options.AllowNonconvergedEM (1,1) logical = false
     end
     [parent,name,ext] = fileparts(folder);
     if parent==""
@@ -93,10 +109,17 @@ function info = exportBundle(model,folder,probes,options)
     requireNew(folder)
     plan = cell(1,6);
     [plan{:}] = patworks.io.internal.exportPlan(model);
-    [~,op,width,outputs,schema,svm] = plan{:};
+    [steps,op,width,outputs,schema,svm] = plan{:};
     patworks.io.internal.requireDisclosure(svm,options.AllowTrainingData);
-    validateattributes(probes,{'double'},{'2d','real','finite','nonsparse','nonempty','ncols',width}, ...
+    em = patworks.io.internal.exportEMCheck(model,options.AllowNonconvergedEM);
+    % A leading imputer exists to accept NaN, so its probes may hold gaps.
+    gaps = patworks.io.internal.leadingImputer(steps);
+    validateattributes(probes,{'double'},{'2d','real','nonsparse','nonempty','ncols',width}, ...
         'patworks.io.exportBundle','probes');
+    if any(isinf(probes),'all') || (~gaps && any(isnan(probes),'all'))
+        error('patworks:io:ExportProbes', ...
+            'Probes must be finite. NaN marks a missing channel only after a leading FittedImputer.');
+    end
     meta = struct();
     if ~isempty(schema)
         for key = reshape(string(fieldnames(schema.Schema)),1,[])
@@ -125,6 +148,8 @@ function info = exportBundle(model,folder,probes,options)
     patworks.io.internal.writeModel(plan,fullfile(stage,"Calibration.java"),domain);
     info = rmfield(source,{'File','Language'});
     info.FormatVersion = 1;
+    info.MissingInputs = gaps;
+    info.EM = em;
     if ~isempty(domain)
         info.FormatVersion = 2;
         info.VerificationColumns = ["T2","Q","Leverage","T2Limit","QLimit","LeverageLimit", ...
@@ -229,7 +254,7 @@ function checks = headerChecks(folder,schema,x,y,meta)
     if schema.Alignment=="reorder"
         reason = "";
         aligned = transform(schema,fliplr(x),Metadata=reversed);
-        if ~isequal(aligned,transform(schema,x,Metadata=meta))
+        if ~isequaln(aligned,transform(schema,x,Metadata=meta))
             error('patworks:io:ExportProbes','The reversed header changed the aligned check row.');
         end
     else
@@ -334,6 +359,14 @@ function text = instructions(info)
                 "The manifest lists the class order. Scores are not calibrated probabilities.";
         end
     end
+    inputs = "finite inputs";
+    if info.MissingInputs
+        inputs = "inputs (finite, or NaN for a missing channel, which the fitted imputer fills)";
+    end
+    if ~isempty(info.EM) && ~all([info.EM.Converged])
+        note = note+" The MissingX=""em"" imputation of this model did not converge " + ...
+            "(exported with AllowNonconvergedEM=true; see EM in manifest.json).";
+    end
     text = join([
         "# PATworks calibration"
         ""
@@ -350,7 +383,7 @@ function text = instructions(info)
         ""
         "## Use the model"
         ""
-        "Call Calibration."+info.Operation+" with "+info.NumFeaturesIn+" finite inputs for "+info.NumOutputs+" outputs."
+        "Call Calibration."+info.Operation+" with "+info.NumFeaturesIn+" "+inputs+" for "+info.NumOutputs+" outputs."
         "See verify.py and Verify.java for complete calling examples. Preserve the fitted channel units."
         notice
         note

@@ -144,6 +144,12 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
+RPD (always labelled SD/RMSE) and the reference SD appear only in the
+Model and Validation windows and their results. Predict, Compare and the
+Workbench Summary show RMSE, bias and the other error statistics without
+RPD; compute it from their predictions with `patworks.metrics.rpd` and
+state the denominator.
+
 Every window follows the same rules below.
 
 ## The window

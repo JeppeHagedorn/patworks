@@ -79,11 +79,9 @@ delete(spectraFile);
 | `[d1; d2]` | stacks samples on the same axis |
 | `d2.resample(d1)` | interpolates `d2` onto the axis of `d1` first |
 | `d.average(By="SampleID")` | one mean spectrum per specimen |
-| `export(d, "spectra.csv")` | writes the CSV layout that `readTable` reads |
 
 ## Mistakes to avoid
 
 - Passing on a bare `readmatrix` matrix: wrap it ([data](data.md)) so axis
   and units reach plots and models.
 - Assuming spectra and lab results share a row order: join by `SampleID`.
-- Stacking files measured on different axes without `resample`.

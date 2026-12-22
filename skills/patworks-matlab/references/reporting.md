@@ -1,8 +1,7 @@
 # Reporting: hand over a calibration
 
-Write a report someone else can check, and save a model that can be
-reloaded and verified. The report never refits: every number comes from the
-predictions of the model you pass.
+Write a report someone else can check and save a model that can be reloaded
+and verified. The report never refits.
 
 ## Report and saved model in one script
 
@@ -43,7 +42,7 @@ difference = max(abs(predict(saved.model, saved.verification.Spectra) - saved.ve
 assert(difference < 1e-10, "The reloaded model does not reproduce its stored predictions.");
 ```
 
-The report holds a summary card (n, RMSEC, RMSECV, RMSEP, bias, slope, R²)
+The report holds a summary card (n, RMSEC, RMSECV, RMSEP, RPD as SD/RMSE, bias, slope, R²)
 with automatic checks, the spectra, the pipeline steps, predicted against
 reference, residuals, the T²/Q outlier map, the regression vector and
 provenance (PATworks and MATLAB versions, every step's settings).
@@ -56,26 +55,32 @@ provenance (PATworks and MATLAB versions, every step's settings).
 | `Search=search` | adds model selection (from `plsPathSearch` or `screenPLS`) |
 | `OutputFile="x.html"` | one self-contained HTML file |
 | `OutputFolder="x"` | a new folder: HTML, JSON, PNG figures, all numbers as CSV |
-| `Format=["html" "json"]` | several formats next to `OutputFile` |
 | `Overwrite=true` | replace an existing report (default: error) |
 | `Title`, `Author`, `Notes` | header texts |
 
 The third input is the test set (`[]` if none). Without `CrossValidation`
 the report says it has no RMSECV.
 
+## Export to Python or Java
+
+```matlab
+info = patworks.io.exportModel(model, tempname + ".py", CalibrationX=cal.X);
+disp(info.Operation)   % predict; CalibrationX adds assess (T2, Q, leverage flags)
+```
+
+`.java` writes Java; `patworks.io.exportBundle(model, folder, probes)` adds
+check rows and verifiers. The file holds every fitted parameter: share it
+only where the calibration data may go. No TSR: for NaN, lead with a
+`FittedImputer`.
+
 ## What a hand-over needs
 
-State in the script and in `Notes`: what is measured, in which units; which
-samples were calibration and test and how they were split; the
-preprocessing and number of LVs and how they were chosen; RMSEC, RMSECV and
-RMSEP. Save the fitted pipeline (it contains the preprocessing), not only
-coefficients.
+State in `Notes`: the property and units, the calibration and test samples
+and their split, the recipe and LVs and how they were chosen. Save the
+fitted pipeline (it holds the preprocessing), not only coefficients.
 
 ## Mistakes to avoid
 
-- `Notes` built as `sprintf(["part one " "part two"], ...)`: brackets make a
-  string array and `sprintf` fails. Join the parts with `+`.
-- Reporting a model other than the one you save.
 - Handing over only the report: it cannot predict. Save `model` as well.
 - No verification case: the recipient cannot tell whether the reloaded
   model is the same.

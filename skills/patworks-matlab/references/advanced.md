@@ -75,8 +75,6 @@ rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2
 | Machine-readable summary of a fitted model | `patworks.diagnostics.summarizeWorkflow` |
 
 `help patworks.<namespace>` lists a namespace (`help patworks.preprocessing`).
-`patworksRecipe("basic")` in the skill's `scripts` folder runs worked
-examples on generated data (`"nested"`, `"uncertainty"`, `"monitoring"`, ...).
 
 ## Rules that still apply
 

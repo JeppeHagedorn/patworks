@@ -292,6 +292,43 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:app:NoData` until data is imported).
 
 ### Fixed
+- **Export of models fitted to data with gaps** (wave 5 integration
+  review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
+  PCA stage whose imputation stopped at `MaxIterations` (also one loaded
+  from a 1.1.0 file) with `patworks:io:NonconvergedEM`, unless
+  `AllowNonconvergedEM=true`, as `gridSearch` and `randomSearch` do; the
+  report, `info.EM` and `manifest.json` list every EM stage (`Converged`,
+  `TerminationReason`, `NumIterations`, `LastRelativeChange`).
+  `CalibrationX` may keep the NaN of the raw training rows for a pipeline
+  that starts with a `FittedImputer` and for a bare EM model (completed
+  from `ImputedValues`); other NaN raise
+  `patworks:io:ExportCalibrationMissing`. A `FittedImputer` may follow a
+  leading `FeatureSchema` (in MATLAB too: `FeatureSchema` now passes NaN,
+  and a `Pipeline` decides by the step after a leading schema whether NaN
+  may enter); the probes of such a pipeline may hold NaN, the
+  verifiers check how they are filled (manifest `MissingInputs`) and
+  `PortableExportRuntimeTest` runs such a bundle. The guides and the
+  usage skill say that exported code has no TSR or PMP.
+- `writeValidationReport` keeps its regression diagnostics for every
+  regression `Scoring` (`"rpd"`, `"rpdsep"`, `"rpdcv"`, ...; it looked the
+  names up in a list without RPD), and its summary names the scoring rule
+  (`RPDCV (SD/RMSE)` for RPD). The CSV files of the report and of a saved
+  study head the RPD column `RPD (SD/RMSE)`, since `writetable` drops the
+  variable description; `regressionStatistics` `Intervals` describes its
+  `Metric` variable the same way. The `InvalidScore` message of an
+  infinite RPD also covers the constant-offset case of `rpdsep`, and
+  docs/VALIDATION.md says that only `patworks.report.calibration` rounds a
+  near-zero RMSE to an exact fit (RPD Inf), the other surfaces show the
+  large finite ratio.
+- The Validation window draws its residual and class-score legends inside
+  the plots with fixed headers, as the Model window does, so the selected
+  sample no longer leaves an occasional two-row legend band when the
+  window opens at its size; `AppLayoutStabilityTest` now covers the
+  Validation prediction and classifier states.
+- `patworks.doctor` also samples the Workbench, Compare and Predict
+  windows and the `beerMissingBands` lesson. The usage skill routes model
+  export, RPD, the Compare and Predict windows and an empty Workbench
+  (`importData`); docs/APPS.md says which windows show RPD.
 - `tools/verifyInstalledLearn.m` compared six lesson helpers against seven
   expected input counts, so it always failed with
   `patworks:installedLearn:HelperSignature`; each count now sits with its

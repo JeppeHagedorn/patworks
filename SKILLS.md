@@ -35,6 +35,10 @@ Keep private data local: a field list, the dimensions and the split policy are u
 | **Monte Carlo, MCMC, QbD Design Space & Uncertainty** | `bayesianCLS`, `designSpaceMC`, `plotDesignSpace`, `propagateSpectralUncertainty`, `bootstrapPLS` (`wild`/`moving-block`/`QueryX` JaB+/`sup-t`), `SplitConformalRegressor` · [Uncertainty](docs/UNCERTAINTY.md) · [DoE](docs/DOE.md) |
 | **Mixture IOT, Net Analyte Signal, ITD & Streaming RX** | `CLS(Algorithm="iot")`, `bayesianCLS`, `fitNetAnalyteSignal`, `iterativeTargetDetection`, `StreamingRX` · [Mixture & selectivity](docs/MODELS.md#mixtures-cls-iot-mcr-and-net-analyte-signal) · [Target detection](docs/TARGET_DETECTION.md) |
 | **Process monitoring, drift & reference-run replay** | `BatchMonitor`, `ResidualControlChart`, `kernelTwoSampleTest`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `traceRunPrediction` · [Monitoring](docs/MONITORING.md) |
+| **Export a fitted model to standalone Python or Java** | `patworks.io.exportModel`, `patworks.io.exportBundle` (verifiers; `assess` with T², Q and leverage flags; `AllowTrainingData`, `AllowNonconvergedEM`) · [Handoff](docs/HANDOFF_EXPANSION.md#export-a-fitted-model-to-python-or-java) |
+| **Apply a model to new data; compare recipes in a window** | `patworks.app.Predict`, `openPredict` and `importData` of `patworks.app.Workbench`, `patworks.app.Compare` · [Apps](docs/APPS.md) |
+| **Report RPD with its denominator** | `patworks.metrics.rpd` (SD/RMSE by default, `Denominator="sep"` for SD/SEP), `regressionStatistics` · [Validation](docs/VALIDATION.md) |
+| **Check which PATworks copy MATLAB uses** | `patworks.doctor` · [Installation](docs/INSTALLATION.md) |
 | **Guided Live Editor lessons** | `beerPLSCalibration`, `beerPipelineScreening`, `cornCalibrationTransfer`, `beerInnerRelations`, `beerMissingBands`, `beerImputationCheck` · [Learn finder](docs/LEARN.md) · [Curriculum catalog](docs/LEARN_CURRICULUM.json) · [Learn opening guide](examples/learn/README.md) |
 
 ## Portable Skill & Contributor Agent Skills

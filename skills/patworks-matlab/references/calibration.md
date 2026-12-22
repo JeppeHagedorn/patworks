@@ -72,7 +72,8 @@ disp(statistics.Summary(:, ["Cohort" "N" "RMSE" "SEP" "Bias" "Slope" "R2"]))
 
 Bias is prediction minus reference. Single numbers:
 `patworks.metrics.rmse(y, yhat)`, `patworks.metrics.r2(y, yhat)`,
-`patworks.metrics.sep(y, yhat)`.
+`patworks.metrics.sep(y, yhat)`; `patworks.metrics.rpd(y, yhat)` (SD/RMSE;
+`Denominator="sep"`: SD/SEP; say which).
 
 ## Inspect the fitted model
 

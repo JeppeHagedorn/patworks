@@ -90,7 +90,7 @@ PATworks** (desktop MATLAB).
 | Guide | Read it when you want to |
 | --- | --- |
 | [Design of experiments](DOE.md) | Plan runs, fit response surfaces, decompose designed spectral experiments (ASCA) |
-| [Handoff](HANDOFF_EXPANSION.md) | Refuse spectra with another axis, order or units (`FeatureSchema`), correct axis shifts, import files, write a model report |
+| [Handoff](HANDOFF_EXPANSION.md) | Refuse spectra with another axis, order or units (`FeatureSchema`), correct axis shifts, import files, write a model report, export a fitted model as standalone Python or Java (`exportModel`, `exportBundle`) |
 | [Parallel execution](PARALLEL_EXECUTION.md) | Run searches and CV in parallel, or force serial runs |
 | [Performance](PERFORMANCE.md) | Time your own workflow; which repeated PLS fits are computed together, what that gains and how to switch it off |
 | [Error and warning identifiers](ERROR_IDS.md) | Catch or silence one error or warning: every identifier with its message and the functions that raise it |

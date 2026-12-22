@@ -522,7 +522,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(findall(app.Axes.Confusion, 'Tag', 'ConfusionText')), ...
                 numel(testReport.Counts(:, 1:end - ~any(testReport.Counts(:, end)))));
             testCase.verifyEqual(height(control(app, 'ClassReport').Data), numel(testReport.PerClass.Class));
-            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Scores by true class");
+            testCase.verifySubstring(app.Views.ModelView.TitleString, "Scores by true class");
             app.showReport("Calibration (CV)");
             testCase.verifySubstring(app.Headers.Confusion.Title, "Calibration (CV)");
             % Reports: only the CV report takes a classifier.
@@ -778,11 +778,11 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 AbsTol=1e-12);
             testCase.verifyEqual(r.Statistics.Accuracy(2), expected.Accuracy, AbsTol=1e-12);
             % The Coomans plot of the Classification window, its class pair from the drop-downs.
-            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), "Coomans plot");
+            testCase.verifySubstring(app.Views.ModelView.TitleString, "Coomans plot");
             classes = string(simca.Steps{end}.Classes);
             testCase.change(app, 'ClassB', char(classes(3)));
             testCase.verifyEqual(app.ClassPair, reshape(classes([1 3]), 1, []));
-            testCase.verifySubstring(string(app.Axes.ModelView.Title.String), classes(3));
+            testCase.verifySubstring(app.Views.ModelView.TitleString, classes(3));
             app.highlightSample(5);
             testCase.verifySubstring(app.Status, "accepted by");
             code = app.generateCode();

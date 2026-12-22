@@ -227,7 +227,8 @@ function step = exportRowStage(item,k,p)
         case "patworks.preprocessing.FittedImputer"
             if k~=1 || item.Strategy=="interpolate"
                 error('patworks:io:UnsupportedExport', ...
-                    'Use a leading mean, median or constant imputer for missing numeric channels.');
+                    ['Use a mean, median or constant imputer as the first step (after an ' ...
+                     'optional FeatureSchema) for missing numeric channels.']);
             end
             op = "impute"; a = item.Statistics;
         case "patworks.preprocessing.WhittakerFilter"

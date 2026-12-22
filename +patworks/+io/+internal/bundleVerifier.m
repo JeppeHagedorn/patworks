@@ -31,9 +31,18 @@ function [python,java] = bundleVerifier(info)
             "                if (!Calibration.classify(row@META@).equals(Calibration.className(best)))"
             "                    throw new IllegalStateException(where + "" class differs from MATLAB"");"],newline);
     end
-    tokens = ["@P@", "@Q@", "@ABS@", "@REL@", "@OP@", "@META@"];
+    % NaN inputs are check data only after a leading imputer.
+    gaps = isfield(info,'MissingInputs') && info.MissingInputs;
+    pyGaps = "False";
+    javaGaps = "false";
+    if gaps
+        pyGaps = "True";
+        javaGaps = "true";
+    end
+    tokens = ["@P@", "@Q@", "@ABS@", "@REL@", "@OP@", "@META@", "@PYGAPS@", "@JGAPS@"];
     values = [string(info.NumFeaturesIn), string(count), ...
-        compose("%.17g",info.AbsTol), compose("%.17g",info.RelTol), info.Operation, meta];
+        compose("%.17g",info.AbsTol), compose("%.17g",info.RelTol), info.Operation, meta, ...
+        pyGaps, javaGaps];
     python = replace(replace(join(pythonTemplate(),newline),"@EXTRA@",p),tokens,values);
     java = replace(replace(join(javaTemplate(),newline),"@EXTRA@",j),tokens,values);
     python = replace(python,"@CHECKS@",join("    "+calls,newline));
@@ -54,6 +63,7 @@ function lines = pythonTemplate()
         "spec.loader.exec_module(model)"
         "P, Q = @P@, @Q@"
         "ABS, REL = @ABS@, @REL@"
+        "GAPS = @PYGAPS@"
         ""
         ""
         "def verify(file, count, rejection):"
@@ -74,7 +84,8 @@ function lines = pythonTemplate()
         "    largest = 0.0"
         "    for i, line in enumerate(lines[4:], 1):"
         "        values = [float(v) for v in line.split(""\t"")]"
-        "        if len(values) != P + (0 if rejection else Q) or not all(map(math.isfinite, values)):"
+        "        if len(values) != P + (0 if rejection else Q) or not all(map(math.isfinite, values[P:])) \"
+        "                or not all(math.isfinite(v) or (GAPS and math.isnan(v)) for v in values[:P]):"
         "            raise ValueError(f""{file} invalid check row {i}"")"
         "        row = values[:P]"
         "        try:"
@@ -114,6 +125,7 @@ function lines = javaTemplate()
         "public final class Verify {"
         "    private static final int P = @P@, Q = @Q@;"
         "    private static final double ABS = @ABS@, REL = @REL@;"
+        "    private static final boolean GAPS = @JGAPS@;"
         ""
         "    private static String[] fields(String line, String key) {"
         "        String[] parts = line.split(""\t"", -1);"
@@ -135,11 +147,16 @@ function lines = javaTemplate()
         "    }"
         ""
         "    private static double[] numbers(String[] values) {"
+        "        return numbers(values, 0);"
+        "    }"
+        ""
+        "    private static double[] numbers(String[] values, int gaps) {"
         "        if (values.length == 0) return null;"
         "        double[] result = new double[values.length];"
         "        for (int j = 0; j < result.length; j++) {"
         "            result[j] = Double.parseDouble(values[j]);"
-        "            if (!Double.isFinite(result[j])) throw new IllegalArgumentException(""Nonfinite check data"");"
+        "            if (!Double.isFinite(result[j]) && !(j < gaps && Double.isNaN(result[j])))"
+        "                throw new IllegalArgumentException(""Nonfinite check data"");"
         "        }"
         "        return result;"
         "    }"
@@ -155,7 +172,7 @@ function lines = javaTemplate()
         "        @DECLARE@"
         "        double largest = 0;"
         "        for (int i = 1; i <= count; i++) {"
-        "            double[] values = numbers(lines.get(i+3).split(""\t"", -1));"
+        "            double[] values = numbers(lines.get(i+3).split(""\t"", -1), GAPS ? P : 0);"
         "            String where = file + "" row "" + i;"
         "            if (values.length != P + (rejection.isEmpty() ? Q : 0))"
         "                throw new IllegalArgumentException(where + "" invalid check row"");"

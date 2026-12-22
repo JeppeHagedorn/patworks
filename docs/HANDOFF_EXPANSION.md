@@ -331,7 +331,12 @@ if (result.outsideDomain) {
 
 Use `CalibrationX` for pipelines ending in PLS, PCA or PCR. Supply every
 original raw fitting row in training order. The exporter checks the
-recomputed latent scores against the fitted scores. This catches many
+recomputed latent scores against the fitted scores. Keep the NaN of the
+raw rows when the pipeline starts with a `FittedImputer`; the fitted
+imputer fills them. For a bare `MissingX="em"` model the NaN must sit
+exactly where fit imputed them, and the exporter completes them with
+`ImputedValues`. Any other NaN in `CalibrationX` raises
+`patworks:io:ExportCalibrationMissing`. This catches many
 mix-ups, but scores alone cannot authenticate spectra. For a fitted
 FeatureSchema provide `CalibrationMetadata` in the calibration order and
 `Metadata` in the probe order. Use `Confidence=0.99` to change the default
@@ -380,8 +385,25 @@ export. T², Q and score leverage apply only to supported latent models.
 
 Use a leading FeatureSchema to enforce wavelength identity. Selection uses
 the fitted support mask. The exporter never fits a replacement transform.
-Pass only complete, finite, dense double rows as bundle probes. Missing
-measurements in deployed numeric rows require a supported leading imputer.
+Pass finite, dense double rows as bundle probes. Missing measurements in
+deployed numeric rows require a supported leading imputer; then NaN in a
+probe marks a missing channel and the verifiers check how it is filled.
+
+### Deploying a model fitted to data with gaps
+
+The generated code has no TSR or PMP. A `MissingX="em"` PLS or PCA
+predicts incomplete rows by TSR in MATLAB, but its export rejects any NaN
+(Python `ValueError`, Java `IllegalArgumentException`). To carry gap
+handling into production, fit a pipeline whose first step, after an
+optional `FeatureSchema`, is a mean, median or constant `FittedImputer`,
+and validate that pipeline. An imputer anywhere else is refused.
+
+A `MissingX="em"` stage whose imputation stopped at `MaxIterations`
+(`Converged=false`, also for a model loaded from a PATworks 1.1.0 file) is
+refused with `patworks:io:NonconvergedEM`, as `gridSearch` refuses such a
+candidate. `AllowNonconvergedEM=true` exports it anyway. The export
+report, `info.EM` and `manifest.json` list every EM stage with `Converged`,
+`TerminationReason`, `NumIterations` and `LastRelativeChange`.
 
 | Family | Available fitted classes | Conditions |
 |---|---|---|
@@ -391,7 +413,7 @@ measurements in deployed numeric rows require a supported leading imputer.
 | Scatter and nuisance correction | MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC | Use the original reference and learned weights. Unresolved scatter slopes and nonpositive path lengths fail. |
 | Smoothing and derivatives | SavGol, MeanFilter, MedianFilter, ModifiedSincFilter, GaussianSmoother, LOWESSSmoother, WhittakerFilter, PSplineSmoother, NorrisWilliamsDerivative, SIMCADerivative | Filters run along channels. Use cropped SIMCA, nonrobust LOWESS and a fixed or calibration-selected smoothing penalty. |
 | Baselines | ConstantBaseline, LinearBaseline, PolynomialBaseline, ReferenceBaseline, RubberbandBaseline, SplineBaseline, SNIPBaseline, TopHatBaseline, IModPolyBaseline, BackgroundFit, AirPLS, ArPLS, AsLS | Use the banded solver for reweighted methods. BackgroundFit requires one background, polynomial or no baseline, and asymmetry strictly between zero and one. |
-| Signal processing | NonNegativeClip, IntensityConverter, HampelFilter, WaveletDenoiser, FittedImputer, SpectralBandFeatures | Fit the imputer first with mean, median or constant replacement. Only NaN marks a missing measurement. For band features supply a leading FeatureSchema with the fitted axis. |
+| Signal processing | NonNegativeClip, IntensityConverter, HampelFilter, WaveletDenoiser, FittedImputer, SpectralBandFeatures | Fit the imputer first (after an optional FeatureSchema) with mean, median or constant replacement. Only NaN marks a missing measurement. For band features supply a leading FeatureSchema with the fitted axis. |
 
 For a new BEADS pipeline use `patworks.preprocessing.BEADS(Solver="pcg")`.
 It works in signal coordinates with a banded preconditioner and checks

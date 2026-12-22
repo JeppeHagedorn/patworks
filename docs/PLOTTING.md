@@ -151,7 +151,8 @@ model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=5)}), cal);
 
 h = patworks.plot.predicted(model, cal, test);
-h.Info.Metrics                       % N, RMSE, SEP, Bias, R2, Slope, Intercept, Syx per set
+h.Info.Metrics                       % N, RMSE, SEP, Bias, R2, Slope, Intercept, Syx,
+                                     % RPDLabel, ReferenceSD and RPD (SD/RMSE) per set
 head(h.Data)                         % Set, SampleID, Reference, Predicted, Residual
 h.save(fullfile(tempdir, "predicted.png"));
 

@@ -1,7 +1,6 @@
 # Readable, reproducible scripts
 
-Use this checklist to review a script. The example below follows every
-rule: a reader can repeat it with the same data, settings and splits.
+Review a script against these rules; the example below follows all of them.
 
 ## The rules
 
@@ -23,8 +22,7 @@ rule: a reader can repeat it with the same data, settings and splits.
    `model` in one MAT file; figures as files.
 8. **Plain code.** No `clear`, `clc` or `close all`; no `try`/`catch`
    around analysis; no line the purpose does not need.
-9. **Comments say why, not what**: `% above 1330 nm water absorbs nearly
-   all light`, not `% fit the model`.
+9. **Comments say why, not what.**
 
 ## A script that follows the rules
 

@@ -84,6 +84,23 @@ disp(cv.Score)
 
 For the full comparison, run `beerImputationCheck`. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error, and both gapped errors are at or below the cross-validated error on complete spectra (0.891 and 0.931 against 0.935 degrees Plato): the gaps do not measurably worsen prediction here. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.
 
+## Deploy a model fitted to data with gaps
+
+Exported Python and Java code (`patworks.io.exportModel`,
+`patworks.io.exportBundle`) has no TSR or PMP. An exported
+`MissingX="em"` PLS or PCA raises an error on any NaN, although MATLAB
+predicts the same row by TSR. To deploy gap handling, fit and validate a
+pipeline whose first step, after an optional `FeatureSchema`, is a mean,
+median or constant `FittedImputer`; its export fills a NaN channel with
+the fitted statistic. An imputer later in the pipeline is refused.
+
+Export refuses a `MissingX="em"` stage that did not converge
+(`patworks:io:NonconvergedEM`) unless you pass `AllowNonconvergedEM=true`,
+and the export report records every EM stage (`EM`). For `CalibrationX`,
+keep the NaN of the raw training rows: an imputer pipeline fills them, and
+a bare EM model completes them from `ImputedValues`. See
+[Handoff](HANDOFF_EXPANSION.md#deploying-a-model-fitted-to-data-with-gaps).
+
 ## When a reference is missing
 
 `MissingY="omit"` drops a row from calibration if **any** response in that row is missing. For multiple analytes, check how many usable assays this discards. Separate models may retain more information. A prediction on an unassayed specimen cannot be counted as a validation result.

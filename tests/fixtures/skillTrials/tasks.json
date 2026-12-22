@@ -170,6 +170,34 @@
         "missing-data",
         "validation"
       ]
+    },
+    {
+      "id": "exportPython",
+      "prompt": "Export my fitted beer extract model (SNV + PLS) as standalone Python code so the plant software can predict without MATLAB, with T2 and Q flags.",
+      "modules": [
+        "reporting"
+      ]
+    },
+    {
+      "id": "predictNewDataWindow",
+      "prompt": "Open the Predict window on a new day of spectra with my fitted model and see which new predictions to trust.",
+      "modules": [
+        "apps-workflow"
+      ]
+    },
+    {
+      "id": "compareRecipesWindow",
+      "prompt": "Rank preprocessing recipes and regressors on the same splits in the Compare window and keep the best one.",
+      "modules": [
+        "apps-modelling"
+      ]
+    },
+    {
+      "id": "reportRPD",
+      "prompt": "Report RMSEP and RPD of my PLS calibration on the test set, and say which RPD denominator it uses.",
+      "modules": [
+        "calibration"
+      ]
     }
   ]
 }

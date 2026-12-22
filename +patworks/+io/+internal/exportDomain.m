@@ -17,8 +17,9 @@ function [domain,reference] = exportDomain(model,X,metadata,confidence,probes,pr
             "patworks.regression.PCR","patworks.decomposition.PCA"])
         error('patworks:io:ExportDomain','Domain checks require terminal PLS, PCR or PCA.');
     end
-    validateattributes(X,{'double'},{'real','finite','nonsparse','2d','ncols',model.NumFeaturesIn}, ...
+    validateattributes(X,{'double'},{'real','nonsparse','2d','ncols',model.NumFeaturesIn}, ...
         'patworks.io.exportModel','CalibrationX');
+    X = completeCalibration(model,estimator,X);
     n = size(X,1);
     a = size(estimator.XScores,2);
     if n~=size(estimator.XScores,1) || a==0 || n<=a
@@ -72,4 +73,39 @@ function [domain,reference] = exportDomain(model,X,metadata,confidence,probes,pr
         flags = metrics>limits;
         reference = [metrics,repmat(limits,size(metrics,1),1),flags,any(flags,2)];
     end
+end
+
+function X = completeCalibration(model,estimator,X)
+    % Raw training rows may hold NaN in two documented cases: a pipeline
+    % that starts with a FittedImputer (its fitted prefix fills them) and a
+    % bare MissingX="em" model, whose fitted scores come from the completed
+    % matrix X(MissingIndices) = ImputedValues.
+    gaps = isnan(X);
+    if any(isinf(X),'all')
+        error('patworks:io:ExportCalibration','CalibrationX must not contain Inf.');
+    end
+    if ~any(gaps,'all')
+        return
+    end
+    steps = {};
+    if isa(model,'patworks.Pipeline')
+        steps = model.Steps;
+        if isa(steps{1},'patworks.io.FeatureSchema')
+            steps = steps(2:end);
+        end
+    end
+    if ~isempty(steps) && isa(steps{1},'patworks.preprocessing.FittedImputer')
+        return
+    end
+    if ~isa(model,'patworks.Pipeline') && isprop(estimator,'MissingX') && ...
+            estimator.MissingX=="em" && size(X,1)==size(estimator.XScores,1) && ...
+            isequal(find(gaps),sort(double(estimator.MissingIndices(:))))
+        X(double(estimator.MissingIndices)) = double(estimator.ImputedValues);
+        return
+    end
+    error('patworks:io:ExportCalibrationMissing', ...
+        ['CalibrationX contains NaN. Keep NaN only for a pipeline that starts with a ' ...
+         'FittedImputer, or for a bare MissingX="em" model at exactly the entries fit ' ...
+         'imputed (they are completed with ImputedValues). A pipeline that imputes ' ...
+         'inside a later MissingX="em" step cannot be checked from raw rows.']);
 end

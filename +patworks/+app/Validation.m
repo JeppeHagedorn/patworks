@@ -14,7 +14,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %                           one row each for the calibration fit, the
     %                           cross-validation (CV=), the test and the
     %                           validation rows; N, RMSE (RMSEC, RMSECV,
-    %                           RMSEP), bias, SEP, R², slope, intercept, Syx.
+    %                           RMSEP), bias, SEP, R², slope, intercept, Syx,
+    %                           reference SD and RPD (SD/RMSE).
     %     Compare             - patworks.metrics.pairedModelComparison of
     %                           this model against the baseline on the rows
     %                           of the cohort, sample by sample: Baseline=,
@@ -2905,11 +2906,15 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Layout.Stack = layout;
             obj.Views.Predicted = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
                 Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
-                YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, ...
+                YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, FixedHeader=true, ...
                 LegendLocation="northwest");
+            % Both legends inside and both headers fixed, as in Model: an outside
+            % legend is measured by the tiled layout and its entries change after
+            % the first frame (the selected sample), so a window opened at its
+            % size sometimes kept a two-row legend band that a resize removed.
             obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
                 Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.Units), ...
-                Tag="ResidualPlot", MaxLabels=1);
+                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true, LegendLocation="northeast");
             obj.Views.Predicted.setDiagonal(true);
             obj.Views.Residuals.setZeroLines(true, "y");
             obj.UI.StatisticsTitle = uilabel(panel, 'Text', 'Statistics (patworks.metrics.regressionStatistics)', ...
@@ -2949,8 +2954,11 @@ classdef Validation < patworks.app.internal.AppWindow
             holder = uipanel(panel, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
             layout = tiledlayout(holder, 1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
             obj.Layout.Stack = layout;
+            % Inside legend and fixed header: the highlighted sample adds a
+            % legend entry after the first frame (see buildRegressionPanels).
             obj.Views.ModelView = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
-                Title="Class scores", Tag="ModelPlot", MaxLabels=1);
+                Title="Class scores", Tag="ModelPlot", MaxLabels=1, FixedHeader=true, ...
+                LegendLocation="corner");
             obj.Axes.Confusion = confusionAxes(nexttile(layout, 2), "ConfusionPlot");
             obj.Headers.Confusion = patworks.app.internal.TileHeader(obj.Axes.Confusion, Tag="ConfusionPlot");
             obj.own(obj.Headers.Confusion);

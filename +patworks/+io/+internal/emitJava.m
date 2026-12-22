@@ -161,8 +161,9 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         lines = [lines; ""; block];
     end
     lines = [lines; "}"; ""];
-    if ~isempty(steps) && steps(1).Kind=="row" && steps(1).Offset=="impute"
+    if patworks.io.internal.leadingImputer(steps)
         lines = replace(lines,"double[] x = checked(row.clone());","double[] x = row.clone();");
+        lines(1) = lines(1)+" NaN marks a missing channel; the fitted imputer fills it.";
     end
     source = join(lines,newline);
 end

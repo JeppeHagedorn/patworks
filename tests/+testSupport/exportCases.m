@@ -8,7 +8,8 @@ function cases = exportCases()
     %   every fitted preprocessing class, the variable selectors, PLS, PCR,
     %   MLR and PCA with and without calibration diagnostics (T2, Q and
     %   leverage), SVR, nu-SVR, LS-SVM and SVM-DA, a FeatureSchema with the
-    %   reorder and strict policies and full raw-spectrum pipelines.
+    %   reorder and strict policies, full raw-spectrum pipelines and a
+    %   FeatureSchema-then-FittedImputer pipeline with NaN in its probes.
     %
     %   The data are synthetic or the public beer data set. The
     %   configurations follow the transfer study of the export review; a
@@ -213,6 +214,20 @@ function cases = rawSpectrumPipelines(cases)
     for k = 1:size(filters, 1)
         cases = add(cases, filters{k, 1}, fit(filters{k, 2}, cal), impulses, 'ModelID', filters{k, 1});
     end
+
+    % Gaps in the training rows and in the probes: the imputer after the
+    % schema fills them, so the generated input guard admits NaN only here.
+    gappedCal = cal;
+    gappedCal([7 63 140 333 1210 2004 3020]) = NaN;
+    gappedTest = test;
+    gappedTest(1, 5) = NaN;
+    gappedTest(3, [20 21 22]) = NaN;
+    gappedTest(10, 71) = NaN;
+    imputed = fit(patworks.Pipeline({identify, ...
+        patworks.preprocessing.FittedImputer(Strategy="median"), patworks.preprocessing.SNV(), pls}), ...
+        gappedCal, y, Metadata=meta);
+    cases = add(cases, "GappedImputerPLS", imputed, gappedTest, 'Metadata', meta, ...
+        'CalibrationX', gappedCal, 'CalibrationMetadata', meta, 'ModelID', "gapped-imputer");
 
     scores = fit(patworks.Pipeline({sg, patworks.decomposition.PCA(NumComponents=3, Whiten=true)}), cal);
     cases = add(cases, "ScoresPCA", scores, test, 'CalibrationX', cal, 'ModelID', "raw-pca");

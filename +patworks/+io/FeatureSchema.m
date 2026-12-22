@@ -23,7 +23,8 @@ classdef FeatureSchema < patworks.Transformer
     %   Notes:
     %       Calibration needs FeatureNames or XAxis. Prediction must supply
     %       every identity field learned at fit. Nothing is interpolated,
-    %       filled or converted.
+    %       filled or converted: NaN (a missing channel) passes unchanged,
+    %       so a FittedImputer may follow the schema in a Pipeline.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -103,6 +104,24 @@ classdef FeatureSchema < patworks.Transformer
         end
         function output=transformWithContextCore(obj,X,metadata)
             output=X(:,obj.resolveOrder(metadata));
+        end
+        function X=validateTransformInput(obj,X)
+            % NaN passes unchanged (a missing channel keeps its identity).
+            X=patworks.preprocessing.internal.missingMatrix(X);
+            obj.requireFitted();
+            if size(X,2)~=obj.NumFeaturesIn
+                error('patworks:estimator:FeatureMismatch', ...
+                    'Expected %d variables, received %d.',obj.NumFeaturesIn,size(X,2));
+            end
+        end
+    end
+    methods (Hidden)
+        function tf=acceptsMissingX(~)
+            %acceptsMissingX - True: the schema checks identities, not values
+            %   NaN passes through unchanged, so a FittedImputer may follow
+            %   a leading FeatureSchema in a Pipeline. The next step accepts
+            %   or rejects NaN.
+            tf=true;
         end
     end
     methods (Access=private)
