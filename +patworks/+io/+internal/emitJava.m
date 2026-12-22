@@ -34,16 +34,23 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         "        }"
         "        return checked(y);"
         "    }"];
+    if any(ismember([steps.Kind],["snv","window","scatter","row"]))
+        lines = [lines
+            ""
+            "    private static boolean flat(double[] x) {"
+            "        // Constant up to the rounding of its own values."
+            "        double lo = x[0], hi = x[0];"
+            "        for (double v : x) { lo = Math.min(lo, v); hi = Math.max(hi, v); }"
+            "        return hi-lo <= x.length*Math.ulp(1.0)*Math.max(Math.abs(lo), Math.abs(hi));"
+            "    }"];
+    end
     if any([steps.Kind]=="snv")
         lines = [lines
             ""
             "    private static void snv(double[] x) {"
-            "        double mean = 0, lo = x[0], hi = x[0];"
-            "        for (double v : x) {"
-            "            mean += v / x.length;"
-            "            lo = Math.min(lo, v); hi = Math.max(hi, v);"
-            "        }"
-            "        if (lo == hi) throw new IllegalArgumentException(""SNV requires a nonconstant spectrum"");"
+            "        double mean = 0;"
+            "        for (double v : x) mean += v / x.length;"
+            "        if (flat(x)) throw new IllegalArgumentException(""SNV requires a nonconstant spectrum"");"
             "        double norm = 0;"
             "        for (int i = 0; i < x.length; i++) {"
             "            x[i] -= mean;"
@@ -84,6 +91,10 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         elseif step.Kind=="select"
             lines = [lines; arrayText(tag+"_KEEP",step.Offset)]; %#ok<AGROW>
             run(end+1,1) = "        x = select(x,"+tag+"_KEEP);"; %#ok<AGROW>
+            continue
+        elseif step.Kind=="zero"
+            lines = [lines; arrayText(tag+"_ZERO",step.Offset)]; %#ok<AGROW>
+            run(end+1,1) = "        for (double i : "+tag+"_ZERO) x[(int)i] = 0.0;"; %#ok<AGROW>
             continue
         elseif ismember(step.Kind,["window","scatter"])
             lines = [lines
@@ -214,6 +225,15 @@ function lines = rawHelpers()
         "    private static double[] window(double[] x, double[] idx, double[] k, double[] edges) {"
         "        int w = k.length, n = idx.length-w+1, h = edges.length/(2*w);"
         "        double[] padded = new double[idx.length], y = new double[n];"
+        "        boolean zeroPadded = false;"
+        "        for (double i : idx) if (i == 0) zeroPadded = true;"
+        "        if (!zeroPadded && flat(x)) {"
+        "            // Smoothing weights sum to 1, derivative weights to 0."
+        "            double sum = 0;"
+        "            for (double v : k) sum += v;"
+        "            java.util.Arrays.fill(y, x[0]*Math.rint(sum));"
+        "            return y;"
+        "        }"
         "        for (int i=0; i<idx.length; i++)"
         "            if (idx[i] != 0) padded[i] = x[(int)idx[i]-1];"
         "        for (int j=h; j<n-h; j++) y[j] = dot(padded,j,k,0,w);"
@@ -226,6 +246,11 @@ function lines = rawHelpers()
         ""
         "    private static double[] scatter(double[] x, double[] weights, int ref, double[] basis) {"
         "        int p = x.length, m = basis.length/(2*p);"
+        "        double[] used = new double[p];"
+        "        int count = 0;"
+        "        for (int i=0; i<p; i++) if (weights[i] != 0) used[count++] = x[i];"
+        "        if (flat(java.util.Arrays.copyOf(used, count)))"
+        "            throw new IllegalArgumentException(""Scatter correction of a flat spectrum"");"
         "        double[] z = new double[p], coeff = new double[m];"
         "        double scale = 0;"
         "        for (int i=0; i<p; i++) {"

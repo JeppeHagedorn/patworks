@@ -101,6 +101,7 @@ classdef SNIPBaseline < patworks.Transformer
                         'Transform="lls" needs every value to be at least -1.');
                 end
                 v = log(log(sqrt(X + 1) + 1) + 1);
+                start = v;
             else
                 v = X;
             end
@@ -120,6 +121,10 @@ classdef SNIPBaseline < patworks.Transformer
                 baseline = (exp(exp(v) - 1) - 1).^2 - 1;
                 % Round-off of the inverse map must not lift the baseline above the data.
                 baseline = min(baseline, X);
+                % A value that was never clipped (always the two ends) is
+                % its own baseline; the round trip would leave noise there.
+                kept = v == start;
+                baseline(kept) = X(kept);
             else
                 baseline = v;
             end

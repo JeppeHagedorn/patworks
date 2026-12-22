@@ -14,6 +14,53 @@ classdef FiltersTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual, [0 2 4 6 0], AbsTol=1e-12);
         end
 
+        function derivativeAtAMirroredEndIsExactlyZero(testCase)
+            % An odd derivative vanishes where the padding reflects the
+            % spectrum. As rounding noise (1e-17) it would become a
+            % predictor of unit variance after autoscaling.
+            X = 1 + sin((1:20).' * (1:23) / 7);
+            filters = {patworks.preprocessing.SavGol(Window=5, PolyOrder=3, Derivative=1, PaddingMode="mirror"), ...
+                patworks.preprocessing.SavGol(Window=9, PolyOrder=4, Derivative=3, PaddingMode="mirror"), ...
+                patworks.preprocessing.NorrisWilliamsDerivative(Window=5, GapSize=5, PaddingMode="mirror")};
+            for k = 1:numel(filters)
+                D = fitTransform(filters{k}, X);
+                testCase.verifyEqual(D(:, [1 end]), zeros(20, 2));
+                testCase.verifyGreaterThan(min(max(abs(D(:, 2:end-1)))), 1e-6);
+                scaler = fit(patworks.preprocessing.StandardScaler(), D);
+                testCase.verifyEqual(scaler.Scale([1 end]), [1 1]);
+            end
+            % Even kernels evaluate half a channel to the right, so "reflect"
+            % mirrors about the evaluation point of the last channel only.
+            D = fitTransform(patworks.preprocessing.NorrisWilliamsDerivative( ...
+                Window=4, GapSize=5, PaddingMode="reflect"), X);
+            testCase.verifyEqual(D(:, end), zeros(20, 1));
+            testCase.verifyGreaterThan(max(abs(D(:, 1))), 1e-6);
+        end
+
+        function derivativeOfAConstantSpectrumIsExactlyZero(testCase)
+            % Also when smoothing has left rounding noise on the constant.
+            noisy = 0.1 * (1 + eps * mod(0:22, 2));
+            X = [repmat([0.1; pi; 1e5], 1, 23); noisy; cos(1:23)];
+            constant = 1:4;
+            for mode = ["interp" "mirror" "nearest" "wrap"]
+                for d = 1:2
+                    D = fitTransform(patworks.preprocessing.SavGol( ...
+                        Window=9, PolyOrder=3, Derivative=d, PaddingMode=mode), X);
+                    testCase.verifyEqual(D(constant, :), zeros(4, 23));
+                    testCase.verifyGreaterThan(max(abs(D(5, :))), 0.01);
+                end
+            end
+            D = fitTransform(patworks.preprocessing.NorrisWilliamsDerivative( ...
+                Window=5, GapSize=5, Derivative=2), X);
+            testCase.verifyEqual(D(constant, :), zeros(4, 23));
+            D = fitTransform(patworks.preprocessing.SIMCADerivative(Window=9), X);
+            testCase.verifyEqual(D(constant, :), zeros(4, 15));
+            % Zero padding puts a step at both ends of a constant.
+            D = fitTransform(patworks.preprocessing.SavGol(Window=5, PolyOrder=2, ...
+                Derivative=1, PaddingMode="constant"), ones(1, 11));
+            testCase.verifyEqual(D([1 6 11]), [0.3 0 -0.3], AbsTol=1e-14);
+        end
+
         function wrappedDerivativeUsesOppositeEdge(testCase)
             transformer = patworks.preprocessing.SavGol(Derivative=1, PaddingMode="wrap");
             actual = fitTransform(transformer, [0 1 4 9 16]);

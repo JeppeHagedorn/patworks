@@ -58,6 +58,9 @@ classdef SplineBaseline < patworks.Transformer
         function Y = transformCore(obj, X)
             baseline = spline(obj.Indices, X(:, obj.Indices), 1:size(X, 2));
             Y = X - baseline;
+            % The spline passes through its anchors. Exact zeros keep a later
+            % scaling step from turning rounding noise into a predictor.
+            Y(:, obj.Indices) = 0;
         end
     end
 end

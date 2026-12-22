@@ -121,6 +121,8 @@ classdef SIMCADerivative < patworks.Transformer
 
         function Y = transformCore(obj, X)
             valid = conv2(X, fliplr(obj.FilterCoefficients), 'valid');
+            % The derivative of a constant is zero, not rounding noise.
+            valid(patworks.preprocessing.internal.flatRows(X), :) = 0;
             if obj.PaddingMode == "crop"
                 Y = valid;
             else

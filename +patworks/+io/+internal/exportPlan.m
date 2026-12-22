@@ -58,8 +58,11 @@ function [steps,operation,width,outputs,schema,svm] = exportPlan(model)
                 steps(end+1) = stage("scatter",item.FittedWeights,ref-1,[op.' basis]); %#ok<AGROW>
             case {"patworks.preprocessing.SavGol","patworks.preprocessing.NorrisWilliamsDerivative", ...
                     "patworks.preprocessing.MeanFilter","patworks.preprocessing.SIMCADerivative"}
-                [indices,kernel,edges] = patworks.io.internal.exportWindow(item,outputs);
+                [indices,kernel,edges,ends] = patworks.io.internal.exportWindow(item,outputs);
                 steps(end+1) = stage("window",indices,kernel,edges); %#ok<AGROW>
+                if ~isempty(ends)
+                    steps(end+1) = stage("zero",ends-1,[],[]); %#ok<AGROW>
+                end
                 outputs = numel(indices)-numel(kernel)+1;
             case {"patworks.preprocessing.MeanCenter","patworks.preprocessing.StandardScaler", ...
                     "patworks.preprocessing.ParetoScaler","patworks.preprocessing.VastScaler", ...

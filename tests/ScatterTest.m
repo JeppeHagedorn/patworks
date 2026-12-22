@@ -20,6 +20,45 @@ classdef ScatterTest < matlab.unittest.TestCase
                 'patworks:preprocessing:FlatSpectrum');
         end
 
+        function constantUpToRoundingCountsAsFlat(testCase)
+            % Smoothing leaves a constant spectrum with noise in the last
+            % digit; dividing by its spread returned values around 1.
+            noisy = 0.1 * (1 + eps * mod(0:29, 2));
+            shape = 1 + sin((1:30) / 4);
+            snv = fit(patworks.preprocessing.SNV(), [shape; 2 * shape]);
+            Z = testCase.verifyWarning(@() transform(snv, [noisy; shape]), ...
+                'patworks:preprocessing:FlatSpectrum');
+            testCase.verifyTrue(all(isnan(Z(1, :))));
+            testCase.verifyEqual(Z(2, :), (shape - mean(shape)) / std(shape, 1), AbsTol=1e-13);
+            subset = fit(patworks.preprocessing.SubsetSNV(Variables=3:20), shape);
+            testCase.verifyError(@() transform(subset, noisy), 'patworks:preprocessing:ZeroNormalizationScale');
+            centered = fit(patworks.preprocessing.CenteredVectorNormalizer(ZeroScale="zero"), shape);
+            testCase.verifyEqual(transform(centered, noisy), zeros(1, 30));
+        end
+
+        function scatterCorrectionOfAFlatSpectrumWarnsAndGivesNaN(testCase)
+            % As SNV: one dead spectrum does not stop the batch, and the
+            % other rows keep their values.
+            shape = 100 * (2 + cos((1:31) / 5));
+            X = shape .* (1 + (1:6).' / 10) + (1:6).' .* sin((1:31) / 7);
+            weights = ones(1, 31);
+            weights([4 9]) = 0;
+            masked = 3 * ones(1, 31);
+            masked([4 9]) = [7 -2];   % varies only where the weight is zero
+            flat = [ones(1, 31); zeros(1, 31); 0.1 * (1 + eps * mod(0:30, 2)); masked];
+            for step = {patworks.preprocessing.MSC(Weights=weights), patworks.preprocessing.EMSC(Weights=weights)}
+                fitted = fit(step{1}, X);
+                Z = testCase.verifyWarning(@() transform(fitted, [X; flat]), ...
+                    'patworks:preprocessing:FlatSpectrum');
+                testCase.verifyTrue(all(isnan(Z(7:10, :)), 'all'));
+                testCase.verifyEqual(Z(1:6, :), testCase.verifyWarningFree(@() transform(fitted, X)), ...
+                    RelTol=1e-12);
+                report = patworks.preprocessing.normalizationReport(fitted, [X(1, :); flat]);
+                testCase.verifyEqual(report.Scans.NeedsReview, [false; true; true; true; true]);
+                testCase.verifyEqual(report.Scans.Divisor(2:5), zeros(4, 1));
+            end
+        end
+
         function snvRejectsASingleVariable(testCase)
             % One variable has no spread: every output would be NaN.
             testCase.verifyError(@() fit(patworks.preprocessing.SNV(), [1; 2; 3]), ...

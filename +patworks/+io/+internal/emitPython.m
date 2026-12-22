@@ -22,14 +22,22 @@ function source = emitPython(steps, operation, width, schema,domain)
         "    checked.__name__, checked.__doc__ = f.__name__, f.__doc__"
         "    return checked"
         ""];
+    if any(ismember([steps.Kind],["snv","window","scatter","row"]))
+        lines = [lines
+            "def _flat(values):"
+            "    # Constant up to the rounding of its own values."
+            "    lo, hi = min(values), max(values)"
+            "    return hi - lo <= len(values)*2.220446049250313e-16*max(abs(lo), abs(hi))"
+            ""];
+    end
     if any([steps.Kind]=="snv")
         lines = [lines
             "def _snv(row):"
+            "    if _flat(row):"
+            "        raise ValueError('SNV requires a nonconstant spectrum')"
             "    mu = math.fsum(x / len(row) for x in row)"
             "    dif = [x - mu for x in row]"
             "    scale = max(map(abs, dif))"
-            "    if scale == 0 or min(row) == max(row):"
-            "        raise ValueError('SNV requires a nonconstant spectrum')"
             "    sd = scale * math.sqrt(math.fsum((x/scale)**2 for x in dif) / len(row))"
             "    return _checked([x/sd for x in dif])"
             ""];
@@ -64,6 +72,11 @@ function source = emitPython(steps, operation, width, schema,domain)
             case "select"
                 lines(end+1,1) = tag+"_KEEP = "+arrayText(step.Offset); %#ok<AGROW>
                 run(end+1,1) = "    x = [x[i] for i in "+tag+"_KEEP]"; %#ok<AGROW>
+            case "zero"
+                lines(end+1,1) = tag+"_ZERO = "+arrayText(step.Offset); %#ok<AGROW>
+                run = [run
+                    "    for i in "+tag+"_ZERO:"
+                    "        x[i] = 0.0"]; %#ok<AGROW>
             case {"window","scatter"}
                 lines = [lines
                     tag+"_A = "+arrayText(step.Offset)
@@ -175,6 +188,9 @@ end
 function lines = rawHelpers()
     lines = [
         "def _window(x, idx, kernel, edges):"
+        "    if 0 not in idx and _flat(x):"
+        "        # Smoothing weights sum to 1, derivative weights to 0."
+        "        return [x[0]*round(math.fsum(kernel))]*(len(idx) - len(kernel) + 1)"
         "    w = len(kernel)"
         "    padded = [0.0 if i == 0 else x[i-1] for i in idx]"
         "    n = len(idx) - w + 1"
@@ -190,6 +206,8 @@ function lines = rawHelpers()
         ""
         "def _scatter(x, weights, ref, basis):"
         "    p = len(x)"
+        "    if _flat([v for v, w in zip(x, weights) if w != 0]):"
+        "        raise ValueError('Scatter correction of a flat spectrum')"
         "    m = len(basis) // (2*p)"
         "    z = _checked([a*b for a, b in zip(x, weights)])"
         "    coeff = _checked([math.fsum(z[i]*basis[j*p+i] for i in range(p)) for j in range(m)])"

@@ -84,6 +84,12 @@ classdef NorrisWilliamsDerivative < patworks.Transformer
             rightWidth = numel(obj.Kernel) - leftWidth - 1;
             padded = patworks.preprocessing.internal.padRows(X, leftWidth, rightWidth, obj.PaddingMode);
             Y = conv2(padded, obj.Kernel, 'valid');
+            [ends, constants] = patworks.preprocessing.internal.derivativeZeros( ...
+                obj.Kernel, obj.PaddingMode, size(X, 2));
+            Y(:, ends) = 0;
+            if constants
+                Y(patworks.preprocessing.internal.flatRows(X), :) = 0;
+            end
         end
     end
 end

@@ -42,7 +42,9 @@ function lines = pythonRows(ops)
     if any(ismember(ops,["subtractLine"]))
         lines = [lines
         "    if op == ""subtractLine"":"
-        "        return [v-(x[0]+(x[-1]-x[0])*f) for v,f in zip(x,a)]"];
+        "        y = [v-(x[0]+(x[-1]-x[0])*f) for v,f in zip(x,a)]"
+        "        y[0] = y[-1] = 0.0"
+        "        return y"];
     end
     if any(ismember(ops,["clip"]))
         lines = [lines
@@ -58,6 +60,8 @@ function lines = pythonRows(ops)
     if any(ismember(ops,["range"]))
         lines = [lines
         "    if op == ""range"":"
+        "        if a[0] and _flat(x):"
+        "            raise ValueError(""Flat spectrum"")"
         "        c = min(x) if a[0] else 0"
         "        return scaled([v-c for v in x],max(x)-c)"];
     end
@@ -81,12 +85,12 @@ function lines = pythonRows(ops)
         lines = [lines
         "    if op == ""center"":"
         "        band = [x[i] for i in a]"
-        "        c = mean(band)"
-        "        peak = max(abs(v-c) for v in band)"
-        "        if peak == 0 or min(band)==max(band):"
+        "        if _flat(band):"
         "            if b[1]:"
         "                raise ValueError(""Flat normalization interval"")"
         "            return [0.0]*p"
+        "        c = mean(band)"
+        "        peak = max(abs(v-c) for v in band)"
         "        z = [(v-c)/peak for v in x]"
         "        return scaled(z,math.sqrt(math.fsum(z[i]**2 for i in a)/(len(a)-1 if b[0] else 1)))"];
     end
@@ -174,11 +178,12 @@ function lines = pythonRows(ops)
         lines = [lines
         "    if op == ""snip"":"
         "        z = [math.log(math.log(math.sqrt(v+1)+1)+1) for v in x] if a[2] else x[:]"
+        "        start = z[:]"
         "        widths = range(1,min(a[0],(p-1)//2)+1)"
         "        for w in reversed(widths) if a[1] else widths:"
         "            z[w:p-w] = [min(z[i],(z[i-w]+z[i+w])/2) for i in range(w,p-w)]"
         "        if a[2]:"
-        "            z = [min(u,(math.exp(math.exp(v)-1)-1)**2-1) for u,v in zip(x,z)]"
+        "            z = [u if v==s else min(u,(math.exp(math.exp(v)-1)-1)**2-1) for u,v,s in zip(x,z,start)]"
         "        return [u-v for u,v in zip(x,z)]"];
     end
     if any(ismember(ops,["hull"]))
@@ -605,7 +610,7 @@ function lines = javaRows(ops)
     if any(ismember(ops,["subtractLine"]))
         lines = [lines
         "        case ""subtractLine"":"
-        "            for(int i=0;i<p;i++) y[i]=x[i]-(x[0]+(x[p-1]-x[0])*a[i]);"
+        "            for(int i=1;i<p-1;i++) y[i]=x[i]-(x[0]+(x[p-1]-x[0])*a[i]);"
         "            return y;"];
     end
     if any(ismember(ops,["clip"]))
@@ -626,6 +631,7 @@ function lines = javaRows(ops)
     if any(ismember(ops,["range"]))
         lines = [lines
         "        case ""range"": {"
+        "            if(a[0]!=0 && flat(x)) throw new IllegalArgumentException(""Flat spectrum"");"
         "            double lo=x[0], hi=x[0];"
         "            for(double v:x) {lo=Math.min(lo,v); hi=Math.max(hi,v);}"
         "            if(a[0]==0) lo=0;"
@@ -659,13 +665,12 @@ function lines = javaRows(ops)
         lines = [lines
         "        case ""center"": {"
         "            double[] band=select(x,a);"
-        "            double c=average(band), m=0;"
-        "            boolean flat=true;"
-        "            for(double v:band) {m=Math.max(m,Math.abs(v-c)); if(v!=band[0]) flat=false;}"
-        "            if(m==0 || flat) {"
+        "            if(flat(band)) {"
         "                if(b[1]!=0) throw new IllegalArgumentException(""Flat normalization interval"");"
         "                return y;"
         "            }"
+        "            double c=average(band), m=0;"
+        "            for(double v:band) m=Math.max(m,Math.abs(v-c));"
         "            for(int i=0;i<p;i++) y[i]=(x[i]-c)/m;"
         "            band=select(y,a);"
         "            return divide(y,Math.sqrt(dot(band,0,band,0,band.length)/(b[0]!=0?band.length-1:1)));"
@@ -771,6 +776,7 @@ function lines = javaRows(ops)
         "        case ""snip"": {"
         "            double[] z=x.clone();"
         "            if(a[2]!=0) for(int i=0;i<p;i++) z[i]=Math.log(Math.log(Math.sqrt(x[i]+1)+1)+1);"
+        "            double[] start=z;"
         "            int last=Math.min((int)a[0],(p-1)/2);"
         "            for(int j=1;j<=last;j++) {"
         "                int w=a[1]!=0?last-j+1:j;"
@@ -780,7 +786,8 @@ function lines = javaRows(ops)
         "            }"
         "            for(int i=0;i<p;i++) {"
         "                double v=z[i];"
-        "                if(a[2]!=0) {double u=Math.exp(Math.exp(v)-1)-1; v=Math.min(x[i],u*u-1);}"
+        "                if(v==start[i]) v=x[i];"
+        "                else if(a[2]!=0) {double u=Math.exp(Math.exp(v)-1)-1; v=Math.min(x[i],u*u-1);}"
         "                y[i]=x[i]-v;"
         "            }"
         "            return y;"
