@@ -12,7 +12,9 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
     %       module, and no file points to docs/ or the source;
     %     - the router and each module stay within a size budget, so that a
     %       task loads about ten thousand characters, not the whole skill
-    %       (tools/runSkillTrial.py records what a small model really reads).
+    %       (tools/runSkillTrial.py records what a small model really reads);
+    %       the sum over all files has no limit, because a task reads only
+    %       the router and one or two modules.
     %   The same holds for the companion skills (every other skills/*/SKILL.md,
     %   each a stand-alone file within CompanionBudget) and for the runnable
     %   contributor references listed in contributorFiles; their examples
@@ -23,7 +25,6 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
     properties (Constant)
         RouterBudget = 6500    % characters of SKILL.md (rules, template, routing table)
         ModuleBudget = 5000    % characters of one module
-        SkillBudget = 60000    % characters of all files together
         CompanionBudget = 5000 % characters of one companion skill
     end
 
@@ -172,7 +173,9 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             % one of them, and the main module's row shares a word with the
             % request and is among the three rows sharing the most words
             % with it: a deterministic stand-in for a small model's choice
-            % (tools/test_skillContext.py applies the same rule).
+            % (tools/test_skillContext.py applies the same rule). A request
+            % that could be mistaken for another module's names that module
+            % in notModules: its row must share fewer words.
             router = fileread(fullfile(testCase.Skill, "SKILL.md"));
             rows = regexp(router, '^\|\s*([^|\n]+?)\s*\|\s*\[[\w-]+\]\(references/([\w-]+)\.md\)', ...
                 'tokens', 'lineanchors');
@@ -206,6 +209,15 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
                 testCase.verifyLessThanOrEqual(ranks(names == modules(1)), 3, ...
                     task.id + ": its main module " + modules(1) + ...
                     " is not among the three best-matching router rows");
+                if isfield(task, 'notModules')
+                    others = string(task.notModules);
+                    testCase.assertTrue(all(ismember(others, names)), ...
+                        task.id + ": notModules names a module that the router does not route");
+                    testCase.verifyLessThan(max(scores(ismember(names, others))), ...
+                        scores(names == modules(1)), ...
+                        task.id + ": the router row of " + strjoin(others, ", ") + ...
+                        " matches as well as that of " + modules(1));
+                end
             end
         end
 
@@ -237,12 +249,12 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             % A small model should load the router and one or two
             % modules for a task. Grow a budget only with trial evidence
             % that the extra text is needed (tests/fixtures/skillTrials).
+            % The sum over all files is not limited: it does not measure
+            % what a task costs, so a new subject may get its own module.
             files = SkillExamplesTest.skillFiles();
-            total = 0;
             for k = 1:numel(files)
                 % Characters with Unix line ends, so a Windows checkout counts the same.
                 count = strlength(regexprep(string(fileread(fullfile(testCase.Skill, files(k)))), '\r\n', '\n'));
-                total = total + count;
                 budget = testCase.ModuleBudget;
                 if files(k) == "SKILL.md"
                     budget = testCase.RouterBudget;
@@ -251,8 +263,7 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
                     sprintf("%s has %d characters; its budget is %d. Move rare material to another module.", ...
                     files(k), count, budget));
             end
-            testCase.verifyLessThanOrEqual(total, testCase.SkillBudget);
-            % A task reads the router and one module, rarely two.
+            % A task reads the router and one module, sometimes two.
             testCase.verifyLessThanOrEqual(testCase.RouterBudget + 2 * testCase.ModuleBudget, 16500);
         end
     end

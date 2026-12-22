@@ -177,6 +177,14 @@ All notable changes to **PATworks** are documented in this file.
   selection current.
 
 ### Changed
+- The usage skill gains an `exporting` module (Python and Java export, what
+  is refused, gaps, confidentiality, checking a bundle), taken out of
+  `reporting`; the router separates export from report and save requests,
+  and routing requests in `tasks.json` can name modules they must not be
+  mistaken for (`notModules`). `SkillExamplesTest` no longer limits the
+  skill's total size: a task reads only the router and one or two modules,
+  so the total does not measure the cost of a task. The limits per file
+  and for the router with two modules stay.
 - The `patworks-matlab` router is about 3,500 characters instead of 6,100:
   it states that it is for analysis scripts (source maintenance is
   `patworks-dev`), routes to every module and names the three companion

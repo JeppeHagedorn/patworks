@@ -4,7 +4,7 @@ Each `<task>.txt` is a MATLAB script that a small model (Claude Haiku) wrote
 for one task of `tasks.json`, reading only `skills/patworks-matlab`
 (`python3 tools/runSkillTrial.py`). `trial.json` records what it read.
 `tests/SkillTrialScriptsTest.m` runs the scripts in CI. Requests under `routingOnly` in `tasks.json` have no
-script yet; only the routing rule of `SkillExamplesTest` checks them. Scripts are never
+script yet; only the routing rule of `SkillExamplesTest` checks them (`notModules` lists modules whose router row must match less well). Scripts are never
 edited by hand: when one fails, correct the skill and regenerate it.
 
 ## Log
