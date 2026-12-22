@@ -504,28 +504,14 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   one-call figure export.
 - 2-D tuning: left out for now: components × preprocessing, LW-PLS and
   KernelPLS grids, SIMCA components × confidence.
-- Missing calibration data, "PCA-EM imputation, then PLS": estimate only
-  the missing training cells by PCA-EM (observed training values kept),
-  then fit PLS on the completed training data with a stored covariance
-  factor for TSR of gapped test rows. An external review measured pooled
-  RMSECV 0.044 against 0.479 for PLS with `MissingX="em"` (3 LVs, 4 folds;
-  0.343 against 0.569 with 2 LVs, 3 folds; complete-training control 0.043
-  and 0.250) on the synthetic 30×12 fixture of `MissingDataFitTest` only.
-  Before it becomes an option or a default it needs a comparison on real
-  spectra with gaps under nested validation, against PLS-EM with a PCA
-  start and a bounded iteration. Model selection now rejects non-converged
-  EM folds (`patworks:modelSelection:EMNotConverged`), which is the
-  current safeguard.
-  On real spectra the beer lesson shows no difference either way: in
-  `beerImputationCheck` (40 calibration beers, one cell in nineteen hidden,
-  five folds, three-component PLS with TSR on gapped validation rows) the
-  PCA fill reconstructed the hidden training absorbances about 21 times
-  better than the column mean (RMSE 0.00185 against 0.0381), and the pooled
-  out-of-fold extract RMSEs (0.931 PCA fill, 0.891 mean fill, 0.935 on
-  complete spectra, °Plato) show that these gaps do not measurably worsen
-  prediction. That is no evidence against PCA-EM-then-PLS, and none for it:
-  it needs a nested comparison on real spectra with larger gaps before it
-  becomes an option or a default.
+- Missing calibration data, "PCA-EM imputation, then PLS": studied on four
+  public data sets (nested grouped validation, against mean filling). It
+  beat PLS-EM and mean filling (pooled error ratio 0.76 over all gap
+  patterns), but 150 of 680 fits did not converge and interpolation did as
+  well for scattered channels, so no default changes. It is offered as the
+  opt-in `PCAImputer`, mainly for block gaps
+  (`docs/MISSING_DATA.md#choose-how-to-fill-calibration-gaps`); a PCA start
+  for PLS-EM was less accurate and no more reliable, and is dropped.
 - Cleanup left from the external Learn review (`CandidateFutures` and
   `mustBeNJobs` were removed in wave 5): migrate `candidatePool`
   (`ParallelPolicyTest`, `tools/benchmarkSearchExecution.m`) to the shared
