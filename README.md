@@ -98,13 +98,13 @@ follows one calibration from reportable units to handover.
 
 | Area | Representative methods | Guide |
 | --- | --- | --- |
-| Preprocessing | `SNV`, `MSC`, `EMSC`, `VSN`, `SavGol`, `WhittakerFilter`, `AirPLS`, `AsLS`, `SNIPBaseline`, `OSC`, `EPO`, `GLSW`, `MeanCenter`, `ParetoScaler` | [Preprocessing](docs/PREPROCESSING.md) |
+| Preprocessing | `SNV`, `MSC`, `EMSC`, `VSN`, `SavGol`, `WhittakerFilter`, `AirPLS`, `AsLS`, `SNIPBaseline`, `OSC`, `EPO`, `GLSW`, `MeanCenter`, `ParetoScaler`, `PCAImputer` (gaps) | [Preprocessing](docs/PREPROCESSING.md) |
 | Regression | `PLS` (IKPLS, SIMPLS, DSPLS), `PCR`, `MLR`, `CLS`, `RobustPLS`, `SPORT`, `LocallyWeightedPLS`, `KernelPLS`, `SVR`, `GaussianProcess`, `SplitConformalRegressor` | [Models](docs/MODELS.md) |
 | Classification | `PLSDA`, `SIMCA`, `SVMDA`, `KNN`, `DiscriminantAnalysis`, `RandomForest` | [Models](docs/MODELS.md) |
 | Decomposition | `PCA`, `RobustPCA`, `SparsePCA`, `MCR`, `KernelPCA`, `UMAP`, `TSNE` | [Models](docs/MODELS.md) |
 | Variable selection | `VIPSelector`, `SRSelector`, `CARSSelector`, `CovSelSelector`, `MCUVESelector`, `IntervalPLSSelector`, `selectionStability` | [Model selection](docs/MODEL_SELECTION.md) |
 | Model selection and validation | `makeSplits` (venetian, grouped, contiguous, time), `crossValidate`, `plsPathSearch`, `gridSearch`, `nestedValidate`, `permutationTest`, `bootstrapPLS`, `pairedModelComparison`, `pairedClassifierComparison` (McNemar), `matthewsCorrelation` | [Validation](docs/VALIDATION.md), [Model selection](docs/MODEL_SELECTION.md), [Paired comparison](docs/PAIRED_MODEL_COMPARISON.md) |
-| Method performance and reports | `assessMethodPerformance` (repeatability, intermediate precision, linearity), `limitOfDetection`, `report.calibration`, `writeValidationReport` | [Uncertainty](docs/UNCERTAINTY.md), [Reports](docs/REPORTS.md), [Validation reports](docs/VALIDATION_REPORTS.md) |
+| Method performance and reports | `assessMethodPerformance` (repeatability, intermediate precision, linearity), `rpd` (SD/RMSE or SD/SEP), `limitOfDetection`, `report.calibration`, `writeValidationReport` | [Uncertainty](docs/UNCERTAINTY.md), [Reports](docs/REPORTS.md), [Validation reports](docs/VALIDATION_REPORTS.md) |
 | Outliers and diagnostics | `HotellingT2`, `QResiduals`, `CooksDistance`, `sampleDiagnostics`, `modelContributions`, `PLSInspector` | [Diagnostics](docs/DIAGNOSTICS.md) |
 | Explainability | `permutationImportance`, `permutationShapley` (with variable groups), `partialDependence`, `accumulatedLocalEffects` | [Explainability](docs/EXPLAINABILITY.md) |
 | Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
@@ -113,6 +113,7 @@ follows one calibration from reportable units to handover.
 | Design of experiments | `doe.design` (factorial, Latin hypercube, mixture; CCD, Box-Behnken and D-optimal with the Statistics toolbox), `fitResponseSurface`, `desirability`, `asca` | [Design of experiments](docs/DOE.md) |
 | Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |
 | I/O and datasets | `readOPUS`, `readSPC`, `readJCAMP`, `readTable`, `SpectralData`; eight bundled studies (`beer`, `corn`, `tablets`, `barley`, `straw`, `glucose`, `dorrit`, `iris`) | [Data](docs/DATA.md) |
+| Use without MATLAB | `exportModel` and `exportBundle` write a fitted pipeline as plain Python and Java, with T², Q and leverage limits and programs that check it against MATLAB | [Handoff](docs/HANDOFF_EXPANSION.md) |
 | Plots | one `patworks.plot` function per question, returning the plotted numbers | [Plotting](docs/PLOTTING.md) |
 
 The [method catalogue](docs/methods/README.md) lists every public class and
@@ -132,9 +133,11 @@ base MATLAB runs everything without them. See [Apps](docs/APPS.md).
 | `patworks.app.Preprocessing` | Build a preprocessing recipe on live spectra |
 | `patworks.app.VariableSelection` | Run selectors inside the CV folds; selection frequency and CV error with and without |
 | `patworks.app.Model` | Choose a regressor and its tuning value by cross-validation |
+| `patworks.app.Compare` | Cross-validate preprocessing recipes × regressors on the same splits, rank them by RMSECV and pick one |
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, T², Q, Cook's distance, contributions, permutation importance and Shapley values over grouped variables; flag samples |
 | `patworks.app.Validation` | Statistics per cohort (with MCC for classifiers), comparison with a baseline (McNemar's test for classifiers), method performance and reports |
+| `patworks.app.Predict` | Apply a fitted regression model to new spectra; see which predictions need review, and why |
 | `patworks.app.Workbench` | Ties the windows into one workflow with stale-stage tracking and one assembled script |
 
 `patworks.app.WorkflowState` holds the same chain of decisions without any
@@ -163,7 +166,8 @@ Install in one of two ways:
   does not save the path.
 
 [Installation](docs/INSTALLATION.md) covers both routes, upgrading and the
-names removed since 0.19. Check the installed copy with `patworks.version`.
+names removed since 0.19. Check the installed copy with `patworks.version`;
+`patworks.doctor` shows which copy MATLAB uses.
 
 ## Documentation
 

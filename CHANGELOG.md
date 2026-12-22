@@ -36,9 +36,12 @@ workflows saved by 1.1.0 still load. Details are in the sections below.
 
 **Refit these models** (a saved copy keeps its old scaling and coefficients):
 - Models with `Scale=true` (the default of `SVR`, `LSSVM`, `SVMDA`,
-  `GaussianProcess`, `OneClassSVM` and `MLP`) or a `VastScaler`, `BlockScaler`
-  or `ParetoScaler` step, if the spectra contain a constant channel, for
-  example a dead or clipped one. `StandardScaler` already recognised those;
+  `GaussianProcess`, `OneClassSVM`, `MLP` and `Autoencoder`) or a
+  `VastScaler`, `BlockScaler` or `ParetoScaler` step, if the spectra contain
+  a constant channel, for example a dead or clipped one. The same holds for
+  `GroupCenter(PooledScale=true)`, `FeatureModeScaler(Scaling="sample-std")`,
+  `SpectralSpaceTransform(WithStd=true)`, and `UMAP` and `TSNE` with
+  `Standardize=true`. `StandardScaler` already recognised constant channels;
   `PLS` and `PLSDA` did unless the constant value was far above 1.
 - Autoscaled models after a derivative or baseline step that makes end or
   anchor channels exactly zero: `SavGol` or `NorrisWilliamsDerivative` with
@@ -63,8 +66,9 @@ again.
   the real batch as text ("bio8018"); group cross-validation by it. There are
   728 rows instead of 786, and RMSECV and RMSEP on this study change.
   `loadStudy("glucose")` is unchanged.
-- Tables have new columns: `ReferenceSD` and `RPD` in the `Summary` and
-  `ByBatch` tables of `regressionStatistics`, an `RPD` row per response in
+- Tables have new columns: `ReferenceSD` and `RPD` in the `Summary`,
+  `ByBatch` and `SpecimenSummary` tables of `regressionStatistics` and in the
+  statistics of `patworks.app.Validation`, an `RPD` row per response in
   `Intervals`, and RPD columns in `plot.predicted` and
   `report.calibration`. Read them by name, not by position.
 - `patworks.app.Workbench()` without data opens an empty window instead of
@@ -95,11 +99,13 @@ them. An exact fit gives Inf, which `Scoring="rpd"` cannot rank.
 
 ### Added
 - **Standalone Python and Java export of fitted models**
-  (`patworks.io.exportModel`, `patworks.io.exportBundle`): every fitted
-  preprocessing class, the variable selectors, PLS, PCR, MLR, PCA, SVR,
-  nu-SVR, LS-SVM and SVM-DA, with a leading `FeatureSchema` for header and
-  wavelength identity. With `CalibrationX`, PLS, PCA and PCR also export
-  `assess` with T², Q and leverage limits and review flags.
+  (`patworks.io.exportModel`, `patworks.io.exportBundle`): every
+  preprocessing class except `PCAImputer`, the variable selectors, PLS, PCR,
+  MLR, PCA, SVR, nu-SVR, LS-SVM and SVM-DA, with a leading `FeatureSchema`
+  for header and wavelength identity. Some settings are refused, such as
+  `BEADS` with its default solver, interpolating imputers and filters across
+  samples (docs/HANDOFF_EXPANSION.md lists them). With `CalibrationX`, PLS,
+  PCA and PCR also export `assess` with T², Q and leverage limits and review flags.
   `LimitMethod="parametric"` (default) writes the T² prediction limit and
   the Jackson-Mudholkar Q limit that `sampleDiagnostics` and the Predict and
   Diagnostics windows apply to new samples; `"percentile"` takes both from
@@ -500,10 +506,10 @@ them. An exact fit gives Inf, which `Scoring="rpd"` cannot rank.
   of exactly 0 counted as constant, so the channel was divided by about
   1e-17. Constant columns are now recognised by comparing their values and
   keep the divisor 1. Affected with `Scale=true` (the default of `SVMDA`,
-  `SVR`, `LSSVM`, `GaussianProcess`, `OneClassSVM` and `MLP`;
-  optional in `SIMCA`, `KNN`, `KernelPLS`, `KernelPCA`, `SparsePCA`,
-  `LocallyWeightedPLS`, `PCR`, `MLR`, `SBC`, `PLS`, `PLSDA`, UMAP and t-SNE
-  with `Standardize`), `BatchMonitor`, `VastScaler` (`"sample-std"`,
+  `SVR`, `LSSVM`, `GaussianProcess`, `OneClassSVM`, `MLP` and
+  `Autoencoder`; optional in `SIMCA`, `KNN`, `KernelPLS`, `KernelPCA`,
+  `SparsePCA`, `LocallyWeightedPLS`, `PCR`, `MLR`, `SBC`, `PLS`, `PLSDA`,
+  UMAP and t-SNE with `Standardize`), `BatchMonitor`, `VastScaler` (`"sample-std"`,
   `"iqr"`, `"vast"`), `BlockScaler` for a block of constant channels,
   `ParetoScaler` for constants far above 1, `GroupCenter(PooledScale=true)`,
   `FeatureModeScaler(Scaling="sample-std")` and

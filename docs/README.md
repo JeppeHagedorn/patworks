@@ -55,7 +55,7 @@ PATworks** (desktop MATLAB).
 | [Installation](INSTALLATION.md) | Install the toolbox or run from a checkout; names removed since 0.19 |
 | [Data](DATA.md) | Load bundled studies, wrap your own spectra in `SpectralData`, read SPC/OPUS/text files |
 | [Plotting](PLOTTING.md) | Find the `patworks.plot` function for your question, combine and save figures |
-| [Apps](APPS.md) | Work in windows: the Workbench and nine windows (data, explore, CV scheme, preprocessing, variable selection, model, classification, diagnostics, validation), each handing back ordinary objects and the script that makes them |
+| [Apps](APPS.md) | Work in windows: the Workbench and eleven windows (data, explore, CV scheme, preprocessing, variable selection, model, compare, classification, diagnostics, validation, predict), each handing back ordinary objects and the script that makes them |
 | [Glossary](GLOSSARY.md) | Look up a chemometric statistic or a PATworks term, with its formula and the guide that uses it |
 | [Method catalogue](methods/README.md) | Look up any class or function: what it does, its options, where its source is |
 

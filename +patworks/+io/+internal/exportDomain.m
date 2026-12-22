@@ -124,8 +124,7 @@ function limits = parametricLimits(model,estimator,X,metadata,confidence,a)
     if ~isfinite(limits(2)) || limits(2)<=0
         error('patworks:io:ExportLimit', ...
             ['The parametric Q limit is undefined: the %d components leave no residual variation in ' ...
-             'the %d calibration rows. Fit fewer components, use more calibration rows or use ' ...
-             'LimitMethod="percentile".'],a,size(X,1));
+             'the %d calibration rows. Fit fewer components or use more calibration rows.'],a,size(X,1));
     end
 end
 
