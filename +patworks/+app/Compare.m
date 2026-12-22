@@ -162,6 +162,7 @@ classdef Compare < patworks.app.internal.AppWindow
         SplitsGiven (1,1) logical = false
         DefaultDesign = []
         DataContext = struct('NumTrain', 0, 'NumVariables', 0)
+        LegendsMeasured (1,1) logical = false   % measureLegends has run
         Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV
         Failures                 % containers.Map: point key -> error message
         SummaryCache             % containers.Map: candidate key -> chosen value and statistics
@@ -936,6 +937,30 @@ classdef Compare < patworks.app.internal.AppWindow
             obj.phase("CV curves");
             obj.drawPredictions();
             obj.phase("predicted vs reference");
+            obj.measureLegends();
+        end
+
+        function measureLegends(obj)
+            % Both legends first appear in an open window, after a run,
+            % where MATLAB can keep a size taken before their texts were
+            % laid out (stretched rows, a box narrower than its text). A
+            % passing change of the font size after the first frame makes
+            % it measure them again. Once per window.
+            shown = obj.Axes.Predicted.Legend;
+            if obj.LegendsMeasured || isempty(shown) || shown.Visible == "off"
+                return
+            end
+            obj.LegendsMeasured = true;
+            both = [shown, obj.Axes.Curves.Legend];
+            sizes = [both.FontSize];
+            drawnow;
+            for change = [0.5 0]
+                for k = 1:numel(both)
+                    both(k).FontSize = sizes(k) + change;
+                end
+                drawnow;
+            end
+            obj.phase("legend sizes");
         end
 
         function text = describeResult(obj, value)
@@ -1711,9 +1736,6 @@ classdef Compare < patworks.app.internal.AppWindow
                 Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
                 YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, FixedHeader=true, ...
                 LegendLocation="corner");
-            % "corner" also sets the location once more after the first run
-            % makes the legend; without a change after that the box kept a
-            % size measured before its texts (45 px wide on Linux).
             obj.Views.Predicted.setDiagonal(true);
             obj.Axes.Predicted = obj.Views.Predicted.Axes;
             obj.own(obj.Views.Predicted);

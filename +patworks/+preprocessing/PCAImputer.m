@@ -39,7 +39,8 @@ classdef PCAImputer < patworks.Transformer
     %       such a candidate, as for PLS(MissingX="em").
     %       A sample without any observed variable, or a variable without
     %       any observed calibration value, is an error. The step is not
-    %       available in Python or Java export.
+    %       available in Python or Java export. fit, transform and
+    %       fitTransform accept Metadata=M like other steps and ignore it.
     %       Guide: docs/MISSING_DATA.md.
     %
     %   References:
