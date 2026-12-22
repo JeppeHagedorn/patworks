@@ -2951,6 +2951,7 @@
       {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
       {"name": "CalibrationX", "kind": "namevalue"},
       {"name": "CalibrationMetadata", "kind": "namevalue"},
+      {"name": "LimitMethod", "kind": "namevalue", "type": [["choices={'percentile','parametric'}"]]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "AllowNonconvergedEM", "kind": "namevalue", "type": ["logical", "scalar"]}
@@ -2967,6 +2968,7 @@
       {"name": "RelTol", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
       {"name": "CalibrationX", "kind": "namevalue"},
       {"name": "CalibrationMetadata", "kind": "namevalue"},
+      {"name": "LimitMethod", "kind": "namevalue", "type": [["choices={'percentile','parametric'}"]]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "AllowNonconvergedEM", "kind": "namevalue", "type": ["logical", "scalar"]}

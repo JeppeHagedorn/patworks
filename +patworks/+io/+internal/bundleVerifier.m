@@ -30,6 +30,19 @@ function [python,java] = bundleVerifier(info)
         p = join(pythonChecks(),newline);
         j = join(javaChecks(),newline);
     end
+    pyRule = "";
+    javaRule = "";
+    if ~isempty(info.Domain)
+        % The source must carry the limit rule it was exported with. The
+        % programs hold it themselves; they do not read manifest.json.
+        confidence = compose("%.17g",info.Domain.Confidence);
+        pyRule = join([
+            "    if model.LIMIT_METHOD != '"+info.Domain.LimitMethod+"' or model.CONFIDENCE != "+confidence+":"
+            "        raise ValueError('Limit rule differs from the exported one')"],newline)+newline;
+        javaRule = join([
+            "        if (!"""+info.Domain.LimitMethod+""".equals(Calibration.LIMIT_METHOD) || Calibration.CONFIDENCE != "+confidence+")"
+            "            throw new IllegalStateException(""Limit rule differs from the exported one"");"],newline)+newline;
+    end
     if info.Operation=="decision"
         p = join([
             "            scores = values[P:]"
@@ -58,8 +71,8 @@ function [python,java] = bundleVerifier(info)
     java = replace(join(javaTemplate(),newline),["@EXTRA@","@OTHERS@"],[j,javaOthers]);
     python = replace(python,tokens,values);
     java = replace(java,tokens,values);
-    python = replace(python,"@CHECKS@",join("    "+calls,newline));
-    java = replace(java,"@CHECKS@",join("        "+calls+";",newline));
+    python = replace(python,"@CHECKS@",pyRule+join("    "+calls,newline));
+    java = replace(java,"@CHECKS@",javaRule+join("        "+calls+";",newline));
     java = replace(java,"@DECLARE@",declaration);
 end
 

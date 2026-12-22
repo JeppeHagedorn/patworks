@@ -284,8 +284,9 @@ exactly where fit imputed them, and the exporter completes them with
 <code>patworks:io:ExportCalibrationMissing</code>. This catches many
 mix-ups, but scores alone cannot authenticate spectra. For a fitted
 FeatureSchema provide <code>CalibrationMetadata</code> in the calibration order and
-<code>Metadata</code> in the probe order. Use <code>Confidence=0.99</code> to change the default
-0.95 empirical calibration percentile. The verification rows never set limits.</p>
+<code>Metadata</code> in the probe order. <code>Confidence</code> (0.95 by default) applies to all
+three limits and <code>LimitMethod</code> chooses the rule of the T² and Q limits (see
+below). The verification rows never set limits.</p>
 <table>
 <thead><tr><th>Check</th><th>Interpretation when high</th><th>Definition</th></tr></thead>
 <tbody>
@@ -294,24 +295,54 @@ FeatureSchema provide <code>CalibrationMetadata</code> in the calibration order 
 <tr><td>Leverage</td><td>Unusual position relative to the calibration sample centre</td><td>Intercept contribution 1/N plus squared centred score distance using the calibration SVD</td></tr>
 </tbody>
 </table>
-<p>These are separate empirical limits, consistent with the final component of
-<code>patworks.diagnostics.latentDiagnostics</code> for T² and Q. In PCR without an
+<p>The three limits are separate checks. In PCR without an
 intercept the score distance uses the fitted zero origin. Leverage still
 uses centred scores. A value strictly above any bound triggers review.
-The limits are quantiles of the calibration distances, so a calibration
-spectrum can lie exactly on one. Its flag may then differ between MATLAB,
-Python and Java by rounding; compare the distance with the limit before
-treating such a difference as a fault. New spectra practically never tie.
+A percentile limit is a quantile of the calibration distances, so a
+calibration spectrum can lie exactly on it (always possible for leverage,
+for T² and Q with <code>LimitMethod=&quot;percentile&quot;</code>). Its flag may then differ
+between MATLAB, Python and Java by rounding; compare the distance with the
+limit before treating such a difference as a fault. New spectra practically
+never tie.
 The combined flag has no guaranteed false-alarm rate. Inspect the raw
 spectrum and the instrument before accepting or rejecting a result. A
 removed wavelength, a baseline removed by preprocessing or an earlier
 PCA projection can hide a change. Check instrument health separately.</p>
-<p><strong>These are not the limits of the MATLAB windows.</strong> <code>assess</code> compares with
-percentiles of the calibration distances, while
-<code>patworks.outliers.HotellingT2</code>, <code>patworks.diagnostics.sampleDiagnostics</code> and
-the Predict and Diagnostics windows compare T² with the F prediction limit
-and Q with the Jackson-Mudholkar limit. The distances agree; the flags need
-not. The calibration spectra shaped the model and therefore lie closer to it
+<h3 id="choose-the-t²-and-q-limits">Choose the T² and Q limits</h3>
+<table>
+<thead><tr><th><code>LimitMethod</code></th><th>T² limit</th><th>Q limit</th><th>Same flags as MATLAB for a new spectrum</th></tr></thead>
+<tbody>
+<tr><td><code>&quot;percentile&quot;</code> (default)</td><td>Percentile of the calibration T²</td><td>Percentile of the calibration Q</td><td>No</td></tr>
+<tr><td><code>&quot;parametric&quot;</code></td><td>F prediction limit (<code>HotellingT2</code>, <code>PredictionLimit</code>)</td><td>Jackson-Mudholkar limit (<code>QResiduals</code>)</td><td>Yes, for a complete spectrum: <code>sampleDiagnostics</code>, the Predict and Diagnostics windows (PLS, PCR); <code>HotellingT2</code> and <code>QResiduals</code> (PCA)</td></tr>
+</tbody>
+</table>
+<p>The windows and <code>sampleDiagnostics</code> give no T² or Q flag when a row has NaN,
+and the two detectors refuse such calibration rows. For a model calibrated
+with gaps the exported limits are those of the filled calibration rows, and
+behind a <code>FittedImputer</code> <code>assess</code> fills a new spectrum before judging it. To
+compare in MATLAB, fill the rows first.</p>
+<p>The T² and Q distances are the same with both rules and equal MATLAB's; only
+the limits differ. The leverage limit is a calibration percentile with both
+rules, so <code>outside_domain</code> can be true for a spectrum that passes T² and Q.
+Both rules need <code>CalibrationX</code>: the Q limit comes from the calibration
+residuals and the leverage limit from the calibration scores.
+<code>disp(info.Domain)</code> shows <code>LimitMethod</code>, the three limits and the rule of
+each (<code>T2LimitRule</code>, <code>QLimitRule</code>, <code>LeverageLimitRule</code>). The source, its
+constants <code>LIMIT_METHOD</code> and <code>CONFIDENCE</code>, and <code>manifest.json</code> carry the same
+record. <code>verify.py</code> and <code>Verify.java</code> check that the source has the rule,
+confidence and limits it was exported with; they do not read <code>manifest.json</code>.</p>
+<pre><code class="language-matlab">i = (1:24)&#x27;;
+X = 1+sin(i/3)*cos((1:12)/3)+.5*cos(1.7*i)*sin((1:12)/4)+.05*sin(i*(1:12));
+fitted = fit(patworks.regression.PLS(NumComponents=2),X,sin(i/3));
+file = string(tempname)+&quot;.py&quot;;
+info = patworks.io.exportModel(fitted,file,CalibrationX=X,LimitMethod=&quot;parametric&quot;);
+disp(info.Domain)</code></pre>
+<p>A parametric limit can be undefined: no residual variation is left in the
+calibration rows (as many components as the data have directions), or a PCR
+has <code>FitIntercept=false</code> and its scores are not centred. The export then
+stops with <code>patworks:io:ExportLimit</code>. It never writes a limit that would
+accept every spectrum.</p>
+<p>The calibration spectra shaped the model and therefore lie closer to it
 than new spectra do, so with few of them the percentiles are too tight for
 new samples, above all for Q. In a simulation of new spectra from the
 calibration population (100 channels, 3 components, 95 % limits, 300 runs):</p>
@@ -327,10 +358,11 @@ calibration population (100 channels, 3 components, 95 % limits, 300 runs):</p>
 <p>The direction depends on the data. In this simulation, with normally
 distributed scores and noise, the percentiles flag more new spectra; when the
 calibration distances have a long tail they can flag fewer. On the bundled
-beer data (40 calibration and 20 test spectra, PCA with 2 components, 95 %)
-the percentiles flag 4 test spectra and the parametric limits all 20, because
-the Q percentile is about three times the Jackson-Mudholkar limit. The exported <code>t2</code>, <code>q</code> and the matching <code>*_limit</code> are returned
-with the flags, so a receiving system can apply limits of its own.
+beer data (40 calibration and 20 test spectra, SNV and PCR with 3 components,
+95 %) the T² percentile (11.2) flags none of the test spectra and the F limit
+(9.27) one, while the Q percentile flags six and the Jackson-Mudholkar limit
+four. The exported <code>t2</code>, <code>q</code> and the matching <code>*_limit</code> are returned with the
+flags, so a receiving system can apply limits of its own.
 <a href="DIAGNOSTICS.html#which-limit-each-tool-uses">Diagnostics</a> lists the limit of
 every tool.</p>
 <p>Without <code>CalibrationX</code>, the exported model exposes its ordinary prediction

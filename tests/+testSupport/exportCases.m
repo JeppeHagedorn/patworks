@@ -7,9 +7,10 @@ function cases = exportCases()
     %   pipeline step). Every exportable class appears at least once:
     %   every fitted preprocessing class, the variable selectors, PLS, PCR,
     %   MLR and PCA with and without calibration diagnostics (T2, Q and
-    %   leverage), SVR, nu-SVR, LS-SVM and SVM-DA, a FeatureSchema with the
-    %   reorder and strict policies, full raw-spectrum pipelines and a
-    %   FeatureSchema-then-FittedImputer pipeline with NaN in its probes.
+    %   leverage, both limit rules), SVR, nu-SVR, LS-SVM and SVM-DA, a
+    %   FeatureSchema with the reorder and strict policies, full
+    %   raw-spectrum pipelines and a FeatureSchema-then-FittedImputer
+    %   pipeline with NaN in its probes.
     %
     %   The data are synthetic or the public beer data set. The
     %   configurations follow the transfer study of the export review; a
@@ -22,6 +23,7 @@ function cases = exportCases()
     cases = adaptiveCorrections(cases);
     cases = rawSpectrumPipelines(cases);
     cases = latentModels(cases);
+    cases = limitRules(cases);
     cases = supportVectorMachines(cases);
     cases = scaledExactZeros(cases);
     cases = variableSelectors(cases);
@@ -233,7 +235,8 @@ function cases = rawSpectrumPipelines(cases)
     scores = fit(patworks.Pipeline({sg, patworks.decomposition.PCA(NumComponents=3, Whiten=true)}), cal);
     cases = add(cases, "ScoresPCA", scores, test, 'CalibrationX', cal, 'ModelID', "raw-pca");
     zero = fit(patworks.regression.PCR(NumComponents=3, FitIntercept=false), cal, y);
-    cases = add(cases, "PCRZeroIntercept", zero, test, 'CalibrationX', cal, 'ModelID', "zero-origin");
+    cases = add(cases, "PCRZeroIntercept", zero, test, 'CalibrationX', cal, ...
+        'LimitMethod', "percentile", 'ModelID', "zero-origin");   % no parametric limits without an intercept
 end
 
 function cases = latentModels(cases)
@@ -264,6 +267,33 @@ function cases = latentModels(cases)
     strict = fit(patworks.Pipeline({patworks.io.FeatureSchema(Alignment="strict"), ...
         patworks.regression.PLS(NumComponents=2)}), x, [k/13, sin(k/5)], Metadata=meta);
     cases = add(cases, "StrictSchemaPLS", strict, x(1:3, :) - .2, 'Metadata', meta, 'ModelID', "strict");
+end
+
+function cases = limitRules(cases)
+    % Each latent model with both T2 and Q limit rules. The first two
+    % probes lie between the limits of the rules, which judge them
+    % differently (PortableExportRuntimeTest, ExportLimitTest).
+    for kind = ["pls" "pcr" "pca"]
+        [model, X, ~, probes] = testSupport.limitRuleExample(kind);
+        for method = ["percentile" "parametric"]
+            cases = add(cases, "Limits_" + kind + "_" + method, model, probes, ...
+                'CalibrationX', X, 'LimitMethod', method, 'ModelID', "limits-" + kind);
+        end
+    end
+
+    % Parametric limits behind an identity check, an imputer and SNV.
+    d = patworks.datasets.load("beer");
+    train = d.role("calibration");
+    X = train.X;
+    X(1:6:end, 101:108) = NaN;
+    probes = d.role("test").X;
+    probes(1, 101:108) = NaN;
+    meta = struct('XAxis', train.Axis, 'XAxisUnits', train.AxisUnits);
+    model = fit(patworks.Pipeline({patworks.io.FeatureSchema(), ...
+        patworks.preprocessing.FittedImputer(Strategy="mean"), patworks.preprocessing.SNV(), ...
+        patworks.regression.PLS(NumComponents=3)}), X, train.Y, Metadata=meta);
+    cases = add(cases, "LimitsGappedPLS", model, probes, 'Metadata', meta, 'CalibrationX', X, ...
+        'CalibrationMetadata', meta, 'LimitMethod', "parametric", 'ModelID', "limits-gapped");
 end
 
 function cases = supportVectorMachines(cases)
