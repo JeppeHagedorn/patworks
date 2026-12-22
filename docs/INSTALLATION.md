@@ -1,6 +1,6 @@
 # Installing PATworks
 
-PATworks 1.1.0 needs MATLAB R2026b and nothing else: every serial algorithm
+PATworks 1.2.0 needs MATLAB R2026b and nothing else: every serial algorithm
 runs in base MATLAB, and Parallel Computing Toolbox and Statistics and Machine
 Learning Toolbox are optional. You can install the packaged toolbox (an
 `.mltbx` archive) or work from a source checkout. The rule that matters most:
@@ -200,7 +200,7 @@ leaves your path untouched. The optional Learn folder may be absent from a
 source-only setup.
 
 ```matlab
-patworks.version                          % for example "1.1.0"
+patworks.version                          % for example "1.2.0"
 which('patworks.Pipeline', '-all')        % the copy MATLAB runs
 ```
 

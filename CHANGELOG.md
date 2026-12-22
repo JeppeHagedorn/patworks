@@ -4,90 +4,96 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+### Highlights
+- **Run a model without MATLAB.** `patworks.io.exportModel` and
+  `exportBundle` write a fitted pipeline (preprocessing, variable selection,
+  PLS, PCR, PCA, MLR or a support vector model) as plain Python and Java. The
+  code can check the wavelength axis and flag new spectra with the T² and Q
+  limits MATLAB uses, and a bundle includes programs that compare it with
+  MATLAB.
+- **Compare recipes and models, then predict.** `patworks.app.Compare`
+  cross-validates preprocessing × model combinations on the same splits and
+  ranks them; `patworks.app.Predict` applies a model to new spectra and says
+  which predictions need review, and why.
+- **Workbench from a file.** Open it empty, import spectra, and read the key
+  figures of every stage in the new Summary.
+- **Missing data.** `PCAImputer` fills gaps in calibration and new spectra
+  inside a pipeline, model selection rejects imputations that did not
+  converge, and a guide with two lessons helps you choose.
+- **RPD**, always with its definition: SD/RMSE, or SD/SEP on request.
+- **Sound numbers for constant channels and flat spectra.** A dead or clipped
+  channel no longer becomes a predictor when you autoscale.
+- **Glucose study by real batch.** 37 batches instead of five sets, each
+  spectrum once.
+- **Faster.** `gridSearch` fits PLS once per fold for all numbers of
+  components in a serial search, and the app windows open sooner.
+
+### Upgrading from 1.1.0
+No public function, option or property was removed or renamed. Models and
+workflows saved by 1.1.0 still load. Details are in the sections below.
+
+**Refit these models** (a saved copy keeps its old scaling and coefficients):
+- Models with `Scale=true` (the default of `SVR`, `LSSVM`, `SVMDA`,
+  `GaussianProcess`, `OneClassSVM` and `MLP`) or a `VastScaler`, `BlockScaler`
+  or `ParetoScaler` step, if the spectra contain a constant channel, for
+  example a dead or clipped one. `StandardScaler` already recognised those;
+  `PLS` and `PLSDA` did unless the constant value was far above 1.
+- Autoscaled models after a derivative or baseline step that makes end or
+  anchor channels exactly zero: `SavGol` or `NorrisWilliamsDerivative` with
+  mirrored or reflected padding, `LinearBaseline`, `SplineBaseline`,
+  `SNIPBaseline`.
+- `MLR` and `PCR` with a constant channel. `PCR` now stops with
+  `patworks:regression:TooManyComponents` if you ask for more components than
+  there are varying channels.
+- `SIMCA(Scale=true)` and `BatchMonitor` with constant channels: their limits
+  change.
+- `RobustPCA` and `RobustPLS` on spectra of exact low rank with a large
+  constant offset: distances and flags can change.
+- Models on data with gaps that raised `patworks:missing:IllConditioned`.
+
+An app study exported by 1.1.0 with such a model can stop at
+`patworks.app.replayStudy`, because its numbers no longer match. Export it
+again.
+
+**Change your code:**
+- `load("glucose")`: the labels 1-5 moved from `Batch` to `Set`, so
+  `where("Batch", [1 2 3])` becomes `where("Set", [1 2 3])`. `Batch` is now
+  the real batch as text ("bio8018"); group cross-validation by it. There are
+  728 rows instead of 786, and RMSECV and RMSEP on this study change.
+  `loadStudy("glucose")` is unchanged.
+- Tables have new columns: `ReferenceSD` and `RPD` in the `Summary` and
+  `ByBatch` tables of `regressionStatistics`, an `RPD` row per response in
+  `Intervals`, and RPD columns in `plot.predicted` and
+  `report.calibration`. Read them by name, not by position.
+- `patworks.app.Workbench()` without data opens an empty window instead of
+  raising `patworks:app:NoData`. The Workbench opens on the Summary tab;
+  `showView(wb, "script")` shows the script.
+
+**Cases that were silent now warn, stop or give NaN:**
+- `MSC` and `EMSC` warn (`patworks:preprocessing:FlatSpectrum`) and return NaN
+  for a flat spectrum. `SNV` and the related normalizers now also treat a
+  spectrum that is constant up to rounding as flat.
+- `predict` of `QResiduals`, `DModX`, `HotellingT2` and
+  `StudentizedResiduals` warns (`patworks:outliers:UndefinedDecision`) when a
+  limit is undefined. The label 1 then does not mean "inside".
+- `report.calibration` stops (`patworks:report:CrossValidation`) when
+  repeated or partial CV predictions do not match the calibration rows; it
+  left RMSECV out before.
+
+**Model selection is stricter with gaps.** `gridSearch` and `randomSearch`,
+also inside `nestedValidate`, no longer rank a candidate whose
+`MissingX="em"` imputation did not converge in every fold
+(`patworks:modelSelection:EMNotConverged`), so another model can win.
+`AllowNonconvergedEM=true` restores the old ranking. `fit` and
+`crossValidate` still return their result and warn.
+
+**RPD is SD/RMSE of the same rows.** Some packages use SD/SEP, which is higher
+when predictions are biased: use `rpd(..., Denominator="sep")` to compare with
+them. An exact fit gives Inf, which `Scoring="rpd"` cannot rank.
+
 ### Added
-- **`patworks.preprocessing.PCAImputer`**: a first Pipeline step that fills
-  gaps in calibration spectra by iterative PCA and gaps in new spectra by
-  trimmed score regression, keeping observed values and channels. Each fold
-  learns its own fill. `crossValidate` records its convergence and
-  `gridSearch`/`randomSearch` reject a candidate that does not converge.
-  Python and Java export refuses it. No default changes. docs/MISSING_DATA.md
-  compares it with interpolation, mean filling and `PLS(MissingX="em")` on
-  four public studies.
-- **Missing data in Learn and the guides.** Two Learn lessons on the 40
-  calibration beers (the published test beers stay untouched):
-  `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
-  for eight scattered against eight adjacent hidden channels, and
-  `beerImputationCheck` compares training-only column means with PCA-EM
-  fills inside five folds against a complete-spectrum control (PCA
-  reconstructs the hidden absorbances about 21 times better; the pooled
-  out-of-fold extract RMSEs, 0.891 mean fill, 0.931 PCA fill and 0.935
-  complete °Plato, show no measurable cost of the gaps). `beerMissingBands`
-  reports its ten validation beers next to the training fit and the error
-  rotated over all four groups of ten, and compares the gaps as ratios to
-  the complete-spectrum error on the same rows. `LearnMissingDataTest` pins
-  the quoted numbers and recomputes each lesson's predictions and errors
-  from the same splits with its own fits. New
-  guide `docs/MISSING_DATA.md` (gaps in new spectra, in calibration X and in
-  Y; convergence checks; identifiers) and a Learn finder `docs/LEARN.md`,
-  generated from the curriculum and the lesson table by
-  `tools/learnCatalogue.py`. The usage skill gains a `missing-data` module
-  (including which `Pipeline` first steps pass NaN), `readable-scripts`
-  carries its own example script that follows every rule (header,
-  `settings`, `%%` sections, one seed, one MAT file), the router names the
-  Classification window again, and `SkillExamplesTest` now requires each
-  trial request's main module among the three best-matching router rows
-  (with routing-only missing-data requests in `tasks.json`),
-  and `tools/skillContext.py` prints the router with the modules a task
-  needs (or recounts the saved trial's reading volume).
-- **Companion usage skills** (shipped, stand-alone): `skills/patworks-grouped-validation`
-  (nested PLS validation with replicate scans, specimens, batches or time
-  order: group separation at both levels via `InnerSplitsOriginal`, forward
-  `"group-time"` folds with `InnerDesign`, coverage of warm-up batches),
-  `skills/patworks-normalization-qc` (scan divisors and review flags from
-  `normalizationReport`, for a normalizer alone or a pipeline step) and
-  `skills/patworks-paired-comparison` (matched held-out predictions with
-  `pairedModelComparison`, row-order invariance, specimen bootstrap).
-  `SkillExamplesTest` runs their examples and checks their names, options,
-  front matter and size. The contributor skill `patworks-dev` gains a
-  reference on independent numerical tests and speed claims.
-- Tests: `IndependentGridTest` compares filters (Savitzky–Golay in every
-  padding mode, Norris–Williams), SNV, MSC, linear detrending,
-  autoscaling, PCA, PCR, PLS (all four algorithms), RobustPCA and RobustPLS
-  at `Alpha=1`, the T² and Q limits of `sampleDiagnostics`, weighted
-  regression and classification metrics and the raw MCD support with
-  references computed from first principles by
-  `tests/fixtures/make_independent_grid_fixture.py` (Python standard
-  library only) on synthetic data in six regimes, including 1e-9 and 1e9
-  scale. Each output is compared relative to its own reference (1e-12 for
-  direct calculations, 1e-10 for latent models and quantiles).
-- Tests: `MCDObjectiveTest` enumerates all 1,287 eight-row subsets of the
-  contaminated set and requires FAST-MCD to return the unique minimum
-  determinant support, with its consistency factors, reweighting and
-  distances against two-dimensional closed forms. `LatentGeometryTest`
-  checks three-component, two-response PLS against each solver's own
-  definition (SIMPLS: covariance maximized under orthogonal scores; IKPLS
-  1 and 2 and DSPLS: NIPALS PLS2) on every grid regime, and RobustPCA and
-  RobustPLS at `Alpha=0.75` against a known exact plane with off-plane
-  anomalies. The fixture generator gains optional `--libraries` (NumPy,
-  SciPy, scikit-learn) and `--statsmodels` cross-checks; no test needs
-  Python.
-- CI (developer tooling, not shipped): opt-in layout tracing.
-  `tools/probeAppLayout(..., Trace=FOLDER)` keeps every settle frame, a
-  per-attempt export log, a settle summary, the compared layouts and late
-  captures of a differing open; `Show=true` makes the window visible.
-  `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options
-  the tools behave as before.
-- **RPD** (`patworks.metrics.rpd`, and `Metric="rpd"`/`"rpdsep"` in
-  `evaluate`, `crossValidate` and the searches): the sample SD of the
-  references over the RMSE of the same rows (**SD/RMSE**, the default) or,
-  with `Denominator="sep"`, over SEP (**SD/SEP**). The SD uses divisor
-  n - 1 (weighted: `1 - sum(w.^2)` for normalised weights, as SEP); both
-  terms come from the shared metrics kernel (`agreementMoments`), so RPD is
-  unit- and offset-stable. `"rpdc"`, `"rpdcv"` and `"rpdp"` label the set
-  (calibration, pooled out-of-fold, test). Every table, report and window
-  that shows RPD says SD/RMSE (docs/VALIDATION.md). An exact fit gives RPD
-  Inf; `Scoring="rpd"` then stops with `InvalidScore`, since an infinite
-  score cannot be ranked.
 - **Standalone Python and Java export of fitted models**
   (`patworks.io.exportModel`, `patworks.io.exportBundle`): every fitted
   preprocessing class, the variable selectors, PLS, PCR, MLR, PCA, SVR,
@@ -114,6 +120,110 @@ All notable changes to **PATworks** are documented in this file.
   raises the same `ValueError` as any nonfinite input, as Java raises
   `IllegalArgumentException`. The validate jobs also run the verifier
   driver's own tests (`tools/test_verifyExportBundles.py`).
+- **Export of models fitted to data with gaps.** A `MissingX="em"` PLS or PCA
+  stage whose imputation stopped at `MaxIterations` (also one loaded from a
+  1.1.0 file) is refused with `patworks:io:NonconvergedEM`, unless
+  `AllowNonconvergedEM=true`; the report, `info.EM` and `manifest.json` list
+  every EM stage (`Converged`, `TerminationReason`, `NumIterations`,
+  `LastRelativeChange`). `CalibrationX` may keep the NaN of the raw training
+  rows for a pipeline that starts with a `FittedImputer` (after an optional
+  `FeatureSchema`) and for a bare EM model (completed from `ImputedValues`);
+  other NaN raise `patworks:io:ExportCalibrationMissing`. The generated code
+  of such an imputer pipeline fills NaN and refuses +Inf and -Inf, and its
+  bundle holds rows with NaN and Inf for the verifiers. Exported code has no
+  TSR or PMP.
+- **`patworks.app.Compare`: compare preprocessing recipes × models.** A new app
+  window cross-validates every candidate (a recipe of a small default set —
+  none, SNV, MSC, a Savitzky-Golay first derivative, SNV followed by it — or
+  `Recipes=`, combined with each catalogue regressor of `Estimators=`) over its
+  tuning grid on the same splits, every recipe refitted in each training fold.
+  A leaderboard ranks the candidates by RMSECV at the value a rule chooses
+  (lowest RMSECV or van der Voet), the CV curves of every recipe are overlaid
+  and the selected candidate's predicted vs reference is shown. The
+  `Leaderboard` also has `ReferenceSD` and `RPDCV` (SD/RMSE) from each
+  candidate's own CV pairs, and the sidebar RPDC, RPDCV and RPDP. Nothing is
+  chosen for you: select a row and press **Use candidate** to hand back
+  `Recipe`, `Model`, `Fitted`, `CV`, `Curve` and the `Leaderboard`, shaped as
+  the Model window's result so `WorkflowState` accepts them (`setRecipe`, then
+  `accept(ws, "Model", r)`). Runs are cached, cancellable (Esc) and reused by
+  `Restore=`; `generateCode` reproduces the result (`isequal`). In the
+  Workbench, **Compare** on the Model / Classification row sets the recipe and
+  model stages in one undoable step (its Restore kept with the model stage); it
+  is off, with the reason in its tooltip, for classification and when the
+  workflow holds a variable selector.
+- **`patworks.app.Predict`: apply a fitted regression model to new data and
+  show which predictions can be trusted.** Each new sample is checked for axis
+  compatibility (`patworks:app:AxisMismatch`), Hotelling T² and Q against the
+  calibration limits (`diagnostics.sampleDiagnostics`), a prediction outside
+  the calibration range and, with reference values, an EWMA or CUSUM rule on
+  the residuals (`monitoring.ResidualControlChart`), each with its reason.
+  Predictions over order or time with the calibration range as a band, T² vs Q,
+  the table of new rows and RMSEP, bias, SEP, reference SD and RPDP (SD/RMSE)
+  with references; `result(app)` holds `Predictions`, `Flags`, `Limits`,
+  `Statistics` and `Restore`, and **Copy as code** reproduces them
+  (`isequaln`). `examples/ipadCheck` opens it too. In the Workbench, **Predict
+  new data…** (`openPredict(wb, newData)`, new data from a file read with
+  `patworks.io` or a `SpectralData`) opens it on the workflow's fitted
+  regression model with its calibration rows and CV; nothing is stored in the
+  workflow. The axis ranges cut in the Data stage are cut from the new data
+  too, a new file of the imported file's type is read with its reader options,
+  the reference is the new data's response of the modelled name (by column only
+  when the responses have no names), and Predict closes when the model it
+  applies changes or goes stale. A stage window whose workflow undo or redo
+  took back (across an import or an opened workflow) is refused its hand-off
+  (`patworks:app:OtherWorkflow`, `patworks:app:NoData`), and Compare keeps a
+  decision against a variable selection current.
+- **Workbench Summary.** The Workbench main area has two tabs: *Summary* (shown
+  first) gives each stage's key outputs as stored in the workflow (data size,
+  exclusions and cuts, splits, recipe, the model with its chosen tuning value
+  and RMSEC, RMSECV and RMSEP, a small CV curve and predicted-vs-reference plot
+  drawn from the stored CV, the Diagnostics flags and the Validation
+  statistics), with stale stages in coral; *Script* is the assembled script as
+  before. `summary(wb)` returns the same as a table and `showView(wb,
+  "summary"|"script")` switches tabs. Nothing is fitted or predicted; the plots
+  are drawn just after the window shows, so the first frame is not slower. A
+  line of key figures (model, tuning value, RMSEC, RMSECV and RMSEP with their
+  RPD, flagged scans; coral when stale) heads the Summary, and the two plots
+  sit beside the text, so at 1280 × 800 they are in view without scrolling. The
+  sidebar no longer makes a grid per stage.
+- **Start the Workbench from a file.** `patworks.app.Workbench()` opens empty
+  (stage actions raise `patworks:app:NoData` until data is imported; in 1.1.0
+  the call itself raised it); **Import…** (`importData(wb, file,
+  ResponseColumns=..., ...)`) reads spectra with `patworks.io`
+  (`importSpectra`, or `readTable` for a tidy table with response columns;
+  `ResponseColumns="auto"` takes the numeric columns besides the spectra) and
+  starts the workflow on them, undoably. `patworks.app.WorkflowState.fromFile`
+  does the same without a window and records the call in
+  `WorkflowState.Source`; the generated script begins with that reader call, so
+  `eval(generateCode(...))` makes every stage from the file again.
+  `exportStudy` records the file among its sources and keeps reading its own
+  data copy.
+- `WorkflowState.ModelCurve` keeps the CV curve the Model or
+  Classification window handed back (shown in the Summary, not in the
+  script).
+- **`patworks.preprocessing.PCAImputer`**: a first Pipeline step that fills
+  gaps in calibration spectra by iterative PCA and gaps in new spectra by
+  trimmed score regression, keeping observed values and channels. Each fold
+  learns its own fill. `crossValidate` records its convergence and
+  `gridSearch`/`randomSearch` reject a candidate that does not converge.
+  Python and Java export refuses it. No default changes. docs/MISSING_DATA.md
+  compares it with interpolation, mean filling and `PLS(MissingX="em")` on
+  four public studies.
+- **RPD** (`patworks.metrics.rpd`, and `Metric="rpd"`/`"rpdsep"` in
+  `evaluate`, `crossValidate` and the searches): the sample SD of the
+  references over the RMSE of the same rows (**SD/RMSE**, the default) or,
+  with `Denominator="sep"`, over SEP (**SD/SEP**). The SD uses divisor
+  n - 1 (weighted: `1 - sum(w.^2)` for normalised weights, as SEP); both
+  terms come from the shared metrics kernel (`agreementMoments`), so RPD is
+  unit- and offset-stable. `"rpdc"`, `"rpdcv"` and `"rpdp"` label the set
+  (calibration, pooled out-of-fold, test). Every table, report and window
+  that shows RPD says SD/RMSE (docs/VALIDATION.md). An exact fit gives RPD
+  Inf; `Scoring="rpd"` then stops with `InvalidScore`, since an infinite
+  score cannot be ranked. `writeValidationReport` names the rule it scored
+  by (`RPDCV (SD/RMSE)`), and the CSV files of the report and of a saved
+  study head the column `RPD (SD/RMSE)`. Only `patworks.report.calibration`
+  rounds a near-zero RMSE to an exact fit (RPD Inf); elsewhere the ratio is
+  large and finite.
 - `patworks.doctor`: which copy of PATworks MATLAB resolves (current folder,
   several roots, mixed providers), without changing the path, folder or
   preferences (docs/INSTALLATION.md).
@@ -121,125 +231,102 @@ All notable changes to **PATworks** are documented in this file.
   preconditioned conjugate gradient and a verified residual, the only BEADS
   that exports. The default stays `Solver="original"`, so existing fits and
   their results are unchanged.
-- **Workbench Summary.** The Workbench main area has two tabs: *Summary*
-  (shown first) gives each stage's key outputs as stored in the workflow
-  (data size, exclusions and cuts, splits, recipe, the model with its
-  chosen tuning value and RMSEC, RMSECV and RMSEP, a small CV curve and
-  predicted-vs-reference plot drawn from the stored CV, the Diagnostics
-  flags and the Validation statistics), with stale stages in coral;
-  *Script* is the assembled script as before. `summary(wb)` returns the
-  same as a table and `showView(wb, "summary"|"script")` switches tabs.
-  Nothing is fitted or predicted; the plots are drawn just after the window
-  shows, so the first frame is not slower. A line of key figures (model,
-  tuning value, RMSEC, RMSECV, RMSEP, flagged scans; coral when stale)
-  heads the Summary, and the two plots sit beside the text, so at
-  1280 × 800 they are in view without scrolling. The sidebar no longer
-  makes a grid per stage.
-- **Start the Workbench from a file.** `patworks.app.Workbench()` opens
-  empty; **Import…** (`importData(wb, file, ResponseColumns=..., ...)`)
-  reads spectra with `patworks.io` (`importSpectra`, or `readTable` for a
-  tidy table with response columns; `ResponseColumns="auto"` takes the
-  numeric columns besides the spectra) and starts the workflow on them,
-  undoably. `patworks.app.WorkflowState.fromFile` does the same without
-  a window and records the call in `WorkflowState.Source`; the generated
-  script begins with that reader call, so `eval(generateCode(...))`
-  makes every stage from the file again. `exportStudy` records the file
-  among its sources and keeps reading its own data copy.
-- `WorkflowState.ModelCurve` keeps the CV curve the Model or
-  Classification window handed back (shown in the Summary, not in the
-  script).
-- **`patworks.app.Compare`: compare preprocessing recipes × models.** A new
-  app window cross-validates every candidate (a recipe of a small default
-  set — none, SNV, MSC, a Savitzky-Golay first derivative, SNV followed by
-  it — or `Recipes=`, combined with each catalogue regressor of
-  `Estimators=`) over its tuning grid on the same splits, every recipe
-  refitted in each training fold. A leaderboard ranks the candidates by
-  RMSECV at the value a rule chooses (lowest RMSECV or van der Voet), the
-  CV curves of every recipe are overlaid and the selected candidate's
-  predicted vs reference is shown. Nothing is chosen for you: select a row
-  and press **Use candidate** to hand back `Recipe`, `Model`, `Fitted`,
-  `CV`, `Curve` and the `Leaderboard`, shaped as the Model window's result
-  so `WorkflowState` accepts them (`setRecipe`, then `accept(ws, "Model",
-  r)`). Runs are cached, cancellable (Esc) and reused by `Restore=`;
-  `generateCode` reproduces the result (`isequal`). In the Workbench,
-  **Compare** on the Model / Classification row sets the recipe and model
-  stages in one undoable step (its Restore kept with the model stage); it
-  is off, with the reason in its tooltip, for classification and when the
-  workflow holds a variable selector.
-- `patworks.app.Predict`: apply a fitted regression model to new data and
-  show which predictions can be trusted. Each new sample is checked for
-  axis compatibility (`patworks:app:AxisMismatch`), Hotelling T² and Q
-  against the calibration limits (`diagnostics.sampleDiagnostics`), a
-  prediction outside the calibration range and, with reference values, an
-  EWMA or CUSUM rule on the residuals (`monitoring.ResidualControlChart`),
-  each with its reason. Predictions over order or time with the
-  calibration range as a band, T² vs Q, the table of new rows and
-  RMSEP/bias/SEP with references; `result(app)` holds `Predictions`,
-  `Flags`, `Limits`, `Statistics` and `Restore`, and **Copy as code**
-  reproduces them (`isequaln`). `examples/ipadCheck` opens it too. In the
-  Workbench, **Predict new data…** (`openPredict(wb, newData)`, new data
-  from a file read with `patworks.io` or a `SpectralData`) opens it on the
-  workflow's fitted regression model with its calibration rows and CV;
-  nothing is stored in the workflow. The axis ranges cut in the Data stage
-  are cut from the new data too, a new file of the imported file's type is
-  read with its reader options, the reference is the new data's response
-  of the modelled name (by column only when the responses have no names),
-  and Predict closes when the model it applies changes or goes stale. A
-  stage window whose workflow undo or redo took back (across an import or
-  an opened workflow) is refused its hand-off (`patworks:app:OtherWorkflow`,
-  `patworks:app:NoData`), and Compare keeps a decision against a variable
-  selection current.
+- **Missing data in Learn and the guides.** Two Learn lessons on the 40
+  calibration beers (the published test beers stay untouched):
+  `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
+  for eight scattered against eight adjacent hidden channels, and
+  `beerImputationCheck` compares training-only column means with PCA-EM
+  fills inside five folds against a complete-spectrum control (PCA
+  reconstructs the hidden absorbances about 21 times better; the pooled
+  out-of-fold extract RMSEs, 0.891 mean fill, 0.931 PCA fill and 0.935
+  complete °Plato, show no measurable cost of the gaps). `beerMissingBands`
+  reports its ten validation beers next to the training fit and the error
+  rotated over all four groups of ten, and compares the gaps as ratios to
+  the complete-spectrum error on the same rows. `LearnMissingDataTest` pins
+  the quoted numbers and recomputes each lesson's predictions and errors
+  from the same splits with its own fits. New
+  guide `docs/MISSING_DATA.md` (gaps in new spectra, in calibration X and in
+  Y; convergence checks; identifiers) and a Learn finder `docs/LEARN.md`,
+  generated from the curriculum and the lesson table by
+  `tools/learnCatalogue.py`.
+- **Companion usage skills** (shipped, stand-alone):
+  `skills/patworks-grouped-validation` (nested PLS validation with replicate
+  scans, specimens, batches or time order: group separation at both levels via
+  `InnerSplitsOriginal`, forward `"group-time"` folds with `InnerDesign`,
+  coverage of warm-up batches), `skills/patworks-normalization-qc` (scan
+  divisors and review flags from `normalizationReport`, for a normalizer alone
+  or a pipeline step) and `skills/patworks-paired-comparison` (matched held-out
+  predictions with `pairedModelComparison`, row-order invariance, specimen
+  bootstrap). `SkillExamplesTest` runs their examples and checks their names,
+  options, front matter and size. The contributor skill `patworks-dev` gains a
+  reference on independent numerical tests and speed claims.
+- Tests: `IndependentGridTest` compares filters (Savitzky–Golay in every
+  padding mode, Norris–Williams), SNV, MSC, linear detrending,
+  autoscaling, PCA, PCR, PLS (all four algorithms), RobustPCA and RobustPLS
+  at `Alpha=1`, the T² and Q limits of `sampleDiagnostics`, weighted
+  regression and classification metrics and the raw MCD support with
+  references computed from first principles by
+  `tests/fixtures/make_independent_grid_fixture.py` (Python standard
+  library only) on synthetic data in six regimes, including 1e-9 and 1e9
+  scale. Each output is compared relative to its own reference (1e-12 for
+  direct calculations, 1e-10 for latent models and quantiles).
+- Tests: `MCDObjectiveTest` enumerates all 1,287 eight-row subsets of the
+  contaminated set and requires FAST-MCD to return the unique minimum
+  determinant support, with its consistency factors, reweighting and
+  distances against two-dimensional closed forms. `LatentGeometryTest`
+  checks three-component, two-response PLS against each solver's own
+  definition (SIMPLS: covariance maximized under orthogonal scores; IKPLS
+  1 and 2 and DSPLS: NIPALS PLS2) on every grid regime, and RobustPCA and
+  RobustPLS at `Alpha=0.75` against a known exact plane with off-plane
+  anomalies. The fixture generator gains optional `--libraries` (NumPy,
+  SciPy, scikit-learn) and `--statsmodels` cross-checks; no test needs
+  Python.
+- CI (developer tooling, not shipped): opt-in layout tracing.
+  `tools/probeAppLayout(..., Trace=FOLDER)` keeps every settle frame, a
+  per-attempt export log, a settle summary, the compared layouts and late
+  captures of a differing open; `Show=true` makes the window visible.
+  `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options the
+  tools behave as before.
 
 ### Changed
-- Guides and help say what the uncertainty and monitoring rates mean, with
-  simulated examples and their design: the independent unit and approximate
-  intervals (`UNCERTAINTY.md`), when the detection limit holds, the chance
-  of a false alarm per check and per run, and the PSI expected without any
-  shift (`MONITORING.md`), and the joint acceptance under separate T² and Q
-  limits, also for SIMCA (`DIAGNOSTICS.md`). The SIMCA help said about 5 %
-  of members are rejected at 95 %; with both limits it is about 10 %. The
-  corn monitoring lesson explains why its unshifted control is flagged.
-- The usage skill gains an `exporting` module (Python and Java export, what
-  is refused, gaps, confidentiality, checking a bundle), taken out of
-  `reporting`; the router separates export from report and save requests,
-  and routing requests in `tasks.json` can name modules they must not be
-  mistaken for (`notModules`). `SkillExamplesTest` no longer limits the
-  skill's total size: a task reads only the router and one or two modules,
-  so the total does not measure the cost of a task. The limits per file
-  and for the router with two modules stay. The skill now shows how to
-  build a `FittedImputer` pipeline (and which strategies can be exported),
-  how to call the exported code from Python and Java, how to name the
-  recipes and models Compare ranks and pass the winner to Predict, and
-  `Scoring="rpd"` in `plsPathSearch`; `RangeSelector` limits are axis values
-  only when the data has an axis.
-- The `patworks-matlab` router is about 3,700 characters instead of 6,100:
-  it states that it is for analysis scripts (source maintenance is
-  `patworks-dev`), routes to every module and names the three companion
-  skills, and replaces the long script template with a short runnable
-  PLS script of the same shape and the rules. Each skill trial task lists the modules it needs, and
-  `SkillExamplesTest` checks that the router still routes each task to one
-  of them. `PCA` and `PLS` help describe a non-converged `MissingX="em"`
-  fit (kept by `fit` and `crossValidate`, rejected by model selection) and
-  its diagnostics. `tools/buildDocs.py --check` also checks local links and
-  heading anchors and that the Learn finder is current. The unused internal
-  `CandidateFutures` class and `mustBeNJobs` validator are removed
-  (`mustBeParallelJobs` remains).
-- **RPD in the Compare and Predict windows and the Workbench Summary**, as
-  SD/RMSE with the denominator named, like Model and Validation (one
-  calculation, `regressionStatistics`; an exact fit gives Inf). The
-  Predict window's `Statistics` gains `ReferenceSD` and `RPD` and its
-  sidebar shows RPDP and the reference SD. The Compare `Leaderboard` gains
-  `ReferenceSD` and `RPDCV` from each candidate's own CV pairs (every
-  candidate is scored on the same rows, so they compare directly); the
-  table shows `RPDCV (SD/RMSE)` in place of the LVs column, writes a
-  component count as "4 LV" and shortens "done (lowest RMSECV)" to
-  "done (min)", its headers are no longer cut (RMSECV was "RMSE…"), and
-  the sidebar gives RPDC, RPDCV and RPDP. The Workbench
-  Summary gives the ratios with the model and, under the Validation
-  statistics, the reference SD and RPD per cohort. The generated code of
-  each window reproduces the new columns; a `Restore` or workflow saved
-  before opens as before. No existing number changes.
-- **Visible table and display changes (RPD).** `regressionStatistics`
+- **Model selection rejects non-converged EM fits (results can change).** In
+  `gridSearch` and `randomSearch` (also when they run inside `nestedValidate`),
+  a candidate with any cross-validation fold whose `MissingX="em"` imputation
+  (`PCA`, `PLS` or `PLSDA`, as the model or any `Pipeline` step, the final
+  estimator included) or `PCAImputer` fill stopped at `MaxIterations` is a
+  failed candidate (`patworks:modelSelection:EMNotConverged`, the message names
+  the folds): recorded and left out of the ranking with `ErrorAction="record"`,
+  raised with `"error"`. `AllowNonconvergedEM=true` restores the old ranking.
+  Candidates on the shared PLS component path carry the same `EMConverged` and
+  `EMConvergence` fields as `crossValidate`. A passing CV-equivalence check
+  could hide such folds: on a noisy test fixture one PLS fold imputed values up
+  to 103 where no true value exceeded 29.3, and more iterations made it worse.
+  Plain `fit` and `crossValidate` still return their results and warn.
+- `PCA`, `PLS` and `PLSDA` report EM convergence after fit: `Converged`
+  (derived from `TerminationReason`: false when unfitted or stopped at
+  `MaxIterations`), `LastRelativeChange`, `MaxAbsImputed` (from
+  `ImputedValues`) and `MaxAbsObserved` (largest absolute observed value of
+  the variables with gaps). A model saved by 1.1.0 loads with the right
+  `Converged` and `MaxAbsImputed`; if it imputed gaps, `LastRelativeChange`
+  and `MaxAbsObserved` read `NaN` (never stored). The
+  `patworks:missing:NotConverged` warning (same identifier) now states the
+  last relative update and these magnitudes and no longer advises raising
+  `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
+- `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
+  (one logical per fold) and `EMConvergence` (one row per fold and
+  `MissingX="em"` stage).
+- `gridSearch` and `randomSearch` accept `NaN` in X and check every
+  candidate on its own, as `crossValidate` does: a candidate that cannot
+  fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
+  raised as `ErrorAction` says; no candidate shares a PLS component
+  path and no factory is probed. `nestedValidate` passes gapped X to its
+  search function and to an `InnerSplitsFcn`.
+- NaN passes a leading `FeatureSchema` unchanged, so an imputer may follow it:
+  a `Pipeline` decides by the step after the schema whether NaN may enter.
+  `latentDiagnostics` accepts NaN for a pipeline that starts with a
+  `FittedImputer`.
+- **Visible table and display changes (RPD).** The Model and Validation
+  windows show RPD (SD/RMSE) with each error. `regressionStatistics`
   `Summary`, `ByBatch` and `SpecimenSummary` gain `RPD` (SD/RMSE, stated in
   the variable description) and `ReferenceSD` columns, and `Intervals` an
   `RPD` row per response (9 metrics instead of 8);
@@ -257,11 +344,6 @@ All notable changes to **PATworks** are documented in this file.
   every row exactly once (repeated or partial CV), with a note on the pair
   and distinct-row counts; it no longer omits them. Pooled pairs that do
   not match the calibration rows raise `patworks:report:CrossValidation`.
-- The `patworks-matlab` skill triggers when the user asks for PATworks or the
-  project uses `patworks.*` (not on any PLS or PCA task in MATLAB) and may
-  read a module per workflow a request spans; the validation module separates
-  exchangeable from future-batch designs (`"group-time"` at both nested
-  levels) and drops the random-holdout example of related samples.
 - **Faster PLS component tuning (performance only).** `gridSearch` and
   `randomSearch` (also inside `nestedValidate`), and the Model window's
   **Run cross-validation**, fit candidates that are the same `PLS`, or the
@@ -283,40 +365,6 @@ All notable changes to **PATworks** are documented in this file.
   window the status shows the fold, and a cancel stops after the current
   fold and still finishes the first value. When X contains `NaN` no
   candidate is shared.
-- Model selection rejects non-converged EM fits (results can
-  change). In `gridSearch` and `randomSearch` (also when they run inside
-  `nestedValidate`), a candidate with any cross-validation fold whose
-  `MissingX="em"` imputation (`PCA`, `PLS` or `PLSDA`, as the model or any
-  `Pipeline` step, the final estimator included) stopped at
-  `MaxIterations` is a failed candidate
-  (`patworks:modelSelection:EMNotConverged`, the message names the folds):
-  recorded and left out of the ranking with `ErrorAction="record"`, raised
-  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking.
-  Candidates on the shared PLS component path carry the same
-  `EMConverged` and `EMConvergence` fields as `crossValidate`. A
-  passing CV-equivalence check could hide such folds: on a noisy test
-  fixture one PLS fold imputed values up to 103 where no true value
-  exceeded 29.3, and more iterations made it worse. Plain `fit` and
-  `crossValidate` still return their results and warn.
-- `PCA`, `PLS` and `PLSDA` report EM convergence after fit: `Converged`
-  (derived from `TerminationReason`: false when unfitted or stopped at
-  `MaxIterations`), `LastRelativeChange`, `MaxAbsImputed` (from
-  `ImputedValues`) and `MaxAbsObserved` (largest absolute observed value of
-  the variables with gaps). A model saved by 1.1.0 loads with the right
-  `Converged` and `MaxAbsImputed`; if it imputed gaps, `LastRelativeChange`
-  and `MaxAbsObserved` read `NaN` (never stored). The
-  `patworks:missing:NotConverged` warning (same identifier) now states the
-  last relative update and these magnitudes and no longer advises raising
-  `MaxIterations` or `Tolerance`; inside `crossValidate` it names the fold.
-- `crossValidate` (and `imputedCrossValidate`) results add `EMConverged`
-  (one logical per fold) and `EMConvergence` (one row per fold and
-  `MissingX="em"` stage).
-- `gridSearch` and `randomSearch` accept `NaN` in X and check every
-  candidate on its own, as `crossValidate` does: a candidate that cannot
-  fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
-  raised as `ErrorAction` says; no candidate shares a PLS component
-  path and no factory is probed. `nestedValidate` passes gapped X to its
-  search function and to an `InnerSplitsFcn`.
 - App windows open faster: the help overlay is built the first time it is
   shown, MATLAB's axes toolbar and interactions are put on the plots at the
   first idle moment after the first frame instead of while the window is
@@ -337,9 +385,35 @@ All notable changes to **PATworks** are documented in this file.
   The explanation settings sit two per row, are only those the
   explanation in the lower plot uses, and `Restore` keeps whether they
   are shown. Results, generated code and shortcuts are unchanged.
-- `patworks.app.Workbench()` without data no longer raises
-  `patworks:app:NoData`; it opens empty (stage actions raise
-  `patworks:app:NoData` until data is imported).
+- Guides and help say what the uncertainty and monitoring rates mean, with
+  simulated examples and their design: the independent unit and approximate
+  intervals (`UNCERTAINTY.md`), when the detection limit holds, the chance
+  of a false alarm per check and per run, and the PSI expected without any
+  shift (`MONITORING.md`), and the joint acceptance under separate T² and Q
+  limits, also for SIMCA (`DIAGNOSTICS.md`). The SIMCA help said about 5 %
+  of members are rejected at 95 %; with both limits it is about 10 %. The
+  corn monitoring lesson explains why its unshifted control is flagged.
+- **Usage skill.** The `patworks-matlab` router is about 3,700 characters
+  instead of 6,100: it states that it is for analysis scripts (source
+  maintenance is `patworks-dev`), routes to every module, separates export
+  from report and save requests, names the three companion skills and shows a
+  short runnable PLS script. It triggers when the user asks for PATworks or
+  the project uses `patworks.*`, not on any PLS or PCA task in MATLAB. New
+  modules: `exporting` (Python and Java export, what is refused, gaps,
+  confidentiality, checking a bundle and calling the code) and
+  `missing-data` (which `Pipeline` first steps pass NaN).
+  `readable-scripts` carries an example script that follows every rule, the
+  validation module separates exchangeable from future-batch designs
+  (`"group-time"` at both nested levels), and the app modules cover the
+  Compare and Predict windows and a Workbench started from a file.
+  `SkillExamplesTest` checks the size per file and of the router with two
+  modules, and the routing of the trial requests in `tasks.json` (`modules`,
+  `notModules`); `tools/skillContext.py` prints what a task reads.
+- `PCA` and `PLS` help describe a non-converged `MissingX="em"` fit and its
+  diagnostics. `tools/buildDocs.py --check` also checks local links and heading
+  anchors and that the Learn finder is current. The unused internal
+  `CandidateFutures` class and `mustBeNJobs` validator are removed
+  (`mustBeParallelJobs` remains).
 
 ### Fixed
 - `predict` of the model-based detectors (`QResiduals`, `DModX`,
@@ -347,74 +421,21 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:outliers:UndefinedDecision` when the limit or a distance is
   undefined, for example when the model leaves no residual variation. It
   labelled every sample 1 (inside) without a word; the labels are unchanged.
-- The handoff guide compares the two limit rules of an exported `assess`
-  with an example of how often each flags new spectra. Its beer example
-  counted flags with a wrong Jackson-Mudholkar limit and is replaced.
-- Compare draws the legend of its predictions at its full size (its box cut
-  through the text), and the Workbench Summary no longer breaks the RPDP
-  value onto a second line at 1024 px.
-- **Glucose study: real batches, each spectrum once (numerical results
-  change).** `patworks.datasets.load("glucose")` called the labels 1–5
-  batches. They are sets of batches: the code that starts each `SampleID` is
-  the batch, there are 37, and sets 1 and 2 hold the same 22. `Batch` now holds
-  that code ("bio8018"; text, one spelling) and the new `Set` the label 1–5,
-  so `where("Batch", [1 2 3])` becomes `where("Set", [1 2 3])`. The file also
-  stores 58 spectra twice, 54 of them with two different references (up to
-  7.9 g/L apart); `load` returns 728 rows instead of 786, each spectrum once
-  with the mean of its references. `Samples.NumReferences` and
-  `Info.AveragedReferences` say which rows were averaged and from what; a
-  spectrum stored in sets 1 and 2 keeps set 1. `glucose.mat` and the arrays of
-  `loadStudy("glucose")` are unchanged. Models, RMSECV and RMSEP on this study
-  differ from earlier versions, and an RMSECV grouped by the old label was too
-  low. The lessons `glucoseMonitoring` and `glucoseValidationDesign` hold out
-  whole batches; the second also shows what grouping by set hides, and uses
-  all spectra. The guides, help, usage skill, app gallery and tests group by
-  batch as well.
-- **Export of models fitted to data with gaps** (wave 5 integration
-  review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
-  PCA stage whose imputation stopped at `MaxIterations` (also one loaded
-  from a 1.1.0 file) with `patworks:io:NonconvergedEM`, unless
-  `AllowNonconvergedEM=true`, as `gridSearch` and `randomSearch` do; the
-  report, `info.EM` and `manifest.json` list every EM stage (`Converged`,
-  `TerminationReason`, `NumIterations`, `LastRelativeChange`).
-  `CalibrationX` may keep the NaN of the raw training rows for a pipeline
-  that starts with a `FittedImputer` and for a bare EM model (completed
-  from `ImputedValues`); other NaN raise
-  `patworks:io:ExportCalibrationMissing`. A `FittedImputer` may follow a
-  leading `FeatureSchema` (in MATLAB too: `FeatureSchema` now passes NaN,
-  and a `Pipeline` decides by the step after a leading schema whether NaN
-  may enter; `latentDiagnostics` accepts NaN for a pipeline that starts
-  with a `FittedImputer`); the probes of such a pipeline may hold NaN, the
-  verifiers check how they are filled (manifest `MissingInputs`) and
-  `PortableExportRuntimeTest` runs such a bundle. The guides and the
-  usage skill say that exported code has no TSR or PMP.
-- `writeValidationReport` keeps its regression diagnostics for every
-  regression `Scoring` (`"rpd"`, `"rpdsep"`, `"rpdcv"`, ...; it looked the
-  names up in a list without RPD), and its summary names the scoring rule
-  (`RPDCV (SD/RMSE)` for RPD). The CSV files of the report and of a saved
-  study head the RPD column `RPD (SD/RMSE)`, since `writetable` drops the
-  variable description; `regressionStatistics` `Intervals` describes its
-  `Metric` variable the same way. The `InvalidScore` message of an
-  infinite RPD also covers the constant-offset case of `rpdsep`, and
-  docs/VALIDATION.md says that only `patworks.report.calibration` rounds a
-  near-zero RMSE to an exact fit (RPD Inf), the other surfaces show the
-  large finite ratio.
+- `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when
+  every candidate has a single parameter field (an empty set difference stacked
+  as a row); `plot.confusion` and `report.classification` no longer fail when
+  the samples contain one class only, and classes absent from a test set stay
+  in the per-class table with N = 0 and an undefined (NaN) sensitivity.
 - The Validation window draws its residual and class-score legends inside
   the plots with fixed headers, as the Model window does, so the selected
   sample no longer leaves an occasional two-row legend band when the
   window opens at its size; `AppLayoutStabilityTest` now covers the
   Validation prediction and classifier states.
-- `patworks.doctor` also samples the `beerMissingBands` lesson. The usage skill routes model
-  export, RPD, the Compare and Predict windows and an empty Workbench
-  (`importData`); docs/APPS.md says which windows show RPD.
-- Exported Python and Java code of a pipeline that starts with a
-  `FittedImputer` states an input guard of its own: NaN passes to the
-  imputer, +Inf and -Inf are refused on input with the usual
-  `ValueError` / `IllegalArgumentException`. (The check after the imputer
-  stage already refused them.) The bundle of such a pipeline holds rows
-  with Inf (`nonfinite.tsv`), and the verifiers require every operation
-  (`predict`, its `_many` form, `assess`, `classify`) to refuse each
-  deliberately wrong row, not only the main one.
+- Workbench study export and replay fingerprint their data much faster on
+  Windows: `app.internal.studyHash` uses the .NET SHA-256 provider there,
+  as `internal.handoffFileHash` already does, and falls back to Java and
+  then the portable implementation when a runtime is unavailable. Digests
+  are unchanged, so existing studies replay as before (`StudyDigestTest`).
 - `tools/verifyInstalledLearn.m` compared six lesson helpers against seven
   expected input counts, so it always failed with
   `patworks:installedLearn:HelperSignature`; each count now sits with its
@@ -422,42 +443,46 @@ All notable changes to **PATworks** are documented in this file.
   `artifacts/` themselves and pass on a clean checkout. Three glossary links
   to the Q and T² section of the diagnostics guide pointed to a missing
   anchor.
-- `plot.tuning`, `plot.candidates` and `plot.searchPath` no longer fail when every candidate has
-  a single parameter field (an empty set difference stacked as a row);
-  `plot.confusion` and `report.classification` no longer fail when the
-  samples contain one class only, and classes absent from a test set stay in
-  the per-class table with N = 0 and an undefined (NaN) sensitivity.
 - Test hygiene: `ConformalExpansionTest` saves into a temporary folder instead
   of a possibly missing `artifacts` folder; `DocumentationBrowserTest` skips
   the generation check with `assumeTrue` when no Python 3 is found.
-- Tests run on a clean checkout and leave no files behind: persistence,
-  report, import and entry-point tests that wrote scratch files under
-  `artifacts/` (some assuming that folder already existed, such as
+- Tests run on a clean checkout and leave no files behind: persistence, report,
+  import and entry-point tests that wrote scratch files under `artifacts/`
+  (some assuming that folder already existed, such as
   `MissingDataExpansionTest`, `MultiwayCPExpansionTest`,
-  `IntervalSelectionExpansionTest` and `RegistrationHandoffExpansionTest`)
-  now use a `TemporaryFolderFixture`. Deliberate CI outputs (layout
-  captures, app timings, help-contract and review reports) still go to
-  `artifacts/`.
-- Workbench study export and replay fingerprint their data much faster on
-  Windows: `app.internal.studyHash` uses the .NET SHA-256 provider there,
-  as `internal.handoffFileHash` already does, and falls back to Java and
-  then the portable implementation when a runtime is unavailable. Digests
-  are unchanged, so existing studies replay as before (`StudyDigestTest`).
+  `IntervalSelectionExpansionTest` and `RegistrationHandoffExpansionTest`) now
+  use a `TemporaryFolderFixture`. Deliberate CI outputs (layout captures, app
+  timings, help-contract and review reports) still go to `artifacts/`.
 
 ### Fixed: numerical results change
+- **Glucose study: real batches, each spectrum once.**
+  `patworks.datasets.load("glucose")` called the labels 1–5 batches. They are
+  sets of batches: the code that starts each `SampleID` is the batch, there are
+  37, and sets 1 and 2 hold the same 22. `Batch` now holds that code
+  ("bio8018"; text, one spelling) and the new `Set` the label 1–5, so
+  `where("Batch", [1 2 3])` becomes `where("Set", [1 2 3])`. The file also
+  stores 58 spectra twice, 54 of them with two different references (up to 7.9
+  g/L apart); `load` returns 728 rows instead of 786, each spectrum once with
+  the mean of its references. `Samples.NumReferences` and
+  `Info.AveragedReferences` say which rows were averaged and from what; a
+  spectrum stored in sets 1 and 2 keeps set 1. `glucose.mat` and the arrays of
+  `loadStudy("glucose")` are unchanged. Models, RMSECV and RMSEP on this study
+  differ from earlier versions, and an RMSECV grouped by the old label was too
+  low. The lessons `glucoseMonitoring` and `glucoseValidationDesign` hold out
+  whole batches; the second also shows what grouping by set hides, and uses all
+  spectra. The guides, help and usage skill group by batch as well.
 - **Channels that are zero by construction are exactly zero.** An odd
   derivative at the ends that padding reflects (`SavGol` and
-  `NorrisWilliamsDerivative` with `PaddingMode="mirror"`, the last channel
-  with `"reflect"` and an even filter), any derivative of a constant
-  spectrum (except with zero padding or `NorrisWilliamsDerivative` with
-  `GapSize=1`, whose weights do not sum to zero), `LinearBaseline` at both ends, `SplineBaseline` at its anchors
-  and `SNIPBaseline(Transform="lls")` where nothing was clipped returned
-  rounding noise of about 1e-17. A following model or scaler that divides
-  by the channel SD turned it into a predictor, and MATLAB and the exported
-  Python and Java then disagreed (by 0.005 to 0.2 in the predictions of our test cases). Refit
+  `NorrisWilliamsDerivative` with `PaddingMode="mirror"`, the last channel with
+  `"reflect"` and an even filter), any derivative of a constant spectrum
+  (except with zero padding or `NorrisWilliamsDerivative` with `GapSize=1`,
+  whose weights do not sum to zero), `LinearBaseline` at both ends,
+  `SplineBaseline` at its anchors and `SNIPBaseline(Transform="lls")` where
+  nothing was clipped returned rounding noise of about 1e-17. A following model
+  or scaler that divides by the channel SD turned it into a predictor. Refit
   pipelines that autoscale after one of these steps: on the beer data
-  predictions move by at most 0.05 °Plato and RMSEP by at most 0.007.
-  Without scaling, values change by rounding only.
+  predictions move by at most 0.05 °Plato and RMSEP by at most 0.007. Without
+  scaling, values change by rounding only.
 - **Spectra that are constant up to rounding count as flat.** `SNV`,
   `SubsetSNV`, `CenteredVectorNormalizer` and `RangeNormalizer(UseMin=true)`
   compared the spread with exactly zero, so a constant spectrum with noise
@@ -465,7 +490,7 @@ All notable changes to **PATworks** are documented in this file.
 - `MSC` and `EMSC` give a NaN row and the warning
   `patworks:preprocessing:FlatSpectrum` for a flat spectrum, as `SNV` does
   (before: silent NaN for zeros, amplified rounding noise for other
-  constants). Exported models refuse the spectrum, as before.
+  constants). Exported models refuse such a spectrum.
 - `VectorNormalizer` with a high `LNorm` no longer returns zeros, `Inf` or
   NaN when the powers overflow or vanish (`LNorm=100` with intensities near
   1e4 or 1e-5). Other rows are unchanged.
@@ -623,7 +648,6 @@ All notable changes to **PATworks** are documented in this file.
     statistics of `plotting.InnerRelationsPlot`, the spectral RMS of
     `plot.transfer`, and internal selection criteria (CARS, random-forest
     OOB error, MCCV outlier map).
-
 - Trimmed score regression (`MissingX="tsr"` of `PCA` and `PLS`, and the
   EM default for gapped input) in the deficient case, when the observed
   variables cannot determine all A scores. The minimum-norm estimate came
@@ -641,32 +665,30 @@ All notable changes to **PATworks** are documented in this file.
   only for warned (deficient) patterns whose trimmed map has a singular
   value ratio between about 1e-15 and 3e-8, or, in the QR case, below that.
 - `RobustPCA` and the internal ROBPCA kernel on data of exact rank
-  `NumComponents` on a constant baseline (`Alpha < 1`, `UseMCD=true`,
-  k ≤ 20, k < n/5). The initial rank reduction counted the rounding of
-  entries stored on the baseline (of size eps(baseline)) as extra
-  dimensions, and FAST-MCD standardised their scatter, so score distances,
-  flags and `Rank` changed with the offset. The rank is now lowered to k
-  when σₖ₊₁ and every centred column's discarded part are within the
-  entries' rounding (8·√n·eps(max|X(:,j)|) per column). In an external
-  review (40 × 50, rank 2, variation 0.01, three seeds) the old rule gave
-  ranks up to 8 at offsets 1 to 10 with up to 167 FAST-MCD near-singular
-  warnings per fit, score-distance changes up to 1.19 and up to two flipped
-  flags; the new rule gives rank 2, no warnings and changes ≤ 2.4e-14.
-  The route can change too: where the old spurious rank was above 20 or at
-  least n/5 (e.g. 33 to 39 at offset 100 in that review), the fit moves from
-  projection pursuit to FAST-MCD (`Metadata.Route` "projection-pursuit" →
-  "mcd"), and with it h (`RobustSubsetSize`), `NumDirections` and the
-  refined subset. Data of higher genuine rank, noisy data, `Alpha=1` and
-  `UseMCD=false` are unaffected. `RobustPLS` runs ROBPCA on [X Y] with
-  k = max(A, min(jointRank, max(A+q, 10), floor(n/2))), jointRank counted
-  by the old rule; it is affected only when jointRank > max(A+q, 10) or
-  jointRank > floor(n/2) (so k < jointRank) and [X Y] is of rank k up to
-  rounding, e.g. [X Y] of genuine rank 10 on an offset with n = 60, A = 9,
-  q = 1 (old jointRank 11 at offsets 1 and 10, 31 at offset 100). The
-  decision is made per stored column, so it is not invariant under
-  rotation of the variables. Known
-  limitation (documented in `docs/MODELS.md`): subtracting a reference row
-  after storing a large offset still changes flags under both rules.
+  `NumComponents` on a constant baseline (`Alpha < 1`, `UseMCD=true`, k ≤ 20, k
+  < n/5). The initial rank reduction counted the rounding of entries stored on
+  the baseline (of size eps(baseline)) as extra dimensions, and FAST-MCD
+  standardised their scatter, so score distances, flags and `Rank` changed with
+  the offset. The rank is now lowered to k when σₖ₊₁ and every centred column's
+  discarded part are within the entries' rounding (8·√n·eps(max|X(:,j)|) per
+  column). In an external review (40 × 50, rank 2, variation 0.01, three seeds)
+  the old rule gave ranks up to 8 at offsets 1 to 10 with up to 167 FAST-MCD
+  near-singular warnings per fit, score-distance changes up to 1.19 and up to
+  two flipped flags; the new rule gives rank 2, no warnings and changes ≤
+  2.4e-14. The route can change too: where the old spurious rank was above 20
+  or at least n/5 (e.g. 33 to 39 at offset 100 in that review), the fit moves
+  from projection pursuit to FAST-MCD (`Metadata.Route` "projection-pursuit" →
+  "mcd"), and with it h (`RobustSubsetSize`), `NumDirections` and the refined
+  subset. Data of higher genuine rank, noisy data, `Alpha=1` and `UseMCD=false`
+  are unaffected. `RobustPLS` runs ROBPCA on [X Y] with k = max(A,
+  min(jointRank, max(A+q, 10), floor(n/2))), jointRank counted by the old rule;
+  it is affected only when jointRank > max(A+q, 10) or jointRank > floor(n/2)
+  (so k < jointRank) and [X Y] is of rank k up to rounding, e.g. [X Y] of
+  genuine rank 10 on an offset with n = 60, A = 9, q = 1 (old jointRank 11 at
+  offsets 1 and 10, 31 at offset 100). The decision is made per stored column,
+  so it is not invariant under rotation of the variables. Known limitation
+  (documented in `docs/MODELS.md`): subtracting a reference row after storing a
+  large offset still changes flags under both rules.
 
 ## [1.1.0] - 2026-12-16
 
