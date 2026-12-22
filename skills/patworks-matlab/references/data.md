@@ -1,9 +1,8 @@
 # Data: load, wrap and select spectra
 
 Models, plots and reports take a `patworks.SpectralData`: spectra `X`
-(samples in rows), axis, reference values `Y` and a `Samples` table with one
-row per spectrum. Selecting rows or a range returns a new, still aligned
-`SpectralData`.
+(samples in rows), axis, reference values `Y` and a `Samples` table.
+Selections stay aligned.
 
 ## Load a bundled study
 
@@ -64,13 +63,12 @@ mine = patworks.SpectralData(spectra, Axis=wavelength, AxisName="Wavelength", ..
     Samples=table(batch, VariableNames="Batch"), Name="my study");
 ```
 
-Only the matrix is required; give axis, names and units when known (plots
-and reports print them). A `Role` column in `Samples` makes
-`mine.role(...)` work.
+Only the matrix is required; plots and reports print the rest. A `Role`
+column in `Samples` makes `mine.role(...)` work.
 
 ## Keep one response of several
 
-`corn` has four responses. Model one at a time:
+Model one at a time:
 
 ```matlab
 corn = patworks.datasets.load("corn").where("Instrument", "m5");
@@ -86,5 +84,4 @@ oneResponse = corn.response(1);   % by number, or by name: corn.response("...")
   Select by what was known at measurement: role, batch, instrument.
 - Pooling the `tablets` roles on instrument 1: its 40 `transfer` rows copy
   calibration rows.
-- Fitting on `unassayed` rows of `barley` or `straw`; call
-  `withReferences()` first.
+- Fitting `barley` or `straw` without `withReferences()` first.

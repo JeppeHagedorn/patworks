@@ -1,9 +1,8 @@
 # Apps: a whole workflow, Diagnostics, Validation
 
 `patworks.app.Workbench` runs the windows of [apps](apps.md) and
-[apps-modelling](apps-modelling.md) on one `patworks.app.WorkflowState`;
-Diagnostics looks inside the fitted model, Validation reports it per
-cohort. The workbench fits nothing and never reruns a stale stage.
+[apps-modelling](apps-modelling.md) on one `patworks.app.WorkflowState`.
+It fits nothing and never reruns a stale stage.
 
 ## Workbench: data to a validated model
 
@@ -26,7 +25,7 @@ flag(app, 3, "check the cuvette");
 commit(app);   % wb.Proposal: the flagged scans, not applied
 app = open(wb, "validation");   % TestSeen= from the workflow
 commit(app);
-disp(overview(wb))   % status of every stage
+disp(overview(wb))   % status of every stage; summary(wb) adds its key results
 close(wb)   % closes its windows too
 ```
 
@@ -39,9 +38,13 @@ changes until Data hands back; flags of a stale Diagnostics stage raise
 `patworks:app:StaleProposal`. `generateCode(wb)` rebuilds Data to the
 model; Diagnostics and Validation are comments. `save(wb, file)`;
 `patworks.app.Workbench(Workflow=ws)` opens a state, `patworks.app.Workbench()`
-an empty one (`importData(wb, file)` reads spectra). `openPredict(wb, newData)`
-or `patworks.app.Predict(fitted, newData, Calibration=cal)` flags new rows by
-T², Q and range.
+an empty one (`importData(wb, file)` reads spectra).
+
+New data: `openPredict(wb, newData)` or `patworks.app.Predict(fitted,
+newData, Calibration=cal)` flags rows by T², Q (PLS, PCR, RobustPLS) and
+calibration range; without `Calibration=` these checks are skipped.
+`Reference=` adds RMSEP. Predict, Validation and the Workbench Summary show
+RPD as SD/RMSE.
 
 ## The same chain by script: WorkflowState
 
@@ -82,12 +85,9 @@ g = result(app);   % Table, Limits, CV, Flags, Curation (a proposal)
 close(app)
 ```
 
-`g.Table` is [sampleDiagnostics](diagnostics.md): T² vs Q holds each
-cohort to its own T² limit; Cook's distance is for calibration rows only
-(new rows grey, *not applicable*, triaged by the prediction-form
-|studentized residual| > 2). CV, importance and Shapley run only when
-asked; a missing view says why (`app.Available`). Data applies
-`g.Curation`, never this window.
+`g.Table` is [sampleDiagnostics](diagnostics.md), whose limits apply. CV,
+importance and Shapley run only when asked; a missing view says why
+(`app.Available`). Data applies `g.Curation`, never this window.
 
 ## Validation: statistics per cohort
 

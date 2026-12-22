@@ -1,9 +1,5 @@
 # Calibration: a PLS model with honest errors
 
-Predict a property (concentration, moisture, API content) from spectra with
-a `patworks.Pipeline` of preprocessing steps and `patworks.regression.PLS`,
-fitted on calibration samples only.
-
 ## The complete workflow
 
 ```matlab
@@ -42,9 +38,8 @@ testPlot = patworks.plot.predicted(model, cal, test);
 testPlot.save("predicted-vs-reference.png");
 ```
 
-`fit(template, cal)` takes reference values from `cal.Y`; `predict` returns
-one row per sample. `cv.OutOfFoldPredictions` holds each calibration
-sample's prediction by a model that did not see it.
+`cv.OutOfFoldPredictions` holds each calibration sample's prediction by a
+model that did not see it.
 
 ## What the three errors mean
 
@@ -67,13 +62,15 @@ statistics = patworks.metrics.regressionStatistics( ...
     Cohorts=[repmat("Calibration", cal.NumSamples, 1); ...
              repmat("Cross-validation", cal.NumSamples, 1); ...
              repmat("Test", test.NumSamples, 1)]);
-disp(statistics.Summary(:, ["Cohort" "N" "RMSE" "SEP" "Bias" "Slope" "R2"]))
+disp(statistics.Summary(:, ["Cohort" "N" "RMSE" "RPD" "SEP" "Bias" "Slope" "R2"]))
 ```
 
 Bias is prediction minus reference. Single numbers:
 `patworks.metrics.rmse(y, yhat)`, `patworks.metrics.r2(y, yhat)`,
-`patworks.metrics.sep(y, yhat)`; `patworks.metrics.rpd(y, yhat)` (SD/RMSE;
-`Denominator="sep"`: SD/SEP; say which).
+`patworks.metrics.sep(y, yhat)`. RPD: `patworks.metrics.rpd(y, yhat)` is
+reference SD/RMSE of the same rows, as in the `RPD` column of `Summary`,
+the report and the app windows; `Denominator="sep"` gives SD/SEP. Always
+name the denominator.
 
 ## Inspect the fitted model
 
@@ -98,8 +95,6 @@ patworks.plot.coefficients(model, cal);   % regression vector along the axis
 
 - Cross-validating a **fitted** model, or preprocessing `cal` before
   `crossValidate`: pass the unfitted `template` and the raw `cal`.
-- `fit` on anything that contains test samples.
-- Calling RMSEC or RMSECV "prediction error"; choosing settings by RMSEP
-  (the test set is used once).
+- Choosing settings by RMSEP.
 - Replicate scans or batches split across folds: use grouped folds
   ([validation](validation.md)).

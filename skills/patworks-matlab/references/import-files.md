@@ -1,8 +1,5 @@
 # Import spectra from files
 
-Read files into a `patworks.SpectralData` ([data](data.md)), which all
-PATworks functions take.
-
 ## A spreadsheet or CSV: one row per sample
 
 `patworks.io.readTable` reads `.csv`, `.txt` and `.xlsx`. Columns headed by
@@ -80,8 +77,5 @@ delete(spectraFile);
 | `d2.resample(d1)` | interpolates `d2` onto the axis of `d1` first |
 | `d.average(By="SampleID")` | one mean spectrum per specimen |
 
-## Mistakes to avoid
-
-- Passing on a bare `readmatrix` matrix: wrap it ([data](data.md)) so axis
-  and units reach plots and models.
-- Assuming spectra and lab results share a row order: join by `SampleID`.
+Never pass on a bare `readmatrix` matrix: wrap it ([data](data.md)) so axis
+and units reach plots and models.

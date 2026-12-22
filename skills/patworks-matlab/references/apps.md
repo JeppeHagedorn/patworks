@@ -1,17 +1,14 @@
 # Apps: windows for looking and deciding by hand
 
-The `patworks.app` windows let a person choose by eye and
-hand back ordinary PATworks objects. Unattended scripts use the plain
-calls of the other modules.
+A person chooses by eye in a `patworks.app` window, which hands back
+ordinary PATworks objects. Unattended scripts use the plain calls.
 
 | Window | Use it to | `result(app)` holds |
 | --- | --- | --- |
 | `patworks.app.Data(data)` | look at raw spectra, cut axis ranges, exclude scans with a reason | `Data` (curated), `Curation` (what was left out, why), `SuggestedFirstStep` |
 | `patworks.app.Preprocessing(data)` | build a recipe on live spectra | `Recipe` (unfitted `Pipeline`), `Fitted`, `Processed`, `TestProcessed` |
 
-Preprocessing fits each step on calibration rows only. Splits, models,
-classifiers: [apps-modelling](apps-modelling.md); a whole workflow,
-Diagnostics, Validation: [apps-workflow](apps-workflow.md).
+Preprocessing fits each step on calibration rows only.
 
 `patworks.app.Data.pick(data)` opens the window and waits (never in an
 unattended script): it returns `result(app)` on **Use**, `[]` when
@@ -65,4 +62,3 @@ template = patworks.Pipeline([s.Recipe.Steps, {patworks.regression.PLS(NumCompon
 
 - Choosing a recipe by how tidy the spectra look: compare CV error.
 - Passing `s.Fitted` to cross-validation or `Recipe=`: pass `s.Recipe`.
-- Deleting unusual samples: exclude them in Data with a reason.

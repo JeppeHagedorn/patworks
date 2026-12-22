@@ -1,7 +1,5 @@
 # Readable, reproducible scripts
 
-Review a script against these rules; the example below follows all of them.
-
 ## The rules
 
 1. **Header** (comments): purpose, data (what, how many samples, units),
@@ -16,12 +14,11 @@ Review a script against these rules; the example below follows all of them.
    shuffles; draw your own random numbers from
    `RandStream("twister", Seed=settings.Seed)`.
 6. **Names say what a value is** (`rmsecv`, `calSpectra`; not `r`, `X2`).
-   Name errors RMSEC, RMSECV or RMSEP for how they were computed; print
-   units.
+   Print units.
 7. **Save what is needed to rerun**: `settings`, `results` and the fitted
    `model` in one MAT file; figures as files.
-8. **Plain code.** No `clear`, `clc` or `close all`; no `try`/`catch`
-   around analysis; no line the purpose does not need.
+8. **Plain code.** No `clear`, `clc`, `close all`, no `try`/`catch` around
+   analysis, no line without a purpose.
 9. **Comments say why, not what.**
 
 ## A script that follows the rules

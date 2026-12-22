@@ -1,9 +1,5 @@
 # Exploration: PCA scores and loadings
 
-Look at structure in spectra before (or without) a calibration: groups,
-trends, instrument or batch differences, odd samples. PCA summarises the
-spectra in a few components without reference values.
-
 ## PCA with plots
 
 ```matlab
@@ -32,8 +28,6 @@ components; `scoresPlot.Data.OutsideLimit` marks samples outside it.
 pca = model.Steps{end};   % the fitted PCA step
 explained = 100 * pca.ExplainedVarianceRatio;   % percent per component
 scores = transform(model, data);   % samples-by-components matrix
-scoreTable = table(data.SampleID, data.Samples.Instrument, scores(:, 1), scores(:, 2), ...
-    VariableNames=["SampleID" "Instrument" "PC1" "PC2"]);
 fprintf("PC1 to PC%d explain %.1f %% of the variance\n", numComponents, sum(explained));
 ```
 
@@ -49,8 +43,6 @@ projects other samples onto the same components.
   usually means baseline or scatter, band-shaped means chemistry.
 - Look at the raw spectra of samples far from the rest
   ([diagnostics](diagnostics.md) gives T² and Q limits for PCA too).
-
-For incomplete rows, see [missing-data](missing-data.md) before fitting.
 
 ## Mistakes to avoid
 

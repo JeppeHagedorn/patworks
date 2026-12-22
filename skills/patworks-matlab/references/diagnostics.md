@@ -18,23 +18,21 @@ model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
 
 map = patworks.plot.outlierMap(model, data, ColorBy="role");   % T2 vs Q, every row
 map.save("outlier-map.png");
-T = patworks.diagnostics.sampleDiagnostics(model, data, NJobs=1);
+[T, limits] = patworks.diagnostics.sampleDiagnostics(model, data, NJobs=1);
 flagged = T(T.ReducedT2 > 1 | T.ReducedQ > 1, :);   % each row vs its own limits
 writetable(flagged, "flagged-samples.csv");
 [~, worst] = max(T.Q);
 patworks.plot.contributions(model, data, T.SampleID(worst));   % wavelengths carrying its Q
 ```
 
-The map's T² line is the new-sample limit; `ReducedT2` holds calibration
-rows to their own, lower one. Quadrants: `good leverage` (T² high, often
-a range edge), `orthogonal outlier` (Q high), `bad leverage` (both: check
-first). Without `Role` give the map `Calibration=cal`. A narrow
+The map's T² line is the new-sample limit. Quadrants: `good leverage` (T²
+high, often a range edge), `orthogonal outlier` (Q high), `bad leverage`
+(both: check first). Without `Role` give the map `Calibration=cal`. A narrow
 contribution peak points to a band, a broad offset to baseline/scatter.
 
 ## One table per sample: sampleDiagnostics
 
 ```matlab
-[T, limits] = patworks.diagnostics.sampleDiagnostics(model, data, NJobs=1);
 suspect = T(T.Archetype ~= "inlier", :);
 calRows = T(T.Training, :);
 influential = calRows(calRows.NormalizedCooksD > 1, ["SampleID" "CooksDistance"]);
@@ -43,10 +41,10 @@ fprintf("Q limit %.3g, T2 limit %.3g\n", limits.QCritical, limits.T2Critical);
 
 One row per row of `data` (`Row`, `SampleID`, `Occurrence`, `Cohort`,
 `Training`, `Leverage`, `StudentizedResidual`, `T2`, `Q`, `CooksDistance`;
-scaled by their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
-1 = above; `Archetype`). Calibration rows alone set the limits.
+over their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
+1 = above; `Archetype`).
 
-- **Two T² limits.** Calibration rows are held to
+- **Two T² limits.** Calibration rows are held to the lower
   `limits.T2CalibrationLimit`, new rows to `limits.T2PredictionLimit`;
   `ReducedT2` uses the row's own (`T2Critical` = the calibration one).
 - **Cook's distance** (line 4/N) is for calibration rows only (new rows
@@ -57,8 +55,6 @@ scaled by their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
 - **Models**: PLS; also PCR, PLS-DA, RobustPLS, KernelPLS, with `NaN`
   where a statistic is undefined (`sampleDiagnosticsSupport(model)` says
   why). Others raise `patworks:diagnostics:UnsupportedModel`.
-
-In a window, with flags: [apps-workflow](apps-workflow.md).
 
 ## Check new samples without a plot
 
@@ -74,6 +70,4 @@ trusted = predictResiduals(t2Detector, test) <= t2Detector.PredictionLimit & ...
 - Deleting flagged samples without a reason: a flag is a question; check
   spectrum, reference and history, record the decision.
 - Reading Q and T² as facts: both change with preprocessing and LVs.
-- Judging a new row by Cook's distance, or a calibration row against the
-  prediction limit.
 - Using RMSEP after removing test samples that predicted badly.

@@ -32,8 +32,6 @@ For column means, learn the fill values separately inside each fold.
 Supply an unfitted estimator.
 
 ```matlab
-d = patworks.datasets.load("beer");
-cal = d.role("calibration");
 x = cal.X;
 x(1:6:end,101:108) = NaN;
 cv = patworks.modelSelection.imputedCrossValidate( ...
@@ -55,7 +53,8 @@ estimates. `crossValidate` keeps such folds and records `EMConverged`;
 A `Pipeline` passes NaN only when its first step (after a `FeatureSchema`)
 is a `FittedImputer` or a PCA, PLS or PLSDA with `MissingX="em"`. SNV and
 other steps reject NaN: put them after the imputer. Exported Python or Java
-has no TSR: an exported EM model rejects NaN, so deploy the imputer.
+has no TSR or PMP and rejects NaN for an EM model (non-converged: no export
+without `AllowNonconvergedEM=true`): deploy the imputer.
 
 ## Reference values are missing
 

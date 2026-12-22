@@ -5,8 +5,6 @@ description: Write MATLAB R2026b analysis scripts with PATworks - import, plot a
 
 # PATworks MATLAB
 
-For analysis scripts that *use* PATworks, not for changing PATworks itself.
-
 ## Pick the module
 
 Read the module for the main aim; add one only for another workflow the
@@ -64,5 +62,5 @@ fprintf("RMSEP %.3f %s\n",rmsep,cal.ResponseUnits(1));
 - Use the test set once. Name RMSEC, RMSECV, RMSEP with units. Report,
   never silently delete, unusual samples.
 - No `clear`, `close all`, `addpath(genpath(...))` or `import patworks.*`.
-  Check names with `help patworks.regression.PLS`. Join format strings
-  with `+`.
+  Check names with `help patworks.regression.PLS`; `patworks.doctor`
+  shows which PATworks copy MATLAB uses. Join format strings with `+`.

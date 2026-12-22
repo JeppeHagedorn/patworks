@@ -1,9 +1,8 @@
 # Validation: test sets and cross-validation designs
 <!-- table names: patworks.modelSelection -->
 
-For data without a test set, related samples (replicates, batches, time),
-or the honest error of a tuned model. First decide the independent unit
-(specimen, batch, day): it never sits on both sides of a split.
+First decide the independent unit (specimen, batch, day): it never sits on
+both sides of a split.
 
 ## Make a test set before anything is fitted
 
@@ -64,13 +63,10 @@ fprintf("Nested-CV RMSE %.3f %s\n", nested.Score, beer.ResponseUnits(1));
 ```
 
 Report `nested.Score` as the error of the procedure; run the search once
-on all calibration data for the model to use. Statistics per cohort in a
-window: [apps-workflow](apps-workflow.md).
+on all calibration data for the model to use.
 
 ## Mistakes to avoid
 
-- Random folds for replicates or batches: RMSECV may be optimistic.
 - Making the test set after looking at errors, or using it to choose
   settings; if it was seen first, say so.
-- Calling a CV score "RMSEP": RMSEP needs samples untouched by fitting.
 - Different folds for compared models: make `splits` once.
