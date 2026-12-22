@@ -57,7 +57,8 @@ def main():
         except ValueError as exc:
             parser.error(str(exc))
         return
-    print(f"Router {len(router)} characters. All skill text {sum(map(len, files.values()))}.")
+    # No sum over all modules: a task reads the router and one or two of them.
+    print(f"Router {len(router)} characters. Each module with the router:")
     for path, text in files.items():
         if path != "SKILL.md":
             print(f"{Path(path).stem:19} {len(router)+len(text):5d}  {text.splitlines()[0].lstrip('# ')}")

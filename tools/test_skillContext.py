@@ -71,3 +71,5 @@ class RoutingTableTest(unittest.TestCase):
                 self.assertGreater(scores[names.index(modules[0])], 0)
                 ranks = [1 + sum(other > s for other in scores) for s in scores]
                 self.assertLessEqual(ranks[names.index(modules[0])], 3)
+                for other in task.get("notModules", []):
+                    self.assertLess(scores[names.index(other)], scores[names.index(modules[0])])

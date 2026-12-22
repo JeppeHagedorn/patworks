@@ -153,7 +153,7 @@
     }
   ],
   "probeNote": "A task with probe=true asks for something the skill only points to (advanced.md). Its script is run and the outcome is printed, but it cannot fail the test: it measures where the skill ends.",
-  "routingOnlyNote": "Requests in routingOnly have no generated script yet: only the routing rule of SkillExamplesTest/trialTasksFindTheirModule checks them.",
+  "routingOnlyNote": "Requests in routingOnly have no generated script yet: only the routing rule of SkillExamplesTest/trialTasksFindTheirModule checks them. notModules lists modules the request could be mistaken for; their router rows must share fewer words with it than the main module's row.",
   "routingOnly": [
     {
       "id": "predictWithMissingBand",
@@ -175,6 +175,57 @@
       "id": "exportPython",
       "prompt": "Export my fitted beer extract model (SNV + PLS) as standalone Python code so the plant software can predict without MATLAB, with T2 and Q flags.",
       "modules": [
+        "exporting"
+      ],
+      "notModules": [
+        "reporting"
+      ]
+    },
+    {
+      "id": "exportJavaBundle",
+      "prompt": "Our historian runs Java and has no MATLAB. Export the fitted PLS model for it, with rows that IT can use to check the code after installation.",
+      "modules": [
+        "exporting"
+      ],
+      "notModules": [
+        "reporting"
+      ]
+    },
+    {
+      "id": "exportWithGaps",
+      "prompt": "The spectra on the line sometimes have missing channels (NaN). Fit a PLS model that copes with that and export it as Python code.",
+      "modules": [
+        "exporting",
+        "missing-data"
+      ]
+    },
+    {
+      "id": "exportReport",
+      "prompt": "Export the results of my PLS calibration as an HTML report for my manager.",
+      "modules": [
+        "reporting"
+      ],
+      "notModules": [
+        "exporting"
+      ]
+    },
+    {
+      "id": "saveForColleague",
+      "prompt": "Save my fitted model so that a colleague can load it in MATLAB next month and hand over the evidence that it still predicts the same.",
+      "modules": [
+        "reporting"
+      ],
+      "notModules": [
+        "exporting"
+      ]
+    },
+    {
+      "id": "saveAsCode",
+      "prompt": "Save my fitted calibration model as code that predicts on a computer without MATLAB.",
+      "modules": [
+        "exporting"
+      ],
+      "notModules": [
         "reporting"
       ]
     },

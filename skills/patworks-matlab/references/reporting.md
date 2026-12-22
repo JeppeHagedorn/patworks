@@ -57,23 +57,7 @@ step's settings).
 
 The third input is the test set (`[]` if none).
 
-## Export to Python or Java
-
-```matlab
-info = patworks.io.exportModel(model, tempname + ".py", CalibrationX=cal.X);
-disp(info.Operation)   % predict; CalibrationX adds assess (T2, Q, leverage flags)
-```
-
-`.java` writes Java (the file name is the class: capitalise it);
-`patworks.io.exportBundle(model, folder, probes)` adds check rows and
-verifiers. Exportable: PLS, PCR and PCA (with `assess`), MLR, SVR,
-LS-SVM, SVM-DA. The file holds every fitted parameter: share it only
-where the calibration data may go. A nonlinear SVR, LS-SVM or SVM-DA embeds
-training rows: refused unless `AllowTrainingData=true`.
-
-Exported code has no TSR or PMP: for NaN, start the pipeline with a
-`FittedImputer`. An EM model (`MissingX="em"`) that did not converge is
-refused unless `AllowNonconvergedEM=true`.
+To predict without MATLAB (Python or Java), see [exporting](exporting.md).
 
 ## What a hand-over needs
 
