@@ -5,6 +5,12 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **`near_limit` in exported `assess`** (`nearLimit` in Java): true when T²,
+  Q or leverage equals its limit up to rounding, where the flag may differ
+  between MATLAB, Python and Java. No flag changes. The handoff guide now
+  states that `assess` uses calibration percentiles, not the F and
+  Jackson-Mudholkar limits of the MATLAB windows, and how often each flags
+  new spectra.
 - **Missing data in Learn and the guides.** Two Learn lessons on the 40
   calibration beers (the published test beers stay untouched):
   `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction

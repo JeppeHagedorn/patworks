@@ -239,7 +239,10 @@ function lines = assessTemplate()
         "                                      for i in range(a))**2 for j in range(a))"
         "    _checked([t2, q, h])"
         "    lt, lq, lh = _DLimits"
-        "    return dict(output=_finish(x), t2=t2, q=q, leverage=h,"
+        "    # Advisory: a distance equals its limit up to rounding. No flag changes."
+        "    tol = (p+a+2)*2.220446049250313e-16"
+        "    near = any(abs(v-c) <= tol*max(v, c) for v, c in zip((t2, q, h), _DLimits))"
+        "    return dict(output=_finish(x), t2=t2, q=q, leverage=h, near_limit=near,"
         "                t2_limit=lt, q_limit=lq, leverage_limit=lh,"
         "                t2_flag=t2>lt, q_flag=q>lq, leverage_flag=h>lh,"
         "                outside_domain=t2>lt or q>lq or h>lh)"];

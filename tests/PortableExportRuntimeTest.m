@@ -183,6 +183,33 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
             testCase.verifySubstring(output, "FINITE");
             testCase.verifySubstring(output, "VALUEERROR Nonfinite input or intermediate result");
         end
+
+        function assessReportsADistanceAtItsLimit(testCase)
+            % Scores -2..2 have variance 2.5, so T2 = [1.6 .4 0 .4 1.6] and
+            % the median limit equals T2 of the second row. The flag stays
+            % a strict comparison; near_limit marks the tie.
+            X = [-2 0; -1 0; 0 1; 1 0; 2 0];
+            model = fit(patworks.decomposition.PCA(NumComponents=1), X);
+            base = fullfile(fileparts(testCase.Folder), "nearlimit");
+            mkdir(base);
+            module = fullfile(base, "scores.py");
+            info = patworks.io.exportModel(model, module, CalibrationX=X, Confidence=0.5);
+            testCase.verifyEqual(info.Domain.T2Limit, 0.4, AbsTol=1e-14);
+            runner = fullfile(base, "run_assess.py");
+            fid = fopen(runner, 'w');
+            testCase.assertGreaterThan(fid, 0);
+            fprintf(fid, '%s\n', ...
+                "import importlib.util, sys", ...
+                "spec = importlib.util.spec_from_file_location('m', sys.argv[1])", ...
+                "m = importlib.util.module_from_spec(spec)", ...
+                "spec.loader.exec_module(m)", ...
+                "print([m.assess(r)['near_limit'] for r in ([-1.0, 0.0], [5.0, 3.0])])");
+            fclose(fid);
+            [status, output] = system(char(PortableExportRuntimeTest.quote(testCase.Python) + " -I -B " + ...
+                PortableExportRuntimeTest.quote(runner) + " " + PortableExportRuntimeTest.quote(module)));
+            testCase.verifyEqual(status, 0, string(output));
+            testCase.verifySubstring(string(output), "[True, False]");
+        end
     end
 
     methods (Access = private)

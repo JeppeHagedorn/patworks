@@ -69,6 +69,7 @@ classdef RawSpectrumExportTest < matlab.unittest.TestCase
                 'def assess(row, metadata)');
             testCase.verifySubstring(fileread(fullfile(testCase.Folder,"Calibration.java")), ...
                 'Assessment assess(double[] row, Metadata metadata)');
+            testCase.verifySubstring(fileread(fullfile(testCase.Folder,"README.md")),'near_limit');
         end
 
         function diagnosticsAreExplicitAndNeedALatentModel(testCase)
