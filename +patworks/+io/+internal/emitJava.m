@@ -34,7 +34,8 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         "        }"
         "        return checked(y);"
         "    }"];
-    if any(ismember([steps.Kind],["snv","window","scatter","row"]))
+    raw = any(ismember([steps.Kind],["select","window","scatter","row"])) || ~isempty(domain);
+    if raw || any([steps.Kind]=="snv")   % rawHelpers calls flat too
         lines = [lines
             ""
             "    private static boolean flat(double[] x) {"
@@ -66,7 +67,7 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         signature = "    private static double[] ordered(double[] row) {";
         lines(1) = "// PATworks. Supply the fitted identity fields in Metadata.";
     end
-    if any(ismember([steps.Kind],["select","window","scatter","row"])) || ~isempty(domain)
+    if raw
         lines = [lines; ""; rawHelpers(); ""];
     end
     if any([steps.Kind]=="row")
@@ -283,8 +284,6 @@ function lines = assessTemplate()
         "        public final double t2, q, leverage;"
         "        public final double t2Limit = DLimits[0], qLimit = DLimits[1], leverageLimit = DLimits[2];"
         "        public final boolean t2Flag, qFlag, leverageFlag, outsideDomain;"
-        "        // Advisory: a distance equals its limit up to rounding. No flag changes."
-        "        public final boolean nearLimit;"
         ""
         "        private Assessment(double[] output, double t2, double q, double h) {"
         "            this.output = output;"
@@ -295,12 +294,6 @@ function lines = assessTemplate()
         "            qFlag = q > qLimit;"
         "            leverageFlag = h > leverageLimit;"
         "            outsideDomain = t2Flag || qFlag || leverageFlag;"
-        "            nearLimit = near(t2,t2Limit) || near(q,qLimit) || near(h,leverageLimit);"
-        "        }"
-        ""
-        "        private static boolean near(double v, double limit) {"
-        "            double tol = (DMean.length+DScoreScale.length+2)*Math.ulp(1.0);"
-        "            return Math.abs(v-limit) <= tol*Math.max(v,limit);"
         "        }"
         "    }"
         ""

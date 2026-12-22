@@ -244,6 +244,10 @@ function cases = latentModels(cases)
     m = fit(patworks.decomposition.PCA(NumComponents=2, Whiten=true), a);
     cases = add(cases, "AxesPCA", m, query, 'CalibrationX', a, 'ModelID', "analytical");
 
+    selected = fit(patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=1, End=2), ...
+        patworks.regression.PLS(NumComponents=1)}), a, a(:, 1));
+    cases = add(cases, "SelectedPLS", selected, query, 'ModelID', "selected");   % selection, no other raw step
+
     d = patworks.datasets.load("beer");
     train = d.role("calibration");
     holdout = d.role("test");

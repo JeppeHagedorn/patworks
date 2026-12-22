@@ -352,11 +352,10 @@ These are separate empirical limits, consistent with the final component of
 `patworks.diagnostics.latentDiagnostics` for T² and Q. In PCR without an
 intercept the score distance uses the fitted zero origin. Leverage still
 uses centred scores. A value strictly above any bound triggers review.
-`near_limit` (Python) or `nearLimit` (Java) is true when at least one
-distance equals its limit up to rounding. The limits are quantiles of the
-calibration distances, so a calibration spectrum can lie exactly on one, and
-its flag may then differ between MATLAB, Python and Java. Review such a
-spectrum as if it were flagged; `near_limit` itself changes no flag.
+The limits are quantiles of the calibration distances, so a calibration
+spectrum can lie exactly on one. Its flag may then differ between MATLAB,
+Python and Java by rounding; compare the distance with the limit before
+treating such a difference as a fault. New spectra practically never tie.
 The combined flag has no guaranteed false-alarm rate. Inspect the raw
 spectrum and the instrument before accepting or rejecting a result. A
 removed wavelength, a baseline removed by preprocessing or an earlier
@@ -379,8 +378,12 @@ calibration population (100 channels, 3 components, 95 % limits, 300 runs):
 | 60 | 9 % / 5 % | 28 % / 5 % |
 | 200 | 6 % / 5 % | 10 % / 4 % |
 
-Expect more flags from an exported model than from the Predict window on the
-same spectra. The exported `t2`, `q` and the matching `*_limit` are returned
+The direction depends on the data. In this simulation, with normally
+distributed scores and noise, the percentiles flag more new spectra; when the
+calibration distances have a long tail they can flag fewer. On the bundled
+beer data (40 calibration and 20 test spectra, PCA with 2 components, 95 %)
+the percentiles flag 4 test spectra and the parametric limits all 20, because
+the Q percentile is about three times the Jackson-Mudholkar limit. The exported `t2`, `q` and the matching `*_limit` are returned
 with the flags, so a receiving system can apply limits of its own.
 [Diagnostics](DIAGNOSTICS.md#which-limit-each-tool-uses) lists the limit of
 every tool.

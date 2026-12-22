@@ -22,7 +22,8 @@ function source = emitPython(steps, operation, width, schema,domain)
         "    checked.__name__, checked.__doc__ = f.__name__, f.__doc__"
         "    return checked"
         ""];
-    if any(ismember([steps.Kind],["snv","window","scatter","row"]))
+    raw = any(ismember([steps.Kind],["select","window","scatter","row"])) || ~isempty(domain);
+    if raw || any([steps.Kind]=="snv")   % rawHelpers calls flat too
         lines = [lines
             "def _flat(values):"
             "    # Constant up to the rounding of its own values."
@@ -47,7 +48,7 @@ function source = emitPython(steps, operation, width, schema,domain)
         entry = "_ordered";
         lines(1) = "# PATworks. Supply the fitted identity fields in the metadata dictionary.";
     end
-    if any(ismember([steps.Kind],["select","window","scatter","row"])) || ~isempty(domain)
+    if raw
         lines = [lines; ""; rawHelpers(); ""];
     end
     if any([steps.Kind]=="row")
@@ -239,10 +240,7 @@ function lines = assessTemplate()
         "                                      for i in range(a))**2 for j in range(a))"
         "    _checked([t2, q, h])"
         "    lt, lq, lh = _DLimits"
-        "    # Advisory: a distance equals its limit up to rounding. No flag changes."
-        "    tol = (p+a+2)*2.220446049250313e-16"
-        "    near = any(abs(v-c) <= tol*max(v, c) for v, c in zip((t2, q, h), _DLimits))"
-        "    return dict(output=_finish(x), t2=t2, q=q, leverage=h, near_limit=near,"
+        "    return dict(output=_finish(x), t2=t2, q=q, leverage=h,"
         "                t2_limit=lt, q_limit=lq, leverage_limit=lh,"
         "                t2_flag=t2>lt, q_flag=q>lq, leverage_flag=h>lh,"
         "                outside_domain=t2>lt or q>lq or h>lh)"];
