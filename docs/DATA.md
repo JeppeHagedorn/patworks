@@ -80,10 +80,10 @@ nothing with sets 1–3:
 
 ```matlab
 d = patworks.datasets.load("glucose");
-cal = d.where("Set", [1 2 3]);     % 26 batches
-test = d.where("Set", [4 5]);      % 11 other batches
-splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
-    Method="group", Groups=cal.Samples.Batch, NumFolds=5);
+oldBatches = d.where("Set", [1 2 3]);     % 26 batches
+newBatches = d.where("Set", [4 5]);       % 11 other batches
+splits = patworks.modelSelection.makeSplits(oldBatches.NumSamples, ...
+    Method="group", Groups=oldBatches.Samples.Batch, NumFolds=5);
 ```
 
 **Glucose: 58 references are means of two.** The file stores 786 rows, but 58

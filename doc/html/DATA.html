@@ -81,10 +81,10 @@ therefore tests batches the model has seen, and RMSECV is too low. Hold out
 whole batches instead; the batches of sets 4 and 5 make a test set that shares
 nothing with sets 1–3:</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
-cal = d.where(&quot;Set&quot;, [1 2 3]);     % 26 batches
-test = d.where(&quot;Set&quot;, [4 5]);      % 11 other batches
-splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
-    Method=&quot;group&quot;, Groups=cal.Samples.Batch, NumFolds=5);</code></pre>
+oldBatches = d.where(&quot;Set&quot;, [1 2 3]);     % 26 batches
+newBatches = d.where(&quot;Set&quot;, [4 5]);       % 11 other batches
+splits = patworks.modelSelection.makeSplits(oldBatches.NumSamples, ...
+    Method=&quot;group&quot;, Groups=oldBatches.Samples.Batch, NumFolds=5);</code></pre>
 <p><strong>Glucose: 58 references are means of two.</strong> The file stores 786 rows, but 58
 spectra occur twice, identical to the last digit and under the same
 <code>SampleID</code>. In 54 of these pairs the two references differ (median difference

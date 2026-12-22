@@ -45,7 +45,7 @@ classdef LearnValidationSheetsTest < matlab.unittest.TestCase
             for k = 1:numel(fields)
                 value = result.Metrics.(fields{k});
                 if isnumeric(value)
-                    testCase.verifyTrue(all(isfinite(value)), fields{k});
+                    testCase.verifyTrue(all(isfinite(value), 'all'), fields{k});
                 end
             end
             testCase.verifyGreaterThanOrEqual(proof.FigureCount, 4);
