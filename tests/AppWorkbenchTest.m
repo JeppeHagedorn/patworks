@@ -692,7 +692,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(details("model"), "RMSECV " + sprintf('%.4g', cv.Score));
             % RPDCV of the stored CV pairs, its denominator named.
             rpdcv = std(cv.PooledTruth) / cv.Score;
-            testCase.verifySubstring(details("model"), "RPD (SD/RMSE): RPDCV " + sprintf('%.4g', rpdcv));
+            testCase.verifySubstring(details("model"), "RPDCV " + sprintf('%.4g', rpdcv) + " | RPD = SD/RMSE");
             testCase.verifyEqual(table_.Status(table_.Stage == "model"), "done");
             % The plots are drawn from the stored curve and CV when shown.
             showView(wb, "script");
@@ -743,7 +743,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             stats = r.Statistics;
             now = patworks.app.Workbench(Workflow=accept(ws, "Validation", r), Visible="off");
             testCase.addTeardown(@() deleteIfValid(now));
-            expected = "RPD (SD/RMSE): " + strjoin(["RPDC " "RPDCV " "RPDP "] + compose("%.4g", stats.RPD.'), " · ");
+            expected = strjoin(["RPDC " "RPDCV " "RPDP "] + compose("%.4g", stats.RPD.'), " · ") + " | RPD = SD/RMSE";
             table_ = summary(now);
             testCase.verifySubstring(strjoin(table_.Details{table_.Stage == "model"}, " | "), expected);
             html = string(findall(now.Figure, 'Tag', 'SummaryText').Text);

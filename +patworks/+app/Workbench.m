@@ -2301,7 +2301,9 @@ function lines = modelDetails(ws)
     end
     ratios = modelRatios(ws);
     if ~isempty(ratios)
-        lines(end+1) = "RPD (SD/RMSE): " + strjoin(ratios, " · ");
+        % Two lines: with the definition in front, the last value wraps at 1024 px.
+        lines(end+1) = strjoin(ratios, " · ");
+        lines(end+1) = "RPD = SD/RMSE (reference SD of the same rows)";
     end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         lines(end+1) = "chosen after the test rows were seen";

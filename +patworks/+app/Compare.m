@@ -1710,7 +1710,10 @@ classdef Compare < patworks.app.internal.AppWindow
             obj.Views.Predicted = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
                 Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
                 YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, FixedHeader=true, ...
-                LegendLocation="northwest");
+                LegendLocation="corner");
+            % "corner" also sets the location once more after the first run
+            % makes the legend; without a change after that the box kept a
+            % size measured before its texts (45 px wide on Linux).
             obj.Views.Predicted.setDiagonal(true);
             obj.Axes.Predicted = obj.Views.Predicted.Axes;
             obj.own(obj.Views.Predicted);
