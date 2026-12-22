@@ -1,6 +1,6 @@
 # Exporting: run a model outside MATLAB
 
-Export when plant software must predict without MATLAB. For a colleague
+Export when software must predict without MATLAB. For a colleague
 who has MATLAB, save the model in a MAT file ([reporting](reporting.md)).
 
 ## One source file
@@ -21,10 +21,10 @@ pipeline: the code then takes raw spectra in calibration channel order.
 
 `CalibrationX` adds `assess` (output, T2, Q and leverage with limits and
 flags) to a final PLS, PCR or PCA. Give the raw training matrix (`cal.X`,
-not `cal`) in fit order. `LimitMethod="parametric"` uses the T2 and Q limits
-MATLAB applies to new samples, `"percentile"` (default) calibration
-percentiles, at `Confidence=0.95`. A flag asks for review; it is not a
-prediction uncertainty.
+not `cal`) in fit order. The T2 and Q limits are those MATLAB applies to
+new samples, at `Confidence=0.95`. If one is undefined the export stops
+(`patworks:io:ExportLimit`): fit fewer components. A PCR without intercept
+needs `LimitMethod="percentile"`. A flag asks for review.
 
 ## A bundle the receiver can check
 
@@ -58,7 +58,7 @@ javac Calibration.java Verify.java
 java -cp . Verify
 ```
 
-Python 3.8+ or JDK 8+ suffices. A mismatch exits with an error. A pass
+Python 3.8+ or JDK 8+ suffices. A mismatch is an error. A pass
 means agreement with MATLAB on the probes, not an accurate model.
 
 ## Call the code
@@ -87,8 +87,8 @@ the outputs only; PCA has `transform` instead, SVM-DA `decision` and
 | Model | PLS, PCR, PCA, MLR, SVR, LS-SVM, SVM-DA | PLS-DA, SIMCA, robust, kernel and local PLS, trees, networks, ensembles; single-precision PLS |
 | Step | row-wise preprocessing, PCA scores, scaling, variable selectors, a leading `FeatureSchema` | instrument transfer, filters across samples, smoothing re-tuned for each spectrum |
 
-An unsupported part stops the export (`patworks:io:UnsupportedExport`); no
-step is skipped. Try the export before you settle on a recipe.
+An unsupported part stops the export (`patworks:io:UnsupportedExport`).
+Try the export before you settle on a recipe.
 
 ## Gaps
 

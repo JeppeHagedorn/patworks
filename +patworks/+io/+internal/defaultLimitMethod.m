@@ -4,5 +4,5 @@ function method = defaultLimitMethod()
     %   option. It is set here only; the help and the guides state it.
     %
     %   See also patworks.io.exportModel, patworks.io.exportBundle
-    method = "percentile";
+    method = "parametric";
 end

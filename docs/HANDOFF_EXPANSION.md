@@ -367,8 +367,8 @@ PCA projection can hide a change. Check instrument health separately.
 
 | `LimitMethod` | T² limit | Q limit | Same flags as MATLAB for a new spectrum |
 |---|---|---|---|
-| `"percentile"` (default) | Percentile of the calibration T² | Percentile of the calibration Q | No |
-| `"parametric"` | F prediction limit (`HotellingT2`, `PredictionLimit`) | Jackson-Mudholkar limit (`QResiduals`) | Yes, for a complete spectrum: `sampleDiagnostics`, the Predict and Diagnostics windows (PLS, PCR); `HotellingT2` and `QResiduals` (PCA) |
+| `"parametric"` (default) | F prediction limit (`HotellingT2`, `PredictionLimit`) | Jackson-Mudholkar limit (`QResiduals`) | Yes, for a complete spectrum: `sampleDiagnostics`, the Predict and Diagnostics windows (PLS, PCR); `HotellingT2` and `QResiduals` (PCA) |
+| `"percentile"` | Percentile of the calibration T² | Percentile of the calibration Q | No |
 
 The windows and `sampleDiagnostics` give no T² or Q flag when a row has NaN,
 and the two detectors refuse such calibration rows. For a model calibrated
@@ -392,7 +392,7 @@ i = (1:24)';
 X = 1+sin(i/3)*cos((1:12)/3)+.5*cos(1.7*i)*sin((1:12)/4)+.05*sin(i*(1:12));
 fitted = fit(patworks.regression.PLS(NumComponents=2),X,sin(i/3));
 file = string(tempname)+".py";
-info = patworks.io.exportModel(fitted,file,CalibrationX=X,LimitMethod="parametric");
+info = patworks.io.exportModel(fitted,file,CalibrationX=X);   % LimitMethod="parametric"
 disp(info.Domain)
 ```
 
@@ -400,7 +400,8 @@ A parametric limit can be undefined: no residual variation is left in the
 calibration rows (as many components as the data have directions), or a PCR
 has `FitIntercept=false` and its scores are not centred. The export then
 stops with `patworks:io:ExportLimit`. It never writes a limit that would
-accept every spectrum.
+accept every spectrum. Fit fewer components or, for the PCR, refit with an
+intercept or export it with `LimitMethod="percentile"`.
 
 The calibration spectra shaped the model and therefore lie closer to it
 than new spectra do, so with few of them the percentiles are too tight for

@@ -26,9 +26,9 @@ function info = exportBundle(model,folder,probes,options)
     %   model the NaN must sit where fit imputed them; they are completed
     %   with ImputedValues (patworks:io:ExportCalibrationMissing otherwise).
     %   Defaults are [] and an empty struct.
-    %   LimitMethod chooses the T2 and Q limits: "percentile" takes them
-    %   from the calibration distances, "parametric" writes the limits
-    %   MATLAB applies to new samples (see Limits below). Only fitted
+    %   LimitMethod chooses the T2 and Q limits: "parametric" writes the
+    %   limits MATLAB applies to new samples (see Limits below),
+    %   "percentile" takes them from the calibration distances. Only fitted
     %   parameters and aggregate limits are exported for these checks. A
     %   flag calls for review. It does not measure prediction uncertainty
     %   or guarantee future coverage.
@@ -59,8 +59,8 @@ function info = exportBundle(model,folder,probes,options)
     %       CalibrationX        - raw training rows in fit order, for assess
     %                             (default [], no domain checks)
     %       CalibrationMetadata - metadata of CalibrationX (default struct())
-    %       LimitMethod         - T2 and Q limits of assess: "percentile"
-    %                             (default) or "parametric"
+    %       LimitMethod         - T2 and Q limits of assess: "parametric"
+    %                             (default) or "percentile"
     %       Confidence          - confidence of the T2, Q and leverage
     %                             limits (default 0.95)
     %       AllowTrainingData   - allow an export that embeds individual
@@ -69,7 +69,7 @@ function info = exportBundle(model,folder,probes,options)
     %                             imputation stopped at MaxIterations
     %                             (default false: patworks:io:NonconvergedEM)
     %
-    %   Limits: with LimitMethod="parametric" T2 is compared with the F
+    %   Limits: with LimitMethod="parametric" (default) T2 is compared with the F
     %   prediction limit and Q with the Jackson-Mudholkar limit, computed by
     %   the code of patworks.outliers.HotellingT2 (PredictionLimit) and
     %   QResiduals, so assess flags a new complete sample as
@@ -78,9 +78,10 @@ function info = exportBundle(model,folder,probes,options)
     %   limit, leverage limit). The export stops with
     %   patworks:io:ExportLimit when a parametric limit is undefined: no
     %   residual variation is left in the calibration rows, or a PCR has
-    %   FitIntercept=false. The leverage limit is a calibration percentile
-    %   with either method. The Domain field of the result names the rule
-    %   and value of each limit.
+    %   FitIntercept=false (export that PCR with LimitMethod="percentile").
+    %   The leverage limit is a calibration percentile with either method.
+    %   The Domain field of the result names the rule and value of each
+    %   limit.
     %
     %   Missing values: the generated code has no TSR or PMP, so an exported
     %   MissingX="em" model rejects NaN input. Only a leading mean, median

@@ -312,8 +312,8 @@ PCA projection can hide a change. Check instrument health separately.</p>
 <table>
 <thead><tr><th><code>LimitMethod</code></th><th>T² limit</th><th>Q limit</th><th>Same flags as MATLAB for a new spectrum</th></tr></thead>
 <tbody>
-<tr><td><code>&quot;percentile&quot;</code> (default)</td><td>Percentile of the calibration T²</td><td>Percentile of the calibration Q</td><td>No</td></tr>
-<tr><td><code>&quot;parametric&quot;</code></td><td>F prediction limit (<code>HotellingT2</code>, <code>PredictionLimit</code>)</td><td>Jackson-Mudholkar limit (<code>QResiduals</code>)</td><td>Yes, for a complete spectrum: <code>sampleDiagnostics</code>, the Predict and Diagnostics windows (PLS, PCR); <code>HotellingT2</code> and <code>QResiduals</code> (PCA)</td></tr>
+<tr><td><code>&quot;parametric&quot;</code> (default)</td><td>F prediction limit (<code>HotellingT2</code>, <code>PredictionLimit</code>)</td><td>Jackson-Mudholkar limit (<code>QResiduals</code>)</td><td>Yes, for a complete spectrum: <code>sampleDiagnostics</code>, the Predict and Diagnostics windows (PLS, PCR); <code>HotellingT2</code> and <code>QResiduals</code> (PCA)</td></tr>
+<tr><td><code>&quot;percentile&quot;</code></td><td>Percentile of the calibration T²</td><td>Percentile of the calibration Q</td><td>No</td></tr>
 </tbody>
 </table>
 <p>The windows and <code>sampleDiagnostics</code> give no T² or Q flag when a row has NaN,
@@ -335,13 +335,14 @@ confidence and limits it was exported with; they do not read <code>manifest.json
 X = 1+sin(i/3)*cos((1:12)/3)+.5*cos(1.7*i)*sin((1:12)/4)+.05*sin(i*(1:12));
 fitted = fit(patworks.regression.PLS(NumComponents=2),X,sin(i/3));
 file = string(tempname)+&quot;.py&quot;;
-info = patworks.io.exportModel(fitted,file,CalibrationX=X,LimitMethod=&quot;parametric&quot;);
+info = patworks.io.exportModel(fitted,file,CalibrationX=X);   % LimitMethod=&quot;parametric&quot;
 disp(info.Domain)</code></pre>
 <p>A parametric limit can be undefined: no residual variation is left in the
 calibration rows (as many components as the data have directions), or a PCR
 has <code>FitIntercept=false</code> and its scores are not centred. The export then
 stops with <code>patworks:io:ExportLimit</code>. It never writes a limit that would
-accept every spectrum.</p>
+accept every spectrum. Fit fewer components or, for the PCR, refit with an
+intercept or export it with <code>LimitMethod=&quot;percentile&quot;</code>.</p>
 <p>The calibration spectra shaped the model and therefore lie closer to it
 than new spectra do, so with few of them the percentiles are too tight for
 new samples, above all for Q. In a simulation of new spectra from the

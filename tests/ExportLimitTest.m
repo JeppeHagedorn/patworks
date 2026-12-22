@@ -12,7 +12,7 @@ classdef ExportLimitTest < matlab.unittest.TestCase
 
     properties (Constant)
         % The default of LimitMethod (patworks.io.internal.defaultLimitMethod).
-        DefaultMethod = "percentile"
+        DefaultMethod = "parametric"
     end
 
     properties (TestParameter)

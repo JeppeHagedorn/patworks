@@ -94,10 +94,10 @@ All notable changes to **PATworks** are documented in this file.
   nu-SVR, LS-SVM and SVM-DA, with a leading `FeatureSchema` for header and
   wavelength identity. With `CalibrationX`, PLS, PCA and PCR also export
   `assess` with T², Q and leverage limits and review flags.
-  `LimitMethod="parametric"` writes the T² prediction limit and the
-  Jackson-Mudholkar Q limit that `sampleDiagnostics` and the Predict and
-  Diagnostics windows apply to new samples; `"percentile"` (default) takes
-  both from the calibration distances. An undefined parametric limit stops
+  `LimitMethod="parametric"` (default) writes the T² prediction limit and
+  the Jackson-Mudholkar Q limit that `sampleDiagnostics` and the Predict and
+  Diagnostics windows apply to new samples; `"percentile"` takes both from
+  the calibration distances. An undefined parametric limit stops
   the export (`patworks:io:ExportLimit`), and the source, the report and
   `manifest.json` name the rule of every limit. A bundle adds a
   manifest, the probe rows with their MATLAB outputs and generated
