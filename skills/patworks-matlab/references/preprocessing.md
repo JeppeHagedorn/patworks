@@ -1,9 +1,8 @@
 # Preprocessing: correct spectra without leaking information
 <!-- table names: patworks.preprocessing -->
 
-Preprocessing removes variation unrelated to the analyte. A tidy-looking
-correction can also remove signal: compare recipes by cross-validated
-error, not by eye. Steps live in `patworks.preprocessing`.
+A tidy-looking correction can also remove signal: compare recipes by
+cross-validated error, not by eye. Steps live in `patworks.preprocessing`.
 
 ## The steps that cover most tasks
 
@@ -15,7 +14,7 @@ error, not by eye. Steps live in `patworks.preprocessing`.
 | Noise | `SavGol(Window=11, PolyOrder=2)` | no |
 | Offset or sloping baseline, overlapping bands | `SavGol(Window=15, PolyOrder=2, Derivative=1)` | no |
 | Curved baseline under peaks (Raman) | `AsLS(Lambda=1e5, Asymmetry=0.01)` | no |
-| An uninformative range | `RangeSelector(Start=400, End=1328)` (axis units) | no |
+| An uninformative range | `RangeSelector(Start=400, End=1328)` (axis values, not column numbers) | no |
 | Column means | `MeanCenter()` | yes |
 | Variables in different units | `StandardScaler()` | yes |
 
@@ -41,13 +40,11 @@ patworks.plot.spectra(cal, ColorBy="y", Title="Raw");
 patworks.plot.spectra(calOut, ColorBy="y", Title="After derivative and SNV", YLabel="Preprocessed signal");
 ```
 
-Transforming data yourself is for looking only; for a model, put steps and
-model in one pipeline.
+This is for looking only; for a model, put steps and model in one pipeline.
 
 ## Compare recipes by cross-validation
 
-Cross-validate each **unfitted** recipe plus model on the calibration set,
-with the same folds for all.
+Same folds for every **unfitted** recipe plus model.
 
 ```matlab
 recipes = struct( ...
@@ -77,10 +74,6 @@ number of LVs per recipe at the same time, see
 
 - **Preprocessing all samples, then cross-validating.** Steps marked "yes"
   learn from the samples they are tested on; RMSECV is too low.
-- `fitTransform` on the test set: fit on calibration, `transform` the test.
-- `fitTransform` with one output when you need the fitted step later.
-- Column numbers in `RangeSelector`: with a `SpectralData`, `Start` and
-  `End` are axis values (`d.window(low, high)` does the same up front).
 
 More steps exist (`ArPLS`, `SNIPBaseline`, `WhittakerFilter`, `PQN`,
 `HampelFilter`, ...): read `help patworks.preprocessing.<Name>` first.

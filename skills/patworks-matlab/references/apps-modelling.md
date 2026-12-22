@@ -50,7 +50,10 @@ eval(modelCode);   % model, fitted, cv
 isequal(fitted, m.Fitted)   % true
 ```
 
-The curve marks aids; nothing is chosen until you apply one.
+The curve marks aids; nothing is chosen until you apply one. In Compare,
+`runCrossValidation(app)` ranks and `selectRow(app, 1)` takes the best
+(until then `Recipe`, `Model`, `Fitted` and `CV` are `[]`). Model and
+Compare show RPD as SD/RMSE.
 
 ```matlab
 app = patworks.app.Explore(d, Visible="off");
@@ -64,11 +67,6 @@ c = result(app);   % c.Report.PerClass: sensitivity, specificity
 close(app)
 ```
 
-SIMCA may give a sample several classes or none. Then check the model:
-[apps-workflow](apps-workflow.md).
-
-## Mistakes to avoid
-
-- `acceptAsRanges` picks regions with every calibration sample: a CV on
-  them is optimistic.
-- Deleting samples selected in Explore: exclude them in Data, with a reason.
+SIMCA may give a sample several classes or none. `acceptAsRanges` (variable
+selection) picks regions with every calibration sample: a CV on them is
+optimistic.

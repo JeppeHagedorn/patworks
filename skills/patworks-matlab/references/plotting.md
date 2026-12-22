@@ -83,7 +83,6 @@ exportgraphics(combined, "scores-and-loadings.png", Resolution=300);
 
 ## Mistakes to avoid
 
-- `.save` on the array from `patworks.plot.preprocessing`: pick one element.
 - Only calibration points for a question about prediction: pass the test
   set to `predicted`.
 - Recolouring by hand. In every PATworks figure blue circles are

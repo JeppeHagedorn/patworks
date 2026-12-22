@@ -1,9 +1,7 @@
 # Advanced topics: where to look
 
-Examples for classification and calibration transfer. For the rest, **read
-the MATLAB help of the named function before writing code**
-(`help patworks.classification.SIMCA`): it lists the options and has a
-runnable example.
+For a function without an example here, **read its MATLAB help before
+writing code** (`help patworks.classification.SIMCA`).
 
 ## Classification (PLS-DA)
 
@@ -69,12 +67,10 @@ rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2
 | Blend end point | `patworks.monitoring.movingBlockSD` |
 | Method precision, agreement, reportable range | `patworks.validation.assessMethodPerformance` |
 | Three-way data (fluorescence EEM, batch × time × variable) | `patworks.multiway.PARAFAC`, `patworks.multiway.NPLS` |
-| Designed experiments, ASCA | `help patworks.doe` |
+| Designed experiments, ASCA | `help patworks.doe` (`help` lists any namespace) |
 | Target detection in images | `help patworks.detection` |
 | Click through a model interactively | `patworks.inspect(model, data)` |
 | Machine-readable summary of a fitted model | `patworks.diagnostics.summarizeWorkflow` |
-
-`help patworks.<namespace>` lists a namespace (`help patworks.preprocessing`).
 
 ## Rules that still apply
 

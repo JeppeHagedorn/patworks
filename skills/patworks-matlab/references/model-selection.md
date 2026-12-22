@@ -1,10 +1,6 @@
 # Model selection: latent variables and preprocessing
 
-Choose the number of PLS latent variables (LVs), choose between a few
-preprocessing recipes, or screen many: by cross-validation on the
-calibration set only, with the test set used once, after the choice.
-
-## Choose the number of latent variables
+## Choose the number of latent variables (LVs)
 
 ```matlab
 data = patworks.datasets.load("beer");
@@ -43,8 +39,8 @@ cross-validated predictions.
 
 ## Compare a few preprocessing recipes
 
-One struct element per recipe, turned by the factory into unfitted
-preprocessing; each recipe gets its own best number of LVs.
+The factory turns each struct element into unfitted preprocessing; each
+recipe gets its own best number of LVs.
 
 ```matlab
 recipes = struct( ...
@@ -61,14 +57,13 @@ fprintf("Chosen: %s with %d LVs, RMSECV %.3f %s\n", chosenRecipe, ...
 patworks.plot.candidates(comparison, cal, Labels=[recipes.Name]);   % one RMSECV curve per recipe
 ```
 
-Compare a handful of recipes you have a reason for. The lowest RMSECV of
-many is partly luck: a selection score, not the error to report.
+Compare a handful of recipes you have a reason for. The lowest RMSECV
+(`BestScore`) is partly luck: a selection score, not the error to report.
 Report RMSEP (or nested CV, see [validation](validation.md)).
 
 ## Screen many combinations
 
-`screenPLS` crosses stages of options with a range of LVs; `[]` in a stage
-skips it.
+`screenPLS` crosses stages of options with LVs; `[]` skips a stage.
 
 ```matlab
 stages = struct();
@@ -89,7 +84,6 @@ has a low RMSECV **and** a small RMSECV/RMSEC ratio, then the fewest LVs.
 ## Mistakes to avoid
 
 - `patworks.regression.PLS` inside the `plsPathSearch` factory.
-- Choosing LVs by the minimum RMSEC (it always falls) or by RMSEP.
-- Reporting `search.BestScore` as the final model's prediction error.
+- Choosing LVs by RMSEC or RMSEP.
 - Groups or batches: build `splits` with `Method="group"`
   ([validation](validation.md)) and pass the same `splits` here.

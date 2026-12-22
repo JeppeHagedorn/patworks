@@ -37,7 +37,7 @@ Keep private data local: a field list, the dimensions and the split policy are u
 | **Process monitoring, drift & reference-run replay** | `BatchMonitor`, `ResidualControlChart`, `kernelTwoSampleTest`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `traceRunPrediction` · [Monitoring](docs/MONITORING.md) |
 | **Export a fitted model to standalone Python or Java** | `patworks.io.exportModel`, `patworks.io.exportBundle` (verifiers; `assess` with T², Q and leverage flags; `AllowTrainingData`, `AllowNonconvergedEM`) · [Handoff](docs/HANDOFF_EXPANSION.md#export-a-fitted-model-to-python-or-java) |
 | **Apply a model to new data; compare recipes in a window** | `patworks.app.Predict`, `openPredict` and `importData` of `patworks.app.Workbench`, `patworks.app.Compare` · [Apps](docs/APPS.md) |
-| **Report RPD with its denominator** | `patworks.metrics.rpd` (SD/RMSE by default, `Denominator="sep"` for SD/SEP), `regressionStatistics` · [Validation](docs/VALIDATION.md) |
+| **Report RPD with its denominator** | `patworks.metrics.rpd` (SD/RMSE by default, `Denominator="sep"` for SD/SEP), `regressionStatistics`; SD/RMSE in the Model, Compare, Validation and Predict windows and the Workbench Summary · [Validation](docs/VALIDATION.md) |
 | **Check which PATworks copy MATLAB uses** | `patworks.doctor` · [Installation](docs/INSTALLATION.md) |
 | **Guided Live Editor lessons** | `beerPLSCalibration`, `beerPipelineScreening`, `cornCalibrationTransfer`, `beerInnerRelations`, `beerMissingBands`, `beerImputationCheck` · [Learn finder](docs/LEARN.md) · [Curriculum catalog](docs/LEARN_CURRICULUM.json) · [Learn opening guide](examples/learn/README.md) |
 
