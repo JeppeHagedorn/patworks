@@ -141,6 +141,13 @@ classdef ExportLimitTest < matlab.unittest.TestCase
             testCase.verifySubstring(java, "LIMIT_METHOD = ""parametric"";");
             testCase.verifySubstring(fileread(fullfile(folder, "verify.py")), "model.LIMIT_METHOD != 'parametric'");
             testCase.verifySubstring(fileread(fullfile(folder, "Verify.java")), """parametric"".equals(Calibration.LIMIT_METHOD)");
+            % The verifiers hold the rule themselves and never read the
+            % manifest, so their messages must not name it.
+            for program = ["verify.py" "Verify.java"]
+                text = string(fileread(fullfile(folder, program)));
+                testCase.verifySubstring(text, "Limit rule differs from the exported one");
+                testCase.verifyFalse(contains(text, "manifest"), program);
+            end
             testCase.verifySubstring(fileread(fullfile(folder, "README.md")), "Jackson-Mudholkar limit");
         end
 
@@ -149,10 +156,13 @@ classdef ExportLimitTest < matlab.unittest.TestCase
             gapped = X;
             gapped([3 50 101 177]) = NaN;
             % A leading imputer fills the raw rows; the limits are those of
-            % the filled rows, which sampleDiagnostics can take.
+            % the filled rows, which sampleDiagnostics can take; it refuses
+            % the raw ones (guide docs/HANDOFF_EXPANSION.md).
             model = fit(patworks.Pipeline({patworks.preprocessing.FittedImputer(Strategy="mean"), ...
                 patworks.regression.PLS(NumComponents=2)}), gapped, y);
             info = testCase.exported(model, CalibrationX=gapped, LimitMethod="parametric");
+            testCase.verifyError(@() matlabLimits(model, gapped, y, X(1:2, :), 0.95), ...
+                'patworks:diagnostics:MissingValues');
             filled = transform(model.Steps{1}, gapped);
             [t2, q] = matlabLimits(model, filled, y, X(1:2, :), 0.95);
             testCase.verifyEqual([info.Domain.T2Limit, info.Domain.QLimit], [t2.Limit, q.Limit], RelTol=1e-12);

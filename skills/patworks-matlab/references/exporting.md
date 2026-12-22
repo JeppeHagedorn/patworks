@@ -15,20 +15,20 @@ info = patworks.io.exportModel(model, "beer_model.py", CalibrationX=cal.X);
 disp(info.Operation)   % predict
 ```
 
-Python then uses `import beer_model`. `"BeerModel.java"` writes Java: the
-file name is the class name, so capitalise it. The file must be new. Export
-the whole fitted pipeline: the code then takes raw spectra in calibration
-channel order.
+Python then uses `import beer_model`. `"BeerModel.java"` writes the
+Java class `BeerModel`. The file must be new. Export the whole fitted
+pipeline: the code then takes raw spectra in calibration channel order.
 
 `CalibrationX` adds `assess` (output, T2, Q and leverage with limits and
 flags) to a final PLS, PCR or PCA. Give the raw training matrix (`cal.X`,
 not `cal`) in fit order. `LimitMethod="parametric"` uses the T2 and Q limits
-of the MATLAB windows, `"percentile"` (default) calibration percentiles, at
-`Confidence=0.95`. A flag asks for review.
+MATLAB applies to new samples, `"percentile"` (default) calibration
+percentiles, at `Confidence=0.95`. A flag asks for review; it is not a
+prediction uncertainty.
 
 ## A bundle the receiver can check
 
-This one also checks the wavelength axis and accepts gaps.
+This one checks the wavelength axis and accepts gaps.
 
 ```matlab
 axisInfo = struct("XAxis", cal.Axis, "XAxisUnits", cal.AxisUnits);
@@ -58,7 +58,7 @@ javac Calibration.java Verify.java
 java -cp . Verify
 ```
 
-Python 3.8 or JDK 8, or later, suffices. A mismatch exits with an error. A pass
+Python 3.8+ or JDK 8+ suffices. A mismatch exits with an error. A pass
 means agreement with MATLAB on the probes, not an accurate model.
 
 ## Call the code

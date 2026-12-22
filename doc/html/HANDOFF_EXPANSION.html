@@ -313,9 +313,14 @@ PCA projection can hide a change. Check instrument health separately.</p>
 <thead><tr><th><code>LimitMethod</code></th><th>T² limit</th><th>Q limit</th><th>Same flags as MATLAB for a new spectrum</th></tr></thead>
 <tbody>
 <tr><td><code>&quot;percentile&quot;</code> (default)</td><td>Percentile of the calibration T²</td><td>Percentile of the calibration Q</td><td>No</td></tr>
-<tr><td><code>&quot;parametric&quot;</code></td><td>F prediction limit (<code>HotellingT2</code>, <code>PredictionLimit</code>)</td><td>Jackson-Mudholkar limit (<code>QResiduals</code>)</td><td>Yes: <code>sampleDiagnostics</code>, the Predict and Diagnostics windows</td></tr>
+<tr><td><code>&quot;parametric&quot;</code></td><td>F prediction limit (<code>HotellingT2</code>, <code>PredictionLimit</code>)</td><td>Jackson-Mudholkar limit (<code>QResiduals</code>)</td><td>Yes, for a complete spectrum: <code>sampleDiagnostics</code>, the Predict and Diagnostics windows (PLS, PCR); <code>HotellingT2</code> and <code>QResiduals</code> (PCA)</td></tr>
 </tbody>
 </table>
+<p>The windows and <code>sampleDiagnostics</code> give no T² or Q flag when a row has NaN,
+and the two detectors refuse such calibration rows. For a model calibrated
+with gaps the exported limits are those of the filled calibration rows, and
+behind a <code>FittedImputer</code> <code>assess</code> fills a new spectrum before judging it. To
+compare in MATLAB, fill the rows first.</p>
 <p>The T² and Q distances are the same with both rules and equal MATLAB's; only
 the limits differ. The leverage limit is a calibration percentile with both
 rules, so <code>outside_domain</code> can be true for a spectrum that passes T² and Q.
@@ -324,7 +329,8 @@ residuals and the leverage limit from the calibration scores.
 <code>disp(info.Domain)</code> shows <code>LimitMethod</code>, the three limits and the rule of
 each (<code>T2LimitRule</code>, <code>QLimitRule</code>, <code>LeverageLimitRule</code>). The source, its
 constants <code>LIMIT_METHOD</code> and <code>CONFIDENCE</code>, and <code>manifest.json</code> carry the same
-record, and the verifiers check it.</p>
+record. <code>verify.py</code> and <code>Verify.java</code> check that the source has the rule,
+confidence and limits it was exported with; they do not read <code>manifest.json</code>.</p>
 <pre><code class="language-matlab">i = (1:24)&#x27;;
 X = 1+sin(i/3)*cos((1:12)/3)+.5*cos(1.7*i)*sin((1:12)/4)+.05*sin(i*(1:12));
 fitted = fit(patworks.regression.PLS(NumComponents=2),X,sin(i/3));

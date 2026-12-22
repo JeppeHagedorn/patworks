@@ -33,14 +33,15 @@ function [python,java] = bundleVerifier(info)
     pyRule = "";
     javaRule = "";
     if ~isempty(info.Domain)
-        % The source must carry the limit rule that the manifest names.
+        % The source must carry the limit rule it was exported with. The
+        % programs hold it themselves; they do not read manifest.json.
         confidence = compose("%.17g",info.Domain.Confidence);
         pyRule = join([
             "    if model.LIMIT_METHOD != '"+info.Domain.LimitMethod+"' or model.CONFIDENCE != "+confidence+":"
-            "        raise ValueError('Limit rule differs from manifest.json')"],newline)+newline;
+            "        raise ValueError('Limit rule differs from the exported one')"],newline)+newline;
         javaRule = join([
             "        if (!"""+info.Domain.LimitMethod+""".equals(Calibration.LIMIT_METHOD) || Calibration.CONFIDENCE != "+confidence+")"
-            "            throw new IllegalStateException(""Limit rule differs from manifest.json"");"],newline)+newline;
+            "            throw new IllegalStateException(""Limit rule differs from the exported one"");"],newline)+newline;
     end
     if info.Operation=="decision"
         p = join([

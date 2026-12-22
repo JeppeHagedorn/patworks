@@ -368,7 +368,13 @@ PCA projection can hide a change. Check instrument health separately.
 | `LimitMethod` | T² limit | Q limit | Same flags as MATLAB for a new spectrum |
 |---|---|---|---|
 | `"percentile"` (default) | Percentile of the calibration T² | Percentile of the calibration Q | No |
-| `"parametric"` | F prediction limit (`HotellingT2`, `PredictionLimit`) | Jackson-Mudholkar limit (`QResiduals`) | Yes: `sampleDiagnostics`, the Predict and Diagnostics windows |
+| `"parametric"` | F prediction limit (`HotellingT2`, `PredictionLimit`) | Jackson-Mudholkar limit (`QResiduals`) | Yes, for a complete spectrum: `sampleDiagnostics`, the Predict and Diagnostics windows (PLS, PCR); `HotellingT2` and `QResiduals` (PCA) |
+
+The windows and `sampleDiagnostics` give no T² or Q flag when a row has NaN,
+and the two detectors refuse such calibration rows. For a model calibrated
+with gaps the exported limits are those of the filled calibration rows, and
+behind a `FittedImputer` `assess` fills a new spectrum before judging it. To
+compare in MATLAB, fill the rows first.
 
 The T² and Q distances are the same with both rules and equal MATLAB's; only
 the limits differ. The leverage limit is a calibration percentile with both
@@ -378,7 +384,8 @@ residuals and the leverage limit from the calibration scores.
 `disp(info.Domain)` shows `LimitMethod`, the three limits and the rule of
 each (`T2LimitRule`, `QLimitRule`, `LeverageLimitRule`). The source, its
 constants `LIMIT_METHOD` and `CONFIDENCE`, and `manifest.json` carry the same
-record, and the verifiers check it.
+record. `verify.py` and `Verify.java` check that the source has the rule,
+confidence and limits it was exported with; they do not read `manifest.json`.
 
 ```matlab
 i = (1:24)';

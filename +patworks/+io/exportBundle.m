@@ -72,9 +72,10 @@ function info = exportBundle(model,folder,probes,options)
     %   Limits: with LimitMethod="parametric" T2 is compared with the F
     %   prediction limit and Q with the Jackson-Mudholkar limit, computed by
     %   the code of patworks.outliers.HotellingT2 (PredictionLimit) and
-    %   QResiduals, so assess flags a new sample as sampleDiagnostics and
-    %   the Predict and Diagnostics windows do. CalibrationX is needed for
-    %   both methods (Q limit, leverage limit). The export stops with
+    %   QResiduals, so assess flags a new complete sample as
+    %   sampleDiagnostics and the Predict and Diagnostics windows do (those
+    %   refuse rows with NaN). CalibrationX is needed for both methods (Q
+    %   limit, leverage limit). The export stops with
     %   patworks:io:ExportLimit when a parametric limit is undefined: no
     %   residual variation is left in the calibration rows, or a PCR has
     %   FitIntercept=false. The leverage limit is a calibration percentile
