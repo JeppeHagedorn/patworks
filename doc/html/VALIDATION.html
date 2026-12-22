@@ -70,9 +70,12 @@ patworks.plot.cvSchemes(g, [&quot;venetian&quot; &quot;contiguous&quot; &quot;ra
 <p><code>cvSchemes</code> draws one row per design, coloured by the fold in which each
 sample is tested. With <code>GroupBy</code>, each row label counts the batches that
 appear in both training and test of some split; for a grouped design that
-count must be zero. Here only <code>&quot;group&quot;</code> keeps the batches intact. (A label must also name
-independent material: batches 1 and 2 of this study <a href="DATA.html#load-a-bundled-study">share spectra and sample
-codes</a>.)</p>
+count must be zero. Here only <code>&quot;group&quot;</code> keeps the batches intact. The label must
+also name the independent material: this study has a <code>Set</code> column as well, and
+grouping by it would leave <a href="DATA.html#load-a-bundled-study">spectra of the same batches on both
+sides</a>. The lesson
+<a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/glucoseValidationDesign.m">Glucose validation design</a> shows
+what that does to RMSECV.</p>
 <ul>
 <li><strong>Groups</strong> are indivisible. Pass the same <code>Groups</code> vector to
 <code>crossValidate</code>, <code>gridSearch</code> or <code>nestedValidate</code> as well: they then reject

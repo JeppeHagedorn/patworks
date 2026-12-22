@@ -333,8 +333,8 @@ patworks.plot.stability(result, cal);</code></pre>
 <p>Plot predictions over time or sample order, per batch. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/trajectory.m">Source</a>.</p>
 <p><img src="../figures/gallery/trajectory.png" alt="trajectory"></p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;glucose&quot;);
-model = fit(patworks.regression.PLS(NumComponents=6), d.where(&quot;Batch&quot;, [1 2 3]));
-patworks.plot.trajectory(model, d.where(&quot;Batch&quot;, [4 5]), GroupBy=&quot;Batch&quot;);</code></pre>
+model = fit(patworks.regression.PLS(NumComponents=6), d.where(&quot;Set&quot;, [1 2 3]));
+patworks.plot.trajectory(model, d.where(&quot;Set&quot;, 5), GroupBy=&quot;Batch&quot;);</code></pre>
 <h2 id="transfer">transfer</h2>
 <p>Plot how transfer standards differ between two instruments. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/transfer.m">Source</a>.</p>
 <p><img src="../figures/gallery/transfer.png" alt="transfer"></p>

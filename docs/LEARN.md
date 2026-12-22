@@ -58,7 +58,7 @@ and [the glossary](GLOSSARY.md) to interpret unfamiliar statistics.
 | `open beerPredictionIntervals` | How wide is an honest interval (split conformal)? |
 | `open beerBootstrapUncertainty` | Which wavelengths matter beyond resampling noise; JaB+ intervals. |
 | `open beerPipelineScreening` | Screening preprocessing pipelines without leakage. |
-| `open glucoseMonitoring` | From calibration runs to monitoring new bioreactor runs. |
+| `open glucoseMonitoring` | From calibration batches to monitoring new bioreactor batches. |
 | `open coffeeClassification` | Classify the origin of brewed coffee with PLS-DA. |
 | `open tabletsCalibrationTransfer` | Which transfer method moves a tablet assay to a second instrument, and how many standards does it need? |
 | `open cornCalibrationTransfer` | Moving a moisture model from one instrument to another (DS, PDS). |

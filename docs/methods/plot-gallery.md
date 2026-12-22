@@ -564,8 +564,8 @@ Plot predictions over time or sample order, per batch. [Source](../../+patworks/
 
 ```matlab
 d = patworks.datasets.load("glucose");
-model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
-patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
+model = fit(patworks.regression.PLS(NumComponents=6), d.where("Set", [1 2 3]));
+patworks.plot.trajectory(model, d.where("Set", 5), GroupBy="Batch");
 ```
 
 ## transfer
