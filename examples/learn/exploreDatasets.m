@@ -63,7 +63,7 @@ patworks.plot.spectra(barley.role("calibration"), ColorBy=barley.ResponseNames(1
     Title="Barley: assayed spectra");
 %%
 %[text] ## 6. Process runs: glucose
-%[text] The glucose study has 728 spectra of 37 bioreactor batches (`Batch`) with a glucose reference each. Spectra of one batch resemble each other, so cross-validation should hold out whole batches; `glucoseMonitoring` shows how. The `Set` column is the group in which the batches were stored. It is no substitute for `Batch`: sets 1 and 2 hold the same batches.
+%[text] The glucose study has 728 spectra of 37 bioreactor batches (`Batch`) with a glucose reference each. Spectra of one batch resemble each other, so cross-validation should hold out whole batches; `glucoseMonitoring` shows how. The `Set` column is the group in which the batches were stored. It is no substitute for `Batch`: every batch of set 2 is also in set 1.
 glucose = patworks.datasets.load("glucose");
 groupsummary(unique(glucose.Samples(:, ["Set", "Batch"])), "Set")   % batches per set
 patworks.plot.spectra(glucose, ColorBy="Set", Summary="mean", Title="Glucose: mean spectrum per set");

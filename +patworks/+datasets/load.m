@@ -32,14 +32,14 @@ function data = load(name)
     %       copies with d.rows(~(d.Samples.Role == "transfer" &
     %       d.Samples.Instrument == 1)) or split by SampleID with group folds.
     %       glucose: Batch is the code that starts each SampleID, in lower
-    %       case. Sets 1 and 2 hold the same batches, so leaving out one of
-    %       them does not leave out a batch. The file stores 58 of its 786
-    %       spectra twice, 54 of them with two different references; load
-    %       returns each spectrum once with the mean of its references.
-    %       Samples.NumReferences is 2 for those rows, and
-    %       Info.AveragedReferences lists both references, their rows in
-    %       the file (loadStudy) and their sets. A spectrum stored in two
-    %       sets keeps the lower set number.
+    %       case. Every batch of set 2 is also in set 1, so leaving out
+    %       either set still trains on spectra of batches in that set. The
+    %       file stores 58 of its 786 spectra twice, 54 of them with two
+    %       different references; load returns each spectrum once with the
+    %       mean of its references. Samples.NumReferences is 2 for those
+    %       rows, and Info.AveragedReferences lists both references, their
+    %       rows in the file (loadStudy) and their sets. A spectrum stored
+    %       in two sets keeps the lower set number.
     %       The iris axis is the 1-based feature number (1-4).
     %
     %   Example:

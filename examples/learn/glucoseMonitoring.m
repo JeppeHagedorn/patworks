@@ -5,7 +5,7 @@
 %%
 %[text] ## 1. Load the batches
 %[text] `patworks.datasets.load("glucose")` returns all spectra in one `SpectralData`. The `Batch` column names the batch (`bio8018`, `bio8019`, ...), with about one spectrum per day. The `Set` column (1–5) is the group in which the batches were stored.
-%[text] **A set is not a batch.** Sets 1 and 2 hold spectra of the same batches, so only `Batch` tells which spectra belong together. Some spectra were stored twice, most of them with two different reference values; `load` returns each spectrum once with the mean of its references, and `d.Info.AveragedReferences` lists them.
+%[text] **A set is not a batch.** Every batch of set 2 is also in set 1, so only `Batch` tells which spectra belong together. Some spectra were stored twice, most of them with two different reference values; `load` returns each spectrum once with the mean of its references, and `d.Info.AveragedReferences` lists them.
 d = patworks.datasets.load("glucose");
 d
 batches = groupsummary(table(d.Samples.Batch, d.Y(:, 1), 'VariableNames', ["Batch", "Glucose"]), ...
@@ -89,7 +89,7 @@ learnResult = struct('Name', "glucoseMonitoring", 'Status', "passed", ...
 %[text] ## Recap
 %[text] - Spectra from one batch look alike, so cross-validation must hold out whole batches; random folds put near-twins on both sides and report an error that is too good.
 %[text] - The preprocessing is refitted inside every training fold, and `ScoreTolerance` picks the smallest model whose RMSECV is within an absolute tolerance of the best.
-%[text] - Batches set aside entirely stand in for future batches. Check that a label really names the batch: the sets of this study do not, because two of them hold the same batches.
+%[text] - Batches set aside entirely stand in for future batches. Check that a label really names the batch: the sets of this study do not, because two of them share batches.
 %[text] - In operation the model gives a predicted trajectory per batch; comparing it with the off-line references shows stretches where the predictions drift away.
 %%
 %[text] ## Try this

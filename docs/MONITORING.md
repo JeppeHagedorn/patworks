@@ -38,6 +38,8 @@ production.
 d = patworks.datasets.load("glucose").window(400, 1800);
 cal = d.where("Set", [1 2 3]);
 newBatches = d.where("Set", [4 5]);
+[~, timeOrder] = sort(newBatches.SampleID);   % batch code, then time stamp
+newBatches = newBatches.rows(timeOrder);
 
 template = patworks.Pipeline({ ...
     patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
@@ -50,8 +52,10 @@ patworks.plot.outlierMap(model, d, Calibration=cal, ColorBy="Set");
 ```
 
 `plot.trajectory` draws one line of predictions per batch against the row
-order (the data have no time column) with the reference values as hollow
-markers: a gap that grows along a batch is drift. `plot.outlierMap` plots each
+order, because the data have no `Time` column, with the reference values as
+hollow markers. Some batches are not stored in time order. Sorting by
+`SampleID`, which holds the batch code and a time stamp, puts each batch in
+time order, so a gap that grows along a batch is drift. `plot.outlierMap` plots each
 spectrum's T² against its Q with the 95 % limits set on the calibration
 batches. New spectra above the Q limit contain structure the model has not seen; spectra
 above the T² limit are extreme but well modelled.

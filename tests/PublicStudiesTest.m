@@ -203,11 +203,24 @@ classdef PublicStudiesTest < matlab.unittest.TestCase
             perSet = arrayfun(@(k) numel(unique(batch(set == k))), 1:5);
             testCase.verifyEqual(perSet, [22 21 4 9 2]);
             testCase.verifyEmpty(setdiff(batch(set == 2), batch(set == 1)));
+            testCase.verifyEqual(setdiff(batch(set == 1), batch(set == 2)), "bio8164");
             testCase.verifyNumElements(unique(batch(set <= 3)), 26);
             testCase.verifyNumElements(unique(batch(set >= 4)), 11);
             testCase.verifyEmpty(intersect(batch(set <= 3), batch(set >= 4)));
             testCase.verifyEqual(sum(d.Y), 13644.2, AbsTol=1e-8);
             testCase.verifyEqual([min(d.Y) max(d.Y)], [0.1 47.8], AbsTol=1e-12);
+        end
+
+        function glucoseSampleIDsSortBatchesIntoTimeOrder(testCase)
+            % docs/MONITORING.md and glucoseMonitoring sort the new batches
+            % by SampleID: two of them are not stored in time order.
+            d = patworks.datasets.load("glucose").where("Set", [4 5]);
+            testCase.verifyEqual(batchesOutOfOrder(d), ["bio8436"; "bio8438"]);
+            [~, order] = sort(d.SampleID);
+            d = d.rows(order);
+            testCase.verifyEmpty(batchesOutOfOrder(d));
+            batch = d.Samples.Batch;
+            testCase.verifyEqual(nnz(batch(1:end - 1) ~= batch(2:end)), 10);   % 11 unbroken blocks
         end
 
         function glucoseAveragedReferencesCanBeTraced(testCase)
@@ -325,4 +338,11 @@ classdef PublicStudiesTest < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeTextScalar');
         end
     end
+end
+
+function names = batchesOutOfOrder(d)
+    % Batches whose rows are not in the order of their time stamps.
+    stamp = extractAfter(d.SampleID, "_");
+    names = unique(d.Samples.Batch);
+    names = names(arrayfun(@(b) ~issorted(stamp(d.Samples.Batch == b)), names));
 end

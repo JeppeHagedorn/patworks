@@ -112,6 +112,24 @@ classdef LearnValidationSheetsTest < matlab.unittest.TestCase
             % whole batches, g/L).
             whole = w.rmsecv(w.designNames == "Whole batches");
             testCase.verifyLessThan(w.rmsecv(w.designNames ~= "Whole batches"), whole);
+            % The lesson says that a design can stop at the 12 LVs on offer
+            % (venetian blinds do with every recipe in Python).
+            limit = cellfun(@(s) s.AtUpperComponentLimit, w.searches);
+            testCase.verifyEqual(limit, w.lvs == 12);
+            testCase.verifyTrue(limit(w.designNames == "Venetian blinds"));
+            % "Try this": no block size keeps the batches whole, because sets
+            % 1 and 2 are stored apart (Python: 17 to 26 batches split).
+            [~, ~, code] = unique(batch);
+            for blockSize = [1 20 53 80 140]
+                plan = patworks.modelSelection.makeSplits(numel(batch), Method="venetian", ...
+                    NumFolds=5, BlockSize=blockSize);
+                fold = zeros(numel(batch), 1);
+                for k = 1:numel(plan)
+                    fold(plan(k).TestIndices) = k;
+                end
+                spread = accumarray(code, fold, [], @max) - accumarray(code, fold, [], @min);
+                testCase.verifyGreaterThanOrEqual(nnz(spread), 17);
+            end
             % The plotted out-of-fold predictions are the ones that gave the reported RMSECV.
             testCase.verifyEqual(patworks.metrics.rmse(w.cal.Y, w.honest.BestCV.OutOfFoldPredictions), ...
                 w.honest.BestScore, RelTol=1e-10);

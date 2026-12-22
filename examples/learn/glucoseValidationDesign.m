@@ -66,6 +66,7 @@ end
 comparison = table(designNames, sharedBatches, lvs, rmsecv, rmsep, rmsecv ./ rmsep, ...
     'VariableNames', ["Design", "BatchesSplit", "LVs", "RMSECV", "RMSEP_NewBatches", "Ratio"])
 %[text] Read the table row by row. Compare how much the RMSECV column varies with how much the RMSEP column does: when the designs choose similar models, what they change is mainly the error you report. A design that splits batches tends to report a small RMSECV, because its test spectra have neighbours from their own batch in training. Holding out whole batches asks the question the new batches ask.
+%[text] Read the LVs column with the search range in mind. A value of 12 is the largest number on offer (`AtUpperComponentLimit` of that search is true), so the design might have asked for more. Part of the agreement between the designs is this limit. In your own work, extend the range when the choice lands on it.
 %%
 %[text] ## 5. What grouping by set hides
 %[text] Leave one set out looks strict: it holds out large groups, and no set is on both sides. Split its error by the set that was tested, and compare it with the error of the same spectra when their whole batch was held out.
@@ -78,7 +79,7 @@ for k = 1:3
     setError(k, 2) = patworks.metrics.rmse(cal.Y(rows), honest.BestCV.OutOfFoldPredictions(rows));
 end
 table((1:3).', setError(:, 1), setError(:, 2), 'VariableNames', ["Set", "SetHeldOut", "BatchesHeldOut"])
-%[text] When set 1 or set 2 is held out, the other one keeps spectra of the same batches in training. The error of these two sets is then the error of filling gaps in known batches. Set 3 shares no batch with the others, so for it both columns are honest; they still differ, because leaving out the whole set also leaves out every batch of its kind. One pooled RMSECV mixes these two questions, and nothing in it tells you so. The label decides what is tested, so check it against the material, as in section 1.
+%[text] When set 1 or set 2 is held out, the other one keeps spectra of the same batches in training (all batches of set 2, and all but one small batch of set 1). The error of these two sets is then the error of filling gaps in known batches. Set 3 shares no batch with the others, so for it both columns are honest; they still differ, because leaving out the whole set also leaves out every batch of its kind. One pooled RMSECV mixes these two questions, and nothing in it tells you so. The label decides what is tested, so check it against the material, as in section 1.
 %%
 %[text] ## 6. What the leak looks like
 %[text] Out-of-fold predictions show the difference directly. Each spectrum is predicted by the model of the fold that held it out, so the scatter is the cross-validation itself; the card reports it as RMSECV. Compare whole batches held out with venetian blinds (every test spectrum has its neighbours in training).
@@ -96,7 +97,7 @@ newPrediction = predict(model, newBatches.X);
 patworks.plot.predicted(newPrediction, newBatches, Names="test", Title="New batches (sets 4 and 5)");
 fprintf("Whole batches held out: RMSECV %.3g with %d LVs; RMSEP on new batches %.3g\n", ...
     honest.BestScore, honest.BestNumComponents, patworks.metrics.rmse(newBatches.Y, newPrediction));
-%[text] The new batches are few, and another seed of the folds moves the RMSECV, so read both numbers as rough. What generalises is the principle: report the error of a design that mimics how the model will be used, and check that its groups are independent.
+%[text] The new batches are few, and another seed of the folds moves the RMSECV, so read both numbers as rough. Cross-validation also speaks only for batches like those in the calibration set: if new batches differ in a way that no calibration batch does, no fold design can warn you. What generalises is the principle: report the error of a design that mimics how the model will be used, and check that its groups are independent.
 
 learnResult = struct('Name', "glucoseValidationDesign", 'Status', "passed", ...
     'Metrics', struct('CalibrationSpectra', cal.NumSamples, 'NewBatchSpectra', newBatches.NumSamples, ...
@@ -113,9 +114,9 @@ learnResult = struct('Name', "glucoseValidationDesign", 'Status', "passed", ...
 %%
 %[text] ## Try this
 %[text] - Repeat section 4 with other seeds for the whole-batch folds, or leave out one batch at a time (`Method="loo", Groups=cal.Samples.Batch`). How much does the RMSECV move compared with the gap between the designs?
-%[text] - Give venetian blinds a block size: `Method="venetian", BlockSize=20` keeps 20 neighbouring spectra together. How large must a block be before RMSECV approaches the value for whole batches?
+%[text] - Give venetian blinds a block size: `Method="venetian", BlockSize=20` keeps 20 neighbouring spectra together. Does any block size up to 140 bring the RMSECV near the value for whole batches, and how many batches does it still split? (Sets 1 and 2 store the same batches far apart in the file.)
 %[text] - Keep every third spectrum only (`cal = cal.rows(1:3:cal.NumSamples)` after section 1). Does the gap between the designs widen or narrow when the spectra of a batch lie further apart in time?
-%[text] - Rotate the roles: calibrate on the batches of sets 3–5 and treat those of sets 1 and 2 as new. Does the RMSECV with whole batches held out still predict the RMSEP better than the other designs?
+%[text] - Rotate the roles: calibrate on the batches of sets 3–5 and treat those of sets 1 and 2 as new. Is the RMSECV of any design still near the RMSEP? What does that say about how well these calibration batches represent the others?
 
 %[appendix]{"version":"1.0"}
 %---
