@@ -86,6 +86,14 @@ classdef ScalingTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, normCase.expected, AbsTol=1e-14);
         end
 
+        function highNormOrderKeepsOrdinaryIntensities(testCase)
+            % 4e4^100 overflows and 4e-5^100 vanishes. The L100 norm of
+            % [3 4] is 4*(1 + 0.75^100)^(1/100), i.e. 4 to 14 digits.
+            model = patworks.preprocessing.VectorNormalizer(LNorm=100);
+            Y = model.fitTransform([3 4] .* [1e4; 1; 1e-5]);
+            testCase.verifyEqual(Y, repmat([0.75 1], 3, 1), AbsTol=1e-13);
+        end
+
         function normLeavesZeroRowsUndefined(testCase)
             model = patworks.preprocessing.VectorNormalizer();
 
