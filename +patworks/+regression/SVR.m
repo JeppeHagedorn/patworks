@@ -177,8 +177,7 @@ classdef SVR
             obj.XScale = ones(1, p);
             if obj.Scale
                 obj.XMean = mean(X, 1);
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
             standardized = (X - obj.XMean) ./ obj.XScale;
             obj.YMean = mean(Y, 1);

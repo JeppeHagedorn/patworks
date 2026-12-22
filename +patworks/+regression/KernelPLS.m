@@ -127,8 +127,7 @@ classdef KernelPLS < patworks.regression.internal.NativeRegressorBase
             obj.XMean = mean(X, 1);
             obj.XScale = ones(1, size(X, 2));
             if obj.Scale
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
             Z = (X - obj.XMean) ./ obj.XScale;
             obj.TrainingX = Z;

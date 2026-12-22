@@ -110,8 +110,7 @@ classdef (Abstract) LinearRegressor
             end
             obj.XScale = ones(1, p);
             if obj.Scale
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
             obj.XStd = obj.XScale;
             Z = (X - obj.XMean) ./ obj.XScale;

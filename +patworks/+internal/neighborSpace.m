@@ -19,9 +19,7 @@ function [geometry, Z] = neighborSpace(X, scale, distance, regularization)
         geometry.Mean = zeros(1, p);   % cosine similarity is not shift invariant
     end
     if scale
-        sd = std(X, 0, 1);
-        sd(sd == 0) = 1;
-        geometry.Scale = sd;
+        geometry.Scale = patworks.internal.columnSD(X);
     end
     Z = (X - geometry.Mean) ./ geometry.Scale;
     if distance == "mahalanobis"

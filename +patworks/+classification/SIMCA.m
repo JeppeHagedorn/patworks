@@ -243,10 +243,13 @@ end
 function model = fitClass(X, requested, settings)
     [n, p] = size(X);
     center = mean(X, 1);
+    % The mean of repeated decimals is off by rounding: centre a constant
+    % band exactly, so that a class of identical rows has rank zero.
+    [sd, constant] = patworks.internal.columnSD(X);
+    center(constant) = X(1, constant);
     scale = ones(1, p);
     if settings.Scale
-        scale = std(X, 0, 1);
-        scale(scale == 0) = 1;
+        scale = sd;
     end
     Z = (X - center) ./ scale;
 

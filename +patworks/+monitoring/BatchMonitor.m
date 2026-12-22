@@ -179,8 +179,7 @@ classdef BatchMonitor
                 end
                 obj.Axis=reshape(metadata.XAxis,1,[]);
             end
-            obj.ReferenceMean=mean(X,1); obj.ReferenceScale=std(X,0,1);
-            obj.ReferenceScale(obj.ReferenceScale==0)=1;
+            obj.ReferenceMean=mean(X,1); obj.ReferenceScale=patworks.internal.columnSD(X);
             Z=(X-obj.ReferenceMean)./obj.ReferenceScale;
             count=min([double(obj.NumComponents),n-1,p]);
             obj.Model=fit(patworks.decomposition.PCA(NumComponents=count),Z);
@@ -355,7 +354,7 @@ function [q,t2]=heldOutDistances(X,template,metadata,count,definedT2)
                     'Preprocessing refitted in a held-out fit must retain finite rows.');
             end
         end
-        center=mean(train,1); scale=std(train,0,1); scale(scale==0)=1;
+        center=mean(train,1); scale=patworks.internal.columnSD(train);
         model=fit(patworks.decomposition.PCA(NumComponents=min(count,size(train,2))),(train-center)./scale);
         [q(out),t2(out),defined]=distances(model,(test-center)./scale);
         if definedT2 && ~defined
