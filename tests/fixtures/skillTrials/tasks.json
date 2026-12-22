@@ -56,7 +56,7 @@
     },
     {
       "id": "batches",
-      "prompt": "The bundled glucose data come from 5 bioreactor runs. Build a PLS model for glucose with SNV where run 5 is held out as the test set and cross-validation leaves whole runs out. Choose the number of latent variables (at most 10) with that cross-validation. Save the chosen number, RMSECV, RMSEP and the fitted model in glucose_results.mat.",
+      "prompt": "The bundled glucose data come from 37 bioreactor batches stored in 5 sets. Build a PLS model for glucose with SNV where the batches of set 5 are held out as the test set and cross-validation leaves whole batches out. Choose the number of latent variables (at most 10) with that cross-validation. Save the chosen number, RMSECV, RMSEP and the fitted model in glucose_results.mat.",
       "modules": [
         "validation",
         "data",

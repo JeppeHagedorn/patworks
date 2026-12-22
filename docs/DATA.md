@@ -65,29 +65,46 @@ published with the data are in `Samples.Role`.
 | `corn` | NIR on instruments m5, mp5 and mp6; moisture, oil, protein, starch (80 samples per instrument, no Role) | `Instrument` |
 | `barley` | NIR 1100–2498 nm of milled barley. Role calibration (308, assayed) and unassayed (80, Y is NaN) | `Role`, `GrowthLocation` |
 | `straw` | Vis-NIR of wheat and barley straw. Role calibration (909) and unassayed (203, Y is NaN) | `Role` |
-| `glucose` | 786 bioreactor spectra (357–3085 cm⁻¹) in 5 batches, 58 of them stored twice; glucose (g/L) | `Batch` |
+| `glucose` | 728 bioreactor spectra (357–3085 cm⁻¹) of 37 batches in five sets; glucose (g/L) | `Batch`, `Set`, `NumReferences` |
 | `iris` | 150 flowers, 4 measured features (cm); axis = feature number 1–4 | `Class` |
 
-**Glucose: batches 1 and 2 are not independent.** 58 spectra are stored
-twice under the same `SampleID`. For 24 of them one copy is in batch 1 and
-the other in batch 2, and 54 have two different references (up to 7.9 g/L
-apart). The file does not say which reference is right. Each `SampleID` is a
-code and a time stamp (`bio8018_20190227-125654`). A code covers one to four
-weeks with about one spectrum per day, so it probably names one cultivation.
-All 22 codes of batch 1 also occur in batch 2, so leaving out batch 1 or 2
-tests spectra whose neighbours were in training, and RMSECV is too low. Batches
-3, 4 and 5 share no code or spectrum with any other batch. For a strict
-split, drop both copies and group by the code:
+**Glucose: group by `Batch`, not by `Set`.** Each `SampleID` is the batch
+code and a time stamp (`bio8018_20190227-125654`), with about one spectrum per
+day. `Batch` holds that code in lower case and without a suffix (`bio8125 ny`
+is batch `bio8125`). `Set` holds the label 1–5 stored with the data. It is not
+a batch: in the file, sets 1 and 2 hold spectra of the same 22 batches, and
+sets 3, 4 and 5 hold 4, 9 and 2 other batches. Leaving out set 1 or set 2
+therefore tests batches the model has seen, and RMSECV is too low. Hold out
+whole batches instead; the batches of sets 4 and 5 make a test set that shares
+nothing with sets 1–3:
 
 ```matlab
 d = patworks.datasets.load("glucose");
-[~, ~, position] = unique(d.Samples.SampleID);
-copies = accumarray(position, 1);
-once = d.rows(copies(position) == 1);                  % 670 spectra
-code = lower(extractBefore(once.Samples.SampleID, "_"));
-splits = patworks.modelSelection.makeSplits(once.NumSamples, ...
-    Method="group", Groups=code, NumFolds=5);
+cal = d.where("Set", [1 2 3]);     % 26 batches
+test = d.where("Set", [4 5]);      % 11 other batches
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, ...
+    Method="group", Groups=cal.Samples.Batch, NumFolds=5);
 ```
+
+**Glucose: 58 references are means of two.** The file stores 786 rows, but 58
+spectra occur twice, identical to the last digit and under the same
+`SampleID`. In 54 of these pairs the two references differ (median difference
+over the 58 pairs 0.4 g/L, largest 7.9 g/L, four above 2 g/L), and nothing in
+the file says which is right. `load` returns each spectrum once, at the place
+of its first copy, with the mean of its two references. `Samples.NumReferences`
+is 2 for these rows. `d.Info.AveragedReferences` lists, per averaged spectrum,
+its `SampleID`, both references, their sets and their rows in the file:
+
+```matlab
+averaged = d.Info.AveragedReferences;
+difference = abs(diff(averaged.References, 1, 2));
+averaged(difference > 2, :)        % the pairs that disagree most
+```
+
+For 24 spectra one copy is in set 1 and the other in set 2. They keep the
+lower number, so they are in set 1. (Batch `bio8164` then has no spectrum left
+in set 2.) `patworks.datasets.loadStudy("glucose")` still returns all 786 rows
+as stored, with the set number in `BatchID`.
 
 **Tablets: the instrument-1 transfer rows repeat calibration rows.** The 40
 instrument-1 `transfer` spectra are the same measurements as calibration

@@ -223,7 +223,8 @@ classdef SpectralDataTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(isnan(barley.role("calibration").Y)));
 
             glucose = patworks.datasets.load("glucose");
-            testCase.verifyEqual(unique(glucose.Samples.Batch).', 1:5);
+            testCase.verifyNumElements(unique(glucose.Samples.Batch), 37);
+            testCase.verifyEqual(unique(glucose.Samples.Set).', 1:5);
             testCase.verifyEqual(glucose.AxisName, "Wavenumber");   % cm^-1 axis, not a wavelength
             testCase.verifyEqual(glucose.Info.SignalLabel, "Raman intensity");
             testCase.verifyEqual(tablets.Info.SignalLabel, "Absorbance");

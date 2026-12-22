@@ -122,12 +122,16 @@ finite channels (`400:2:2496 nm`); detector endpoint `2498 nm` containing
 
 The PATworks author's own data (`XY_glc`), redistributed with PATworks. It is also distributed in the OneButtonChemometrics benchmark collection.
 
-Contains `786` vibrational spectra (`357:1:3085 cm⁻¹`, `2,729` channels)
-paired with reference glucose concentrations (`0.1–47.8 g/L`) in `5`
-batches (`BatchID` `1..5`). `58` spectra occur twice with the same `SampleIDs`
-entry, `54` of them with different references and `24` across batches 1 and 2.
-All `22` codes that start the sample IDs of these two batches occur in both.
-Splitting by `BatchID` alone therefore does not separate batches 1 and 2.
+The file holds `786` vibrational spectra (`357:1:3085 cm⁻¹`, `2,729` channels)
+of `37` bioreactor batches, paired with reference glucose concentrations
+(`0.1–47.8 g/L`). The code that starts each `SampleIDs` entry names the batch.
+`BatchID` (`1..5`) numbers sets of batches, not batches: sets 1 and 2 hold the
+same `22` batches, sets 3, 4 and 5 hold `4`, `9` and `2` others. `58` spectra
+are stored twice with the same `SampleIDs` entry, `54` of them with two
+different references and `24` with one copy in set 1 and one in set 2.
+`patworks.datasets.load("glucose")` returns `728` rows: each spectrum once, with
+the mean of its references, the batch as `Batch` and the set as `Set`.
+`patworks.datasets.loadStudy("glucose")` returns the file as stored.
 
 ## Provenance and conversion
 

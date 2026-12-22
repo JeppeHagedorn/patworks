@@ -271,7 +271,7 @@
         "dems/crossvaldemo.m",
         "dems/choosecompdemo.m"
       ],
-      "Objective": "Compare random, venetian, contiguous and leave-one-run-out designs on the same runs, let each choose its latent variables, and check every design against new runs.",
+      "Objective": "Compare random, venetian, contiguous, leave-one-set-out and whole-batch designs on the same batches, let each choose its latent variables, see what grouping by the wrong label hides, and check every design against new batches.",
       "File": "examples/learn/glucoseValidationDesign.m"
     },
     {

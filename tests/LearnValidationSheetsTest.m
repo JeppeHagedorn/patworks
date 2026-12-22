@@ -77,16 +77,26 @@ classdef LearnValidationSheetsTest < matlab.unittest.TestCase
             verifyPermutation(testCase, w.nullTest, 99);
         end
 
-        function glucoseRunWiseDesignNeverSharesARun(testCase)
+        function glucoseWholeBatchDesignNeverSharesABatch(testCase)
             w = runLesson("glucoseValidationDesign").Workspace;
             batch = w.cal.Samples.Batch;
-            testCase.verifyTrue(all(ismember(batch, [1 2 3])));
-            testCase.verifyTrue(all(ismember(w.newRuns.Samples.Batch, [4 5])));
-            testCase.verifyNumElements(w.byRun, 3);
-            for split = reshape(w.byRun, 1, [])
+            set = w.cal.Samples.Set;
+            testCase.verifyEqual([w.cal.NumSamples, w.newBatches.NumSamples], [569 159]);
+            testCase.verifyNumElements(unique(batch), 26);
+            testCase.verifyNumElements(unique(w.newBatches.Samples.Batch), 11);
+            testCase.verifyEmpty(intersect(batch, w.newBatches.Samples.Batch));
+            testCase.verifyNumElements(w.byBatch, 5);
+            for split = reshape(w.byBatch, 1, [])
                 testCase.verifyEmpty(intersect(batch(split.TrainIndices), batch(split.TestIndices)));
             end
-            testCase.verifyEqual(w.sharedRuns(4), 0);
+            testCase.verifyEqual(w.sharedBatches(w.designNames == "Whole batches"), 0);
+            % Leaving out a set keeps the sets whole and splits the 21
+            % batches that sets 1 and 2 share (counted in Python).
+            for split = reshape(w.bySet, 1, [])
+                testCase.verifyEmpty(intersect(set(split.TrainIndices), set(split.TestIndices)));
+            end
+            testCase.verifyEqual(w.sharedBatches(w.designNames == "Leave one set out"), 21);
+            testCase.verifyEqual(w.sharedBySets{:, :}, [22 21 0; 21 21 0; 0 0 4]);
             % Every design tests each calibration spectrum exactly once.
             names = fieldnames(w.designs);
             for k = 1:numel(names)
@@ -96,9 +106,40 @@ classdef LearnValidationSheetsTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(w.rmsecv > 0 & isfinite(w.rmsecv)));
             testCase.verifyTrue(all(w.rmsep > 0 & isfinite(w.rmsep)));
             testCase.verifyTrue(all(ismember(w.lvs, 1:12)));
+            % What the lesson teaches: designs that split batches report less
+            % (Python, first-derivative recipe, other fold seeds: 2.1 to 2.2
+            % random and venetian, 2.4 by set, 2.6 contiguous, 2.9 to 3.3
+            % whole batches, g/L).
+            whole = w.rmsecv(w.designNames == "Whole batches");
+            testCase.verifyLessThan(w.rmsecv(w.designNames ~= "Whole batches"), whole);
             % The plotted out-of-fold predictions are the ones that gave the reported RMSECV.
             testCase.verifyEqual(patworks.metrics.rmse(w.cal.Y, w.honest.BestCV.OutOfFoldPredictions), ...
                 w.honest.BestScore, RelTol=1e-10);
+            % The errors per set are those of the whole design.
+            counts = accumarray(set, 1);
+            pooled = sqrt(counts.' * w.setError.^2 / sum(counts));
+            testCase.verifyEqual(pooled, [w.setSearch.BestScore, w.honest.BestScore], RelTol=1e-10);
+        end
+
+        function glucoseMonitoringHoldsOutWholeBatches(testCase)
+            w = runLesson("glucoseMonitoring").Workspace;
+            batch = w.cal.Samples.Batch;
+            testCase.verifyEqual([w.cal.NumSamples, w.newBatches.NumSamples], [569 159]);
+            testCase.verifyNumElements(unique(batch), 26);
+            testCase.verifyNumElements(w.newBatchIDs, 11);
+            testCase.verifyEmpty(intersect(batch, w.newBatchIDs));
+            for split = reshape(w.batchSplits, 1, [])
+                testCase.verifyEmpty(intersect(batch(split.TrainIndices), batch(split.TestIndices)));
+            end
+            % Each new batch is one block of rows in time order.
+            stamp = extractAfter(w.newBatches.SampleID, "_");
+            [~, ~, position] = unique(w.newBatches.Samples.Batch);
+            testCase.verifyGreaterThanOrEqual(diff(position), 0);
+            for k = 1:11
+                testCase.verifyTrue(issorted(stamp(position == k)));
+            end
+            % Python (other fold seeds): 2.2 random, 2.9 to 3.2 whole batches, RMSEP 3.1 g/L.
+            testCase.verifyLessThan(w.shuffled.PooledScore, w.byBatch.PooledScore);
         end
 
         function beerSelectionUncertaintyStaysInsideTrainingRows(testCase)

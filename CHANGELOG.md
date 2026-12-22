@@ -347,13 +347,23 @@ All notable changes to **PATworks** are documented in this file.
 - Compare draws the legend of its predictions at its full size (its box cut
   through the text), and the Workbench Summary no longer breaks the RPDP
   value onto a second line at 1024 px.
-- **Glucose study described correctly.** Its five batches were called
-  independent fermentation runs. Batches 1 and 2 overlap: 24 spectra are
-  stored in both and all 22 sample codes of batch 1 recur in batch 2. In all,
-  58 spectra are stored twice, 54 of them with different references.
-  `patworks.datasets.load`, the data guide (with a strict split) and the two
-  glucose lessons now say so, and the lessons no longer claim that
-  leave-one-run-out is free of leakage here. The data are unchanged.
+- **Glucose study: real batches, each spectrum once (numerical results
+  change).** `patworks.datasets.load("glucose")` called the labels 1–5
+  batches. They are sets of batches: the code that starts each `SampleID` is
+  the batch, there are 37, and sets 1 and 2 hold the same 22. `Batch` now holds
+  that code ("bio8018"; text, one spelling) and the new `Set` the label 1–5,
+  so `where("Batch", [1 2 3])` becomes `where("Set", [1 2 3])`. The file also
+  stores 58 spectra twice, 54 of them with two different references (up to
+  7.9 g/L apart); `load` returns 728 rows instead of 786, each spectrum once
+  with the mean of its references. `Samples.NumReferences` and
+  `Info.AveragedReferences` say which rows were averaged and from what; a
+  spectrum stored in sets 1 and 2 keeps set 1. `glucose.mat` and the arrays of
+  `loadStudy("glucose")` are unchanged. Models, RMSECV and RMSEP on this study
+  differ from earlier versions, and an RMSECV grouped by the old label was too
+  low. The lessons `glucoseMonitoring` and `glucoseValidationDesign` hold out
+  whole batches; the second also shows what grouping by set hides, and uses
+  all spectra. The guides, help, usage skill, app gallery and tests group by
+  batch as well.
 - **Export of models fitted to data with gaps** (wave 5 integration
   review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
   PCA stage whose imputation stopped at `MaxIterations` (also one loaded

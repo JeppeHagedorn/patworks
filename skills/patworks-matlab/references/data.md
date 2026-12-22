@@ -18,7 +18,7 @@ test = data.role("test");
 | `beer` | Vis-NIR 400-2250 nm, 60 beers; original extract (% Plato) | `Role`: calibration (40), test (20) |
 | `tablets` | NIR 600-1898 nm, two instruments; `API` (mg) | `Role`: calibration (195), test (920), transfer (80); `Instrument` (1, 2), `Weight`, `Hardness` |
 | `corn` | NIR, 80 samples on three instruments; four responses | `Instrument` ("m5", "mp5", "mp6") |
-| `glucose` | 786 bioreactor spectra; glucose (g/L). Batches 1 and 2 share 24 spectra: drop repeated `SampleID`s and keep 1 and 2 together | `Batch` (1 to 5) |
+| `glucose` | 728 bioreactor spectra of 37 batches; glucose (g/L) | `Batch` ("bio8018", ...): hold out whole batches; `Set` (1 to 5): sets 1 and 2 share batches, sets 4 and 5 are other batches |
 | `barley`, `straw` | NIR; some samples not assayed (`Y` is `NaN`) | `Role`: calibration, unassayed |
 | `iris` | 150 flowers, 4 features; three classes | `Class` |
 

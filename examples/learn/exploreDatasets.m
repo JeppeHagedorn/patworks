@@ -63,10 +63,10 @@ patworks.plot.spectra(barley.role("calibration"), ColorBy=barley.ResponseNames(1
     Title="Barley: assayed spectra");
 %%
 %[text] ## 6. Process runs: glucose
-%[text] The glucose study has 786 bioreactor spectra in five batches (`Batch`) with a glucose reference each. Spectra of one batch resemble each other, so cross-validation should hold out whole batches; `glucoseMonitoring` shows how. Batches 1 and 2 are not independent of each other: 24 spectra are stored in both.
+%[text] The glucose study has 728 spectra of 37 bioreactor batches (`Batch`) with a glucose reference each. Spectra of one batch resemble each other, so cross-validation should hold out whole batches; `glucoseMonitoring` shows how. The `Set` column is the group in which the batches were stored. It is no substitute for `Batch`: sets 1 and 2 hold the same batches.
 glucose = patworks.datasets.load("glucose");
-groupsummary(glucose.Samples, "Batch")
-patworks.plot.spectra(glucose, ColorBy="Batch", Summary="mean", Title="Glucose: mean spectrum per run");
+groupsummary(unique(glucose.Samples(:, ["Set", "Batch"])), "Set")   % batches per set
+patworks.plot.spectra(glucose, ColorBy="Set", Summary="mean", Title="Glucose: mean spectrum per set");
 %%
 %[text] ## 7. Classes: iris
 %[text] Iris (Fisher 1936, UCI) is not spectral: four measurements in cm of 150 flowers in three species, stored in a `Class` column. It is small enough to check a classifier by hand.
@@ -85,12 +85,12 @@ patworks.plot.spectra(coffee, ColorBy="Class", Summary="mean", Title="Coffee: me
 learnResult = struct('Name', "exploreDatasets", 'Status', "passed", ...
     'Metrics', struct('Studies', n, 'TotalSpectra', sum(spectra), ...
         'BeerCalibration', cal.NumSamples, 'TabletsTest', tabletsTest.NumSamples, ...
-        'GlucoseRuns', numel(unique(glucose.Samples.Batch)), 'CoffeeSpectra', coffee.NumSamples));
+        'GlucoseBatches', numel(unique(glucose.Samples.Batch)), 'CoffeeSpectra', coffee.NumSamples));
 %%
 %[text] ## Recap
 %[text] - `patworks.datasets.load(name)` returns a `SpectralData` holding the spectra (samples in rows), their axis, the reference values, provenance and a `Samples` table with one row per spectrum.
 %[text] - `role`, `where`, `rows` and `window` return new objects in which spectra, references, sample information and axis stay aligned, so no separate index vector has to be kept in sync.
-%[text] - The `Samples` table records the structure that validation must respect: instruments, replicate sample codes and fermentation runs that belong together when splitting, and classes.
+%[text] - The `Samples` table records the structure that validation must respect: instruments, replicate sample codes and fermentation batches that belong together when splitting, and classes.
 %[text] - Data that `load` does not cover become a `SpectralData` in one call, and plots then read labels and units from the object.
 %%
 %[text] ## Try this

@@ -40,7 +40,7 @@ open exploreDatasets
 | [Beer prediction intervals](beerPredictionIntervals.m) | How wide is an honest interval (split conformal)? |
 | [Beer bootstrap uncertainty](beerBootstrapUncertainty.m) | Which wavelengths matter beyond resampling noise; JaB+ intervals. |
 | [Beer pipeline screening](beerPipelineScreening.m) | Screening preprocessing pipelines without leakage. |
-| [Glucose monitoring](glucoseMonitoring.m) | From calibration runs to monitoring new bioreactor runs. |
+| [Glucose monitoring](glucoseMonitoring.m) | From calibration batches to monitoring new bioreactor batches. |
 | [Coffee classification](coffeeClassification.m) | Classify the origin of brewed coffee with PLS-DA. |
 | [Tablet calibration transfer](tabletsCalibrationTransfer.m) | Which transfer method moves a tablet assay to a second instrument, and how many standards does it need? |
 | [Corn calibration transfer](cornCalibrationTransfer.m) | Moving a moisture model from one instrument to another (DS, PDS). |

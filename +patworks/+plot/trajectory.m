@@ -66,8 +66,8 @@ function h = trajectory(model, data, options)
     %
     %   Example:
     %       d = patworks.datasets.load("glucose");
-    %       model = fit(patworks.regression.PLS(NumComponents=6), d.where("Batch", [1 2 3]));
-    %       patworks.plot.trajectory(model, d.where("Batch", [4 5]), GroupBy="Batch");
+    %       model = fit(patworks.regression.PLS(NumComponents=6), d.where("Set", [1 2 3]));
+    %       patworks.plot.trajectory(model, d.where("Set", 5), GroupBy="Batch");
     %
     %       residuals = [0.2*randn(40, 1); 0.2*randn(20, 1) + 0.4];
     %       patworks.plot.trajectory(residuals, Chart="shewhart", ChartReference=1:40, ...

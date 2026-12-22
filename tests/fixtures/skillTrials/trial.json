@@ -15,15 +15,17 @@
     "batches": {
       "filesRead": [
         "SKILL.md",
+        "references/calibration.md",
         "references/data.md",
         "references/model-selection.md",
+        "references/preprocessing.md",
         "references/validation.md"
       ],
       "id": "batches",
       "model": "claude-haiku-5-5",
       "readOutsideSkill": [],
-      "scriptLines": 41,
-      "skillCharactersRead": 19042,
+      "scriptLines": 44,
+      "skillCharactersRead": 21945,
       "wroteScript": true
     },
     "calibrate": {

@@ -160,15 +160,15 @@
       "Authors": [
         "JeppeHagedorn (PATworks author)"
       ],
-      "Description": "Multi-run bioreactor vibrational spectra (786 measurements x 2729 wavenumbers, 357-3085 cm^-1) with reference glucose concentration (0.1-47.8 g/L) in five batches.",
-      "SplitDescription": "BatchID holds 5 batches. Batches 1 and 2 are not independent: all 22 codes that start their SampleIDs occur in both, and 24 spectra are stored in both. In all, 58 spectra occur twice with the same SampleID, 54 of them with different references. For a strict split drop the repeated SampleIDs and group by the code.",
+      "Description": "Bioreactor vibrational spectra (786 stored measurements x 2729 wavenumbers, 357-3085 cm^-1) of 37 batches with reference glucose concentration (0.1-47.8 g/L).",
+      "SplitDescription": "The code that starts each SampleID names the batch (37 batches). BatchID numbers five sets of batches: sets 1 and 2 hold the same 22 batches, sets 3, 4 and 5 hold 4, 9 and 2 others. 58 spectra are stored twice with the same SampleID, 24 of them across sets 1 and 2 and 54 with two different references. patworks.datasets.load returns the batch as Batch, the set as Set and each spectrum once with the mean of its references. Group validation by batch.",
       "SourceURL": "https://github.com/kris302/OneButtonChemometrics",
       "DownloadURL": "",
       "SourceSHA256": "1818b29605388054cd13d60c9b602be33f5b08727322de294576f516a4a5a904",
       "PublicDownloadVerified": false,
       "Citation": "Bioreactor glucose dataset (XY_glc) contributed by the PATworks author; also distributed in OneButtonChemometrics.",
       "Terms": "The author's own data, redistributed with PATworks for use with the toolbox.",
-      "Selection": "Preserve all 786 spectra, 2729 wavenumbers (357:1:3085 cm^-1), glucose references, and the BatchID vector.",
+      "Selection": "Preserve all 786 spectra, 2729 wavenumbers (357:1:3085 cm^-1), glucose references, SampleIDs and the BatchID vector (set number 1-5).",
       "File": "glucose.mat",
       "SHA256": "daf1ba540bdbf3b183972d997ae180f4238c08e010322f00e43b4f1f0fef3d24",
       "Bytes": 8962518,

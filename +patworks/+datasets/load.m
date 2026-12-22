@@ -20,8 +20,9 @@ function data = load(name)
     %       barley   Role calibration (308, assayed) and unassayed (80, Y NaN);
     %                GrowthLocation column
     %       straw    Role calibration (909) and unassayed (203, Y NaN)
-    %       glucose  786 bioreactor spectra in 5 batches (Batch column); batches
-    %                1 and 2 are not independent (see Notes)
+    %       glucose  728 bioreactor spectra of 37 batches (Batch column, e.g.
+    %                "bio8018"), stored in five sets (Set column, 1-5);
+    %                group by Batch, not by Set (see Notes)
     %       iris     150 samples, 4 measured features (axis 1:4), Class column
     %
     %   Notes:
@@ -30,11 +31,15 @@ function data = load(name)
     %       pool the two roles on instrument 1 in random K-fold CV; drop the
     %       copies with d.rows(~(d.Samples.Role == "transfer" &
     %       d.Samples.Instrument == 1)) or split by SampleID with group folds.
-    %       glucose: 58 spectra are stored twice under the same SampleID, 54
-    %       of them with different references and 24 with one copy in batch
-    %       1 and one in batch 2. The code that starts each SampleID also
-    %       recurs in both batches. For a strict split drop the repeated
-    %       SampleIDs and group by that code (docs/DATA.md shows how).
+    %       glucose: Batch is the code that starts each SampleID, in lower
+    %       case. Sets 1 and 2 hold the same batches, so leaving out one of
+    %       them does not leave out a batch. The file stores 58 of its 786
+    %       spectra twice, 54 of them with two different references; load
+    %       returns each spectrum once with the mean of its references.
+    %       Samples.NumReferences is 2 for those rows, and
+    %       Info.AveragedReferences lists both references, their rows in
+    %       the file (loadStudy) and their sets. A spectrum stored in two
+    %       sets keeps the lower set number.
     %       The iris axis is the 1-based feature number (1-4).
     %
     %   Example:
@@ -113,7 +118,12 @@ function data = load(name)
             n = size(s.X,1);
             data = stack({s.X}, {s.y}, strings(1,0), {ids(s,'SampleIDs',n,"")}, ...
                 s.XAxis, responseArgs(s, 1), common);
-            data = addColumn(data, 'Batch', double(s.BatchID(:)));
+            % A batch is the code that starts the SampleID ("bio8125 ny_..."
+            % is batch bio8125). The file's BatchID numbers five sets.
+            batch = lower(regexprep(data.Samples.SampleID, '^([A-Za-z]+\d+).*$', '$1'));
+            data = addColumn(data, 'Batch', batch);
+            data = addColumn(data, 'Set', double(s.BatchID(:)));
+            data = averageReferences(data);
         case "iris"
             n = size(s.X,1);
             classNames = string(s.ClassNames);
@@ -137,6 +147,23 @@ function data = load(name)
         info.SignalLabel = signal.(name);
         data = setInfo(data, info);
     end
+end
+
+function data = averageReferences(stored)
+    % One row per SampleID with the mean of its references. The copies of a
+    % spectrum are identical, so average leaves the spectra unchanged. The
+    % other columns come from the first stored row, which is the one in the
+    % lower set. Info lists both references of every averaged row.
+    data = average(stored);
+    samples = renamevars(data.Samples, "NumReplicates", "NumReferences");
+    [~, ~, spectrum] = unique(stored.Samples.SampleID, 'stable');
+    [sorted, order] = sort(spectrum);
+    twice = samples.NumReferences(sorted) == 2;
+    sourceRows = reshape(order(twice), 2, []).';
+    averaged = table(samples.SampleID(samples.NumReferences == 2), sourceRows, ...
+        reshape(stored.Y(sourceRows), [], 2), reshape(stored.Samples.Set(sourceRows), [], 2), ...
+        'VariableNames', {'SampleID', 'SourceRows', 'References', 'Sets'});
+    data = rebuild(data, samples, struct('AveragedReferences', averaged));
 end
 
 function data = stack(blocks, responses, roles, sampleIDs, axis, responseOptions, common)

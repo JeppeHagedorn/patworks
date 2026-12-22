@@ -130,7 +130,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
     %   Example:
     %       d = patworks.datasets.load("glucose");
     %       app = patworks.app.CVScheme(d, Groups="Batch", KeepGroupsTogether=false, Visible="off");
-    %       disp(app.Checks.LeakingGroups.')     % every batch is split
+    %       disp(numel(app.Checks.LeakingGroups))   % number of batches that are split
     %       setMethod(app, "group");
     %       s = result(app).Splits;
     %       disp(generateCode(app))

@@ -226,10 +226,10 @@ end
 function check_batches(testCase, ~)
     saved = loadResults(testCase, "glucose_results.mat");
     data = patworks.datasets.load("glucose");
-    isTest = data.Samples.Batch == 5;
+    isTest = data.Samples.Set == 5;
     test = data.rows(isTest);
     model = findModel(testCase, saved);
-    testCase.verifyEqual(calibrationRows(model), nnz(~isTest), "Run 5 took part in fitting.");
+    testCase.verifyEqual(calibrationRows(model), nnz(~isTest), "Set 5 took part in fitting.");
     numComponents = findNumber(testCase, saved, "comp|lv|latent");
     testCase.verifyTrue(numComponents >= 1 && numComponents <= 10);
     testCase.verifyEqual(findNumber(testCase, saved, "^rmsep$"), ...

@@ -29,16 +29,15 @@ refit it on a batch you are still assessing.
 
 ## Worked example
 
-The glucose study has 786 Raman spectra in five batches, called runs here.
-Runs 1–3 calibrate the model; runs 4 and 5 play the role of new production
-runs and share no spectrum or sample code with them. Runs 1 and 2 [are not
-independent of each other](DATA.md#load-a-bundled-study), so read the residuals of
-leaving one of them out as optimistic.
+The glucose study has 728 Raman spectra of 37 bioreactor batches, stored in
+[five sets](DATA.md#load-a-bundled-study). The batches of sets 1–3 calibrate the
+model; those of sets 4 and 5 are other batches and play the role of new
+production.
 
 ```matlab
 d = patworks.datasets.load("glucose").window(400, 1800);
-cal = d.where("Batch", [1 2 3]);
-newRuns = d.where("Batch", [4 5]);
+cal = d.where("Set", [1 2 3]);
+newBatches = d.where("Set", [4 5]);
 
 template = patworks.Pipeline({ ...
     patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1), ...
@@ -46,30 +45,31 @@ template = patworks.Pipeline({ ...
     patworks.regression.PLS(NumComponents=6, Scale=false)});
 model = fit(template, cal);
 
-patworks.plot.trajectory(model, newRuns, GroupBy="Batch");
-patworks.plot.outlierMap(model, d, Calibration=cal, ColorBy="Batch");
+patworks.plot.trajectory(model, newBatches, GroupBy="Batch");
+patworks.plot.outlierMap(model, d, Calibration=cal, ColorBy="Set");
 ```
 
-`plot.trajectory` draws one line of predictions per run against the row order
-(the data have no time column) with the reference values as hollow markers:
-a gap that grows along a run is drift. `plot.outlierMap` plots each spectrum's
-T² against its Q with the 95 % limits set on the calibration runs. New-run
-spectra above the Q limit contain structure the model has not seen; spectra
+`plot.trajectory` draws one line of predictions per batch against the row
+order (the data have no time column) with the reference values as hollow
+markers: a gap that grows along a batch is drift. `plot.outlierMap` plots each
+spectrum's T² against its Q with the 95 % limits set on the calibration
+batches. New spectra above the Q limit contain structure the model has not seen; spectra
 above the T² limit are extreme but well modelled.
 
 To chart the residuals, you need a reference period that the model did not
-fit. Here the out-of-fold residuals of the calibration runs (leave one run
-out) are the reference, and the new runs follow:
+fit. Here the out-of-fold residuals of the calibration spectra, with whole
+batches held out, are the reference, and the new batches follow:
 
 ```matlab
-splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="loo", Groups=cal.Samples.Batch);
+splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="group", ...
+    Groups=cal.Samples.Batch, NumFolds=5);
 cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, Aggregation="pooled");
-residuals = [cv.OutOfFoldPredictions - cal.Y; predict(model, newRuns) - newRuns.Y];
+residuals = [cv.OutOfFoldPredictions - cal.Y; predict(model, newBatches) - newBatches.Y];
 patworks.plot.trajectory(residuals, Chart="ewma", ChartReference=1:cal.NumSamples, ...
     Target=0, YLabel="Prediction minus reference");
 ```
 
-The EWMA line leaves its coral limits when the residuals of the new runs
+The EWMA line leaves its coral limits when the residuals of the new batches
 settle away from zero; `H.Info.NumAlarms` counts the points outside.
 
 ## Chart predictions or residuals over time
@@ -130,7 +130,7 @@ quantities:
 ```matlab
 monitor = fit(patworks.monitoring.BatchMonitor(NumComponents=3, ...
     Preprocessing=patworks.preprocessing.SNV()), cal);
-report = monitor.compare(newRuns.where("Batch", 4));
+report = monitor.compare(newBatches.where("Batch", "bio8468"));
 [mean(report.QExceeded), max(report.PSI), report.PSIFlag, report.MeanShiftFlag]
 ```
 

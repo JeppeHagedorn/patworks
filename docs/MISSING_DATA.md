@@ -106,6 +106,9 @@ channels, simulated gaps in 1 to 40 % of the cells, nested grouped
 validation) supports this order. The table gives the prediction error divided
 by that of mean filling, averaged over studies and gap fractions. A fit that did not
 converge was replaced by mean filling, and its share is in the last column.
+For glucose the folds held out sets, not single batches. Two of the five sets
+[hold the same batches](DATA.md#load-a-bundled-study), so its errors are
+optimistic for every method.
 
 | Gaps in the calibration spectra | New spectra | Interpolation | `PCAImputer` | `PLS(MissingX="em")` | `PCAImputer` fits replaced |
 | --- | --- | --- | --- | --- | --- |

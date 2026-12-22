@@ -154,25 +154,88 @@ classdef PublicStudiesTest < matlab.unittest.TestCase
             testCase.verifyEqual(unique(glc.BatchID), (1:5).');
         end
 
-        function glucoseRepeatedSpectraAreAsDocumented(testCase)
-            % docs/DATA.md and the help of load describe these repeats and
-            % the overlap of batches 1 and 2. Counted here from the file.
-            d = patworks.datasets.load("glucose");
-            [~, order] = sort(d.Samples.SampleID);
-            id = d.Samples.SampleID(order);
-            first = order(id(1:end - 1) == id(2:end));
-            second = order(find(id(1:end - 1) == id(2:end)) + 1);
+        function glucoseFileIsAsDocumented(testCase)
+            % The raw file: what docs/DATA.md and the help of load say about
+            % its repeated spectra and about sets 1 and 2. The numbers were
+            % counted from glucose.mat in Python, outside PATworks.
+            s = patworks.datasets.loadStudy("glucose");
+            [~, order] = sort(s.SampleIDs);
+            id = s.SampleIDs(order);
+            repeated = find(id(1:end - 1) == id(2:end));
+            first = order(repeated);
+            second = order(repeated + 1);
             testCase.verifyNumElements(unique([first; second]), 2 * 58);
-            testCase.verifyEqual(d.X(first, :), d.X(second, :));
-            testCase.verifyEqual(size(unique(d.X, 'rows'), 1), 786 - 58);
+            testCase.verifyEqual(s.X(first, :), s.X(second, :));
+            testCase.verifyEqual(size(unique(s.X, 'rows'), 1), 728);
+            set = double(s.BatchID(:));
+            testCase.verifyEqual(accumarray(set, 1).', [333 171 122 129 31]);
+            testCase.verifyEqual(nnz(set(first) == 1 & set(second) == 2), 24);
+            testCase.verifyEqual(nnz(set(first) ~= set(second)), 24);
+            difference = abs(s.y(first) - s.y(second));
+            testCase.verifyEqual(nnz(difference), 54);
+            testCase.verifyEqual(median(difference), 0.4, AbsTol=1e-12);
+            testCase.verifyEqual(max(difference), 7.9, AbsTol=1e-12);
+            testCase.verifyEqual(nnz(difference > 2 + 1e-9), 4);
+            code = extractBefore(lower(s.SampleIDs), 8);   % "bio" and four digits
+            testCase.verifyNumElements(unique(code), 37);
+            testCase.verifyEqual(unique(code(set == 1)), unique(code(set == 2)));
+            perSet = arrayfun(@(k) numel(unique(code(set == k))), 1:5);
+            testCase.verifyEqual(perSet, [22 22 4 9 2]);
+        end
+
+        function glucoseBatchesAreRealAndSpectraAreNotRepeated(testCase)
+            % load: Batch is the code of the SampleID, Set the stored label,
+            % one row per spectrum. Counts and sums from Python.
+            d = patworks.datasets.load("glucose");
+            testCase.verifyEqual([d.NumSamples, d.NumVariables], [728 2729]);
+            testCase.verifyNumElements(unique(d.SampleID), 728);
             batch = d.Samples.Batch;
-            testCase.verifyEqual(nnz(batch(first) ~= batch(second)), 24);
-            testCase.verifyEqual(nnz(d.Y(first) ~= d.Y(second)), 54);
-            testCase.verifyEqual(max(abs(d.Y(first) - d.Y(second))), 7.9, AbsTol=1e-12);
-            code = lower(extractBefore(d.Samples.SampleID, "_"));
-            testCase.verifyEqual(unique(code(batch == 1)), unique(code(batch == 2)));
-            testCase.verifyNumElements(unique(code(batch == 1)), 22);
-            testCase.verifyEmpty(intersect(code(batch >= 4), code(batch <= 3)));
+            set = d.Samples.Set;
+            testCase.verifyClass(batch, 'string');
+            testCase.verifyEqual(batch, extractBefore(lower(d.SampleID), 8));
+            [names, ~, position] = unique(batch);
+            testCase.verifyNumElements(names, 37);
+            % Smallest and largest batch, and one whose IDs read "bio8125 ny".
+            sizes = accumarray(position, 1);
+            testCase.verifyEqual(sizes(ismember(names, ["bio8125" "bio8164" "bio8287"])).', [16 7 35]);
+            testCase.verifyEqual([min(sizes) max(sizes)], [7 35]);
+            testCase.verifyEqual(accumarray(set, 1).', [306 141 122 128 31]);
+            perSet = arrayfun(@(k) numel(unique(batch(set == k))), 1:5);
+            testCase.verifyEqual(perSet, [22 21 4 9 2]);
+            testCase.verifyEmpty(setdiff(batch(set == 2), batch(set == 1)));
+            testCase.verifyNumElements(unique(batch(set <= 3)), 26);
+            testCase.verifyNumElements(unique(batch(set >= 4)), 11);
+            testCase.verifyEmpty(intersect(batch(set <= 3), batch(set >= 4)));
+            testCase.verifyEqual(sum(d.Y), 13644.2, AbsTol=1e-8);
+            testCase.verifyEqual([min(d.Y) max(d.Y)], [0.1 47.8], AbsTol=1e-12);
+        end
+
+        function glucoseAveragedReferencesCanBeTraced(testCase)
+            d = patworks.datasets.load("glucose");
+            s = patworks.datasets.loadStudy("glucose");
+            averaged = d.Info.AveragedReferences;
+            testCase.verifyEqual(height(averaged), 58);
+            testCase.verifyEqual(d.SampleID(d.Samples.NumReferences == 2), averaged.SampleID);
+            testCase.verifyEqual(accumarray(d.Samples.NumReferences, 1).', [670 58]);
+            for copy = 1:2
+                rows = averaged.SourceRows(:, copy);
+                testCase.verifyEqual(s.SampleIDs(rows), averaged.SampleID);
+                testCase.verifyEqual(s.y(rows), averaged.References(:, copy));
+                testCase.verifyEqual(double(s.BatchID(rows)), averaged.Sets(:, copy));
+            end
+            [~, row] = ismember(averaged.SampleID, d.SampleID);
+            testCase.verifyEqual(d.Y(row), sum(averaged.References, 2) / 2, AbsTol=1e-12);
+            testCase.verifyEqual(d.Samples.Set(row), min(averaged.Sets, [], 2));
+            testCase.verifyEqual(nnz(averaged.Sets(:, 1) ~= averaged.Sets(:, 2)), 24);
+            % One pair by hand: file rows 235 (25.0 g/L) and 254 (22.7 g/L).
+            one = averaged(averaged.SampleID == "bio8159_20200111-093207", :);
+            testCase.verifyEqual(one.SourceRows, [235 254]);
+            testCase.verifyEqual(d.Y(d.SampleID == one.SampleID), 23.85, AbsTol=1e-12);
+            % Every spectrum and every single reference is the stored one.
+            [~, source] = ismember(d.SampleID, s.SampleIDs);
+            testCase.verifyEqual(d.X, s.X(source, :));
+            single = d.Samples.NumReferences == 1;
+            testCase.verifyEqual(d.Y(single), s.y(source(single)));
         end
 
         function everyStudyIdentifiesBundledResourceAndOriginalCredit(testCase,studyName)

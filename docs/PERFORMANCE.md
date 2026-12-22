@@ -61,8 +61,9 @@ subsamples and folds, the same selections, and numbers that agree to about
 Speed-up is the time of the separate fits divided by the time of the
 batched computation; the difference is the largest relative difference of
 the main result over the four studies (tablets 655 × 650, beer 40 × 926,
-corn 80 × 700, glucose 786 × 2729). Measured in December 2026 on MATLAB
-Online, MATLAB 26.2.0.3468271 (R2026b) Update 2, 8 threads, with
+corn 80 × 700, glucose 786 × 2729: all rows of the file, of which `load` now
+returns 728). Measured in December 2026 on MATLAB Online, MATLAB
+26.2.0.3468271 (R2026b) Update 2, 8 threads, with
 `benchmarkFastPLS1(Quick=true)`: 40 resamples, 50 bootstrap replicates, 40
 permutations, 10 components, warmed `timeit`.
 

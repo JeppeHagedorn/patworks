@@ -7,8 +7,8 @@ both sides of a split.
 ## Make a test set before anything is fitted
 
 ```matlab
-data = patworks.datasets.load("glucose");   % 786 spectra, 5 batches
-isTest = data.Samples.Batch == 5;   % a whole batch held out
+data = patworks.datasets.load("glucose");   % 37 batches, stored in 5 sets
+isTest = data.Samples.Set == 5;   % two whole batches; no other set has them
 cal  = data.rows(~isTest);
 test = data.rows(isTest);
 ```
@@ -31,13 +31,13 @@ Record how the test set was made. Unrelated rows: a random holdout with
 ```matlab
 template = patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.regression.PLS(NumComponents=4)});
-groups = cal.Samples.Batch;
+groups = cal.Samples.Batch;   % the batch, not Set: sets 1 and 2 share batches
 splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="group", ...
-    Groups=groups, NumFolds=4);   % each fold holds out one whole batch
+    Groups=groups, NumFolds=4);   % each fold holds out whole batches
 cv = patworks.modelSelection.crossValidate(template, cal, Splits=splits, Groups=groups);
 model = fit(template, cal);
 rmsep = patworks.metrics.rmse(test.Y, predict(model, test));
-fprintf("RMSECV (leave-batch-out) %.2f, RMSEP (batch 5) %.2f %s\n", cv.Score, rmsep, cal.ResponseUnits(1));
+fprintf("RMSECV (whole batches out) %.2f, RMSEP (set 5) %.2f %s\n", cv.Score, rmsep, cal.ResponseUnits(1));
 patworks.plot.splits(splits, cal, GroupBy="Batch");   % which samples each fold tests
 ```
 
