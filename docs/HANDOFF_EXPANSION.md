@@ -352,10 +352,38 @@ These are separate empirical limits, consistent with the final component of
 `patworks.diagnostics.latentDiagnostics` for T² and Q. In PCR without an
 intercept the score distance uses the fitted zero origin. Leverage still
 uses centred scores. A value strictly above any bound triggers review.
+`near_limit` (Python) or `nearLimit` (Java) is true when at least one
+distance equals its limit up to rounding. The limits are quantiles of the
+calibration distances, so a calibration spectrum can lie exactly on one, and
+its flag may then differ between MATLAB, Python and Java. Review such a
+spectrum as if it were flagged; `near_limit` itself changes no flag.
 The combined flag has no guaranteed false-alarm rate. Inspect the raw
 spectrum and the instrument before accepting or rejecting a result. A
 removed wavelength, a baseline removed by preprocessing or an earlier
 PCA projection can hide a change. Check instrument health separately.
+
+**These are not the limits of the MATLAB windows.** `assess` compares with
+percentiles of the calibration distances, while
+`patworks.outliers.HotellingT2`, `patworks.diagnostics.sampleDiagnostics` and
+the Predict and Diagnostics windows compare T² with the F prediction limit
+and Q with the Jackson-Mudholkar limit. The distances agree; the flags need
+not. The calibration spectra shaped the model and therefore lie closer to it
+than new spectra do, so with few of them the percentiles are too tight for
+new samples, above all for Q. In a simulation of new spectra from the
+calibration population (100 channels, 3 components, 95 % limits, 300 runs):
+
+| Calibration spectra | T² flags: percentile / F | Q flags: percentile / Jackson-Mudholkar |
+|---|---|---|
+| 20 | 19 % / 5 % | 81 % / 20 % |
+| 30 | 13 % / 5 % | 60 % / 11 % |
+| 60 | 9 % / 5 % | 28 % / 5 % |
+| 200 | 6 % / 5 % | 10 % / 4 % |
+
+Expect more flags from an exported model than from the Predict window on the
+same spectra. The exported `t2`, `q` and the matching `*_limit` are returned
+with the flags, so a receiving system can apply limits of its own.
+[Diagnostics](DIAGNOSTICS.md#which-limit-each-tool-uses) lists the limit of
+every tool.
 
 Without `CalibrationX`, the exported model exposes its ordinary prediction
 or transform operation. It makes no claim about applicability. A request
@@ -412,8 +440,8 @@ report, `info.EM` and `manifest.json` list every EM stage with `Converged`,
 |---|---|---|
 | Channel selection | RangeSelector, IndexSelector and the nine native feature selectors | Nonempty fitted masks, in the fitted order |
 | Scaling | MeanCenter, StandardScaler, MinMaxScaler, BlockScaler, ParetoScaler, VastScaler, PoissonScaler, GroupCenter, FeatureModeScaler | GroupCenter requires centroid mode. Within-group centring needs the row's group label. |
-| Normalization | SNV, SubsetSNV, CenteredVectorNormalizer, RangeNormalizer, VectorNormalizer, RNV, VSN, PQN, PeakNormalizer, BandNormalizer | A flat interval may reject a row or produce zeros according to the fitted policy. |
-| Scatter and nuisance correction | MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC | Use the original reference and learned weights. Unresolved scatter slopes and nonpositive path lengths fail. |
+| Normalization | SNV, SubsetSNV, CenteredVectorNormalizer, RangeNormalizer, VectorNormalizer, RNV, VSN, PQN, PeakNormalizer, BandNormalizer | A flat interval may reject a row or produce zeros according to the fitted policy; flat means constant up to rounding, by the same rule in MATLAB, Python and Java. |
+| Scatter and nuisance correction | MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC | Use the original reference and learned weights. Flat spectra, unresolved scatter slopes and nonpositive path lengths fail (MATLAB warns and returns NaN rows for MSC and EMSC). |
 | Smoothing and derivatives | SavGol, MeanFilter, MedianFilter, ModifiedSincFilter, GaussianSmoother, LOWESSSmoother, WhittakerFilter, PSplineSmoother, NorrisWilliamsDerivative, SIMCADerivative | Filters run along channels. Use cropped SIMCA, nonrobust LOWESS and a fixed or calibration-selected smoothing penalty. |
 | Baselines | ConstantBaseline, LinearBaseline, PolynomialBaseline, ReferenceBaseline, RubberbandBaseline, SplineBaseline, SNIPBaseline, TopHatBaseline, IModPolyBaseline, BackgroundFit, AirPLS, ArPLS, AsLS | Use the banded solver for reweighted methods. BackgroundFit requires one background, polynomial or no baseline, and asymmetry strictly between zero and one. |
 | Signal processing | NonNegativeClip, IntensityConverter, HampelFilter, WaveletDenoiser, FittedImputer, SpectralBandFeatures | Fit the imputer first (after an optional FeatureSchema) with mean, median or constant replacement. Only NaN marks a missing measurement. For band features supply a leading FeatureSchema with the fitted axis. |

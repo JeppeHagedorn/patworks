@@ -67,7 +67,8 @@ classdef SubsetSNV < patworks.Transformer
     methods (Hidden)
         function [Y, d] = normalizeRows(obj, X)
             [spread, location] = std(X(:, obj.Indices), 0, 2);
-            flat = spread == 0;
+            flat = patworks.preprocessing.internal.flatRows(X(:, obj.Indices));
+            spread(flat) = 0;
             if nargout < 2 && any(flat) && obj.ZeroScale == "error"
                 error('patworks:preprocessing:ZeroNormalizationScale', ...
                     'Selected spectral variables have zero spread.');

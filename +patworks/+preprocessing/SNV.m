@@ -11,8 +11,10 @@ classdef SNV < patworks.Transformer
     %
     %   Notes:
     %       Uses the population standard deviation (divide by p, not p - 1);
-    %       SubsetSNV uses p - 1. A flat spectrum gives NaN, with a warning;
-    %       fit needs at least two variables (patworks:preprocessing:TooFewFeatures).
+    %       SubsetSNV uses p - 1. A flat spectrum (constant up to
+    %       rounding) gives NaN, with the warning
+    %       patworks:preprocessing:FlatSpectrum; fit needs at least two
+    %       variables (patworks:preprocessing:TooFewFeatures).
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -38,11 +40,14 @@ classdef SNV < patworks.Transformer
     methods (Hidden)
         function [Y, d] = normalizeRows(~, X)
             [rowSpread, rowMean] = std(X, 1, 2);
-            if nargout < 2 && any(rowSpread == 0)
+            flat = patworks.preprocessing.internal.flatRows(X);
+            rowSpread(flat) = 0;
+            if nargout < 2 && any(flat)
                 warning('patworks:preprocessing:FlatSpectrum', ...
                     'Standard deviation is zero in SNV; flat spectra yield NaNs.');
             end
             Y = (X - rowMean) ./ rowSpread;
+            Y(flat, :) = NaN;
             if nargout > 1
                 d = patworks.preprocessing.internal.normalizationDetails( ...
                     rowSpread, rowSpread, 1:size(X, 2));

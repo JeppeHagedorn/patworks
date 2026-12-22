@@ -53,7 +53,8 @@ classdef CenteredVectorNormalizer < patworks.Transformer
         function [Y, d] = normalizeRows(obj, X)
             centered = X - mean(X(:, obj.Indices), 2);
             amplitude = max(abs(centered(:, obj.Indices)), [], 2);
-            flat = (amplitude == 0);
+            flat = patworks.preprocessing.internal.flatRows(X(:, obj.Indices));
+            amplitude(flat) = 0;
             if nargout < 2 && any(flat) && obj.ZeroScale == "error"
                 error('patworks:preprocessing:ZeroNormalizationScale', ...
                     'Selected spectral variables have zero centered energy.');

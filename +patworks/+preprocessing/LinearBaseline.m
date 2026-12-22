@@ -26,6 +26,9 @@ classdef LinearBaseline < patworks.Transformer
         function Y = transformCore(~, X)
             fraction = linspace(0, 1, size(X, 2));
             Y = X - (X(:, 1) + (X(:, end) - X(:, 1)) .* fraction);
+            % The line passes through both ends. Exact zeros keep a later
+            % scaling step from turning rounding noise into a predictor.
+            Y(:, [1 end]) = 0;
         end
     end
 end

@@ -24,6 +24,8 @@ classdef MSC < patworks.Transformer
     %   Notes:
     %       The reference is learned from the calibration spectra, so fit MSC
     %       inside the training folds (Pipeline) so test spectra do not shape it.
+    %       A flat spectrum has no slope against the reference and gives NaN,
+    %       with the warning patworks:preprocessing:FlatSpectrum, as in SNV.
     %
     %   References:
     %       Geladi, P., MacDougall, D. and Martens, H. (1985). Linearization and
@@ -99,7 +101,15 @@ classdef MSC < patworks.Transformer
         function [Y, d] = normalizeRows(obj, X)
             coefficients = obj.RegressionOperator * (X .* obj.FittedWeights).';
             slope = coefficients(1, :).';
+            undefined = patworks.preprocessing.internal.undefinedSlope( ...
+                X, obj.FittedWeights, slope, obj.RegressionOperator(1, :));
+            slope(undefined) = 0;
+            if nargout < 2 && any(undefined)
+                warning('patworks:preprocessing:FlatSpectrum', ...
+                    'Flat spectra have no slope against the MSC reference; they yield NaNs.');
+            end
             Y = (X - coefficients(2, :).') ./ slope;
+            Y(undefined, :) = NaN;
             if nargout > 1
                 indices = find(obj.FittedWeights ~= 0);
                 d = patworks.preprocessing.internal.normalizationDetails(slope, slope, indices);

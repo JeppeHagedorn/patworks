@@ -39,8 +39,21 @@ classdef VectorNormalizer < patworks.Transformer
 
     methods (Hidden)
         function [Y, d] = normalizeRows(obj, X)
-            rowNorm = sum(abs(X) .^ obj.LNorm, 2) .^ (1 / obj.LNorm);
+            powerSum = sum(abs(X) .^ obj.LNorm, 2);
+            rowNorm = powerSum .^ (1 / obj.LNorm);
             Y = X ./ rowNorm;
+            % With a high LNorm the powers of ordinary values overflow or
+            % vanish (5000^100, 1e-4^100). Divide those rows by their
+            % largest value first; the other rows keep the direct sum.
+            retry = ~isfinite(powerSum) | powerSum < realmin;
+            if any(retry)
+                peak = max(abs(X(retry, :)), [], 2);
+                peak(peak == 0) = 1;
+                scaled = X(retry, :) ./ peak;
+                scaledNorm = sum(abs(scaled) .^ obj.LNorm, 2) .^ (1 / obj.LNorm);
+                Y(retry, :) = scaled ./ scaledNorm;
+                rowNorm(retry) = peak .* scaledNorm;
+            end
             if nargout > 1
                 d = patworks.preprocessing.internal.normalizationDetails(rowNorm, rowNorm, 1:size(X, 2));
             end

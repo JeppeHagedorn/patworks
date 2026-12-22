@@ -632,6 +632,16 @@ VisuShrink (`Threshold="visu"`) smooths more.
 
 - **SNV** divides by the **population** SD (1/N). VSN's final step and the
   `"sample-std"` scaling of `VastScaler` use the **sample** SD (1/(N−1)).
+- **Flat spectra.** A spectrum counts as flat when its range is at most
+  p·eps times its largest absolute value, i.e. constant up to rounding. SNV,
+  MSC and EMSC return NaN for it with the warning
+  `patworks:preprocessing:FlatSpectrum`; SubsetSNV and
+  CenteredVectorNormalizer follow `ZeroScale`.
+- **Exact zeros.** Derivatives are exactly 0 for a flat spectrum (unless
+  `PaddingMode="constant"`), and an odd derivative is exactly 0 at the ends
+  that `"mirror"` padding reflects. `LinearBaseline` and `SplineBaseline` are
+  exactly 0 at their anchors. A scaler then leaves these channels unscaled
+  instead of scaling rounding noise to unit variance.
 - `StandardScaler` uses the **population** SD; `ParetoScaler` divides by a
   power (`P`) of the population SD; `MinMaxScaler` maps each column to a
   range; `MeanCenter` subtracts the calibration mean.

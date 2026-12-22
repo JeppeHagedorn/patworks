@@ -54,6 +54,7 @@ classdef RangeNormalizer < patworks.Transformer
             if obj.UseMin
                 offset = min(X, [], 2);
                 factor = factor - offset;
+                factor(patworks.preprocessing.internal.flatRows(X)) = 0;
                 X = X - offset;
             end
             if nargout < 2 && any(factor == 0)

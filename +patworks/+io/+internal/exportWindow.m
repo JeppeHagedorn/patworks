@@ -1,7 +1,9 @@
-function [indices,kernel,edges] = exportWindow(item,width)
+function [indices,kernel,edges,ends] = exportWindow(item,width)
     % One array of padding indices, one local stencil, and optional
     % polynomial endpoint stencils. Zero in the index map denotes zero pad.
+    % ENDS are the output channels a derivative sets to exactly zero.
     edges = [];
+    ends = [];
     mode = item.PaddingMode;
     switch string(class(item))
         case "patworks.preprocessing.SavGol"
@@ -46,4 +48,5 @@ function [indices,kernel,edges] = exportWindow(item,width)
     end
     right = numel(kernel)-left-1;
     indices = patworks.preprocessing.internal.padRows(1:width,left,right,mode);
+    ends = patworks.preprocessing.internal.derivativeZeros(kernel,mode,width);
 end

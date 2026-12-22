@@ -12,6 +12,10 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
     %   reproduces constants), so the division only removes round-off; it
     %   must not be used for derivatives, whose coefficients sum to 0.
     %
+    %   Derivatives that are zero in exact arithmetic (a constant spectrum,
+    %   an odd derivative at a mirrored end) are returned as exactly zero;
+    %   see derivativeZeros.
+    %
     %   Coefficients: with offsets x_j = j - (W-1)/2 and the W-by-(P+1)
     %   design A(j,k+1) = x_j^k, the least-squares polynomial through a
     %   window y has coefficients beta = pinv(A)*y, and its D-th derivative
@@ -79,5 +83,12 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
         rightEval = ((windowLength-halfWindow:windowLength-1).').^(powers - deriv) .* derivativeScale;
         Y(:, 1:halfWindow) = (leftEval * leftCoefficients(deriv+1:end, :)).';
         Y(:, end-halfWindow+1:end) = (rightEval * rightCoefficients(deriv+1:end, :)).';
+    end
+
+    [ends, constants] = patworks.preprocessing.internal.derivativeZeros( ...
+        coefficients, mode, nFeatures);
+    Y(:, ends) = 0;
+    if constants
+        Y(patworks.preprocessing.internal.flatRows(X), :) = 0;
     end
 end

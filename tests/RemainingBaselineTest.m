@@ -129,6 +129,22 @@ classdef RemainingBaselineTest < matlab.unittest.TestCase
             testCase.verifyEqual(Y, zeros(1, 9), AbsTol=1e-10);
         end
 
+        function baselinesAreExactWhereTheyTouchTheSpectrum(testCase)
+            % A line through both ends, a spline through its anchors and an
+            % unclipped SNIP value leave zero there, not rounding noise that
+            % autoscaling turns into a predictor.
+            X = 1 + sin((1:20).' * (1:23) / 7) + (1:20).' / 9;
+            Z = fitTransform(patworks.preprocessing.LinearBaseline(), X);
+            testCase.verifyEqual(Z(:, [1 end]), zeros(20, 2));
+            expected = X(:, 12) - (X(:, 1) + X(:, end)) / 2;
+            testCase.verifyEqual(Z(:, 12), expected, AbsTol=1e-14);
+            anchors = [1 8 15 23];
+            Z = fitTransform(patworks.preprocessing.SplineBaseline(Indices=anchors), X);
+            testCase.verifyEqual(Z(:, anchors), zeros(20, 4));
+            Z = fitTransform(patworks.preprocessing.SNIPBaseline(Transform="lls"), X);
+            testCase.verifyEqual(Z(:, [1 end]), zeros(20, 2));
+        end
+
         function splineRejectsUnorderedAnchors(testCase)
             template = patworks.preprocessing.SplineBaseline(Indices=[3 2]);
 

@@ -23,6 +23,7 @@ function cases = exportCases()
     cases = rawSpectrumPipelines(cases);
     cases = latentModels(cases);
     cases = supportVectorMachines(cases);
+    cases = scaledExactZeros(cases);
     cases = variableSelectors(cases);
     for k = 1:numel(cases)
         model = cases(k).Model;
@@ -284,6 +285,31 @@ function cases = supportVectorMachines(cases)
             patworks.preprocessing.SNV(), machines{k, 2}}), x, machines{k, 3}, Metadata=meta);
         cases = add(cases, machines{k, 1}, fitted, test, 'Metadata', meta, ...
             'AllowTrainingData', true, 'ModelID', machines{k, 1});
+    end
+end
+
+function cases = scaledExactZeros(cases)
+    % Channels that a derivative or a baseline makes zero for every
+    % spectrum, followed by a machine that divides each channel by its SD.
+    % Left as rounding noise (SD 1e-17) they became predictors, and
+    % MATLAB, Python and Java each amplified their own noise.
+    i = (1:60)';
+    t = linspace(-1, 1, 71);
+    x = 2 + cos(5*t) + sin(i/6).*exp(-10*(t - .3).^2) + cos(i/4).*exp(-12*(t + .5).^2) ...
+        + 0.01*cos(i*(1:71));
+    y = sin(i(1:50)/6);
+    levels = ["low"; "high"];
+    group = levels(1 + (y > 0));
+    sg = @(mode) patworks.preprocessing.SavGol(Window=9, PolyOrder=3, Derivative=1, PaddingMode=mode);
+    pipes = {
+        "MirrorDerivativeLSSVM", {sg("mirror"), patworks.regression.LSSVM(Kernel="linear")},               y
+        "MirrorGapLSSVMrbf",     {patworks.preprocessing.NorrisWilliamsDerivative(Window=5, GapSize=5, ...
+                                     PaddingMode="mirror"), patworks.regression.LSSVM(Kernel="rbf", KernelScale=4)}, y
+        "LinearBaselineSVMDA",   {sg("nearest"), patworks.preprocessing.LinearBaseline(), ...
+                                     patworks.classification.SVMDA(Kernel="linear", NJobs=1)},              group};
+    for k = 1:size(pipes, 1)
+        fitted = fit(patworks.Pipeline(pipes{k, 2}), x(1:50, :), pipes{k, 3});
+        cases = add(cases, pipes{k, 1}, fitted, x(51:end, :), 'AllowTrainingData', true, 'ModelID', pipes{k, 1});
     end
 end
 

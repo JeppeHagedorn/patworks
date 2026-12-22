@@ -39,6 +39,9 @@ classdef EMSC < patworks.Transformer
     %       The polynomial runs over variable position scaled to [-1, 1], not
     %       over axis units. The reference is learned from the calibration
     %       spectra, so fit EMSC inside the training folds (Pipeline).
+    %       A flat spectrum, or one that the polynomial fits exactly, has no
+    %       slope against the reference and gives NaN, with the warning
+    %       patworks:preprocessing:FlatSpectrum, as in SNV.
     %       InterferentSamples are not centered (the SVD spans the spectra
     %       themselves); pass differences from a mean to leave it out. They
     %       must not contain the analyte's variation, or it is removed too.
@@ -169,7 +172,15 @@ classdef EMSC < patworks.Transformer
             slopes = coefficients(referenceTerm, :).';
             coefficients(referenceTerm, :) = 0;
             baseline = coefficients.' * obj.DesignMatrix.';
+            undefined = patworks.preprocessing.internal.undefinedSlope( ...
+                X, obj.FittedWeights, slopes, obj.RegressionOperator(referenceTerm, :));
+            slopes(undefined) = 0;
+            if nargout < 2 && any(undefined)
+                warning('patworks:preprocessing:FlatSpectrum', ...
+                    'Flat spectra have no slope against the EMSC reference; they yield NaNs.');
+            end
             Y = (X - baseline) ./ slopes;
+            Y(undefined, :) = NaN;
             if nargout > 1
                 indices = find(obj.FittedWeights ~= 0);
                 d = patworks.preprocessing.internal.normalizationDetails(slopes, slopes, indices);

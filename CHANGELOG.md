@@ -5,6 +5,12 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **`near_limit` in exported `assess`** (`nearLimit` in Java): true when T²,
+  Q or leverage equals its limit up to rounding, where the flag may differ
+  between MATLAB, Python and Java. No flag changes. The handoff guide now
+  states that `assess` uses calibration percentiles, not the F and
+  Jackson-Mudholkar limits of the MATLAB windows, and how often each flags
+  new spectra.
 - **Missing data in Learn and the guides.** Two Learn lessons on the 40
   calibration beers (the published test beers stay untouched):
   `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
@@ -395,6 +401,29 @@ All notable changes to **PATworks** are documented in this file.
   are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
+- **Channels that are zero by construction are exactly zero.** An odd
+  derivative at the ends that padding reflects (`SavGol` and
+  `NorrisWilliamsDerivative` with `PaddingMode="mirror"`, the last channel
+  with `"reflect"` and an even filter), any derivative of a constant
+  spectrum, `LinearBaseline` at both ends, `SplineBaseline` at its anchors
+  and `SNIPBaseline(Transform="lls")` where nothing was clipped returned
+  rounding noise of about 1e-17. A following model or scaler that divides
+  by the channel SD turned it into a predictor, and MATLAB and the exported
+  Python and Java then disagreed (by up to 0.17 in a prediction). Refit
+  pipelines that autoscale after one of these steps: on the beer data
+  predictions move by at most 0.05 °Plato and RMSEP by at most 0.007.
+  Without scaling, values change by rounding only.
+- **Spectra that are constant up to rounding count as flat.** `SNV`,
+  `SubsetSNV`, `CenteredVectorNormalizer` and `RangeNormalizer(UseMin=true)`
+  compared the spread with exactly zero, so a constant spectrum with noise
+  in the last digit gave values around ±1; it is now treated as flat.
+- `MSC` and `EMSC` give a NaN row and the warning
+  `patworks:preprocessing:FlatSpectrum` for a flat spectrum, as `SNV` does
+  (before: silent NaN for zeros, amplified rounding noise for other
+  constants). Exported models refuse the spectrum, as before.
+- `VectorNormalizer` with a high `LNorm` no longer returns zeros, `Inf` or
+  NaN when the powers overflow or vanish (`LNorm=100` with intensities near
+  1e4 or 1e-5). Other rows are unchanged.
 - `summarizeWorkflow` RPD uses the shared kernel: an exact fit (RMSE 0)
   now gives `Inf` instead of a huge finite ratio from dividing by `realmin`;
   other values agree with `std(y)/RMSE` to rounding.
