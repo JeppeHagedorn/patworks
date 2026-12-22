@@ -124,6 +124,22 @@ classdef PLSModelTest < matlab.unittest.TestCase
             testCase.verifyClass(model.transform(X),'single');
         end
 
+        function simplsDeflatesPredictorsInSmallUnits(testCase)
+            % As many components as variables is least squares. In single
+            % precision SIMPLS skipped its deflation for spectra of about
+            % 1e-8 and extracted the first direction again and again.
+            t = (1:20).';
+            Z = [sin(t), cos(1.7*t), sin(2.9*t), cos(0.6*t)];
+            y = Z*[2; -1; 0.5; 1] + 0.1*sin(5*t);
+            design = [ones(20, 1), Z];
+            expected = design*(design\y);
+            for unit = [1, 1e-8]
+                model = fit(patworks.regression.PLS(NumComponents=4, ...
+                    Algorithm="simpls", DType="single"), unit*Z, y);
+                testCase.verifyEqual(double(model.predict(unit*Z)), expected, AbsTol=1e-4);
+            end
+        end
+
         function requiresResponsesAndCompatibleWidths(testCase)
             [X,y] = PLSModelTest.regressionData();
             template = patworks.regression.PLS();
