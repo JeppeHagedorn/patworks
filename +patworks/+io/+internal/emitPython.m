@@ -149,6 +149,10 @@ function source = emitPython(steps, operation, width, schema,domain)
         lines = [lines; patworks.io.internal.emitFeatureSchema(schema,operation,"Python"); ""];
     end
     if ~isempty(domain)
+        lines = [lines
+            "# "+domain.LimitNote
+            "LIMIT_METHOD = '"+domain.Summary.LimitMethod+"'"
+            "CONFIDENCE = "+compose("%.17g",domain.Summary.Confidence)];
         for key = ["Mean","Scale","Projection","Loadings","ScoreScale","Center","LeverageMap","Limits"]
             lines(end+1,1) = "_D"+key+" = "+arrayText(domain.(key)); %#ok<AGROW>
         end

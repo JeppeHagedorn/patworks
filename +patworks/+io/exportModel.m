@@ -23,10 +23,12 @@ function report = exportModel(model,filename,options)
     %   model the NaN must sit where fit imputed them; they are completed
     %   with ImputedValues (patworks:io:ExportCalibrationMissing otherwise).
     %   Defaults are [] and an empty struct.
-    %   Confidence sets the empirical calibration percentile (default 0.95)
-    %   for T2, Q and leverage. Only fitted parameters and aggregate limits
-    %   are exported for these checks. A flag calls for review. It does
-    %   not measure prediction uncertainty or guarantee future coverage.
+    %   LimitMethod chooses the T2 and Q limits: "percentile" takes them
+    %   from the calibration distances, "parametric" writes the limits
+    %   MATLAB applies to new samples (see Limits below). Only fitted
+    %   parameters and aggregate limits are exported for these checks. A
+    %   flag calls for review. It does not measure prediction uncertainty
+    %   or guarantee future coverage.
     %
     %   Supply the unprocessed row to the fitted pipeline. Keep its axis and
     %   units together. SVR and LS-SVM expose predict. SVM-DA exposes decision
@@ -47,13 +49,27 @@ function report = exportModel(model,filename,options)
     %       CalibrationX        - raw training rows in fit order, for assess
     %                             (default [], no domain checks)
     %       CalibrationMetadata - metadata of CalibrationX (default struct())
-    %       Confidence          - calibration percentile of the T2, Q and
-    %                             leverage limits (default 0.95)
+    %       LimitMethod         - T2 and Q limits of assess: "percentile"
+    %                             (default) or "parametric"
+    %       Confidence          - confidence of the T2, Q and leverage
+    %                             limits (default 0.95)
     %       AllowTrainingData   - allow an export that embeds individual
     %                             training rows (default false)
     %       AllowNonconvergedEM - allow a MissingX="em" PLS or PCA whose
     %                             imputation stopped at MaxIterations
     %                             (default false: patworks:io:NonconvergedEM)
+    %
+    %   Limits: with LimitMethod="parametric" T2 is compared with the F
+    %   prediction limit and Q with the Jackson-Mudholkar limit, computed by
+    %   the code of patworks.outliers.HotellingT2 (PredictionLimit) and
+    %   QResiduals, so assess flags a new sample as sampleDiagnostics and
+    %   the Predict and Diagnostics windows do. CalibrationX is needed for
+    %   both methods (Q limit, leverage limit). The export stops with
+    %   patworks:io:ExportLimit when a parametric limit is undefined: no
+    %   residual variation is left in the calibration rows, or a PCR has
+    %   FitIntercept=false. The leverage limit is a calibration percentile
+    %   with either method. The Domain field of the result names the rule
+    %   and value of each limit.
     %
     %   Missing values: the generated code has no TSR or PMP, so an exported
     %   MissingX="em" model rejects any NaN input although MATLAB predicts
@@ -86,13 +102,14 @@ function report = exportModel(model,filename,options)
         options.Confidence (1,1) double {mustBeReal,mustBeFinite,mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = 0.95
         options.AllowTrainingData (1,1) logical = false
         options.AllowNonconvergedEM (1,1) logical = false
+        options.LimitMethod {mustBeTextScalar,mustBeMember(options.LimitMethod,["percentile","parametric"])} = patworks.io.internal.defaultLimitMethod()
     end
     plan = cell(1,6);
     [plan{:}] = patworks.io.internal.exportPlan(model);
     patworks.io.internal.requireDisclosure(plan{6},options.AllowTrainingData);
     em = patworks.io.internal.exportEMCheck(model,options.AllowNonconvergedEM);
     domain = patworks.io.internal.exportDomain(model,options.CalibrationX, ...
-        options.CalibrationMetadata,options.Confidence,[],struct());
+        options.CalibrationMetadata,options.Confidence,string(options.LimitMethod),[],struct());
     report = patworks.io.internal.writeModel(plan,filename,domain);
     report.EM = em;
 end

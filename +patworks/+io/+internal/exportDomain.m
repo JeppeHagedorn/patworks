@@ -1,11 +1,15 @@
-function [domain,reference] = exportDomain(model,X,metadata,confidence,probes,probeMetadata)
+function [domain,reference] = exportDomain(model,X,metadata,confidence,limitMethod,probes,probeMetadata)
     % Apply the fitted prefix, then retain only latent maps and aggregate
     % calibration statistics. Neither new rows nor probes enter the limits.
+    % LIMITMETHOD "percentile" takes the T2 and Q limits from the
+    % calibration distances, "parametric" from the MATLAB detectors (the
+    % limits of a new sample). The leverage limit is always a percentile.
     domain = [];
     reference = [];
     if isempty(X)
-        if ~isempty(fieldnames(metadata)) || confidence~=0.95
-            error('patworks:io:ExportCalibration','Supply CalibrationX with CalibrationMetadata or Confidence.');
+        if ~isempty(fieldnames(metadata)) || confidence~=0.95 || ...
+                limitMethod~=patworks.io.internal.defaultLimitMethod()
+            error('patworks:io:ExportCalibration','Supply CalibrationX with CalibrationMetadata, Confidence or LimitMethod.');
         end
         return
     end
@@ -48,16 +52,28 @@ function [domain,reference] = exportDomain(model,X,metadata,confidence,probes,pr
     leverage = 1/n + sum(((scores-center)*leverageMap).^2,2);
     hLimit = patworks.outliers.internal.linearPercentile(leverage,confidence);
     limits = [d.T2Limit(end),d.QLimit(end),hLimit];
+    rules = ["calibration-percentile","calibration-percentile","calibration-percentile"];
+    meaning = "A flag requests review. Calibration percentiles give no future coverage guarantee.";
+    if limitMethod=="parametric"
+        limits(1:2) = parametricLimits(model,estimator,X,metadata,confidence,a);
+        rules(1:2) = ["F-prediction","Jackson-Mudholkar"];
+        meaning = "A flag requests review. The T2 and Q limits are those MATLAB applies to new samples; " + ...
+            "they assume normal scores and residuals. The leverage limit is a calibration percentile.";
+    end
     if any(~isfinite([leverageMap(:);limits(:)]))
         error('patworks:io:ExportDomain','Nonfinite leverage map or calibration limits.');
     end
     summary = struct('Components',a,'CalibrationRows',n,'Confidence',confidence, ...
-        'Method',"calibration-percentile",'T2Limit',limits(1),'QLimit',limits(2), ...
-        'LeverageLimit',limits(3),'QUnits',g.Units.Q,'T2Definition',g.T2Definition, ...
-        'Interpretation',"A flag requests review. Calibration percentiles give no future coverage guarantee.");
+        'LimitMethod',limitMethod,'T2Limit',limits(1),'QLimit',limits(2), ...
+        'LeverageLimit',limits(3),'T2LimitRule',rules(1),'QLimitRule',rules(2), ...
+        'LeverageLimitRule',rules(3),'QUnits',g.Units.Q,'T2Definition',g.T2Definition, ...
+        'Interpretation',meaning);
+    % Text that both generated languages carry next to the limits.
+    note = string(sprintf("Limits at confidence %.17g: T2 %.17g (%s), Q %.17g (%s), leverage %.17g (%s).", ...
+        confidence,limits(1),rules(1),limits(2),rules(2),limits(3),rules(3)));
     domain = struct('Mean',g.Mean,'Scale',g.Scale,'Projection',g.Projection(:,1:a), ...
         'Loadings',g.Loadings(:,1:a),'ScoreScale',g.ScoreScales,'Center',center, ...
-        'LeverageMap',leverageMap,'Limits',limits,'Summary',summary);
+        'LeverageMap',leverageMap,'Limits',limits,'Summary',summary,'LimitNote',note);
     if ~isempty(probes)
         % Independent thin QR reference avoids squaring the condition number.
         [~,r] = qr(scores-center,0);
@@ -72,6 +88,44 @@ function [domain,reference] = exportDomain(model,X,metadata,confidence,probes,pr
         end
         flags = metrics>limits;
         reference = [metrics,repmat(limits,size(metrics,1),1),flags,any(flags,2)];
+    end
+end
+
+function limits = parametricLimits(model,estimator,X,metadata,confidence,a)
+    % The limits HotellingT2, QResiduals, sampleDiagnostics and the app
+    % windows apply to a new sample, from the same code. The fitted prefix
+    % is applied first: it may fill the NaN of X, which the detectors refuse.
+    if isa(model,'patworks.Pipeline')
+        X = patworks.outliers.internal.applyPrefix(X,model.Steps(1:end-1),metadata);
+    end
+    if isa(estimator,'patworks.regression.PCR')
+        if ~estimator.FitIntercept
+            error('patworks:io:ExportLimit', ...
+                ['LimitMethod="parametric" needs centred scores, so a PCR with FitIntercept=false ' ...
+                 'has no parametric T2 limit. Refit with FitIntercept=true or use LimitMethod="percentile".']);
+        end
+        latent = patworks.diagnostics.internal.pcrLatent(estimator,X,[],confidence,struct());
+        limits = [latent.T2PredictionLimit,latent.QCritical];
+    else
+        t2 = fit(patworks.outliers.HotellingT2(estimator,Confidence=confidence),X);
+        q = fit(patworks.outliers.QResiduals(estimator,Confidence=confidence),X);
+        if t2.NumInformativeComponents~=a
+            error('patworks:io:ExportLimit', ...
+                ['The parametric T2 limit counts %d of the %d components; the others have no score ' ...
+                 'variance. Fit fewer components.'],t2.NumInformativeComponents,a);
+        end
+        limits = [t2.PredictionLimit,q.CriticalValue];
+    end
+    if ~isfinite(limits(1))
+        error('patworks:io:ExportLimit', ...
+            ['The parametric T2 limit is undefined for %d calibration rows and %d components. ' ...
+             'Fit fewer components or use more calibration rows.'],size(X,1),a);
+    end
+    if ~isfinite(limits(2)) || limits(2)<=0
+        error('patworks:io:ExportLimit', ...
+            ['The parametric Q limit is undefined: the %d components leave no residual variation in ' ...
+             'the %d calibration rows. Fit fewer components, use more calibration rows or use ' ...
+             'LimitMethod="percentile".'],a,size(X,1));
     end
 end
 

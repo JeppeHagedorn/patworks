@@ -26,10 +26,12 @@ function info = exportBundle(model,folder,probes,options)
     %   model the NaN must sit where fit imputed them; they are completed
     %   with ImputedValues (patworks:io:ExportCalibrationMissing otherwise).
     %   Defaults are [] and an empty struct.
-    %   Confidence sets the empirical calibration percentile (default 0.95)
-    %   for T2, Q and leverage. Only fitted parameters and aggregate limits
-    %   are exported for these checks. A flag calls for review. It does
-    %   not measure prediction uncertainty or guarantee future coverage.
+    %   LimitMethod chooses the T2 and Q limits: "percentile" takes them
+    %   from the calibration distances, "parametric" writes the limits
+    %   MATLAB applies to new samples (see Limits below). Only fitted
+    %   parameters and aggregate limits are exported for these checks. A
+    %   flag calls for review. It does not measure prediction uncertainty
+    %   or guarantee future coverage.
     %
     %   Supply the unprocessed row to the fitted pipeline. Keep its axis and
     %   units together. SVR and LS-SVM expose predict. SVM-DA exposes decision
@@ -57,13 +59,27 @@ function info = exportBundle(model,folder,probes,options)
     %       CalibrationX        - raw training rows in fit order, for assess
     %                             (default [], no domain checks)
     %       CalibrationMetadata - metadata of CalibrationX (default struct())
-    %       Confidence          - calibration percentile of the T2, Q and
-    %                             leverage limits (default 0.95)
+    %       LimitMethod         - T2 and Q limits of assess: "percentile"
+    %                             (default) or "parametric"
+    %       Confidence          - confidence of the T2, Q and leverage
+    %                             limits (default 0.95)
     %       AllowTrainingData   - allow an export that embeds individual
     %                             training rows (default false)
     %       AllowNonconvergedEM - allow a MissingX="em" PLS or PCA whose
     %                             imputation stopped at MaxIterations
     %                             (default false: patworks:io:NonconvergedEM)
+    %
+    %   Limits: with LimitMethod="parametric" T2 is compared with the F
+    %   prediction limit and Q with the Jackson-Mudholkar limit, computed by
+    %   the code of patworks.outliers.HotellingT2 (PredictionLimit) and
+    %   QResiduals, so assess flags a new sample as sampleDiagnostics and
+    %   the Predict and Diagnostics windows do. CalibrationX is needed for
+    %   both methods (Q limit, leverage limit). The export stops with
+    %   patworks:io:ExportLimit when a parametric limit is undefined: no
+    %   residual variation is left in the calibration rows, or a PCR has
+    %   FitIntercept=false. The leverage limit is a calibration percentile
+    %   with either method. The Domain field of the result names the rule
+    %   and value of each limit.
     %
     %   Missing values: the generated code has no TSR or PMP, so an exported
     %   MissingX="em" model rejects NaN input. Only a leading mean, median
@@ -99,6 +115,7 @@ function info = exportBundle(model,folder,probes,options)
         options.RelTol (1,1) double {mustBeFinite,mustBeReal,mustBeNonnegative} = 1e-10
         options.AllowTrainingData (1,1) logical = false
         options.AllowNonconvergedEM (1,1) logical = false
+        options.LimitMethod {mustBeTextScalar,mustBeMember(options.LimitMethod,["percentile","parametric"])} = patworks.io.internal.defaultLimitMethod()
     end
     [parent,name,ext] = fileparts(folder);
     if parent==""
@@ -144,7 +161,7 @@ function info = exportBundle(model,folder,probes,options)
     end
     cleanup = onCleanup(@() removeStage(stage));
     [domain,diagnostics] = patworks.io.internal.exportDomain(model,options.CalibrationX, ...
-        options.CalibrationMetadata,options.Confidence,probes,meta);
+        options.CalibrationMetadata,options.Confidence,string(options.LimitMethod),probes,meta);
     source = patworks.io.internal.writeModel(plan,fullfile(stage,"Calibration.py"),domain);
     patworks.io.internal.writeModel(plan,fullfile(stage,"Calibration.java"),domain);
     info = rmfield(source,{'File','Language'});
@@ -365,6 +382,21 @@ function removeStage(stage)
     rmdir(stage)
 end
 
+function text = limitNote(domain)
+    % The limit rule of assess, for the receiver.
+    if domain.LimitMethod=="parametric"
+        text = "The T2 limit is the F prediction limit and the Q limit the Jackson-Mudholkar limit that " + ...
+            "PATworks applies to new samples in MATLAB (LimitMethod=""parametric""). The leverage limit is a " + ...
+            "calibration percentile, so a calibration row can lie exactly on it and its leverage flag may " + ...
+            "then differ from MATLAB by rounding. The limits do not guarantee future coverage. ";
+    else
+        text = "The limits are calibration percentiles (LimitMethod=""percentile""), not the parametric limits of " + ...
+            "the MATLAB windows, so a calibration row can lie exactly on one and " + ...
+            "its flag may then differ from MATLAB by rounding. " + ...
+            "Calibration percentiles give no guarantee of future coverage. ";
+    end
+end
+
 function text = instructions(info)
     notice = "This positional model cannot check channel identity. Verify order and units upstream.";
     if ~isempty(info.RequiredMetadata)
@@ -376,9 +408,7 @@ function text = instructions(info)
         note = "Call Calibration.assess with the same raw input for the output and domain flags. " + ...
             "Review high T2 or leverage for extrapolation and high Q for an unusual residual. " + ...
             "Q uses the final estimator input after preprocessing and selection. " + ...
-            "The limits are calibration percentiles, so a calibration row can lie exactly on one and " + ...
-            "its flag may then differ from MATLAB by rounding. " + ...
-            "Calibration percentiles give no guarantee of future coverage. " + ...
+            limitNote(info.Domain) + ...
             "Accepted TSV rows append the diagnostic columns named in manifest.json.";
     end
     if ~isempty(info.SVM)

@@ -93,7 +93,13 @@ All notable changes to **PATworks** are documented in this file.
   preprocessing class, the variable selectors, PLS, PCR, MLR, PCA, SVR,
   nu-SVR, LS-SVM and SVM-DA, with a leading `FeatureSchema` for header and
   wavelength identity. With `CalibrationX`, PLS, PCA and PCR also export
-  `assess` with T², Q and leverage limits and review flags. A bundle adds a
+  `assess` with T², Q and leverage limits and review flags.
+  `LimitMethod="parametric"` writes the T² prediction limit and the
+  Jackson-Mudholkar Q limit that `sampleDiagnostics` and the Predict and
+  Diagnostics windows apply to new samples; `"percentile"` (default) takes
+  both from the calibration distances. An undefined parametric limit stops
+  the export (`patworks:io:ExportLimit`), and the source, the report and
+  `manifest.json` name the rule of every limit. A bundle adds a
   manifest, the probe rows with their MATLAB outputs and generated
   verifiers (`verify.py`, `Verify.java`). Exports that would embed
   individual training rows (nonlinear SVR, SVM-DA, LS-SVM) need
@@ -341,9 +347,9 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:outliers:UndefinedDecision` when the limit or a distance is
   undefined, for example when the model leaves no residual variation. It
   labelled every sample 1 (inside) without a word; the labels are unchanged.
-- The handoff guide states that `assess` of an exported model uses
-  calibration percentiles, not the F and Jackson-Mudholkar limits of the
-  MATLAB windows, with an example of how often each flags new spectra.
+- The handoff guide compares the two limit rules of an exported `assess`
+  with an example of how often each flags new spectra. Its beer example
+  counted flags with a wrong Jackson-Mudholkar limit and is replaced.
 - Compare draws the legend of its predictions at its full size (its box cut
   through the text), and the Workbench Summary no longer breaks the RPDP
   value onto a second line at 1024 px.

@@ -88,6 +88,32 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
             testCase.verifyAllBundlesPassed(output, "java");
         end
 
+        function exportedFlagsFollowTheChosenLimitRule(testCase)
+            % Probes 1 (T2) and 2 (Q) lie between the limits of the two
+            % rules. Both verifiers compared these flags with the generated
+            % code above; here the bundles must hold different verdicts.
+            for kind = ["pls" "pcr" "pca"]
+                percentile = testCase.referenceFlags("Limits_" + kind + "_percentile");
+                parametric = testCase.referenceFlags("Limits_" + kind + "_parametric");
+                testCase.verifyEqual(percentile, [1 0; 0 1; 0 0; 1 1], kind);
+                testCase.verifyEqual(parametric, [0 0; 0 0; 0 0; 1 1], kind);
+            end
+        end
+
+        function changedLimitRuleFailsBothVerifiers(testCase)
+            % The verifiers compare the rule in the source with the one the
+            % bundle was written with.
+            source = fullfile(testCase.Folder, "Limits_pls_parametric");
+            copy = fullfile(fileparts(testCase.Folder), "changedrule");
+            testCase.assertTrue(copyfile(source, copy));
+            testCase.replaceIn(fullfile(copy, "Calibration.py"), ...
+                "LIMIT_METHOD = 'parametric'", "LIMIT_METHOD = 'percentile'");
+            testCase.replaceIn(fullfile(copy, "Calibration.java"), ...
+                "LIMIT_METHOD = ""parametric""", "LIMIT_METHOD = ""percentile""");
+            [status, output] = testCase.runVerifiers(copy, "--expect-failure " + testCase.bothRuntimes());
+            testCase.verifyEqual(status, 0, "A changed limit rule was accepted:" + newline + output);
+        end
+
         function corruptedReferenceFailsBothVerifiers(testCase)
             % A control: shift one MATLAB output of a copied bundle by far
             % more than the tolerance; both verifiers must reject it.
@@ -190,6 +216,13 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
             text = "--python " + PortableExportRuntimeTest.quote(testCase.Python) + ...
                 " --javac " + PortableExportRuntimeTest.quote(testCase.Javac) + ...
                 " --java " + PortableExportRuntimeTest.quote(testCase.Java);
+        end
+
+        function flags = referenceFlags(testCase, name)
+            % T2 and Q flags of the MATLAB reference rows of a bundle.
+            lines = readlines(fullfile(testCase.Folder, name, "reference.tsv"), EmptyLineRule="skip");
+            values = str2double(split(lines(5:end), char(9)));
+            flags = values(:, end-3:end-2);
         end
 
         function replaceIn(testCase, file, old, new)

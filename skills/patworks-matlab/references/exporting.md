@@ -17,13 +17,14 @@ disp(info.Operation)   % predict
 
 Python then uses `import beer_model`. `"BeerModel.java"` writes Java: the
 file name is the class name, so capitalise it. The file must be new. Export
-the whole fitted pipeline: the code then takes raw spectra (a `double` row
-in calibration channel order).
+the whole fitted pipeline: the code then takes raw spectra in calibration
+channel order.
 
 `CalibrationX` adds `assess` (output, T2, Q and leverage with limits and
 flags) to a final PLS, PCR or PCA. Give the raw training matrix (`cal.X`,
-not `cal`) in fit order. `Confidence=0.95` sets the percentile of the
-limits. A flag asks for review; it is not a prediction uncertainty.
+not `cal`) in fit order. `LimitMethod="parametric"` uses the T2 and Q limits
+of the MATLAB windows, `"percentile"` (default) calibration percentiles, at
+`Confidence=0.95`. A flag asks for review.
 
 ## A bundle the receiver can check
 
@@ -58,8 +59,7 @@ java -cp . Verify
 ```
 
 Python 3.8 or JDK 8, or later, suffices. A mismatch exits with an error. A pass
-means the code agrees with MATLAB on the probes, not that the model is
-accurate.
+means agreement with MATLAB on the probes, not an accurate model.
 
 ## Call the code
 

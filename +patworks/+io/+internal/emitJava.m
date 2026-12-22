@@ -159,6 +159,11 @@ function source = emitJava(steps, operation, width, name, schema,domain)
         lines = [lines; patworks.io.internal.emitFeatureSchema(schema,operation,"Java")];
     end
     if ~isempty(domain)
+        lines = [lines
+            ""
+            "    // "+domain.LimitNote
+            "    public static final String LIMIT_METHOD = """+domain.Summary.LimitMethod+""";"
+            "    public static final double CONFIDENCE = "+compose("%.17g",domain.Summary.Confidence)+";"];
         for key = ["Mean","Scale","Projection","Loadings","ScoreScale","Center","LeverageMap","Limits"]
             lines = [lines; arrayText("D"+key,domain.(key))]; %#ok<AGROW>
         end

@@ -607,9 +607,8 @@ everywhere. The tools differ only in the limit they compare it with:
 | `patworks.plot.outlierMap`, `patworks.plot.distances` | the prediction limit for every row (`Info.T2Limit`; `Info.T2CalibrationLimit` reported, not drawn) | all rows, calibration included: a calibration row between the two limits is not flagged here |
 | `patworks.plot.scores`, `scoreEllipse`, inspector score views | prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2) | the ellipse of one component pair |
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
-| `assess` of an exported Python or Java model (`exportModel`, `exportBundle` with `CalibrationX`) | empirical C-percentile of the calibration T²; Q and leverage likewise | every row passed; can flag more or fewer new rows than the prediction limit, most differently with few calibration spectra ([Handoff](HANDOFF_EXPANSION.md)) |
+| `assess` of an exported Python or Java model (`exportModel`, `exportBundle` with `CalibrationX`) | `LimitMethod="parametric"`: the prediction limit, with the Jackson-Mudholkar limit for Q; `"percentile"` (default): empirical C-percentile of the calibration T² and Q. Leverage: percentile with both | every row passed; the percentiles can flag more or fewer new rows than the prediction limit, most differently with few calibration spectra ([Handoff](HANDOFF_EXPANSION.md)) |
 | *Q and T² by components* in `patworks.app.Explore` (PCA) and `patworks.app.Diagnostics` (PLS, PCR) | the prediction limit with a components, a(N²−1)/(N(N−a))·F⁻¹(C; a, N−a), at each count a (RobustPLS in Diagnostics: the calibration percentile) | the selected row, calibration included |
-| `assess` of exported Python and Java code (`exportModel` with `CalibrationX`) | empirical C-percentile of the calibration T² (Q and leverage too) | the new row passed |
 | `RobustPLS` in `sampleDiagnostics`, `RobustPCA.diagnostics` | robust score distance against √χ²⁻¹(C; A) (`sampleDiagnostics` reports its square) | robust distances, not Hotelling's T² |
 
 With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of
@@ -635,17 +634,19 @@ samples each):
 | 160 | 95 % | 94 % | 90 % | 88 % |
 | 20 | 95 % | 88 % | 85 % | 68 % |
 
-The last column is the rule of `latentDiagnostics` and of exported `assess`
-functions. The same spectrum can therefore be inside the limits in a window
-and flagged by the exported code, mostly with small calibration sets. State
-the rule with the result, and when the joint rate matters set the limits on
+The last column is the rule of `latentDiagnostics` and of `assess` functions
+exported with `LimitMethod="percentile"` (the default). The same spectrum can
+then be inside the limits in a window and flagged by the exported code, mostly
+with small calibration sets; `LimitMethod="parametric"` exports the limits of
+the window. State the rule with the result, and when the joint rate matters set the limits on
 independent good samples or raise `Confidence` (0.975 per limit gives about
 95 % jointly with a large calibration set).
 
 When no residual variation is left in the calibration rows (as many
 components as the data have directions) a parametric limit is NaN. The
 detectors' `predict` then warns with `patworks:outliers:UndefinedDecision`:
-its label 1 does not mean that the sample is inside.
+its label 1 does not mean that the sample is inside. An export with
+`LimitMethod="parametric"` stops with `patworks:io:ExportLimit`.
 
 ### Cook's distance
 
