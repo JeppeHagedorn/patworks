@@ -395,6 +395,54 @@ All notable changes to **PATworks** are documented in this file.
   are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
+- **Autoscaling and constant channels.** A channel that repeats one decimal
+  value (a clipped or dead channel at 0.1, say) has a computed SD of about
+  eps times the value instead of 0, because its mean is rounded. Only an SD
+  of exactly 0 counted as constant, so the channel was divided by about
+  1e-17. Constant columns are now recognised by comparing their values and
+  keep the divisor 1. Affected with `Scale=true` (the default of `SVMDA`,
+  `SVR`, `LSSVM`, `GaussianProcess`, `OneClassSVM` and `MLP`;
+  optional in `SIMCA`, `KNN`, `KernelPLS`, `KernelPCA`, `SparsePCA`,
+  `LocallyWeightedPLS`, `PCR`, `MLR`, `SBC`, `PLS`, `PLSDA`, UMAP and t-SNE
+  with `Standardize`), and `BatchMonitor`; data without a constant channel
+  give the same numbers as before. NumPy emulations of the old and new rule:
+  - RBF `LSSVM`, 24 samples, one dead channel at 0.1: new samples that read
+    0.1001 there were all predicted near the calibration mean (-0.06; now
+    2.36, 2.03, -2.56, as without the channel).
+  - `SIMCA` on a class with five dead channels: they produced a component of
+    their own (eigenvalue 4.0 in a list that is now 14.3, 1.42, 1.28), Q of
+    the first training sample goes from 8.5 to 4.3, and a change of 1e-6 in
+    those channels gave Q = 9e20, so the sample was rejected. With
+    `Scale=false` only a class of identical rows changes: it now has rank 0.
+  - `PLS` was protected by its rule that an SD up to eps counts as constant,
+    except for values far above 1, e.g. 1234.1. There a constant *response*
+    next to a varying one stopped the fit at 0 components (now all of
+    them); a constant channel only had a spurious coefficient near 1e-7.
+    That rule stays, because columns that hold only the rounding of an
+    earlier step (the ends of a mirrored derivative) must not be scaled up.
+- `KernelPLS` with several responses takes the leading direction from the
+  eigenvector of Y'KY instead of iterating from the response with the most
+  variance. Responses exactly orthogonal over the design kept the iteration
+  in the wrong direction (X = [u 2v], Y = [1.25u v] with orthogonal u and v:
+  the component described u, covariance² 25, instead of v, 64), and two
+  nearly equal directions ran into its silent limit of 500 steps. In 1,200
+  simulated data sets 31 hit that limit; the largest change of a prediction
+  was 3e-6 (responses of unit SD), the median about 1e-12 or less. One response:
+  unchanged.
+- `KNN` and `LocallyWeightedPLS` (Euclidean or Mahalanobis): squared
+  distances lost to cancellation are recomputed from the row differences. A
+  sample identical to a calibration row is now at distance 0 (was up to
+  about 1e-7), so with `DistanceWeight="inverse"` it takes that row's value
+  exactly instead of to about 1e-7. The order of neighbours was wrong only
+  beside a row about 1e8 or more SDs away.
+- `PLSDA` and `screenPLSDA` distances to the class centroids are formed from
+  score differences. Ordinary probabilities change by rounding (1e-15);
+  labels were wrong only when classes lie about 1e8 times their spread from
+  the overall mean.
+- `PLS(Algorithm="simpls", DType="single")` with predictors of about 1e-8
+  skipped its deflation (an absolute threshold) and repeated the first
+  component; the threshold is now relative. In double precision this needs
+  predictors of about 1e-16.
 - `summarizeWorkflow` RPD uses the shared kernel: an exact fit (RMSE 0)
   now gives `Inf` instead of a huge finite ratio from dividing by `realmin`;
   other values agree with `std(y)/RMSE` to rounding.
