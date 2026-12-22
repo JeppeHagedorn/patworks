@@ -49,6 +49,12 @@
       "dummy": false
     },
     {
+      "name": "patworks.preprocessing.PCAImputer",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.preprocessing.AsLS",
       "args": [],
       "extra": [

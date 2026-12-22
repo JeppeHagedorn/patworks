@@ -15,9 +15,10 @@ classdef ExportCoverageTest < matlab.unittest.TestCase
 
     properties (Constant)
         % Concrete patworks.preprocessing classes without an exporter, each
-        % with the reason. Empty: all are exported (some configurations
+        % with the reason. All others are exported (some configurations
         % are refused at export time, e.g. BEADS with Solver="original").
-        UnsupportedPreprocessing = strings(0, 2)
+        UnsupportedPreprocessing = ["patworks.preprocessing.PCAImputer", ...
+            "The generated code has no trimmed score regression for rows with gaps."]
     end
 
     properties (Access = private)

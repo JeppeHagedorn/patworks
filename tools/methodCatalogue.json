@@ -81,7 +81,7 @@
         {
           "title": "Cleaning, units and missing values",
           "purpose": "Remove spikes, fill gaps and convert intensity units before anything else.",
-          "members": ["HampelFilter", "removeCosmicRays", "estimateDetectorNoise", "FittedImputer", "NonNegativeClip", "IntensityConverter"]
+          "members": ["HampelFilter", "removeCosmicRays", "estimateDetectorNoise", "FittedImputer", "PCAImputer", "NonNegativeClip", "IntensityConverter"]
         }
       ]
     },

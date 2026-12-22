@@ -2,7 +2,8 @@ function report = emConvergenceReport(model)
     %emConvergenceReport - Convergence of every MissingX="em" stage of a fitted model
     %   REPORT = emConvergenceReport(MODEL) returns one row (a K-by-1 struct
     %   array) per PCA, PLS or PLSDA stage of the fitted MODEL that was
-    %   built with MissingX="em": MODEL itself, or the steps of a Pipeline
+    %   built with MissingX="em", and per PCAImputer (which fits such a
+    %   PCA): MODEL itself, or the steps of a Pipeline
     %   (nested Pipelines included). A stage whose calibration X had no NaN
     %   is listed with Converged=true and NumIterations=0. Other models give
     %   a 0-by-1 struct with the same fields.
@@ -27,11 +28,14 @@ function report = collect(model, path)
         end
         return
     end
+    name = string(class(model));
+    if isa(model, 'patworks.preprocessing.PCAImputer')
+        model = model.PCAModel;   % reported under the imputer's own name
+    end
     isPLS = isa(model, 'patworks.regression.PLS');
     if ~(isPLS || isa(model, 'patworks.decomposition.PCA')) || model.MissingX ~= "em"
         return
     end
-    name = string(class(model));
     row = entry();
     row.Stage = 1;
     row.Model = name;

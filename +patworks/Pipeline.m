@@ -36,8 +36,8 @@ classdef Pipeline < patworks.Transformer
     %
     %   Missing values (NaN) pass through fit, predict and crossValidate
     %   only when the first step (after an optional FeatureSchema, which
-    %   checks identities only) accepts them: a FittedImputer, or a PCA,
-    %   PLS or PLSDA fitted with MissingX="em" (docs/MODELS.md, Missing
+    %   checks identities only) accepts them: a FittedImputer, a PCAImputer,
+    %   or a PCA, PLS or PLSDA fitted with MissingX="em" (docs/MODELS.md, Missing
     %   values). Other steps reject NaN.
     %
     %   Example:
@@ -419,7 +419,8 @@ classdef Pipeline < patworks.Transformer
     methods (Hidden)
         function tf = acceptsMissingX(obj)
             %acceptsMissingX - True when the first step fits on data with NaN
-            %   (FittedImputer, or PCA/PLS/PLSDA with MissingX="em"), looking
+            %   (FittedImputer, PCAImputer, or PCA/PLS/PLSDA with
+            %   MissingX="em"), looking
             %   past a leading FeatureSchema. Later steps see what the first
             %   one returns.
             first = obj.Steps{1};

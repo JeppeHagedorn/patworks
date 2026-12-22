@@ -36,7 +36,8 @@ function result = gridSearch(factory, candidates, X, y, options)
     %                        failed and skipped) or "error" (stop)
     %       AllowNonconvergedEM - false (default): a candidate with a fold whose
     %                        MissingX="em" imputation (PCA, PLS or PLSDA, as
-    %                        the model or any Pipeline step) stopped at
+    %                        the model or any Pipeline step, or a
+    %                        PCAImputer step) stopped at
     %                        MaxIterations fails with
     %                        patworks:modelSelection:EMNotConverged, which
     %                        ErrorAction records or raises; true ranks it

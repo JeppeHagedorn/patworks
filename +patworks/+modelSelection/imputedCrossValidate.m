@@ -7,7 +7,7 @@ function result = imputedCrossValidate(template, X, y, options)
     %   Use it when spectra or variables have gaps; filling NaN once on all
     %   rows before crossValidate leaks test information into training. If
     %   the imputer is a step of your Pipeline, plain crossValidate does the
-    %   same.
+    %   same; a PCAImputer is always used that way.
     %
     %   Inputs:
     %       TEMPLATE - unfitted estimator or Pipeline, or a function @() returning one
@@ -83,7 +83,9 @@ function result = imputedCrossValidate(template, X, y, options)
     imputer = options.Imputer;
     if ~isa(imputer, 'patworks.preprocessing.FittedImputer') || ~isscalar(imputer)
         error('patworks:modelSelection:InvalidImputer', ...
-            'Supply an unfitted FittedImputer value.');
+            ['Supply an unfitted FittedImputer value. For a PCAImputer, make it ' ...
+             'the first step of a Pipeline and call crossValidate, which also ' ...
+             'records its convergence.']);
     end
     if imputer.IsFitted
         error('patworks:modelSelection:AlreadyFittedImputer', ...

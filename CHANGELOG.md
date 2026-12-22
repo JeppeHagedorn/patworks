@@ -5,6 +5,14 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **`patworks.preprocessing.PCAImputer`**: a first Pipeline step that fills
+  gaps in calibration spectra by iterative PCA and gaps in new spectra by
+  trimmed score regression, keeping observed values and channels. Each fold
+  learns its own fill. `crossValidate` records its convergence and
+  `gridSearch`/`randomSearch` reject a candidate that does not converge.
+  Python and Java export refuses it. No default changes. docs/MISSING_DATA.md
+  compares it with interpolation, mean filling and `PLS(MissingX="em")` on
+  four public studies.
 - **Missing data in Learn and the guides.** Two Learn lessons on the 40
   calibration beers (the published test beers stay untouched):
   `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction

@@ -47,6 +47,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 | | Cosmic-ray removal across acquisitions | Two or more repeat acquisitions of the same stable material; keeps narrow genuine bands | `preprocessing.removeCosmicRays(X, Groups)` |
 | | Detector noise (gain, read variance) | Repeated darks, or repeats of a stable material at several signal levels; sets the noise model of cosmic-ray removal | `preprocessing.estimateDetectorNoise(Darks)` |
 | Missing channels (NaN) | Interpolation along the axis | A few dead or removed channels; learns nothing from other samples | `FittedImputer(Strategy="interpolate")` |
+| | From a PCA model of the calibration spectra | Blocks of channels missing in some spectra; check `Converged` | `PCAImputer(NumComponents=2)` |
 | Dilution or overall intensity | PQN | Samples differ by an unknown overall dilution | `preprocessing.PQN(Variables=idx)` |
 | | Band, peak, vector, range normalizers | Normalize to an internal standard band, a point, the norm or the range | `BandNormalizer(Start=a, End=b)`, `PeakNormalizer(Point=x)`, `VectorNormalizer` |
 | Columns on different scales | Mean centering | Almost always before PLS/PCA on spectra | `preprocessing.MeanCenter()` |
@@ -397,7 +398,10 @@ test samples. A spectrum with no observed value is an error
 fills it with `FillValue`. For a fitted PCA or PLS model, scoring the
 incomplete spectrum directly with `MissingX="tsr"` uses the correlation
 structure of the calibration data instead
-([`MODELS.md`](MODELS.md#missing-values)).
+([`MODELS.md`](MODELS.md#missing-values)). `PCAImputer` uses the same
+structure to fill calibration and new spectra before any other step;
+[Missing values](MISSING_DATA.md#choose-how-to-fill-calibration-gaps) says
+when it helps.
 
 ## Align shifting peaks
 

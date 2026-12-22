@@ -419,7 +419,7 @@ unless the template fits with missing values itself:
   model; [MODELS.md](MODELS.md#gaps-in-the-calibration-data-em-imputation)),
   or a factory returning one;
 - a `Pipeline` whose first step is such a model, a `PCA(MissingX="em")`, or
-  a `FittedImputer`. Later steps receive what the first step returns, so a
+  a `FittedImputer` or `PCAImputer`. Later steps receive what the first step returns, so a
   step that needs finite data cannot come before it.
 
 The imputation is part of the fitted model, so it is learned on each
@@ -438,8 +438,8 @@ cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJob
 
 Each fold records whether its EM imputation converged: `cv.EMConverged`
 holds one logical per fold and `cv.EMConvergence` one row per fold and
-`MissingX="em"` stage (every such step of a `Pipeline`, the final estimator
-included) with `Converged`, `TerminationReason`, `NumIterations`,
+`MissingX="em"` stage (every such step of a `Pipeline`, a `PCAImputer` and
+the final estimator included) with `Converged`, `TerminationReason`, `NumIterations`,
 `LastRelativeChange`, `MaxAbsImputed` and `MaxAbsObserved`. A fold that
 stops at `MaxIterations` warns `patworks:missing:NotConverged` naming the
 fold. `crossValidate` still returns the score: agreement with a manual loop

@@ -399,7 +399,8 @@ predicts incomplete rows by TSR in MATLAB, but its export rejects any NaN
 (Python `ValueError`, Java `IllegalArgumentException`). To carry gap
 handling into production, fit a pipeline whose first step, after an
 optional `FeatureSchema`, is a mean, median or constant `FittedImputer`,
-and validate that pipeline. An imputer anywhere else is refused.
+and validate that pipeline. An imputer anywhere else is refused, and so is
+a `PCAImputer`, which fills new rows by TSR.
 
 A `MissingX="em"` stage whose imputation stopped at `MaxIterations`
 (`Converged=false`, also for a model loaded from a PATworks 1.1.0 file) is

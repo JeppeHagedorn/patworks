@@ -692,6 +692,13 @@
       {"name": "FillValue", "kind": "namevalue", "type": ["numeric", "scalar"]}
     ]
   },
+  "patworks.preprocessing.PCAImputer": {
+    "inputs": [
+      {"name": "NumComponents", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Tolerance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
   "patworks.regression.bayesianCLS": {
     "inputs": [
       {"name": "X", "kind": "required", "type": ["numeric", "2d"]},

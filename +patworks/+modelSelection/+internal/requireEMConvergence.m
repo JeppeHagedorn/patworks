@@ -2,8 +2,8 @@ function requireEMConvergence(cv)
     %requireEMConvergence - Fail a candidate whose MissingX="em" fit did not converge
     %   requireEMConvergence(CV) raises patworks:modelSelection:EMNotConverged
     %   when a fold of the cross-validation result CV (crossValidate) has a
-    %   PCA, PLS or PLSDA stage with MissingX="em" whose imputation stopped
-    %   at MaxIterations. The message names every such fold and stage with
+    %   PCA, PLS or PLSDA stage with MissingX="em", or a PCAImputer, whose
+    %   imputation stopped at MaxIterations. The message names every such fold and stage with
     %   its last relative update and its largest imputed and observed
     %   magnitudes. The searches call it inside their candidate error
     %   handling, so the candidate is marked failed (ErrorAction="record")
