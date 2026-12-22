@@ -474,7 +474,12 @@ untouched. SNIP follows curved baselines more closely between peaks, its
 `IModPolyBaseline` (Zhao et al. 2007) is the iterative polynomial fit used for
 Raman fluorescence, and `BEADS` (Ning et al. 2014) separates a low-pass
 baseline, sparse peaks and noise at once (`Output="denoised"` returns the
-peaks without noise).
+peaks without noise). BEADS has two solvers: `Solver="original"` (default)
+keeps the published iteration, and `Solver="pcg"` solves each iteration in
+signal coordinates with a banded preconditioner. Only `Solver="pcg"` can be
+exported with `patworks.io.exportModel` / `exportBundle`; the results of the
+two solvers differ slightly, so refit and validate the whole pipeline when
+you change solver.
 
 ## Matrix and path-length effects
 

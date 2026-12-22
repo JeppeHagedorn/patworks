@@ -69,6 +69,44 @@ All notable changes to **PATworks** are documented in this file.
   captures of a differing open; `Show=true` makes the window visible.
   `tools/exportAppRetrying` takes `AttemptLog=FILE`. Without these options
   the tools behave as before.
+- **RPD** (`patworks.metrics.rpd`, and `Metric="rpd"`/`"rpdsep"` in
+  `evaluate`, `crossValidate` and the searches): the sample SD of the
+  references over the RMSE of the same rows (**SD/RMSE**, the default) or,
+  with `Denominator="sep"`, over SEP (**SD/SEP**). The SD uses divisor
+  n - 1 (weighted: `1 - sum(w.^2)` for normalised weights, as SEP); both
+  terms come from the shared metrics kernel (`agreementMoments`), so RPD is
+  unit- and offset-stable. `"rpdc"`, `"rpdcv"` and `"rpdp"` label the set
+  (calibration, pooled out-of-fold, test). Every table, report and window
+  that shows RPD says SD/RMSE (docs/VALIDATION.md). An exact fit gives RPD
+  Inf; `Scoring="rpd"` then stops with `InvalidScore`, since an infinite
+  score cannot be ranked.
+- **Standalone Python and Java export of fitted models**
+  (`patworks.io.exportModel`, `patworks.io.exportBundle`): every fitted
+  preprocessing class, the variable selectors, PLS, PCR, MLR, PCA, SVR,
+  nu-SVR, LS-SVM and SVM-DA, with a leading `FeatureSchema` for header and
+  wavelength identity. With `CalibrationX`, PLS, PCA and PCR also export
+  `assess` with T², Q and leverage limits and review flags. A bundle adds a
+  manifest, the probe rows with their MATLAB outputs and generated
+  verifiers (`verify.py`, `Verify.java`). Exports that would embed
+  individual training rows (nonlinear SVR, SVM-DA, LS-SVM) need
+  `AllowTrainingData=true` (`patworks:io:TrainingDataExport`); the help and
+  docs/HANDOFF_EXPANSION.md say what an export discloses. PATworks needs
+  neither Python nor Java. `PortableExportRuntimeTest` runs the generated
+  Python and Java verifiers of one case per exportable class on CI (the
+  validate jobs now install Python 3.12 and a Temurin 17 JDK), and
+  `ExportCoverageTest` fails when a preprocessing class or variable
+  selector has no exporter or a row operation lacks a Python or Java
+  implementation. Overflow in the generated Python (for example `10^-v`)
+  raises the same `ValueError` as any nonfinite input, as Java raises
+  `IllegalArgumentException`. The validate jobs also run the verifier
+  driver's own tests (`tools/test_verifyExportBundles.py`).
+- `patworks.doctor`: which copy of PATworks MATLAB resolves (current folder,
+  several roots, mixed providers), without changing the path, folder or
+  preferences (docs/INSTALLATION.md).
+- `BEADS(Solver="pcg")`: an optional solver in signal coordinates with a
+  preconditioned conjugate gradient and a verified residual, the only BEADS
+  that exports. The default stays `Solver="original"`, so existing fits and
+  their results are unchanged.
 
 ### Changed
 - The `patworks-matlab` router is about 3,500 characters instead of 6,100:
@@ -83,6 +121,24 @@ All notable changes to **PATworks** are documented in this file.
   heading anchors and that the Learn finder is current. The unused internal
   `CandidateFutures` class and `mustBeNJobs` validator are removed
   (`mustBeParallelJobs` remains).
+- **Visible table and display changes (RPD).** `regressionStatistics`
+  `Summary`, `ByBatch` and `SpecimenSummary` gain `RPD` (SD/RMSE, stated in
+  the variable description) and `ReferenceSD` columns, and `Intervals` an
+  `RPD` row per response (9 metrics instead of 8);
+  `patworks.report.calibration` adds RPDC/RPDCV/RPDP tiles labelled
+  "(SD/RMSE)" to the summary card and `RPDLabel`, `ReferenceSD` and `RPD`
+  columns to the per-set table; the full card of `patworks.plot.predicted`
+  shows "RPDP (SD/RMSE)" and `H.Info.Metrics` gains the same three columns;
+  `PredictedVsActualPlot` shows the RPD (SD/RMSE) of the cohort and labels
+  a cross-validation cohort RMSECV; `summarizeWorkflow` regression entries
+  gain `RPDLabel`, `RPDDenominator`, `ReferenceSD`, `RPDPerOutput` and
+  `NumSamples` (and the CV entry `RMSE` and `RPD` from the pooled
+  out-of-fold pairs).
+- `patworks.report.calibration` reports RMSECV and RPDCV from the pooled
+  out-of-fold pairs of a cross-validation result whose splits do not test
+  every row exactly once (repeated or partial CV), with a note on the pair
+  and distinct-row counts; it no longer omits them. Pooled pairs that do
+  not match the calibration rows raise `patworks:report:CrossValidation`.
 - The `patworks-matlab` skill triggers when the user asks for PATworks or the
   project uses `patworks.*` (not on any PLS or PCA task in MATLAB) and may
   read a module per workflow a request spans; the validation module separates
@@ -175,6 +231,9 @@ All notable changes to **PATworks** are documented in this file.
   are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
+- `summarizeWorkflow` RPD uses the shared kernel: an exact fit (RMSE 0)
+  now gives `Inf` instead of a huge finite ratio from dividing by `realmin`;
+  other values agree with `std(y)/RMSE` to rounding.
 - Regression metrics no longer depend on the units or on a large common
   offset. These now form their sums of squares per response after an
   exact power-of-two rescale and about a local origin (the first counted

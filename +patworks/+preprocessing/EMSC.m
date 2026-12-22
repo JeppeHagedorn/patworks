@@ -151,6 +151,14 @@ classdef EMSC < patworks.Transformer
     end
 
     methods (Hidden)
+        function op = fittedRegressionOperator(obj)
+            % Return a copy of the exact fitted least-squares map for export.
+            if ~obj.IsFitted
+                error('patworks:estimator:NotFitted','Fit the scatter correction before export.');
+            end
+            op = obj.RegressionOperator;
+        end
+
         function [Y, d] = normalizeRows(obj, X)
             if all(obj.FittedWeights == 1)
                 coefficients = obj.RegressionOperator * X.';

@@ -27,6 +27,7 @@ function [statistics,fig] = calibrationPerformance(yCal,fitCal,cvCal,yTest,fitTe
     cohorts = repelem(labels,[numel(yCal); numel(yCal); numel(yTest)]);
     statistics = patworks.metrics.regressionStatistics(observed,predicted,Cohorts=cohorts);
     statistics.Summary.RMSELabel = ["RMSEC"; "RMSECV"; "RMSEP"];
+    statistics.Summary.RPDLabel = ["RPDC"; "RPDCV"; "RPDP"];
     fig = gobjects(0);
     if ~options.CreateFigure
         return
@@ -59,8 +60,8 @@ function [statistics,fig] = calibrationPerformance(yCal,fitCal,cvCal,yTest,fitTe
         if abs(row.Bias) <= eps(max(abs(observed(selected))))
             biasLabel = '0';
         end
-        subtitle(ax,{sprintf('%s %.3g   |   Bias %s   |   R^2 %.3f', ...
-            row.RMSELabel,row.RMSE,biasLabel,row.R2), ...
+        subtitle(ax,{sprintf('%s %.3g   |   %s (SD/RMSE) %.3g   |   Bias %s   |   R^2 %.3f', ...
+            row.RMSELabel,row.RMSE,row.RPDLabel,row.RPD,biasLabel,row.R2), ...
             sprintf('MAE %.3g   |   SEP %.3g   |   Slope %.3f',row.MAE,row.SEP,row.Slope), ...
             sampleCount});
 

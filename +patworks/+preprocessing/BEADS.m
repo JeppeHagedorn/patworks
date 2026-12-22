@@ -11,6 +11,11 @@ classdef BEADS < patworks.Transformer
     %   SNIPBaseline only remove the baseline.
     %
     %   Options:
+    %       Solver        - "original" (default) retains the original
+    %                       iteration. "pcg" solves each iteration in signal
+    %                       coordinates with a banded preconditioner. Only
+    %                       pcg supports standalone export. Refit and validate
+    %                       the complete pipeline when changing solvers.
     %       Cutoff        - cut-off frequency of the baseline's low-pass
     %                       filter, cycles per variable (default 0.006); lower
     %                       = smoother baseline
@@ -57,11 +62,13 @@ classdef BEADS < patworks.Transformer
         Padding = []
         Output = "corrected"
         FittedPadding = []
+        Solver = "original"
     end
 
     methods
         function obj = BEADS(options)
             arguments
+                options.Solver (1,1) string {mustBeMember(options.Solver,["original","pcg"])} = "original"
                 options.Cutoff (1,1) {mustBeNumeric, mustBeReal, mustBePositive, mustBeLessThan(options.Cutoff, 0.5)} = 0.006
                 options.FilterOrder (1,1) {mustBeNumeric, mustBeMember(options.FilterOrder, [1 2])} = 1
                 options.Asymmetry (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 6
@@ -73,6 +80,7 @@ classdef BEADS < patworks.Transformer
             if ~isempty(options.Padding) && ~isscalar(options.Padding)
                 error('patworks:preprocessing:InvalidPadding', 'Padding must be a scalar.');
             end
+            obj.Solver = options.Solver;
             obj.Cutoff = double(options.Cutoff);
             obj.FilterOrder = double(options.FilterOrder);
             obj.Asymmetry = double(options.Asymmetry);
@@ -126,6 +134,10 @@ classdef BEADS < patworks.Transformer
             nFeatures = size(X, 2);
             extended = [X(:, pad+1:-1:2), X, X(:, end-1:-1:end-pad)];
             n = size(extended, 2);
+            if obj.Solver=="pcg"
+                [baseline,signal] = patworks.preprocessing.internal.beadsPCG(extended,obj);
+                return
+            end
             [A, B] = highPassMatrices(obj.FilterOrder, obj.Cutoff, n);
             e = ones(n, 1);
             D1 = spdiags([-e e], [0 1], n - 1, n);

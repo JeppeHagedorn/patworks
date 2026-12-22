@@ -3,7 +3,7 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %   VALUE = patworks.metrics.evaluate(Y, YP, Metric=NAME) computes the named
     %   metric of predictions YP against the reference Y; without Metric it
     %   returns the RMSE. Names (any case): "rmse", "mse", "mae", "r2", "sep",
-    %   "syx", "slope" for numeric responses (rows = samples, columns =
+    %   "syx", "slope", "rpd", "rpdsep" for numeric responses (rows = samples, columns =
     %   responses) and "accuracy", "balancedAccuracy", "mcc" (Matthews
     %   correlation) for class labels. Use it
     %   when the metric is chosen at run time (it is what the Scoring option of
@@ -15,6 +15,15 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %   response), SampleCount, PositiveWeightCount and TotalWeight; for
     %   classification also ConfusionMatrix (true classes in rows),
     %   ClassOrder and ClassRecall.
+    %
+    %   RPD is the sample SD of the references divided by the RMSE on the
+    %   same rows (ratio of performance to deviation, SD/RMSE); "rpdsep"
+    %   divides by SEP instead (SD/SEP, bias removed). The SD uses divisor
+    %   n - 1, or with weights nEff/(nEff - 1) as SEP. DETAILS then also has
+    %   Label (the name as requested, e.g. "RPDCV"), Denominator ("rmse" or
+    %   "sep"), ReferenceSD and PredictionError (per response). The labels
+    %   "rpdc", "rpdcv" and "rpdp" compute RPD of the pairs supplied: they
+    %   name the set, they do not split data or run cross-validation.
     %
     %   MCC is NaN when it is undefined (all predictions, or all true labels,
     %   in one class): see matthewsCorrelation.
@@ -45,7 +54,7 @@ function [value, details] = evaluate(yTrue,yPred,options)
     %       [value, details] = patworks.metrics.evaluate(test.Y, predict(model, test), Metric="sep");
     %       fprintf("%s = %.3f (%s)\n", details.Metric, value, details.Direction);
     %
-    %   See also definition, rmse, accuracy, matthewsCorrelation, confusionMatrix
+    %   See also definition, rmse, rpd, accuracy, matthewsCorrelation, confusionMatrix
     arguments
         yTrue
         yPred
@@ -76,13 +85,25 @@ function [value, details] = evaluate(yTrue,yPred,options)
             prediction = prediction(active,:);
             weights = weights(active);
         end
-        perOutput = patworks.metrics.internal.regressionMetric( ...
+        [perOutput,moments] = patworks.metrics.internal.regressionMetric( ...
             info.Name,truth,prediction,weights);
         value = mean(perOutput);
         if nargout > 1
             details = struct('Metric',info.Name,'Direction',info.Direction, ...
                 'PerOutput',perOutput,'SampleCount',sampleCount, ...
                 'PositiveWeightCount',posCount,'TotalWeight',totalWeight);
+            if any(info.Name==["rpd","rpdsep"])
+                % The two terms of each ratio, from the same moments.
+                details.Label = upper(erase(string(options.Metric),["-","_"," "]));
+                details.Denominator = "rmse";
+                details.PredictionError = moments.RMS;
+                if info.Name=="rpdsep"
+                    details.Denominator = "sep";
+                    details.PredictionError = moments.ErrorSD;
+                end
+                details.ReferenceSD = moments.ReferenceSD;
+                details.PredictionError(~(moments.Count>1)) = NaN;
+            end
         end
     else
         [counts,classes] = patworks.metrics.confusionMatrix( ...

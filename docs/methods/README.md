@@ -1,12 +1,12 @@
 # Method catalogue
 
-Every public class and function of PATworks (403 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
+Every public class and function of PATworks (407 in all), by namespace. Each namespace page lists its members with a one-line summary, their options and a link to the source; the [guides](../README.md) explain when to use which. The [plot gallery](plot-gallery.md) shows every `patworks.plot` function with its example.
 
 ## Core workflow
 
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
-| [Core objects](core.md) (`patworks`) | 8 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
+| [Core objects](core.md) (`patworks`) | 9 | Spectra with their axis, preprocessing steps, pipelines and path setup. |
 | [Plots](plot.md) (`patworks.plot`) | 43 | One-call figures with the PATworks look, each returning a plot object. |
 | [Composition](compose.md) (`patworks.compose`) | 3 | Preprocess column blocks differently, join preprocessings, use MATLAB learners in a pipeline. |
 
@@ -33,7 +33,7 @@ Every public class and function of PATworks (403 in all), by namespace. Each nam
 | Namespace | Members | What is in it |
 | --- | ---: | --- |
 | [Model selection and validation](modelSelection.md) (`patworks.modelSelection`) | 27 | Folds, cross-validation, searches and screens, resampling and the choice of samples to assay. |
-| [Metrics](metrics.md) (`patworks.metrics`) | 22 | Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances. |
+| [Metrics](metrics.md) (`patworks.metrics`) | 23 | Prediction errors, class scores, regression statistics, model comparison, detection limits and spectral distances. |
 | [Method validation](validation.md) (`patworks.validation`) | 14 | Accuracy, precision and range of an analytical method, simulated instrument errors and validation reports. |
 | [Reports](report.md) (`patworks.report`) | 3 | One-call calibration and classification reports, and a report builder. |
 
@@ -49,7 +49,7 @@ Every public class and function of PATworks (403 in all), by namespace. Each nam
 | [Detection](detection.md) (`patworks.detection`) | 8 | Find known materials in spectral images, net analyte signal, similarity measures and anomalies. |
 | [Monitoring](monitoring.md) (`patworks.monitoring`) | 10 | Watch a running model: residual charts, batch shifts, blend end points and sampling error. |
 | [Design of experiments](doe.md) (`patworks.doe`) | 13 | Plan runs, fit response surfaces, rank candidates, map the design space, ASCA. |
-| [Reading spectra](io.md) (`patworks.io`) | 7 | Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time. |
+| [Reading spectra](io.md) (`patworks.io`) | 9 | Read JCAMP-DX, SPC, OPUS and text files, check axis and units at prediction time, and export fitted models as standalone Python and Java. |
 | [Bundled datasets](datasets.md) (`patworks.datasets`) | 6 | Load a bundled study as SpectralData or plain arrays. |
 | [Plot classes](plotting.md) (`patworks.plotting`) | 38 | The lower-level plot classes behind the inspectors and patworks.plot; use patworks.plot for figures. |
 | [Utilities](utils.md) (`patworks.utils`) | 3 | Lists of what the toolbox provides. |

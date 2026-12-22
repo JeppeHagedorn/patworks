@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1346 identifiers (1311 errors, 37 warnings).
+build: 1360 identifiers (1325 errors, 37 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -565,7 +565,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | --- | --- | --- | --- |
 | `patworks:estimator:FeatureMismatch` | error | Expected %d variables, received %d. *(+34 other messages)* | `patworks.Pipeline`, `patworks.Transformer`, `patworks.classification.SIMCA`, `patworks.classification.SVMDA`, `patworks.classification.internal.NativeClassifierBase`, `patworks.compose.ColumnTransformer`, `patworks.compose.MatlabEstimator`, `patworks.decomposition.MCR`, `patworks.decomposition.PCA`, `patworks.decomposition.RotatedPredictor`, `patworks.diagnostics.internal.latentPathCohort`, `patworks.diagnostics.latentDiagnostics`, `patworks.diagnostics.modelContributions`, `patworks.diagnostics.regressionInfluence`, `patworks.featureSelection.SRSelector`, `patworks.featureSelection.VIPSelector`, `patworks.featureSelection.internal.Selector`, `patworks.monitoring.BatchMonitor`, `patworks.outliers.OneClassSVM`, `patworks.outliers.StudentizedResiduals`, `patworks.outliers.internal.ModelResiduals`, `patworks.plotting.InfluenceExplorer`, `patworks.preprocessing.FittedImputer`, `patworks.preprocessing.SIMCADerivative`, `patworks.preprocessing.normalizationReport`, `patworks.regression.CLS`, `patworks.regression.DomainInvariantPLS`, `patworks.regression.GaussianProcess`, `patworks.regression.LSSVM`, `patworks.regression.PACLS`, `patworks.regression.PLS`, `patworks.regression.PredictionEnsemble`, `patworks.regression.SBC`, `patworks.regression.SPORT`, `patworks.regression.SVR`, `patworks.regression.SplitConformalRegressor`, `patworks.regression.internal.LinearRegressor`, `patworks.regression.internal.NativeRegressorBase` |
 | `patworks:estimator:MissingResponses` | error | Supply class labels (or a SpectralData with a class column). *(+2 other messages)* | `patworks.Pipeline`, `patworks.classification.PLSDA`, `patworks.classification.SIMCA`, `patworks.classification.SVMDA`, `patworks.classification.internal.NativeClassifierBase`, `patworks.compose.MatlabEstimator`, `patworks.decomposition.MCR`, `patworks.decomposition.RotatedPredictor`, `patworks.multiway.NPLS`, `patworks.regression.BiasCorrectedRegressor`, `patworks.regression.CLS`, `patworks.regression.GaussianProcess`, `patworks.regression.HuberPLS`, `patworks.regression.LSSVM`, `patworks.regression.PACLS`, `patworks.regression.PLS`, `patworks.regression.PredictionEnsemble`, `patworks.regression.RobustPLS`, `patworks.regression.SBC`, `patworks.regression.SPORT`, `patworks.regression.SVR`, `patworks.regression.SplitConformalRegressor`, `patworks.regression.internal.LinearRegressor`, `patworks.regression.internal.NativeRegressorBase` |
-| `patworks:estimator:NotFitted` | error | Fit the metadata function transformer before using it. *(+59 other messages)* | `patworks.Pipeline`, `patworks.Transformer`, `patworks.adaptation.MetadataFunctionTransformer`, `patworks.adaptation.PiecewiseSpectralRegistration`, `patworks.adaptation.SpectralRegistration`, `patworks.adaptation.XAxisInterpolator`, `patworks.augmentation.Augmenter`, `patworks.classification.SIMCA`, `patworks.classification.SVMDA`, `patworks.classification.internal.NativeClassifierBase`, `patworks.compose.ColumnTransformer`, `patworks.compose.MatlabEstimator`, `patworks.decomposition.ConvAutoencoder`, `patworks.decomposition.MCR`, `patworks.decomposition.PCA`, `patworks.decomposition.RobustPCA`, `patworks.decomposition.RotatedPCA`, `patworks.decomposition.RotatedPredictor`, `patworks.decomposition.SparsePCA`, `patworks.decomposition.TSNE`, `patworks.decomposition.orthomax`, `patworks.diagnostics.latentDiagnostics`, `patworks.diagnostics.modelContributions`, `patworks.diagnostics.plsInnerRelations`, `patworks.diagnostics.regressionInfluence`, `patworks.diagnostics.sampleDiagnostics`, `patworks.featureSelection.internal.Selector`, `patworks.featureSelection.internal.fittedPLS`, `patworks.io.FeatureSchema`, `patworks.metrics.limitOfDetection`, `patworks.monitoring.BatchMonitor`, `patworks.multiway.MultiwayPCA`, `patworks.multiway.internal.TensorOps`, `patworks.outliers.CooksDistance`, `patworks.outliers.OneClassSVM`, `patworks.outliers.internal.ModelResiduals`, `patworks.outliers.internal.extractModel`, `patworks.preprocessing.FittedImputer`, `patworks.preprocessing.SIMCADerivative`, `patworks.preprocessing.SpectralBandFeatures`, `patworks.preprocessing.normalizationReport`, `patworks.regression.BiasCorrectedRegressor`, `patworks.regression.CLS`, `patworks.regression.DomainInvariantPLS`, `patworks.regression.GaussianProcess`, `patworks.regression.LSSVM`, `patworks.regression.MultiBlockRegressor`, `patworks.regression.PACLS`, `patworks.regression.PLS`, `patworks.regression.PredictionEnsemble`, `patworks.regression.RobustPLS`, `patworks.regression.SBC`, `patworks.regression.SPORT`, `patworks.regression.SVR`, `patworks.regression.SplitConformalRegressor`, `patworks.regression.internal.LinearRegressor`, `patworks.regression.internal.NativeRegressorBase`, `patworks.validation.writeModelReport` |
+| `patworks:estimator:NotFitted` | error | Fit the metadata function transformer before using it. *(+60 other messages)* | `patworks.Pipeline`, `patworks.Transformer`, `patworks.adaptation.MetadataFunctionTransformer`, `patworks.adaptation.PiecewiseSpectralRegistration`, `patworks.adaptation.SpectralRegistration`, `patworks.adaptation.XAxisInterpolator`, `patworks.augmentation.Augmenter`, `patworks.classification.SIMCA`, `patworks.classification.SVMDA`, `patworks.classification.internal.NativeClassifierBase`, `patworks.compose.ColumnTransformer`, `patworks.compose.MatlabEstimator`, `patworks.decomposition.ConvAutoencoder`, `patworks.decomposition.MCR`, `patworks.decomposition.PCA`, `patworks.decomposition.RobustPCA`, `patworks.decomposition.RotatedPCA`, `patworks.decomposition.RotatedPredictor`, `patworks.decomposition.SparsePCA`, `patworks.decomposition.TSNE`, `patworks.decomposition.orthomax`, `patworks.diagnostics.latentDiagnostics`, `patworks.diagnostics.modelContributions`, `patworks.diagnostics.plsInnerRelations`, `patworks.diagnostics.regressionInfluence`, `patworks.diagnostics.sampleDiagnostics`, `patworks.featureSelection.internal.Selector`, `patworks.featureSelection.internal.fittedPLS`, `patworks.io.FeatureSchema`, `patworks.metrics.limitOfDetection`, `patworks.monitoring.BatchMonitor`, `patworks.multiway.MultiwayPCA`, `patworks.multiway.internal.TensorOps`, `patworks.outliers.CooksDistance`, `patworks.outliers.OneClassSVM`, `patworks.outliers.internal.ModelResiduals`, `patworks.outliers.internal.extractModel`, `patworks.preprocessing.EMSC`, `patworks.preprocessing.FittedImputer`, `patworks.preprocessing.MSC`, `patworks.preprocessing.SIMCADerivative`, `patworks.preprocessing.SpectralBandFeatures`, `patworks.preprocessing.normalizationReport`, `patworks.regression.BiasCorrectedRegressor`, `patworks.regression.CLS`, `patworks.regression.DomainInvariantPLS`, `patworks.regression.GaussianProcess`, `patworks.regression.LSSVM`, `patworks.regression.MultiBlockRegressor`, `patworks.regression.PACLS`, `patworks.regression.PLS`, `patworks.regression.PredictionEnsemble`, `patworks.regression.RobustPLS`, `patworks.regression.SBC`, `patworks.regression.SPORT`, `patworks.regression.SVR`, `patworks.regression.SplitConformalRegressor`, `patworks.regression.internal.LinearRegressor`, `patworks.regression.internal.NativeRegressorBase`, `patworks.validation.writeModelReport` |
 | `patworks:estimator:UnsupportedModel` | error | patworks.inspect takes a fitted PCA or PLS regression model, or a Pipeline ending in one. | `patworks.inspect` |
 
 ## explain
@@ -692,6 +692,14 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:io:AxisMismatch` | error | All stacked spectra must have identical coordinates and axis units. Read the files separately and resample them onto a common axis (patworks.adaptation.XAxisInterpolator). *(+3 other messages)* | `patworks.io.internal.instrumentRead`, `patworks.io.internal.jcampParse`, `patworks.io.readMRSpectra`, `patworks.io.readSPC` |
 | `patworks:io:BlockMismatch` | error | Automatic OPUS selection resolved different named blocks across files; select Block explicitly. | `patworks.io.internal.instrumentRead` |
 | `patworks:io:DuplicateFeatures` | error | Feature labels must be unique. | `patworks.io.FeatureSchema` |
+| `patworks:io:ExportCalibration` | error | Supply CalibrationX with CalibrationMetadata or Confidence. *(+1 other message)* | `patworks.io.internal.exportDomain` |
+| `patworks:io:ExportDomain` | error | Domain checks require terminal PLS, PCR or PCA. *(+5 other messages)* | `patworks.io.internal.exportDomain` |
+| `patworks:io:ExportExists` | error | Choose a new file. The destination already exists. *(+2 other messages)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
+| `patworks:io:ExportExtension` | error | Choose a .py or .java file. | `patworks.io.internal.writeModel` |
+| `patworks:io:ExportFolder` | error | Choose an existing destination folder. *(+1 other message)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
+| `patworks:io:ExportName` | error | Choose a Java class name such as BeerModel.java. *(+1 other message)* | `patworks.io.internal.writeModel` |
+| `patworks:io:ExportProbes` | error | Verification requires one finite result per row and output. *(+3 other messages)* | `patworks.io.exportBundle` |
+| `patworks:io:ExportWrite` | error | Could not create source in the destination folder. *(+6 other messages)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
 | `patworks:io:FeatureAxis` | error | Prediction coordinates do not match the fitted physical axis. *(+2 other messages)* | `patworks.io.FeatureSchema` |
 | `patworks:io:FeatureIdentity` | error | Prediction feature names must match the calibration set. *(+1 other message)* | `patworks.io.FeatureSchema` |
 | `patworks:io:FeatureOrder` | error | Prediction variables are reordered; request Alignment="reorder" explicitly. | `patworks.io.FeatureSchema` |
@@ -701,11 +709,12 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:io:FileNotFound` | error | Input file does not exist: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra`, `patworks.io.readTable` |
 | `patworks:io:FileOpen` | error | Cannot open input file: %s *(+1 other message)* | `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra` |
 | `patworks:io:FileRead` | error | Cannot read %s. *(+1 other message)* | `patworks.internal.handoffFileHash`, `patworks.internal.sha256File` |
-| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
+| `patworks:io:HashBackendUnavailable` | error | The requested %s SHA256 backend is unavailable. Use Backend="auto" or "matlab". | `patworks.internal.handoffFileHash` |
 | `patworks:io:HashLength` | error | SHA256 requires fewer than 2^64 input bits. | `patworks.internal.sha256File` |
 | `patworks:io:ImportFileMissing` | error | Input file does not exist: %s. | `patworks.io.importSpectra` |
 | `patworks:io:ImportMetadata` | error | Imported coordinates/labels must match the data width. | `patworks.io.importSpectra` |
 | `patworks:io:InternalType` | error | Unsupported internal numeric type. | `patworks.io.internal.instrumentNumber` |
+| `patworks:io:InvalidExportState` | error | Step %d has an invalid wavelength mask. *(+4 other messages)* | `patworks.io.internal.exportPlan`, `patworks.io.internal.exportRowStage`, `patworks.io.internal.exportSVM` |
 | `patworks:io:InvalidMetadata` | error | The sidecar must contain one JSON object. *(+6 other messages)* | `patworks.io.readMRSpectra` |
 | `patworks:io:InvalidPath` | error | A nonempty local path is required. *(+1 other message)* | `patworks.internal.canonicalPath` |
 | `patworks:io:JCAMPCompression` | error | Block "%s": a DUP character must follow a value on the same line. *(+2 other messages)* | `patworks.io.internal.jcampParse` |
@@ -722,9 +731,10 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:io:JCAMPYCheck` | error | Block "%s": the Y check value on data line %d (%g) differs from the last value of the line before (%g). | `patworks.io.internal.jcampParse` |
 | `patworks:io:MemoryBudget` | error | Cumulative binary input size exceeds MaxBytes before allocation. *(+2 other messages)* | `patworks.io.importSpectra`, `patworks.io.internal.instrumentRead`, `patworks.io.readMRSpectra` |
 | `patworks:io:MetadataSize` | error | The JSON sidecar exceeds the supported 16 MiB metadata bound. | `patworks.io.readMRSpectra` |
-| `patworks:io:MissingFeatureMetadata` | error | Calibration needs Metadata.FeatureNames or Metadata.XAxis. *(+1 other message)* | `patworks.io.FeatureSchema` |
+| `patworks:io:MissingFeatureMetadata` | error | Calibration needs Metadata.FeatureNames or Metadata.XAxis. *(+2 other messages)* | `patworks.io.FeatureSchema`, `patworks.io.exportBundle` |
 | `patworks:io:NativeOnly` | error | The external import engine is retired. Use Engine="native" with the native spectral readers. | `patworks.io.importSpectra` |
-| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.app.internal.studyHash`, `patworks.internal.handoffFileHash` |
+| `patworks:io:NoExportSchema` | error | This model uses positional inputs. Fit a leading FeatureSchema to enforce metadata. | `patworks.io.exportBundle` |
+| `patworks:io:NoJVM` | error | Java is unavailable. | `patworks.internal.handoffFileHash` |
 | `patworks:io:NonfiniteVariables` | error | Input contains nonfinite spectral variables. *(+1 other message)* | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |
 | `patworks:io:NonNumericSpectra` | error | Every imported spectral column must be numeric (or name the spectrum columns by their axis values for a tidy table). | `patworks.io.importSpectra` |
 | `patworks:io:NoVariables` | error | No finite spectral variables remain. | `patworks.io.importSpectra`, `patworks.io.readMRSpectra` |
@@ -754,7 +764,11 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:io:TableNoSpectra` | error | No column name is a number. Name the spectrum columns by their axis values or set SpectraColumns. *(+1 other message)* | `patworks.io.readTable` |
 | `patworks:io:TableResponses` | error | Response columns must be numeric; not numeric: %s. *(+1 other message)* | `patworks.io.readTable` |
 | `patworks:io:TableSpectra` | error | Spectrum columns must be numeric; not numeric: %s. | `patworks.io.readTable` |
+| `patworks:io:TrainingDataExport` | error | *(built at run time)* | `patworks.io.internal.requireDisclosure` |
 | `patworks:io:TruncatedFile` | error | A numeric field extends beyond the input file or block. *(+5 other messages)* | `patworks.io.internal.instrumentNumber`, `patworks.io.internal.opusParse`, `patworks.io.readSPC` |
+| `patworks:io:UnconvergedSVM` | error | A fitted support vector machine did not converge. Resolve the solver warning before export. | `patworks.io.internal.exportSVM` |
+| `patworks:io:UnfittedExport` | error | Fit the model before exporting it. | `patworks.io.internal.exportPlan` |
+| `patworks:io:UnsupportedExport` | error | Supply a supported scalar PATworks model. *(+20 other messages)* | `patworks.io.internal.exportPlan`, `patworks.io.internal.exportRowStage`, `patworks.io.internal.exportWindow` |
 | `patworks:io:UnsupportedImportFormat` | error | Native import supports tables and text, JCAMP-DX, SPC, OPUS and MRSpectra. Select an explicit Method for unconventional extensions. | `patworks.io.importSpectra` |
 
 ## metrics
@@ -803,7 +817,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:metrics:TrustworthinessUnfitted` | error | Fit the map before scoring it. | `patworks.metrics.trustworthiness` |
 | `patworks:metrics:TrustworthinessWidth` | error | X has %d variables; the map was fitted on %d. | `patworks.metrics.trustworthiness` |
 | `patworks:metrics:UnknownClass` | error | ClassOrder must include every true and predicted label. *(+1 other message)* | `patworks.metrics.classificationReport`, `patworks.metrics.internal.labelInputs`, `patworks.metrics.pairedClassifierComparison` |
-| `patworks:metrics:UnknownMetric` | error | Metric must be mse, rmse, mae, r2, sep, syx, slope, accuracy, balancedAccuracy or mcc. | `patworks.metrics.definition` |
+| `patworks:metrics:UnknownMetric` | error | Metric must be mse, rmse, mae, r2, rpd, rpdsep, sep, syx, slope, accuracy, balancedAccuracy or mcc. | `patworks.metrics.definition` |
 | `patworks:metrics:ValidationBootstrap` | error | For intervals, supply one batch ID per observation and at least two bootstrap replicates. | `patworks.metrics.regressionStatistics` |
 | `patworks:metrics:ValidationLabels` | error | Response names must be distinct. *(+2 other messages)* | `patworks.metrics.regressionStatistics` |
 | `patworks:metrics:ValidationMatrices` | error | Observed and predicted must be matching dense matrices containing finite values or NaNs. | `patworks.metrics.regressionStatistics` |
@@ -817,7 +831,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:missing:AllVariablesMissing` | error | *(built at run time)* | `patworks.internal.missingScores`, `patworks.internal.missingStart` |
 | `patworks:missing:CovarianceNotStored` | error | *(built at run time)* | `patworks.internal.missingScores` |
 | `patworks:missing:IllConditioned` | warning | *(built at run time)* | `patworks.internal.missingScores` |
-| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.modelSelection.internal.runCVFolds`, `patworks.regression.PLS` |
+| `patworks:missing:NotConverged` | warning | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
 | `patworks:missing:TooManyComponents` | error | *(built at run time)* | `patworks.decomposition.PCA`, `patworks.regression.PLS` |
 
 ## modelSelection
@@ -835,7 +849,6 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:modelSelection:DirectionConflict` | error | *(built at run time)* | `patworks.modelSelection.internal.checkDirection` |
 | `patworks:modelSelection:DuplicateComponents` | error | Component counts must be distinct. | `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runScreen` |
 | `patworks:modelSelection:DuplicateLabel` | error | Stage "%s" names two different options "%s". | `patworks.modelSelection.screeningPlan` |
-| `patworks:modelSelection:EMNotConverged` | error | *(built at run time)* | `patworks.modelSelection.internal.requireEMConvergence` |
 | `patworks:modelSelection:EmptyPlan` | error | The plan has no pipelines. *(+1 other message)* | `patworks.modelSelection.internal.compileScreeningTree`, `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:EmptyStage` | error | Stage "%s" holds no step candidates. | `patworks.modelSelection.screeningPlan` |
 | `patworks:modelSelection:FailedReplicates` | warning | %d of %d bootstrap replicates failed; inspect Diagnostics and per-element ValidCounts. | `patworks.modelSelection.internal.runLatentBootstrap` |
@@ -867,7 +880,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:modelSelection:InvalidPlan` | error | Supply stages or a plan made by screeningPlan (a table with a Steps column). *(+3 other messages)* | `patworks.modelSelection.internal.compileScreeningTree` |
 | `patworks:modelSelection:InvalidPreprocessor` | error | Factory must return one fresh transformer or []. *(+1 other message)* | `patworks.modelSelection.internal.intervalPrefix`, `patworks.modelSelection.internal.validatePrefix` |
 | `patworks:modelSelection:InvalidRMSECVTolerance` | error | RMSECVTolerance must be a nonnegative fraction (e.g. 0.05) or "1se". | `patworks.modelSelection.internal.runScreen` |
-| `patworks:modelSelection:InvalidScore` | error | Candidate selection score is nonfinite and cannot be ranked. *(+5 other messages)* | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateCandidate`, `patworks.modelSelection.internal.finalizeCVScore`, `patworks.modelSelection.internal.runCVFolds`, `patworks.modelSelection.nestedValidate`, `patworks.modelSelection.permutationTest` |
+| `patworks:modelSelection:InvalidScore` | error | Candidate selection score is nonfinite and cannot be ranked. *(+6 other messages)* | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.componentPathTask`, `patworks.modelSelection.internal.evaluateCandidate`, `patworks.modelSelection.internal.finalizeCVScore`, `patworks.modelSelection.internal.runCVFolds`, `patworks.modelSelection.nestedValidate`, `patworks.modelSelection.permutationTest` |
 | `patworks:modelSelection:InvalidScoring` | error | Supply a metric name or callback. | `patworks.modelSelection.gridSearch`, `patworks.modelSelection.internal.componentPathSearch`, `patworks.modelSelection.internal.runCVFolds` |
 | `patworks:modelSelection:InvalidScreeningStep` | error | Stage entries must be unfitted PATworks Transformers, [], or stepGrid cells. *(+1 other message)* | `patworks.modelSelection.internal.checkScreeningStep`, `patworks.modelSelection.stepGrid` |
 | `patworks:modelSelection:InvalidSplits` | error | Splits must be a nonempty structure vector with TrainIndices and TestIndices. *(+6 other messages)* | `patworks.modelSelection.internal.validateSplits` |
@@ -1046,7 +1059,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
-| `patworks:parallel:InvalidNJobs` | error | NJobs must be auto, empty numeric input, or a finite nonzero real integer. | `patworks.internal.mustBeParallelJobs` |
+| `patworks:parallel:InvalidNJobs` | error | NJobs must be empty or a finite nonzero integer. *(+1 other message)* | `patworks.internal.mustBeNJobs`, `patworks.internal.mustBeParallelJobs` |
 | `patworks:parallel:InvalidPoolKind` | error | Pool must be "auto", "threads", or "processes". *(+1 other message)* | `patworks.internal.parallelPlan`, `patworks.internal.parallelWorkerLimit` |
 | `patworks:parallel:ParallelPoolUnavailable` | error | Could not create a pool. Start a compatible pool or use NJobs=1. | `patworks.internal.parallelPlan` |
 | `patworks:parallel:ParallelUnavailable` | error | Parallel execution requires PCT. Use NJobs=1 for serial execution. | `patworks.internal.parallelPlan` |
@@ -1238,6 +1251,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | `patworks:preprocessing:BandSupport` | error | Band "%s" needs both endpoints in range and at least one measured interior channel. | `patworks.preprocessing.SpectralBandFeatures` |
 | `patworks:preprocessing:BandUnits` | error | All contributing channels in one band need common intensity units. | `patworks.preprocessing.SpectralBandFeatures` |
 | `patworks:preprocessing:BandWindows` | error | Supply lower and upper coordinates for each band. | `patworks.preprocessing.SpectralBandFeatures` |
+| `patworks:preprocessing:BEADSConvergence` | error | The BEADS filter cannot be factored. *(+1 other message)* | `patworks.preprocessing.internal.beadsFilter`, `patworks.preprocessing.internal.beadsPCG` |
 | `patworks:preprocessing:ConstantFeatures` | warning | Scale is zero for %d variable(s); these variables will not be scaled. | `patworks.preprocessing.ParetoScaler` |
 | `patworks:preprocessing:Convergence` | warning | %s method did not converge after %d iterations. | `patworks.preprocessing.OSC` |
 | `patworks:preprocessing:CosmicRayAxis` | error | XAxis must be a finite numeric vector with one value per channel (%d). *(+1 other message)* | `patworks.preprocessing.removeCosmicRays` |
@@ -1448,7 +1462,7 @@ build: 1346 identifiers (1311 errors, 37 warnings).
 | --- | --- | --- | --- |
 | `patworks:report:BlockFailed` | warning | *(built at run time)* | `patworks.report.internal.warnIfFailed` |
 | `patworks:report:Bootstrap` | error | Bootstrap must be a bootstrapPLS or bootstrapPCA result. | `patworks.report.calibration` |
-| `patworks:report:CrossValidation` | error | Give CrossValidation or Splits, not both. *(+3 other messages)* | `patworks.report.calibration`, `patworks.report.classification` |
+| `patworks:report:CrossValidation` | error | Pooled reference values, row indices and response columns must match the calibration data. *(+4 other messages)* | `patworks.report.calibration`, `patworks.report.classification`, `patworks.report.internal.pooledMetricsRow` |
 | `patworks:report:Data` | error | TEST must be a patworks.SpectralData or []. *(+1 other message)* | `patworks.report.calibration`, `patworks.report.classification` |
 | `patworks:report:Exists` | error | A file named %s exists; choose a folder name. *(+2 other messages)* | `patworks.report.Report` |
 | `patworks:report:Figure` | error | addFigure takes one patworks.plot.Plot or one figure or axes handle. | `patworks.report.Report` |

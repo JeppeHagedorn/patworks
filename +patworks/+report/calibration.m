@@ -179,7 +179,7 @@ function [report, files] = calibration(model, cal, test, options)
     % --- Predictions and metrics (the model is used as it is) ------------
     calReference = cal.Y(:, r);
     calPrediction = patworks.plot.internal.bPredict(model, cal, r);
-    [cvPrediction, cvNote, cvAll] = crossValidatedPredictions(options, cal, r);
+    [cvPrediction, cvNote, cvAll, pooledCV] = crossValidatedPredictions(options, cal, r);
     hasCV = ~isempty(cvPrediction);
     testReference = zeros(0, 1);
     testPrediction = zeros(0, 1);
@@ -202,6 +202,10 @@ function [report, files] = calibration(model, cal, test, options)
         error('patworks:report:NoResponse', 'CAL has no finite reference values for response %d.', r);
     end
     primary = metrics(end, :);   % test, else cross-validation, else calibration
+    displayMetrics = metrics;
+    if ~isempty(pooledCV)
+        displayMetrics = [metrics(metrics.Set=="calibration",:); pooledCV; metrics(metrics.Set=="test",:)];
+    end
 
     combined = patworks.report.internal.combineSets(cal, test);
     roles = string(combined.Samples.Role);
@@ -240,10 +244,13 @@ function [report, files] = calibration(model, cal, test, options)
     if include("summary")
         report.addSection("Summary");
         report.addText("How to read: the errors are in the response units" + unitsText + ...
-            "; " + errorGuide(hasTestReference, hasCV) + ", and every flag below states the " + ...
+            "; " + errorGuide(hasTestReference, hasCV || ~isempty(pooledCV)) + ", and every flag below states the " + ...
             "rule that raised it.", Style="note");
-        [card, labels] = summaryCard(metrics, primary, cal, test, units);
+        [card, labels] = summaryCard(displayMetrics, primary, cal, test, units);
         report.addMetrics(card, Caption="Model performance", Labels=labels);
+        if ~isempty(pooledCV)
+            report.addText(cvNote,Style="note");
+        end
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
             "SEP, bias, slope, Syx and R² from"], ...
             [modelText, responseText, describeSet(cal), describeSet(test), primary.Set]);
@@ -345,8 +352,11 @@ function [report, files] = calibration(model, cal, test, options)
         end
         report.addText("How to read: points should follow the 1:1 line with a slope near 1 and " + ...
             "a bias near 0; residuals should scatter randomly around zero. " + limitsHint, Style="note");
-        report.addMetrics(metrics, Caption="Prediction metrics per set (predictionMetrics; errors" + ...
-            unitsText + "; SlopeSE = Syx / sqrt(sum((y - mean(y))²)))");
+        report.addMetrics(displayMetrics, Caption="Prediction metrics per set (predictionMetrics; errors" + ...
+            unitsText + "; SlopeSE = Syx / sqrt(sum((y - mean(y))²)); RPD = ReferenceSD / RMSE)");
+        report.addText("RPD is the sample SD of each set's reference values divided by its RMSE (SD/RMSE). " + ...
+            "RPDC uses fitted pairs, RPDCV uses out-of-fold pairs and RPDP uses held-out pairs. " + ...
+            "Compare reference ranges and sample counts before comparing ratios.",Style="note");
         if hasTestReference
             addPlot(report, keep, "Predicted against reference: calibration and test", 60, ...
                 @() patworks.plot.predicted(model, cal, test, Response=r, ...
@@ -595,12 +605,13 @@ function r = responseIndex(response, cal)
     end
 end
 
-function [prediction, note, outOfFold] = crossValidatedPredictions(options, cal, r)
+function [prediction, note, outOfFold, pooled] = crossValidatedPredictions(options, cal, r)
     % Out-of-fold predictions of a supplied result, or of crossValidate run
     % on a fresh Template (never on the supplied fitted model). PREDICTION is
     % the column of response R; OUTOFFOLD all columns, for the plots.
     prediction = [];
     outOfFold = [];
+    pooled = table();
     note = "";
     cv = options.CrossValidation;
     if ~isempty(options.Splits)
@@ -619,8 +630,11 @@ function [prediction, note, outOfFold] = crossValidatedPredictions(options, cal,
     end
     outOfFold = double(cv.OutOfFoldPredictions);
     if isempty(outOfFold)
-        note = "The cross-validation result has no out-of-fold predictions (its splits do not " + ...
-            "test every sample exactly once), so RMSECV is not reported.";
+        [pooled,note] = patworks.report.internal.pooledMetricsRow(cv,cal,r);
+        if isempty(pooled)
+            note = "Cross-validation supplied neither one prediction per row nor complete pooled pairs. " + ...
+                "RMSECV and RPDCV are not reported.";
+        end
         return
     end
     if size(outOfFold, 1) ~= cal.NumSamples
@@ -649,6 +663,8 @@ function [card, labels] = summaryCard(metrics, primary, cal, test, units)
     for k = 1:height(metrics)
         card.(metrics.Metric(k)) = metrics.RMSE(k);
         labels(end+1) = metrics.Metric(k) + suffix; %#ok<AGROW>
+        card.(metrics.RPDLabel(k)) = metrics.RPD(k);
+        labels(end+1) = metrics.RPDLabel(k) + " (SD/RMSE)"; %#ok<AGROW>
     end
     card.SEP = primary.SEP;
     card.Bias = primary.Bias;

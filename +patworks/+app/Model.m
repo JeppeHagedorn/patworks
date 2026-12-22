@@ -1528,7 +1528,8 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function stats = statistics(obj, view)
-            % One row per cohort: N, RMSE, bias and R² (patworks.metrics).
+            % One row per cohort: N, RMSE, bias, R², reference SD and RPD
+            % (SD/RMSE) from patworks.metrics.regressionStatistics.
             labels = obj.Cohort;
             labels(obj.IsCal) = "Calibration (" + view.CalSource + ")";
             known = isfinite(view.Reference);
@@ -1536,7 +1537,7 @@ classdef Model < patworks.app.internal.AppWindow
             if nnz(known) >= 2
                 summary = patworks.metrics.regressionStatistics(view.Reference(known), ...
                     view.Predicted(known), Cohorts=labels(known));
-                stats = summary.Summary(:, {'Cohort', 'N', 'RMSE', 'Bias', 'R2'});
+                stats = summary.Summary(:, {'Cohort', 'N', 'RMSE', 'Bias', 'R2', 'ReferenceSD', 'RPD'});
             end
         end
 
@@ -2263,8 +2264,12 @@ classdef Model < patworks.app.internal.AppWindow
         function text = statisticsText(obj)
             stats = obj.View.Statistics;
             point = obj.View.Point;
-            % Two lines per error: "RMSECV  1.45   (CV, 40)" and "  R² 0.637 · bias 0.0815".
-            lines = "RMSEC   " + column9(shortNumber(point.RMSEC)) + "(fit, " + nnz(obj.IsCal) + ")";
+            % Two lines per error: "RMSECV  1.45   RPDCV 2.9 (CV, 40)" and
+            % "  R² 0.637 · bias 0.0815"; the last line names the RPD
+            % denominator (reference SD / RMSE of the same rows).
+            rpdc = patworks.metrics.rpd(obj.YCal, point.CalPredicted);
+            lines = "RMSEC   " + column9(shortNumber(point.RMSEC)) + "RPDC " + shortNumber(rpdc) + ...
+                " (fit, " + nnz(obj.IsCal) + ")";
             for k = 1:height(stats)
                 name = string(stats.Cohort(k));
                 if startsWith(name, "Calibration (CV)")
@@ -2274,7 +2279,9 @@ classdef Model < patworks.app.internal.AppWindow
                 else
                     [metric, note] = deal("RMSEP   ", lower(name));
                 end
-                lines(end+1) = metric + column9(shortNumber(stats.RMSE(k))) + "(" + note + ", " + ...
+                ratioLabel = strtrim(replace(metric, "RMSE", "RPD"));
+                lines(end+1) = metric + column9(shortNumber(stats.RMSE(k))) + ...
+                    ratioLabel + " " + shortNumber(stats.RPD(k)) + " (" + note + ", " + ...
                     stats.N(k) + ")"; %#ok<AGROW>
                 lines(end+1) = "  R² " + shortNumber(stats.R2(k)) + " · bias " + ...
                     shortNumber(stats.Bias(k)); %#ok<AGROW>
@@ -2282,6 +2289,7 @@ classdef Model < patworks.app.internal.AppWindow
             if obj.View.CalSource == "fit"
                 lines(end+1) = "RMSECV  run cross-validation";
             end
+            lines(end+1) = "RPD = SD/RMSE (reference SD of the same rows)";
             text = strjoin(lines, newline);
         end
 

@@ -166,6 +166,16 @@ work and warn <code>patworks:deprecated:&lt;Old&gt;</code> once per session.</li
 <a href="https://github.com/JeppeHagedorn/patworks/blob/main/CHANGELOG.md">changelog</a> lists every identifier that changed.</li>
 </ul>
 <h2 id="which-version-is-running">Which version is running?</h2>
+<p>Run <code>patworks.doctor()</code> in a fresh MATLAB session if a new function seems
+missing or results change after an upgrade. It checks which copy provides
+several core symbols. The default report uses numbered roots. To see the
+local paths, use <code>h = patworks.doctor(IncludePaths=true)</code> and inspect
+<code>h.Roots</code> and <code>h.Providers</code>. Keep that detailed output local.</p>
+<p>A mixed report means MATLAB found a symbol in a different location.
+Check the Current Folder as well as the search path. A second root can also
+be present without supplying any of the sampled functions. The diagnostic
+leaves your path untouched. The optional Learn folder may be absent from a
+source-only setup.</p>
 <pre><code class="language-matlab">patworks.version                          % for example &quot;1.1.0&quot;
 which(&#x27;patworks.Pipeline&#x27;, &#x27;-all&#x27;)        % the copy MATLAB runs</code></pre>
 <p>Record <code>patworks.version</code> next to <code>version</code> (MATLAB) in saved results, so a

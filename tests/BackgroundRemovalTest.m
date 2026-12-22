@@ -184,6 +184,26 @@ classdef BackgroundRemovalTest < matlab.unittest.TestCase
             testCase.verifyEqual(denoised, details.Signal, AbsTol=1e-12);
         end
 
+        function beadsDefaultKeepsTheOriginalSolver(testCase)
+            % The optional PCG solver changes nothing for existing fits:
+            % the default is "original" and gives exactly the result of
+            % Solver="original" (RawSpectrumExportTest checks the "pcg"
+            % iteration against an independent dense solve).
+            stream = RandStream("mt19937ar", "Seed", 11);
+            x = 1:300;
+            X = exp(-((x - 120) / 5).^2) + 0.6 + 0.5 * sin(pi * x / 300) + 0.01 * randn(stream, 2, 300);
+            settings = {'Lambdas', [0.04 0.4 0.32], 'MaxIterations', 5};
+            implicit = fit(patworks.preprocessing.BEADS(settings{:}), X);
+            explicit = fit(patworks.preprocessing.BEADS(settings{:}, 'Solver', "original"), X);
+            testCase.verifyEqual(patworks.preprocessing.BEADS().Solver, "original");
+            testCase.verifyEqual(implicit.Solver, "original");
+            testCase.verifyEqual(transform(implicit, X), transform(explicit, X));
+            [~, details] = decompose(implicit, X);
+            [~, same] = decompose(explicit, X);
+            testCase.verifyEqual(details.Baseline, same.Baseline);
+            testCase.verifyEqual(patworks.preprocessing.BEADS(Solver="pcg").Solver, "pcg");
+        end
+
         % ---------------------------------------------------------------
         % EMSC interferent subspace
         function emscWithoutInterferentsIsUnchanged(testCase)

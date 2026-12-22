@@ -32,7 +32,12 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %                       MaxStableComponents, feature counts, explained
     %                       variance (%)
     %       Data          - calibration and test sample counts, groups, axis span
-    %       Performance   - Calibration, CrossValidation, ExternalTest metrics
+    %       Performance   - Calibration, CrossValidation, ExternalTest metrics;
+    %                       regression entries carry RPD (reference SD /
+    %                       RMSE of the same rows, RPDDenominator "rmse"),
+    %                       RPDLabel (RPDC, RPDCV, RPDP), ReferenceSD,
+    %                       RPDPerOutput and NumSamples; RPDCV uses the
+    %                       pooled out-of-fold pairs
     %       OutlierTriage - limits and calibration rows of good-leverage
     %                       samples, spectral outliers and suspect assays
     %       Warnings      - Code, Severity, Message, Remediation per warning
@@ -239,6 +244,13 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
                 ~isempty(cv.PooledTruth) && isequal(size(cv.PooledTruth), size(cv.PooledPredictions)) && ...
                 all(isfinite(cv.PooledTruth), 'all') && all(isfinite(cv.PooledPredictions), 'all')
             pmCV = patworks.regression.internal.predictionMetrics(cv.PooledTruth, cv.PooledPredictions);
+            cvEntry.RMSE = mean(pmCV.RMSE);
+            cvEntry.RPD = mean(pmCV.RPD);
+            cvEntry.RPDLabel = "RPDCV";
+            cvEntry.RPDDenominator = "rmse";
+            cvEntry.ReferenceSD = pmCV.ReferenceSD;
+            cvEntry.RPDPerOutput = pmCV.RPD;
+            cvEntry.NumSamples = pmCV.NumSamples;
             cvEntry.Bias = mean(pmCV.Bias);
             cvEntry.SEP = mean(pmCV.SEP);
             cvEntry.Syx = mean(pmCV.Syx);
@@ -403,11 +415,13 @@ function m = regressionMetricsSummary(yTrue, yPred, label)
     interceptVal = mean(pm.Intercept);
     % RPD per response, then averaged like the other metrics: pooling the
     % SD over all response columns mixed their levels into the spread.
-    sdY = reshape(std(double(yTrue), 0, 1), 1, []);
-    rpdVal = mean(sdY ./ max(reshape(pm.RMSE, 1, []), realmin));
+    rpdVal = mean(pm.RPD);
     m = struct('Label', label, 'RMSE', rmseVal, 'MAE', maeVal, ...
         'R2', r2Val, 'Bias', biasVal, 'SEP', sepVal, 'Syx', syxVal, ...
-        'Slope', slopeVal, 'Intercept', interceptVal, 'RPD', rpdVal);
+        'Slope', slopeVal, 'Intercept', interceptVal, 'RPD', rpdVal, ...
+        'RPDLabel', replace(label,"RMSE","RPD"), 'RPDDenominator', "rmse", ...
+        'ReferenceSD', pm.ReferenceSD, ...
+        'RPDPerOutput', pm.RPD, 'NumSamples', pm.NumSamples);
 end
 
 function w = makeWarning(code, sev, msg, fix)

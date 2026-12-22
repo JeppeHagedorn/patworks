@@ -114,6 +114,30 @@ jobs:
         with:
           persist-credentials: false
 
+      # PortableExportRuntimeTest executes the Python and Java verifiers
+      # that patworks.io.exportBundle generates; on CI a missing runtime
+      # fails it. PATworks itself needs neither (export writes source text).
+      - name: Set up Python for the export verifiers
+        id: python
+        if: needs.licence.outputs.fast != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up a JDK for the export verifiers
+        id: java
+        if: needs.licence.outputs.fast != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The pass/fail logic of the verifier driver, on hand-written stand-in
+      # bundles (no MATLAB needed). Uses the Python and JDK set up above.
+      - name: Test the export verifier driver
+        if: needs.licence.outputs.fast != 'true'
+        run: python -I -B tools/test_verifyExportBundles.py -v
+
       - name: Set up MATLAB and selected optional products
         uses: matlab-actions/setup-matlab@v2
         with:
@@ -125,6 +149,8 @@ jobs:
         uses: matlab-actions/run-command@v2
         env:
           MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+          PATWORKS_PYTHON: ${{ steps.python.outputs.python-path }}
+          PATWORKS_JAVA_HOME: ${{ steps.java.outputs.path }}
         with:
           command: >-
             addpath('tools');
@@ -139,6 +165,9 @@ jobs:
       - name: Analyze and run this shard's test classes (public repository licence)
         if: needs.licence.outputs.token != 'true'
         uses: matlab-actions/run-command@v2
+        env:
+          PATWORKS_PYTHON: ${{ steps.python.outputs.python-path }}
+          PATWORKS_JAVA_HOME: ${{ steps.java.outputs.path }}
         with:
           command: >-
             addpath('tools');

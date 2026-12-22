@@ -90,7 +90,8 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
             pm = patworks.regression.internal.predictionMetrics(obj.Actual,obj.Predicted);
             data = struct('X',obj.Actual,'Y',obj.Predicted, ...
                 'IdealX',limits,'IdealY',limits, ...
-                'RMSE',pm.RMSE,'R2',pm.R2,'Bias',pm.Bias, ...
+                'RMSE',pm.RMSE,'RPD',pm.RPD,'ReferenceSD',pm.ReferenceSD, ...
+                'R2',pm.R2,'Bias',pm.Bias, ...
                 'SEP',pm.SEP,'Syx',pm.Syx,'Slope',pm.Slope,'Intercept',pm.Intercept, ...
                 'NumSamples',pm.NumSamples);
         end
@@ -195,7 +196,10 @@ function lines = formatCohortMetrics(data,cohortLabel,nComp,cvRmse,units)
     rmseName = "RMSE";
     prefix = "";
     if strlength(cohortLabel)>0
-        if any(contains(lowerLbl,["train","cal"]))
+        if lowerLbl=="cv" || contains(lowerLbl,["cross-validation","cross validation","(cv)"])
+            rmseName = "RMSECV";
+            prefix = cohortLabel + " ";
+        elseif any(contains(lowerLbl,["train","cal"]))
             rmseName = "RMSEC";
             prefix = cohortLabel + " ";
         elseif any(contains(lowerLbl,["test","hold","ext","pred"]))
@@ -216,6 +220,10 @@ function lines = formatCohortMetrics(data,cohortLabel,nComp,cvRmse,units)
             prefix,data.NumSamples,rmseName,data.RMSE,unitText,data.Bias);
     end
     detailParts = strings(0,1);
+    if ~isnan(data.RPD)
+        % Inf (an exact fit) is shown; NaN (no spread to divide) is not.
+        detailParts(end+1) = sprintf('%s (SD/RMSE) = %.3g',replace(rmseName,"RMSE","RPD"),data.RPD);
+    end
     if isfinite(data.SEP)
         detailParts(end+1) = sprintf('SEP = %.3g%s',data.SEP,unitText);
     end

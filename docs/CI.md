@@ -72,6 +72,19 @@ Available failure reports are written before the error propagates. Code
 Analyzer warnings and information are recorded but do not fail the gate.
 Line coverage is measured; branch coverage is not.
 
+`PortableExportRuntimeTest` executes the Python and Java verifiers that
+`patworks.io.exportBundle` generates (through `tools/verifyExportBundles.py`)
+for one fitted case per exportable class. The validate jobs install Python
+3.12 (`actions/setup-python`) and a Temurin 17 JDK (`actions/setup-java`) and
+pass them as `PATWORKS_PYTHON` and `PATWORKS_JAVA_HOME`. Locally the test is
+skipped without Python 3 or a JDK; with `GITHUB_ACTIONS=true` a missing
+runtime fails it. Before MATLAB starts, the same jobs run
+`tools/test_verifyExportBundles.py`, which tests the driver's pass and fail
+logic on hand-written stand-in bundles. Only Python 3.12 and JDK 17
+(compiling with `--release 8`) are exercised; the Python 3.8 and JDK 8
+floors stated in the bundle README are not run on CI. PATworks itself never
+needs Python or Java.
+
 The Windows-only tests exercise native file sharing and .NET file hashing.
 The CI profile records their assumption skips on other operating systems.
 The local `runPATworksTests` entry point runs the tests applicable to the host.

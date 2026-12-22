@@ -8,12 +8,14 @@
 <body>
 <header class="site"><a href="../index.html">PATworks documentation</a></header>
 <h1 id="reading-spectra">Reading spectra</h1>
-<p><code>patworks.io</code>: Read JCAMP-DX, SPC, OPUS and text files, and check axis and units at prediction time.</p>
-<p>Guides: <a href="../DATA.html">Working with spectral data</a>.</p>
+<p><code>patworks.io</code>: Read JCAMP-DX, SPC, OPUS and text files, check axis and units at prediction time, and export fitted models as standalone Python and Java.</p>
+<p>Guides: <a href="../DATA.html">Working with spectral data</a>, <a href="../HANDOFF_EXPANSION.html">Handoff: input identity, registration and model reports</a>.</p>
 <p>Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, <code>help patworks.io.&lt;name&gt;</code> shows the same.</p>
 <table>
 <thead><tr><th>Name</th><th>Kind</th><th>What it does</th><th>Options</th></tr></thead>
 <tbody>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/exportBundle.m"><code>exportBundle</code></a></td><td>function</td><td>Export fitted Python and Java models with MATLAB verification rows</td><td><code>Metadata</code>, <code>ModelID</code>, <code>AbsTol</code>, <code>RelTol</code>, <code>CalibrationX</code>, <code>CalibrationMetadata</code>, <code>Confidence</code>, <code>AllowTrainingData</code></td></tr>
+<tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/exportModel.m"><code>exportModel</code></a></td><td>function</td><td>Write a fitted model as standalone Python or Java source</td><td><code>CalibrationX</code>, <code>CalibrationMetadata</code>, <code>Confidence</code>, <code>AllowTrainingData</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/FeatureSchema.m"><code>FeatureSchema</code></a></td><td>class</td><td>Check that new spectra have the calibration axis, order and units</td><td><code>Alignment</code>, <code>AxisTolerance</code></td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/importSpectra.m"><code>importSpectra</code></a></td><td>function</td><td>Read spectra from a table, JCAMP-DX, SPC, OPUS or MRSpectra file</td><td><code>Metadata</code>, <code>Method</code>, <code>MissingVariables</code>, <code>PeakTables</code>, <code>Block</code>, <code>SingleChannel</code>, <code>SortByTime</code>, <code>MaxBytes</code>, and 1 more</td></tr>
 <tr><td><a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+io/readJCAMP.m"><code>readJCAMP</code></a></td><td>function</td><td>Read JCAMP-DX infrared, Raman and UV-Vis spectra</td><td><code>PeakTables</code>, <code>MaxBytes</code></td></tr>

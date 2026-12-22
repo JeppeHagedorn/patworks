@@ -123,7 +123,7 @@ stats = patworks.metrics.regressionStatistics([cal.Y; cal.Y; test.Y], ...
     [predict(model, cal); cv.OutOfFoldPredictions; predict(model, test)], ...
     Cohorts=[repmat("Calibration", cal.NumSamples, 1); ...
              repmat("CV", cal.NumSamples, 1); repmat("Test", test.NumSamples, 1)]);
-stats.Summary(:, ["Cohort" "N" "RMSE" "SEP" "Bias" "Slope" "R2"])
+stats.Summary(:, ["Cohort" "N" "RMSE" "ReferenceSD" "RPD" "SEP" "Bias" "Slope" "R2"])
 ```
 
 State which aggregate you report:
@@ -146,6 +146,63 @@ For repeated or partial designs use `PooledSampleIndices`, `PooledTruth` and
 `PooledPredictions` (every test appearance), or `SplitPredictions` per split.
 Predictions are never averaged across repeats for you. SEP, slope, Syx and
 bootstrap intervals are in [UNCERTAINTY.md](UNCERTAINTY.md).
+
+### Compare RPDC, RPDCV and RPDP
+
+RPD (ratio of performance to deviation) is the sample SD of the reference
+values divided by the prediction error on the same rows. PATworks uses
+**SD/RMSE** by default and labels it that way in every table, report and
+window; `Denominator="sep"` gives **SD/SEP** instead. For N equally weighted
+pairs
+
+```text
+SD   = sqrt( sum((y - mean(y)).^2) / (N - 1) )
+RMSE = sqrt( sum((yhat - y).^2) / N )
+RPD  = SD / RMSE                  (SD/SEP with Denominator="sep")
+```
+
+With sample weights w (normalised to sum 1) the SD divides
+`sum(w.*(y - ybar).^2)` by `1 - sum(w.^2)`, the effective-count form of
+N − 1 that SEP also uses, and RMSE is `sqrt(sum(w.*(yhat - y).^2))`. Both
+terms come from the shared metrics kernel (exact power-of-two rescaling about
+a local origin), so the ratio does not depend on the units or on a large
+common offset. A constant prediction bias counts towards RMSE.
+
+| Ratio | Numerator | Denominator |
+| --- | --- | --- |
+| RPDC | SD of calibration references | RMSEC |
+| RPDCV | SD of pooled out-of-fold references | RMSECV |
+| RPDP | SD of held-out test references | RMSEP |
+
+```matlab
+rpdc = patworks.metrics.rpd(cal.Y, predict(model, cal));
+rpdcv = patworks.metrics.rpd(cv.PooledTruth, cv.PooledPredictions);
+[rpdp, detail] = patworks.metrics.rpd(test.Y, predict(model, test));
+disp([rpdc, rpdcv, rpdp])
+disp(detail.ReferenceSD)
+```
+
+The same labels work with `patworks.metrics.evaluate`. You supply the matching
+pairs. The label alone cannot determine whether a prediction was out of fold.
+With repeated CV, N counts pooled prediction pairs including repeats. With
+partial CV, only tested rows contribute. Use pooled predictions before dividing,
+since single-observation folds have no sample SD. Report the independent
+specimen count separately when there are replicate scans.
+
+RPD is unitless. Converting both inputs to another unit preserves the ratio,
+but changing the sampled range can change it. With an RMSEP of 1, an SD of 2
+gives RPDP 2 and an SD of 8 gives RPDP 8. Compare models on a common test set
+and report N, reference SD and absolute error alongside each ratio. For a
+bias-corrected denominator, specify `Denominator="sep"` and label that
+convention explicitly (SD/SEP). It can hide systematic prediction bias.
+`regressionStatistics`, `patworks.report.calibration`, `patworks.plot.predicted`,
+`summarizeWorkflow` and the Model and Validation windows report SD/RMSE.
+
+An exact fit (zero error) gives `RPD = Inf`, and `NaN` when the references
+are constant as well. Reports show Inf next to an RMSE of 0. `crossValidate`
+and the searches cannot rank an infinite score, so `Scoring="rpd"` or
+`"rpdsep"` stops with `patworks:modelSelection:InvalidScore` when any scored
+fold (or the pooled predictions) has zero error; use `Scoring="rmse"` there.
 
 ## Estimate the error of a tuned model: nested CV
 

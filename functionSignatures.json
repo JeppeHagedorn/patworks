@@ -191,7 +191,8 @@
       {"name": "Lambdas", "kind": "namevalue", "type": ["numeric", "vector", "numel=3", ">=0"]},
       {"name": "MaxIterations", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Padding", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
-      {"name": "Output", "kind": "namevalue", "type": [["choices={'corrected','denoised'}"]]}
+      {"name": "Output", "kind": "namevalue", "type": [["choices={'corrected','denoised'}"]]},
+      {"name": "Solver", "kind": "namevalue", "type": [["choices={'original','pcg'}"]]}
     ]
   },
   "patworks.preprocessing.OPLEC": {
@@ -825,6 +826,11 @@
       {"name": "Metadata", "kind": "namevalue", "type": ["struct"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
+    ]
+  },
+  "patworks.doctor": {
+    "inputs": [
+      {"name": "IncludePaths", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.inspect": {
@@ -1537,6 +1543,15 @@
     "inputs": [
       {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},
       {"name": "yPred", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "SampleWeights", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VectorAsSamples", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.metrics.rpd": {
+    "inputs": [
+      {"name": "yTrue", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "yPred", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Denominator", "kind": "namevalue", "type": [["choices={'rmse','sep'}"]]},
       {"name": "SampleWeights", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "VectorAsSamples", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
@@ -2789,6 +2804,31 @@
       {"name": "files", "kind": "required"},
       {"name": "SortByTime", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "MaxBytes", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.io.exportModel": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "CalibrationX", "kind": "namevalue"},
+      {"name": "CalibrationMetadata", "kind": "namevalue"},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.io.exportBundle": {
+    "inputs": [
+      {"name": "model", "kind": "required"},
+      {"name": "folder", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "probes", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Metadata", "kind": "namevalue"},
+      {"name": "ModelID", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AbsTol", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "RelTol", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "CalibrationX", "kind": "namevalue"},
+      {"name": "CalibrationMetadata", "kind": "namevalue"},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "AllowTrainingData", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
   "patworks.io.readTable": {

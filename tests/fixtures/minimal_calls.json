@@ -580,6 +580,42 @@
       "dummy": false
     },
     {
+      "name": "patworks.metrics.rpd",
+      "args": [
+        "ctx.y",
+        "ctx.yhat"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.io.exportModel",
+      "args": [
+        "ctx.pls",
+        "string(tempname) + \".py\""
+      ],
+      "extra": [],
+      "dummy": false,
+      "note": "writes a new Python file in tempdir on every valid call"
+    },
+    {
+      "name": "patworks.io.exportBundle",
+      "args": [
+        "ctx.pls",
+        "string(tempname)",
+        "ctx.X(1:2, :)"
+      ],
+      "extra": [],
+      "dummy": false,
+      "note": "writes a new bundle folder in tempdir on every valid call"
+    },
+    {
+      "name": "patworks.doctor",
+      "args": [],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.metrics.sep",
       "args": [
         "ctx.y",

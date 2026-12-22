@@ -810,7 +810,8 @@ classdef Validation < patworks.app.internal.AppWindow
             %   R = RESULT(APP) returns a struct with
             %       Statistics    - regressionStatistics(...).Summary: Cohort,
             %                       N, RMSE, Bias, SEP, R2, Slope, Intercept,
-            %                       Syx; one row for the calibration fit,
+            %                       Syx, ReferenceSD, RPD (SD/RMSE); one row
+            %                       for the calibration fit,
             %                       the CV (with CV=) and each other cohort.
             %                       A classifier: Cohort, N, Accuracy,
             %                       BalancedAccuracy, MacroF1, NotAssigned
@@ -928,7 +929,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 end
                 lines = [lines, "known = isfinite(reference);", ...
                     "summary = patworks.metrics.regressionStatistics(reference(known), estimate(known), Cohorts=labels(known));", ...
-                    "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx""]);", ...
+                    "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx"" ""ReferenceSD"" ""RPD""]);", ...
                     "predictions = table((1:numel(y)).', ids, cohort, y, predicted(:, " + c + "), predicted(:, " + c + ...
                         ") - y, DimensionNames=[""Sample"" ""Variables""], ...", ...
                     "    VariableNames=[""Row"" ""SampleID"" ""Cohort"" ""Reference"" ""Predicted"" ""Residual""]);"];
@@ -1840,7 +1841,7 @@ classdef Validation < patworks.app.internal.AppWindow
             known = isfinite(reference);
             summary = patworks.metrics.regressionStatistics(reference(known), estimate(known), ...
                 Cohorts=labels(known));
-            statistics = summary.Summary(:, ["Cohort" "N" "RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx"]);
+            statistics = summary.Summary(:, ["Cohort" "N" "RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx" "ReferenceSD" "RPD"]);
         end
 
         function value = predictionTable(obj)
@@ -2936,11 +2937,14 @@ classdef Validation < patworks.app.internal.AppWindow
             measure = repmat("RMSEP", numel(names), 1);
             measure(names == "Calibration (fit)") = "RMSEC";
             measure(names == "Calibration (CV)") = "RMSECV";
+            ratioLabel = replace(measure, "RMSE", "RPD");
             cells = [cellstr(shown), cellstr(measure), num2cell(stats.N), ...
                 cellstr(compose("%.4g", [stats.RMSE, stats.Bias, stats.SEP, stats.R2, stats.Slope, ...
-                stats.Intercept, stats.Syx]))];
+                stats.Intercept, stats.Syx, stats.ReferenceSD])), ...
+                cellstr(ratioLabel + " " + compose("%.4g", stats.RPD))];
             set(obj.UI.Statistics, 'Data', cells, 'ColumnName', ...
-                {'Cohort', 'Error', 'N', 'RMSE', 'Bias', 'SEP', 'R²', 'Slope', 'Intercept', 'Syx'});
+                {'Cohort', 'Error', 'N', 'RMSE', 'Bias', 'SEP', 'R²', 'Slope', 'Intercept', 'Syx', ...
+                'Ref SD', 'RPD (SD/RMSE)'});
         end
 
         function syncControls(obj)
