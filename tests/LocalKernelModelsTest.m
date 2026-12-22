@@ -65,6 +65,28 @@ classdef LocalKernelModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(kernel.predict(Xnew), scaled.predict(Xnew), AbsTol=1e-8);
         end
 
+        function kernelPLSTakesTheLeadingModeOfSeveralResponses(testCase)
+            % One component of a linear kernel. u and v are orthogonal, and
+            % X = [u 2v], Y = [1.25u v] give the squared covariances
+            % 4^2*1.25^2 = 25 along u and 4^2*2^2 = 64 along v, so v wins
+            % although the first response has the larger variance.
+            u = [1; -1; 1; -1];
+            v = [1; 1; -1; -1];
+            template = patworks.regression.KernelPLS(NumComponents=1, Kernel="linear");
+            model = fit(template, [u, 2*v], [1.25*u, v]);
+            testCase.verifyEqual(model.predict([u, 2*v]), [zeros(4, 1), v], AbsTol=1e-13);
+            % The response with the most variance is orthogonal to X.
+            model = fit(template, v, [1.25*u, v]);
+            testCase.verifyEqual(model.predict(v), [zeros(4, 1), v], AbsTol=1e-13);
+            % Two modes 0.1 percent apart: Y*Y' is twice the projector on
+            % both directions, so the X direction with more variance wins.
+            Q = [u, v]/2;
+            X = Q*diag([sqrt(1.001), 1]);
+            model = fit(template, X, Q*[1 1; 1 -1]);
+            testCase.verifyEqual(model.predict(X), Q(:, 1)*[1 1], AbsTol=1e-11);
+            testCase.verifyGreaterThan(model.XScores.'*Q(:, 1), 0);
+        end
+
         function kernelPLSScoresAreOrthonormalAndTransformMatches(testCase)
             [X, y] = linearData();
             model = fit(patworks.regression.KernelPLS(NumComponents=3, Kernel="rbf"), X, y);

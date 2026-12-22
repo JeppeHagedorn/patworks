@@ -103,16 +103,15 @@ classdef (Abstract) NetworkModel
             obj.XScale = ones(1, p);
             if obj.Scale
                 obj.XMean = mean(X, 1);
-                spread = std(X, 0, 1);
                 if pooled
+                    spread = std(X, 0, 1);
                     pooledSD = sqrt(mean(spread.^2));
                     if ~(pooledSD > 0)
                         pooledSD = 1;
                     end
                     obj.XScale = pooledSD * ones(1, p);
                 else
-                    spread(~(spread > 0)) = 1;
-                    obj.XScale = spread;
+                    obj.XScale = patworks.internal.columnSD(X);
                 end
             end
             Z = obj.scaleInput(X);

@@ -426,10 +426,8 @@ function [path, classPath] = fitPredictPath(trainX, trainRows, evalX, maxComp, y
     end
     classPath = nan(maxComp, nEval);
     for a = 1:available
-        T = evalScores(:, 1:a);
-        C = centroids(:, 1:a);
-        squared = sum(T.^2, 2) + sum(C.^2, 2).' - 2 * (T * C.');
-        [~, nearest] = min(sqrt(max(squared, 0)), [], 2);
+        [~, nearest] = min(patworks.classification.internal.centroidDistances( ...
+            evalScores(:, 1:a), centroids(:, 1:a)), [], 2);
         classPath(a, :) = nearest.';
     end
 end

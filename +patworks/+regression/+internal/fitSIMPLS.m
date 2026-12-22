@@ -181,7 +181,7 @@ function state = fitSIMPLS(X, Y, count, scale, mode, dataType)
                 v = v - Vb * (Vb.' * v);
             end
             vNorm = norm(v);
-            if vNorm > machineEpsilon * max(norm(pLoad), 1)
+            if vNorm > machineEpsilon * norm(pLoad)
                 v = v / vNorm;
                 V(:, a) = v;
                 S = S - v * (v.' * S);

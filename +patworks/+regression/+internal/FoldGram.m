@@ -20,8 +20,9 @@ classdef FoldGram
     %   X; PRESS(f, m, j) = sum over fold f's held-out rows of the squared
     %   error with COMPS(j) components, evaluated as the quadratic form
     %   yy - 2 b'sh + b'Gh b. SCALE=true autoscales with the fold's training
-    %   SD (sample SD, SDs <= eps replaced by 1), as PLS(Scale=true): the
-    %   scaled Gram is D^-1 Gt D^-1 (Engstrom and Jensen 2025). INFO.Stable
+    %   SD (sample SD; 1 for constant columns and SDs <= eps), as
+    %   PLS(Scale=true): the scaled Gram is D^-1 Gt D^-1 (Engstrom and
+    %   Jensen 2025). INFO.Stable
     %   and INFO.Doubtful (M-by-F) are lanczosPLS1's: refit doubtful
     %   problems exactly. Design: docs/design/FAST_PLS1_RESAMPLING.md, 3.
     %
@@ -70,7 +71,7 @@ classdef FoldGram
         YY = []          % M-by-F held-out sum of squares about the training mean
         XMean = []       % p-by-F training means of X
         YMean = []       % M-by-F training means of the responses
-        XStd = []        % p-by-F training sample SD of X (<= eps set to 1)
+        XStd = []        % p-by-F training sample SD of X (1 if constant or <= eps)
         YStd = []        % M-by-F training sample SD of the responses
         TrainCount = []  % 1-by-F
         TestCount = []   % 1-by-F
@@ -480,7 +481,7 @@ function value = transformError(G, Zt, S, flat)
     % filtered, centred training rows Zt: the per-column relative error of
     % the diagonal and the relative error of the products with S = Zt'*y
     % and with Zt'*(Zt*S), the directions PLS1 starts from. A column
-    % without variance (FLAT: SD <= eps, which autoscaling leaves alone,
+    % without variance (FLAT: see trainingSD; autoscaling leaves it alone,
     % e.g. the end columns of a mirrored first derivative) holds round-off
     % only and is compared with the largest sum of squares instead of its
     % own. No variance at all gives Inf, so the caller rejects the
@@ -507,14 +508,15 @@ function value = transformError(G, Zt, S, flat)
 end
 
 function [sd, flat] = trainingSD(X)
-    % std(X, 0, 1) with SDs <= eps set to 1, as preparePLSBlocks; FLAT marks
-    % those columns
+    % Column SDs with constant columns and SDs <= eps set to 1, as
+    % preparePLSBlocks; FLAT marks those columns
     if size(X, 1) < 2
         sd = ones(size(X, 2), 1);
         flat = true(size(X, 2), 1);
         return
     end
-    sd = std(X, 0, 1).';
-    flat = sd <= eps;
+    [sd, constant] = patworks.internal.columnSD(X);
+    sd = sd.';
+    flat = constant.' | sd <= eps;
     sd(flat) = 1;
 end

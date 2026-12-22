@@ -3,8 +3,7 @@ function [normalized, meanX, scaleX] = embeddingNormalize(X, standardize)
     meanX = mean(X, 1);
     scaleX = ones(1, size(X, 2));
     if standardize
-        scaleX = std(X, 0, 1);
-        scaleX(scaleX == 0) = 1;
+        scaleX = patworks.internal.columnSD(X);
     end
     if any(~isfinite(meanX)) || any(~isfinite(scaleX))
         error('patworks:decomposition:EmbeddingScale', ...

@@ -43,6 +43,23 @@ classdef KNNAndDiscriminantTest < matlab.unittest.TestCase
             testCase.verifyEqual(many.predict(0), 3, AbsTol=1e-12);
         end
 
+        function identicalAndCloseRowsKeepTheirDistances(testCase)
+            % A stored row is at distance exactly 0 from itself, so with
+            % distance weights it decides alone.
+            t = (1:60).';
+            X = sin(t*(1:9)*0.37) + cos(t*(1:9)*0.11);
+            model = fit(patworks.regression.KNN(NumNeighbors=3, DistanceWeight="inverse"), X, t);
+            [index, distance] = model.findNeighbors(X);
+            testCase.verifyEqual(index(:, 1), t);
+            testCase.verifyEqual(distance(:, 1), zeros(60, 1));
+            testCase.verifyEqual(model.predict(X), t);
+            % One remote row must not merge the neighbours of the others.
+            x = [0; 1; 2; 3; 4; 1e10];
+            [index, distance] = patworks.internal.neighborSearch([3.8; 1.25], x, 2, "euclidean");
+            testCase.verifyEqual(index, [5 4; 2 3]);
+            testCase.verifyEqual(distance, [0.2 0.8; 0.25 0.75], AbsTol=1e-14);
+        end
+
         function ldaIsFisherDiscriminant(testCase)
             [X, labels] = twoClassData();
             model = fit(patworks.classification.DiscriminantAnalysis(), X, labels);

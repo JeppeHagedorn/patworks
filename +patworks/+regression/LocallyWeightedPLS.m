@@ -157,8 +157,7 @@ classdef LocallyWeightedPLS < patworks.regression.internal.NativeRegressorBase
             obj.XMean = mean(X, 1);
             obj.XScale = ones(1, p);
             if obj.Scale
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
             obj.TrainingX = (X - obj.XMean) ./ obj.XScale;
             obj.TrainingY = Y;

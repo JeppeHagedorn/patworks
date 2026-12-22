@@ -209,8 +209,7 @@ classdef SparsePCA < patworks.Transformer
             end
             obj.XScale = ones(1, p);
             if obj.Scale
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
 
             Z = (X - obj.Mean) ./ obj.XScale;

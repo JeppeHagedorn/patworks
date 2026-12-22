@@ -143,8 +143,7 @@ classdef SBC
                 obj.NoiseMean = mean(X, 1);
             end
             if obj.Scale
-                obj.XScale = std(X, 0, 1);
-                obj.XScale(obj.XScale == 0) = 1;
+                obj.XScale = patworks.internal.columnSD(X);
             end
 
             Z = (X - obj.NoiseMean) ./ obj.XScale;

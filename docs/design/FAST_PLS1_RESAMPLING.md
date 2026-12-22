@@ -355,7 +355,8 @@ the default of engine B for the interval searches and CARS.
   weighted sample SD `sqrt((sum(w z.^2) - n_w zbar.^2) / (n_w - 1))` with
   `n_w = sum(w)`: bootstrap counts act as frequency weights, so the SD is
   exactly `std` of the replicated rows, as `PLS(Scale=true)` computes it
-  (`preparePLSBlocks`: `std(X, 0, 1)`, SDs `<= eps` set to 1). The operator
+  (`preparePLSBlocks`: `std(X, 0, 1)`, constant columns and SDs `<= eps`
+  set to 1). The operator
   becomes `D_r^-1 G_r D_r^-1` with `D_r = diag(sd_r)`. Entries whose one-pass
   variance lost more than six digits (a column nearly constant within the
   resample) are recomputed with two passes over the rows, so the `<= eps`

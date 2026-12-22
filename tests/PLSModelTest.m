@@ -124,6 +124,22 @@ classdef PLSModelTest < matlab.unittest.TestCase
             testCase.verifyClass(model.transform(X),'single');
         end
 
+        function simplsDeflatesPredictorsInSmallUnits(testCase)
+            % As many components as variables is least squares. In single
+            % precision SIMPLS skipped its deflation for spectra of about
+            % 1e-8 and extracted the first direction again and again.
+            t = (1:20).';
+            Z = [sin(t), cos(1.7*t), sin(2.9*t), cos(0.6*t)];
+            y = Z*[2; -1; 0.5; 1] + 0.1*sin(5*t);
+            design = [ones(20, 1), Z];
+            expected = design*(design\y);
+            for unit = [1, 1e-8]
+                model = fit(patworks.regression.PLS(NumComponents=4, ...
+                    Algorithm="simpls", DType="single"), unit*Z, y);
+                testCase.verifyEqual(double(model.predict(unit*Z)), expected, AbsTol=1e-4);
+            end
+        end
+
         function requiresResponsesAndCompatibleWidths(testCase)
             [X,y] = PLSModelTest.regressionData();
             template = patworks.regression.PLS();
@@ -170,6 +186,20 @@ classdef PLSModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(probabilities >= 0,'all'));
             testCase.verifyEqual(model.score(X,labels),1,AbsTol=eps);
             testCase.verifyEqual(scores,model.transform(X,labels),AbsTol=1e-12);
+        end
+
+        function classesCloseTogetherFarFromTheMeanStayApart(testCase)
+            % One variable: the score is X itself up to sign (its mean is
+            % exactly 0), so the distances to the class means a, a+4 and
+            % -2a-4 are 4, 0 and 3a+8. Squares of 1e18 used to hide the 4.
+            a = 1e9;
+            X = [a-1; a+1; a+3; a+5; -2*a; -2*a-8];
+            model = fit(patworks.classification.PLSDA(NumComponents=1), X, [1; 1; 2; 2; 3; 3]);
+            [labels, probabilities, decisions] = model.predictClassPath(a + 4);
+            testCase.verifyEqual(labels, 2);
+            testCase.verifyEqual(model.predict(a + 4), 2);
+            testCase.verifyEqual(decisions, [-4, 0, -3*a-8], AbsTol=1e-12);
+            testCase.verifyEqual(probabilities, [exp(-4), 1, 0]/(1 + exp(-4)), AbsTol=1e-13);
         end
 
         function binaryDecisionSignsMatchPredictedLabels(testCase)

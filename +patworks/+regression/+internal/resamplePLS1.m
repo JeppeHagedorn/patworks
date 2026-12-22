@@ -16,7 +16,8 @@ function out = resamplePLS1(X, Y, A, Wt, spec)
     %   SPEC fields (all optional):
     %       Scale        - autoscale like PLS(Scale=true) (false): sample SD
     %                      over the replicated rows (denominator sum(w)-1),
-    %                      SDs <= eps replaced by 1, as preparePLSBlocks does
+    %                      1 for constant columns and SDs <= eps, as
+    %                      preparePLSBlocks does
     %       Mask         - p-by-R logical: column j left out of resample r
     %                      when false (its coefficient is exactly 0)
     %       Components   - component counts to return (default 1:A)
@@ -185,9 +186,10 @@ end
 
 function sd = weightedSD(X, Z2, w, zb, nw)
     % Sample SD over the replicated rows (denominator sum(w) - 1), as
-    % std(X(rows,:), 0, 1) in preparePLSBlocks; SDs <= eps become 1. The
-    % one-pass formula loses digits when a column barely varies within a
-    % resample, so those entries are recomputed with two passes on X.
+    % columnSD(X(rows,:)) in preparePLSBlocks; constant columns and SDs
+    % <= eps become 1. The one-pass formula loses digits when a column
+    % barely varies within a resample, so those entries are recomputed with
+    % two passes on X.
     raw = (Z2.' * w - nw .* zb.^2);
     meanSquare = (Z2.' * w) ./ nw;
     v = raw ./ (nw - 1);
@@ -199,6 +201,8 @@ function sd = weightedSD(X, Z2, w, zb, nw)
         block = X(drawnRows, suspectColumns);
         weightsR = counts(drawnRows);
         mu = sum(weightsR .* block, 1) / nw(r);
+        constant = all(block == block(1, :), 1);
+        mu(constant) = block(1, constant);         % exact: SD 0, not rounding
         v(suspectColumns, r) = (sum(weightsR .* (block - mu).^2, 1) / (nw(r) - 1)).';
     end
     sd = sqrt(max(v, 0));
