@@ -3,7 +3,8 @@ function info = exportBundle(model,folder,probes,options)
     %   INFO = patworks.io.exportBundle(MODEL,FOLDER,PROBES) creates a new
     %   folder with standalone source, a manifest and local verification
     %   programs. Supply finite double rows in model input units (NaN marks
-    %   a missing channel when the pipeline starts with a FittedImputer).
+    %   a missing channel when the pipeline starts with a FittedImputer;
+    %   the bundle then also checks that Inf is refused).
     %   These rows and their model outputs travel with the source. Use
     %   synthetic or approved rows. No training data or response labels are required.
     %
@@ -174,6 +175,9 @@ function info = exportBundle(model,folder,probes,options)
     if ~isempty(schema)
         info.Checks = [info.Checks, headerChecks(stage,schema,probes(1,:),expected(1,:),meta)];
     end
+    if gaps
+        info.Checks = [info.Checks, infiniteCheck(stage,model,op,probes(1,:),meta)];
+    end
     [py,java] = patworks.io.internal.bundleVerifier(info);
     writeText(stage,"verify.py",py)
     writeText(stage,"Verify.java",java)
@@ -280,6 +284,28 @@ function confirmRejection(schema,x,meta,reason)
     error('patworks:io:ExportProbes','The fitted schema accepted an invalid verification header.');
 end
 
+function check = infiniteCheck(folder,model,op,x,meta)
+    % NaN marks a missing channel, Inf never does: MATLAB refuses such a row
+    % first, then every generated operation must.
+    rows = repmat(x,3,1);
+    rows(1,1) = Inf;
+    rows(2,end) = -Inf;
+    rows(3,:) = NaN;
+    rows(3,1) = Inf;
+    for k=1:3
+        accepted = true;
+        try
+            runModel(model,op,rows(k,:),meta);
+        catch
+            accepted = false;
+        end
+        if accepted
+            error('patworks:io:ExportProbes','The fitted model accepted an infinite input value.');
+        end
+    end
+    check = writeCase(folder,"nonfinite.tsv",rows,[],meta,"Nonfinite input or intermediate result");
+end
+
 function check = writeCase(folder,file,x,y,meta,rejection)
     keys = ["FeatureNames";"XAxis";"XAxisUnits";"FeatureUnits"];
     tab = string(char(9));
@@ -300,7 +326,8 @@ function check = writeCase(folder,file,x,y,meta,rejection)
         end
         lines(i) = key+tab+join(tokens,tab,2);
     end
-    numbers = join(compose("%.17g",[x y]),tab,2);
+    % "Infinity" is the spelling Python and Java both read.
+    numbers = join(replace(compose("%.17g",[x y]),"Inf","Infinity"),tab,2);
     writeText(folder,file,join([lines;numbers],newline))
     check = struct('File',file,'Rows',size(x,1),'Rejection',rejection);
 end
@@ -329,7 +356,7 @@ function removeStage(stage)
         return
     end
     files = ["Calibration.py","Calibration.java","manifest.json","README.md", ...
-        "verify.py","Verify.java","reference.tsv","invalid-header.tsv","reversed.tsv"];
+        "verify.py","Verify.java","reference.tsv","invalid-header.tsv","reversed.tsv","nonfinite.tsv"];
     for path = fullfile(stage,files)
         if isfile(path)
             delete(path)

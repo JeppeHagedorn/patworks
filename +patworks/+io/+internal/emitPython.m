@@ -149,7 +149,16 @@ function source = emitPython(steps, operation, width, schema,domain)
         lines = [lines; ""; block; ""];
     end
     if patworks.io.internal.leadingImputer(steps)
-        lines = replace(lines,"    x = _checked([float(v) for v in values])", "    x = [float(v) for v in values]");
+        % NaN passes to the imputer; +Inf and -Inf stop here with the error
+        % of the usual guard. _checked follows the imputer stage, so a gap
+        % it does not fill cannot reach the output either.
+        guard = "    x = _checked([float(v) for v in values])";
+        at = find(lines==guard);
+        lines = [lines(1:at-1)
+            "    x = [float(v) for v in values]"
+            "    if any(math.isinf(v) for v in x):"
+            "        raise ValueError('Nonfinite input or intermediate result')"
+            lines(at+1:end)];
         lines(1) = lines(1)+" NaN marks a missing channel; the fitted imputer fills it.";
     end
     source = join(lines,newline);

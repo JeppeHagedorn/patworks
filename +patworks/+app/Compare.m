@@ -8,7 +8,10 @@ classdef Compare < patworks.app.internal.AppWindow
     %   over the tuning grid of its model, all on the same splits; the
     %   leaderboard ranks them by RMSECV at the tuning value a rule
     %   chooses (the lowest RMSECV, or van der Voet's test for component
-    %   counts). Select a row to see its CV curve among the others and its
+    %   counts), with RPDCV (SD/RMSE: the SD of the references over
+    %   RMSECV on the same CV pairs). Every candidate is scored on the same
+    %   rows, so their RPDCV compare directly and rank as RMSECV does.
+    %   Select a row to see its CV curve among the others and its
     %   predicted against reference values; "Use candidate" hands back
     %   the recipe, the unfitted model Pipeline (recipe + model, as
     %   patworks.app.Model returns it), its fit and its CV.
@@ -555,8 +558,9 @@ classdef Compare < patworks.app.internal.AppWindow
             %       Leaderboard - every candidate ranked: Rank, Recipe,
             %                     Model, Tuning, Value (chosen by Rule),
             %                     NumComponents (NaN for other parameters),
-            %                     RMSECV, RMSEC, R2CV, BiasCV (of the CV
-            %                     predictions at Value), Rule (the rule
+            %                     RMSECV, RMSEC, R2CV, BiasCV,
+            %                     ReferenceSD and RPDCV (SD/RMSE) (of the
+            %                     CV predictions at Value), Rule (the rule
             %                     used), Status ("done", "failed" or "not
             %                     run") and RecipeIndex
             %       Response    - the column of Y modelled (1 for a vector Y)
@@ -679,9 +683,13 @@ classdef Compare < patworks.app.internal.AppWindow
                 "count = numel(r0);", ...
                 "leaderboard = table(nan(count, 1), reshape(recipeNames(r0), [], 1), reshape(estimators(e0), [], 1), ...", ...
                 "    reshape(tuningNames(e0), [], 1), nan(count, 1), nan(count, 1), nan(count, 1), nan(count, 1), ...", ...
-                "    nan(count, 1), nan(count, 1), reshape(rules(e0), [], 1), repmat(""not run"", count, 1), r0, ...", ...
+                "    nan(count, 1), nan(count, 1), nan(count, 1), nan(count, 1), reshape(rules(e0), [], 1), ...", ...
+                "    repmat(""not run"", count, 1), r0, ...", ...
                 "    VariableNames=[""Rank"" ""Recipe"" ""Model"" ""Tuning"" ""Value"" ""NumComponents"" ""RMSECV"" ...", ...
-                "    ""RMSEC"" ""R2CV"" ""BiasCV"" ""Rule"" ""Status"" ""RecipeIndex""]);", ...
+                "    ""RMSEC"" ""R2CV"" ""BiasCV"" ""ReferenceSD"" ""RPDCV"" ""Rule"" ""Status"" ""RecipeIndex""]);", ...
+                "notes = repmat({''}, 1, width(leaderboard));", ...
+                "notes{string(leaderboard.Properties.VariableNames) == ""RPDCV""} = '" + rpdNote() + "';", ...
+                "leaderboard.Properties.VariableDescriptions = notes;", ...
                 "curves = cell(count, 1);", ...
                 "folds = numel(splits);"];
             if ranAll
@@ -696,6 +704,7 @@ classdef Compare < patworks.app.internal.AppWindow
                 "    curve = table(grid(:), nan(n, 1), nan(n, 1), nan(n, folds), ...", ...
                 "        VariableNames=[tuningNames(e) ""RMSECV"" ""RMSEC"" ""FoldRMSE""]);", ...
                 "    oof = cell(n, 1);", ...
+                "    pooled = cell(n, 1);", ...
                 "    try", ...
                 "        for k = 1:n", ...
                 "            candidate = makeModel(r, e, grid(k));", ...
@@ -705,6 +714,7 @@ classdef Compare < patworks.app.internal.AppWindow
                 "            curve.RMSECV(k) = cvk.Score;", ...
                 "            curve.FoldRMSE(k, :) = cvk.FoldScores.';", ...
                 "            oof{k} = cvk.OutOfFoldPredictions;", ...
+                "            pooled{k} = {cvk.PooledTruth, cvk.PooledPredictions};", ...
                 "        end", ...
                 "    catch", ...
                 "        leaderboard.Status(c) = ""failed"";", ...
@@ -736,6 +746,10 @@ classdef Compare < patworks.app.internal.AppWindow
                 "        leaderboard.R2CV(c) = patworks.metrics.r2(y(known), p(known));", ...
                 "        leaderboard.BiasCV(c) = mean(p(known) - y(known));", ...
                 "    end", ...
+                "    % RPDCV = SD of the references / RMSECV on this candidate's own CV pairs", ...
+                "    agreement = patworks.metrics.regressionStatistics(pooled{chosen}{:});", ...
+                "    leaderboard.ReferenceSD(c) = agreement.Summary.ReferenceSD;", ...
+                "    leaderboard.RPDCV(c) = agreement.Summary.RPD;", ...
                 "    leaderboard.Status(c) = ""done"";", ...
                 "    curves{c} = curve;", ...
                 "end", ...
@@ -893,6 +907,12 @@ classdef Compare < patworks.app.internal.AppWindow
                 refill(obj.Points, fields, 'PointKeys', 'Points');
                 refill(obj.Failures, fields, 'FailureKeys', 'Failures');
                 refill(obj.SummaryCache, fields, 'SummaryKeys', 'Summaries');
+                % Summaries saved before RPDCV was added are made again from the runs.
+                for key = string(keys(obj.SummaryCache))
+                    if ~isfield(obj.SummaryCache(char(key)), 'RPDCV')
+                        remove(obj.SummaryCache, char(key));
+                    end
+                end
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
             state.Estimators = checkEstimators(state.Estimators);
@@ -1329,7 +1349,8 @@ classdef Compare < patworks.app.internal.AppWindow
             rule = ruleFor(entry, state.Rule);
             summary = struct('Status', "not run", 'Computed', 0, 'Total', numel(grid), 'Message', "", ...
                 'Curve', [], 'TuningName', entry.Tuning.Name, 'Rule', rule, 'Index', NaN, 'Value', NaN, ...
-                'RMSECV', NaN, 'RMSEC', NaN, 'R2CV', NaN, 'BiasCV', NaN);
+                'RMSECV', NaN, 'RMSEC', NaN, 'R2CV', NaN, 'BiasCV', NaN, 'ReferenceSD', NaN, ...
+                'RPDCV', NaN, 'NumPairs', 0);
             [message, failed] = obj.failureOf(state, r, name);
             if failed
                 summary.Status = "failed";
@@ -1395,6 +1416,12 @@ classdef Compare < patworks.app.internal.AppWindow
                 summary.R2CV = patworks.metrics.r2(y(known), p(known));
                 summary.BiasCV = mean(p(known) - y(known));
             end
+            % RPDCV on this candidate's own CV pairs, the pairs of its RMSECV.
+            cv = obj.pointAt(r, name, grid(chosen)).CV;
+            agreement = patworks.metrics.regressionStatistics(cv.PooledTruth, cv.PooledPredictions);
+            summary.ReferenceSD = agreement.Summary.ReferenceSD;
+            summary.RPDCV = agreement.Summary.RPD;
+            summary.NumPairs = agreement.Summary.N;
             obj.SummaryCache(key) = summary;
         end
 
@@ -1414,9 +1441,13 @@ classdef Compare < patworks.app.internal.AppWindow
             end
             board = table(nan(count, 1), reshape(obj.RecipeNames(r0), [], 1), reshape(names(e0), [], 1), ...
                 reshape(tuningNames(e0), [], 1), nan(count, 1), nan(count, 1), nan(count, 1), nan(count, 1), ...
-                nan(count, 1), nan(count, 1), reshape(rules(e0), [], 1), repmat("not run", count, 1), r0, ...
+                nan(count, 1), nan(count, 1), nan(count, 1), nan(count, 1), reshape(rules(e0), [], 1), ...
+                repmat("not run", count, 1), r0, ...
                 VariableNames=["Rank" "Recipe" "Model" "Tuning" "Value" "NumComponents" "RMSECV" ...
-                "RMSEC" "R2CV" "BiasCV" "Rule" "Status" "RecipeIndex"]);
+                "RMSEC" "R2CV" "BiasCV" "ReferenceSD" "RPDCV" "Rule" "Status" "RecipeIndex"]);
+            notes = repmat({''}, 1, width(board));
+            notes{string(board.Properties.VariableNames) == "RPDCV"} = rpdNote();
+            board.Properties.VariableDescriptions = notes;
             for c = 1:count
                 summary = obj.candidateSummary(state, r0(c), names(e0(c)));
                 if summary.Status == "failed"
@@ -1431,6 +1462,8 @@ classdef Compare < patworks.app.internal.AppWindow
                     board.RMSEC(c) = summary.RMSEC;
                     board.R2CV(c) = summary.R2CV;
                     board.BiasCV(c) = summary.BiasCV;
+                    board.ReferenceSD(c) = summary.ReferenceSD;
+                    board.RPDCV(c) = summary.RPDCV;
                     board.Status(c) = "done";
                 end
             end
@@ -1475,7 +1508,7 @@ classdef Compare < patworks.app.internal.AppWindow
             if nnz(known) >= 2
                 summary = patworks.metrics.regressionStatistics(view.Reference(known), ...
                     view.Predicted(known), Cohorts=labels(known));
-                stats = summary.Summary(:, {'Cohort', 'N', 'RMSE', 'Bias', 'R2'});
+                stats = summary.Summary(:, {'Cohort', 'N', 'RMSE', 'Bias', 'R2', 'ReferenceSD', 'RPD'});
             end
         end
 
@@ -1519,7 +1552,7 @@ classdef Compare < patworks.app.internal.AppWindow
                     "leaderboard", "curves", "folds", "c", "e", "grid", "n", "curve", "oof", "k", ...
                     "candidate", "calFit", "cvk", "best", "chosen", "voet", "p", "known", "done", ...
                     "byScore", "order", "recipe", "recipeName", "model", "fitted", "cv", "testPredicted", ...
-                    "test", "context", "response", "cvOptions"];
+                    "test", "context", "response", "cvOptions", "notes", "pooled", "agreement"];
                 [name, lines] = patworks.app.internal.scriptName(name, lines, taken);
             end
             calName = name;
@@ -1644,8 +1677,8 @@ classdef Compare < patworks.app.internal.AppWindow
             obj.Layout.Board = area;
             obj.UI.Table = uitable(area, 'Tag', 'Leaderboard', 'RowName', {}, 'SelectionType', 'row', ...
                 'Multiselect', 'off', 'FontSize', T.StatusFontSize, ...
-                'ColumnName', {'#', 'Recipe', 'Model', 'Value', 'RMSECV', 'RMSEC', 'R²CV', 'Bias', 'LVs', 'Status'}, ...
-                'ColumnWidth', {28, '1x', 52, 52, 62, 62, 56, 62, 36, '1x'}, ...
+                'ColumnName', {'#', 'Recipe', 'Model', 'Value', 'RMSECV', 'RMSEC', 'R²CV', 'Bias', 'RPDCV (SD/RMSE)', 'Status'}, ...
+                'ColumnWidth', {24, '5x', 48, 48, 60, 54, 50, 58, 114, '3x'}, ...
                 'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onTablePicked(event)));
             obj.UI.Table.Layout.Row = 1;
             holder = uipanel(area, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
@@ -1761,16 +1794,19 @@ classdef Compare < patworks.app.internal.AppWindow
                 if status == "not run" && summary.Computed > 0
                     status = summary.Computed + " of " + summary.Total;
                 elseif status == "done" && board.Rule(k) ~= obj.State.Rule
-                    status = "done (" + ruleLabel(board.Rule(k)) + ")";
+                    status = "done (min)";   % ranked at the lowest RMSECV (tooltip)
                 end
                 value = "";
                 if ~isnan(board.Value(k))
                     value = shortNumber(board.Value(k));
+                    if ~isnan(board.NumComponents(k))
+                        value = value + " LV";
+                    end
                 end
                 cells(k, :) = {char(rankText(board.Rank(k))), char(board.Recipe(k)), char(board.Model(k)), ...
                     char(value), char(numberText(board.RMSECV(k))), char(numberText(board.RMSEC(k))), ...
                     char(numberText(board.R2CV(k))), char(numberText(board.BiasCV(k))), ...
-                    char(numberText(board.NumComponents(k))), char(status)};
+                    char(numberText(board.RPDCV(k))), char(status)};
             end
             uit = obj.UI.Table;
             boardHeight = leaderboardHeight(count);
@@ -1799,7 +1835,11 @@ classdef Compare < patworks.app.internal.AppWindow
             elseif ~isequal(uit.Selection, row)
                 uit.Selection = row;
             end
-            tips = "Click a run row to select it (↑ ↓ step). Ranked by RMSECV at the value the rule chooses.";
+            tips = "Click a run row to select it (↑ ↓ step). Ranked by RMSECV at the value the rule chooses." + newline + ...
+                "RPDCV = SD of the references / RMSECV (SD/RMSE), on the same rows for every candidate.";
+            if any(board.Status == "done" & board.Rule ~= obj.State.Rule)
+                tips = tips + newline + "done (min): ranked at the lowest RMSECV; the van der Voet rule does not apply.";
+            end
             failedRows = find(board.Status == "failed");
             for k = reshape(failedRows, 1, [])
                 summary = obj.candidateSummary(obj.State, board.RecipeIndex(k), board.Model(k));
@@ -2077,9 +2117,16 @@ classdef Compare < patworks.app.internal.AppWindow
             end
             summary = view.Summary;
             r = obj.State.SelectedRecipe;
+            % As in the Model window: each error with the RPD of its set, and
+            % the RPD denominator (SD/RMSE) named in the last line.
+            point = obj.pointAt(r, obj.State.SelectedModel, summary.Value);
+            rpdc = patworks.metrics.rpd(obj.YCal, point.CalPredicted);
             lines = [obj.RecipeNames(r) + " · " + obj.State.SelectedModel, ...
                 summary.TuningName + " = " + shortNumber(summary.Value) + " (" + ruleLabel(summary.Rule) + ")", ...
-                "RMSECV  " + shortNumber(summary.RMSECV) + " · RMSEC " + shortNumber(summary.RMSEC), ...
+                "RMSEC   " + column9(shortNumber(summary.RMSEC)) + "RPDC " + shortNumber(rpdc) + ...
+                    " (fit, " + nnz(obj.IsCal) + ")", ...
+                "RMSECV  " + column9(shortNumber(summary.RMSECV)) + "RPDCV " + shortNumber(summary.RPDCV) + ...
+                    " (CV, " + summary.NumPairs + ")", ...
                 "  R²CV " + shortNumber(summary.R2CV) + " · bias " + shortNumber(summary.BiasCV)];
             stats = view.Statistics;
             for k = 1:height(stats)
@@ -2087,9 +2134,10 @@ classdef Compare < patworks.app.internal.AppWindow
                 if startsWith(name, "Calibration")
                     continue
                 end
-                lines(end+1) = "RMSEP   " + shortNumber(stats.RMSE(k)) + " (" + lower(name) + ", " + ...
-                    stats.N(k) + ")"; %#ok<AGROW>
+                lines(end+1) = "RMSEP   " + column9(shortNumber(stats.RMSE(k))) + "RPDP " + ...
+                    shortNumber(stats.RPD(k)) + " (" + lower(name) + ", " + stats.N(k) + ")"; %#ok<AGROW>
             end
+            lines(end+1) = "RPD = SD/RMSE (reference SD of the same rows)";
             if strlength(summary.Message) > 0
                 lines(end+1) = "Note: " + summary.Message;
             end
@@ -2153,6 +2201,16 @@ function text = ruleLabel(rule)
     else
         text = "lowest RMSECV";
     end
+end
+
+function text = rpdNote()
+    % Description of the leaderboard's RPDCV: its denominator.
+    text = 'RPDCV = reference SD / RMSECV (SD/RMSE)';
+end
+
+function text = column9(text)
+    % Left-aligned in a column of 9 characters.
+    text = text + string(repmat(' ', 1, max(1, 9 - strlength(text))));
 end
 
 function names = uniqueNames(names)

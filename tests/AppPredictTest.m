@@ -60,6 +60,17 @@ classdef AppPredictTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Statistics.Bias, summary.Summary.Bias, AbsTol=1e-12);
             testCase.verifyEqual(r.Statistics.SEP, summary.Summary.SEP, RelTol=1e-12);
             testCase.verifySubstring(string(control(app, 'Statistics').Text), "RMSEP");
+            % RPDP = SD of the references / RMSEP of the same rows, its denominator named.
+            testCase.verifyEqual(r.Statistics.Properties.VariableNames, {'Cohort', 'N', 'RMSE', 'Bias', 'SEP', ...
+                'R2', 'Slope', 'Intercept', 'Syx', 'ReferenceSD', 'RPD'});
+            residual = p.Predicted(known) - reference(known);
+            rpdp = std(reference(known)) / sqrt(mean(residual .^ 2));
+            testCase.verifyEqual(r.Statistics.ReferenceSD, std(reference(known)), RelTol=1e-12);
+            testCase.verifyEqual(r.Statistics.RPD, rpdp, RelTol=1e-10);
+            testCase.verifySubstring(string(control(app, 'Statistics').Text), ...
+                "RPDP (SD/RMSE) " + sprintf('%.4g', rpdp));
+            header = patworks.internal.csvReadyTable(r.Statistics).Properties.VariableNames;
+            testCase.verifyEqual(header{end}, 'RPD (SD/RMSE)');
 
             % The views: every new row over the order; calibration and new rows in T² vs Q.
             testCase.verifyEqual(app.Views.Order.NumPoints, n);

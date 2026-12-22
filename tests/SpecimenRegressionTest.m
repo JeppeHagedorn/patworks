@@ -130,6 +130,10 @@ classdef SpecimenRegressionTest < matlab.unittest.TestCase
             c=patworks.internal.csvReadyTable(s.Summary);
             t.verifyEqual(c.("RPD (SD/RMSE)"),s.Summary.RPD);
             t.verifyEqual(setdiff(c.Properties.VariableNames,s.Summary.Properties.VariableNames),{'RPD (SD/RMSE)'});
+            % RPDC, RPDCV and RPDP columns get their denominator too.
+            b=table(1,2,'VariableNames',{'RMSECV','RPDCV'});
+            b.Properties.VariableDescriptions={'','RPDCV = reference SD / RMSECV (SD/RMSE)'};
+            t.verifyEqual(patworks.internal.csvReadyTable(b).Properties.VariableNames,{'RMSECV','RPDCV (SD/RMSE)'});
             % A saved study writes accepted result tables the same way.
             f=t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             entry=struct('Path',"tables/validation_Statistics.csv",'Kind',"table", ...

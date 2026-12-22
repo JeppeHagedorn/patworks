@@ -59,7 +59,8 @@ function report = exportModel(model,filename,options)
     %   MissingX="em" model rejects any NaN input although MATLAB predicts
     %   such rows by TSR. To deploy gap handling, fit a Pipeline whose first
     %   step (after an optional FeatureSchema) is a mean, median or constant
-    %   FittedImputer; its export accepts NaN for a missing channel.
+    %   FittedImputer; its export accepts NaN for a missing channel
+    %   and refuses Inf, as every export does.
     %   REPORT.EM lists every MissingX="em" stage with Converged,
     %   TerminationReason, NumIterations and LastRelativeChange.
     %

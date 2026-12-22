@@ -66,7 +66,7 @@ session without a screen, or leave out `Visible="off"` to watch it).
    report of the PLS model into a new folder. Press **Use results**.
 8. **The summary and the script.** The **Summary** tab now shows every
    stage's outputs: the cut and the splits, SNV, PLS with 3 components and
-   its RMSEC, RMSECV and RMSEP, the CV curve with the chosen value, the
+   its RMSEC, RMSECV and RMSEP and their RPDs, the CV curve with the chosen value, the
    predicted values against the reference (CV and test), the flagged beer
    and the statistics table (`summary(wb)`). The **Script** tab holds one
    script that rebuilds every stage from Data to Model
@@ -144,11 +144,15 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
-RPD (always labelled SD/RMSE) and the reference SD appear only in the
-Model and Validation windows and their results. Predict, Compare and the
-Workbench Summary show RMSE, bias and the other error statistics without
-RPD; compute it from their predictions with `patworks.metrics.rpd` and
-state the denominator.
+RPD is the sample SD of the reference values divided by the RMSE of the
+same rows (**SD/RMSE**), and the label names the set: RPDC (fit), RPDCV
+(cross-validation) and RPDP (test or new rows). Model, Compare, Validation,
+Predict and the Workbench Summary show it that way, with the denominator
+named, from `patworks.metrics.regressionStatistics`; an exact fit gives
+`Inf`. For the SEP-based ratio use `patworks.metrics.rpd(y, yhat,
+Denominator="sep")` on their predictions and label it SD/SEP. RPD depends
+on the range of the references, so compare it only between models scored on
+the same rows.
 
 Every window follows the same rules below.
 
@@ -956,8 +960,12 @@ window.
   CV errors are not significantly larger, as in the Model window, by
   SampleID when the SampleIDs repeat; models without component counts use
   the lowest RMSECV). It lists the recipe, the model, the value, RMSECV,
-  RMSEC, R²CV and bias of the CV predictions at that value, the number of
-  LVs and the status (*not run*, *3 of 8* after a cancel, *failed*).
+  RMSEC, R²CV and bias of the CV predictions at that value, RPDCV
+  (SD/RMSE, from the same CV pairs as RMSECV) and the status (*not run*,
+  *3 of 8* after a cancel, *failed*, *done (min)* where the van der Voet
+  rule does not apply and the lowest RMSECV is used). A component count is
+  written as "4 LV". All candidates share the splits, so they are scored
+  on the same rows: their RPDCV are comparable and rank as RMSECV does.
 - **Nothing is chosen for you.** Click a run row (`selectRow(app, k)`,
   `selectCandidate(app, "SNV", "PLS")`, ↑ ↓) to select a candidate; **Use
   candidate** hands it back. The selection, the rule, the models and the
@@ -969,13 +977,15 @@ window.
 - **Predicted vs reference** shows the selected candidate's cross-validated
   predictions of the calibration rows and the other rows predicted by it
   fitted on the calibration rows, with the 1:1 line; click a point to name
-  the sample. The sidebar lists its RMSECV, RMSEC, R²CV, bias and RMSEP.
+  the sample. The sidebar lists its RMSEC, RMSECV, R²CV, bias and RMSEP,
+  with RPDC, RPDCV and RPDP (SD/RMSE) beside the errors.
 
 `result(app)` holds `Recipe` (the selected recipe, `[]` for none),
 `RecipeName`, `Model` (the unfitted `Pipeline`: recipe steps and the model
 at its value, as the Model window returns it), `Fitted`, `CV`, `Curve` (the
 selected candidate's CV curve, as the Model window's), `TestPredicted`,
-`Leaderboard`, `Response`, `Splits`, `CVOptions` and `Restore`; before a
+`Leaderboard` (with `ReferenceSD` and `RPDCV`), `Response`, `Splits`,
+`CVOptions` and `Restore`; before a
 selection the first six are empty and **Use candidate** refuses
 (`patworks:app:NoCandidate`). The recipe and model fit the workflow state:
 `ws = setRecipe(ws, r.Recipe); ws = accept(ws, "Model", r)`. Copy as code
@@ -990,7 +1000,7 @@ app = patworks.app.Compare(d, Estimators=["PLS" "PCR"], Visible="off");
 setGrid(app, "PLS", 1, 6);
 setGrid(app, "PCR", 1, 6);
 runCrossValidation(app);   % 5 recipes x 2 models
-disp(app.Leaderboard(:, ["Rank" "Recipe" "Model" "Value" "RMSECV" "R2CV"]))
+disp(app.Leaderboard(:, ["Rank" "Recipe" "Model" "Value" "RMSECV" "RPDCV"]))
 selectRow(app, 1);         % the best-ranked candidate
 r = result(app);           % Recipe, Model, Fitted, CV, Curve, Leaderboard, ...
 close(app)
@@ -1983,7 +1993,8 @@ flagged samples in coral; T² against Q (log axes) of the calibration and
 the new rows with the limits; and the table of the new rows (row,
 SampleID, order, prediction, reference and residual when given, T², Q,
 flags and reason, flagged rows in coral). With `Reference=` the sidebar
-shows RMSEP, bias and SEP of the rows with a reference. Click a point or
+shows RMSEP, bias, SEP, R², RPDP (SD/RMSE) and the reference SD of the
+rows with a reference. Click a point or
 a table row to mark the sample in every view and read its reason in the
 sidebar; **Next flagged** (F) steps through the flagged samples, ↑ ↓
 through all of them, Esc clears the mark. **Use predictions** hands back
@@ -1993,8 +2004,8 @@ through all of them, Esc clears the mark. **Use predictions** hands back
 `SampleID` and one logical column per check: `T2`, `Q`, `Range`, `Chart`,
 and `Flagged`), `Limits` (`Confidence`, `T2`, `Q`, `YRange`, `Chart`,
 `Skipped`; NaN for a check that did not run), `Statistics` (the
-`regressionStatistics` row of the new rows with a reference, `[]`
-without) and `Restore`. **Copy as code** writes the same calls and
+`regressionStatistics` row of the new rows with a reference, with
+`ReferenceSD` and `RPD` as SD/RMSE, `[]` without) and `Restore`. **Copy as code** writes the same calls and
 reproduces every field but `Restore` exactly (`isequaln`: T² and Q are
 NaN where they were not checked).
 
@@ -2007,7 +2018,7 @@ app = patworks.app.Predict(fitted, newData, Calibration=cal, Reference=newData.Y
 setChart(app, "ewma");                       % EWMA of the residuals (target 0)
 r = result(app);
 r.Limits                                     % T² and Q limits, calibration range, what was skipped
-r.Statistics(:, ["N" "RMSE" "Bias" "SEP"])   % RMSEP of the new rows
+r.Statistics(:, ["N" "RMSE" "Bias" "SEP" "ReferenceSD" "RPD"])   % RMSEP and RPDP of the new rows
 code = generateCode(app);                    % eval(code) makes predictions, flags, limits, statistics
 close(app)
 ```
@@ -2033,8 +2044,9 @@ scans with their reasons and the cut ranges, and the file it was read
 from), the splits design and the rows validated per split, the recipe
 steps, the variable selection, the model with its chosen tuning value
 and RMSEC, RMSECV and RMSEP (from the CV curve the Model window handed
-back, the CV and a current Validation stage), the scans Diagnostics
-flagged and the Validation statistics table. With a model it also draws
+back, the CV and a current Validation stage) with RPDC, RPDCV and RPDP
+(SD/RMSE), the scans Diagnostics flagged and the Validation statistics
+table with the reference SD and RPD of each cohort under it. With a model it also draws
 a small CV curve (the chosen value marked) and the CV predictions against
 the reference (test rows from Validation as orange squares), one over the
 other beside the text (so at 1280 × 800 they are in view without
@@ -2044,7 +2056,10 @@ plots' titles say "(stale)"). **Script** is the assembled script,
 read-only: `generateCode(wb)`, the script of the
 [workflow state](#workflow-state). `showView(wb, "script")` and
 `showView(wb, "summary")` switch the tabs. The Summary reads what is
-stored and fits, predicts and scores nothing.
+stored and fits and predicts nothing; without a Validation stage it forms
+RPDCV from the stored CV pairs (`regressionStatistics`). A workflow or
+`Restore` saved before RPD was added opens as before; Validation
+statistics stored without it show none.
 
 **Starting from a file.** `patworks.app.Workbench()` with no data opens an
 empty workbench: every stage waits, and **Import…** in the sidebar picks a
@@ -2132,7 +2147,7 @@ its `Method`, `AxisName` and `AxisUnits`). The axis ranges cut in the Data
 stage are cut from the new data too, since the model was fitted without
 them; the excluded samples are calibration rows and are not. The new
 data's response of the same name as the modelled one, if it has it, is
-the reference (RMSEP, bias, SEP; `Reference=` to give one or `[]` for
+the reference (RMSEP, bias, SEP, RPDP; `Reference=` to give one or `[]` for
 none). Only when the responses have no names (the defaults `y`, `y1`, ...)
 is the same column taken; another named column, a temperature say, is no
 reference, and the status line says so. `Order=` is passed on.
@@ -2152,7 +2167,7 @@ ws = useDefaultSplits(patworks.app.WorkflowState(d.role("calibration"), DataName
 model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)});
 ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
 wb = patworks.app.Workbench(Workflow=ws, Visible="off");
-app = openPredict(wb, d.role("test"));   % the test rows' references give RMSEP, bias and SEP
+app = openPredict(wb, d.role("test"));   % the test rows' references give RMSEP, bias, SEP and RPDP
 r = result(app);                         % Predictions, Flags, Limits, Statistics
 close(wb)                                % closes Predict too
 ```

@@ -38,8 +38,9 @@ classdef Predict < patworks.app.internal.AppWindow
     %   calibration and the new rows with the limits; and the table of the
     %   new rows (row, SampleID, order, prediction, reference and residual
     %   when given, T², Q, flags and the reason). With Reference= the
-    %   sidebar shows RMSEP, bias and SEP of the new rows. Click a point or
-    %   a table row to name the sample in every view.
+    %   sidebar shows RMSEP, bias, SEP, the reference SD and RPDP (SD/RMSE)
+    %   of the new rows. Click a point or a table row to name the sample in
+    %   every view.
     %
     %   R = patworks.app.Predict.pick(FITTED, NEWDATA, ...) opens the window
     %   and waits: R is result(APP) when you press "Use predictions", []
@@ -372,7 +373,8 @@ classdef Predict < patworks.app.internal.AppWindow
             %                     run); NaN where a check did not run
             %       Statistics  - regressionStatistics of the new rows with
             %                     a reference: Cohort, N, RMSE (RMSEP),
-            %                     Bias, SEP, R2, Slope, Intercept, Syx ([]
+            %                     Bias, SEP, R2, Slope, Intercept, Syx,
+            %                     ReferenceSD, RPD (RPDP, as SD/RMSE) ([]
             %                     without Reference=)
             %       Restore     - reopens the window as it is (Restore=)
             %   All but Restore are identical (isequaln) to what
@@ -539,11 +541,11 @@ classdef Predict < patworks.app.internal.AppWindow
 
             % Statistics.
             if ~isempty(computed.Statistics)
-                lines = [lines, "", "% Accuracy of the new rows with a reference (RMSEP, bias, SEP)", ...
+                lines = [lines, "", "% Accuracy of the new rows with a reference (RMSEP, bias, SEP; RPD is RPDP = SD/RMSE)", ...
                     "known = isfinite(observed);", ...
                     "summary = patworks.metrics.regressionStatistics(observed(known), predicted(known), " + ...
                         "Cohorts=repmat(""New"", nnz(known), 1));", ...
-                    "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx""]);"];
+                    "statistics = summary.Summary(:, [""Cohort"" ""N"" ""RMSE"" ""Bias"" ""SEP"" ""R2"" ""Slope"" ""Intercept"" ""Syx"" ""ReferenceSD"" ""RPD""]);"];
             else
                 lines = [lines, "statistics = [];"];
             end
@@ -1110,7 +1112,7 @@ classdef Predict < patworks.app.internal.AppWindow
                 if nnz(known) >= 2
                     summary = patworks.metrics.regressionStatistics(observed(known), predicted(known), ...
                         Cohorts=repmat("New", nnz(known), 1));
-                    statistics = summary.Summary(:, ["Cohort" "N" "RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx"]);
+                    statistics = summary.Summary(:, ["Cohort" "N" "RMSE" "Bias" "SEP" "R2" "Slope" "Intercept" "Syx" "ReferenceSD" "RPD"]);
                 else
                     skipped(end+1) = "Statistics: fewer than two new rows have a reference";
                 end
@@ -1340,7 +1342,7 @@ classdef Predict < patworks.app.internal.AppWindow
             set(obj.UI.Sample, 'Text', sample, 'Tooltip', sample, 'FontColor', color);
             stats = computed.Statistics;
             if isempty(stats)
-                text = "No reference values: give Reference= for RMSEP, bias and SEP.";
+                text = "No reference values: give Reference= for RMSEP, bias, SEP and RPDP.";
                 if ~isempty(obj.Observed)
                     text = "Fewer than two new rows have a reference.";
                 end
@@ -1348,8 +1350,12 @@ classdef Predict < patworks.app.internal.AppWindow
             else
                 text = sprintf('RMSEP %.4g · bias %.3g · SEP %.4g\nR² %.3f · N %d%s', stats.RMSE, stats.Bias, ...
                     stats.SEP, stats.R2, stats.N, unitsText(obj.Units));
+                % As the Model and Validation windows: RPD of a test set is RPDP, as SD/RMSE.
+                text = text + newline + "RPDP (SD/RMSE) " + shortNumber(stats.RPD) + ...
+                    " · reference SD " + shortNumber(stats.ReferenceSD);
                 set(obj.UI.Statistics, 'Text', text, 'FontColor', T.Text, ...
-                    'Tooltip', 'patworks.metrics.regressionStatistics of the new rows with a reference');
+                    'Tooltip', ['patworks.metrics.regressionStatistics of the new rows with a reference; ' ...
+                    'RPDP = SD of their references / RMSEP']);
             end
         end
 

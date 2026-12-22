@@ -189,6 +189,20 @@ All notable changes to **PATworks** are documented in this file.
   heading anchors and that the Learn finder is current. The unused internal
   `CandidateFutures` class and `mustBeNJobs` validator are removed
   (`mustBeParallelJobs` remains).
+- **RPD in the Compare and Predict windows and the Workbench Summary**, as
+  SD/RMSE with the denominator named, like Model and Validation (one
+  calculation, `regressionStatistics`; an exact fit gives Inf). The
+  Predict window's `Statistics` gains `ReferenceSD` and `RPD` and its
+  sidebar shows RPDP and the reference SD. The Compare `Leaderboard` gains
+  `ReferenceSD` and `RPDCV` from each candidate's own CV pairs (every
+  candidate is scored on the same rows, so they compare directly); the
+  table shows `RPDCV (SD/RMSE)` in place of the LVs column, writes a
+  component count as "4 LV" and shortens "done (lowest RMSECV)" to
+  "done (min)", and the sidebar gives RPDC, RPDCV and RPDP. The Workbench
+  Summary gives the ratios with the model and, under the Validation
+  statistics, the reference SD and RPD per cohort. The generated code of
+  each window reproduces the new columns; a `Restore` or workflow saved
+  before opens as before. No existing number changes.
 - **Visible table and display changes (RPD).** `regressionStatistics`
   `Summary`, `ByBatch` and `SpecimenSummary` gain `RPD` (SD/RMSE, stated in
   the variable description) and `ReferenceSD` columns, and `Intervals` an
@@ -329,6 +343,14 @@ All notable changes to **PATworks** are documented in this file.
 - `patworks.doctor` also samples the `beerMissingBands` lesson. The usage skill routes model
   export, RPD, the Compare and Predict windows and an empty Workbench
   (`importData`); docs/APPS.md says which windows show RPD.
+- Exported Python and Java code of a pipeline that starts with a
+  `FittedImputer` states an input guard of its own: NaN passes to the
+  imputer, +Inf and -Inf are refused on input with the usual
+  `ValueError` / `IllegalArgumentException`. (The check after the imputer
+  stage already refused them.) The bundle of such a pipeline holds rows
+  with Inf (`nonfinite.tsv`), and the verifiers require every operation
+  (`predict`, its `_many` form, `assess`, `classify`) to refuse each
+  deliberately wrong row, not only the main one.
 - `tools/verifyInstalledLearn.m` compared six lesson helpers against seven
   expected input counts, so it always failed with
   `patworks:installedLearn:HelperSignature`; each count now sits with its

@@ -162,7 +162,16 @@ function source = emitJava(steps, operation, width, name, schema,domain)
     end
     lines = [lines; "}"; ""];
     if patworks.io.internal.leadingImputer(steps)
-        lines = replace(lines,"double[] x = checked(row.clone());","double[] x = row.clone();");
+        % NaN passes to the imputer; +Inf and -Inf stop here with the error
+        % of the usual guard. checked() follows the imputer stage, so a gap
+        % it does not fill cannot reach the output either.
+        guard = "        double[] x = checked(row.clone());";
+        at = find(lines==guard);
+        lines = [lines(1:at-1)
+            "        double[] x = row.clone();"
+            "        for (double v : x) if (Double.isInfinite(v))"
+            "            throw new IllegalArgumentException(""Nonfinite input or intermediate result"");"
+            lines(at+1:end)];
         lines(1) = lines(1)+" NaN marks a missing channel; the fitted imputer fills it.";
     end
     source = join(lines,newline);

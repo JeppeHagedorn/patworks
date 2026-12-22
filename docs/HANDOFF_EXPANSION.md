@@ -388,6 +388,9 @@ the fitted support mask. The exporter never fits a replacement transform.
 Pass finite, dense double rows as bundle probes. Missing measurements in
 deployed numeric rows require a supported leading imputer; then NaN in a
 probe marks a missing channel and the verifiers check how it is filled.
+`Inf` is never a missing value: the generated code refuses it on input, and
+the bundle of such a pipeline holds rows with `Inf` that every generated
+operation must refuse (`nonfinite.tsv`).
 
 ### Deploying a model fitted to data with gaps
 
