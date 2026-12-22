@@ -115,6 +115,37 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
             testCase.verifySubstring(output, "OK corrupted java");
         end
 
+        function infiniteInputIsRefusedByAnImputerModel(testCase)
+            % NaN marks a missing channel for a leading imputer; +Inf and
+            % -Inf must be refused by predict, predict_many and assess. The
+            % verifiers of this bundle hold three such rows (executed above
+            % with every other check); without its guards both must fail.
+            source = fullfile(testCase.Folder, "GappedImputerPLS");
+            manifest = jsondecode(fileread(fullfile(source, "manifest.json")));
+            checks = manifest.Checks(string({manifest.Checks.File}) == "nonfinite.tsv");
+            testCase.assertNumElements(checks, 1);
+            testCase.verifyEqual(checks.Rows, 3);
+            testCase.verifyEqual(string(checks.Rejection), "Nonfinite input or intermediate result");
+            lines = splitlines(strtrim(string(fileread(fullfile(source, "nonfinite.tsv")))));
+            values = split(lines(5:end), char(9));
+            testCase.verifyEqual(values(1, 1), "Infinity");
+            testCase.verifyEqual(values(2, end), "-Infinity");
+            testCase.verifyEqual(values(3, 1:2), ["Infinity" "NaN"]);
+            [status, output] = testCase.runVerifiers(source, testCase.bothRuntimes());
+            testCase.verifyEqual(status, 0, output);
+
+            copy = fullfile(fileparts(testCase.Folder), "unguarded");
+            testCase.assertTrue(copyfile(source, copy));
+            testCase.replaceIn(fullfile(copy, "Calibration.py"), ...
+                ["if any(math.isinf(v) for v in x):", "if not all(math.isfinite(x) for x in values):"], ...
+                ["if False:", "if False:"]);
+            testCase.replaceIn(fullfile(copy, "Calibration.java"), ...
+                ["if (Double.isInfinite(v))", "for (double v : x) if (!Double.isFinite(v))"], ...
+                ["if (false)", "for (double v : x) if (false)"]);
+            [status, output] = testCase.runVerifiers(copy, "--expect-failure " + testCase.bothRuntimes());
+            testCase.verifyEqual(status, 0, "An unguarded model passed:" + newline + output);
+        end
+
         function pythonReportsOverflowAsValueError(testCase)
             % 10^400 overflows: Python raises OverflowError where Java's
             % Math.pow gives Infinity (then IllegalArgumentException). The
@@ -155,6 +186,25 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function text = bothRuntimes(testCase)
+            text = "--python " + PortableExportRuntimeTest.quote(testCase.Python) + ...
+                " --javac " + PortableExportRuntimeTest.quote(testCase.Javac) + ...
+                " --java " + PortableExportRuntimeTest.quote(testCase.Java);
+        end
+
+        function replaceIn(testCase, file, old, new)
+            % Replace each OLD text, which FILE must hold, by NEW.
+            text = string(fileread(file));
+            for k = 1:numel(old)
+                testCase.assertTrue(contains(text, old(k)), old(k));
+                text = replace(text, old(k), new(k));
+            end
+            fid = fopen(file, 'w', 'n', 'UTF-8');
+            testCase.assertGreaterThan(fid, 0);
+            fprintf(fid, '%s', text);
+            fclose(fid);
+        end
+
         function [status, output] = runVerifiers(testCase, folder, runtimeArguments)
             driver = fullfile(testCase.Root, "tools", "verifyExportBundles.py");
             command = PortableExportRuntimeTest.quote(testCase.Python) + " -I -B " + ...

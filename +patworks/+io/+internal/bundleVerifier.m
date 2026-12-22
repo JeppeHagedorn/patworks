@@ -11,6 +11,17 @@ function [python,java] = bundleVerifier(info)
         declaration = "Calibration.Metadata metadata = new Calibration.Metadata(" + ...
             "names, axis, axisUnits == null ? null : axisUnits[0], units);";
     end
+    % A rejected row must be rejected by every operation, not only the main one.
+    pyOthers = "lambda: model.@OP@_many([row]@META@)";
+    javaOthers = "() -> Calibration.@OP@Many(new double[][]{row}@META@)";
+    if ~isempty(info.Domain)
+        pyOthers = pyOthers+", lambda: model.assess(row@META@)";
+        javaOthers = javaOthers+", () -> Calibration.assess(row@META@)";
+    end
+    if info.Operation=="decision"
+        pyOthers = pyOthers+", lambda: model.classify(row@META@)";
+        javaOthers = javaOthers+", () -> Calibration.classify(row@META@)";
+    end
     count = info.NumOutputs;
     p = "";
     j = "";
@@ -43,8 +54,10 @@ function [python,java] = bundleVerifier(info)
     values = [string(info.NumFeaturesIn), string(count), ...
         compose("%.17g",info.AbsTol), compose("%.17g",info.RelTol), info.Operation, meta, ...
         pyGaps, javaGaps];
-    python = replace(replace(join(pythonTemplate(),newline),"@EXTRA@",p),tokens,values);
-    java = replace(replace(join(javaTemplate(),newline),"@EXTRA@",j),tokens,values);
+    python = replace(join(pythonTemplate(),newline),["@EXTRA@","@OTHERS@"],[p,pyOthers]);
+    java = replace(join(javaTemplate(),newline),["@EXTRA@","@OTHERS@"],[j,javaOthers]);
+    python = replace(python,tokens,values);
+    java = replace(java,tokens,values);
     python = replace(python,"@CHECKS@",join("    "+calls,newline));
     java = replace(java,"@CHECKS@",join("        "+calls+";",newline));
     java = replace(java,"@DECLARE@",declaration);
@@ -85,7 +98,7 @@ function lines = pythonTemplate()
         "    for i, line in enumerate(lines[4:], 1):"
         "        values = [float(v) for v in line.split(""\t"")]"
         "        if len(values) != P + (0 if rejection else Q) or not all(map(math.isfinite, values[P:])) \"
-        "                or not all(math.isfinite(v) or (GAPS and math.isnan(v)) for v in values[:P]):"
+        "                or not all(math.isfinite(v) or (GAPS and (math.isnan(v) or rejection)) for v in values[:P]):"
         "            raise ValueError(f""{file} invalid check row {i}"")"
         "        row = values[:P]"
         "        try:"
@@ -93,6 +106,14 @@ function lines = pythonTemplate()
         "@EXTRA@"
         "        except ValueError as exc:"
         "            if rejection and str(exc).split("":"")[0] == rejection:"
+        "                for other in (@OTHERS@,):"
+        "                    try:"
+        "                        other()"
+        "                    except ValueError as again:"
+        "                        if str(again).split("":"")[0] == rejection:"
+        "                            continue"
+        "                        raise"
+        "                    raise ValueError(f""{file} row {i} was accepted by another operation"")"
         "                continue"
         "            raise ValueError(f""{file} row {i} unexpectedly rejected: {exc}"") from exc"
         "        if rejection:"
@@ -147,15 +168,15 @@ function lines = javaTemplate()
         "    }"
         ""
         "    private static double[] numbers(String[] values) {"
-        "        return numbers(values, 0);"
+        "        return numbers(values, 0, false);"
         "    }"
         ""
-        "    private static double[] numbers(String[] values, int gaps) {"
+        "    private static double[] numbers(String[] values, int gaps, boolean infinite) {"
         "        if (values.length == 0) return null;"
         "        double[] result = new double[values.length];"
         "        for (int j = 0; j < result.length; j++) {"
         "            result[j] = Double.parseDouble(values[j]);"
-        "            if (!Double.isFinite(result[j]) && !(j < gaps && Double.isNaN(result[j])))"
+        "            if (!Double.isFinite(result[j]) && !(j < gaps && (infinite || Double.isNaN(result[j]))))"
         "                throw new IllegalArgumentException(""Nonfinite check data"");"
         "        }"
         "        return result;"
@@ -172,7 +193,7 @@ function lines = javaTemplate()
         "        @DECLARE@"
         "        double largest = 0;"
         "        for (int i = 1; i <= count; i++) {"
-        "            double[] values = numbers(lines.get(i+3).split(""\t"", -1), GAPS ? P : 0);"
+        "            double[] values = numbers(lines.get(i+3).split(""\t"", -1), GAPS ? P : 0, !rejection.isEmpty());"
         "            String where = file + "" row "" + i;"
         "            if (values.length != P + (rejection.isEmpty() ? Q : 0))"
         "                throw new IllegalArgumentException(where + "" invalid check row"");"
@@ -182,7 +203,18 @@ function lines = javaTemplate()
         "                actual = Calibration.@OP@(row@META@);"
         "@EXTRA@"
         "            } catch (IllegalArgumentException ex) {"
-        "                if (!rejection.isEmpty() && rejection.equals(ex.getMessage().split("":"")[0])) continue;"
+        "                if (!rejection.isEmpty() && rejection.equals(ex.getMessage().split("":"")[0])) {"
+        "                    for (Runnable other : new Runnable[]{@OTHERS@}) {"
+        "                        try {"
+        "                            other.run();"
+        "                        } catch (IllegalArgumentException again) {"
+        "                            if (rejection.equals(again.getMessage().split("":"")[0])) continue;"
+        "                            throw again;"
+        "                        }"
+        "                        throw new IllegalStateException(where + "" was accepted by another operation"");"
+        "                    }"
+        "                    continue;"
+        "                }"
         "                throw new IllegalArgumentException(where + "" unexpectedly rejected"", ex);"
         "            }"
         "            if (!rejection.isEmpty())"

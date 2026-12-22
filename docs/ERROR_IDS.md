@@ -720,7 +720,7 @@ build: 1384 identifiers (1349 errors, 37 warnings).
 | `patworks:io:ExportExtension` | error | Choose a .py or .java file. | `patworks.io.internal.writeModel` |
 | `patworks:io:ExportFolder` | error | Choose an existing destination folder. *(+1 other message)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
 | `patworks:io:ExportName` | error | Choose a Java class name such as BeerModel.java. *(+1 other message)* | `patworks.io.internal.writeModel` |
-| `patworks:io:ExportProbes` | error | Probes must be finite. NaN marks a missing channel only after a leading FittedImputer. *(+4 other messages)* | `patworks.io.exportBundle` |
+| `patworks:io:ExportProbes` | error | Probes must be finite. NaN marks a missing channel only after a leading FittedImputer. *(+5 other messages)* | `patworks.io.exportBundle` |
 | `patworks:io:ExportWrite` | error | Could not create source in the destination folder. *(+6 other messages)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
 | `patworks:io:FeatureAxis` | error | Prediction coordinates do not match the fitted physical axis. *(+2 other messages)* | `patworks.io.FeatureSchema` |
 | `patworks:io:FeatureIdentity` | error | Prediction feature names must match the calibration set. *(+1 other message)* | `patworks.io.FeatureSchema` |

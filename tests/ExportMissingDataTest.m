@@ -154,6 +154,17 @@ classdef ExportMissingDataTest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(reference, "NaN"));
             python = string(fileread(fullfile(folder, "Calibration.py")));
             testCase.verifyFalse(contains(python, "x = _checked([float(v) for v in values])"));
+            % NaN passes the input guard, Inf does not (executed on CI by
+            % PortableExportRuntimeTest).
+            testCase.verifySubstring(python, "if any(math.isinf(v) for v in x):");
+            java = string(fileread(fullfile(folder, "Calibration.java")));
+            testCase.verifySubstring(java, "for (double v : x) if (Double.isInfinite(v))");
+            testCase.verifyEqual(string({info.Checks.File}), ...
+                ["reference.tsv", "invalid-header.tsv", "reversed.tsv", "nonfinite.tsv"]);
+            infinite = probes;
+            infinite(2, 4) = Inf;
+            testCase.verifyError(@() predict(model, infinite, Metadata=meta), ...
+                'patworks:preprocessing:InvalidMissingData');
             testCase.verifyTrue(contains(string(fileread(fullfile(folder, "verify.py"))), "GAPS = True"));
             testCase.verifyTrue(contains(string(fileread(fullfile(folder, "Verify.java"))), ...
                 "GAPS = true"));

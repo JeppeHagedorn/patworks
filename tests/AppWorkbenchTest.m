@@ -690,6 +690,9 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(details("model"), "PLS · NumComponents = 2");
             testCase.verifySubstring(details("model"), "RMSEC 0.456");
             testCase.verifySubstring(details("model"), "RMSECV " + sprintf('%.4g', cv.Score));
+            % RPDCV of the stored CV pairs, its denominator named.
+            rpdcv = std(cv.PooledTruth) / cv.Score;
+            testCase.verifySubstring(details("model"), "RPD (SD/RMSE): RPDCV " + sprintf('%.4g', rpdcv));
             testCase.verifyEqual(table_.Status(table_.Stage == "model"), "done");
             % The plots are drawn from the stored curve and CV when shown.
             showView(wb, "script");
@@ -722,6 +725,40 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             showView(wb2, "summary");
             testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryCurve').Title.String), "(stale)");
             testCase.verifyEqual(wb2.Workflow, stale, 'Nothing is refitted.');
+        end
+
+        function summaryShowsTheRatiosOfTheValidationStage(testCase)
+            % The Validation statistics give RPDC, RPDCV and RPDP with the
+            % reference SD; statistics stored before RPD existed show none.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d, DataName="beer"));
+            model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=2)});
+            cal = ws.Calibration;
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, Scoring="rmse", NJobs=1);
+            ws = setModel(ws, model, Fitted=fit(model, cal, y), CV=cv);
+            window = patworks.app.Validation(ws.Fitted, ws.Data, CV=ws.CV, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(window));
+            r = result(window);
+            stats = r.Statistics;
+            now = patworks.app.Workbench(Workflow=accept(ws, "Validation", r), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(now));
+            expected = "RPD (SD/RMSE): " + strjoin(["RPDC " "RPDCV " "RPDP "] + compose("%.4g", stats.RPD.'), " · ");
+            table_ = summary(now);
+            testCase.verifySubstring(strjoin(table_.Details{table_.Stage == "model"}, " | "), expected);
+            html = string(findall(now.Figure, 'Tag', 'SummaryText').Text);
+            testCase.verifySubstring(html, "RPD (SD/RMSE)</th>");
+            testCase.verifySubstring(html, "RPDP " + sprintf('%.4g', std(d.role("test").Y(:, 1)) / stats.RMSE(3)));
+
+            r.Statistics = removevars(stats, {'ReferenceSD', 'RPD'});
+            old = patworks.app.Workbench(Workflow=accept(ws, "Validation", r), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(old));
+            table_ = summary(old);
+            text = strjoin(table_.Details{table_.Stage == "model"}, " | ");
+            testCase.verifySubstring(text, "RMSEP");
+            testCase.verifySubstring(text, "RPDCV ");
+            testCase.verifyFalse(contains(text, "RPDP"));
+            testCase.verifyFalse(contains(string(findall(old.Figure, 'Tag', 'SummaryText').Text), "Ref SD"));
         end
 
         function compareSetsTheRecipeAndTheModelInOneStep(testCase)

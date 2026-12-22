@@ -327,7 +327,10 @@ export. T², Q and score leverage apply only to supported latent models.</p>
 the fitted support mask. The exporter never fits a replacement transform.
 Pass finite, dense double rows as bundle probes. Missing measurements in
 deployed numeric rows require a supported leading imputer; then NaN in a
-probe marks a missing channel and the verifiers check how it is filled.</p>
+probe marks a missing channel and the verifiers check how it is filled.
+<code>Inf</code> is never a missing value: the generated code refuses it on input, and
+the bundle of such a pipeline holds rows with <code>Inf</code> that every generated
+operation must refuse (<code>nonfinite.tsv</code>).</p>
 <h3 id="deploying-a-model-fitted-to-data-with-gaps">Deploying a model fitted to data with gaps</h3>
 <p>The generated code has no TSR or PMP. A <code>MissingX=&quot;em&quot;</code> PLS or PCA
 predicts incomplete rows by TSR in MATLAB, but its export rejects any NaN

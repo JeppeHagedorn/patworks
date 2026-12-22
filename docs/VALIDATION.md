@@ -196,7 +196,8 @@ and report N, reference SD and absolute error alongside each ratio. For a
 bias-corrected denominator, specify `Denominator="sep"` and label that
 convention explicitly (SD/SEP). It can hide systematic prediction bias.
 `regressionStatistics`, `patworks.report.calibration`, `patworks.plot.predicted`,
-`summarizeWorkflow` and the Model and Validation windows report SD/RMSE.
+`summarizeWorkflow` and the app windows (Model, Compare, Validation, Predict
+and the Workbench Summary) report SD/RMSE.
 
 An exact fit (zero error) gives `RPD = Inf`, and `NaN` when the references
 are constant as well. `rpdsep` is also infinite when the predictions differ

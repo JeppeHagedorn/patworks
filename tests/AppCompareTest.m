@@ -78,6 +78,24 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyEqual(row.BiasCV, mean(p - y), AbsTol=1e-12);
             testCase.verifyEqual(row.R2CV, 1 - sum((y - p) .^ 2) / sum((y - mean(y)) .^ 2), AbsTol=1e-12);
             testCase.verifyEqual(r.TestPredicted, predict(fit(model, cal, y), data.role("test")), AbsTol=1e-10);
+            % RPDCV = SD of the references / RMSECV of the same rows, for
+            % every candidate (all scored on the 40 calibration rows).
+            testCase.verifyEqual(board.ReferenceSD, repmat(std(y), 5, 1), RelTol=1e-12);
+            testCase.verifyEqual(board.RPDCV, std(y) ./ board.RMSECV, RelTol=1e-10);
+            shown = control(app, 'Leaderboard');
+            testCase.verifyEqual(string(shown.ColumnName{9}), "RPDCV (SD/RMSE)");
+            testCase.verifyEqual(string(shown.Data(:, 9)), string(compose("%.4g", board.RPDCV)));
+            testCase.verifyEqual(string(shown.Data(:, 4)), board.NumComponents + " LV");
+            header = patworks.internal.csvReadyTable(board).Properties.VariableNames;
+            testCase.verifyTrue(ismember('RPDCV (SD/RMSE)', header));
+            text = string(control(app, 'Statistics').Text);
+            yTest = data.role("test").Y(:, 1);
+            calError = predict(fit(model, cal, y), cal) - y;
+            testCase.verifySubstring(text, "RPDC " + sprintf('%.4g', std(y) / sqrt(mean(calError .^ 2))));
+            testCase.verifySubstring(text, "RPDCV " + sprintf('%.4g', row.RPDCV) + " (CV, 40)");
+            testCase.verifySubstring(text, "RPDP " + sprintf('%.4g', ...
+                std(yTest) / sqrt(mean((r.TestPredicted - yTest) .^ 2))) + " (test, 20)");
+            testCase.verifySubstring(text, "RPD = SD/RMSE");
             % The selected candidate is the thick curve; every recipe has one.
             curves = findall(app.Axes.Curves, 'Tag', 'CandidateCurve');
             testCase.verifyNumElements(curves, 5);
@@ -177,6 +195,43 @@ classdef AppCompareTest < matlab.unittest.TestCase
             other = testCase.launch(data, Response=1, Restore=r.Restore, Splits=r.Splits(1:4));
             testCase.verifyEqual(other.Restored, "no");
             testCase.verifyEmpty(other.Selected);
+        end
+
+        function rpdOfRepeatedSplitsUsesTheScoredPairs(testCase)
+            % These splits score 15 rows twice and 5 once
+            % (35 pairs): RPDCV uses the pairs RMSECV uses, as the code does.
+            [X, ~, y] = exampleData();
+            first = patworks.modelSelection.makeSplits(20, Method="venetian", NumFolds=4);
+            second = patworks.modelSelection.makeSplits(20, Method="contiguous", NumFolds=4);
+            splits = [reshape(first, 1, []), reshape(second(1:3), 1, [])];
+            app = testCase.launch(X, y, Splits=splits, ...
+                Recipes={[], patworks.Pipeline({patworks.preprocessing.SNV()})});
+            app.setGrid("PLS", 1, 2);
+            app.runCrossValidation();
+            app.selectRow(1);
+            r = app.result();
+            testCase.verifyEqual(r.Leaderboard.RPDCV(1), std(r.CV.PooledTruth) / r.Leaderboard.RMSECV(1), ...
+                RelTol=1e-10);
+            testCase.verifyEqual(r.Leaderboard.ReferenceSD, repmat(std(r.CV.PooledTruth), 2, 1), RelTol=1e-12);
+            testCase.verifySubstring(string(control(app, 'Statistics').Text), ...
+                "(CV, " + numel(r.CV.PooledTruth) + ")");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), Xcal=X, ycal=y, ...
+                recipes={[], patworks.Pipeline({patworks.preprocessing.SNV()})}, splits=splits));
+        end
+
+        function aRestoreFromBeforeRPDStillOpens(testCase)
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.setGrid("PLS", 1, 2);
+            app.runCrossValidation();
+            app.selectRow(1);
+            r = app.result();
+            old = r.Restore;
+            old.Fields.Summaries = cellfun(@(s) rmfield(s, {'ReferenceSD', 'RPDCV', 'NumPairs'}), ...
+                old.Fields.Summaries, 'UniformOutput', false);
+            again = testCase.launch(data, Restore=old);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
         end
 
         function cancellingKeepsWhatWasComputed(testCase)

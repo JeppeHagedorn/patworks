@@ -11,7 +11,8 @@ classdef Workbench < patworks.app.internal.AppWindow
     %   The main area has two tabs. Summary (shown first) gives each
     %   stage's key outputs as stored in the workflow: the data size,
     %   exclusions and cuts, the splits, the recipe, the model with its
-    %   chosen tuning value and RMSEC, RMSECV and RMSEP, a small CV curve
+    %   chosen tuning value, RMSEC, RMSECV and RMSEP and their RPDC, RPDCV
+    %   and RPDP (always as SD/RMSE), a small CV curve
     %   and predicted-vs-reference plot (drawn from the stored CV, made
     %   only when there is a model), the flags of Diagnostics and the
     %   Validation statistics; a stale stage is in coral ("reopen it to
@@ -444,11 +445,15 @@ classdef Workbench < patworks.app.internal.AppWindow
             %summary - The outputs of every stage, as the Summary tab shows them
             %   T = summary(WB) has one row per stage: Stage, Label, Status
             %   (as overview) and Details, a string array of the stage's
-            %   key outputs read from the workflow (nothing is computed):
+            %   key outputs read from the workflow (nothing is fitted or
+            %   predicted):
             %   the data size, exclusions and cuts; the splits design; the
             %   recipe steps; the model, its chosen tuning value, RMSEC,
             %   RMSECV and RMSEP when they are stored (the curve the Model
-            %   window handed back, the CV and the Validation statistics);
+            %   window handed back, the CV and the Validation statistics),
+            %   and RPDC, RPDCV and RPDP (SD/RMSE: reference SD over the
+            %   RMSE of the same rows) from the Validation statistics and
+            %   the stored CV pairs;
             %   the flags of Diagnostics and the cohorts of Validation. A
             %   stale stage's Details end with "stale: its inputs changed,
             %   reopen it to update".
@@ -2294,6 +2299,10 @@ function lines = modelDetails(ws)
     if ~isempty(parts)
         lines(end+1) = strjoin(parts, " · ");
     end
+    ratios = modelRatios(ws);
+    if ~isempty(ratios)
+        lines(end+1) = "RPD (SD/RMSE): " + strjoin(ratios, " · ");
+    end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         lines(end+1) = "chosen after the test rows were seen";
     end
@@ -2375,6 +2384,50 @@ function metrics = modelMetrics(ws)
         rmsep(1, 1) = "RMSEP";
     end
     metrics = [metrics; rmsep];
+end
+
+function ratios = modelRatios(ws)
+    % "RPDC 5.1", "RPDCV 2.9", "RPDP 3.2": the ratios (SD/RMSE) a current
+    % Validation stage holds, else RPDCV of the stored CV pairs when they
+    % are the pairs of its RMSECV (pooled unweighted RMSE, one response).
+    ratios = strings(1, 0);
+    if ws.Task == "classification"
+        return
+    end
+    statistics = validationStatistics(ws);
+    if istable(statistics) && height(statistics) > 0 && ...
+            all(ismember(["Cohort" "RPD"], string(statistics.Properties.VariableNames)))
+        labels = ratioLabels(statistics.Cohort);
+        cohorts = string(statistics.Cohort);
+        for k = 1:height(statistics)
+            text = labels(k) + " " + number(statistics.RPD(k));
+            if labels(k) == "RPDP" && nnz(labels == "RPDP") > 1
+                text = text + " (" + cohorts(k) + ")";
+            end
+            ratios(end+1) = text; %#ok<AGROW>
+        end
+        if any(labels == "RPDCV")
+            return
+        end
+    end
+    cv = ws.CV;
+    if isstruct(cv) && isscalar(cv) && ...
+            all(isfield(cv, {'Scoring', 'Aggregation', 'PooledTruth', 'PooledPredictions'})) && ...
+            (isstring(cv.Scoring) || ischar(cv.Scoring)) && lower(string(cv.Scoring)) == "rmse" && ...
+            string(cv.Aggregation) == "pooled" && ...
+            ~(isfield(cv, 'PooledWeights') && ~isempty(cv.PooledWeights)) && iscolumn(cv.PooledTruth) && ...
+            isequal(size(cv.PooledTruth), size(cv.PooledPredictions))
+        agreement = patworks.metrics.regressionStatistics(cv.PooledTruth, cv.PooledPredictions);
+        ratios(end+1) = "RPDCV " + number(agreement.Summary.RPD);
+    end
+end
+
+function labels = ratioLabels(cohorts)
+    % The RPD label of each cohort of the Validation statistics (as in that window).
+    cohorts = string(cohorts);
+    labels = repmat("RPDP", numel(cohorts), 1);
+    labels(cohorts == "Calibration (fit)") = "RPDC";
+    labels(cohorts == "Calibration (CV)") = "RPDCV";
 end
 
 function statistics = validationStatistics(ws)
@@ -2516,6 +2569,21 @@ function html = statisticsHtml(statistics)
         rows = rows + "<tr>" + strjoin("<td style=""padding-right:12px"">" + cells + "</td>", "") + "</tr>";
     end
     html = "<table>" + header + rows + "</table>";
+    if all(ismember(["Cohort" "ReferenceSD" "RPD"], names))
+        % RPD in its own narrow table: beside the plots the first one is
+        % already as wide as a 1024 px window allows. A workflow saved
+        % before RPD was stored has no such columns.
+        labels = ratioLabels(statistics.Cohort);
+        rows = "";
+        for k = 1:height(statistics)
+            cells = [escapeHtml(string(statistics.Cohort(k))), number(statistics.ReferenceSD(k)), ...
+                labels(k) + " " + number(statistics.RPD(k))];
+            rows = rows + "<tr>" + strjoin("<td style=""padding-right:12px"">" + cells + "</td>", "") + "</tr>";
+        end
+        header = "<tr>" + strjoin("<th style=""text-align:left; padding-right:12px"">" + ...
+            ["Cohort" "Ref SD" "RPD (SD/RMSE)"] + "</th>", "") + "</tr>";
+        html = html + "<table>" + header + rows + "</table>";
+    end
 end
 
 function text = escapeHtml(text)
