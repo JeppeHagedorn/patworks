@@ -142,8 +142,7 @@ classdef HotellingT2 < patworks.outliers.internal.ModelResiduals
                 end
             end
             values = obj.predictResiduals(X, y, Metadata=options.Metadata);
-            labels = ones(size(values));
-            labels(values > limit) = -1;
+            labels = obj.labelValues(values, limit);
         end
     end
 

@@ -76,6 +76,25 @@ classdef AuditNumericsFixesTest < matlab.unittest.TestCase
             testCase.verifyEqual(detector.CriticalValue, scale^2*(4/3)*(7/9)^3, RelTol=1e-9);
         end
 
+        function qLimitsStayDefinedInExtremeUnits(testCase)
+            % One residual direction with variance 2/3: a scaled chi-square
+            % with one degree of freedom, and Jackson-Mudholkar with
+            % h0 = 1/3. The fourth powers in both formulas overflowed or
+            % vanished from about 1e-40 and 1e40 and gave NaN limits.
+            X = [3 0; -3 0; 0 1; 0 -1];
+            box = (2/3)*2*erfinv(0.95)^2;
+            z95 = 1.6448536269514722;
+            jackson = (2/3)*(1 - 2/9 + z95*sqrt(2/9))^3;
+            for scale = [1 1e-100 1e-50 1e50 1e100]
+                model = fit(patworks.decomposition.PCA(NumComponents=1), scale*X);
+                a = fit(patworks.outliers.QResiduals(model), scale*X);
+                b = fit(patworks.outliers.QResiduals(model, Method="chi-square"), scale*X);
+                testCase.verifyEqual(a.CriticalValue/scale^2, jackson, RelTol=1e-12);
+                testCase.verifyEqual(b.CriticalValue/scale^2, box, RelTol=1e-12);
+                testCase.verifyEqual(predict(a, scale*[0 1; 0 5]), [1; -1]);
+            end
+        end
+
         function mccvOutlierMapRejectsTooFewSamplesForTheModel(testCase)
             % 10 components need 12 training samples: 12 rows left no test
             % sample (silent all-NaN result), 11 rows gave an index error.
