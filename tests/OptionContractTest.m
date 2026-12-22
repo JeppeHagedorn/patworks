@@ -186,16 +186,33 @@ classdef OptionContractTest < matlab.unittest.TestCase
                 identifier = string(problem.identifier);
                 detail = string(problem.message);
             end
+            if identifier == "MATLAB:TooManyOutputs"
+                % An entry without outputs (patworks.app.Workbench.importData):
+                % called again without asking for one.
+                identifier = string(missing);
+                detail = "";
+                try
+                    feval(target, args{:}, extra{:});
+                catch problem
+                    identifier = string(problem.identifier);
+                    detail = string(problem.message);
+                end
+            end
         end
 
         function target = callTarget(entry)
             % Class methods (patworks.regression.PLS.predict) are called by
             % name and dispatch on the object passed first.
+            % Static methods (patworks.app.WorkflowState.fromFile) are
+            % called by their full name.
             parts = split(entry, ".");
-            if numel(parts) >= 3 && exist(char(strjoin(parts(1:end - 1), ".")), 'class') == 8
-                target = char(parts(end));
-            else
-                target = char(entry);
+            target = char(entry);
+            className = char(strjoin(parts(1:end - 1), "."));
+            if numel(parts) >= 3 && exist(className, 'class') == 8
+                method = findobj(meta.class.fromName(className).MethodList, 'Name', char(parts(end)));
+                if isempty(method) || ~method(1).Static
+                    target = char(parts(end));
+                end
             end
         end
 

@@ -213,7 +213,10 @@ one made on other inputs; `staleStages` lists stages whose inputs changed;
 `generateCode` writes one script for every current stage. It fits nothing.
 `patworks.app.Workbench` is the window over it: it opens each stage's
 window on the current state, accepts its hand-off as an undoable step and
-shows the assembled script. [Apps](APPS.md#workflow-state)
+shows a Summary of every stage's stored outputs and the assembled script.
+`WorkflowState.fromFile` (the Workbench's Import…) starts a workflow on a
+file read by `patworks.io`, and the script then begins with that reader
+call. [Apps](APPS.md#workflow-state)
 
 **Helpers.** `+app/+internal` holds `SpectraView` and `ScatterView` (the
 plots, with the line budget and density view), `SettingsForm` (option

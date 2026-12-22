@@ -302,6 +302,35 @@
       "note": "writes a study folder; every generated value is rejected by the arguments block before anything is written"
     },
     {
+      "name": "patworks.app.WorkflowState.fromFile",
+      "args": [
+        "tempname"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "reads a file; every generated value is rejected by the arguments block before the file is looked for"
+    },
+    {
+      "name": "patworks.app.Workbench.importData",
+      "args": [
+        "patworks.app.Workbench(Visible=\"off\")",
+        "tempname"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "reads a file; every generated value is rejected by the arguments block before the file is looked for"
+    },
+    {
+      "name": "patworks.app.Workbench.openPredict",
+      "args": [
+        "patworks.app.Workbench(Visible=\"off\")",
+        "ctx.cal"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs a workflow with a fitted model; its options have no declared type, so no case is generated"
+    },
+    {
       "name": "patworks.app.replayStudy",
       "args": [
         "tempname"
@@ -445,6 +474,17 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Compare",
+      "args": [
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
       "name": "patworks.app.Validation",
       "args": [
         "ctx.plsPipe",
@@ -455,6 +495,18 @@
         "\"off\"",
         "NumSimulations",
         "0"
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Predict",
+      "args": [
+        "ctx.plsPipe",
+        "ctx.cal"
+      ],
+      "extra": [
+        "Visible",
+        "\"off\""
       ],
       "dummy": false
     },

@@ -107,6 +107,74 @@ All notable changes to **PATworks** are documented in this file.
   preconditioned conjugate gradient and a verified residual, the only BEADS
   that exports. The default stays `Solver="original"`, so existing fits and
   their results are unchanged.
+- **Workbench Summary.** The Workbench main area has two tabs: *Summary*
+  (shown first) gives each stage's key outputs as stored in the workflow
+  (data size, exclusions and cuts, splits, recipe, the model with its
+  chosen tuning value and RMSEC, RMSECV and RMSEP, a small CV curve and
+  predicted-vs-reference plot drawn from the stored CV, the Diagnostics
+  flags and the Validation statistics), with stale stages in coral;
+  *Script* is the assembled script as before. `summary(wb)` returns the
+  same as a table and `showView(wb, "summary"|"script")` switches tabs.
+  Nothing is fitted or predicted; the plots are drawn just after the window
+  shows, so the first frame is not slower. A line of key figures (model,
+  tuning value, RMSEC, RMSECV, RMSEP, flagged scans; coral when stale)
+  heads the Summary, and the two plots sit beside the text, so at
+  1280 × 800 they are in view without scrolling. The sidebar no longer
+  makes a grid per stage.
+- **Start the Workbench from a file.** `patworks.app.Workbench()` opens
+  empty; **Import…** (`importData(wb, file, ResponseColumns=..., ...)`)
+  reads spectra with `patworks.io` (`importSpectra`, or `readTable` for a
+  tidy table with response columns; `ResponseColumns="auto"` takes the
+  numeric columns besides the spectra) and starts the workflow on them,
+  undoably. `patworks.app.WorkflowState.fromFile` does the same without
+  a window and records the call in `WorkflowState.Source`; the generated
+  script begins with that reader call, so `eval(generateCode(...))`
+  makes every stage from the file again. `exportStudy` records the file
+  among its sources and keeps reading its own data copy.
+- `WorkflowState.ModelCurve` keeps the CV curve the Model or
+  Classification window handed back (shown in the Summary, not in the
+  script).
+- **`patworks.app.Compare`: compare preprocessing recipes × models.** A new
+  app window cross-validates every candidate (a recipe of a small default
+  set — none, SNV, MSC, a Savitzky-Golay first derivative, SNV followed by
+  it — or `Recipes=`, combined with each catalogue regressor of
+  `Estimators=`) over its tuning grid on the same splits, every recipe
+  refitted in each training fold. A leaderboard ranks the candidates by
+  RMSECV at the value a rule chooses (lowest RMSECV or van der Voet), the
+  CV curves of every recipe are overlaid and the selected candidate's
+  predicted vs reference is shown. Nothing is chosen for you: select a row
+  and press **Use candidate** to hand back `Recipe`, `Model`, `Fitted`,
+  `CV`, `Curve` and the `Leaderboard`, shaped as the Model window's result
+  so `WorkflowState` accepts them (`setRecipe`, then `accept(ws, "Model",
+  r)`). Runs are cached, cancellable (Esc) and reused by `Restore=`;
+  `generateCode` reproduces the result (`isequal`). In the Workbench,
+  **Compare** on the Model / Classification row sets the recipe and model
+  stages in one undoable step (its Restore kept with the model stage); it
+  is off, with the reason in its tooltip, for classification and when the
+  workflow holds a variable selector.
+- `patworks.app.Predict`: apply a fitted regression model to new data and
+  show which predictions can be trusted. Each new sample is checked for
+  axis compatibility (`patworks:app:AxisMismatch`), Hotelling T² and Q
+  against the calibration limits (`diagnostics.sampleDiagnostics`), a
+  prediction outside the calibration range and, with reference values, an
+  EWMA or CUSUM rule on the residuals (`monitoring.ResidualControlChart`),
+  each with its reason. Predictions over order or time with the
+  calibration range as a band, T² vs Q, the table of new rows and
+  RMSEP/bias/SEP with references; `result(app)` holds `Predictions`,
+  `Flags`, `Limits`, `Statistics` and `Restore`, and **Copy as code**
+  reproduces them (`isequaln`). `examples/ipadCheck` opens it too. In the
+  Workbench, **Predict new data…** (`openPredict(wb, newData)`, new data
+  from a file read with `patworks.io` or a `SpectralData`) opens it on the
+  workflow's fitted regression model with its calibration rows and CV;
+  nothing is stored in the workflow. The axis ranges cut in the Data stage
+  are cut from the new data too, a new file of the imported file's type is
+  read with its reader options, the reference is the new data's response
+  of the modelled name (by column only when the responses have no names),
+  and Predict closes when the model it applies changes or goes stale. A
+  stage window whose workflow undo or redo took back (across an import or
+  an opened workflow) is refused its hand-off (`patworks:app:OtherWorkflow`,
+  `patworks:app:NoData`), and Compare keeps a decision against a variable
+  selection current.
 
 ### Changed
 - The `patworks-matlab` router is about 3,500 characters instead of 6,100:
@@ -163,11 +231,8 @@ All notable changes to **PATworks** are documented in this file.
   scoring except `"model"`; `Results.Seconds` of shared candidates splits
   the shared fit time across them (docs/MODEL_SELECTION.md). In the Model
   window the status shows the fold, and a cancel stops after the current
-  fold and still finishes the first value. When X contains `NaN` (which the
-  searches now accept per candidate) no candidate is shared and no factory
-  is probed; shared candidates carry the same `EMConverged` and
-  `EMConvergence` fields as `crossValidate` and are subject to the same
-  non-converged EM rule (`AllowNonconvergedEM`).
+  fold and still finishes the first value. When X contains `NaN` no
+  candidate is shared.
 - Model selection rejects non-converged EM fits (results can
   change). In `gridSearch` and `randomSearch` (also when they run inside
   `nestedValidate`), a candidate with any cross-validation fold whose
@@ -176,7 +241,9 @@ All notable changes to **PATworks** are documented in this file.
   `MaxIterations` is a failed candidate
   (`patworks:modelSelection:EMNotConverged`, the message names the folds):
   recorded and left out of the ranking with `ErrorAction="record"`, raised
-  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking. A
+  with `"error"`. `AllowNonconvergedEM=true` restores the old ranking.
+  Candidates on the shared PLS component path carry the same
+  `EMConverged` and `EMConvergence` fields as `crossValidate`. A
   passing CV-equivalence check could hide such folds: on a noisy test
   fixture one PLS fold imputed values up to 103 where no true value
   exceeded 29.3, and more iterations made it worse. Plain `fit` and
@@ -197,8 +264,32 @@ All notable changes to **PATworks** are documented in this file.
 - `gridSearch` and `randomSearch` accept `NaN` in X and check every
   candidate on its own, as `crossValidate` does: a candidate that cannot
   fit with gaps fails (`MATLAB:validators:mustBeFinite`) and is recorded or
-  raised as `ErrorAction` says. `nestedValidate` passes gapped X to its
+  raised as `ErrorAction` says; no candidate shares a PLS component
+  path and no factory is probed. `nestedValidate` passes gapped X to its
   search function and to an `InnerSplitsFcn`.
+- App windows open faster: the help overlay is built the first time it is
+  shown, MATLAB's axes toolbar and interactions are put on the plots at the
+  first idle moment after the first frame instead of while the window is
+  built, and the Model and Classification curve legends swap their entries
+  in place instead of being rebuilt on the first draw. Nothing a window
+  shows, returns or generates changes. `tools/benchmarkAppStartup` times
+  every window's cold and warm open.
+- Diagnostics and Validation windows: the sidebar shows only the settings
+  of what is shown. Diagnostics shows the score pair, the free scatter's
+  columns, Against, the component and Inner y scores with their views,
+  and the explanation settings under **Settings** (new
+  `showExplainSettings(app, tf)`; shown by themselves with an
+  explanation plot, built when first shown); its lists use short names
+  with the full name in the tooltip, and controls that are off say why.
+  Validation shows the method performance settings with their view only
+  (built when first shown) and the residual axis with Prediction only, and
+  a line under the reports names what turns each one that is off on.
+  The explanation settings sit two per row, are only those the
+  explanation in the lower plot uses, and `Restore` keeps whether they
+  are shown. Results, generated code and shortcuts are unchanged.
+- `patworks.app.Workbench()` without data no longer raises
+  `patworks:app:NoData`; it opens empty (stage actions raise
+  `patworks:app:NoData` until data is imported).
 
 ### Fixed
 - `tools/verifyInstalledLearn.m` compared six lesson helpers against seven

@@ -64,6 +64,17 @@ classdef WorkflowState
     %                             Splits (Scoring, NJobs, Seed, ...); []:
     %                             read from CV, its sample weights
     %                             (PooledWeights) included
+    %       ModelCurve          - the CV curve the Model or Classification
+    %                             window handed back with the model
+    %                             (result(APP).Curve: one row per tuning
+    %                             value); [] when set by setModel. Shown,
+    %                             never written in the script
+    %       Source              - how Original was read from a file
+    %                             (fromFile): struct with Reader
+    %                             ("readTable" or "importSpectra"), File
+    %                             (absolute path) and Options (the
+    %                             reader's name-value options); [] when
+    %                             the data was given
     %       Diagnostics, Validation - the accepted results of those windows
     %                             (without Restore); the script notes them
     %                             as comments (their windows write their
@@ -100,6 +111,9 @@ classdef WorkflowState
     %       setExplore(WS, R), setTask(WS, TASK, Response=K)
     %                       - set one stage directly (each takes
     %                         InputStamps= except setCuration and setTask)
+    %       WorkflowState.fromFile(FILE) - start a workflow on the spectra
+    %                         of a file read by patworks.io (the script
+    %                         reads the file again)
     %       useDefaultSplits(WS) - the splits every window uses by default
     %                         (patworks.app.internal.defaultSplits)
     %       clearStage(WS, STAGE) - forget a stage (data: no curation)
@@ -159,6 +173,8 @@ classdef WorkflowState
         CVOptions = []
         Diagnostics = []
         Validation = []
+        ModelCurve = []
+        Source = []
         Restores = struct('data', [], 'explore', [], 'splits', [], 'recipe', [], ...
             'selection', [], 'model', [], 'diagnostics', [], 'validation', [])
         TestSeenAt (1,1) double = 0
@@ -518,6 +534,9 @@ classdef WorkflowState
                     args = [{'Fitted', result.Fitted, 'CV', result.CV, 'Task', task, ...
                         'TestSeen', seen, 'InputStamps', ticket}, extra];
                     obj = obj.setModel(result.Model, args{:});
+                    if isfield(result, 'Curve') && istable(result.Curve)
+                        obj.ModelCurve = result.Curve;
+                    end
                     stage = "model";
             end
             obj.Restores.(stage) = restore;
@@ -889,6 +908,7 @@ classdef WorkflowState
             obj.Fitted = options.Fitted;
             obj.CV = cv;
             obj.CVOptions = cvOptions;
+            obj.ModelCurve = [];   % accept keeps the curve a window handed back
             obj = obj.record("model", changed, ticket);
             obj.Restores.model = [];   % accept sets it again for a window result
             obj.ModelAcceptedAt = obj.Revision;
@@ -931,6 +951,7 @@ classdef WorkflowState
                     obj.Fitted = [];
                     obj.CV = [];
                     obj.CVOptions = [];
+                    obj.ModelCurve = [];
                     obj.ModelAcceptedAt = 0;
                 case "diagnostics"
                     obj.Diagnostics = [];
@@ -964,7 +985,9 @@ classdef WorkflowState
         function code = generateCode(obj)
             %generateCode - The whole workflow as one MATLAB script
             %   CODE = generateCode(WS) reads the original data from the
-            %   variable named DataName and defines, with public API only:
+            %   variable named DataName (a workflow started by fromFile
+            %   first reads it from the file with the same patworks.io
+            %   call, isequal to Original) and defines, with public API only:
             %       curated  - apply(Curation, Original) (Data)
             %       cal, y   - the calibration rows and their responses
             %       pca, pcaFitted - Explore.PCA and Explore.Fitted
@@ -999,6 +1022,9 @@ classdef WorkflowState
                 "exploreIDs" "exploreScans" "exploreSamples"];
             lines = ["% Workflow assembled by patworks.app.WorkflowState", ...
                 "% The original data " + obj.DataName + " is read, never changed."];
+            if ~isempty(obj.Source)
+                lines = [lines, obj.sourceLines()];
+            end
             [name, lines] = patworks.app.internal.scriptName(obj.DataName, lines, assigned);
             lines = [lines, "", obj.Curation.generateCode(name, obj.Original), ...
                 "curated = " + name + "Curated;"];
@@ -1133,7 +1159,9 @@ classdef WorkflowState
             %                       Data=
             %       Sources       - paths of the original input files: their
             %                       location, size and SHA-256 are recorded
-            %                       (none by default)
+            %                       (none by default; the file a workflow
+            %                       was read from by fromFile is added
+            %                       when it exists)
             %       ReferenceRows - the number of calibration rows, spread
             %                       over the calibration set, whose
             %                       predictions are kept as the reference
@@ -1148,8 +1176,15 @@ classdef WorkflowState
                 options.ReferenceRows (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = 5
             end
             folder = patworks.app.internal.writeStudy(folder);   % an occupied folder: refused first
-            sources = studySources(options.Sources);
-            code = obj.generateCode();   % objects without code: patworks:app:NoCode before anything is written
+            files = options.Sources;
+            if ~isempty(obj.Source) && isfile(obj.Source.File) && ~ismember(obj.Source.File, files)
+                files(end+1) = obj.Source.File;   % the file the data was read from
+            end
+            sources = studySources(files);
+            % The study reads its copy of the data (or Data= on replay), not the file.
+            plain = obj;
+            plain.Source = [];
+            code = plain.generateCode();   % objects without code: patworks:app:NoCode before anything is written
             data = obj.Original;
             name = obj.DataName;
             created = string(datetime("now", "TimeZone", "UTC", "Format", "yyyy-MM-dd'T'HH:mm:ss'Z'"));
@@ -1448,6 +1483,106 @@ classdef WorkflowState
     end
 
     methods (Static)
+        function obj = fromFile(file, options)
+            %fromFile - Start a workflow on the spectra read from a file
+            %   WS = patworks.app.WorkflowState.fromFile(FILE) reads FILE
+            %   with patworks.io and starts a workflow on the data:
+            %   patworks.io.importSpectra (tables, JCAMP-DX, SPC, OPUS,
+            %   MRSpectra; see its help), or patworks.io.readTable when an
+            %   option of a tidy table is given. WS.Source records the call
+            %   and generateCode(WS) begins with it, so the script reads
+            %   the file again and makes every stage from it (eval of the
+            %   script needs no variable in the workspace). The file is
+            %   named by its absolute path.
+            %
+            %   Options:
+            %       ResponseColumns - tidy table: the columns of the
+            %                         responses (Y), or "auto": every
+            %                         numeric column that is neither a
+            %                         spectrum nor SampleID (the script
+            %                         names them). Default []: none
+            %       AxisName, AxisUnits - tidy table: axis name and units
+            %       Method          - importSpectra's Method (default
+            %                         "auto": by the extension)
+            %       DataName        - the name of the data in the script
+            %                         (default: the file name made a
+            %                         valid variable name)
+            %       Task, Response  - as for the constructor
+            %
+            %   A missing file raises patworks:app:ImportFile; table
+            %   options for a file that is not a table raise
+            %   patworks:app:ImportOptions; the readers' own errors
+            %   (patworks:io:...) pass through.
+            %
+            %   Example:
+            %       file = string(tempname) + ".csv";
+            %       T = [table(["s1"; "s2"; "s3"], [1.5; 2.5; 3.5], VariableNames=["SampleID" "Fat"]), ...
+            %           array2table(rand(3, 4), VariableNames=string(1100:2:1106))];
+            %       writetable(T, file);
+            %       ws = patworks.app.WorkflowState.fromFile(file, ResponseColumns="Fat", DataName="milk");
+            %       disp(generateCode(ws))   % begins: milk = patworks.io.readTable(...)
+            %       delete(file);
+            %
+            %   See also patworks.io.importSpectra, patworks.io.readTable,
+            %       patworks.app.Workbench/importData
+            arguments
+                file {mustBeTextScalar, mustBeNonzeroLengthText}
+                options.ResponseColumns {mustBeA(options.ResponseColumns, ["string" "char" "cell" "double"])} = []
+                options.AxisName {mustBeTextScalar} = ""
+                options.AxisUnits {mustBeTextScalar} = ""
+                options.Method {mustBeTextScalar, mustBeMember(options.Method, ...
+                    ["auto", "jcamp", "spc", "opus", "mrspectra", "table", "text"])} = "auto"
+                options.DataName {mustBeTextScalar} = ""
+                options.Task {mustBeTextScalar, mustBeMember(options.Task, ["regression", "classification"])} = "regression"
+                options.Response (1,1) {mustBeNumeric, mustBeInteger, mustBePositive} = 1
+            end
+            file = string(file);
+            if ~isfile(file)
+                error('patworks:app:ImportFile', 'The file "%s" does not exist.', file);
+            end
+            file = string(patworks.internal.canonicalPath(file));
+            [~, base, extension] = fileparts(file);
+            tabular = ismember(lower(extension), [".csv" ".tsv" ".txt" ".dat" ".xlsx" ".xls" ".xlsm"]);
+            responses = options.ResponseColumns;
+            if (isstring(responses) || ischar(responses)) && isequal(string(responses), "auto")
+                responses = strings(1, 0);
+                if tabular
+                    responses = responseCandidates(file);
+                end
+            end
+            tableOptions = struct();
+            if ~isempty(responses)
+                tableOptions.ResponseColumns = reshape(string(responses), 1, []);
+            end
+            if strlength(options.AxisName) > 0
+                tableOptions.AxisName = string(options.AxisName);
+            end
+            if strlength(options.AxisUnits) > 0
+                tableOptions.AxisUnits = string(options.AxisUnits);
+            end
+            method = string(options.Method);
+            if isempty(fieldnames(tableOptions))
+                source = struct('Reader', "importSpectra", 'File', file, 'Options', struct());
+                if method ~= "auto"
+                    source.Options.Method = method;
+                end
+            else
+                if ~tabular || ~ismember(method, ["auto" "table"])
+                    error('patworks:app:ImportOptions', ['ResponseColumns, AxisName and AxisUnits ' ...
+                        'are for a tidy table (CSV, TSV, TXT or Excel), read by patworks.io.readTable.']);
+                end
+                source = struct('Reader', "readTable", 'File', file, 'Options', tableOptions);
+            end
+            data = readSource(source);
+            name = string(options.DataName);
+            if strlength(name) == 0
+                name = string(matlab.lang.makeValidName(base));
+            end
+            obj = patworks.app.WorkflowState(data, DataName=name, Task=options.Task, ...
+                Response=options.Response);
+            obj.Source = source;
+        end
+
         function obj = load(file)
             %load - Read a state saved by save
             %   WS = patworks.app.WorkflowState.load(FILE) returns the
@@ -1538,6 +1673,23 @@ classdef WorkflowState
             if ~isempty(obj.Selection.Step)
                 steps = [steps, {obj.Selection.Step}];
             end
+        end
+
+        function lines = sourceLines(obj)
+            % The reader call of fromFile: it makes Original again.
+            source = obj.Source;
+            args = "";
+            fields = string(fieldnames(source.Options)).';
+            for field = fields
+                args = args + ", " + field + "=" + codeFor(source.Options.(field));
+            end
+            call = "patworks.io." + source.Reader + "(" + stringCode(source.File) + args + ");";
+            if source.Reader == "importSpectra"
+                call = "[~, " + obj.DataName + "] = " + call;
+            else
+                call = obj.DataName + " = " + call;
+            end
+            lines = ["% Read from the file (the same call gives the same data):", call];
         end
 
         function lines = block(obj, stage, body)
@@ -2614,5 +2766,38 @@ function [predictions, folds] = cvTables(cv, splits, ids)
         'VariableNames', {'Appearance', 'Fold', 'CalibrationRow', 'SampleID', 'Truth', 'Predicted'});
     if isfield(cv, 'PooledWeights') && isnumeric(cv.PooledWeights) && numel(cv.PooledWeights) == count
         predictions.Weight = double(cv.PooledWeights(:));
+    end
+end
+
+function data = readSource(source)
+    % Read the data as the script of a workflow from fromFile does.
+    fields = string(fieldnames(source.Options)).';
+    args = cell(1, 2 * numel(fields));
+    for k = 1:numel(fields)
+        args(2 * k - 1:2 * k) = {char(fields(k)), source.Options.(fields(k))};
+    end
+    if source.Reader == "readTable"
+        data = patworks.io.readTable(source.File, args{:});
+    else
+        [~, data] = patworks.io.importSpectra(source.File, args{:});
+    end
+end
+
+function names = responseCandidates(file)
+    % The numeric columns of a tidy table that are neither spectra nor
+    % SampleID: ResponseColumns="auto" (none for a table readTable
+    % cannot read).
+    names = strings(1, 0);
+    try
+        data = patworks.io.readTable(file);
+    catch
+        return
+    end
+    samples = data.Samples;
+    for name = string(samples.Properties.VariableNames)
+        value = samples.(name);
+        if name ~= "SampleID" && isnumeric(value) && size(value, 2) == 1 && any(isfinite(value))
+            names(end+1) = name; %#ok<AGROW>
+        end
     end
 end

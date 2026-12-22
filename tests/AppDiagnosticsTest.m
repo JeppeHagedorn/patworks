@@ -1390,6 +1390,110 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 "The row grows with the text: " + text);
         end
 
+        function theSidebarShowsTheSettingsOfWhatIsShown(testCase)
+            % Progressive disclosure: the settings of a view are in the
+            % sidebar only while that view is shown, and the settings of
+            % the explanations are built when first shown. A hidden row
+            % has height 0 and sits after every shown row.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            shown = @(tag) string(sideRow(control(app, tag)).Visible) == "on";
+            testCase.verifyFalse(shown('ScoreX'));
+            testCase.verifyFalse(shown('FreeX'));
+            testCase.verifyFalse(shown('YScoreMode'));
+            testCase.verifyFalse(shown('ResidualAxis'));
+            testCase.verifyFalse(app.ExplainSettings);
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'Settings:explain'), ...
+                'The explain settings are not built before they are shown.');
+            side = sideRow(control(app, 'MapKind')).Parent;
+            hidden = sideRow(control(app, 'ScoreX'));
+            testCase.verifyEqual(side.RowHeight{hidden.Layout.Row}, 0);
+            testCase.verifyGreaterThan(hidden.Layout.Row, sideRow(control(app, 'FlagList')).Layout.Row);
+
+            showMap(app, "scores");
+            testCase.verifyTrue(shown('ScoreX'));
+            testCase.verifyFalse(shown('FreeX'));
+            showDiagnostic(app, "Leverage", "Q");
+            testCase.verifyTrue(shown('FreeX'));
+            testCase.verifyFalse(shown('ScoreX'));
+            testCase.verifyEqual(string(control(app, 'FreeX').Items{1}), string(app.DiagnosticColumns(1)), ...
+                'Free scatter items are the column names, without a prefix.');
+            showPredictions(app, "residuals");
+            testCase.verifyTrue(shown('ResidualAxis'));
+            showDrill(app, "inner");
+            testCase.verifyTrue(shown('YScoreMode'));
+            testCase.verifyEqual(string(control(app, 'Component').Visible), "on");
+            showDrill(app, "qq");
+            testCase.verifyEqual(string(control(app, 'Component').Visible), "off");
+            testCase.verifyEqual(string(control(app, 'DrillKind').Items{5}), "Residual Q-Q plot");
+            testCase.verifySubstring(string(control(app, 'MapKind').Tooltip), "Free diagnostic scatter");
+
+            % A setting changed from code while hidden is shown when revealed.
+            setExplain(app, "Repeats", 7);
+            testCase.verifyEmpty(findall(app.Figure, 'Tag', 'Settings:explain'));
+            showExplainSettings(app);
+            testCase.verifyTrue(app.ExplainSettings);
+            form = findall(app.Figure, 'Tag', 'Settings:explain');
+            testCase.verifyEqual(string(form.Visible), "on");
+            testCase.verifyTrue(shown('Settings:explain'));
+            repeats = findall(form, 'Type', 'uispinner', 'Value', 7);
+            testCase.verifyNumElements(repeats, 1);
+            showExplainSettings(app, false);
+            testCase.verifyFalse(shown('Settings:explain'));
+            testCase.verifyEqual(app.Explain.Repeats, 7);
+            % An explanation in the lower plot shows its settings.
+            showDrill(app, "importance");
+            testCase.verifyTrue(app.ExplainSettings);
+            testCase.verifyTrue(shown('Settings:explain'));
+        end
+
+        function restoreKeepsTheExplainSettingsAsLeft(testCase)
+            % Whether the settings of the explanations are shown is a view
+            % setting: Restore reopens them shown or hidden as left, also
+            % with an explanation in the lower plot (which shows them by
+            % itself only when the plot turns to one).
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            showExplainSettings(app, true);
+            again = testCase.launch(fitted, d, Restore=app.result().Restore);
+            testCase.verifyTrue(again.ExplainSettings);
+            testCase.verifyEqual(string(findall(again.Figure, 'Tag', 'Settings:explain').Visible), "on");
+            showDrill(again, "importance");
+            showExplainSettings(again, false);
+            third = testCase.launch(fitted, d, Restore=again.result().Restore);
+            testCase.verifyEqual(third.DrillKind, "importance");
+            testCase.verifyFalse(third.ExplainSettings, 'Hidden as left.');
+            testCase.verifyEmpty(findall(third.Figure, 'Tag', 'Settings:explain'), ...
+                'Hidden settings are still built only when first shown.');
+        end
+
+        function anExplanationShowsOnlyTheSettingsItUses(testCase)
+            % With an explanation in the lower plot the sidebar shows only
+            % its settings, two per row, so it does not scroll at 1024 x 768.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            options = @(form) sort(erase(string(get(findall(form, '-regexp', 'Tag', '^option:'), 'Tag')), ...
+                "option:")).';
+            showDrill(app, "shapley");
+            form = findall(app.Figure, 'Tag', 'Settings:explain-shapley');
+            testCase.assertNumElements(form, 1);
+            testCase.verifyEqual(options(form), ...
+                sort(["GroupBy" "Intervals" "Background" "Permutations" "Seed" "MaxEvaluations"]));
+            testCase.verifyNumElements(form.RowHeight, 3, 'Two per row.');
+            % Each row sizes its own labels: Seed beside MaxEvaluations.
+            maxEvaluations = findall(form, 'Tag', 'option:MaxEvaluations');
+            testCase.verifySameHandle(maxEvaluations.Parent, findall(form, 'Tag', 'option:Seed').Parent);
+            testCase.verifyEqual(maxEvaluations.Value, app.Explain.MaxEvaluations);
+            showDrill(app, "ale");
+            setExplain(app, "Bins", 12);
+            form = findall(app.Figure, 'Tag', 'Settings:explain-effects');
+            testCase.assertNumElements(form, 1);
+            testCase.verifyEqual(options(form), ...
+                sort(["GroupBy" "Intervals" "Interval" "GridPoints" "Bins" "MaxEvaluations"]));
+            testCase.verifyEqual(findall(form, 'Tag', 'option:Bins').Value, 12);
+            testCase.verifyEqual(string(findall(app.Figure, 'Tag', 'Settings:explain-shapley').Visible), "off");
+        end
+
         function severalFlagsKeepReasonsAndTypedText(testCase)
             % Review ui-1: flagging several with an empty reason never
             % replaces a reason given before. ui-2: a reason typed before
@@ -1958,6 +2062,15 @@ function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function row = sideRow(component)
+    % The row of the sidebar that holds COMPONENT (the sidebar holds the
+    % data summary).
+    row = component;
+    while ~isempty(row.Parent) && isempty(findall(row.Parent, '-depth', 1, 'Tag', 'Summary'))
+        row = row.Parent;
+    end
 end
 
 function [xShare, yShare] = nipalsShares(X, y, count)

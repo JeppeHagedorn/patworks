@@ -11,10 +11,12 @@ classdef (Abstract) AppWindow < handle
     %   - undo and redo over the committed state (at most 50 steps);
     %   - keyboard shortcuts (Ctrl or Cmd; Ctrl+. for Esc) that stay out
     %     of the way while a text field has focus, and a help overlay that
-    %     lists them and the mouse actions (F1);
+    %     lists them and the mouse actions (F1; built when first shown);
     %   - MATLAB's own plot navigation on every data plot: the axes
     %     toolbar (zoom, pan, restore view, data tips) and the default
-    %     interactions (scroll or pinch to zoom, drag to pan); the view is
+    %     interactions (scroll or pinch to zoom, drag to pan), put on at
+    %     the first idle moment after the first frame (NavigationPending
+    %     until then); the view is
     %     never part of the state (nativeNavigation), and a redraw with new
     %     limits makes them the view Restore View returns to (rememberView);
     %   - one idle coordinator for every spectra view of the window: an
@@ -143,6 +145,9 @@ classdef (Abstract) AppWindow < handle
 
     properties (SetAccess = private, Hidden)
         NumLogged (1,1) double = 0           % Timings rows logged since opening (not capped)
+        % MATLAB's own toolbar and interactions are still to be put on the
+        % plots: set from the first frame until the first idle moment after it.
+        NavigationPending (1,1) logical = false
         Restored (1,1) string = "no"         % How Restore= was used: "no", "state" or "state+cache"
         LastKey (1,1) string = ""            % The last key the window received, as "command+z" (what the keyboard sends)
     end
@@ -186,6 +191,7 @@ classdef (Abstract) AppWindow < handle
         Title (1,1) string = ""
         Views = {}                % Spectra views settled together
         IdleTimer = []            % The window's single idle timer
+        NavigationTimer = []      % One-shot timer that puts MATLAB's navigation on the plots after the first frame
         IdleGeneration (1,1) double = 0   % Changes on every arm and stop; a callback of an older one does nothing
         Busy (1,1) double = 0     % Depth of transact/refreshView in progress; no settle while above 0
         CommittedState = []       % State at opening or at the last commit
@@ -410,7 +416,12 @@ classdef (Abstract) AppWindow < handle
             obj.requireWindow();
             obj.HelpShown = shown;
             if obj.hasWindow()
-                obj.Chrome.HelpPanel.Visible = matlab.lang.OnOffSwitchState(shown);
+                if shown && isempty(obj.Chrome.HelpPanel)
+                    obj.buildHelp(obj.Chrome.HelpArea);
+                end
+                if ~isempty(obj.Chrome.HelpPanel)
+                    obj.Chrome.HelpPanel.Visible = matlab.lang.OnOffSwitchState(shown);
+                end
             end
         end
 
@@ -585,6 +596,9 @@ classdef (Abstract) AppWindow < handle
             fig = uifigure('Name', char("PATworks | " + title), 'Visible', 'off', ...
                 'Position', position);
             obj.Figure = fig;
+            % Until the first frame is shown, nativeNavigation only records
+            % how each plot's interactions are set (showWindow applies it).
+            setappdata(fig, 'PATworksNavigationDeferred', true);
             patworks.plotting.internal.lightFigure(fig);
             fig.CloseRequestFcn = @(~, ~) obj.requestClose();
             fig.WindowKeyPressFcn = @(~, event) obj.guarded(@() obj.onKeyPress(event));
@@ -630,7 +644,11 @@ classdef (Abstract) AppWindow < handle
                 'RowSpacing', T.Spacing, 'BackgroundColor', T.Background);
             obj.Layout.Plots.Layout.Row = [1 2];
             obj.Layout.Plots.Layout.Column = [1 2];
-            obj.buildHelp(area);
+            % The help overlay is built when first shown (showHelp): its
+            % few dozen labels would otherwise slow every window's first
+            % frame while hidden.
+            obj.Chrome.HelpArea = area;
+            obj.Chrome.HelpPanel = [];
 
             % Stop (windows with runs) and Clear do what Esc does, for
             % keyboards without Esc (an iPad's).
@@ -677,9 +695,12 @@ classdef (Abstract) AppWindow < handle
                 rethrow(problem);
             end
             % MATLAB's own toolbar and default interactions on every
-            % plot, once every ButtonDownFcn is set (counted in the open
-            % time).
-            obj.useNativeNavigation();
+            % plot, once every ButtonDownFcn is set: at the first idle
+            % moment after the first frame (they cost about as much as
+            % the plots' first render, and the window needs them only
+            % once the pointer is on a plot).
+            obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
+            obj.deferNavigation();
             obj.StartupSeconds = toc(started);
             obj.setStatus(sprintf('Opened in %.1f s. Press F1 for shortcuts.', obj.StartupSeconds));
             if obj.SizeNote ~= ""
@@ -1280,14 +1301,53 @@ classdef (Abstract) AppWindow < handle
         function useNativeNavigation(obj)
             % Every axes of the plot area gets MATLAB's own toolbar and
             % default interactions (nativeNavigation), as they were last set
-            % (a view in Brush to cut keeps them off). Called once the
-            % window is built, after every ButtonDownFcn is set.
+            % (a view in Brush to cut keeps them off). Run once after the
+            % first frame (deferNavigation), after every ButtonDownFcn is set.
+            obj.NavigationPending = false;
             if ~obj.hasWindow()
                 return
             end
+            if isappdata(obj.Figure, 'PATworksNavigationDeferred')
+                rmappdata(obj.Figure, 'PATworksNavigationDeferred');
+            end
             found = findall(obj.Layout.Plots, 'Type', 'axes');
-            obj.PlotAxes = reshape(found, 1, []);
             patworks.app.internal.nativeNavigation(found);
+        end
+
+        function deferNavigation(obj)
+            % useNativeNavigation at the first idle moment (a one-shot
+            % timer: it runs when MATLAB next draws or waits), not inside
+            % an update.
+            obj.NavigationPending = true;
+            if isempty(obj.NavigationTimer) || ~isvalid(obj.NavigationTimer)
+                obj.NavigationTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', 0.01, ...
+                    'Tag', 'PATworksAppNavigation', 'Name', 'PATworksAppNavigation', ...
+                    'TimerFcn', @(~, ~) obj.onNavigationTimer());
+            end
+            stop(obj.NavigationTimer);
+            start(obj.NavigationTimer);
+        end
+
+        function onNavigationTimer(obj)
+            try
+                if ~isvalid(obj) || ~obj.NavigationPending
+                    return
+                end
+                if obj.Busy > 0
+                    return   % endBusy does it once the update in progress ends
+                end
+                obj.useNativeNavigation();
+            catch
+                % The window closed while the timer was due: nothing to do.
+            end
+        end
+
+        function releaseNavigationTimer(obj)
+            if ~isempty(obj.NavigationTimer) && isvalid(obj.NavigationTimer)
+                stop(obj.NavigationTimer);
+                delete(obj.NavigationTimer);
+            end
+            obj.NavigationTimer = [];
         end
 
         function buildHelp(obj, area)
@@ -1407,6 +1467,11 @@ classdef (Abstract) AppWindow < handle
             end
             obj.Busy = max(0, obj.Busy - 1);
             if obj.Busy == 0
+                if obj.NavigationPending && ~isempty(obj.NavigationTimer) ...
+                        && isvalid(obj.NavigationTimer) && ~strcmp(obj.NavigationTimer.Running, 'on')
+                    % Its timer fired during this update.
+                    obj.useNativeNavigation();
+                end
                 obj.armIdle();
             end
         end
@@ -1464,6 +1529,8 @@ classdef (Abstract) AppWindow < handle
         end
 
         function releaseParts(obj)
+            obj.NavigationPending = false;
+            obj.releaseNavigationTimer();
             if ~isempty(obj.IdleTimer) && isvalid(obj.IdleTimer)
                 stop(obj.IdleTimer);
                 delete(obj.IdleTimer);

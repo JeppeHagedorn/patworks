@@ -22,9 +22,11 @@ than a session.</p>
 <tr><td>Build the preprocessing recipe</td><td><code>patworks.app.Preprocessing(d)</code></td><td><code>Recipe=</code> for Variable selection, Model and Classification</td></tr>
 <tr><td>Select wavelengths inside the folds</td><td><code>patworks.app.VariableSelection(d)</code></td><td>the recipe ending in the selector</td></tr>
 <tr><td>Choose a regression model and its number of LVs</td><td><code>patworks.app.Model(d)</code></td><td>the unfitted and fitted model and its CV (to Diagnostics and Validation)</td></tr>
+<tr><td>Compare preprocessing recipes × models on the same splits and pick one</td><td><code>patworks.app.Compare(d)</code></td><td>the selected recipe, its unfitted and fitted model and its CV (the recipe and model stages)</td></tr>
 <tr><td>Choose a classifier and its tuning value</td><td><code>patworks.app.Classification(d)</code></td><td>the same, for a classifier</td></tr>
 <tr><td>Find unusual or influential samples and see why</td><td><code>patworks.app.Diagnostics(fitted, d)</code></td><td>flags and a <code>Curation</code> proposal (back to Data, never applied)</td></tr>
 <tr><td>Report the model: statistics per cohort, comparison, method performance</td><td><code>patworks.app.Validation(fitted, d)</code></td><td>the statistics, the comparison and the reports written</td></tr>
+<tr><td>Apply the model to new data and see which predictions to trust</td><td><code>patworks.app.Predict(fitted, newData, Calibration=cal)</code></td><td>the predictions, their flags and reasons, the limits and RMSEP with references</td></tr>
 <tr><td>Work without windows</td><td><code>patworks.app.WorkflowState(d)</code></td><td>the same chain of decisions, from code</td></tr>
 </tbody>
 </table>
@@ -38,9 +40,13 @@ and key calls a public method of the window (run it as it is to replay the
 session without a screen, or leave out <code>Visible=&quot;off&quot;</code> to watch it).</p>
 <ol>
 <li><strong>Open the Workbench.</strong> <code>wb = patworks.app.Workbench(d)</code>. The sidebar
-lists the eight stages, all <em>not started</em>; the main area is the
-assembled script, empty for now. Choose a stage with ↑ ↓ (or 1-8) and
-press Enter, or click its <strong>Open</strong>.</li>
+lists the eight stages, all <em>not started</em>; the main area's <strong>Summary</strong>
+tab shows the data (spectra, variables, the response) and fills in as
+the stages are done, and its <strong>Script</strong> tab is the assembled script.
+Choose a stage with ↑ ↓ (or 1-8) and
+press Enter, or click its <strong>Open</strong>. (No data in MATLAB yet? Open
+<code>patworks.app.Workbench()</code> and press <strong>Import…</strong> to read a CSV, Excel,
+JCAMP-DX, SPC or OPUS file; see <a href="#workbench">Workbench</a>.)</li>
 <li><strong>Data.</strong> Above about 1330 nm water absorbs nearly all light. Type 1330
 and 2250 under the cut range and press <strong>Cut</strong> (or drag over the range
 with the right mouse button). Press <strong>Use data</strong>. The stage shows
@@ -64,13 +70,19 @@ reason. Press <strong>Use</strong> to keep the flags in the workflow.</li>
 <li><strong>Validation.</strong> One row of statistics per cohort (RMSEC, RMSECV, RMSEP,
 bias, SEP, R², the reference SD and RPDC, RPDCV or RPDP as SD/RMSE). Under <strong>Reports</strong>, <strong>Model report</strong> writes the HTML
 report of the PLS model into a new folder. Press <strong>Use results</strong>.</li>
-<li><strong>The script.</strong> The main area of the Workbench now holds one script that
-rebuilds every stage from Data to Model (<code>generateCode(wb)</code>); Ctrl+C
-copies the selected text. <strong>Save…</strong> keeps the workflow in a MAT file,
-and <strong>Open…</strong> (or <code>patworks.app.Workbench(Workflow=ws)</code>) reopens it.</li>
+<li><strong>The summary and the script.</strong> The <strong>Summary</strong> tab now shows every
+stage's outputs: the cut and the splits, SNV, PLS with 3 components and
+its RMSEC, RMSECV and RMSEP, the CV curve with the chosen value, the
+predicted values against the reference (CV and test), the flagged beer
+and the statistics table (<code>summary(wb)</code>). The <strong>Script</strong> tab holds one
+script that rebuilds every stage from Data to Model
+(<code>generateCode(wb)</code>); Ctrl+C copies the selected text. <strong>Save…</strong> keeps
+the workflow in a MAT file, and <strong>Open…</strong> (or
+<code>patworks.app.Workbench(Workflow=ws)</code>) reopens it.</li>
 </ol>
 <p>Change an earlier stage, for example exclude a scan in Data, and the CV
-scheme and everything after it turn <em>stale</em> (coral): nothing is recomputed
+scheme and everything after it turn <em>stale</em> (coral, in the sidebar and in
+the Summary): nothing is recomputed
 until you reopen those stages. Ctrl+Z in the Workbench takes back the last
 hand-off.</p>
 <pre><code class="language-matlab">d  = patworks.datasets.load(&quot;beer&quot;);
@@ -103,7 +115,8 @@ writeReport(app, &quot;model&quot;, fullfile(pwd, &quot;beer-model-report&quot;)
 commit(app);                                     %    Use results
 
 overview(wb)                                     % 8  the sidebar as a table: every stage done
-code = generateCode(wb);                         %    the assembled script
+s = summary(wb);                                 %    the Summary tab: each stage&#x27;s outputs
+code = generateCode(wb);                         %    the assembled script (Script tab)
 save(wb, fullfile(pwd, &quot;beer-workflow.mat&quot;));    %    Save…
 close(wb)                                        %    closes every window it opened
 
@@ -124,11 +137,13 @@ reference for each window: the <a href="#workflow-state">workflow state</a> and 
 <tr><td><code>patworks.app.CVScheme</code></td><td>Choose and check a cross-validation scheme: split map, group and replicate leakage, y per test set, compare two schemes</td><td>the <code>makeSplits</code> split struct, its checks and the <code>makeSplits</code> options that make it</td></tr>
 <tr><td><code>patworks.app.VariableSelection</code></td><td>Run selectors inside the CV folds; selection frequency, CV error with and without</td><td>the runs, the proposed regions, the accepted selection step and the recipe ending in it</td></tr>
 <tr><td><code>patworks.app.Model</code></td><td>Choose a regressor and its tuning value by cross-validation; predicted vs reference</td><td>the unfitted and fitted <code>Pipeline</code> (recipe + model), the CV result and curve</td></tr>
+<tr><td><code>patworks.app.Compare</code></td><td>Cross-validate several preprocessing recipes × regressors on the same splits; ranked leaderboard, overlaid CV curves, predicted vs reference of the selected candidate</td><td>the selected recipe, the unfitted and fitted <code>Pipeline</code>, its CV and curve, and the leaderboard</td></tr>
 <tr><td><code>patworks.app.Explore</code></td><td>Explore a data set, or a fitted PCA as it is (<code>Model=</code>): PCA, rotated PCA or sparse PCA scores, UMAP or t-SNE map, loadings, T² vs Q at a chosen confidence, Q and T² contributions and Q/T² by number of components of a sample; select samples in every view</td><td>the latent model (unfitted and fitted PCA, RotatedPCA or SparsePCA), its T² and Q limits, the map and the selected scans</td></tr>
 <tr><td><code>patworks.app.Classification</code></td><td>Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation</td><td>the unfitted and fitted <code>Pipeline</code>, the CV result and the per-class reports</td></tr>
 <tr><td><code>patworks.app.Validation</code></td><td>Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports</td><td>the statistics table, the predictions, the comparison, the method assessment and the reports written</td></tr>
 <tr><td><code>patworks.app.Diagnostics</code></td><td>Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples</td><td>the sample table and limits, the CV, importance and Shapley results, the flags and a <code>patworks.Curation</code> proposal (never applied)</td></tr>
-<tr><td><code>patworks.app.Workbench</code></td><td>Run a whole workflow: open each stage's window on the current state, keep what it hands back, show stale stages and the assembled script</td><td>the <code>patworks.app.WorkflowState</code></td></tr>
+<tr><td><code>patworks.app.Predict</code></td><td>Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references</td><td>the predictions with a reason per flag, the flags, the limits and the statistics</td></tr>
+<tr><td><code>patworks.app.Workbench</code></td><td>Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script</td><td>the <code>patworks.app.WorkflowState</code></td></tr>
 </tbody>
 </table>
 <p>Every window follows the same rules below.</p>
@@ -332,6 +347,7 @@ that opens this guide.</p>
 <tr><td>Esc, or Ctrl+.</td><td>Hide the help; clear the named spectrum or the selection; in Data also end <strong>Brush to cut</strong>; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The <strong>Clear</strong> button of the status bar does the same, and <strong>Stop</strong> stops a run. Not Cmd+.: in MATLAB Online it closes the figure</td></tr>
 <tr><td>V</td><td>VariableSelection: compare the runs by CV error or by their selection (heat map)</td></tr>
 <tr><td>H</td><td>Validation: hold this model as the baseline of Compare</td></tr>
+<tr><td>F</td><td>Predict: mark the next flagged sample</td></tr>
 <tr><td>B</td><td>Preprocessing: spectra before or after the selected step</td></tr>
 <tr><td>A, Shift+A</td><td>Diagnostics: add the next or previous sample of the table to the selection</td></tr>
 <tr><td>X, Y (Shift: back)</td><td>Diagnostics: the next component on x or y of the scores map</td></tr>
@@ -376,7 +392,11 @@ Shift+click or the sample table instead. In Data, <strong>Brush to cut</strong> 
 the interactions off while it is on, so a drag cuts a range; the toolbar
 still zooms. The view is never part of a window's state: zooming changes
 neither <code>result(app)</code>, <code>generateCode(app)</code> nor <code>Restore</code>, and undo skips
-it. A spectra plot fits its vertical range to the spectra in the visible
+it. To open sooner, a window puts the toolbar and interactions on its
+plots at the first idle moment after its first frame is shown, not while
+it is built (<code>StartupSeconds</code> ends at the first frame); the help overlay
+is likewise built the first time it is shown. A spectra plot fits its
+vertical range to the spectra in the visible
 axis range after every zoom or pan. MATLAB keeps the view from before your
 first zoom for <strong>Restore View</strong>; when a window redraws a plot with new
 limits (new data, another component, the 1:1 range of new predictions), it
@@ -444,7 +464,10 @@ to keep lines on at all times, or pass a larger <code>LineBudget</code>. The ver
 range follows the visible part of the axis.</p>
 <p><code>tools/benchmarkPreprocessingApp.m</code> times start-up, edits and drawing on 500
 × 2000 generated spectra in both views. Draw times depend on the graphics
-hardware: measure with a visible window on the computer you work on.</p>
+hardware: measure with a visible window on the computer you work on.
+<code>tools/benchmarkAppStartup.m</code> opens every window on the bundled data, cold
+and warm, and reports the open time, <code>StartupSeconds</code> and where the first
+frame's time went (<code>Phases</code>).</p>
 <h2 id="data">Data</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 r = patworks.app.Data.pick(d);    % waits until you press Use data
@@ -822,6 +845,79 @@ can show for a fitted model of that kind (<code>Diagnostics</code>: residuals fo
 every regressor; leverage, Q residuals and Cook's distance for PLS and PCR;
 contributions and the LV path for PLS); the test suite cross-validates every descriptor and
 checks <code>result(app)</code> against <code>eval(generateCode(app))</code>.</p>
+<h2 id="compare">Compare</h2>
+<p><code>patworks.app.Compare(d)</code> answers the question that usually decides a NIR
+or PAT calibration: <em>which preprocessing?</em> Instead of one recipe and one
+model at a time (Preprocessing, then Model, and back), it cross-validates
+every <strong>candidate</strong>, a recipe combined with a model, on the same splits and
+ranks them. It takes the data (a <code>SpectralData</code>, or <code>X</code> and <code>y</code>), the
+recipes (<code>Recipes=</code>, a cell array of unfitted <code>Pipeline</code> objects, <code>[]</code> for
+none; named by <code>RecipeNames=</code>), the models (<code>Estimators=</code>, catalogue names,
+default <code>&quot;PLS&quot;</code>; <code>patworks.app.Compare.catalogue()</code>) and optional splits
+(<code>Splits=</code>; by default the <a href="#default-cross-validation">shared design</a>).
+Without <code>Recipes=</code> it compares five
+(<code>patworks.app.Compare.defaultRecipes()</code>): none, SNV, MSC, a Savitzky-Golay
+first derivative (window 15, order 2) and SNV followed by that derivative.
+Each model keeps its default settings; tune them further in the Model
+window.</p>
+<ul>
+<li><strong>Run cross-validation</strong> (R, <code>runCrossValidation(app)</code>) runs
+<code>patworks.modelSelection.crossValidate</code> of every candidate <code>Pipeline</code> at
+every value of its model's grid, the recipe refitted in each training
+fold, and fits it on all calibration rows for the RMSEC. The grid of a
+model is shared by every recipe (<code>setGrid(app, &quot;PLS&quot;, 1, 8)</code>). The status
+bar shows the progress; Esc (or <strong>Cancel</strong>) stops after the current value
+and keeps what was computed; each value is computed once, so a second run
+only adds what is missing. A candidate whose fit or CV fails (a derivative
+window longer than the spectra) is marked <em>failed</em> in coral with the
+error in the table's tooltip, and the run goes on.</li>
+<li>The <strong>leaderboard</strong> ranks the candidates whose grid is complete by
+RMSECV at the value the <strong>rule</strong> chooses for each (`setRule(app,
+"lowest")<code>, the default, or</code>"vanDerVoet"`: the fewest components whose
+CV errors are not significantly larger, as in the Model window, by
+SampleID when the SampleIDs repeat; models without component counts use
+the lowest RMSECV). It lists the recipe, the model, the value, RMSECV,
+RMSEC, R²CV and bias of the CV predictions at that value, the number of
+LVs and the status (<em>not run</em>, <em>3 of 8</em> after a cancel, <em>failed</em>).</li>
+<li><strong>Nothing is chosen for you.</strong> Click a run row (<code>selectRow(app, k)</code>,
+<code>selectCandidate(app, &quot;SNV&quot;, &quot;PLS&quot;)</code>, ↑ ↓) to select a candidate; <strong>Use
+candidate</strong> hands it back. The selection, the rule, the models and the
+grids are changes you can undo.</li>
+<li>The <strong>CV curves</strong> tile overlays the RMSECV curve of every recipe for the
+selected candidate's model (before a selection, the first model), one
+tab10 colour per recipe, the chosen value of each marked with a diamond;
+the selected curve is thick, ringed at its value, with its RMSEC dashed.</li>
+<li><strong>Predicted vs reference</strong> shows the selected candidate's cross-validated
+predictions of the calibration rows and the other rows predicted by it
+fitted on the calibration rows, with the 1:1 line; click a point to name
+the sample. The sidebar lists its RMSECV, RMSEC, R²CV, bias and RMSEP.</li>
+</ul>
+<p><code>result(app)</code> holds <code>Recipe</code> (the selected recipe, <code>[]</code> for none),
+<code>RecipeName</code>, <code>Model</code> (the unfitted <code>Pipeline</code>: recipe steps and the model
+at its value, as the Model window returns it), <code>Fitted</code>, <code>CV</code>, <code>Curve</code> (the
+selected candidate's CV curve, as the Model window's), <code>TestPredicted</code>,
+<code>Leaderboard</code>, <code>Response</code>, <code>Splits</code>, <code>CVOptions</code> and <code>Restore</code>; before a
+selection the first six are empty and <strong>Use candidate</strong> refuses
+(<code>patworks:app:NoCandidate</code>). The recipe and model fit the workflow state:
+<code>ws = setRecipe(ws, r.Recipe); ws = accept(ws, &quot;Model&quot;, r)</code>. Copy as code
+writes the recipes, the candidate loop with its ranking and the selected
+candidate; <code>eval</code> of it gives the same values (<code>isequal</code>).
+<code>patworks.modelSelection.screenPLS</code> screens hundreds of combinations
+without a window.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+app = patworks.app.Compare(d, Estimators=[&quot;PLS&quot; &quot;PCR&quot;], Visible=&quot;off&quot;);
+setGrid(app, &quot;PLS&quot;, 1, 6);
+setGrid(app, &quot;PCR&quot;, 1, 6);
+runCrossValidation(app);   % 5 recipes x 2 models
+disp(app.Leaderboard(:, [&quot;Rank&quot; &quot;Recipe&quot; &quot;Model&quot; &quot;Value&quot; &quot;RMSECV&quot; &quot;R2CV&quot;]))
+selectRow(app, 1);         % the best-ranked candidate
+r = result(app);           % Recipe, Model, Fitted, CV, Curve, Leaderboard, ...
+close(app)
+
+ws = patworks.app.WorkflowState(d);
+ws = useDefaultSplits(ws);
+ws = setRecipe(ws, r.Recipe);
+ws = accept(ws, &quot;Model&quot;, r);</code></pre>
 <h2 id="explore">Explore</h2>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
 r = patworks.app.Explore.pick(d);   % waits until you press Use
@@ -1117,7 +1213,12 @@ A refused call leaves the state as it was.
 A VariableSelection result with <code>Decision</code> "none" (nothing accepted or
 dismissed) sets no stage; dismissing the proposal records "none".
 <code>useDefaultSplits(ws)</code> sets the <a href="#default-cross-validation">default design</a>
-of the windows. When you open Validation for a model accepted after
+of the windows. <code>patworks.app.WorkflowState.fromFile(file, ...)</code> starts a
+workflow on a file read by <code>patworks.io</code> (<code>readTable</code> or <code>importSpectra</code>;
+<code>ws.Source</code> records the call) and its script begins by reading the file
+again. A model accepted from the Model or Classification window keeps the
+CV curve the window showed in <code>ws.ModelCurve</code> (for the Workbench Summary;
+not in the script). When you open Validation for a model accepted after
 its test rows were shown (<code>ws.TestSeenAt</code>), name the cohort that was seen in
 <code>TestSeen=</code> (<code>TestSeen=&quot;Test&quot;</code>, or <code>true</code> for the test rows), so that only
 those rows are marked as seen.</p>
@@ -1243,7 +1344,8 @@ table of <code>patworks.metrics.regressionStatistics</code>: one row for the
 calibration fit (RMSEC), the cross-validation (RMSECV, from the held-out
 predictions of <code>CV=</code>) and each other cohort (RMSEP), with N, bias, SEP, R²,
 slope, intercept and Syx. Click a point to name the sample and ring it in
-every plot; ↑ ↓ move the mark, Esc clears it.</p></li>
+every plot; ↑ ↓ move the mark, Esc clears it. <strong>Residuals vs</strong> is in the
+sidebar with this view only (<strong>Reset view</strong> also with Compare).</p></li>
 <li><p><strong>Compare</strong> (2) pairs this model with <code>Baseline=</code> (another fitted model)
 on the cohort's rows with <code>patworks.metrics.pairedModelComparison</code>: the
 absolute error of the baseline against this model with the equal-error
@@ -1286,7 +1388,8 @@ one reported result); <code>StudyColumns=struct(&#x27;Day&#x27;, &quot;Day&quot;
 Samples columns as precision factors (Preparation, Day, Analyst,
 Instrument, Lab), <code>Condition</code> or <code>Level</code>. Its settings (scope, scans per
 result, independent unit, confidence, coverage, simulations) are in the
-sidebar and its criteria (bias, error, precision and linearity limits,
+sidebar while this view is shown (built when first shown; an option set
+from code before shows its value) and its criteria (bias, error, precision and linearity limits,
 slope and intercept ranges; blank for none) in the table under the plots;
 each edit is a change you can undo (<code>setStudyOption(app, name, value)</code>).
 With <code>NumSimulations=0</code> (point estimates) the view assesses when shown
@@ -1312,7 +1415,9 @@ tooltip for other models), <strong>Comparison report</strong>
 (<code>writeMethodPerformanceReport</code>). A button asks for a parent folder and
 writes into a new folder in it; <code>writeReport(app, kind, folder)</code> writes
 into a new or empty <code>folder</code>, and a folder with files in it is never
-overwritten. <code>result(app).Reports</code> lists them with what each was written
+overwritten. A report that is off says why in its tooltip, and a line
+under the buttons names what turns each one on (<em>Reports off · CV: open
+with CV= · Comparison: Baseline= or Hold (H)</em>). <code>result(app).Reports</code> lists them with what each was written
 from: Kind, Folder, Cohort and Settings (the <code>assessMethodPerformance</code>
 options of a method report). The generated code writes the same reports
 under <code>outputRoot</code>, defined at the top of the script (point it at a new
@@ -1428,6 +1533,23 @@ calibration, 11.7 new rows · Q 0.235</em>; the new rows' limit is the
 prediction limit). The sample text in the sidebar wraps over four lines (its
 tooltip has all of it), and the sidebar scrolls when the window is too
 short for it.</p>
+<p>The sidebar shows the settings of what is shown, nothing more: the score
+components with the <em>Scores</em> map, the free scatter's x, y and colour with
+that map, <strong>Against</strong> with the residuals (or class scores), the component
+with the plots of one component (inner relation, loadings, X weights and
+rotations) and <strong>Inner y scores</strong> with the inner relation. The settings of
+the explanations are hidden until you press <strong>Settings</strong> next to the
+Compute buttons (<code>showExplainSettings(app, true)</code>), and shown by themselves
+when the lower plot turns to importance, Shapley, partial dependence or
+ALE; they are built when first shown, sit two per row and, with an
+explanation in the lower plot, are only those it uses (importance: groups,
+Repeats, Seed, MaxEvaluations; Shapley: groups, Background, Permutations,
+Seed, MaxEvaluations; partial dependence and ALE: groups, Interval,
+GridPoints, Bins, MaxEvaluations). <code>Restore</code> keeps whether they are
+shown. A setting changed from code while
+hidden (<code>setExplain</code>, <code>showComponents</code>, ...) is shown when its row is. The
+lists use short names (<em>Leverage vs residual</em>); the tooltip has the full
+name, and a control that is off says why.</p>
 <p>The window shows what the model can show, in three tiers. A view the model
 does not have stays in the lists and says why in one line (<code>app.Available</code>),
 nothing is hidden:</p>
@@ -1456,7 +1578,7 @@ axis intervals named in axis units (<em>1100–1150 nm</em>): <strong>Intervals<
 default, at most 32), or <strong>GroupBy</strong> "ranges" when the model has a
 <code>RangeSelector</code>. The Shapley background is at most <strong>Background</strong> (32,
 at most 64) calibration rows drawn with <strong>Seed</strong>; <strong>Permutations</strong>,
-<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form. <strong>Effects</strong> (E,
+<strong>Repeats</strong> and <strong>MaxEvaluations</strong> are in the form (under <strong>Settings</strong>). <strong>Effects</strong> (E,
 <code>computeEffects(app)</code>) runs <code>patworks.explain.partialDependence</code> (with
 the ICE curves) and <code>accumulatedLocalEffects</code> of one column, the middle
 column of the group <strong>Interval</strong> of the form, over the calibration rows
@@ -1667,6 +1789,79 @@ flag(app, 3, &quot;check the cuvette&quot;);
 r = result(app);
 isequaln(r.Table, patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1))   % true (NaN where a statistic is not defined)
 close(app)</code></pre>
+<h2 id="predict">Predict</h2>
+<pre><code class="language-matlab">r = patworks.app.Predict.pick(fitted, newData, Calibration=cal);   % waits until you press Use predictions
+r.Predictions(r.Predictions.Flagged, [&quot;Row&quot; &quot;SampleID&quot; &quot;Predicted&quot; &quot;Reason&quot;])</code></pre>
+<p><code>patworks.app.Predict(fitted, newData, Calibration=cal)</code> applies a fitted
+regression model (a <code>Pipeline</code> or an estimator, for example
+<code>result(...).Fitted</code> of the Model window) to new spectra and shows, for
+every new sample, whether its prediction can be trusted. It is what comes
+after Validation: the calibration is fixed, new process data arrive. It
+fits nothing: the predictions come from <code>predict(fitted, newData)</code> and the
+checks from <code>patworks.diagnostics.sampleDiagnostics</code>,
+<code>patworks.monitoring.ResidualControlChart</code> and
+<code>patworks.metrics.regressionStatistics</code>, with limits set on the
+calibration rows only and applied unchanged, as
+<a href="MONITORING.html">Monitoring</a> recommends. <code>newData</code> is a <code>SpectralData</code> or
+a matrix; <code>cal</code> the rows the model was fitted on (a <code>SpectralData</code>, or a
+matrix with <code>CalibrationY=</code>). A classifier is refused
+(<code>patworks:app:Task</code>): validate it in <a href="#validation">Validation</a>.</p>
+<p>Each new sample is checked, and every check that fails is named in its
+<strong>Reason</strong> (<em>Q 0.407 &gt; 0.097; prediction 41.3 outside the calibration
+range 4.23 to 18.8</em>):</p>
+<ul>
+<li><strong>Axis.</strong> New spectra on other variables than the calibration (another
+number of variables, or for two <code>SpectralData</code> another axis or unit)
+are refused before anything is predicted (<code>patworks:app:AxisMismatch</code>);
+resample them first (<code>resample(newData, cal)</code>).</li>
+<li><strong>T² and Q.</strong> Hotelling T² against the limit of a new row and the Q
+residual against its Jackson-Mudholkar limit, at <strong>Confidence</strong> (0.95;
+<code>setConfidence(app, 0.99)</code>), from <code>sampleDiagnostics</code> with the
+calibration rows as training rows: for the models it supports (PLS, PCR,
+RobustPLS). For another model, or without <code>Calibration=</code>, the check is
+skipped and <code>Limits.Skipped</code> says why.</li>
+<li><strong>Range.</strong> A prediction outside the range of the calibration reference
+values (extrapolation).</li>
+<li><strong>Chart.</strong> With <code>Reference=</code> (reference values of the new rows, NaN
+where there is none), <strong>Monitoring rule</strong> EWMA or CUSUM
+(<code>Chart=&quot;ewma&quot;</code>, <code>setChart(app, &quot;cusum&quot;)</code>) runs <code>ResidualControlChart</code>
+on the residuals in order, with target 0 and the spread of the
+calibration residuals: the out-of-fold residuals of <code>CV=</code> when given,
+else the fit residuals (narrower, so the chart alarms sooner). Its
+limits assume independent checks.</li>
+</ul>
+<p>The window shows the predictions over <strong>Order</strong> (<code>Order=</code>: <code>&quot;row&quot;</code>, a
+<code>Samples</code> column such as <code>Time</code>, or one number or datetime per row; by
+default the <code>Time</code> column when there is one; datetimes are drawn in hours
+from the first sample) with the calibration range as a band and the
+flagged samples in coral; T² against Q (log axes) of the calibration and
+the new rows with the limits; and the table of the new rows (row,
+SampleID, order, prediction, reference and residual when given, T², Q,
+flags and reason, flagged rows in coral). With <code>Reference=</code> the sidebar
+shows RMSEP, bias and SEP of the rows with a reference. Click a point or
+a table row to mark the sample in every view and read its reason in the
+sidebar; <strong>Next flagged</strong> (F) steps through the flagged samples, ↑ ↓
+through all of them, Esc clears the mark. <strong>Use predictions</strong> hands back
+<code>result(app)</code>.</p>
+<p><code>result(app)</code> returns <code>Predictions</code> (the table), <code>Flags</code> (<code>Row</code>,
+<code>SampleID</code> and one logical column per check: <code>T2</code>, <code>Q</code>, <code>Range</code>, <code>Chart</code>,
+and <code>Flagged</code>), <code>Limits</code> (<code>Confidence</code>, <code>T2</code>, <code>Q</code>, <code>YRange</code>, <code>Chart</code>,
+<code>Skipped</code>; NaN for a check that did not run), <code>Statistics</code> (the
+<code>regressionStatistics</code> row of the new rows with a reference, <code>[]</code>
+without) and <code>Restore</code>. <strong>Copy as code</strong> writes the same calls and
+reproduces every field but <code>Restore</code> exactly (<code>isequaln</code>: T² and Q are
+NaN where they were not checked).</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+cal = d.role(&quot;calibration&quot;);
+newData = d.role(&quot;test&quot;);
+fitted = fit(patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)}), cal);
+app = patworks.app.Predict(fitted, newData, Calibration=cal, Reference=newData.Y(:, 1), Visible=&quot;off&quot;);
+setChart(app, &quot;ewma&quot;);                       % EWMA of the residuals (target 0)
+r = result(app);
+r.Limits                                     % T² and Q limits, calibration range, what was skipped
+r.Statistics(:, [&quot;N&quot; &quot;RMSE&quot; &quot;Bias&quot; &quot;SEP&quot;])   % RMSEP of the new rows
+code = generateCode(app);                    % eval(code) makes predictions, flags, limits, statistics
+close(app)</code></pre>
 <h2 id="workbench">Workbench</h2>
 <p><code>patworks.app.Workbench(d)</code> runs a whole workflow on the <code>SpectralData</code> <code>d</code>;
 <code>patworks.app.Workbench(Workflow=ws)</code> opens a <code>WorkflowState</code>, for example
@@ -1676,9 +1871,58 @@ Explore, CV scheme, Preprocessing, Variable selection, Model /
 Classification, Diagnostics and Validation. Each shows its status (<em>not
 started</em>, <em>done</em>, <em>stale</em> in coral, <em>skipped</em> when a later stage is set
 without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
-0.41") and <strong>Open</strong> and <strong>Clear</strong>. The main area is the assembled script,
+0.41") and <strong>Open</strong> and <strong>Clear</strong> (the Model / Classification row has
+<strong>Model</strong>, <strong>Classify</strong> and <strong>Compare</strong>). The main area has two tabs.
+<strong>Summary</strong> (shown first; <code>summary(wb)</code> is the same as a table) starts
+with one line of key figures (the model and its tuning value, RMSEC,
+RMSECV, RMSEP and the flagged scans; coral when the model stage is
+stale) and gives each stage's key outputs as stored in the workflow: the data (spectra and
+variables kept of the original, axis range, the response, the excluded
+scans with their reasons and the cut ranges, and the file it was read
+from), the splits design and the rows validated per split, the recipe
+steps, the variable selection, the model with its chosen tuning value
+and RMSEC, RMSECV and RMSEP (from the CV curve the Model window handed
+back, the CV and a current Validation stage), the scans Diagnostics
+flagged and the Validation statistics table. With a model it also draws
+a small CV curve (the chosen value marked) and the CV predictions against
+the reference (test rows from Validation as orange squares), one over the
+other beside the text (so at 1280 × 800 they are in view without
+scrolling), just after the window shows so the first frame stays quick. A stale stage is in
+coral there too ("stale: its inputs changed, reopen it to update"; the
+plots' titles say "(stale)"). <strong>Script</strong> is the assembled script,
 read-only: <code>generateCode(wb)</code>, the script of the
-<a href="#workflow-state">workflow state</a>. The workbench has no plots of its own.</p>
+<a href="#workflow-state">workflow state</a>. <code>showView(wb, &quot;script&quot;)</code> and
+<code>showView(wb, &quot;summary&quot;)</code> switch the tabs. The Summary reads what is
+stored and fits, predicts and scores nothing.</p>
+<p><strong>Starting from a file.</strong> <code>patworks.app.Workbench()</code> with no data opens an
+empty workbench: every stage waits, and <strong>Import…</strong> in the sidebar picks a
+file (CSV, TSV, TXT, Excel, JCAMP-DX, SPC, OPUS or MRSpectra). For a tidy
+table with numeric columns besides the spectra (named by their axis
+values) it asks whether those are the responses (Y). `importData(wb,
+file, ResponseColumns=..., AxisName=..., AxisUnits=..., Method=...)` does
+the same from code, without a dialog (<code>ResponseColumns=&quot;auto&quot;</code>: every
+numeric column that is neither a spectrum nor <code>SampleID</code>). It reads the
+file with <code>patworks.io.readTable</code> (when a table option is given) or
+<code>patworks.io.importSpectra</code>, and starts a new workflow on it, undoably;
+close the stage windows first. A window opened after the import that undo
+then takes back across it cannot hand back to the workflow undo brought
+back (<code>patworks:app:OtherWorkflow</code>, or <code>patworks:app:NoData</code> before any
+data); its status bar says why, and redo makes it current again. The data is named after the file
+(<code>DataName=</code> to choose), and the script begins with the same reader call
+(<code>WorkflowState.Source</code> records it), so <code>eval(generateCode(wb))</code> reads
+the file again and makes every stage isequal to the workflow, with no
+variable in the workspace. `patworks.app.WorkflowState.fromFile(file,
+...)` starts such a workflow without a window. A study exported from it
+(<code>exportStudy</code>) still reads its own copy of the data and records the file
+among its sources.</p>
+<pre><code class="language-matlab">file = fullfile(pwd, &quot;lab-spectra.csv&quot;);         % a small tidy table: SampleID, Moisture, spectra
+T = [table(&quot;s&quot; + (1:12).&#x27;, (1:12).&#x27; / 4, VariableNames=[&quot;SampleID&quot; &quot;Moisture&quot;]), ...
+    array2table((1:12).&#x27; / 10 + sin((1:6) / 2), VariableNames=string(1100:2:1110))];
+writetable(T, file);
+wb = patworks.app.Workbench(Visible=&quot;off&quot;);      % empty: Import… reads a file
+importData(wb, file, ResponseColumns=&quot;Moisture&quot;, AxisUnits=&quot;nm&quot;);
+disp(generateCode(wb))                           % begins with lab_spectra = patworks.io.readTable(...)
+close(wb)</code></pre>
 <p><strong>Open</strong> launches the stage's window on the current state: the curated data
 (Data gets the original and <code>Curation=</code>), <code>Recipe=</code> and <code>Splits=</code> from the
 earlier stages, and <code>Restore=</code> when that window set the stage before. When
@@ -1689,7 +1933,7 @@ stage whose window is open brings that window to the front. Each window
 keeps the stamps of its inputs from when it opened (<code>inputStamps</code>), so a
 result handed back after an upstream stage changed (Data cut a range while
 Preprocessing was open) is stored and shown stale at once. The windows open
-beside the sidebar, over the script, so the stages stay in reach with a
+beside the sidebar, over the main area, so the stages stay in reach with a
 trackpad or keyboard (↑ ↓ or 1-8 choose a stage, Enter opens it, Delete
 clears it); ↑ ↓ and 1-8 also work while the read-only script has focus
 (Enter and Delete there are the script's; Ctrl+C copies the selected
@@ -1701,6 +1945,56 @@ and the window keeps its changes as not handed back. Closing the workbench
 closes its windows, and asks first when one holds changes that were not
 handed back; after <strong>Close all</strong> it asks about the workbench's own changes
 (<strong>Use workflow and close</strong>) as when no window holds any.</p>
+<p><strong>Compare</strong> on the Model / Classification row opens
+<a href="#compare">Compare</a> on the curated data and the workflow's splits (its
+default design when there is no splits stage yet). The candidate you hand
+back sets two stages in one undoable step: its recipe becomes the
+Preprocessing stage, then its model, fit and CV the model stage, as a
+Model result (<code>setRecipe</code>, then <code>accept(ws, &quot;Model&quot;, r)</code>). The model was
+made with that very recipe, so it is current; an upstream change while
+Compare was open makes it stale, as for every window. Compare's <code>Restore</code>
+is kept with the model stage: <strong>Compare</strong> reopens as it was (its CV
+results kept), <strong>Model</strong> opens fresh, and Preprocessing reopens on the
+recipe alone (<code>setRecipe</code> keeps no Restore). Compare puts each recipe
+straight before the model, so it is off (its tooltip says why, and
+<code>open(wb, &quot;model&quot;, Window=&quot;Compare&quot;)</code> raises <code>patworks:app:NotAvailable</code>)
+for a classification task and when the Variable selection stage holds a
+selector; a decision against a selection keeps it on (and holds for the
+recipe Compare sets, so neither it nor the model goes stale). Clear that
+stage first to compare recipes.</p>
+<p><strong>Predict new data…</strong> (<code>openPredict(wb, newData)</code>) opens
+<a href="#predict">Predict</a> on the fitted regression model of the model stage,
+with the calibration rows it was fitted on (<code>wb.Workflow.Calibration</code>),
+its response and its CV, so the T², Q, range and chart checks use the
+workflow's own calibration. <code>newData</code> is a <code>SpectralData</code> or a file name;
+the button picks a file and reads it as <strong>Import…</strong> does
+(<code>WorkflowState.fromFile</code>: <code>patworks.io</code>, the numeric table columns
+besides the spectra as responses; a file of the imported file's type with
+its <code>Method</code>, <code>AxisName</code> and <code>AxisUnits</code>). The axis ranges cut in the Data
+stage are cut from the new data too, since the model was fitted without
+them; the excluded samples are calibration rows and are not. The new
+data's response of the same name as the modelled one, if it has it, is
+the reference (RMSEP, bias, SEP; <code>Reference=</code> to give one or <code>[]</code> for
+none). Only when the responses have no names (the defaults <code>y</code>, <code>y1</code>, ...)
+is the same column taken; another named column, a temperature say, is no
+reference, and the status line says so. <code>Order=</code> is passed on.
+The button is off, with the reason in its tooltip, until the model stage
+holds a current regression model (<code>openPredict</code> raises
+<code>patworks:app:NoModel</code>, <code>patworks:app:NotAvailable</code> when it is stale, and
+<code>patworks:app:Task</code> for a classifier). Predict is not a stage: nothing it
+shows is stored in the workflow or written in its script (Predict's own
+<strong>Copy as code</strong> reproduces it, with the cut new data as
+<code>newDataCurated</code>), one Predict window is open at a time, it closes when
+the model it applies changes or goes stale, and closing the workbench
+closes it without asking.</p>
+<pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
+ws = useDefaultSplits(patworks.app.WorkflowState(d.role(&quot;calibration&quot;), DataName=&quot;cal&quot;));
+model = patworks.Pipeline({patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)});
+ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+wb = patworks.app.Workbench(Workflow=ws, Visible=&quot;off&quot;);
+app = openPredict(wb, d.role(&quot;test&quot;));   % the test rows&#x27; references give RMSEP, bias and SEP
+r = result(app);                         % Predictions, Flags, Limits, Statistics
+close(wb)                                % closes Predict too</code></pre>
 <p>The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage
 (reopen it). When Variable selection or Model hands back before a CV scheme
@@ -1747,8 +2041,8 @@ close(wb)                          % closes the Preprocessing window too</code><
 <h2 id="checking-the-windows-on-a-tablet">Checking the windows on a tablet</h2>
 <p><code>examples/ipadCheck.m</code> is a manual check of every window with a trackpad
 and keyboard, for example in MATLAB Online on an iPad. It opens Data,
-Preprocessing, CV scheme, Variable selection, Model, Explore,
-Classification, Diagnostics, Validation and the Workbench in turn on the
+Preprocessing, CV scheme, Variable selection, Model, Compare, Explore,
+Classification, Diagnostics, Validation, Predict and the Workbench in turn on the
 bundled beer data (iris for Classification), times the call to the first
 drawn window with <code>tic</code>/<code>toc</code> against the 3 s open budget, and prints a
 checklist of the keys and gestures above for that window. Work through

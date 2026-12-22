@@ -290,6 +290,7 @@ classdef Validation < patworks.app.internal.AppWindow
         EvidenceName (1,1) string = "TestedLevels"
         UI = struct()
         Form = []
+        Side = struct('Handle', {}, 'Height', {}, 'Shown', {})   % Sidebar rows in order (layoutSidebar)
         Drawn = struct('Prediction', "", 'Compare', "", 'Performance', "", 'ModelView', "", 'Confusion', "")
         Truth (:,1) string = strings(0, 1)        % Classifier: the true class of every row (missing: unknown)
         Known (:,1) logical = false(0, 1)         % Classifier: the row's class is known
@@ -2644,25 +2645,33 @@ classdef Validation < patworks.app.internal.AppWindow
             row = T.RowHeight;
             heading = T.HeadingHeight;
             side = obj.Layout.Sidebar;
-            side.RowHeight = {row, 'fit', 'fit', heading, row, heading, row, heading, row, heading, row, ...
-                heading, 'fit', heading, 2 * row + T.Spacing / 2, 'fit', '1x'};
+            % Only the settings of the view shown are in the sidebar: the
+            % plot settings with Prediction (Reset view also with
+            % Compare), the method performance settings with Method
+            % performance (built when first shown). layoutSidebar moves
+            % hidden rows to the end, at height 0, so no gaps are left.
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
             side.Scrollable = 'on';
             plain = {'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar};
             classifier = obj.Task == "classification";
+            obj.Side = struct('Handle', {}, 'Height', {}, 'Shown', {});
 
             summary = obj.dataSummary();
             obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
                 'FontColor', T.MutedText, 'Tag', 'Summary');
+            obj.addSide(obj.UI.Summary, row);
             inputs = obj.inputSummary();
             obj.UI.Inputs = uilabel(side, 'Text', inputs, 'Tooltip', inputs, 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'Inputs', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.Inputs, 'fit');
             obj.UI.Seen = uilabel(side, 'Text', '', 'WordWrap', 'on', 'FontColor', T.Error, ...
                 'Tag', 'SeenNote', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.Seen, 'fit');
 
-            T.heading(side, 'View');
+            obj.addSide(T.heading(side, 'View'), heading);
             viewRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', '1x', '1.6x'}, plain{:});
+            obj.addSide(viewRow, row);
             labels = ["Prediction", "Compare", "Method performance"];
             tags = ["ViewPrediction", "ViewCompare", "ViewMethodPerformance"];
             for k = 1:3
@@ -2673,34 +2682,37 @@ classdef Validation < patworks.app.internal.AppWindow
             end
             if classifier
                 set(obj.UI.ViewMethodPerformance, 'Enable', 'off', 'Tooltip', ...
-                    'Method performance assesses continuous results; a classifier has none');
+                    'Off: method performance assesses continuous results; a classifier has none');
             end
 
-            T.heading(side, 'Cohort (compared and assessed)');
+            obj.addSide(T.heading(side, 'Cohort (compared and assessed)'), heading);
             items = cellstr(obj.Cohorts);
             data = cellstr(obj.Cohorts);
             if isempty(items)
                 items = {'none'};
                 data = {''};
             end
+            cohortTip = 'The rows the comparison and the method performance use (by role)';
+            if isempty(obj.Cohorts)
+                cohortTip = 'Off: the data has no test or validation rows (Role) to compare or assess';
+            end
             obj.UI.Cohort = uidropdown(side, 'Tag', 'Cohort', 'Items', items, 'ItemsData', data, ...
-                'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Cohorts)), ...
-                'Tooltip', 'The rows the comparison and the method performance use (by role)', ...
+                'Enable', matlab.lang.OnOffSwitchState(~isempty(obj.Cohorts)), 'Tooltip', cohortTip, ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setCohort(source.Value)));
+            obj.addSide(obj.UI.Cohort, row);
 
             % Hold this model as the baseline; reopen the window on
             % another model with result(app).Restore to compare the two.
-            T.heading(side, 'Baseline (compared with)');
+            obj.addSide(T.heading(side, 'Baseline (compared with)'), heading);
             holdRow = uigridlayout(side, [1 2], 'ColumnWidth', {'1.4x', '1x'}, plain{:});
+            obj.addSide(holdRow, row);
             obj.UI.Hold = uibutton(holdRow, 'Text', 'Hold this model', 'Tag', 'HoldModel', ...
-                'Tooltip', ['Hold this model as the baseline of Compare (H); open the window on ' ...
-                'another model with result(app).Restore to compare the two'], ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.holdModel()));
             obj.UI.Release = uibutton(holdRow, 'Text', 'Release', 'Tag', 'ReleaseModel', ...
-                'Tooltip', 'Drop the held model (Compare uses Baseline= again)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.releaseModel()));
 
-            T.heading(side, 'Prediction plots');
+            obj.UI.PlotHeading = T.heading(side, 'Prediction plots');
+            obj.addSide(obj.UI.PlotHeading, heading, "plots");
             if classifier
                 plotRow = uigridlayout(side, [1 4], 'ColumnWidth', {'1x', 'fit', '1x', 'fit'}, plain{:});
                 classes = cellstr(obj.Classes);
@@ -2711,35 +2723,43 @@ classdef Validation < patworks.app.internal.AppWindow
                 obj.UI.ClassA = uidropdown(plotRow, 'Tag', 'ClassA', 'Items', classes, 'Value', char(shown(1)), ...
                     'Tooltip', 'First class of the class-score plot', ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setClassPair(source.Value, obj.ClassPair(2))));
-                uilabel(plotRow, 'Text', 'vs', 'FontColor', T.Text);
+                versus = uilabel(plotRow, 'Text', 'vs', 'FontColor', T.Text);
                 obj.UI.ClassB = uidropdown(plotRow, 'Tag', 'ClassB', 'Items', classes, 'Value', char(shown(2)), ...
                     'Tooltip', 'Second class of the class-score plot', ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setClassPair(obj.ClassPair(1), source.Value)));
                 set([obj.UI.ClassA, obj.UI.ClassB], 'Enable', ...
                     matlab.lang.OnOffSwitchState(any(obj.ViewSpec.Kind == ["coomans", "classScores"])));
+                if ~any(obj.ViewSpec.Kind == ["coomans", "classScores"])
+                    set([obj.UI.ClassA, obj.UI.ClassB], 'Tooltip', ...
+                        'Off: the class-score plot of this model shows every class at once');
+                end
+                obj.UI.PlotSettings = [obj.UI.ClassA, versus, obj.UI.ClassB];
             else
                 plotRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', '1x', 'fit'}, plain{:});
-                uilabel(plotRow, 'Text', 'Residuals vs', 'FontColor', T.Text);
+                versus = uilabel(plotRow, 'Text', 'Residuals vs', 'FontColor', T.Text);
                 obj.UI.ResidualAxis = uidropdown(plotRow, 'Tag', 'ResidualAxis', ...
                     'Items', {'Reference value', 'Sample (row)'}, 'ItemsData', {'reference', 'sample'}, ...
                     'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.residualsAgainst(source.Value)));
+                obj.UI.PlotSettings = [versus, obj.UI.ResidualAxis];
             end
+            obj.addSide(plotRow, row, "plots");
             uibutton(plotRow, 'Text', 'Reset view', 'Tag', 'ResetView', ...
                 'Tooltip', 'Show every point again (or double-click a plot)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.resetView()));
 
-            T.heading(side, 'Method performance (assessMethodPerformance)');
-            if classifier
-                uilabel(side, 'Text', 'For regression models: a classifier has no continuous results.', ...
-                    'WordWrap', 'on', 'FontColor', T.MutedText, 'Tag', 'StudyNote');
-            else
+            if ~classifier
+                % A classifier has no method performance (its view button
+                % is off and says why).
+                obj.addSide(T.heading(side, 'Method performance (assessMethodPerformance)'), heading, "study");
                 obj.Form = patworks.app.internal.SettingsForm(side, ...
                     Callback=@(name, value) obj.guarded(@() obj.onStudyEdited(name, value)), EmptyText="");
                 obj.own(obj.Form);
+                obj.addSide(obj.Form.Panel, 'fit', "study");
             end
 
-            T.heading(side, 'Reports');
+            obj.addSide(T.heading(side, 'Reports'), heading);
             reportGrid = uigridlayout(side, [2 2], 'RowHeight', {row, row}, 'RowSpacing', T.Spacing / 2, plain{:});
+            obj.addSide(reportGrid, 2 * row + T.Spacing / 2);
             texts = ["CV report", "Model report", "Comparison report", "Method report"];
             tags = ["ReportValidation", "ReportModel", "ReportComparison", "ReportMethodPerformance"];
             for k = 1:4
@@ -2747,10 +2767,69 @@ classdef Validation < patworks.app.internal.AppWindow
                 obj.UI.(tags(k)) = uibutton(reportGrid, 'Text', texts(k) + "…", 'Tag', tags(k), ...
                     'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.writeReport(kind)));
             end
+            % What turns the reports that are off on (their tooltips say it in full).
+            obj.UI.ReportHint = uilabel(side, 'Text', '', 'WordWrap', 'on', 'FontColor', T.MutedText, ...
+                'FontSize', T.StatusFontSize, 'Tag', 'ReportHint', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.ReportHint, 'fit', "hint");
             obj.UI.ReportList = uilabel(side, 'Text', '', 'WordWrap', 'on', 'FontColor', T.MutedText, ...
                 'Tag', 'ReportList', 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.ReportList, 'fit');
+            obj.layoutSidebar();
 
             obj.buildPlots();
+        end
+
+        function addSide(obj, handle, height, name)
+            % A sidebar row: shown always (NAME "") or while NAME is shown.
+            if nargin < 4
+                name = "";
+            end
+            obj.Side(end+1) = struct('Handle', handle, 'Height', {height}, 'Shown', string(name));
+        end
+
+        function shown = sidebarShown(obj)
+            % Which named rows of the sidebar belong to the view shown.
+            hint = false;
+            if isfield(obj.UI, 'ReportHint')
+                hint = strlength(string(obj.UI.ReportHint.Text)) > 0;
+            end
+            shown = struct( ...
+                'plots', obj.ViewName ~= "methodPerformance", ...
+                'study', obj.ViewName == "methodPerformance", ...
+                'hint', hint);
+        end
+
+        function layoutSidebar(obj)
+            % The rows shown first, in order, each at its height, then the
+            % row that takes the rest of the height; the hidden rows after
+            % it, at height 0 and not visible (a hidden row between two
+            % shown ones would leave two row spacings of gap).
+            shown = obj.sidebarShown();
+            side = obj.Layout.Sidebar;
+            count = numel(obj.Side);
+            on = true(1, count);
+            for k = 1:count
+                if obj.Side(k).Shown ~= ""
+                    on(k) = shown.(obj.Side(k).Shown);
+                end
+            end
+            order = [find(on), find(~on)];
+            visibleCount = nnz(on);
+            heights = [{obj.Side(on).Height}, {'1x'}, repmat({0}, 1, count - visibleCount)];
+            if ~isequal(side.RowHeight, heights)
+                side.RowHeight = heights;
+            end
+            for r = 1:count
+                place = r + (r > visibleCount);
+                handle = obj.Side(order(r)).Handle;
+                if handle.Layout.Row ~= place
+                    handle.Layout.Row = place;
+                end
+                visible = matlab.lang.OnOffSwitchState(on(order(r)));
+                if handle.Visible ~= visible
+                    handle.Visible = visible;
+                end
+            end
         end
 
         function buildPlots(obj)
@@ -2974,16 +3053,41 @@ classdef Validation < patworks.app.internal.AppWindow
                 if ~strcmp(obj.UI.ResidualAxis.Value, obj.ResidualAxis)
                     obj.UI.ResidualAxis.Value = char(obj.ResidualAxis);
                 end
-                shown = state.Study;
-                if shown.IndependentUnit == ""
-                    shown.IndependentUnit = "none";
+                if obj.ViewName == "methodPerformance"
+                    % Built when first shown; values set from code
+                    % (setStudyOption) show when it is.
+                    shown = state.Study;
+                    if shown.IndependentUnit == ""
+                        shown.IndependentUnit = "none";
+                    end
+                    obj.Form.show("Study", obj.studySpecs(), shown);
                 end
-                obj.Form.show("Study", obj.studySpecs(), shown);
             end
+            % The plot settings with the Prediction view; Reset view also
+            % with Compare.
+            plotHeading = 'Prediction plots';
+            if obj.ViewName ~= "prediction"
+                plotHeading = 'Plots';
+            end
+            if ~strcmp(obj.UI.PlotHeading.Text, plotHeading)
+                obj.UI.PlotHeading.Text = plotHeading;
+            end
+            set(obj.UI.PlotSettings, 'Visible', matlab.lang.OnOffSwitchState(obj.ViewName == "prediction"));
             obj.syncAssessButton();
             held = ~isempty(state.Held);
-            obj.UI.Release.Enable = matlab.lang.OnOffSwitchState(held);
-            obj.UI.Hold.Enable = matlab.lang.OnOffSwitchState(~held || ~obj.isHeldHere(state.Held));
+            heldHere = held && obj.isHeldHere(state.Held);
+            releaseTip = 'Drop the held model (Compare uses Baseline= again)';
+            if ~held
+                releaseTip = 'Off: no model is held (Hold this model first)';
+            end
+            holdTip = ['Hold this model as the baseline of Compare (H); open the window on ' ...
+                'another model with result(app).Restore to compare the two'];
+            if heldHere
+                holdTip = ['Off: this model is the held model; open the window on another model ' ...
+                    'with result(app).Restore to compare the two (Release drops it)'];
+            end
+            set(obj.UI.Release, 'Enable', matlab.lang.OnOffSwitchState(held), 'Tooltip', releaseTip);
+            set(obj.UI.Hold, 'Enable', matlab.lang.OnOffSwitchState(~heldHere), 'Tooltip', holdTip);
             inputs = obj.inputSummary();
             if ~strcmp(obj.UI.Inputs.Text, inputs)
                 set(obj.UI.Inputs, 'Text', char(inputs), 'Tooltip', char(inputs));
@@ -2995,6 +3099,7 @@ classdef Validation < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.Seen.Text, seen)
                 obj.UI.Seen.Text = char(seen);
             end
+            hints = strings(1, 0);
             for k = 1:4
                 tag = ["ReportValidation", "ReportModel", "ReportComparison", "ReportMethodPerformance"];
                 kind = obj.ReportKinds(k);
@@ -3002,9 +3107,18 @@ classdef Validation < patworks.app.internal.AppWindow
                 tip = "Write the " + kind + " report into a new folder";
                 if ~available
                     tip = "Not available: " + why;
+                    hints(end+1) = obj.reportHint(kind, why); %#ok<AGROW>
                 end
                 set(obj.UI.(tag(k)), 'Enable', matlab.lang.OnOffSwitchState(available), 'Tooltip', char(tip));
             end
+            hint = "";
+            if ~isempty(hints)
+                hint = "Reports off · " + strjoin(hints, " · ");
+            end
+            if ~strcmp(obj.UI.ReportHint.Text, hint)
+                set(obj.UI.ReportHint, 'Text', char(hint), 'Tooltip', char(hint));
+            end
+            obj.layoutSidebar();
             list = "No report written";
             if height(obj.Reports) > 0
                 list = strjoin(obj.Reports.Kind + ": " + obj.Reports.Folder, newline);
@@ -3012,6 +3126,36 @@ classdef Validation < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.ReportList.Text, list)
                 obj.UI.ReportList.Text = char(list);
                 obj.UI.ReportList.Tooltip = char(list);
+            end
+        end
+
+        function text = reportHint(obj, kind, why)
+            % What turns an unavailable report on, in a few words (the
+            % tooltip of its button has WHY in full).
+            classifier = obj.Task == "classification";
+            switch kind
+                case "validation"
+                    text = "CV: open with CV=";
+                case "model"
+                    text = "Model: PLS regression only";
+                case "comparison"
+                    if classifier
+                        text = "Comparison: regression only";
+                    elseif isempty(obj.baselineOf(obj.State).Model)
+                        text = "Comparison: Baseline= or Hold (H)";
+                    elseif startsWith(why, "not compared yet")
+                        text = "Comparison: show Compare (2)";
+                    else
+                        text = "Comparison: see its tooltip";
+                    end
+                otherwise
+                    if classifier
+                        text = "Method: regression only";
+                    elseif startsWith(why, "not assessed yet")
+                        text = "Method: Assess (A) in Method performance";
+                    else
+                        text = "Method: see its tooltip";
+                    end
             end
         end
 

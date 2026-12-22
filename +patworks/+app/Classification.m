@@ -2279,16 +2279,14 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function setCurveLegend(obj, handles, labels)
-            % The legend of the curve tile names HANDLES (rebuilt only when they change).
+            % The legend of the curve tile names HANDLES: one legend for
+            % the life of the window, its entries swapped in place (a new
+            % legend costs about a second to build and measure).
             g = obj.Graphics;
             if ~isequal(g.CurveLegend.PlotChildren(:), handles(:))
-                g.CurveLegend = legend(obj.Axes.Curve, handles, labels, 'Location', 'northoutside', ...
-                    'Orientation', 'horizontal', 'Box', 'off', 'AutoUpdate', 'off');
-                patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
-                obj.Graphics = g;
-            else
-                g.CurveLegend.String = labels;
+                g.CurveLegend.PlotChildren = handles;
             end
+            g.CurveLegend.String = labels;
         end
 
         function drawConfusion(obj)

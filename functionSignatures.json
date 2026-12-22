@@ -899,6 +899,18 @@
       {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.WorkflowState.fromFile": {
+    "inputs": [
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseColumns", "kind": "namevalue", "type": ["string"]},
+      {"name": "AxisName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'auto','jcamp','spc','opus','mrspectra','table','text'}"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.app.WorkflowState.accept": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.WorkflowState"]},
@@ -992,6 +1004,12 @@
       {"name": "mode", "kind": "required", "type": ["choices={'deflated','unit-direction','direct-scores','projection'}"]}
     ]
   },
+  "patworks.app.Diagnostics.showExplainSettings": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
+      {"name": "tf", "kind": "ordered", "type": ["logical", "scalar"]}
+    ]
+  },
   "patworks.app.Diagnostics.showComponents": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Diagnostics"]},
@@ -1021,6 +1039,33 @@
       {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
       {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Workbench.importData": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseColumns", "kind": "namevalue", "type": ["string"]},
+      {"name": "AxisName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "AxisUnits", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Method", "kind": "namevalue", "type": ["choices={'auto','jcamp','spc','opus','mrspectra','table','text'}"]},
+      {"name": "DataName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Task", "kind": "namevalue", "type": ["choices={'regression','classification'}"]},
+      {"name": "Response", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.Workbench.openPredict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "newData", "kind": "required"},
+      {"name": "Reference", "kind": "namevalue"},
+      {"name": "Order", "kind": "namevalue"}
+    ]
+  },
+  "patworks.app.Workbench.showView": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Workbench"]},
+      {"name": "view", "kind": "required", "type": ["choices={'summary','script'}"]}
     ]
   },
   "patworks.app.Classification": {
@@ -1152,6 +1197,37 @@
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Validation"]},
       {"name": "what", "kind": "required", "type": ["choices={'reference','sample'}"]}
+    ]
+  },
+  "patworks.app.Predict": {
+    "inputs": [
+      {"name": "fitted", "kind": "required"},
+      {"name": "newData", "kind": "required"},
+      {"name": "Calibration", "kind": "namevalue"},
+      {"name": "CalibrationY", "kind": "namevalue", "type": ["numeric"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Reference", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Order", "kind": "namevalue"},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Chart", "kind": "namevalue", "type": ["choices={'none','ewma','cusum'}"]},
+      {"name": "CV", "kind": "namevalue", "type": ["struct"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "FittedName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "CalibrationName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "CalibrationYName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "ReferenceName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "CVName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "OrderName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Predict.setChart": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Predict"]},
+      {"name": "name", "kind": "required", "type": ["choices={'none','ewma','cusum'}"]}
     ]
   },
   "patworks.metrics.classificationReport": {
@@ -1289,6 +1365,62 @@
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.Model"]},
       {"name": "rule", "kind": "required", "type": ["choices={'lowest','vanDerVoet'}"]}
+    ]
+  },
+  "patworks.app.Compare": {
+    "inputs": [
+      {"name": "data", "kind": "ordered"},
+      {"name": "y", "kind": "ordered", "type": ["numeric", "vector"]},
+      {"name": "Recipes", "kind": "namevalue"},
+      {"name": "RecipeNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "Estimators", "kind": "namevalue", "type": ["string"]},
+      {"name": "Rule", "kind": "namevalue", "type": ["choices={'lowest','vanDerVoet'}"]},
+      {"name": "Response", "kind": "namevalue"},
+      {"name": "Curation", "kind": "namevalue", "type": ["patworks.Curation"]},
+      {"name": "Splits", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Axis", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Test", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "TestY", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "YName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Compare.setGrid": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "name", "kind": "required", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]},
+      {"name": "from", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "to", "kind": "required", "type": ["numeric", "scalar"]},
+      {"name": "count", "kind": "ordered", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Compare.setRule": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "rule", "kind": "required", "type": ["choices={'lowest','vanDerVoet'}"]}
+    ]
+  },
+  "patworks.app.Compare.setEstimators": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "names", "kind": "required", "type": ["string"]}
+    ]
+  },
+  "patworks.app.Compare.selectCandidate": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "recipe", "kind": "required"},
+      {"name": "name", "kind": "ordered", "type": ["choices={'PLS','PCR','LSSVM','KNN'}"]}
+    ]
+  },
+  "patworks.app.Compare.selectRow": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Compare"]},
+      {"name": "row", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
   "patworks.app.VariableSelection": {

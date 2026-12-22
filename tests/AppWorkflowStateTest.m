@@ -549,6 +549,59 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             testCase.verifyEqual(got.d, parts.d, 'The script leaves the original as it was.');
         end
 
+        function scriptReadsTheFileOfFromFile(testCase)
+            % A workflow started from a file: the script begins with the
+            % same reader call and makes every stage from the file again.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "beer part.csv");
+            beer = patworks.datasets.load("beer");
+            rows = 1:30;
+            columns = 1:10:beer.NumVariables;
+            T = [table("s" + string(rows.'), beer.Y(rows, 1), [1:15, 1:15].', ...
+                VariableNames=["SampleID" "Extract" "Batch"]), ...
+                array2table(beer.X(rows, columns), VariableNames=string(beer.Axis(columns)))];
+            writetable(T, file);
+            ws = patworks.app.WorkflowState.fromFile(file, ResponseColumns="Extract", DataName="d");
+            testCase.verifyEqual(ws.Source.Reader, "readTable");
+            testCase.verifyEqual(ws.Source.Options, struct('ResponseColumns', "Extract"));
+            testCase.verifyEqual(ws.Original, patworks.io.readTable(file, ResponseColumns="Extract"));
+            testCase.verifyEqual(ws.Original.Y, beer.Y(rows, 1), 'AbsTol', 1e-12);
+            auto = patworks.app.WorkflowState.fromFile(file, ResponseColumns="auto");
+            testCase.verifyEqual(auto.Source.Options.ResponseColumns, ["Extract" "Batch"], ...
+                '"auto": every numeric column besides the spectra and SampleID.');
+            testCase.verifyEqual(auto.DataName, "beerPart");
+
+            ws = useDefaultSplits(ws);
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            ws = setRecipe(ws, recipe);
+            model = patworks.Pipeline([recipe.Steps, {patworks.regression.PLS(NumComponents=2)}]);
+            cal = ws.Calibration;
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, Scoring="rmse", NJobs=1);
+            ws = setModel(ws, model, Fitted=fit(model, cal, y), CV=cv);
+            code = generateCode(ws);
+            testCase.verifySubstring(code, "d = patworks.io.readTable(""" + ws.Source.File + """, ResponseColumns=""Extract"");");
+            got = runScript(code, []);
+            testCase.verifyEqual(got.d, ws.Original, 'The script reads the file again.');
+            testCase.verifyEqual(got.curated, ws.Data);
+            testCase.verifyEqual(got.splits, ws.Splits);
+            testCase.verifyEqual(got.model, ws.Model);
+            testCase.verifyTrue(isequal(got.fitted, ws.Fitted), 'fitted');
+            testCase.verifyTrue(isequal(got.cv, ws.CV), 'cv');
+
+            % A study reads its own copy of the data, not the file.
+            study = exportStudy(ws, fullfile(folder, "study"));
+            testCase.verifyFalse(contains(fileread(fullfile(study, "study.m")), "patworks.io.readTable"));
+
+            % Without table options importSpectra reads it (no responses).
+            plain = patworks.app.WorkflowState.fromFile(file);
+            testCase.verifyEqual(plain.Source.Reader, "importSpectra");
+            testCase.verifySubstring(generateCode(plain), "[~, beerPart] = patworks.io.importSpectra(");
+            testCase.verifyEmpty(plain.Original.Y);
+            testCase.verifyError(@() patworks.app.WorkflowState.fromFile(fullfile(folder, "none.csv")), ...
+                'patworks:app:ImportFile');
+        end
+
         function scriptReproducesAClassificationWorkflow(testCase)
             iris = patworks.datasets.load("iris");
             d = iris.rows(1:3:150);

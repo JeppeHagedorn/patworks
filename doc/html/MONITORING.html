@@ -24,6 +24,7 @@ refit it on a batch you are still assessing.</p>
 <tr><td>How do the predictions evolve during a run?</td><td>You have time-ordered spectra (and maybe references)</td><td><code>patworks.plot.trajectory(model, D, GroupBy=&quot;Batch&quot;)</code></td></tr>
 <tr><td>Is a bias developing?</td><td>You have check samples with reference values, in time order</td><td><code>plot.trajectory(residuals, Chart=&quot;ewma&quot;)</code>, <code>monitoring.ResidualControlChart</code></td></tr>
 <tr><td>Are new spectra inside the model?</td><td>Per spectrum, against the calibration</td><td><code>patworks.plot.outlierMap(model, D, Calibration=cal)</code></td></tr>
+<tr><td>Which new predictions can I trust, in a window?</td><td>New spectra, the calibration and maybe references: T², Q, range and a residual chart per sample, with reasons</td><td><code>patworks.app.Predict(model, D, Calibration=cal)</code> (<a href="APPS.html#predict">Apps</a>)</td></tr>
 <tr><td>Has a whole batch shifted?</td><td>Per batch: distances, per-variable distribution and mean shifts</td><td><code>monitoring.BatchMonitor</code> then <code>compare</code></td></tr>
 <tr><td>Has the distribution of spectra changed?</td><td>Including changes in the relation between bands</td><td><code>monitoring.kernelTwoSampleTest</code></td></tr>
 <tr><td>What did the run predict, and why?</td><td>Replaying a run with a reference scan and delayed assays</td><td><code>monitoring.replayReferenceRun</code>, <code>traceRunPrediction</code></td></tr>

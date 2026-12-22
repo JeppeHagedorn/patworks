@@ -29,6 +29,11 @@ classdef SettingsForm < handle
     %   Options:
     %       Callback  - function called as FCN(NAME, VALUE) after a change
     %       EmptyText - text shown when no key is shown (show(F, "", [], []))
+    %       Columns   - 1 (default): one option per row; 2: two options
+    %                   side by side per row (label, control, label,
+    %                   control; each row sizes its own labels), half as
+    %                   tall, for a long form in a short sidebar; an odd
+    %                   last option takes its row's width
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -62,6 +67,7 @@ classdef SettingsForm < handle
         Area                    % uigridlayout cell that holds every form
         Forms                   % containers.Map: key -> struct(Grid, Controls, Specs)
         Empty                   % Form shown without a key
+        Columns (1,1) double = 1 % Options side by side per row
     end
 
     methods
@@ -70,9 +76,11 @@ classdef SettingsForm < handle
                 parent
                 options.Callback = []
                 options.EmptyText (1,1) string = "Select or add a step to edit its settings."
+                options.Columns (1,1) double {mustBeMember(options.Columns, [1 2])} = 1
             end
             T = patworks.app.internal.AppTheme;
             obj.Callback = options.Callback;
+            obj.Columns = options.Columns;
             obj.Forms = containers.Map('KeyType', 'char', 'ValueType', 'any');
             obj.Panel = uigridlayout(parent, [2 1], 'RowHeight', {'fit', 0}, 'Padding', [0 0 0 0], ...
                 'RowSpacing', T.Spacing / 2, 'BackgroundColor', T.Sidebar, 'Tag', 'SettingsForm');
@@ -169,42 +177,81 @@ classdef SettingsForm < handle
             % One labelled control per option, in a grid of its own.
             T = patworks.app.internal.AppTheme;
             specs = reshape(specs, 1, []);
-            count = max(1, numel(specs));
-            grid = uigridlayout(obj.Area, [count 2], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
-                'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
-                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
-                'Tag', "Settings:" + key);
+            per = obj.Columns;
+            count = max(1, ceil(numel(specs) / per));
+            if per == 2
+                % A grid per row, so each row's labels take only their
+                % own width and its two controls share the rest.
+                grid = uigridlayout(obj.Area, [count 1], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
+                    'ColumnWidth', {'1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+                    'BackgroundColor', T.Sidebar, 'Visible', 'off', 'Tag', "Settings:" + key);
+                rowGrids = cell(1, count);
+                for r = 1:count
+                    rowGrids{r} = uigridlayout(grid, [1 4], 'ColumnWidth', {'fit', '1x', 'fit', '1x'}, ...
+                        'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+                    rowGrids{r}.Layout.Row = r;
+                    rowGrids{r}.Layout.Column = 1;
+                end
+            else
+                grid = uigridlayout(obj.Area, [count 2], 'RowHeight', repmat({T.RowHeight}, 1, count), ...
+                    'ColumnWidth', {120, '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+                    'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar, 'Visible', 'off', ...
+                    'Tag', "Settings:" + key);
+            end
             rowIndex = numel(obj.Area.RowHeight) + 1;
             obj.Area.RowHeight{rowIndex} = 0;
             grid.Layout.Row = rowIndex;
             grid.Layout.Column = 1;
             controls = struct();
             if isempty(specs)
-                note = uilabel(grid, 'Text', key + " has no settings.", 'FontName', T.FontName, ...
+                parent = grid;
+                if per == 2
+                    parent = rowGrids{1};
+                end
+                note = uilabel(parent, 'Text', key + " has no settings.", 'FontName', T.FontName, ...
                     'FontColor', T.MutedText);
+                note.Layout.Row = 1;
                 note.Layout.Column = [1 2];
             end
-            for spec = specs
+            for index = 1:numel(specs)
+                spec = specs(index);
                 label = spec.Name;
                 if spec.Kind == "power10"
                     label = "log10 " + spec.Name;
                 end
-                uilabel(grid, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
+                row = index;
+                column = 1;
+                parent = grid;
+                alone = false;
+                if per == 2
+                    parent = rowGrids{ceil(index / 2)};
+                    row = 1;
+                    column = 2 * mod(index - 1, 2) + 1;
+                    alone = column == 1 && index == numel(specs);
+                end
+                labelControl = uilabel(parent, 'Text', label, 'FontName', T.FontName, 'FontColor', T.Text);
+                labelControl.Layout.Row = row;
+                labelControl.Layout.Column = column;
                 switch spec.Kind
                     case "choice"
-                        control = uidropdown(grid, 'Items', cellstr(spec.Choices));
+                        control = uidropdown(parent, 'Items', cellstr(spec.Choices));
                     case "flag"
-                        control = uicheckbox(grid, 'Text', '');
+                        control = uicheckbox(parent, 'Text', '');
                     case "position"
-                        control = uieditfield(grid, 'numeric');
+                        control = uieditfield(parent, 'numeric');
                     otherwise
                         limits = spec.Limits;
-                        control = uispinner(grid, 'Limits', limits, 'Step', spec.Step, ...
+                        control = uispinner(parent, 'Limits', limits, 'Step', spec.Step, ...
                             'Value', min(max(0, limits(1)), limits(2)));
                         if spec.Kind == "integer"
                             control.RoundFractionalValues = 'on';
                             control.ValueDisplayFormat = '%d';
                         end
+                end
+                control.Layout.Row = row;
+                control.Layout.Column = column + 1;
+                if alone
+                    control.Layout.Column = [2 4];   % an odd last option: the row's width
                 end
                 set(control, 'Tag', "option:" + spec.Name, 'Interruptible', 'off', ...
                     'ValueChangedFcn', @(source, ~) obj.onEdited(source, spec));
