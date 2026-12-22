@@ -8,8 +8,8 @@ Each name links to its source, whose help text has the full description, the opt
 
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
-| [`exportBundle`](../../+patworks/+io/exportBundle.m) | function | Export fitted Python and Java models with MATLAB verification rows | `Metadata`, `ModelID`, `AbsTol`, `RelTol`, `CalibrationX`, `CalibrationMetadata`, `Confidence`, `AllowTrainingData`, and 1 more |
-| [`exportModel`](../../+patworks/+io/exportModel.m) | function | Write a fitted model as standalone Python or Java source | `CalibrationX`, `CalibrationMetadata`, `Confidence`, `AllowTrainingData`, `AllowNonconvergedEM` |
+| [`exportBundle`](../../+patworks/+io/exportBundle.m) | function | Export fitted Python and Java models with MATLAB verification rows | `Metadata`, `ModelID`, `AbsTol`, `RelTol`, `CalibrationX`, `CalibrationMetadata`, `LimitMethod`, `Confidence`, and 2 more |
+| [`exportModel`](../../+patworks/+io/exportModel.m) | function | Write a fitted model as standalone Python or Java source | `CalibrationX`, `CalibrationMetadata`, `LimitMethod`, `Confidence`, `AllowTrainingData`, `AllowNonconvergedEM` |
 | [`FeatureSchema`](../../+patworks/+io/FeatureSchema.m) | class | Check that new spectra have the calibration axis, order and units | `Alignment`, `AxisTolerance` |
 | [`importSpectra`](../../+patworks/+io/importSpectra.m) | function | Read spectra from a table, JCAMP-DX, SPC, OPUS or MRSpectra file | `Metadata`, `Method`, `MissingVariables`, `PeakTables`, `Block`, `SingleChannel`, `SortByTime`, `MaxBytes`, and 1 more |
 | [`readJCAMP`](../../+patworks/+io/readJCAMP.m) | function | Read JCAMP-DX infrared, Raman and UV-Vis spectra | `PeakTables`, `MaxBytes` |

@@ -548,9 +548,8 @@ everywhere. The tools differ only in the limit they compare it with:</p>
 <tr><td><code>patworks.plot.outlierMap</code>, <code>patworks.plot.distances</code></td><td>the prediction limit for every row (<code>Info.T2Limit</code>; <code>Info.T2CalibrationLimit</code> reported, not drawn)</td><td>all rows, calibration included: a calibration row between the two limits is not flagged here</td></tr>
 <tr><td><code>patworks.plot.scores</code>, <code>scoreEllipse</code>, inspector score views</td><td>prediction limit of the two plotted components, 2(N²−1)/(N(N−2))·F⁻¹(C; 2, N−2)</td><td>the ellipse of one component pair</td></tr>
 <tr><td><code>latentDiagnostics</code>, <code>createLatentDiagnosticsPlot</code></td><td>empirical C-percentile of the calibration T² at each component count</td><td>descriptive, no distributional claim</td></tr>
-<tr><td><code>assess</code> of an exported Python or Java model (<code>exportModel</code>, <code>exportBundle</code> with <code>CalibrationX</code>)</td><td>empirical C-percentile of the calibration T²; Q and leverage likewise</td><td>every row passed; can flag more or fewer new rows than the prediction limit, most differently with few calibration spectra (<a href="HANDOFF_EXPANSION.html">Handoff</a>)</td></tr>
+<tr><td><code>assess</code> of an exported Python or Java model (<code>exportModel</code>, <code>exportBundle</code> with <code>CalibrationX</code>)</td><td><code>LimitMethod=&quot;parametric&quot;</code>: the prediction limit, with the Jackson-Mudholkar limit for Q; <code>&quot;percentile&quot;</code> (default): empirical C-percentile of the calibration T² and Q. Leverage: percentile with both</td><td>every row passed; the percentiles can flag more or fewer new rows than the prediction limit, most differently with few calibration spectra (<a href="HANDOFF_EXPANSION.html">Handoff</a>)</td></tr>
 <tr><td><em>Q and T² by components</em> in <code>patworks.app.Explore</code> (PCA) and <code>patworks.app.Diagnostics</code> (PLS, PCR)</td><td>the prediction limit with a components, a(N²−1)/(N(N−a))·F⁻¹(C; a, N−a), at each count a (RobustPLS in Diagnostics: the calibration percentile)</td><td>the selected row, calibration included</td></tr>
-<tr><td><code>assess</code> of exported Python and Java code (<code>exportModel</code> with <code>CalibrationX</code>)</td><td>empirical C-percentile of the calibration T² (Q and leverage too)</td><td>the new row passed</td></tr>
 <tr><td><code>RobustPLS</code> in <code>sampleDiagnostics</code>, <code>RobustPCA.diagnostics</code></td><td>robust score distance against √χ²⁻¹(C; A) (<code>sampleDiagnostics</code> reports its square)</td><td>robust distances, not Hotelling's T²</td></tr>
 </tbody>
 </table>
@@ -576,16 +575,18 @@ samples each):</p>
 <tr><td>20</td><td>95 %</td><td>88 %</td><td>85 %</td><td>68 %</td></tr>
 </tbody>
 </table>
-<p>The last column is the rule of <code>latentDiagnostics</code> and of exported <code>assess</code>
-functions. The same spectrum can therefore be inside the limits in a window
-and flagged by the exported code, mostly with small calibration sets. State
-the rule with the result, and when the joint rate matters set the limits on
+<p>The last column is the rule of <code>latentDiagnostics</code> and of <code>assess</code> functions
+exported with <code>LimitMethod=&quot;percentile&quot;</code> (the default). The same spectrum can
+then be inside the limits in a window and flagged by the exported code, mostly
+with small calibration sets; <code>LimitMethod=&quot;parametric&quot;</code> exports the limits of
+the window. State the rule with the result, and when the joint rate matters set the limits on
 independent good samples or raise <code>Confidence</code> (0.975 per limit gives about
 95 % jointly with a large calibration set).</p>
 <p>When no residual variation is left in the calibration rows (as many
 components as the data have directions) a parametric limit is NaN. The
 detectors' <code>predict</code> then warns with <code>patworks:outliers:UndefinedDecision</code>:
-its label 1 does not mean that the sample is inside.</p>
+its label 1 does not mean that the sample is inside. An export with
+<code>LimitMethod=&quot;parametric&quot;</code> stops with <code>patworks:io:ExportLimit</code>.</p>
 <h3 id="cooks-distance">Cook's distance</h3>
 <p>For a least-squares design of rank r with n − r residual degrees of freedom,
 residual e_iq, leverage h_ii and residual variance s²_q of response q:</p>

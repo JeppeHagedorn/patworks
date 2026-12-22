@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1385 identifiers (1349 errors, 38 warnings).
+build: 1386 identifiers (1350 errors, 38 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -713,12 +713,13 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:io:AxisMismatch` | error | All stacked spectra must have identical coordinates and axis units. Read the files separately and resample them onto a common axis (patworks.adaptation.XAxisInterpolator). *(+3 other messages)* | `patworks.io.internal.instrumentRead`, `patworks.io.internal.jcampParse`, `patworks.io.readMRSpectra`, `patworks.io.readSPC` |
 | `patworks:io:BlockMismatch` | error | Automatic OPUS selection resolved different named blocks across files; select Block explicitly. | `patworks.io.internal.instrumentRead` |
 | `patworks:io:DuplicateFeatures` | error | Feature labels must be unique. | `patworks.io.FeatureSchema` |
-| `patworks:io:ExportCalibration` | error | Supply CalibrationX with CalibrationMetadata or Confidence. *(+2 other messages)* | `patworks.io.internal.exportDomain` |
+| `patworks:io:ExportCalibration` | error | Supply CalibrationX with CalibrationMetadata, Confidence or LimitMethod. *(+2 other messages)* | `patworks.io.internal.exportDomain` |
 | `patworks:io:ExportCalibrationMissing` | error | *(built at run time)* | `patworks.io.internal.exportDomain` |
 | `patworks:io:ExportDomain` | error | Domain checks require terminal PLS, PCR or PCA. *(+5 other messages)* | `patworks.io.internal.exportDomain` |
 | `patworks:io:ExportExists` | error | Choose a new file. The destination already exists. *(+2 other messages)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
 | `patworks:io:ExportExtension` | error | Choose a .py or .java file. | `patworks.io.internal.writeModel` |
 | `patworks:io:ExportFolder` | error | Choose an existing destination folder. *(+1 other message)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
+| `patworks:io:ExportLimit` | error | *(built at run time)* | `patworks.io.internal.exportDomain` |
 | `patworks:io:ExportName` | error | Choose a Java class name such as BeerModel.java. *(+1 other message)* | `patworks.io.internal.writeModel` |
 | `patworks:io:ExportProbes` | error | Probes must be finite. NaN marks a missing channel only after a leading FittedImputer. *(+5 other messages)* | `patworks.io.exportBundle` |
 | `patworks:io:ExportWrite` | error | Could not create source in the destination folder. *(+6 other messages)* | `patworks.io.exportBundle`, `patworks.io.internal.writeModel` |
