@@ -15,9 +15,10 @@ info = patworks.io.exportModel(model, "beer_model.py", CalibrationX=cal.X);
 disp(info.Operation)   % predict
 ```
 
-`"BeerModel.java"` writes Java: the file name is the class name, so
-capitalise it. The file must be new. Export the whole fitted pipeline: the
-code then takes raw spectra (a `double` row in calibration channel order).
+Python then uses `import beer_model`. `"BeerModel.java"` writes Java: the
+file name is the class name, so capitalise it. The file must be new. Export
+the whole fitted pipeline: the code then takes raw spectra (a `double` row
+in calibration channel order).
 
 `CalibrationX` adds `assess` (output, T2, Q and leverage with limits and
 flags) to a final PLS, PCR or PCA. Give the raw training matrix (`cal.X`,
@@ -43,9 +44,12 @@ bundle = patworks.io.exportBundle(gapModel, "beer_bundle", probes, ...
 assert(bundle.MissingInputs)   % NaN is accepted
 ```
 
-The new folder holds `Calibration.py`, `Calibration.java`, the probes with
-MATLAB's outputs, `manifest.json`, a README and two check programs. The
-receiver confirms sender and `ModelID`, then runs in that folder:
+For PCA end the recipe with `patworks.decomposition.PCA(NumComponents=3)` and
+leave out `cal.Y`. Omit the imputer if there are no gaps.
+
+The folder must be new. It holds `Calibration.py`, `Calibration.java`, the
+probes with MATLAB's outputs, `manifest.json`, a README and two check
+programs. The receiver confirms sender and `ModelID`, then runs there:
 
 ```sh
 python -I -B verify.py
@@ -55,35 +59,45 @@ java -cp . Verify
 
 Python 3.8 or JDK 8, or later, suffices. A mismatch exits with an error. A pass
 means the code agrees with MATLAB on the probes, not that the model is
-accurate. Calls:
+accurate.
+
+## Call the code
 
 ```python
 import Calibration
 meta = {"XAxis": axis, "XAxisUnits": "nm"}   # only with a FeatureSchema
 result = Calibration.assess(row, meta)
-print(result["output"], result["t2_flag"], result["q_flag"])
+print(result["output"], result["t2"], result["t2_limit"], result["t2_flag"])
 ```
 
-`predict(row, meta)` gives the outputs only. PCA has `transform`, SVM-DA
-`decision` and `classify`. Without a schema omit `meta`.
+```java
+Calibration.Metadata meta = new Calibration.Metadata(null, axis, "nm", null);
+Calibration.Assessment a = Calibration.assess(row, meta);
+System.out.println(a.output[0] + " " + a.t2 + " " + a.t2Limit + " " + a.t2Flag);
+```
+
+`q` and `leverage` have the same three entries. `predict(row, meta)` gives
+the outputs only; PCA has `transform` instead, SVM-DA `decision` and
+`classify`. Without a schema omit `meta`.
 
 ## What can be exported
 
 | Part | Exported | Refused |
 | --- | --- | --- |
 | Model | PLS, PCR, PCA, MLR, SVR, LS-SVM, SVM-DA | PLS-DA, SIMCA, robust, kernel and local PLS, trees, networks, ensembles; single-precision PLS |
-| Step | row-wise preprocessing, scaling, variable selectors, a leading `FeatureSchema` | instrument transfer, filters across samples, smoothing re-tuned for each spectrum |
+| Step | row-wise preprocessing, PCA scores, scaling, variable selectors, a leading `FeatureSchema` | instrument transfer, filters across samples, smoothing re-tuned for each spectrum |
 
 An unsupported part stops the export (`patworks:io:UnsupportedExport`); no
 step is skipped. Try the export before you settle on a recipe.
 
 ## Gaps
 
-- Exported code has no TSR or PMP. NaN is accepted only when the pipeline
+- Exported code has no TSR, PMP or EM. NaN is accepted only when the pipeline
   starts with a `FittedImputer` (a `FeatureSchema` may precede it) with
   `Strategy` `"mean"`, `"median"` or `"constant"`; `"interpolate"` is refused.
-- An exported `MissingX="em"` model rejects NaN. One that did not converge
-  is refused unless `AllowNonconvergedEM=true`: refit another way first.
+- An exported `MissingX="em"` model rejects NaN: refit with the imputer and
+  validate again, since predictions change. One that did not converge is
+  refused unless `AllowNonconvergedEM=true`.
 - Inf is always rejected.
 - Leave the training NaN in `CalibrationX` for such an imputer pipeline or
   an EM model outside a pipeline.

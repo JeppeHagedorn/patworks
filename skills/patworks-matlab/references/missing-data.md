@@ -52,9 +52,19 @@ estimates. `crossValidate` keeps such folds and records `EMConverged`;
 
 A `Pipeline` passes NaN only when its first step (after a `FeatureSchema`)
 is a `FittedImputer` or a PCA, PLS or PLSDA with `MissingX="em"`. SNV and
-other steps reject NaN: put them after the imputer. If the model will leave
-MATLAB, choose the imputer: exported code has no TSR, PMP or EM
-([exporting](exporting.md)).
+other steps reject NaN: put them after the imputer.
+
+```matlab
+recipe = patworks.Pipeline({patworks.preprocessing.FittedImputer(Strategy="mean"), ...
+    patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)});
+filled = fit(recipe,x,cal.Y);   % learns the fill values of the training rows
+yhat = predict(filled,z);       % gaps in new spectra get the same fill
+assert(all(isfinite(yhat)))
+```
+
+If the model will leave MATLAB, choose this imputer with `Strategy` `"mean"`,
+`"median"` or `"constant"`: `"interpolate"`, TSR, PMP and EM filling cannot be
+exported ([exporting](exporting.md)). NaN marks a gap; Inf is refused.
 
 ## Reference values are missing
 

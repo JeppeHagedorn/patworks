@@ -43,7 +43,8 @@ an empty one (`importData(wb, file)` reads spectra).
 New data: `openPredict(wb, newData)` or `patworks.app.Predict(fitted,
 newData, Calibration=cal)` flags rows by T², Q (PLS, PCR, RobustPLS) and
 calibration range; without `Calibration=` these checks are skipped.
-`Reference=` adds RMSEP. Predict, Validation and the Workbench Summary show
+`Reference=` adds RMSEP and RPDP (`RMSE` and `RPD` in the result's
+`Statistics`). Predict, Validation and the Workbench Summary show
 RPD as SD/RMSE.
 
 ## The same chain by script: WorkflowState

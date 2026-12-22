@@ -15,6 +15,7 @@ edited by hand: when one fails, correct the skill and regenerate it.
 | 2 | One module per task, template in the router | 17 scripts; median 14.9 thousand characters read. First execution in CI: 13 of 16 checked tasks passed; the transfer probe ran but its transfer step was an identity. |
 | 3 | Text joining rule, lab-join example made runnable, transfer example added | The 3 failed tasks and the probe regenerated (the report task twice). |
 | 4 | `apps` module (Data and Preprocessing windows) routed from the router | New task `appsHeadless`, written twice: the first read `preprocessing` as well (14.9 thousand characters), the second only the router and `apps` (10.8 thousand). Both drove the windows hidden and called no `pick`; both commented the cut range as kept rather than removed (the calls are right). |
+| 5 | `exporting` module | Five export requests answered by reading only, no scripts stored and nothing executed. No call used a name that does not exist, but the Java call, the `assess` keys and the PCA recipe were guessed or left out. `exporting` now shows them. |
 
 ## What the failures changed in the skill
 

@@ -33,7 +33,9 @@ falling. Prefer the start of the plateau to the exact minimum:
 `ScoreTolerance=0.02` picks the fewest LVs whose RMSECV is within 0.02
 (response units, not a fraction) of the best. If
 `search.AtUpperComponentLimit` is true, increase `maxComponents`.
-`@(~) []` is the factory for no preprocessing.
+`@(~) []` is the factory for no preprocessing. `Scoring="rpd"` ranks by RPD
+(SD/RMSE); with one response it picks the same LVs as RMSECV. `BestScore`,
+`PooledScore` and `ScoreTolerance` are then in RPD units.
 `search.BestCV.OutOfFoldPredictions` holds the chosen model's
 cross-validated predictions.
 

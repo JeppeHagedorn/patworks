@@ -50,10 +50,32 @@ eval(modelCode);   % model, fitted, cv
 isequal(fitted, m.Fitted)   % true
 ```
 
-The curve marks aids; nothing is chosen until you apply one. In Compare,
-`runCrossValidation(app)` ranks and `selectRow(app, 1)` takes the best
-(until then `Recipe`, `Model`, `Fitted` and `CV` are `[]`). Model and
+The curve marks aids; nothing is chosen until you apply one. Model and
 Compare show RPD as SD/RMSE.
+
+## Compare: name the candidates
+
+`Recipes=` takes unfitted preprocessing Pipelines (`[]` for none; default
+five recipes), `Estimators=` the models: `"PLS"` (default), `"PCR"`,
+`"LSSVM"`, `"KNN"`. Every recipe meets every model.
+
+```matlab
+snv = patworks.Pipeline({patworks.preprocessing.SNV()});
+app = patworks.app.Compare(d, Recipes={[], snv}, Estimators=["PLS" "PCR"], ...
+    Splits=splits, Visible="off");
+runCrossValidation(app);   % ranks: app.Leaderboard has RMSECV and RPDCV
+selectRow(app, 1);   % the best; before this Recipe, Model, Fitted, CV are []
+best = result(app);
+close(app)
+pr = patworks.app.Predict(best.Fitted, d.role("test"), Calibration=cal, Visible="off");
+flags = result(pr).Flags;
+close(pr)
+```
+
+At the screen, `best = patworks.app.Compare.pick(d)` waits for **Use
+candidate**.
+
+## Explore and Classification
 
 ```matlab
 app = patworks.app.Explore(d, Visible="off");

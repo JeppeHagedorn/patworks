@@ -14,7 +14,7 @@ cross-validated error, not by eye. Steps live in `patworks.preprocessing`.
 | Noise | `SavGol(Window=11, PolyOrder=2)` | no |
 | Offset or sloping baseline, overlapping bands | `SavGol(Window=15, PolyOrder=2, Derivative=1)` | no |
 | Curved baseline under peaks (Raman) | `AsLS(Lambda=1e5, Asymmetry=0.01)` | no |
-| An uninformative range | `RangeSelector(Start=400, End=1328)` (axis values, not column numbers) | no |
+| An uninformative range | `RangeSelector(Start=400, End=1328)` (axis values with a `SpectralData`; column numbers with a bare matrix) | no |
 | Column means | `MeanCenter()` | yes |
 | Variables in different units | `StandardScaler()` | yes |
 

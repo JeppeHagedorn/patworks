@@ -197,6 +197,22 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyEmpty(other.Selected);
         end
 
+        function leaderboardHeadersFitTheirColumns(testCase)
+            % Headers are bold 12 px. In the gallery renders a header with
+            % 10.7 px to spare was cut ("RMSE…") and one with 14.9 px was
+            % not; "RPDCV (SD/RMSE)" must show its denominator. The fixed
+            % columns leave room for Recipe and Status at 1024 px.
+            app = testCase.launch(beer());
+            shown = control(app, 'Leaderboard');
+            fixed = find(cellfun(@isnumeric, shown.ColumnWidth));
+            testCase.verifyNumElements(fixed, 8);
+            for k = reshape(fixed, 1, [])
+                header = string(shown.ColumnName{k});
+                testCase.verifyGreaterThanOrEqual(shown.ColumnWidth{k}, boldWidth(header) + 14.9, header);
+            end
+            testCase.verifyLessThanOrEqual(sum([shown.ColumnWidth{fixed}]), 484);
+        end
+
         function rpdOfRepeatedSplitsUsesTheScoredPairs(testCase)
             % These splits score 15 rows twice and 5 once
             % (35 pairs): RPDCV uses the pairs RMSECV uses, as the code does.
@@ -463,6 +479,16 @@ function [X, axisValues, y] = exampleData()
     X = y .* exp(-((axisValues - 1500) / 120) .^ 2) + ...
         (0.5 + 0.3 * cos(sample)) .* exp(-((axisValues - 1900) / 80) .^ 2) + ...
         0.02 * sample + 1e-3 * sin(3 * sample) .* (axisValues - 1100) / 1200;
+end
+
+function width = boldWidth(text)
+    % Width in pixels of TEXT in 12 px Helvetica Bold (Arial and Liberation
+    % Sans have the same metrics), from its published character widths.
+    letters = '#MRCESVBPDodelcaui s²()/';
+    units = [556 833 722 722 667 667 667 722 667 722 611 611 556 278 556 556 611 278 278 556 333 333 333 278];
+    [known, at] = ismember(char(text), letters);
+    assert(all(known), "Add the character widths of " + text);
+    width = 12 * sum(units(at)) / 1000;
 end
 
 function counter = newCounter()

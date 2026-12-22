@@ -184,8 +184,13 @@ All notable changes to **PATworks** are documented in this file.
   mistaken for (`notModules`). `SkillExamplesTest` no longer limits the
   skill's total size: a task reads only the router and one or two modules,
   so the total does not measure the cost of a task. The limits per file
-  and for the router with two modules stay.
-- The `patworks-matlab` router is about 3,500 characters instead of 6,100:
+  and for the router with two modules stay. The skill now shows how to
+  build a `FittedImputer` pipeline (and which strategies can be exported),
+  how to call the exported code from Python and Java, how to name the
+  recipes and models Compare ranks and pass the winner to Predict, and
+  `Scoring="rpd"` in `plsPathSearch`; `RangeSelector` limits are axis values
+  only when the data has an axis.
+- The `patworks-matlab` router is about 3,700 characters instead of 6,100:
   it states that it is for analysis scripts (source maintenance is
   `patworks-dev`), routes to every module and names the three companion
   skills, and replaces the long script template with a short runnable
@@ -206,7 +211,8 @@ All notable changes to **PATworks** are documented in this file.
   candidate is scored on the same rows, so they compare directly); the
   table shows `RPDCV (SD/RMSE)` in place of the LVs column, writes a
   component count as "4 LV" and shortens "done (lowest RMSECV)" to
-  "done (min)", and the sidebar gives RPDC, RPDCV and RPDP. The Workbench
+  "done (min)", its headers are no longer cut (RMSECV was "RMSE…"), and
+  the sidebar gives RPDC, RPDCV and RPDP. The Workbench
   Summary gives the ratios with the model and, under the Validation
   statistics, the reference SD and RPD per cohort. The generated code of
   each window reproduces the new columns; a `Restore` or workflow saved
