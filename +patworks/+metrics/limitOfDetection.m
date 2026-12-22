@@ -61,6 +61,13 @@ function result=limitOfDetection(model,X,Y,options)
     %       residual SD of SIMCA (Wold 1978, Technometrics 20, 397-405).
     %       Blank residuals are averaged
     %       over all their entries.
+    %       Alpha and Beta hold for a sample judged detected above LOD/2
+    %       (Alpha = Beta), when the model is unbiased at low levels, the
+    %       errors are normal and independent and the noise variance is
+    %       right. A noise SD that is too small raises both error rates:
+    %       check them on independent blanks and low-level samples. LODMin
+    %       to LODMax spans the sample backgrounds; it is not a confidence
+    %       interval.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -112,9 +119,10 @@ function result=limitOfDetection(model,X,Y,options)
     r=sum(d>max(size(centeredScores))*eps(max(d,[],'omitnan')));
     leverage=sum(U(:,1:r).^2,2);
     multiplier=options.Multiplier;
-    % k = z_(1-alpha) + z_(1-beta), with z_p = -sqrt(2)*erfcinv(2p) the
-    % standard normal quantile (3.29 for alpha = beta = 0.05).
-    if isempty(multiplier),multiplier=-sqrt(2)*(erfcinv(2*(1-options.Alpha))+erfcinv(2*(1-options.Beta)));end
+    % k = z_(1-alpha) + z_(1-beta), with z_(1-p) = sqrt(2)*erfcinv(2p) the
+    % upper standard normal quantile (k = 3.29 for alpha = beta = 0.05).
+    % Forming 1-p first would lose a small p to rounding.
+    if isempty(multiplier),multiplier=sqrt(2)*(erfcinv(2*options.Alpha)+erfcinv(2*options.Beta));end
     if ~isscalar(multiplier) || ~isfinite(multiplier) || multiplier<=0
         error('patworks:metrics:LODMultiplier','The specified or probability-derived multiplier must be positive and finite.');
     end

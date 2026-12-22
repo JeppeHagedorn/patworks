@@ -54,6 +54,10 @@ function result = randomizationTest(observed, predictionA, predictionB, options)
     %       does not say the difference matters in practice (look at
     %       Difference and the scores). Models tuned on the same held-out
     %       samples are compared optimistically.
+    %       The test assumes that swapping the two predictions of a unit is
+    %       equally likely under the null; equal mean errors alone are not
+    %       enough (rare large errors of one model can give a small p-value
+    %       although both have the same expected RMSE).
     %       Reference: van der Voet (1994), Chemom. Intell. Lab. Syst. 25,
     %       313-323. Guide: docs/UNCERTAINTY.md.
     %
@@ -88,12 +92,18 @@ function result = randomizationTest(observed, predictionA, predictionB, options)
     end
     [n, q] = size(y);
 
+    % Losses in units of a power of two per response, so that squaring very
+    % large or small errors cannot give Inf or 0 (and a wrong p-value).
+    errorA = a - y;
+    errorB = b - y;
+    [~, exponent] = log2(max(max(abs(errorA), abs(errorB)), [], 1));
+    unit = pow2(exponent - 1);
     if options.Loss == "squared"
-        lossA = (a - y).^2;
-        lossB = (b - y).^2;
+        lossA = (errorA ./ unit).^2;
+        lossB = (errorB ./ unit).^2;
     else
-        lossA = abs(a - y);
-        lossB = abs(b - y);
+        lossA = abs(errorA ./ unit);
+        lossB = abs(errorB ./ unit);
     end
     difference = lossB - lossA;
 
@@ -166,7 +176,13 @@ function result = randomizationTest(observed, predictionA, predictionB, options)
     if options.Loss == "squared"
         scoreA = sqrt(scoreA);
         scoreB = sqrt(scoreB);
+        statistic = statistic .* unit;      % once more below: unit^2
+        nullValues = nullValues .* unit;
     end
+    statistic = statistic .* unit;
+    nullValues = nullValues .* unit;
+    scoreA = scoreA .* unit;
+    scoreB = scoreB .* unit;
     result = struct('PValue', pValue, 'Difference', statistic, ...
         'ScoreA', scoreA, 'ScoreB', scoreB, 'NumSamples', n, 'NumUnits', m, ...
         'NumPermutations', numPatterns, 'Exact', exact, 'Null', nullValues, ...
