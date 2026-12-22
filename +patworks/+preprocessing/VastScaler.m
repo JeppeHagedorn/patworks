@@ -28,7 +28,9 @@ classdef VastScaler < patworks.preprocessing.internal.ColumnAffine
     %       (Hyndman and Fan type 7, as numpy's default). "level" divides
     %       by the mean, so a variable with a negative mean changes sign;
     %       "vast" divides by SD^2/mean, likewise signed, and a variable
-    %       with mean 0 gets divisor 1. Any divisor of exactly 0 becomes 1.
+    %       with mean 0 gets divisor 1. Any divisor of 0 becomes 1,
+    %       also the "sample-std", "iqr" or "vast" divisor of a constant
+    %       variable, which is computed as about eps.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -107,6 +109,10 @@ classdef VastScaler < patworks.preprocessing.internal.ColumnAffine
                     end
                 otherwise
                     scale = ones(1, p);
+            end
+            if ismember(obj.Scaling, ["sample-std", "iqr", "vast"])
+                % Repeated decimals have a computed spread of about eps.
+                scale(all(X == X(1, :), 1)) = 0;
             end
             obj = obj.setAffine(center, scale);
         end

@@ -54,6 +54,53 @@ classdef ConstantChannelScalingTest < matlab.unittest.TestCase
                 reference.predict(Xnew), AbsTol=1e-6);
         end
 
+        function leastSquaresModelsDoNotCountConstantChannels(testCase)
+            % Centring with the rounded mean left columns of about 1e-13,
+            % which raised the rank and got coefficients of their own.
+            [X, y] = trainingData();
+            dead = repmat(37.3:7.1:1100, size(X, 1), 1);
+            p = size(X, 2);
+            for autoscale = [false true]
+                model = fit(patworks.regression.MLR(Scale=autoscale), [X, dead], y);
+                testCase.verifyEqual(model.Rank, p);
+                expected = [ones(size(X, 1), 1), X] \ y;
+                testCase.verifyEqual(model.Coef(1:p), expected(2:end).', AbsTol=1e-10);
+                testCase.verifyEqual(model.Coef(p + 1:end), zeros(1, size(dead, 2)), AbsTol=1e-12);
+                testCase.verifyEqual(fit(patworks.regression.PCR(NumComponents=2, ...
+                    Scale=autoscale), [X, dead], y).Rank, p);
+            end
+        end
+
+        function preprocessingScalersKeepConstantChannels(testCase)
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                {'patworks:preprocessing:ConstantFeatures', 'patworks:adaptation:ConstantTarget', ...
+                'patworks:adaptation:ConstantSource'}));
+            X = trainingData();
+            [n, p] = size(X);
+            dead = deadChannels(n);
+            count = size(dead, 2);
+            scalers = {patworks.preprocessing.VastScaler(Scaling="sample-std"), ...
+                patworks.preprocessing.VastScaler(Scaling="iqr"), ...
+                patworks.preprocessing.VastScaler(Scaling="vast"), ...
+                patworks.preprocessing.ParetoScaler(), ...
+                patworks.preprocessing.BlockScaler(VariableGroups=[ones(1, p), 2*ones(1, count)]), ...
+                patworks.preprocessing.FeatureModeScaler(Scaling="sample-std")};
+            for k = 1:numel(scalers)
+                fitted = fit(scalers{k}, [X, dead]);
+                testCase.verifyEqual(reshape(fitted.Scale(p + 1:end), 1, []), ones(1, count), ...
+                    class(scalers{k}));
+            end
+            % Constant within each group, at another level per group.
+            groups = 1 + mod((1:n).', 2);
+            grouped = fit(patworks.preprocessing.GroupCenter(PooledScale=true), [X, dead.*groups], [], ...
+                Metadata=struct('GroupLabels', groups));
+            testCase.verifyEqual(grouped.Scale(p + 1:end), ones(1, count));
+            transfer = fit(patworks.adaptation.SpectralSpaceTransform(NumComponents=1, WithStd=true), ...
+                [X, dead], [], Metadata=struct('XSource', [1.1*X, 1.7*dead]));
+            testCase.verifyEqual(transfer.TargetStd(p + 1:end), ones(1, count));
+            testCase.verifyEqual(transfer.SourceStd(p + 1:end), ones(1, count));
+        end
+
         function supportVectorClassifiersIgnoreConstantChannels(testCase)
             [X, y] = trainingData();
             labels = double(y > median(y));

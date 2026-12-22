@@ -116,6 +116,7 @@ classdef FeatureModeScaler < patworks.Transformer
                             'Each feature level needs at least two calibration entries.');
                     end
                     obj.Scale = std(fibers, 0, 2);
+                    obj.Scale(all(fibers == fibers(:, 1), 2)) = 0;   % computed as about eps
                 case "poisson"
                     obj.Scale = sqrt(abs(mean(fibers, 2)));
                 otherwise

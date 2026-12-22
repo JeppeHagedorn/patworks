@@ -85,7 +85,12 @@ classdef GroupCenter < patworks.Transformer
             obj.GroupCounts = accumarray(codes, 1, [nGroups, 1]);
             obj.GroupMeans = zeros(nGroups, size(X, 2));
             for i = 1:nGroups
-                obj.GroupMeans(i, :) = mean(X(codes == i, :), 1);
+                rows = X(codes == i, :);
+                obj.GroupMeans(i, :) = mean(rows, 1);
+                % The mean of repeated decimals is rounded, which would
+                % give a constant channel a pooled SD of about eps.
+                constant = all(rows == rows(1, :), 1);
+                obj.GroupMeans(i, constant) = rows(1, constant);
             end
             obj.Centroid = mean(obj.GroupMeans, 1);
 

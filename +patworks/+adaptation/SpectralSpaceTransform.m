@@ -128,8 +128,9 @@ classdef SpectralSpaceTransform < patworks.Transformer
             if obj.WithStd
                 obj.TargetStd = std(X, 1, 1);
                 obj.SourceStd = std(source, 1, 1);
-                targetZero = obj.TargetStd == 0;
-                sourceZero = obj.SourceStd == 0;
+                % The computed SD of repeated decimals is about eps, not 0.
+                targetZero = obj.TargetStd == 0 | all(X == X(1, :), 1);
+                sourceZero = obj.SourceStd == 0 | all(source == source(1, :), 1);
                 if any(targetZero)
                     warning('patworks:adaptation:ConstantTarget', ...
                         'Constant target-variable standard deviations are set to one.');

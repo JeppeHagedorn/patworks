@@ -642,7 +642,8 @@ VisuShrink (`Threshold="visu"`) smooths more.
   `patworks:preprocessing:FlatSpectrum`; SubsetSNV and
   CenteredVectorNormalizer follow `ZeroScale`.
 - **Exact zeros.** Derivatives are exactly 0 for a flat spectrum (unless
-  `PaddingMode="constant"`), and an odd derivative is exactly 0 at the ends
+  `PaddingMode="constant"`, or `NorrisWilliamsDerivative` has `GapSize=1`,
+  whose weights do not sum to zero), and an odd derivative is exactly 0 at the ends
   that `"mirror"` padding reflects. `LinearBaseline` and `SplineBaseline` are
   exactly 0 at their anchors. A scaler then leaves these channels unscaled
   instead of scaling rounding noise to unit variance.

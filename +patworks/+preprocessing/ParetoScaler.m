@@ -61,7 +61,9 @@ classdef ParetoScaler < patworks.preprocessing.internal.ColumnAffine
                 mu = zeros(1, size(X, 2));
             end
             scale = std(X, 1, 1) .^ obj.P;
-            zeroScale = abs(scale) <= 1e-8;
+            % A repeated value far above 1 has a computed SD above that bound.
+            constant = all(X == X(1, :), 1) & obj.P > 0;
+            zeroScale = abs(scale) <= 1e-8 | constant;
             if any(zeroScale)
                 warning('patworks:preprocessing:ConstantFeatures', ...
                     'Scale is zero for %d variable(s); these variables will not be scaled.', ...

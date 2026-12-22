@@ -64,6 +64,7 @@ classdef BlockScaler < patworks.preprocessing.internal.ColumnAffine
                 [~, codes] = patworks.classification.internal.nativeClassLabels(obj.VariableGroups, p);
             end
             spread = std(X, 0, 1);
+            spread(all(X == X(1, :), 1)) = 0;   % computed as about eps
             scale = zeros(1, p);
             for group = 1:max(codes)
                 columns = (codes == group);

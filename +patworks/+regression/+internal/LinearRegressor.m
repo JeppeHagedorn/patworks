@@ -104,13 +104,17 @@ classdef (Abstract) LinearRegressor
             obj.NumResponses = q;
             obj.XMean = zeros(1, p);
             obj.YMean = zeros(1, q);
+            [sd, constant] = patworks.internal.columnSD(X);
             if obj.FitIntercept
                 obj.XMean = mean(X, 1);
+                % The rounded mean of a repeated decimal would leave a
+                % column of about 1e-14, which the rank then counts.
+                obj.XMean(constant) = X(1, constant);
                 obj.YMean = mean(Y, 1);
             end
             obj.XScale = ones(1, p);
             if obj.Scale
-                obj.XScale = patworks.internal.columnSD(X);
+                obj.XScale = sd;
             end
             obj.XStd = obj.XScale;
             Z = (X - obj.XMean) ./ obj.XScale;
