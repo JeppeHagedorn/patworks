@@ -151,7 +151,13 @@ function [X,metadata]=applyLatentPrefix(X,prefix,metadata)
         if size(transformed,1)~=n
             error('patworks:diagnostics:SampleCountChanged','Diagnostic preprocessing must preserve sample rows and order.');
         end
-        X=patworks.internal.matrix(transformed);
+        if isa(step,'patworks.io.FeatureSchema')
+            % Identity check and reorder: NaN (allowed only before a
+            % leading FittedImputer, see rawMatrix) reach the imputer.
+            X=patworks.preprocessing.internal.missingMatrix(transformed);
+        else
+            X=patworks.internal.matrix(transformed);
+        end
         metadata=step.transformMetadata(metadata);
     end
 end
