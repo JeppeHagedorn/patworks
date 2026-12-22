@@ -945,7 +945,8 @@ classdef Compare < patworks.app.internal.AppWindow
             % where MATLAB can keep a size taken before their texts were
             % laid out (stretched rows, a box narrower than its text). A
             % passing change of the font size after the first frame makes
-            % it measure them again. Once per window.
+            % it measure them again; repeated while the predictions legend
+            % (three short rows) is taller than wide. Once per window.
             shown = obj.Axes.Predicted.Legend;
             if obj.LegendsMeasured || isempty(shown) || shown.Visible == "off"
                 return
@@ -953,14 +954,28 @@ classdef Compare < patworks.app.internal.AppWindow
             obj.LegendsMeasured = true;
             both = [shown, obj.Axes.Curves.Legend];
             sizes = [both.FontSize];
+            holder = getpixelposition(obj.Layout.Stack.Parent);
             drawnow;
-            for change = [0.5 0]
-                for k = 1:numel(both)
-                    both(k).FontSize = sizes(k) + change;
+            for pass = 1:5
+                for change = [0.5 0]
+                    if ~all(isvalid(both))
+                        return   % closed while drawing
+                    end
+                    for k = 1:numel(both)
+                        both(k).FontSize = sizes(k) + change;
+                    end
+                    drawnow;
                 end
-                drawnow;
+                if ~isvalid(shown)
+                    return
+                end
+                box = shown.Position(3:4) .* holder(3:4);   % normalized to the panel
+                if box(2) < box(1)
+                    break
+                end
+                pause(0.1);
             end
-            obj.phase("legend sizes");
+            obj.phase(sprintf("legend sizes (pass %d, %.0f x %.0f px)", pass, box));
         end
 
         function text = describeResult(obj, value)

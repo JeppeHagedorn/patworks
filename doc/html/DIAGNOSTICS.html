@@ -550,7 +550,6 @@ everywhere. The tools differ only in the limit they compare it with:</p>
 <tr><td><code>latentDiagnostics</code>, <code>createLatentDiagnosticsPlot</code></td><td>empirical C-percentile of the calibration T² at each component count</td><td>descriptive, no distributional claim</td></tr>
 <tr><td><code>assess</code> of an exported Python or Java model (<code>exportModel</code>, <code>exportBundle</code> with <code>CalibrationX</code>)</td><td>empirical C-percentile of the calibration T²; Q and leverage likewise</td><td>every row passed; can flag more or fewer new rows than the prediction limit, most differently with few calibration spectra (<a href="HANDOFF_EXPANSION.html">Handoff</a>)</td></tr>
 <tr><td><em>Q and T² by components</em> in <code>patworks.app.Explore</code> (PCA) and <code>patworks.app.Diagnostics</code> (PLS, PCR)</td><td>the prediction limit with a components, a(N²−1)/(N(N−a))·F⁻¹(C; a, N−a), at each count a (RobustPLS in Diagnostics: the calibration percentile)</td><td>the selected row, calibration included</td></tr>
-<tr><td><code>assess</code> of exported Python and Java code (<code>exportModel</code> with <code>CalibrationX</code>)</td><td>empirical C-percentile of the calibration T² (Q and leverage too)</td><td>the new row passed</td></tr>
 <tr><td><code>RobustPLS</code> in <code>sampleDiagnostics</code>, <code>RobustPCA.diagnostics</code></td><td>robust score distance against √χ²⁻¹(C; A) (<code>sampleDiagnostics</code> reports its square)</td><td>robust distances, not Hotelling's T²</td></tr>
 </tbody>
 </table>
