@@ -44,7 +44,10 @@ classdef SIMCA
     %   Notes:
     %       With the strict rule a sample can be assigned to no class: it
     %       gets "" (read IsRejected and IsAmbiguous to tell why).
-    %       At 95 % confidence about 5 % of true members are rejected.
+    %       Confidence applies to each limit. With Rule="both" a member must
+    %       pass two checks, so at 95 % about 10 % of new true members are
+    %       rejected (more for small classes: about 15 % in a simulation with
+    %       20 samples); with "q" or "t2" alone about 5 %.
     %       Each class needs at least three samples; components are capped
     %       at the class rank, n-2 and p-1.
     %       Guide: docs/MODELS.md (classification).

@@ -478,7 +478,10 @@ accuracy = score(model, test);
 ```
 
 SIMCA fits one PCA per class (at least three samples each). `Rule="both"`
-accepts a sample when both its reduced Q and T² are at most 1. Strict
+accepts a sample when both its reduced Q and T² are at most 1. `Confidence`
+applies to each of the two limits, so at 0.95 about 10 % of new true members
+are rejected, more for small classes
+([why](DIAGNOSTICS.md#how-many-good-samples-exceed-a-limit)). Strict
 prediction returns **strings**, with `""` for a rejected or ambiguous sample;
 read `membership.IsRejected` and `membership.IsAmbiguous` to tell them apart.
 `PredictionRule="mostprobable"` always returns the nearest class in the

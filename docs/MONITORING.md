@@ -147,12 +147,46 @@ returns per-row `Q`, `T2`, `QExceeded` and `T2Exceeded`; per-variable
 population stability index (`PSI`) and `StandardizedMeanShift`; and the flags
 `PSIFlag` (any PSI above `PSIThreshold`, default 0.2) and `MeanShiftFlag`
 (any |shift| above `MeanShiftThreshold`, default 3). The corn lesson below
-compares three instruments this way.
+compares three instruments this way. `PSIFlag` needs a threshold that fits
+your sample sizes: see [Set the PSI threshold](#set-the-psi-threshold).
 
 To test whether the whole distribution of spectra has changed, including
 the relation between bands, use `monitoring.kernelTwoSampleTest`; it is
 described in [Calibration transfer](CALIBRATION_TRANSFER.md#check-whether-two-spectral-populations-differ).
 `demoJointSpectralDrift` shows it on two bands whose correlation changes sign.
+
+### Set the PSI threshold
+
+PSI is not zero for an unchanged process: two finite samples never fill the
+bins equally. With n calibration rows, m rows in the batch and B bins, a
+variable without any shift has a mean PSI of about
+**(B − 1)(1/n + 1/m)** (independent rows, continuous values), and `PSIFlag`
+looks at the largest PSI over all variables. The default threshold of 0.2
+is therefore only useful with several hundred rows on both sides:
+
+| Calibration rows n | Batch rows m | Bins | (B − 1)(1/n + 1/m) | Stable batches with `PSIFlag` |
+| --- | --- | --- | --- | --- |
+| 60 | 20 | 10 | 0.60 | 100 % |
+| 60 | 128 | 10 | 0.22 | 97 % |
+| 60 | 128 | 5 | 0.10 | 37 % |
+| 200 | 128 | 10 | 0.12 | 48 % |
+| 600 | 128 | 10 | 0.09 | 16 % |
+| 600 | 600 | 10 | 0.03 | 0 % |
+
+The last column is simulated for ten variables that follow two normal
+factors plus noise (1,000 to 4,000 repeats per row); other data give other
+rates. `PSIFlag` is a descriptive flag, not an alarm with a known
+false-alarm rate. Before you act on it:
+
+- Compute the formula first. If it is near or above `PSIThreshold`, the flag
+  says nothing; use fewer bins (`NumBins=4` or `5`), larger batches or more
+  calibration rows.
+- Set `PSIThreshold` from stable batches that were not used in `fit`, of the
+  size you will monitor: with 39 of them, the second largest
+  `max(report.PSI)` is exceeded by the next stable batch at most 5 % of the
+  time, averaged over such studies and as long as the batches are
+  exchangeable.
+- Or compare with a control batch of the same size, as the corn lesson does.
 
 ## Replay a run and trace a prediction
 
@@ -512,6 +546,21 @@ independent checks; serial correlation, several responses and frequent
 inspection change the real false-alarm rate. The Shewhart option of
 `plot.trajectory` uses the same sample SD.
 
+Judge a chart by the chance of any false alarm over the period you will run
+it, not by the rate per check. Simulated with the default settings and no
+bias (20,000 runs of 60 normal checks each):
+
+| Reference residuals | Checks | EWMA, per check | EWMA, any alarm in 60 | CUSUM, any alarm in 60 |
+| --- | --- | --- | --- | --- |
+| 100 | independent | 0.5 % | 16 % | 16 % |
+| 20 | independent | 2.1 % | 33 % | 35 % |
+| 100, `Target=0` (the true mean) | independent | 0.3 % | 12 % | 13 % |
+| 100 | lag-1 correlation 0.6 | 10 % | 78 % | 83 % |
+
+Collect a long reference, space the checks until they are independent, and
+simulate your own period and settings before you attach an action to an
+alarm.
+
 **BatchMonitor.**
 - Distances use the calibration-standardized output of the preprocessing
   step; PSI and mean shifts describe the same variables and axis. The mean
@@ -544,6 +593,10 @@ inspection change the real false-alarm rate. The Shewhart option of
   4 % for the cross-validated limits. With fewer than `NumComponents + 2`
   rows a held-out fit leaves no residual, so the monitor uses
   resubstitution with the warning `patworks:monitoring:LimitFallback`.
+- Q and T² each have their own limit at `Confidence`. A spectrum that must
+  pass both is flagged more often than one that must pass a single limit
+  (at 0.95 each, up to about 10 % of in-control spectra, see
+  [Diagnostics](DIAGNOSTICS.md#how-many-good-samples-exceed-a-limit)).
 - Neither rule is a guarantee for a drifting process. The PSI and
   mean-shift thresholds are descriptive settings, not p-values.
 - Histogram bins (`NumBins`, default 10) have unbounded outer edges;

@@ -55,6 +55,39 @@ samples, one or two misses are expected. The Bland-Altman plot shows the
 bias and the 95 % limits of agreement between predicted and reference
 values.
 
+## Choose the independent unit first
+
+Decide before fitting which units are independent of each other: usually
+the specimen or the batch, not the scan. Replicate scans of one specimen, or
+neighbouring scans of a process, count as one unit. Treating them as
+separate samples makes intervals too narrow and p-values too small, and no
+resampling method can detect the mistake.
+
+The rates below come from simulated data with a known answer (3 normal
+predictors, a linear response with unit noise, a full-rank model). They
+show the size of the effect in these designs, not a rate for your data.
+
+| Nominal 95 % interval or 5 % test | Independent rows | Copies treated as rows | Whole specimens |
+| --- | --- | --- | --- |
+| Split-conformal interval, new specimens (80 rows; copies: 4 scans of 20 specimens) | 95 % covered | 87 % covered | use `GroupField` |
+| BCa coefficient interval (about 80 rows; same copies) | 93 % covered | 59 % covered | use `Resample="groups"` |
+| Paired sign-flip test, two equally good models (20 specimens, 3 scans each) | — | 28 % false positives | 5 % with `Groups` |
+
+Name the unit in every step: `Groups` in the splits, in `bootstrapPLS`
+(with `Resample="groups"`), `permutationTest` and `randomizationTest`;
+`GroupField` in `SplitConformalRegressor`; `BootstrapUnit` in
+`pairedModelComparison`; `Batches` in `regressionStatistics`;
+`IndependentUnit` in `assessMethodPerformance`.
+
+**Which intervals are exact?** Only split conformal has a finite-sample
+guarantee, on average over exchangeable units. JaB+, BCa, percentile and
+sup-t intervals are approximate and tend to cover a little less than their
+level when samples are few. In the simulation above, with 79 independent
+rows, the nominal 95 % BCa interval covered the true coefficient 93.5 % of
+the time and the simultaneous sup-t band all three coefficients 93 % (499
+draws; 92 % and 93 % with 149). More draws reduce the resampling noise;
+only more independent samples add information.
+
 ## Put confidence bands on coefficients, VIP and loadings
 
 `bootstrapPLS(template, X, Y)` and `bootstrapPCA(template, X)` refit an
@@ -395,7 +428,13 @@ It flips the sign of each sample's difference in squared error at random
 difference is at least as large as the observed one, so it assumes no error
 distribution. With fewer than six independent units p < 0.05 cannot be
 reached. `Tail="left"` tests "B has the smaller error" only;
-`Loss="absolute"` compares MAE instead of RMSE.
+`Loss="absolute"` compares MAE instead of RMSE. The test asks whether the
+two predictions of a unit could be swapped, which is more than an equal
+expected error. A model with constant error 1 and a model that is exact
+except for an error of 10 in one sample of a hundred have the same expected
+RMSE, yet with 60 samples the test gives p ≤ 0.05 in 55 % of simulated
+studies, mostly those in which the rare error did not occur. Look for rare
+large errors before you read a small p-value as "better".
 
 ## Check agreement with the reference method
 
@@ -631,6 +670,16 @@ noise variance too small (about 0.68 of it for n = 20, A = 5, p = 200) and
 the LOD about 17 % too low when the spectral term dominates. The default
 response variance divides by n−A−1 for the same reason; pass
 `CVPredictions` for a realistic one.
+
+The LOD assumes a model without bias at low levels, normal independent
+errors, and a noise variance that is right for routine spectra. With
+`Multiplier=[]` and equal `Alpha` and `Beta`, a sample is judged "detected"
+above LOD/2. In a simulation (MLR on two channels, 60 calibration samples,
+noise SD 0.1 given correctly) 5.6 % of blanks were then called detected and
+4.5 % of samples at the LOD were missed, against 5 % intended; with the noise SD given
+as 0.07 the two rates were 14 % and 11 %. `LODMin` to `LODMax` is a range
+over sample backgrounds, not a confidence interval. Confirm the limit on
+independent blanks and low-level samples with routine backgrounds.
 
 ## Spectral repeatability and reproducibility
 

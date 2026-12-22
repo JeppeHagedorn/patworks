@@ -177,6 +177,14 @@ All notable changes to **PATworks** are documented in this file.
   selection current.
 
 ### Changed
+- Guides and help say what the uncertainty and monitoring rates mean, with
+  simulated examples and their design: the independent unit and approximate
+  intervals (`UNCERTAINTY.md`), when the detection limit holds, the chance
+  of a false alarm per check and per run, and the PSI expected without any
+  shift (`MONITORING.md`), and the joint acceptance under separate T² and Q
+  limits, also for SIMCA (`DIAGNOSTICS.md`). The SIMCA help said about 5 %
+  of members are rejected at 95 %; with both limits it is about 10 %. The
+  corn monitoring lesson explains why its unshifted control is flagged.
 - The usage skill gains an `exporting` module (Python and Java export, what
   is refused, gaps, confidentiality, checking a bundle), taken out of
   `reporting`; the router separates export from report and save requests,
@@ -320,6 +328,11 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:app:NoData` until data is imported).
 
 ### Fixed
+- `predict` of the model-based detectors (`QResiduals`, `DModX`,
+  `HotellingT2`, `StudentizedResiduals`) warns with
+  `patworks:outliers:UndefinedDecision` when the limit or a distance is
+  undefined, for example when the model leaves no residual variation. It
+  labelled every sample 1 (inside) without a word; the labels are unchanged.
 - **Export of models fitted to data with gaps** (wave 5 integration
   review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
   PCA stage whose imputation stopped at `MaxIterations` (also one loaded
@@ -395,6 +408,25 @@ All notable changes to **PATworks** are documented in this file.
   are unchanged, so existing studies replay as before (`StudyDigestTest`).
 
 ### Fixed: numerical results change
+- `SplitConformalRegressor`, the JaB+ limits of `bootstrapPLS` and the
+  limits of `BatchMonitor` take the exact rank when the coverage is an
+  attainable fraction. Coverage 0.55 with 99 calibration residuals used the
+  56th smallest instead of the 55th (0.55·100 rounds to just above 55), and
+  `Confidence=0.9975` with 399 samples gave infinite JaB+ limits instead of
+  ranks 1 and 399. The usual levels 0.90, 0.95, 0.975, 0.99, 0.995 and 0.999
+  are not affected at any tested sample count (up to 2,000).
+- `limitOfDetection` with `Multiplier=[]` computes the normal quantiles from
+  `Alpha` and `Beta` directly instead of from 1 − `Alpha`. At 0.05 the
+  multiplier changes at most in its last digit (3.2897); at 1e-12 it is
+  14.068968 instead of 14.068974, and at 1e-20 it is 18.5247 instead of an
+  error. The default `Multiplier=3.3` is unaffected.
+- The Jackson-Mudholkar and scaled chi-square Q limits stay defined for
+  residual variances below about 1e-80 or above 1e77 (they were NaN, so
+  nothing was flagged). Residual variances between 2^-200 and 2^200 give
+  identical results.
+- `randomizationTest` returns the right p-value when squared errors leave
+  the double range: six equal differences of 1e154 gave p = 0 and of 1e-200
+  p = 1; both are now 2/64. Other results are identical.
 - `summarizeWorkflow` RPD uses the shared kernel: an exact fit (RMSE 0)
   now gives `Inf` instead of a huge finite ratio from dividing by `realmin`;
   other values agree with `std(y)/RMSE` to rounding.
