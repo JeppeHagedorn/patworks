@@ -69,6 +69,11 @@ classdef AppPredictTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Statistics.RPD, rpdp, RelTol=1e-10);
             testCase.verifySubstring(string(control(app, 'Statistics').Text), ...
                 "RPDP (SD/RMSE) " + sprintf('%.4g', rpdp));
+            % Three lines, the errors first (a char vector + newline is a sum of codes).
+            shown = splitlines(string(control(app, 'Statistics').Text));
+            testCase.verifyNumElements(shown, 3);
+            testCase.verifyEqual(shown(1), string(sprintf('RMSEP %.4g · bias %.3g · SEP %.4g', ...
+                r.Statistics.RMSE, r.Statistics.Bias, r.Statistics.SEP)));
             header = patworks.internal.csvReadyTable(r.Statistics).Properties.VariableNames;
             testCase.verifyEqual(header{end}, 'RPD (SD/RMSE)');
 

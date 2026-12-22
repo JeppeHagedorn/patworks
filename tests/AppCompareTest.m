@@ -200,8 +200,9 @@ classdef AppCompareTest < matlab.unittest.TestCase
         function leaderboardHeadersFitTheirColumns(testCase)
             % Headers are bold 12 px. In the gallery renders a header with
             % 10.7 px to spare was cut ("RMSE…") and one with 14.9 px was
-            % not; "RPDCV (SD/RMSE)" must show its denominator. The fixed
-            % columns leave room for Recipe and Status at 1024 px.
+            % not; "RPDCV (SD/RMSE)" must show its denominator. At 1024 px
+            % the table is 650 px wide: Recipe must hold the longest
+            % default name (98 px), Status "done (min)" (53 px).
             app = testCase.launch(beer());
             shown = control(app, 'Leaderboard');
             fixed = find(cellfun(@isnumeric, shown.ColumnWidth));
@@ -210,7 +211,10 @@ classdef AppCompareTest < matlab.unittest.TestCase
                 header = string(shown.ColumnName{k});
                 testCase.verifyGreaterThanOrEqual(shown.ColumnWidth{k}, boldWidth(header) + 14.9, header);
             end
-            testCase.verifyLessThanOrEqual(sum([shown.ColumnWidth{fixed}]), 484);
+            left = 650 - sum([shown.ColumnWidth{fixed}]);
+            shares = str2double(erase(string(shown.ColumnWidth([2 10])), "x"));
+            testCase.verifyGreaterThanOrEqual(left * shares(1) / sum(shares), 98 + 14.9);
+            testCase.verifyGreaterThanOrEqual(left * shares(2) / sum(shares), 53 + 10);
         end
 
         function rpdOfRepeatedSplitsUsesTheScoredPairs(testCase)

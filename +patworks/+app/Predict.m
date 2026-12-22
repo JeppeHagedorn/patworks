@@ -1348,8 +1348,9 @@ classdef Predict < patworks.app.internal.AppWindow
                 end
                 set(obj.UI.Statistics, 'Text', text, 'FontColor', T.MutedText);
             else
-                text = sprintf('RMSEP %.4g · bias %.3g · SEP %.4g\nR² %.3f · N %d%s', stats.RMSE, stats.Bias, ...
-                    stats.SEP, stats.R2, stats.N, unitsText(obj.Units));
+                % A string: adding newline to a char vector adds its code.
+                text = string(sprintf('RMSEP %.4g · bias %.3g · SEP %.4g\nR² %.3f · N %d%s', stats.RMSE, stats.Bias, ...
+                    stats.SEP, stats.R2, stats.N, unitsText(obj.Units)));
                 % As the Model and Validation windows: RPD of a test set is RPDP, as SD/RMSE.
                 text = text + newline + "RPDP (SD/RMSE) " + shortNumber(stats.RPD) + ...
                     " · reference SD " + shortNumber(stats.ReferenceSD);
