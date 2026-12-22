@@ -50,8 +50,14 @@ estimates. `crossValidate` keeps such folds and records `EMConverged`;
 `gridSearch` and `randomSearch` reject the candidate unless
 `AllowNonconvergedEM=true`. EM fits default to TSR for new gaps.
 
+When a block of channels is missing in some spectra, or the variables have
+no order, start the Pipeline with `patworks.preprocessing.PCAImputer(NumComponents=A)`
+and check `Converged` on the fitted step. For scattered gaps prefer
+`FittedImputer(Strategy="interpolate")`.
+
 A `Pipeline` passes NaN only when its first step (after a `FeatureSchema`)
-is a `FittedImputer` or a PCA, PLS or PLSDA with `MissingX="em"`. SNV and
+is a `FittedImputer`, a `PCAImputer` or a PCA, PLS or PLSDA with
+`MissingX="em"`. SNV and
 other steps reject NaN: put them after the imputer.
 
 ```matlab
@@ -63,7 +69,7 @@ assert(all(isfinite(yhat)))
 ```
 
 If the model will leave MATLAB, choose this imputer with `Strategy` `"mean"`,
-`"median"` or `"constant"`: `"interpolate"`, TSR, PMP and EM filling cannot be
+`"median"` or `"constant"`: `"interpolate"`, `PCAImputer`, TSR, PMP and EM filling cannot be
 exported ([exporting](exporting.md)). NaN marks a gap; Inf is refused.
 
 ## Reference values are missing

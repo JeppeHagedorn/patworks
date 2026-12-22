@@ -88,6 +88,8 @@ function info = stepInfo(step, isLast, axisValues, units)
         elseif isprop(step, 'WithMean') && ~step.WithMean
             info.Learned = "nothing";
         end
+    elseif isa(step, 'patworks.preprocessing.PCAImputer')
+        info.Learned = "PCA model, " + step.PCAModel.NumComponentsFitted + " PC";
     elseif isa(step, 'patworks.Pipeline')
         info.Learned = "";
     else

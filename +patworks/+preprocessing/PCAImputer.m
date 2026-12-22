@@ -21,8 +21,8 @@ classdef PCAImputer < patworks.Transformer
     %   Properties:
     %       Converged - false when unfitted or when the imputation stopped
     %                   at MaxIterations, else true. Check it before use.
-    %       PCAModel  - the patworks.decomposition.PCA(MissingX="em") it
-    %                   fits: TerminationReason, NumIterations,
+    %       PCAModel  - the fitted patworks.decomposition.PCA(MissingX="em"),
+    %                   [] before fit: TerminationReason, NumIterations,
     %                   LastRelativeChange, MissingIndices, ImputedValues,
     %                   MaxAbsImputed and MaxAbsObserved describe the fit
     %
@@ -62,13 +62,13 @@ classdef PCAImputer < patworks.Transformer
     %       patworks.modelSelection.crossValidate, patworks.Pipeline
 
     properties (SetAccess = private)
-        PCAModel
-    end
-
-    properties (Dependent, SetAccess = private)
         NumComponents % Components of the PCA model
         MaxIterations % Largest number of imputation iterations
         Tolerance % Relative change of the imputed values that ends the iteration
+        PCAModel = [] % Fitted PCA model, empty before fit
+    end
+
+    properties (Dependent, SetAccess = private)
         Converged % False when unfitted or the imputation stopped at MaxIterations
     end
 
@@ -79,27 +79,13 @@ classdef PCAImputer < patworks.Transformer
                 options.MaxIterations (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBeInteger, mustBePositive} = 500
                 options.Tolerance (1,1) {mustBeNumeric, mustBeReal, mustBeFinite, mustBePositive} = 1e-8
             end
-            % The unfitted step holds its PCA template: cross-validation
-            % looks for imputation stages in the template, before any fit.
-            obj.PCAModel = patworks.decomposition.PCA( ...
-                NumComponents=options.NumComponents, MissingX="em", ...
-                MaxIterations=options.MaxIterations, Tolerance=options.Tolerance);
-        end
-
-        function value = get.NumComponents(obj)
-            value = obj.PCAModel.NumComponents;
-        end
-
-        function value = get.MaxIterations(obj)
-            value = obj.PCAModel.MaxIterations;
-        end
-
-        function value = get.Tolerance(obj)
-            value = obj.PCAModel.Tolerance;
+            obj.NumComponents = options.NumComponents;
+            obj.MaxIterations = options.MaxIterations;
+            obj.Tolerance = options.Tolerance;
         end
 
         function value = get.Converged(obj)
-            value = obj.PCAModel.Converged;
+            value = ~isempty(obj.PCAModel) && obj.PCAModel.Converged;
         end
 
         function [Y, obj] = fitTransform(obj, X, y, options)
@@ -125,11 +111,21 @@ classdef PCAImputer < patworks.Transformer
             %acceptsMissingX - An imputer always fits on data with NaN
             tf = true;
         end
+
+        function model = imputationModel(obj)
+            %imputationModel - The fitted PCA, or its unfitted template
+            model = obj.PCAModel;
+            if isempty(model)
+                model = patworks.decomposition.PCA(NumComponents=obj.NumComponents, ...
+                    MissingX="em", MaxIterations=obj.MaxIterations, Tolerance=obj.Tolerance);
+            end
+        end
     end
 
     methods (Access = protected)
         function obj = fitCore(obj, X)
-            obj.PCAModel = fit(obj.PCAModel, X);
+            obj.PCAModel = [];
+            obj.PCAModel = fit(imputationModel(obj), X);
         end
 
         function X = validateTransformInput(obj, X)

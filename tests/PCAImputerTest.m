@@ -125,8 +125,17 @@ classdef PCAImputerTest < matlab.unittest.TestCase
             step = patworks.preprocessing.PCAImputer(NumComponents=3, MaxIterations=40, Tolerance=1e-5);
             testCase.verifyEqual([step.NumComponents, step.MaxIterations, step.Tolerance], [3 40 1e-5]);
             testCase.verifyFalse(step.Converged);
-            report = summary(patworks.Pipeline({step}));
+            recipe = patworks.Pipeline({step, patworks.preprocessing.SNV()});
+            report = summary(recipe);
             testCase.verifySubstring(report.Settings(1), "NumComponents 3");
+            testCase.verifyEqual(report.Learned(1), "not fitted");
+            fitted = fit(recipe, gappedData());
+            report = summary(fitted);
+            testCase.verifySubstring(report.Settings(1), "NumComponents 3");
+            testCase.verifyEqual(report.Learned(1), "PCA model, 3 PC");
+            % The app windows write it as code.
+            workflow = setRecipe(patworks.app.WorkflowState(patworks.datasets.load("beer")), recipe);
+            testCase.verifySubstring(generateCode(workflow), "PCAImputer(NumComponents=3, ");
         end
 
         function dataThatCannotBeImputedAreRejected(testCase)

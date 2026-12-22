@@ -30,7 +30,7 @@ function report = collect(model, path)
     end
     name = string(class(model));
     if isa(model, 'patworks.preprocessing.PCAImputer')
-        model = model.PCAModel;   % reported under the imputer's own name
+        model = imputationModel(model);   % reported under the imputer's own name
     end
     isPLS = isa(model, 'patworks.regression.PLS');
     if ~(isPLS || isa(model, 'patworks.decomposition.PCA')) || model.MissingX ~= "em"
