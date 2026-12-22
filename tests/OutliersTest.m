@@ -36,6 +36,31 @@ classdef OutliersTest < matlab.unittest.TestCase
             testCase.verifyEqual(detector.CriticalValue,(4/3)*(7/9)^3,AbsTol=1e-12);
         end
 
+        function undefinedLimitsWarnInsteadOfAcceptingSilently(testCase)
+            % The calibration rows lie exactly on the first component, so
+            % no residual variance is left: the Q limit and DModX are NaN,
+            % and [0 5], 5 units off the line, was labelled 1 in silence.
+            X = [-2 0; -1 0; 1 0; 2 0];
+            model = fit(patworks.decomposition.PCA(NumComponents=1), X);
+            q = fit(patworks.outliers.QResiduals(model), X);
+            testCase.verifyEqual(predictResiduals(q, [0 5]), 25, AbsTol=1e-12);
+            testCase.verifyWarning(@() predict(q, [0 5]), 'patworks:outliers:UndefinedDecision');
+            distance = fit(patworks.outliers.DModX(model), X);
+            testCase.verifyWarning(@() predict(distance, [0 0]), 'patworks:outliers:UndefinedDecision');
+            % Three samples and two components leave no degree of freedom
+            % for the response error.
+            X = [0 0; 1 0; 0 1];
+            y = [0; 1; 3];
+            pls = fit(patworks.regression.PLS(NumComponents=2), X, y);
+            studentized = fit(patworks.outliers.StudentizedResiduals(pls), X, y);
+            testCase.verifyWarning(@() predict(studentized, [1 1], 9), ...
+                'patworks:outliers:UndefinedDecision');
+            % A defined limit does not warn.
+            [X, model] = OutliersTest.pcaExample();
+            q = fit(patworks.outliers.QResiduals(model), X);
+            testCase.verifyWarningFree(@() predict(q, [0 5]));
+        end
+
         function dmodxUsesModelTrainingDegreesOfFreedom(testCase)
             [X,model] = OutliersTest.pcaExample();
             detector = patworks.outliers.DModX(model);

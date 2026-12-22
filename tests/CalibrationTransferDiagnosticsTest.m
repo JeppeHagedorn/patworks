@@ -20,6 +20,17 @@ classdef CalibrationTransferDiagnosticsTest < matlab.unittest.TestCase
                 SpectralVariance=.04,ResponseVariance=.09,Multiplier=[],Alpha=.05,Beta=.05);
             testCase.verifyEqual(actual.Multiplier,3.289707253902945,AbsTol=1e-13);
         end
+        function lodKeepsSmallErrorProbabilities(testCase)
+            % 1 - 1e-20 rounds to 1, which made the multiplier infinite and
+            % raised an error. With equal tails k/2 is the normal quantile:
+            % its upper tail, integrated forward by erfc, is Alpha again.
+            [X,Y]=calibrationData();model=patworks.regression.MLR().fit(X,Y);
+            for tail=[.05 1e-12 1e-20]
+                actual=patworks.metrics.limitOfDetection(model,X,Y, ...
+                    SpectralVariance=.04,ResponseVariance=.09,Multiplier=[],Alpha=tail,Beta=tail);
+                testCase.verifyEqual(.5*erfc(actual.Multiplier/2/sqrt(2)),tail,RelTol=1e-12);
+            end
+        end
         function lodResponseUnitsScaleSensibly(testCase)
             [X,Y]=calibrationData();a=patworks.regression.MLR().fit(X,Y);
             b=patworks.regression.MLR().fit(X,1000*Y);

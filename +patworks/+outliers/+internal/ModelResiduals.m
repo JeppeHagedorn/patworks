@@ -76,8 +76,7 @@ classdef (Abstract) ModelResiduals
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
             end
             values = obj.predictResiduals(X, y, Metadata=options.Metadata);
-            labels = ones(size(values));
-            labels(values > obj.CriticalValue) = -1;
+            labels = obj.labelValues(values, obj.CriticalValue);
         end
 
         function values = predictResiduals(obj, X, y, options)
@@ -140,6 +139,20 @@ classdef (Abstract) ModelResiduals
     end
 
     methods (Access = protected)
+        function labels = labelValues(~, values, limit)
+            %labelValues - Label values above LIMIT -1 and the others 1
+            % A comparison with NaN is false, so without the warning an
+            % undefined limit would silently accept every sample.
+            if ~isfinite(limit) || any(isnan(values), 'all')
+                warning('patworks:outliers:UndefinedDecision', ...
+                    ['The limit or a distance is undefined, so a label of 1 does not mean that ' ...
+                    'the sample is inside the limit. Use fewer components or more calibration ' ...
+                    'samples that vary around the model.']);
+            end
+            labels = ones(size(values));
+            labels(values > limit) = -1;
+        end
+
         function requireFitted(obj)
             if ~obj.IsFitted
                 error('patworks:estimator:NotFitted', ...

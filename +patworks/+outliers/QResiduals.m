@@ -33,6 +33,11 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
     %       Q is in the units left by the pipeline prefix (after SNV or a
     %       derivative, not absorbance). The parametric limits use the
     %       eigenvalues of the residuals of the XCAL passed to fit.
+    %       When the calibration residuals are zero (the model reproduces
+    %       XCAL exactly) the parametric limits are NaN; predict then warns
+    %       (patworks:outliers:UndefinedDecision) and its labels mean nothing.
+    %       A sample inside the 95 % limits of both Q and T² passes two
+    %       checks, so only about 90 % of new in-control samples do.
     %       Guide: docs/DIAGNOSTICS.md.
     %       Limit is the same as CriticalValue.
     %
@@ -86,12 +91,13 @@ classdef QResiduals < patworks.outliers.internal.ModelResiduals
             % operations as before they moved to residualEigenvalues).
             eigenvalues = patworks.outliers.internal.residualEigenvalues(residual,X);
             if obj.Method == "chi-square"
+                [eigenvalues,unit] = patworks.outliers.internal.scaleResidualSpectrum(eigenvalues);
                 theta1 = sum(eigenvalues);
                 theta2 = sum(eigenvalues.^2);
                 gain = theta2/theta1;
                 degrees = theta1^2/theta2;
-                obj.CriticalValue = gain* ...
-                    patworks.outliers.internal.chiSquareQuantile(obj.Confidence,degrees);
+                obj.CriticalValue = unit*(gain* ...
+                    patworks.outliers.internal.chiSquareQuantile(obj.Confidence,degrees));
             else
                 obj.CriticalValue = patworks.outliers.internal.jacksonMudholkar(eigenvalues,obj.Confidence);
             end

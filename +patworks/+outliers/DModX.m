@@ -119,8 +119,7 @@ classdef DModX < patworks.outliers.internal.ModelResiduals
             end
             values = obj.predictResiduals(X, y, Metadata=options.Metadata, ...
                 Workset=options.Workset);
-            labels = ones(size(values));
-            labels(values > obj.CriticalValue) = -1;
+            labels = obj.labelValues(values, obj.CriticalValue);
         end
 
         function [values, obj] = fitPredictResiduals(obj, X, y, options)

@@ -17,6 +17,17 @@ classdef ConformalExpansionTest < matlab.unittest.TestCase
             testCase.verifyEqual(info.QuantileRank,5);
             testCase.verifyFalse(wrapper.IsFitted);
         end
+        function attainableCoverageUsesItsOwnRank(testCase)
+            % 55 of 100 is exactly 0.55, but 0.55*100 rounds to just above
+            % 55 and its ceil gave rank 56.
+            [X,y,~,~,query] = data();
+            wrapper = patworks.regression.SplitConformalRegressor(template(),Coverage=.55);
+            fitted = wrapper.fitCalibration(X,y,zeros(99,size(X,2)),(1:99).');
+            [~,~,~,exact] = fitted.predictInterval(query);
+            [~,~,~,above] = fitted.predictInterval(query,Coverage=.55+eps(.55));
+            testCase.verifyEqual(exact.QuantileRank,55);
+            testCase.verifyEqual(above.QuantileRank,56);
+        end
         function unattainableFiniteQuantileReturnsUnboundedIntervals(testCase)
             [X,y,Xcal,ycal,Xtest] = data();
             fitted = patworks.regression.SplitConformalRegressor(template(),Coverage=.99);

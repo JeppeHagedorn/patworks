@@ -36,7 +36,10 @@ classdef ResidualControlChart
     %   Notes:
     %       fit restarts the chart. A missing residual pauses that response; an
     %       alarm does not reset the chart. Limits assume independent checks;
-    %       serial correlation raises the real false-alarm rate.
+    %       serial correlation raises the real false-alarm rate. The rate per
+    %       check is small, the chance of an alarm somewhere in a long run is
+    %       not (about 0.5 % per check but 16 % over 60 checks in a simulation
+    %       with 100 reference residuals).
     %       Guide: docs/MONITORING.md.
     %
     %   Example:

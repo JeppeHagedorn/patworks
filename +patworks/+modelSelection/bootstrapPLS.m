@@ -85,7 +85,10 @@ function [results, model] = bootstrapPLS(template, X, Y, options)
     %       PLS()'s default. Resample whole specimens or batches (Groups) when
     %       rows are replicates. Pointwise intervals are not simultaneous: across
     %       hundreds of variables some exclude zero by chance; use the
-    %       simultaneous bands for that question. See docs/UNCERTAINTY.md.
+    %       simultaneous bands for that question. All intervals are
+    %       approximate: with few samples they cover somewhat less often than
+    %       Confidence, and more draws cannot replace more samples.
+    %       See docs/UNCERTAINTY.md.
     %       With one response, a plain PLS and no Scores (or Procrustes on
     %       scores), all replicates are solved in one batched PLS1 run
     %       (serial; equal to refits to round-off; docs/PERFORMANCE.md).

@@ -31,6 +31,20 @@ classdef RandomizationTestTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(R.Null), expectedNull, AbsTol=1e-12);
         end
 
+        function pValueDoesNotDependOnTheUnits(testCase)
+            % B is worse on all six samples: two of the 64 sign patterns are
+            % as extreme. Squared errors that overflowed gave p = 0 and
+            % those that vanished p = 1.
+            units = [1 1e-200 1e154 1e200];
+            zero = zeros(6, numel(units));
+
+            R = patworks.metrics.randomizationTest(zero, zero, repmat(units, 6, 1));
+
+            testCase.verifyEqual(R.PValue, repmat(2/64, size(units)));
+            testCase.verifyEqual(R.ScoreB, units, RelTol=1e-14);
+            testCase.verifyEqual(R.Difference(3), 1e308, RelTol=1e-14);
+        end
+
         function tailsCountOneSideOnly(testCase)
             y = zeros(4, 1);
             predictionA = zeros(4, 1);

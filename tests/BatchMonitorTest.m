@@ -78,6 +78,15 @@ classdef BatchMonitorTest < matlab.unittest.TestCase
             testCase.verifyEqual(monitor.T2Limit,t2(ceil(.75*numel(t2))));
             testCase.verifyEqual(monitor.ThresholdMethod,"empirical-calibration");
         end
+        function limitRankIsExactForDecimalConfidence(testCase)
+            % 0.55*100 rounds to just above 55; ceil took the 56th distance.
+            t=(1:100).'; X=[sin(t) cos(1.7*t) sin(2.3*t)+.1*t];
+            monitor=fit(patworks.monitoring.BatchMonitor(NumComponents=1,Confidence=.55, ...
+                LimitMethod="resubstitution"),X);
+            ordered=sort(monitor.CalibrationQ);
+            testCase.verifyEqual(monitor.QLimit,ordered(55));
+            testCase.verifyGreaterThan(ordered(56),ordered(55));
+        end
         function crossValidatedLimitsMatchIndependentLeaveOneOut(testCase)
             % Each row's Q and T2 come from a standardisation and PCA (SVD)
             % fitted without it; the limit is the ceil(c*(n+1))-th of them.

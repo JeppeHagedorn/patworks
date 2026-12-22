@@ -1,5 +1,6 @@
 function [value, h0] = jacksonMudholkar(eigenvalues, confidence)
     %jacksonMudholkar - Approximate the upper limit of squared residuals
+    [eigenvalues, unit] = patworks.outliers.internal.scaleResidualSpectrum(eigenvalues);
     theta1 = sum(eigenvalues);
     theta2 = sum(eigenvalues.^2);
     theta3 = sum(eigenvalues.^3);
@@ -26,4 +27,5 @@ function [value, h0] = jacksonMudholkar(eigenvalues, confidence)
             value = NaN;
         end
     end
+    value = unit * value;
 end

@@ -609,6 +609,7 @@ everywhere. The tools differ only in the limit they compare it with:
 | `latentDiagnostics`, `createLatentDiagnosticsPlot` | empirical C-percentile of the calibration T² at each component count | descriptive, no distributional claim |
 | `assess` of an exported Python or Java model (`exportModel`, `exportBundle` with `CalibrationX`) | empirical C-percentile of the calibration T²; Q and leverage likewise | every row passed; flags more new rows than the prediction limit when calibration spectra are few ([Handoff](HANDOFF_EXPANSION.md)) |
 | *Q and T² by components* in `patworks.app.Explore` (PCA) and `patworks.app.Diagnostics` (PLS, PCR) | the prediction limit with a components, a(N²−1)/(N(N−a))·F⁻¹(C; a, N−a), at each count a (RobustPLS in Diagnostics: the calibration percentile) | the selected row, calibration included |
+| `assess` of exported Python and Java code (`exportModel` with `CalibrationX`) | empirical C-percentile of the calibration T² (Q and leverage too) | the new row passed |
 | `RobustPLS` in `sampleDiagnostics`, `RobustPCA.diagnostics` | robust score distance against √χ²⁻¹(C; A) (`sampleDiagnostics` reports its square) | robust distances, not Hotelling's T² |
 
 With N = 14 calibration rows, A = 2 and C = 0.8 (the PLS of
@@ -617,6 +618,34 @@ is 3.062 and the prediction limit 4.285; the PLS T² of the 18 rows is the
 same in every tool above, and the tools of the first four rows of the
 table flag the same two calibration rows and three test rows
 (`SampleDiagnosticsTest/plsT2AgreesAcrossTools`).
+
+### How many good samples exceed a limit?
+
+A 95 % limit is one check. A sample that must pass both the T² and the Q
+limit takes two, so about 0.95 · 0.95 ≈ 90 % of new good samples pass, and
+fewer when the calibration set is small, because the residuals of the
+calibration rows are smaller than those of new rows. `SIMCA` with
+`Rule="both"` accepts members at this joint rate. Simulated share of new
+in-control samples inside the limits (two-component PCA of eight independent
+normal variables, two of them strong; 1,500 calibration sets with 256 new
+samples each):
+
+| Calibration rows | T² (prediction limit) | Q (Jackson-Mudholkar) | Both | Both, calibration percentiles |
+| --- | --- | --- | --- | --- |
+| 160 | 95 % | 94 % | 90 % | 88 % |
+| 20 | 95 % | 88 % | 85 % | 68 % |
+
+The last column is the rule of `latentDiagnostics` and of exported `assess`
+functions. The same spectrum can therefore be inside the limits in a window
+and flagged by the exported code, mostly with small calibration sets. State
+the rule with the result, and when the joint rate matters set the limits on
+independent good samples or raise `Confidence` (0.975 per limit gives about
+95 % jointly with a large calibration set).
+
+When no residual variation is left in the calibration rows (as many
+components as the data have directions) a parametric limit is NaN. The
+detectors' `predict` then warns with `patworks:outliers:UndefinedDecision`:
+its label 1 does not mean that the sample is inside.
 
 ### Cook's distance
 
