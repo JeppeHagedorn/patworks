@@ -172,6 +172,20 @@ classdef PLSModelTest < matlab.unittest.TestCase
             testCase.verifyEqual(scores,model.transform(X,labels),AbsTol=1e-12);
         end
 
+        function classesCloseTogetherFarFromTheMeanStayApart(testCase)
+            % One variable: the score is X itself up to sign (its mean is
+            % exactly 0), so the distances to the class means a, a+4 and
+            % -2a-4 are 4, 0 and 3a+8. Squares of 1e18 used to hide the 4.
+            a = 1e9;
+            X = [a-1; a+1; a+3; a+5; -2*a; -2*a-8];
+            model = fit(patworks.classification.PLSDA(NumComponents=1), X, [1; 1; 2; 2; 3; 3]);
+            [labels, probabilities, decisions] = model.predictClassPath(a + 4);
+            testCase.verifyEqual(labels, 2);
+            testCase.verifyEqual(model.predict(a + 4), 2);
+            testCase.verifyEqual(decisions, [-4, 0, -3*a-8], AbsTol=1e-12);
+            testCase.verifyEqual(probabilities, [exp(-4), 1, 0]/(1 + exp(-4)), AbsTol=1e-13);
+        end
+
         function binaryDecisionSignsMatchPredictedLabels(testCase)
             X = [-3 0; -2 1; -1 0; 1 0; 2 1; 3 0];
             labels = [10;10;10;20;20;20];

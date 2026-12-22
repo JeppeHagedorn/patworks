@@ -179,7 +179,8 @@ classdef PLSDA < patworks.regression.PLS
                 mustBeFinite(X);
             end
             scores = obj.transform(X, MissingX=method);
-            [~, indices] = min(scoreDistances(scores, obj.Centroids), [], 2);
+            [~, indices] = min(patworks.classification.internal.centroidDistances( ...
+                scores, obj.Centroids), [], 2);
             labels = obj.Classes(indices);
         end
 
@@ -198,7 +199,8 @@ classdef PLSDA < patworks.regression.PLS
                 mustBeFinite(X);
             end
             scores = obj.transform(X, MissingX=method);
-            probabilities = distancesToProba(scoreDistances(scores, obj.Centroids));
+            probabilities = distancesToProba(patworks.classification.internal.centroidDistances( ...
+                scores, obj.Centroids));
         end
 
         function [labels, probabilities, decisions] = predictClassPath(obj, X, options)
@@ -220,7 +222,8 @@ classdef PLSDA < patworks.regression.PLS
             probabilities = zeros(n, classes * (nargout > 1), counts, 'like', scores);
             decisions = zeros(n, decisionColumns * (nargout > 2), counts, 'like', scores);
             for count = 1:counts
-                distances = scoreDistances(scores(:, 1:count), obj.Centroids(:, 1:count));
+                distances = patworks.classification.internal.centroidDistances( ...
+                    scores(:, 1:count), obj.Centroids(:, 1:count));
                 [~, indices(:, count)] = min(distances, [], 2);
                 if nargout > 1
                     probabilities(:, :, count) = distancesToProba(distances);
@@ -246,7 +249,8 @@ classdef PLSDA < patworks.regression.PLS
             if method == "error"
                 mustBeFinite(X);
             end
-            distances = scoreDistances(obj.transform(X, MissingX=method), obj.Centroids);
+            distances = patworks.classification.internal.centroidDistances( ...
+                obj.transform(X, MissingX=method), obj.Centroids);
             scores = distancesToDecision(distances, numel(obj.Classes));
         end
 
@@ -328,15 +332,6 @@ classdef PLSDA < patworks.regression.PLS
             end
         end
     end
-end
-
-function distances = scoreDistances(scores, centroids)
-    % Euclidean distance from every row of SCORES to every centroid, in the
-    % unwhitened score space (see "Decision rule" in the class help), from
-    % ||t||^2 + ||c||^2 - 2*t*c' in one matrix product. Cancellation can make
-    % the squared distance slightly negative; it is clamped at 0.
-    squared = sum(scores.^2, 2) + sum(centroids.^2, 2).' - 2 * (scores * centroids.');
-    distances = sqrt(max(squared, 0));
 end
 
 function probabilities = distancesToProba(distances)
