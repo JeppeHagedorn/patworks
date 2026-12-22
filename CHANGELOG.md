@@ -328,6 +328,13 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:app:NoData` until data is imported).
 
 ### Fixed
+- **Glucose study described correctly.** Its five batches were called
+  independent fermentation runs. Batches 1 and 2 overlap: 24 spectra are
+  stored in both and all 22 sample codes of batch 1 recur in batch 2. In all,
+  58 spectra are stored twice, 54 of them with different references.
+  `patworks.datasets.load`, the data guide (with a strict split) and the two
+  glucose lessons now say so, and the lessons no longer claim that
+  leave-one-run-out is free of leakage here. The data are unchanged.
 - **Export of models fitted to data with gaps** (wave 5 integration
   review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
   PCA stage whose imputation stopped at `MaxIterations` (also one loaded

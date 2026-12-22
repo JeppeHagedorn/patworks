@@ -20,7 +20,8 @@ function data = load(name)
     %       barley   Role calibration (308, assayed) and unassayed (80, Y NaN);
     %                GrowthLocation column
     %       straw    Role calibration (909) and unassayed (203, Y NaN)
-    %       glucose  786 spectra from 5 bioreactor runs (Batch column)
+    %       glucose  786 bioreactor spectra in 5 batches (Batch column); batches
+    %                1 and 2 are not independent (see Notes)
     %       iris     150 samples, 4 measured features (axis 1:4), Class column
     %
     %   Notes:
@@ -29,6 +30,11 @@ function data = load(name)
     %       pool the two roles on instrument 1 in random K-fold CV; drop the
     %       copies with d.rows(~(d.Samples.Role == "transfer" &
     %       d.Samples.Instrument == 1)) or split by SampleID with group folds.
+    %       glucose: 58 spectra are stored twice under the same SampleID, 54
+    %       of them with different references and 24 with one copy in batch
+    %       1 and one in batch 2. The code that starts each SampleID also
+    %       recurs in both batches. For a strict split drop the repeated
+    %       SampleIDs and group by that code (docs/DATA.md shows how).
     %       The iris axis is the 1-based feature number (1-4).
     %
     %   Example:

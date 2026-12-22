@@ -160,15 +160,15 @@
       "Authors": [
         "JeppeHagedorn (PATworks author)"
       ],
-      "Description": "Multi-run bioreactor vibrational spectra (786 measurements x 2729 wavenumbers, 357-3085 cm^-1) with reference glucose concentration (0.1-47.8 g/L) across five fermentation runs.",
-      "SplitDescription": "786 measurements grouped into 5 distinct bioreactor runs in BatchID; always group cross-validation splits by BatchID to prevent intra-batch autocorrelation leakage.",
+      "Description": "Multi-run bioreactor vibrational spectra (786 measurements x 2729 wavenumbers, 357-3085 cm^-1) with reference glucose concentration (0.1-47.8 g/L) in five batches.",
+      "SplitDescription": "BatchID holds 5 batches. Batches 1 and 2 are not independent: all 22 codes that start their SampleIDs occur in both, and 24 spectra are stored in both. In all, 58 spectra occur twice with the same SampleID, 54 of them with different references. For a strict split drop the repeated SampleIDs and group by the code.",
       "SourceURL": "https://github.com/kris302/OneButtonChemometrics",
       "DownloadURL": "",
       "SourceSHA256": "1818b29605388054cd13d60c9b602be33f5b08727322de294576f516a4a5a904",
       "PublicDownloadVerified": false,
       "Citation": "Bioreactor glucose dataset (XY_glc) contributed by the PATworks author; also distributed in OneButtonChemometrics.",
       "Terms": "The author's own data, redistributed with PATworks for use with the toolbox.",
-      "Selection": "Preserve all 786 spectra, 2729 wavenumbers (357:1:3085 cm^-1), glucose references, and 5-run BatchID vector.",
+      "Selection": "Preserve all 786 spectra, 2729 wavenumbers (357:1:3085 cm^-1), glucose references, and the BatchID vector.",
       "File": "glucose.mat",
       "SHA256": "daf1ba540bdbf3b183972d997ae180f4238c08e010322f00e43b4f1f0fef3d24",
       "Bytes": 8962518,

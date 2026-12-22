@@ -7,8 +7,8 @@ both sides of a split.
 ## Make a test set before anything is fitted
 
 ```matlab
-data = patworks.datasets.load("glucose");   % 786 spectra, 5 bioreactor runs
-isTest = data.Samples.Batch == 5;   % a whole run held out
+data = patworks.datasets.load("glucose");   % 786 spectra, 5 batches
+isTest = data.Samples.Batch == 5;   % a whole batch held out
 cal  = data.rows(~isTest);
 test = data.rows(isTest);
 ```

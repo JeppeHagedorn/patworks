@@ -74,7 +74,9 @@ patworks.plot.cvSchemes(g, ["venetian" "contiguous" "random" "group"], ...
 `cvSchemes` draws one row per design, coloured by the fold in which each
 sample is tested. With `GroupBy`, each row label counts the batches that
 appear in both training and test of some split; for a grouped design that
-count must be zero. Here only `"group"` keeps the runs intact.
+count must be zero. Here only `"group"` keeps the batches intact. (A label must also name
+independent material: batches 1 and 2 of this study [share spectra and sample
+codes](DATA.md#load-a-bundled-study).)
 
 - **Groups** are indivisible. Pass the same `Groups` vector to
   `crossValidate`, `gridSearch` or `nestedValidate` as well: they then reject

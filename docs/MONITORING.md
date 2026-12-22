@@ -29,8 +29,11 @@ refit it on a batch you are still assessing.
 
 ## Worked example
 
-The glucose study has 786 Raman spectra from five bioreactor runs. Runs 1–3
-calibrate the model; runs 4 and 5 play the role of new production runs.
+The glucose study has 786 Raman spectra in five batches, called runs here.
+Runs 1–3 calibrate the model; runs 4 and 5 play the role of new production
+runs and share no spectrum or sample code with them. Runs 1 and 2 [are not
+independent of each other](DATA.md#load-a-bundled-study), so read the residuals of
+leaving one of them out as optimistic.
 
 ```matlab
 d = patworks.datasets.load("glucose").window(400, 1800);

@@ -1,10 +1,11 @@
 %[text] # Glucose: from calibration runs to monitoring new bioreactor runs
-%[text] An in-line spectroscopic glucose model is calibrated on some fermentation runs and then used to follow new ones. This sheet walks that path with the bundled glucose study: 786 spectra (357–3085 cm⁻¹) from five bioreactor runs, each with an off-line glucose reference. Three runs calibrate the model; the other two play the role of new runs.
-%[text] The central lesson is about validation. Spectra from one run are taken minutes apart and look alike, so cross-validation must hold out whole runs. Holding out random spectra instead lets near-twins from the same run sit on both sides of a fold, and the error estimate becomes too good to be true. (Data contributed by the PATworks author; also distributed with OneButtonChemometrics.)
+%[text] An in-line spectroscopic glucose model is calibrated on some fermentation runs and then used to follow new ones. This sheet walks that path with the bundled glucose study: 786 spectra (357–3085 cm⁻¹) in five batches, which this sheet calls runs, each spectrum with an off-line glucose reference. Three runs calibrate the model; the other two play the role of new runs.
+%[text] The central lesson is about validation. Spectra from one run share the broth and the optics and look alike, so cross-validation must hold out whole runs. Holding out random spectra instead lets near-twins from the same run sit on both sides of a fold, and the error estimate becomes too good to be true. (Data contributed by the PATworks author; also distributed with OneButtonChemometrics.)
 %[text:tableOfContents]{"heading":"Outline"}
 %%
 %[text] ## 1. Load the runs
-%[text] `patworks.datasets.load("glucose")` returns all spectra in one `SpectralData` with a `Batch` column naming the run. Rows are in acquisition order within each run.
+%[text] `patworks.datasets.load("glucose")` returns all spectra in one `SpectralData` with a `Batch` column naming the run. Each `SampleID` is a code and a time stamp, about one spectrum per day; a run holds several codes, one after the other.
+%[text] **Runs 1 and 2 are not independent.** All 22 codes of run 1 also occur in run 2, and 24 spectra are stored in both. Leaving out run 1 or run 2 therefore still tests on material the model has seen, and the leave-one-run-out error below is too low. Runs 4 and 5 share nothing with runs 1–3, so the final test is sound. The data guide (`docs/DATA.md`) shows a strict split.
 d = patworks.datasets.load("glucose");
 d
 runs = groupsummary(table(d.Samples.Batch, d.Y(:, 1), 'VariableNames', ["Batch", "Glucose"]), ...
@@ -45,7 +46,7 @@ prep = prepFactory([]);
 template = patworks.Pipeline([prep.Steps, {patworks.regression.PLS(NumComponents=numLVs, Scale=false)}]);
 model = fit(template, cal);
 patworks.plot.preprocessing(model, cal, Steps=2, ColorBy=cal.ResponseNames(1));
-%[text] How much does the choice of folds matter? The same pipeline, cross-validated with random folds, typically reports a smaller error, because each held-out spectrum has close neighbours from its own run in the training set. Only the run-wise number says something about a new run.
+%[text] How much does the choice of folds matter? The same pipeline, cross-validated with random folds, typically reports a smaller error, because each held-out spectrum has close neighbours from its own run in the training set. The run-wise number asks the right question. Here it is still optimistic, because runs 1 and 2 overlap, so the two numbers may lie close together.
 byRun = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=runSplits, ...
     Scoring="rmse", Aggregation="pooled");
 shuffled = patworks.modelSelection.crossValidate(template, cal.X, cal.Y, Splits=randomSplits, ...
@@ -54,7 +55,7 @@ table(["Leave one run out"; "Random 3-fold"], [byRun.PooledScore; shuffled.Poole
     'VariableNames', ["Folds", "RMSECV"])
 %%
 %[text] ## 6. How well does it predict the new runs?
-%[text] The model fitted on runs 1–3 predicts runs 4 and 5 without any refitting. Compare the RMSEP of the new runs with the leave-one-run-out RMSECV: if they are similar, cross-validation told the truth. The residual plot asks whether errors grow with concentration or differ between runs.
+%[text] The model fitted on runs 1–3 predicts runs 4 and 5 without any refitting. Compare the RMSEP of the new runs with the leave-one-run-out RMSECV: an RMSEP above it is what one expects, given the overlap of runs 1 and 2. The residual plot asks whether errors grow with concentration or differ between runs.
 patworks.plot.predicted(model, cal, newRuns, Names=["Runs 1-3 (calibration)", "Runs 4-5 (new)"]);
 patworks.plot.residuals(model, newRuns, Versus="reference", ColorBy="Batch", Limits=true);
 
@@ -67,7 +68,7 @@ end
 table(newRunIDs, rmsep, 'VariableNames', ["Run", "RMSEP"])
 %%
 %[text] ## 7. Follow the new runs over time
-%[text] In operation the model produces a glucose trajectory per run; the hollow markers are the reference values. The study stores no time stamps, so the x-axis is the acquisition order (run 4 first, then run 5). Look for a trajectory that tracks the references, and for stretches where it drifts away from them.
+%[text] In operation the model produces a glucose trajectory per run; the hollow markers are the reference values. The x-axis is the row order (run 4 first, then run 5). A run holds several sample codes one after the other, so the concentration jumps where the next code starts. Look for a trajectory that tracks the references, and for stretches where it drifts away from them.
 patworks.plot.trajectory(model, newRuns, GroupBy="Batch");
 
 learnResult = struct('Name', "glucoseMonitoring", 'Status', "passed", ...
@@ -78,9 +79,9 @@ learnResult = struct('Name', "glucoseMonitoring", 'Status', "passed", ...
         'RMSEPNewRuns', patworks.metrics.rmse(newRuns.Y, predict(model, newRuns))));
 %%
 %[text] ## Recap
-%[text] - Spectra from one run are taken minutes apart and look alike, so cross-validation must hold out whole runs; random folds put near-twins on both sides and report an error that is too good.
+%[text] - Spectra from one run look alike, so cross-validation must hold out whole runs; random folds put near-twins on both sides and report an error that is too good.
 %[text] - The preprocessing is refitted inside every training fold, and `ScoreTolerance` picks the smallest model whose RMSECV is within an absolute tolerance of the best.
-%[text] - Runs set aside entirely stand in for future runs: if their RMSEP is close to the run-wise RMSECV, the cross-validation told the truth.
+%[text] - Runs set aside entirely stand in for future runs. Check that a run label really separates the material: runs 1 and 2 share spectra here, so the run-wise RMSECV is too low.
 %[text] - In operation the model gives a predicted trajectory per run; comparing it with the off-line references shows stretches where the predictions drift away.
 %%
 %[text] ## Try this
