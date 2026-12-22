@@ -196,7 +196,7 @@ below.</p>
 <p><code>gridSearch</code> and <code>randomSearch</code> accept <code>NaN</code> in X and check each candidate
 on its own, exactly as <code>crossValidate</code> does: a candidate that fits with
 missing predictors (<code>PCA</code>, <code>PLS</code> or <code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>, or a
-<code>Pipeline</code> starting with one or with a <code>FittedImputer</code>) is evaluated, any
+<code>Pipeline</code> starting with one, a <code>FittedImputer</code> or a <code>PCAImputer</code>) is evaluated, any
 other fails with <code>MATLAB:validators:mustBeFinite</code> (recorded, or raised
 with <code>ErrorAction=&quot;error&quot;</code>; a grid where every candidate fails ends in
 <code>NoSuccessfulCandidates</code>). <code>plsPathSearch</code> and <code>screenPLS</code> build their own
@@ -212,7 +212,7 @@ produced a score, and a CV loop written by hand stops at the same limit, so
 agreement with a manual loop does not show that the imputation worked. The
 searches therefore count a candidate with <strong>any non-converged EM fold</strong>
 (any <code>MissingX=&quot;em&quot;</code> stage of the model or pipeline, the final estimator
-included) as failed: <code>Status=&quot;failed&quot;</code>,
+included, or a <code>PCAImputer</code>) as failed: <code>Status=&quot;failed&quot;</code>,
 <code>ErrorIdentifier=&quot;patworks:modelSelection:EMNotConverged&quot;</code>, and a message
 that names the fold(s) with each stage's last relative update and its
 largest imputed and observed magnitudes. With <code>ErrorAction=&quot;record&quot;</code>

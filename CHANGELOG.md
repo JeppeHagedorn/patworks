@@ -5,12 +5,6 @@ All notable changes to **PATworks** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **`near_limit` in exported `assess`** (`nearLimit` in Java): true when T²,
-  Q or leverage equals its limit up to rounding, where the flag may differ
-  between MATLAB, Python and Java. No flag changes. The handoff guide now
-  states that `assess` uses calibration percentiles, not the F and
-  Jackson-Mudholkar limits of the MATLAB windows, and how often each flags
-  new spectra.
 - **`patworks.preprocessing.PCAImputer`**: a first Pipeline step that fills
   gaps in calibration spectra by iterative PCA and gaps in new spectra by
   trimmed score regression, keeping observed values and channels. Each fold
@@ -347,6 +341,12 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:outliers:UndefinedDecision` when the limit or a distance is
   undefined, for example when the model leaves no residual variation. It
   labelled every sample 1 (inside) without a word; the labels are unchanged.
+- The handoff guide states that `assess` of an exported model uses
+  calibration percentiles, not the F and Jackson-Mudholkar limits of the
+  MATLAB windows, with an example of how often each flags new spectra.
+- Compare draws the legend of its predictions at its full size (its box cut
+  through the text), and the Workbench Summary no longer breaks the RPDP
+  value onto a second line at 1024 px.
 - **Glucose study described correctly.** Its five batches were called
   independent fermentation runs. Batches 1 and 2 overlap: 24 spectra are
   stored in both and all 22 sample codes of batch 1 recur in batch 2. In all,
@@ -433,11 +433,12 @@ All notable changes to **PATworks** are documented in this file.
   derivative at the ends that padding reflects (`SavGol` and
   `NorrisWilliamsDerivative` with `PaddingMode="mirror"`, the last channel
   with `"reflect"` and an even filter), any derivative of a constant
-  spectrum, `LinearBaseline` at both ends, `SplineBaseline` at its anchors
+  spectrum (except with zero padding or `NorrisWilliamsDerivative` with
+  `GapSize=1`, whose weights do not sum to zero), `LinearBaseline` at both ends, `SplineBaseline` at its anchors
   and `SNIPBaseline(Transform="lls")` where nothing was clipped returned
   rounding noise of about 1e-17. A following model or scaler that divides
   by the channel SD turned it into a predictor, and MATLAB and the exported
-  Python and Java then disagreed (by up to 0.17 in a prediction). Refit
+  Python and Java then disagreed (by 0.005 to 0.2 in the predictions of our test cases). Refit
   pipelines that autoscale after one of these steps: on the beer data
   predictions move by at most 0.05 °Plato and RMSEP by at most 0.007.
   Without scaling, values change by rounding only.
@@ -461,7 +462,11 @@ All notable changes to **PATworks** are documented in this file.
   `SVR`, `LSSVM`, `GaussianProcess`, `OneClassSVM` and `MLP`;
   optional in `SIMCA`, `KNN`, `KernelPLS`, `KernelPCA`, `SparsePCA`,
   `LocallyWeightedPLS`, `PCR`, `MLR`, `SBC`, `PLS`, `PLSDA`, UMAP and t-SNE
-  with `Standardize`), and `BatchMonitor`; data without a constant channel
+  with `Standardize`), `BatchMonitor`, `VastScaler` (`"sample-std"`,
+  `"iqr"`, `"vast"`), `BlockScaler` for a block of constant channels,
+  `ParetoScaler` for constants far above 1, `GroupCenter(PooledScale=true)`,
+  `FeatureModeScaler(Scaling="sample-std")` and
+  `SpectralSpaceTransform(WithStd=true)`; data without a constant channel
   give the same numbers as before. NumPy emulations of the old and new rule:
   - RBF `LSSVM`, 24 samples, one dead channel at 0.1: new samples that read
     0.1001 there were all predicted near the calibration mean (-0.06; now
@@ -477,6 +482,14 @@ All notable changes to **PATworks** are documented in this file.
     them); a constant channel only had a spurious coefficient near 1e-7.
     That rule stays, because columns that hold only the rounding of an
     earlier step (the ends of a mirrored derivative) must not be scaled up.
+- **`MLR` and `PCR` with a constant channel**, also with `Scale=false`: the
+  channel is centred with its own value. The rounded mean left a column of
+  about 1e-14, which counted towards `Rank` and got a coefficient. With three
+  varying channels and one at 37.7 (30 rows) the rank was 4 (now 3) and the
+  coefficient of the constant channel about 0.2 (now 0), so a later reading
+  of 40 there moved the prediction by about 0.5. Predictions of samples with
+  the calibration value are unchanged to rounding. `PCR` can no longer be
+  fitted with more components than there are varying channels.
 - `KernelPLS` with several responses takes the leading direction from the
   eigenvector of Y'KY instead of iterating from the response with the most
   variance. Responses exactly orthogonal over the design kept the iteration
@@ -488,9 +501,10 @@ All notable changes to **PATworks** are documented in this file.
   unchanged.
 - `KNN` and `LocallyWeightedPLS` (Euclidean or Mahalanobis): squared
   distances lost to cancellation are recomputed from the row differences. A
-  sample identical to a calibration row is now at distance 0 (was up to
+  sample identical to a calibration row is now at distance 0 (Euclidean on
+  the spectra) or about 1e-15 (whitened or score coordinates; was up to
   about 1e-7), so with `DistanceWeight="inverse"` it takes that row's value
-  exactly instead of to about 1e-7. The order of neighbours was wrong only
+  to about rounding instead of to about 1e-7. The order of neighbours was wrong only
   beside a row about 1e8 or more SDs away.
 - `PLSDA` and `screenPLSDA` distances to the class centroids are formed from
   score differences. Ordinary probabilities change by rounding (1e-15);
@@ -520,9 +534,10 @@ All notable changes to **PATworks** are documented in this file.
   multiplier changes at most in its last digit (3.2897); at 1e-12 it is
   14.068968 instead of 14.068974, and at 1e-20 it is 18.5247 instead of an
   error. The default `Multiplier=3.3` is unaffected.
-- The Jackson-Mudholkar and scaled chi-square Q limits stay defined for
-  residual variances below about 1e-80 or above 1e77 (they were NaN, so
-  nothing was flagged). Residual variances between 2^-200 and 2^200 give
+- The parametric Q limits stay defined for extreme residual variances
+  (they were NaN, so nothing was flagged): Jackson-Mudholkar below about
+  1e-80 or above 1e77, the scaled chi-square below about 1e-162 or above
+  1e154. Residual variances between 2^-200 and 2^200 give
   identical results.
 - `randomizationTest` returns the right p-value when squared errors leave
   the double range: six equal differences of 1e154 gave p = 0 and of 1e-200

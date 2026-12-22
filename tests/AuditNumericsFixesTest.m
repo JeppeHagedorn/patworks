@@ -79,8 +79,9 @@ classdef AuditNumericsFixesTest < matlab.unittest.TestCase
         function qLimitsStayDefinedInExtremeUnits(testCase)
             % One residual direction with variance 2/3: a scaled chi-square
             % with one degree of freedom, and Jackson-Mudholkar with
-            % h0 = 1/3. The fourth powers in both formulas overflowed or
-            % vanished from about 1e-40 and 1e40 and gave NaN limits.
+            % h0 = 1/3. Jackson-Mudholkar uses fourth powers of the variance,
+            % the scaled chi-square squares; outside the double range they
+            % gave NaN limits (Jackson-Mudholkar at both 1e-100 and 1e100).
             X = [3 0; -3 0; 0 1; 0 -1];
             box = (2/3)*2*erfinv(0.95)^2;
             z95 = 1.6448536269514722;

@@ -13,7 +13,7 @@
 <thead><tr><th>What is missing?</th><th>First action</th><th>Check before using the result</th></tr></thead>
 <tbody>
 <tr><td>Channels in a new spectrum</td><td>Use <code>transform</code> for PCA scores or <code>predict</code> for a PLS response. Choose <code>MissingX</code> on that call.</td><td>Simulate the same gap on complete validation spectra.</td></tr>
-<tr><td>Cells in calibration X</td><td>Set <code>MissingX=&quot;em&quot;</code> on the constructor, or fit an imputer inside each fold.</td><td>Check <code>Converged</code> on every fit and estimate error on known values.</td></tr>
+<tr><td>Cells in calibration X</td><td><a href="#choose-how-to-fill-calibration-gaps">Fill them in the first pipeline step</a>, or set <code>MissingX=&quot;em&quot;</code> on the constructor.</td><td>Check <code>Converged</code> on every fit and estimate error on known values.</td></tr>
 <tr><td>A reference in Y</td><td>Set <code>MissingY=&quot;omit&quot;</code> on PLS if a complete-case fit is appropriate.</td><td>Check the omitted rows, batches and response range.</td></tr>
 <tr><td>A whole sample or calibration variable</td><td>Review acquisition and the axis before fitting.</td><td>Recover the measurement or explicitly revise the data and model.</td></tr>
 </tbody>
@@ -70,6 +70,53 @@ cv = patworks.modelSelection.imputedCrossValidate( ...
     Scoring=&quot;rmse&quot;,NJobs=1);
 disp(cv.Score)</code></pre>
 <p>For the full comparison, run <code>beerImputationCheck</code>. It fills only the missing training entries, compares the results with their hidden values and uses TSR for validation spectra under both strategies. In this example the better absorbance reconstruction gives a slightly larger extract error, and both gapped errors are at or below the cross-validated error on complete spectra (0.891 and 0.931 against 0.935 degrees Plato): the gaps do not measurably worsen prediction here. The simple baseline above uses the training means on validation spectra too, so its score answers a different question.</p>
+<h2 id="choose-how-to-fill-calibration-gaps">Choose how to fill calibration gaps</h2>
+<p>Put the fill in the first step of a pipeline, so every fold learns its own.
+Two questions decide where to start: are the gaps single scattered channels
+or wide blocks, and do neighbouring channels resemble each other?</p>
+<table>
+<thead><tr><th>First step</th><th>Use it when</th><th>Avoid it when</th></tr></thead>
+<tbody>
+<tr><td><code>FittedImputer(Strategy=&quot;interpolate&quot;)</code></td><td>Single channels are missing here and there in spectra with an ordered axis. Start here.</td><td>A gap is wide enough to hide a band, or the variables have no order.</td></tr>
+<tr><td><code>PCAImputer(NumComponents=A)</code></td><td>A block of channels is missing in some spectra but measured in others, or the variables have no order.</td><td>It does not converge, or the same channels are missing in every calibration sample.</td></tr>
+<tr><td><code>FittedImputer(Strategy=&quot;mean&quot;)</code> or <code>&quot;median&quot;</code></td><td>You need a baseline that always gives a fit, or an exported model that accepts gaps.</td><td>It is the only method you tried.</td></tr>
+</tbody>
+</table>
+<p><code>PCAImputer</code> fits <code>PCA(MissingX=&quot;em&quot;)</code> to the training rows and passes the
+completed spectra on, with observed values unchanged. New rows are filled
+from the fitted PCA model by TSR. Unlike <code>PCA(MissingX=&quot;em&quot;)</code> as a step, it
+returns spectra and not scores, so any preprocessing and any model can follow.</p>
+<p>A comparison on four bundled studies (beer, corn, barley, glucose; 200
+channels, simulated gaps in 1 to 40 % of the cells, nested grouped
+validation) supports this order. The table gives the prediction error divided
+by that of mean filling, averaged over studies and gap fractions. A fit that did not
+converge was replaced by mean filling, and its share is in the last column.</p>
+<table>
+<thead><tr><th>Gaps in the calibration spectra</th><th>New spectra</th><th>Interpolation</th><th><code>PCAImputer</code></th><th><code>PLS(MissingX=&quot;em&quot;)</code></th><th><code>PCAImputer</code> fits replaced</th></tr></thead>
+<tbody>
+<tr><td>Scattered channels</td><td>complete</td><td>0.78</td><td>0.85</td><td>1.04</td><td>32 of 170</td></tr>
+<tr><td>Scattered channels</td><td>same kind of gaps</td><td>0.69</td><td>0.69</td><td>0.89</td><td></td></tr>
+<tr><td>One block per spectrum</td><td>complete</td><td>1.08</td><td>0.79</td><td>1.01</td><td>50 of 170</td></tr>
+<tr><td>One block per spectrum</td><td>same kind of gaps</td><td>1.03</td><td>0.74</td><td>0.92</td><td></td></tr>
+</tbody>
+</table>
+<p>Corn and barley account for most of the gain. On beer and glucose
+<code>PCAImputer</code> was within 10 % of mean filling, and on beer about half of its
+fits had to be replaced. Your spectra decide, so compare the candidates in one
+search. <code>gridSearch</code> marks a <code>PCAImputer</code> that stops at <code>MaxIterations</code> in
+any fold as failed, and the interpolation candidates remain:</p>
+<pre><code class="language-matlab">first = {patworks.preprocessing.FittedImputer(Strategy=&quot;interpolate&quot;), ...
+    patworks.preprocessing.PCAImputer(NumComponents=2), ...
+    patworks.preprocessing.PCAImputer(NumComponents=3)};
+build = @(p) patworks.Pipeline({first{p.Fill}, patworks.regression.PLS(NumComponents=p.LVs)});
+grid = struct(&#x27;Fill&#x27;,{1,2,3,1,2,3},&#x27;LVs&#x27;,{2,2,2,3,3,3});
+search = patworks.modelSelection.gridSearch(build,grid,a,y(train), ...
+    FoldIDs=fold,Scoring=&quot;rmse&quot;,NJobs=1);
+disp(search.Results(:,[&quot;Candidate&quot;,&quot;MeanScore&quot;,&quot;Status&quot;,&quot;ErrorIdentifier&quot;]))</code></pre>
+<p>Here one training fold does not converge, so every PCA candidate fails
+although its error would have been about the same. The refit on all rows can
+stop at the limit too: check <code>search.BestEstimator.Steps{1}.Converged</code> when a
+<code>PCAImputer</code> wins.</p>
 <h2 id="deploy-a-model-fitted-to-data-with-gaps">Deploy a model fitted to data with gaps</h2>
 <p>Exported Python and Java code (<code>patworks.io.exportModel</code>,
 <code>patworks.io.exportBundle</code>) has no TSR or PMP. An exported
@@ -77,7 +124,8 @@ disp(cv.Score)</code></pre>
 predicts the same row by TSR. To deploy gap handling, fit and validate a
 pipeline whose first step, after an optional <code>FeatureSchema</code>, is a mean,
 median or constant <code>FittedImputer</code>; its export fills a NaN channel with
-the fitted statistic. An imputer later in the pipeline is refused.</p>
+the fitted statistic. An imputer later in the pipeline, an interpolating
+<code>FittedImputer</code> and a <code>PCAImputer</code> are refused.</p>
 <p>Export refuses a <code>MissingX=&quot;em&quot;</code> stage that did not converge
 (<code>patworks:io:NonconvergedEM</code>) unless you pass <code>AllowNonconvergedEM=true</code>,
 and the export report records every EM stage (<code>EM</code>). For <code>CalibrationX</code>,

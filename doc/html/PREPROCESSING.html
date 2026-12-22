@@ -51,6 +51,7 @@ combinations on the same folds. The winner's RMSECV is a selection score
 <tr><td></td><td>Cosmic-ray removal across acquisitions</td><td>Two or more repeat acquisitions of the same stable material; keeps narrow genuine bands</td><td><code>preprocessing.removeCosmicRays(X, Groups)</code></td></tr>
 <tr><td></td><td>Detector noise (gain, read variance)</td><td>Repeated darks, or repeats of a stable material at several signal levels; sets the noise model of cosmic-ray removal</td><td><code>preprocessing.estimateDetectorNoise(Darks)</code></td></tr>
 <tr><td>Missing channels (NaN)</td><td>Interpolation along the axis</td><td>A few dead or removed channels; learns nothing from other samples</td><td><code>FittedImputer(Strategy=&quot;interpolate&quot;)</code></td></tr>
+<tr><td></td><td>From a PCA model of the calibration spectra</td><td>Blocks of channels missing in some spectra; check <code>Converged</code></td><td><code>PCAImputer(NumComponents=2)</code></td></tr>
 <tr><td>Dilution or overall intensity</td><td>PQN</td><td>Samples differ by an unknown overall dilution</td><td><code>preprocessing.PQN(Variables=idx)</code></td></tr>
 <tr><td></td><td>Band, peak, vector, range normalizers</td><td>Normalize to an internal standard band, a point, the norm or the range</td><td><code>BandNormalizer(Start=a, End=b)</code>, <code>PeakNormalizer(Point=x)</code>, <code>VectorNormalizer</code></td></tr>
 <tr><td>Columns on different scales</td><td>Mean centering</td><td>Almost always before PLS/PCA on spectra</td><td><code>preprocessing.MeanCenter()</code></td></tr>
@@ -338,7 +339,10 @@ test samples. A spectrum with no observed value is an error
 fills it with <code>FillValue</code>. For a fitted PCA or PLS model, scoring the
 incomplete spectrum directly with <code>MissingX=&quot;tsr&quot;</code> uses the correlation
 structure of the calibration data instead
-(<a href="MODELS.html#missing-values"><code>MODELS.md</code></a>).</p>
+(<a href="MODELS.html#missing-values"><code>MODELS.md</code></a>). <code>PCAImputer</code> uses the same
+structure to fill calibration and new spectra before any other step;
+<a href="MISSING_DATA.html#choose-how-to-fill-calibration-gaps">Missing values</a> says
+when it helps.</p>
 <h2 id="align-shifting-peaks">Align shifting peaks</h2>
 <pre><code class="language-matlab">m = struct(&#x27;XAxis&#x27;, wavelength, &#x27;XAxisUnits&#x27;, &quot;nm&quot;, &#x27;FeatureUnits&#x27;, &quot;AU&quot;);
 align = fit(patworks.adaptation.PiecewiseSpectralRegistration( ...
@@ -546,6 +550,17 @@ VisuShrink (<code>Threshold=&quot;visu&quot;</code>) smooths more.</p>
 <ul>
 <li><p><strong>SNV</strong> divides by the <strong>population</strong> SD (1/N). VSN's final step and the
 <code>&quot;sample-std&quot;</code> scaling of <code>VastScaler</code> use the <strong>sample</strong> SD (1/(N−1)).</p></li>
+<li><p><strong>Flat spectra.</strong> A spectrum counts as flat when its range is at most
+p·eps times its largest absolute value, i.e. constant up to rounding. SNV,
+MSC and EMSC return NaN for it with the warning
+<code>patworks:preprocessing:FlatSpectrum</code>; SubsetSNV and
+CenteredVectorNormalizer follow <code>ZeroScale</code>.</p></li>
+<li><p><strong>Exact zeros.</strong> Derivatives are exactly 0 for a flat spectrum (unless
+<code>PaddingMode=&quot;constant&quot;</code>, or <code>NorrisWilliamsDerivative</code> has <code>GapSize=1</code>,
+whose weights do not sum to zero), and an odd derivative is exactly 0 at the ends
+that <code>&quot;mirror&quot;</code> padding reflects. <code>LinearBaseline</code> and <code>SplineBaseline</code> are
+exactly 0 at their anchors. A scaler then leaves these channels unscaled
+instead of scaling rounding noise to unit variance.</p></li>
 <li><p><code>StandardScaler</code> uses the <strong>population</strong> SD; <code>ParetoScaler</code> divides by a
 power (<code>P</code>) of the population SD; <code>MinMaxScaler</code> maps each column to a
 range; <code>MeanCenter</code> subtracts the calibration mean.</p></li>

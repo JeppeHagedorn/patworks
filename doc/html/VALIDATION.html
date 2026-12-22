@@ -70,7 +70,9 @@ patworks.plot.cvSchemes(g, [&quot;venetian&quot; &quot;contiguous&quot; &quot;ra
 <p><code>cvSchemes</code> draws one row per design, coloured by the fold in which each
 sample is tested. With <code>GroupBy</code>, each row label counts the batches that
 appear in both training and test of some split; for a grouped design that
-count must be zero. Here only <code>&quot;group&quot;</code> keeps the runs intact.</p>
+count must be zero. Here only <code>&quot;group&quot;</code> keeps the batches intact. (A label must also name
+independent material: batches 1 and 2 of this study <a href="DATA.html#load-a-bundled-study">share spectra and sample
+codes</a>.)</p>
 <ul>
 <li><strong>Groups</strong> are indivisible. Pass the same <code>Groups</code> vector to
 <code>crossValidate</code>, <code>gridSearch</code> or <code>nestedValidate</code> as well: they then reject
@@ -375,7 +377,7 @@ unless the template fits with missing values itself:</p>
 model; <a href="MODELS.html#gaps-in-the-calibration-data-em-imputation">MODELS.md</a>),
 or a factory returning one;</li>
 <li>a <code>Pipeline</code> whose first step is such a model, a <code>PCA(MissingX=&quot;em&quot;)</code>, or
-a <code>FittedImputer</code>. Later steps receive what the first step returns, so a
+a <code>FittedImputer</code> or <code>PCAImputer</code>. Later steps receive what the first step returns, so a
 step that needs finite data cannot come before it.</li>
 </ul>
 <p>The imputation is part of the fitted model, so it is learned on each
@@ -389,8 +391,8 @@ training rows and <code>predict</code> on the test rows.</p>
 cv = patworks.modelSelection.crossValidate(pls, XwithNaN, y, FoldIDs=folds, NJobs=1);</code></pre>
 <p>Each fold records whether its EM imputation converged: <code>cv.EMConverged</code>
 holds one logical per fold and <code>cv.EMConvergence</code> one row per fold and
-<code>MissingX=&quot;em&quot;</code> stage (every such step of a <code>Pipeline</code>, the final estimator
-included) with <code>Converged</code>, <code>TerminationReason</code>, <code>NumIterations</code>,
+<code>MissingX=&quot;em&quot;</code> stage (every such step of a <code>Pipeline</code>, a <code>PCAImputer</code> and
+the final estimator included) with <code>Converged</code>, <code>TerminationReason</code>, <code>NumIterations</code>,
 <code>LastRelativeChange</code>, <code>MaxAbsImputed</code> and <code>MaxAbsObserved</code>. A fold that
 stops at <code>MaxIterations</code> warns <code>patworks:missing:NotConverged</code> naming the
 fold. <code>crossValidate</code> still returns the score: agreement with a manual loop

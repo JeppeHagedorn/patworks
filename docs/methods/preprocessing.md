@@ -122,6 +122,7 @@ Remove spikes, fill gaps and convert intensity units before anything else.
 | [`removeCosmicRays`](../../+patworks/+preprocessing/removeCosmicRays.m) | function | Repair cosmic-ray spikes by comparing repeat acquisitions | `Method`, `Threshold`, `Gain`, `ReadVariance`, `ReadNoise`, `SigNu`, `NoiseModel`, `Width`, and 8 more |
 | [`estimateDetectorNoise`](../../+patworks/+preprocessing/estimateDetectorNoise.m) | function | Detector gain and read variance from darks or replicates | `Method`, `Groups`, `Dark`, `ReadVariance`, `Threshold`, `SaturationLevel` |
 | [`FittedImputer`](../../+patworks/+preprocessing/FittedImputer.m) | class | Fill missing values from calibration statistics or by interpolation | `Strategy`, `FillValue`, `AllMissing` |
+| [`PCAImputer`](../../+patworks/+preprocessing/PCAImputer.m) | class | Fill missing values from a PCA model of the calibration data | `NumComponents`, `MaxIterations`, `Tolerance` |
 | [`NonNegativeClip`](../../+patworks/+preprocessing/NonNegativeClip.m) | class | Set negative values to zero or to their absolute value | `Mode` |
 | [`IntensityConverter`](../../+patworks/+preprocessing/IntensityConverter.m) | class | Convert between absorbance, transmittance and reflectance units | `InputUnit`, `OutputUnit` |
 

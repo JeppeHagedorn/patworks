@@ -395,7 +395,10 @@ model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
     patworks.classification.PLSDA(NumComponents=3)}), train);       % the pipeline routes the labels too
 accuracy = score(model, test);</code></pre>
 <p>SIMCA fits one PCA per class (at least three samples each). <code>Rule=&quot;both&quot;</code>
-accepts a sample when both its reduced Q and T² are at most 1. Strict
+accepts a sample when both its reduced Q and T² are at most 1. <code>Confidence</code>
+applies to each of the two limits, so at 0.95 about 10 % of new true members
+are rejected, more for small classes
+(<a href="DIAGNOSTICS.html#how-many-good-samples-exceed-a-limit">why</a>). Strict
 prediction returns <strong>strings</strong>, with <code>&quot;&quot;</code> for a rejected or ambiguous sample;
 read <code>membership.IsRejected</code> and <code>membership.IsAmbiguous</code> to tell them apart.
 <code>PredictionRule=&quot;mostprobable&quot;</code> always returns the nearest class in the
@@ -1121,6 +1124,7 @@ value at the ends) and learns nothing from other samples; see
 <tr><td>Gaps in calibration X, PCA/PLS/PLS-DA model</td><td>iterative (EM) imputation with the model itself</td><td><code>PLS(MissingX=&quot;em&quot;)</code>, <code>PCA(MissingX=&quot;em&quot;)</code></td></tr>
 <tr><td>Gaps in a three-way array</td><td>imputation inside the ALS iterations</td><td><code>PARAFAC(MissingX=&quot;em&quot;)</code>, <code>Tucker(MissingX=&quot;em&quot;)</code></td></tr>
 <tr><td>Gaps in calibration X, any model</td><td>impute inside the folds</td><td><code>imputedCrossValidate</code>, or a <code>Pipeline</code> starting with <code>FittedImputer</code></td></tr>
+<tr><td>Wide gaps in calibration X, any model</td><td>fill them from a PCA model of the training rows</td><td>a <code>Pipeline</code> starting with <a href="MISSING_DATA.html#choose-how-to-fill-calibration-gaps"><code>PCAImputer</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="missing-variables-in-new-samples-pca-pls-pls-da">Missing variables in new samples (PCA, PLS, PLS-DA)</h3>
@@ -1186,8 +1190,8 @@ estimated scores. <code>Reconstruction</code> fills the missing variables from t
 model (a model-based imputation); <code>PCA.diagnostics</code> leaves <code>Residuals</code>
 <code>NaN</code> there.</p>
 <p><code>MissingX</code> is an option of the model methods. A <code>Pipeline</code> passes <code>NaN</code>
-only when its first step accepts it: a <code>FittedImputer</code>, or a model fitted
-with <code>MissingX=&quot;em&quot;</code> (whose methods then default to <code>&quot;tsr&quot;</code>, see below). A
+only when its first step accepts it: a <code>FittedImputer</code>, a <code>PCAImputer</code>, or
+a model fitted with <code>MissingX=&quot;em&quot;</code> (whose methods then default to <code>&quot;tsr&quot;</code>, see below). A
 leading <code>FeatureSchema</code> checks identities only and passes <code>NaN</code> to the step
 after it, so <code>{FeatureSchema, FittedImputer, ...}</code> accepts gaps too.</p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
@@ -1289,7 +1293,8 @@ yhat = predict(model, X);                    % gapped rows by TSR</code></pre>
 class centroids are the mean scores of the completed data.</p>
 <p><strong>Cross-validation.</strong> <code>crossValidate</code> accepts <code>NaN</code> in X when the template
 fits with missing values: <code>PLS</code>/<code>PLSDA</code> with <code>MissingX=&quot;em&quot;</code>, or a
-<code>Pipeline</code> whose first step is such a model (or a <code>FittedImputer</code>). Each
+<code>Pipeline</code> whose first step is such a model, a <code>FittedImputer</code> or a
+<code>PCAImputer</code>. Each
 training fold runs its own imputation; the held-out rows are never used
 for it and are predicted by TSR from the fold's model. Each fold's
 convergence is in <code>cv.EMConverged</code> and <code>cv.EMConvergence</code>. See

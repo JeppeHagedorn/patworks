@@ -57,6 +57,36 @@ empirical coverage on the test set against the nominal 95 %: with 20 test
 samples, one or two misses are expected. The Bland-Altman plot shows the
 bias and the 95 % limits of agreement between predicted and reference
 values.</p>
+<h2 id="choose-the-independent-unit-first">Choose the independent unit first</h2>
+<p>Decide before fitting which units are independent of each other: usually
+the specimen or the batch, not the scan. Replicate scans of one specimen, or
+neighbouring scans of a process, count as one unit. Treating them as
+separate samples makes intervals too narrow and p-values too small, and no
+resampling method can detect the mistake.</p>
+<p>The rates below come from simulated data with a known answer (3 normal
+predictors, a linear response with unit noise, a full-rank model). They
+show the size of the effect in these designs, not a rate for your data.</p>
+<table>
+<thead><tr><th>Nominal 95 % interval or 5 % test</th><th>Independent rows</th><th>Copies treated as rows</th><th>Whole specimens</th></tr></thead>
+<tbody>
+<tr><td>Split-conformal interval, new specimens (80 rows; copies: 4 scans of 20 specimens)</td><td>95 % covered</td><td>87 % covered</td><td>use <code>GroupField</code></td></tr>
+<tr><td>BCa coefficient interval (about 80 rows; same copies)</td><td>93 % covered</td><td>59 % covered</td><td>use <code>Resample=&quot;groups&quot;</code></td></tr>
+<tr><td>Paired sign-flip test, two equally good models (20 specimens, 3 scans each)</td><td>—</td><td>28 % false positives</td><td>5 % with <code>Groups</code></td></tr>
+</tbody>
+</table>
+<p>Name the unit in every step: <code>Groups</code> in the splits, in <code>bootstrapPLS</code>
+(with <code>Resample=&quot;groups&quot;</code>), <code>permutationTest</code> and <code>randomizationTest</code>;
+<code>GroupField</code> in <code>SplitConformalRegressor</code>; <code>BootstrapUnit</code> in
+<code>pairedModelComparison</code>; <code>Batches</code> in <code>regressionStatistics</code>;
+<code>IndependentUnit</code> in <code>assessMethodPerformance</code>.</p>
+<p><strong>Which intervals are exact?</strong> Only split conformal has a finite-sample
+guarantee, on average over exchangeable units. JaB+, BCa, percentile and
+sup-t intervals are approximate and tend to cover a little less than their
+level when samples are few. In the simulation above, with 79 independent
+rows, the nominal 95 % BCa interval covered the true coefficient 93.5 % of
+the time and the simultaneous sup-t band all three coefficients 93 % (499
+draws; 92 % and 93 % with 149). More draws reduce the resampling noise;
+only more independent samples add information.</p>
 <h2 id="put-confidence-bands-on-coefficients-vip-and-loadings">Put confidence bands on coefficients, VIP and loadings</h2>
 <p><code>bootstrapPLS(template, X, Y)</code> and <code>bootstrapPCA(template, X)</code> refit an
 <strong>unfitted</strong> template (a <code>PLS</code>/<code>PCA</code>, a <code>Pipeline</code> ending in one, or an
@@ -341,7 +371,13 @@ fprintf(&quot;RMSEP %.3f vs %.3f, p = %.3f\n&quot;, t.ScoreA, t.ScoreB, t.PValue
 difference is at least as large as the observed one, so it assumes no error
 distribution. With fewer than six independent units p &lt; 0.05 cannot be
 reached. <code>Tail=&quot;left&quot;</code> tests "B has the smaller error" only;
-<code>Loss=&quot;absolute&quot;</code> compares MAE instead of RMSE.</p>
+<code>Loss=&quot;absolute&quot;</code> compares MAE instead of RMSE. The test asks whether the
+two predictions of a unit could be swapped, which is more than an equal
+expected error. A model with constant error 1 and a model that is exact
+except for an error of 10 in one sample of a hundred have the same expected
+RMSE, yet with 60 samples the test gives p ≤ 0.05 in 55 % of simulated
+studies, mostly those in which the rare error did not occur. Look for rare
+large errors before you read a small p-value as "better".</p>
 <h2 id="check-agreement-with-the-reference-method">Check agreement with the reference method</h2>
 <p><code>patworks.plot.blandAltman(model, test)</code> plots predicted − reference against
 their mean, with the bias and the 95 % limits of agreement, bias ± 1.96 SD
@@ -554,6 +590,15 @@ noise variance too small (about 0.68 of it for n = 20, A = 5, p = 200) and
 the LOD about 17 % too low when the spectral term dominates. The default
 response variance divides by n−A−1 for the same reason; pass
 <code>CVPredictions</code> for a realistic one.</p>
+<p>The LOD assumes a model without bias at low levels, normal independent
+errors, and a noise variance that is right for routine spectra. With
+<code>Multiplier=[]</code> and equal <code>Alpha</code> and <code>Beta</code>, a sample is judged "detected"
+above LOD/2. In a simulation (MLR on two channels, 60 calibration samples,
+noise SD 0.1 given correctly) 5.6 % of blanks were then called detected and
+4.5 % of samples at the LOD were missed, against 5 % intended; with the noise SD given
+as 0.07 the two rates were 14 % and 11 %. <code>LODMin</code> to <code>LODMax</code> is a range
+over sample backgrounds, not a confidence interval. Confirm the limit on
+independent blanks and low-level samples with routine backgrounds.</p>
 <h2 id="spectral-repeatability-and-reproducibility">Spectral repeatability and reproducibility</h2>
 <p>When a reported result is too variable, the question is what to change:
 collect more scans, prepare or sample the material differently, or look at

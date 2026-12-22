@@ -298,10 +298,41 @@ FeatureSchema provide <code>CalibrationMetadata</code> in the calibration order 
 <code>patworks.diagnostics.latentDiagnostics</code> for T² and Q. In PCR without an
 intercept the score distance uses the fitted zero origin. Leverage still
 uses centred scores. A value strictly above any bound triggers review.
+The limits are quantiles of the calibration distances, so a calibration
+spectrum can lie exactly on one. Its flag may then differ between MATLAB,
+Python and Java by rounding; compare the distance with the limit before
+treating such a difference as a fault. New spectra practically never tie.
 The combined flag has no guaranteed false-alarm rate. Inspect the raw
 spectrum and the instrument before accepting or rejecting a result. A
 removed wavelength, a baseline removed by preprocessing or an earlier
 PCA projection can hide a change. Check instrument health separately.</p>
+<p><strong>These are not the limits of the MATLAB windows.</strong> <code>assess</code> compares with
+percentiles of the calibration distances, while
+<code>patworks.outliers.HotellingT2</code>, <code>patworks.diagnostics.sampleDiagnostics</code> and
+the Predict and Diagnostics windows compare T² with the F prediction limit
+and Q with the Jackson-Mudholkar limit. The distances agree; the flags need
+not. The calibration spectra shaped the model and therefore lie closer to it
+than new spectra do, so with few of them the percentiles are too tight for
+new samples, above all for Q. In a simulation of new spectra from the
+calibration population (100 channels, 3 components, 95 % limits, 300 runs):</p>
+<table>
+<thead><tr><th>Calibration spectra</th><th>T² flags: percentile / F</th><th>Q flags: percentile / Jackson-Mudholkar</th></tr></thead>
+<tbody>
+<tr><td>20</td><td>19 % / 5 %</td><td>81 % / 20 %</td></tr>
+<tr><td>30</td><td>13 % / 5 %</td><td>60 % / 11 %</td></tr>
+<tr><td>60</td><td>9 % / 5 %</td><td>28 % / 5 %</td></tr>
+<tr><td>200</td><td>6 % / 5 %</td><td>10 % / 4 %</td></tr>
+</tbody>
+</table>
+<p>The direction depends on the data. In this simulation, with normally
+distributed scores and noise, the percentiles flag more new spectra; when the
+calibration distances have a long tail they can flag fewer. On the bundled
+beer data (40 calibration and 20 test spectra, PCA with 2 components, 95 %)
+the percentiles flag 4 test spectra and the parametric limits all 20, because
+the Q percentile is about three times the Jackson-Mudholkar limit. The exported <code>t2</code>, <code>q</code> and the matching <code>*_limit</code> are returned
+with the flags, so a receiving system can apply limits of its own.
+<a href="DIAGNOSTICS.html#which-limit-each-tool-uses">Diagnostics</a> lists the limit of
+every tool.</p>
 <p>Without <code>CalibrationX</code>, the exported model exposes its ordinary prediction
 or transform operation. It makes no claim about applicability. A request
 for unsupported diagnostics raises an error. For deployment decisions,
@@ -337,7 +368,8 @@ predicts incomplete rows by TSR in MATLAB, but its export rejects any NaN
 (Python <code>ValueError</code>, Java <code>IllegalArgumentException</code>). To carry gap
 handling into production, fit a pipeline whose first step, after an
 optional <code>FeatureSchema</code>, is a mean, median or constant <code>FittedImputer</code>,
-and validate that pipeline. An imputer anywhere else is refused.</p>
+and validate that pipeline. An imputer anywhere else is refused, and so is
+a <code>PCAImputer</code>, which fills new rows by TSR.</p>
 <p>A <code>MissingX=&quot;em&quot;</code> stage whose imputation stopped at <code>MaxIterations</code>
 (<code>Converged=false</code>, also for a model loaded from a PATworks 1.1.0 file) is
 refused with <code>patworks:io:NonconvergedEM</code>, as <code>gridSearch</code> refuses such a
@@ -349,8 +381,8 @@ report, <code>info.EM</code> and <code>manifest.json</code> list every EM stage 
 <tbody>
 <tr><td>Channel selection</td><td>RangeSelector, IndexSelector and the nine native feature selectors</td><td>Nonempty fitted masks, in the fitted order</td></tr>
 <tr><td>Scaling</td><td>MeanCenter, StandardScaler, MinMaxScaler, BlockScaler, ParetoScaler, VastScaler, PoissonScaler, GroupCenter, FeatureModeScaler</td><td>GroupCenter requires centroid mode. Within-group centring needs the row's group label.</td></tr>
-<tr><td>Normalization</td><td>SNV, SubsetSNV, CenteredVectorNormalizer, RangeNormalizer, VectorNormalizer, RNV, VSN, PQN, PeakNormalizer, BandNormalizer</td><td>A flat interval may reject a row or produce zeros according to the fitted policy.</td></tr>
-<tr><td>Scatter and nuisance correction</td><td>MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC</td><td>Use the original reference and learned weights. Unresolved scatter slopes and nonpositive path lengths fail.</td></tr>
+<tr><td>Normalization</td><td>SNV, SubsetSNV, CenteredVectorNormalizer, RangeNormalizer, VectorNormalizer, RNV, VSN, PQN, PeakNormalizer, BandNormalizer</td><td>A flat interval may reject a row or produce zeros according to the fitted policy; flat means constant up to rounding, by the same rule in MATLAB, Python and Java.</td></tr>
+<tr><td>Scatter and nuisance correction</td><td>MSC, EMSC, EISC, EPO, DirectOrthogonalization, OPLSFilter, OSC, GLSW, OPLEC</td><td>Use the original reference and learned weights. Flat spectra, unresolved scatter slopes and nonpositive path lengths fail (MATLAB warns and returns NaN rows for MSC and EMSC).</td></tr>
 <tr><td>Smoothing and derivatives</td><td>SavGol, MeanFilter, MedianFilter, ModifiedSincFilter, GaussianSmoother, LOWESSSmoother, WhittakerFilter, PSplineSmoother, NorrisWilliamsDerivative, SIMCADerivative</td><td>Filters run along channels. Use cropped SIMCA, nonrobust LOWESS and a fixed or calibration-selected smoothing penalty.</td></tr>
 <tr><td>Baselines</td><td>ConstantBaseline, LinearBaseline, PolynomialBaseline, ReferenceBaseline, RubberbandBaseline, SplineBaseline, SNIPBaseline, TopHatBaseline, IModPolyBaseline, BackgroundFit, AirPLS, ArPLS, AsLS</td><td>Use the banded solver for reweighted methods. BackgroundFit requires one background, polynomial or no baseline, and asymmetry strictly between zero and one.</td></tr>
 <tr><td>Signal processing</td><td>NonNegativeClip, IntensityConverter, HampelFilter, WaveletDenoiser, FittedImputer, SpectralBandFeatures</td><td>Fit the imputer first (after an optional FeatureSchema) with mean, median or constant replacement. Only NaN marks a missing measurement. For band features supply a leading FeatureSchema with the fitted axis.</td></tr>
