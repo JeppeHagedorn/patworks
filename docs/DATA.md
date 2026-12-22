@@ -65,8 +65,29 @@ published with the data are in `Samples.Role`.
 | `corn` | NIR on instruments m5, mp5 and mp6; moisture, oil, protein, starch (80 samples per instrument, no Role) | `Instrument` |
 | `barley` | NIR 1100–2498 nm of milled barley. Role calibration (308, assayed) and unassayed (80, Y is NaN) | `Role`, `GrowthLocation` |
 | `straw` | Vis-NIR of wheat and barley straw. Role calibration (909) and unassayed (203, Y is NaN) | `Role` |
-| `glucose` | 786 bioreactor spectra (357–3085 cm⁻¹) from 5 runs; glucose (g/L) | `Batch` |
+| `glucose` | 786 bioreactor spectra (357–3085 cm⁻¹) in 5 batches, 58 of them stored twice; glucose (g/L) | `Batch` |
 | `iris` | 150 flowers, 4 measured features (cm); axis = feature number 1–4 | `Class` |
+
+**Glucose: batches 1 and 2 are not independent.** 58 spectra are stored
+twice under the same `SampleID`. For 24 of them one copy is in batch 1 and
+the other in batch 2, and 54 have two different references (up to 7.9 g/L
+apart). The file does not say which reference is right. Each `SampleID` is a
+code and a time stamp (`bio8018_20190227-125654`). A code covers one to four
+weeks with about one spectrum per day, so it probably names one cultivation.
+All 22 codes of batch 1 also occur in batch 2, so leaving out batch 1 or 2
+tests spectra whose neighbours were in training, and RMSECV is too low. Batches
+3, 4 and 5 share no code or spectrum with any other batch. For a strict
+split, drop both copies and group by the code:
+
+```matlab
+d = patworks.datasets.load("glucose");
+[~, ~, position] = unique(d.Samples.SampleID);
+copies = accumarray(position, 1);
+once = d.rows(copies(position) == 1);                  % 670 spectra
+code = lower(extractBefore(once.Samples.SampleID, "_"));
+splits = patworks.modelSelection.makeSplits(once.NumSamples, ...
+    Method="group", Groups=code, NumFolds=5);
+```
 
 **Tablets: the instrument-1 transfer rows repeat calibration rows.** The 40
 instrument-1 `transfer` spectra are the same measurements as calibration

@@ -584,6 +584,11 @@
   {
    "class": "patworks.preprocessing.FittedImputer",
    "missingX": true
+  },
+  {
+   "class": "patworks.preprocessing.PCAImputer",
+   "missingX": true,
+   "manyComponents": "patworks.preprocessing.PCAImputer(NumComponents=1000)"
   }
  ],
  "skipped": [

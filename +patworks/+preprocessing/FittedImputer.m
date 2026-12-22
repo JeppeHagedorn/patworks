@@ -46,7 +46,8 @@ classdef FittedImputer < patworks.Transformer
     %       step = fit(patworks.preprocessing.FittedImputer(Strategy="interpolate"), row);
     %       disp(transform(step, row))          % 1 2 3 4 5 6
     %
-    %   See also patworks.modelSelection.imputedCrossValidate, patworks.Pipeline
+    %   See also patworks.preprocessing.PCAImputer,
+    %       patworks.modelSelection.imputedCrossValidate, patworks.Pipeline
 
     properties (SetAccess = private)
         Strategy = "mean"

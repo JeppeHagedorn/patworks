@@ -1322,6 +1322,7 @@ value at the ends) and learns nothing from other samples; see
 | Gaps in calibration X, PCA/PLS/PLS-DA model | iterative (EM) imputation with the model itself | `PLS(MissingX="em")`, `PCA(MissingX="em")` |
 | Gaps in a three-way array | imputation inside the ALS iterations | `PARAFAC(MissingX="em")`, `Tucker(MissingX="em")` |
 | Gaps in calibration X, any model | impute inside the folds | `imputedCrossValidate`, or a `Pipeline` starting with `FittedImputer` |
+| Wide gaps in calibration X, any model | fill them from a PCA model of the training rows | a `Pipeline` starting with [`PCAImputer`](MISSING_DATA.md#choose-how-to-fill-calibration-gaps) |
 
 ### Missing variables in new samples (PCA, PLS, PLS-DA)
 
@@ -1390,8 +1391,8 @@ model (a model-based imputation); `PCA.diagnostics` leaves `Residuals`
 `NaN` there.
 
 `MissingX` is an option of the model methods. A `Pipeline` passes `NaN`
-only when its first step accepts it: a `FittedImputer`, or a model fitted
-with `MissingX="em"` (whose methods then default to `"tsr"`, see below). A
+only when its first step accepts it: a `FittedImputer`, a `PCAImputer`, or
+a model fitted with `MissingX="em"` (whose methods then default to `"tsr"`, see below). A
 leading `FeatureSchema` checks identities only and passes `NaN` to the step
 after it, so `{FeatureSchema, FittedImputer, ...}` accepts gaps too.
 
@@ -1507,7 +1508,8 @@ class centroids are the mean scores of the completed data.
 
 **Cross-validation.** `crossValidate` accepts `NaN` in X when the template
 fits with missing values: `PLS`/`PLSDA` with `MissingX="em"`, or a
-`Pipeline` whose first step is such a model (or a `FittedImputer`). Each
+`Pipeline` whose first step is such a model, a `FittedImputer` or a
+`PCAImputer`. Each
 training fold runs its own imputation; the held-out rows are never used
 for it and are predicted by TSR from the fold's model. Each fold's
 convergence is in `cv.EMConverged` and `cv.EMConvergence`. See

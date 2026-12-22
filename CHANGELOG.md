@@ -11,6 +11,14 @@ All notable changes to **PATworks** are documented in this file.
   states that `assess` uses calibration percentiles, not the F and
   Jackson-Mudholkar limits of the MATLAB windows, and how often each flags
   new spectra.
+- **`patworks.preprocessing.PCAImputer`**: a first Pipeline step that fills
+  gaps in calibration spectra by iterative PCA and gaps in new spectra by
+  trimmed score regression, keeping observed values and channels. Each fold
+  learns its own fill. `crossValidate` records its convergence and
+  `gridSearch`/`randomSearch` reject a candidate that does not converge.
+  Python and Java export refuses it. No default changes. docs/MISSING_DATA.md
+  compares it with interpolation, mean filling and `PLS(MissingX="em")` on
+  four public studies.
 - **Missing data in Learn and the guides.** Two Learn lessons on the 40
   calibration beers (the published test beers stay untouched):
   `beerMissingBands` compares TSR and PMP prediction and PCA reconstruction
@@ -339,6 +347,13 @@ All notable changes to **PATworks** are documented in this file.
   `patworks:outliers:UndefinedDecision` when the limit or a distance is
   undefined, for example when the model leaves no residual variation. It
   labelled every sample 1 (inside) without a word; the labels are unchanged.
+- **Glucose study described correctly.** Its five batches were called
+  independent fermentation runs. Batches 1 and 2 overlap: 24 spectra are
+  stored in both and all 22 sample codes of batch 1 recur in batch 2. In all,
+  58 spectra are stored twice, 54 of them with different references.
+  `patworks.datasets.load`, the data guide (with a strict split) and the two
+  glucose lessons now say so, and the lessons no longer claim that
+  leave-one-run-out is free of leakage here. The data are unchanged.
 - **Export of models fitted to data with gaps** (wave 5 integration
   review). `exportModel` and `exportBundle` refuse a `MissingX="em"` PLS or
   PCA stage whose imputation stopped at `MaxIterations` (also one loaded

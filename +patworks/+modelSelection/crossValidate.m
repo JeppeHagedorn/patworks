@@ -63,7 +63,8 @@ function result = crossValidate(template, X, y, options)
     %       TrainIndices, TestIndices (ReturnIndices=true), Seed
     %       EMConverged          - one logical per fold: false when a PCA, PLS or
     %                            PLSDA stage with MissingX="em" (the model,
-    %                            or any Pipeline step) stopped its imputation
+    %                            or any Pipeline step) or a PCAImputer
+    %                            stopped its imputation
     %                            at MaxIterations; true otherwise
     %       EMConvergence        - one row per fold and MissingX="em" stage
     %                            (0-by-1 without such stages): Fold, Stage,
@@ -88,7 +89,8 @@ function result = crossValidate(template, X, y, options)
     %       still get an out-of-fold prediction from their spectra.
     %       X may contain NaN only when the model fits with missing
     %       predictors: PCA, PLS or PLSDA with MissingX="em", or a Pipeline
-    %       whose first step is such a model or a FittedImputer. The
+    %       whose first step is such a model, a FittedImputer or a
+    %       PCAImputer. The
     %       imputation is then learned on each training fold only, and the
     %       held-out rows with gaps are predicted by trimmed score regression
     %       (MissingX="tsr") from the fold's model. A fold whose imputation

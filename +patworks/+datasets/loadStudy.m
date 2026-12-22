@@ -21,7 +21,7 @@ function data=loadStudy(name)
     %                (weight, hardness, assay), ReferenceUncertainty (1.3 mg)
     %       corn     Blocks (m5, mp5, mp6), Responses (4); y is moisture
     %       barley, straw  XUnassayed, SampleIDs; barley GrowthLocation
-    %       glucose  BatchID (5 runs)
+    %       glucose  BatchID (5 batches), SampleIDs (58 occur twice; see load)
     %       iris     ClassValues, ClassNames, FeatureNames; XAxis is the
     %                1-based feature number 1:4 (the bundled file stores 0:3)
     %       dorrit   Task "multiway": Tensor, SampleMode, Axes and Responses

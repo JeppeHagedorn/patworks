@@ -154,6 +154,27 @@ classdef PublicStudiesTest < matlab.unittest.TestCase
             testCase.verifyEqual(unique(glc.BatchID), (1:5).');
         end
 
+        function glucoseRepeatedSpectraAreAsDocumented(testCase)
+            % docs/DATA.md and the help of load describe these repeats and
+            % the overlap of batches 1 and 2. Counted here from the file.
+            d = patworks.datasets.load("glucose");
+            [~, order] = sort(d.Samples.SampleID);
+            id = d.Samples.SampleID(order);
+            first = order(id(1:end - 1) == id(2:end));
+            second = order(find(id(1:end - 1) == id(2:end)) + 1);
+            testCase.verifyNumElements(unique([first; second]), 2 * 58);
+            testCase.verifyEqual(d.X(first, :), d.X(second, :));
+            testCase.verifyEqual(size(unique(d.X, 'rows'), 1), 786 - 58);
+            batch = d.Samples.Batch;
+            testCase.verifyEqual(nnz(batch(first) ~= batch(second)), 24);
+            testCase.verifyEqual(nnz(d.Y(first) ~= d.Y(second)), 54);
+            testCase.verifyEqual(max(abs(d.Y(first) - d.Y(second))), 7.9, AbsTol=1e-12);
+            code = lower(extractBefore(d.Samples.SampleID, "_"));
+            testCase.verifyEqual(unique(code(batch == 1)), unique(code(batch == 2)));
+            testCase.verifyNumElements(unique(code(batch == 1)), 22);
+            testCase.verifyEmpty(intersect(code(batch >= 4), code(batch <= 3)));
+        end
+
         function everyStudyIdentifiesBundledResourceAndOriginalCredit(testCase,studyName)
             data=patworks.datasets.loadStudy(studyName);
             studyFolder=fullfile(fileparts(which('patworks.datasets.loadStudy')),'data','studies');

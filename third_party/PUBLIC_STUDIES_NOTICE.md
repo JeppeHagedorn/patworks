@@ -123,9 +123,11 @@ finite channels (`400:2:2496 nm`); detector endpoint `2498 nm` containing
 The PATworks author's own data (`XY_glc`), redistributed with PATworks. It is also distributed in the OneButtonChemometrics benchmark collection.
 
 Contains `786` vibrational spectra (`357:1:3085 cm⁻¹`, `2,729` channels)
-paired with reference glucose concentrations (`0.1–47.8 g/L`) across `5`
-distinct fermentation runs (`BatchID` `1..5`). Always group cross-validation
-splits by `BatchID` to prevent intra-batch temporal autocorrelation leakage.
+paired with reference glucose concentrations (`0.1–47.8 g/L`) in `5`
+batches (`BatchID` `1..5`). `58` spectra occur twice with the same `SampleIDs`
+entry, `54` of them with different references and `24` across batches 1 and 2.
+All `22` codes that start the sample IDs of these two batches occur in both.
+Splitting by `BatchID` alone therefore does not separate batches 1 and 2.
 
 ## Provenance and conversion
 

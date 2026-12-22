@@ -63,7 +63,7 @@ patworks.plot.spectra(barley.role("calibration"), ColorBy=barley.ResponseNames(1
     Title="Barley: assayed spectra");
 %%
 %[text] ## 6. Process runs: glucose
-%[text] The glucose study follows five fermentation runs (`Batch`), 786 spectra in acquisition order with a glucose reference each. Spectra within a run are strongly correlated in time, so cross-validation should hold out whole runs; `glucoseMonitoring` shows why.
+%[text] The glucose study has 786 bioreactor spectra in five batches (`Batch`) with a glucose reference each. Spectra of one batch resemble each other, so cross-validation should hold out whole batches; `glucoseMonitoring` shows how. Batches 1 and 2 are not independent of each other: 24 spectra are stored in both.
 glucose = patworks.datasets.load("glucose");
 groupsummary(glucose.Samples, "Batch")
 patworks.plot.spectra(glucose, ColorBy="Batch", Summary="mean", Title="Glucose: mean spectrum per run");
