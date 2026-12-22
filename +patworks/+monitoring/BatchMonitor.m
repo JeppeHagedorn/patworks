@@ -27,7 +27,8 @@ classdef BatchMonitor
     %                            "resubstitution": order statistics of the
     %                            in-sample distances (the rule before 1.0)
     %       NumBins            - histogram bins per variable for PSI (10)
-    %       PSIThreshold       - PSIFlag is set when any PSI exceeds it (0.2)
+    %       PSIThreshold       - PSIFlag is set when any PSI exceeds it (0.2);
+    %                            see Notes for small samples
     %       MeanShiftThreshold - MeanShiftFlag is set when any |mean shift|,
     %                            in calibration SDs, exceeds it (3)
     %       PseudoCount        - added to every histogram bin, in calibration
@@ -75,8 +76,14 @@ classdef BatchMonitor
     %       held-out fit (n < components + 2) the limits fall back to
     %       resubstitution, with a warning and ThresholdMethod saying so.
     %       The PSI and mean-shift thresholds are descriptive; none of the
-    %       flags is a p-value. PSI depends on the batch size. Nothing is
-    %       corrected or updated. Guide: docs/MONITORING.md.
+    %       flags is a p-value. PSI depends on the batch size: without any
+    %       shift its mean is about (NumBins-1)*(1/n + 1/m) for n calibration
+    %       and m batch rows (independent rows, continuous variables), and
+    %       PSIFlag takes the largest over all variables. With n = 60 and
+    %       m = 128 that mean is 0.22 and PSIFlag is set for almost every
+    %       batch. Set PSIThreshold from stable batches of the size you will
+    %       monitor. Nothing is corrected or updated.
+    %       Guide: docs/MONITORING.md.
     %       XAxis (property) is a deprecated alias of Axis, the axis of the
     %       preprocessed variables.
     %
@@ -197,11 +204,11 @@ classdef BatchMonitor
                 % every held-out fit, so it learns nothing from the row
                 % being scored.
                 [obj.LimitQ,obj.LimitT2]=heldOutDistances(raw,template,rawMetadata,count,obj.DefinedT2);
-                position=min(n,ceil(double(obj.Confidence)*(n+1)));
+                position=min(n,patworks.internal.coverageRank(n,obj.Confidence));
                 obj.ThresholdMethod="empirical-crossvalidated";
             else
                 obj.LimitQ=obj.CalibrationQ; obj.LimitT2=obj.CalibrationT2;
-                position=max(1,ceil(double(obj.Confidence)*n));
+                position=patworks.internal.coverageRank(n-1,obj.Confidence);
                 obj.ThresholdMethod="empirical-calibration";
                 if obj.LimitMethod=="crossvalidated"
                     obj.ThresholdMethod="empirical-calibration (cross-validation fallback)";
@@ -219,10 +226,10 @@ classdef BatchMonitor
                 valid=isfinite(obj.LimitT2); m=nnz(valid);
                 if m>0
                     obj.T2Limit=orderStatistic(obj.LimitT2(valid), ...
-                        min(m,ceil(double(obj.Confidence)*(m+1))));
+                        min(m,patworks.internal.coverageRank(m,obj.Confidence)));
                     note=sprintf("T2 limit from %d of %d held-out rows",m,n);
                 else
-                    obj.T2Limit=orderStatistic(obj.CalibrationT2,max(1,ceil(double(obj.Confidence)*n)));
+                    obj.T2Limit=orderStatistic(obj.CalibrationT2,patworks.internal.coverageRank(n-1,obj.Confidence));
                     note="T2 limit from in-sample distances";
                 end
                 warning('patworks:monitoring:LimitFallback', ...

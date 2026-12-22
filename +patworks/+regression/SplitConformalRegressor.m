@@ -261,7 +261,7 @@ classdef SplitConformalRegressor
             [X, ~, options.Metadata] = patworks.internal.unwrapData(X, [], options.Metadata);
             mustBeFinite(X);
             prediction = obj.predict(X, Metadata=options.Metadata);
-            rank = ceil((obj.CalibrationCount + 1) * double(options.Coverage));
+            rank = patworks.internal.coverageRank(obj.CalibrationCount, options.Coverage);
             if rank > obj.CalibrationCount
                 quantile = inf(1, size(obj.CalibrationScores, 2));
             else
