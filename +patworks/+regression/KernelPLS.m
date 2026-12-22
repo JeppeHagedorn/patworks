@@ -49,8 +49,9 @@ classdef KernelPLS < patworks.regression.internal.NativeRegressorBase
     %       1998); new samples are centred with the calibration kernel means.
     %       Algorithm: kernel NIPALS PLS (Rosipal & Trejo 2001, J. Mach.
     %       Learn. Res. 2, 97-123): t = K*u normalised (u = y for one
-    %       response, else iterated to convergence), K and Y deflated by t,
-    %       and B = U*inv(T'*K*U)*T'*Y with the undeflated centred K (solved
+    %       response, else u = Y*c with c the leading eigenvector of Y'KY,
+    %       the limit of the iteration), K and Y deflated by t, and
+    %       B = U*inv(T'*K*U)*T'*Y with the undeflated centred K (solved
     %       with an rcond guard, pinv when singular).
     %       Fit stores the n-by-p calibration data and costs O(n^2*p + A*n^2);
     %       predict costs O(m*n*p).
@@ -211,26 +212,20 @@ function [T, U] = kernelNIPALS(K, Y, count)
             u = Y;
             t = K * u;
         else
-            [~, column] = max(sum(Y.^2, 1));
-            u = Y(:, column);
+            % NIPALS converges to u = Y*c, c the leading eigenvector of
+            % Y'KY. Solve for it: the iteration started at one response
+            % stays in the wrong mode when that response is orthogonal to
+            % the leading one, and is slow when two modes are close.
+            [vectors, values] = eig(symmetric(Y.' * (K * Y)), 'vector');
+            [~, leading] = max(values);
+            u = Y * vectors(:, leading);
+            u = u / norm(u);
             t = K * u;
-            for iteration = 1:500
-                tNorm = norm(t);
-                if ~(tNorm > 0)
-                    break
-                end
-                t = t / tNorm;
-                u = Y * (Y.' * t);
-                uNorm = norm(u);
-                if ~(uNorm > 0)
-                    break
-                end
-                u = u / uNorm;
-                previous = t;
-                t = K * u;
-                if norm(t / max(norm(t), realmin) - previous) < 1e-12
-                    break
-                end
+            % sign as NIPALS: t follows the response with the most variance
+            [~, column] = max(sum(Y.^2, 1));
+            if Y(:, column).' * t < 0
+                u = -u;
+                t = -t;
             end
         end
         tNorm = norm(t);
@@ -242,12 +237,16 @@ function [T, U] = kernelNIPALS(K, Y, count)
         U(:, a) = u;
         Kt = K * t;
         K = K - t * Kt.' - Kt * t.' + t * (t.' * Kt) * t.';
-        K = (K + K.') / 2;
+        K = symmetric(K);
         Y = Y - t * (t.' * Y);
         extracted = a;
     end
     T = T(:, 1:extracted);
     U = U(:, 1:extracted);
+end
+
+function A = symmetric(A)
+    A = (A + A.') / 2;
 end
 
 function mustBeKernelScale(value)
