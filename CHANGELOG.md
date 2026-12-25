@@ -4,7 +4,7 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-23
+## [1.2.0] - 2026-12-25
 
 ### Highlights
 - **Run a model without MATLAB.** `patworks.io.exportModel` and

@@ -218,6 +218,14 @@ Online. On `claude/v1-native-nav`:
 - `ipadCheck(Windows="Keys")` keeps the events outside the probe figure,
   so closing it first no longer errors with "Invalid or deleted object".
 
+### 4.3 iPad check 2026-12-25
+
+The owner ran `ipadCheck` for Compare, Predict, Explore and Diagnostics in
+MATLAB Online on 1.2.0 (main b882c28) and reported no fault in any of them.
+Open times were 6.2, 4.1, 3.4 and 4.6 s (window records 5.7, 3.9, 3.1 and
+4.3 s): over the 3 s budget, in the range of section 4.1, "not fast, but it
+did not feel particularly slow either".
+
 ## 5. Remaining work, in order
 
 Nothing for 1.0.0: it is released. Post-v1.0 work is the backlog in
@@ -490,14 +498,16 @@ Post-v1.0 (owner decisions of 2026-12-12 and 2026-12-13):
   Open until the logs show whether a retry succeeds (the export helpers
   local to the app tests are not covered).
 - MATLAB Online: whether Shift+drag selection also pans there (native
-  navigation) was not reported in the last iPad check.
+  navigation) was not reported in the iPad checks so far.
 
 - Explore's scatter tiles stay side by side below GUI_SPEC's 480 px (about
   250 px each at 1024x768, 370 px at 1280x800); their info lines are now
   broken into lines of at most 36 characters so they no longer collide. A
   layout that stacks them below a width was not taken: it would change the
   tiled layout while a hidden window gets its size
-  (`AppLayoutStabilityTest`). Owner decision if 480 px is to hold there.
+  (`AppLayoutStabilityTest`). The owner was asked on 2026-12-25 whether
+  Explore is too cramped on the iPad and found it "just great", so the
+  tiles stay side by side.
 - PLSInspector views still left out (reasons in `INSPECTOR_PARITY.md`): the
   several-component inner-relation grid, the 3-D triage, statistics by
   batch with bootstrap intervals (a Validation window feature) and the

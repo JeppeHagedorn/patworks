@@ -1,5 +1,5 @@
 % PATworks Toolbox
-% Version 1.2.0 (R2026b) 23-Dec-2026
+% Version 1.2.0 (R2026b) 25-Dec-2026
 %
 % Native chemometrics, spectral preprocessing, model validation,
 % analytical method performance, and interactive R2026b diagnostics.
