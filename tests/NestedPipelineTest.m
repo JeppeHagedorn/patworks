@@ -147,6 +147,10 @@ classdef NestedPipelineTest < matlab.unittest.TestCase
             testCase.assertNumElements(nested, 3);
             for k = 1:3
                 testCase.verifySamePlot(nested(k), flat(k), "stage " + (k - 1));
+                % One line per spectrum: the plot's Data table does not hold the spectra.
+                testCase.assertNumElements(nested(k).Graphics.Lines, testCase.Calibration.NumSamples);
+                testCase.verifyEqual(vertcat(nested(k).Graphics.Lines.YData), ...
+                    vertcat(flat(k).Graphics.Lines.YData), AbsTol=1e-12);
             end
             % A recipe that ends in a recipe has no model: every stage is drawn.
             recipe = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
