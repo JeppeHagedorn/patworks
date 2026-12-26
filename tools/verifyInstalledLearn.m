@@ -9,7 +9,7 @@ function report=verifyInstalledLearn(packageRoot)
     %   This developer helper neither installs nor uninstalls an add-on.
     %   Newly created figures are closed and caller state is restored.
     %
-    %   See also verifyAddonLifecycle, run, matlab.addons.installedAddons
+    %   See also smokePackagedToolbox, run, matlab.addons.installedAddons
     arguments
         packageRoot {mustBeTextScalar}
     end
