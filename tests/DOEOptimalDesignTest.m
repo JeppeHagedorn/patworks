@@ -282,11 +282,37 @@ classdef DOEOptimalDesignTest < matlab.unittest.TestCase
             testCase.verifyEqual(search.FailedStarts, 0);
             testCase.verifyEqual(plan.Provenance.AlgorithmSettings.NumTries, 6);
         end
+        function jsonExportHoldsTheNewFields(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            call = @(varargin) patworks.doe.design(doetest.processSchema(), ...
+                'Family', "i-optimal", 'NumRuns', 7, 'NumStarts', 2, 'Seed', 1, varargin{:});
+            listed = processRuns([50 6; 80 6; 50 8; 80 8]);
+            saved = exported(call('PredictionRuns', listed), fullfile(folder, 'listed.json'));
+            testCase.verifySize(saved.PredictionRuns, [4 1]);
+            testCase.verifyEqual([[saved.PredictionRuns.Temperature].', ...
+                [saved.PredictionRuns.pH].'], listed{:, :}, AbsTol=1e-12);
+            testCase.verifyEqual(string(saved.Diagnostics.PredictionRegion.Source), "prediction-runs");
+            testCase.verifyGreaterThan(saved.Diagnostics.DEfficiency, 0);
+            testCase.verifyEqual(string(saved.Provenance.Search.Algorithm), "modified-fedorov");
+            testCase.verifyNumElements(saved.Provenance.Search.StartEfficiency, 2);
+            % Without a list, and for a plan of an earlier version.
+            plan = call();
+            saved = exported(plan, fullfile(folder, 'region.json'));
+            testCase.verifyTrue(isfield(saved, 'PredictionRuns'));
+            testCase.verifyEmpty(saved.PredictionRuns);
+            saved = exported(rmfield(plan, 'Region'), fullfile(folder, 'earlier.json'));
+            testCase.verifyFalse(isfield(saved, 'PredictionRuns'));
+        end
     end
 end
 
 function data = fixture(name)
     data = jsondecode(fileread(fullfile(fileparts(mfilename('fullpath')), 'fixtures', name)));
+end
+
+function saved = exported(plan, file)
+    patworks.doe.exportPlan(plan, file);
+    saved = jsondecode(fileread(file));
 end
 
 function names = storedNames()

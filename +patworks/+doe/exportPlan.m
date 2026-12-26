@@ -2,8 +2,8 @@ function destination=exportPlan(plan,filename)
     %exportPlan - Write a plan to a new CSV run sheet or a JSON record
     %   FILE = patworks.doe.exportPlan(PLAN, FILENAME) writes the run sheet
     %   (planRunSheet) to a .csv file, or the full plan record (factors,
-    %   coding, model terms, run IDs, execution order, diagnostics and
-    %   provenance) to a .json file. Use CSV for the laboratory and JSON as a
+    %   coding, model terms, run IDs, execution order, prediction runs,
+    %   diagnostics and provenance) to a .json file. Use CSV for the laboratory and JSON as a
     %   portable record of how the plan was made.
     %
     %   Inputs:
@@ -15,6 +15,9 @@ function destination=exportPlan(plan,filename)
     %       must exist. JSON is a record, not a saved MATLAB model; save
     %       fitted models in a MAT file. Nonfinite diagnostics are written as
     %       null, and so is the infinite resolution of a full factorial.
+    %       PredictionRuns in the JSON file is the list given to design ([] when
+    %       the plan is for the whole feasible region; absent for a plan made by
+    %       version 1.2.0 or earlier, which has no Region).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -53,6 +56,9 @@ function destination=exportPlan(plan,filename)
             value.Runs=num2cell(table2struct(sheet));
             value.CodedRuns=num2cell(table2struct(plan.CodedRuns));
             value.CodedRunOrder="StandardOrder";
+            if isfield(plan,'Region')
+                value.PredictionRuns=num2cell(table2struct(plan.Region.PredictionRuns));
+            end
             encoded=jsonencode(value,'PrettyPrint',true);
             [file,message]=fopen(destination,'w','n','UTF-8');
             if file<0
