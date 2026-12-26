@@ -63,6 +63,33 @@ classdef ModelMetadataTest < matlab.unittest.TestCase
             end
         end
 
+        function simulationsPassMetadataOnlyToAModelThatTakesThem(testCase)
+            X = [1 2 3; 2 4 1; 5 1 2; 3 3 3];
+            offset = [10; 20; 30; 40];      % one value per row
+            metadata = struct('XAxis', 1:3, 'Offset', offset);
+            plain = testSupport.PlainModel(@(Z) sum(Z, 2), 3);
+            aware = testSupport.MetadataModel(@(Z, M) M.Offset + sum(Z, 2), 3);
+
+            challenge = @(model, varargin) patworks.validation.challengeModel( ...
+                model, X, "gain", [0 0.1], varargin{:}, Limit=1);
+            result = challenge(plain, Metadata=metadata);
+            testCase.verifyEqual(result.ChallengedPrediction, sum(X, 2).*[1 1.1], AbsTol=1e-12);
+            testCase.verifyEqual(result.Summary, challenge(plain).Summary);
+            result = challenge(aware, Metadata=metadata);
+            testCase.verifyEqual(result.ChallengedPrediction, ...
+                offset + sum(X, 2).*[1 1.1], AbsTol=1e-12);
+
+            simulate = @(model, varargin) patworks.validation.propagateSpectralUncertainty( ...
+                model, X, varargin{:}, NoiseSD=0.01, NumSimulations=40);
+            report = simulate(plain, Metadata=metadata);
+            testCase.verifyEqual(report.NominalPrediction, sum(X, 2));
+            testCase.verifyEqual(report.IntervalUpper, simulate(plain).IntervalUpper);
+            withOffset = simulate(aware, Metadata=metadata);
+            testCase.verifyEqual(withOffset.NominalPrediction, offset + sum(X, 2));
+            testCase.verifyEqual(withOffset.MonteCarloMean, ...
+                offset + report.MonteCarloMean, AbsTol=1e-10);
+        end
+
         function anErrorInsideAModelWithMetadataIsNotHidden(testCase)
             % The model fails only because of the metadata. The first and
             % second identifiers are also those of a refused option: the

@@ -123,6 +123,13 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     % predicted with its own spectrum's values.
     [~, ~, wholeMeta, rowMeta] = patworks.modelSelection.internal.splitRowMetadata( ...
         X, [], options.Metadata);
+    % A model that does not declare the Metadata option gets none. Read here
+    % once, so that no call of the simulation is refused.
+    declared = patworks.internal.methodInputs(fittedModel, 'predict');
+    if ~declared.IsOpen && ~any(declared.Options == "Metadata")
+        wholeMeta = struct();
+        rowMeta = struct();
+    end
     evalPredict = @(Xbatch) runModelPredict(fittedModel, Xbatch, wholeMeta, rowMeta, N);
 
     nominalPred = double(evalPredict(X)); % N x Q

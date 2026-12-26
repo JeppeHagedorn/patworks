@@ -229,9 +229,17 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
 
     mandatory = resolveMandatory(options.MandatoryRange);
 
+    % Metadata for predict: none when the model does not declare the option.
+    % Read here once, so that no call in the loops below is refused.
+    predictMetadata = options.Metadata;
+    declared = patworks.internal.methodInputs(fittedModel, 'predict');
+    if ~declared.IsOpen && ~any(declared.Options == "Metadata")
+        predictMetadata = struct();
+    end
+
     % Original predictions of the undisturbed raw spectra.
     rawOriginal = double(patworks.internal.callWithMetadata( ...
-        fittedModel, 'predict', {X}, options.Metadata));
+        fittedModel, 'predict', {X}, predictMetadata));
     if size(rawOriginal, 1) ~= N || options.Response > size(rawOriginal, 2)
         error('patworks:validation:InvalidResponse', ...
             'MODEL returned %d-by-%d predictions for %d rows; Response=%d is not available.', ...
@@ -244,7 +252,7 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
         probe = X;
         probe(:, ~required) = X(:, ~required) + 1 + abs(X(:, ~required));
         probed = double(patworks.internal.callWithMetadata( ...
-            fittedModel, 'predict', {probe}, options.Metadata));
+            fittedModel, 'predict', {probe}, predictMetadata));
         tolerance = 1e-9 * max(1, max(abs(rawOriginal), [], 'all'));
         if ~isequal(size(probed), size(rawOriginal)) || max(abs(probed - rawOriginal), [], 'all') > tolerance
             error('patworks:validation:RequiredChannelsInfluence', ...
@@ -314,7 +322,7 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
                     randn(patworks.internal.mcStreams(options.Seed, 2 * r - 1), N, P);
             end
             prediction = double(patworks.internal.callWithMetadata( ...
-                fittedModel, 'predict', {Xs}, options.Metadata));
+                fittedModel, 'predict', {Xs}, predictMetadata));
             challenged(:, k, r) = prediction(:, options.Response);
             if diagnosticsAvailable
                 T2(:, k, r) = detectors{1}.predictResiduals(Xs, Metadata=options.Metadata);
