@@ -274,8 +274,17 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             plan = processPlan();
             filled = table(plan.RunIDs(1:2), ["a"; "b"], [1; 2], [3; 4], ...
                 VariableNames=["RunID", "Comment", "Yield", "Impurity"]);
-            testCase.verifySubstring(messageOf(@() patworks.doe.joinResults(plan, filled)), ...
-                'name the ones that do with ResponseNames');
+            hint = 'name the ones that do with ResponseNames';
+            for comment = {["a"; "b"], datetime(2026, 3, [1; 2]), [true; false]}
+                other = filled;
+                other.Comment = comment{1};
+                testCase.verifySubstring(messageOf(@() patworks.doe.joinResults(plan, other)), hint);
+                % No such advice for a column that was asked for.
+                message = messageOf(@() patworks.doe.joinResults(plan, other, ResponseNames="Comment"));
+                testCase.verifySubstring(message, 'Run RUN-000001, Comment');
+                testCase.verifyThat(message, ...
+                    ~matlab.unittest.constraints.ContainsSubstring(hint));
+            end
             results = patworks.doe.joinResults(plan, filled, ResponseNames=["Impurity", "Yield"]);
             testCase.verifyEqual(string(results.Properties.VariableNames), ["RunID", "Impurity", "Yield"]);
             testCase.verifyEqual(results{1:2, 2:3}, [3 1; 4 2]);

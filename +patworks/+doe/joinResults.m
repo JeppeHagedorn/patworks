@@ -502,6 +502,10 @@ function [values, mark] = readValues(sheet, columns, ids, pointSeen, commaSeen, 
     end
     cellText = text(row, k);
     where = "Run " + ids(row) + ", " + sheet.Names(columns(k));
+    hint = "";
+    if automatic
+        hint = " If the column holds no results, name the ones that do with ResponseNames.";
+    end
     if unclear(row, k)
         asDecimal = asPoint(row, k);
         asWhole = asComma(row, k);
@@ -522,18 +526,17 @@ function [values, mark] = readValues(sheet, columns, ids, pointSeen, commaSeen, 
             '%s: "%s" has thousands separators. Write the number without them.', where, cellText);
     elseif other(row, k) == "datetime"
         error('patworks:doe:ResultColumns', ...
-            '%s holds a date, not a number. The spreadsheet may have turned a number into a date.', where);
+            ['%s holds a date, not a number. The spreadsheet may have turned a number ' ...
+            'into a date.%s'], where, hint);
     elseif other(row, k) ~= ""
         error('patworks:doe:ResultColumns', ...
-            '%s holds a value of type %s, not a number.', where, other(row, k));
+            '%s holds a value of type %s, not a number.%s', where, other(row, k), hint);
     elseif isinf(number(row, k))
         error('patworks:doe:ResultColumns','%s is not finite.', where);
     end
-    advice = "Leave the cell empty if nothing was measured.";
-    if automatic
-        advice = advice + " If the column holds no results, name the ones that do with ResponseNames.";
-    end
-    error('patworks:doe:ResultColumns','%s: "%s" is not a number. %s', where, cellText, advice);
+    error('patworks:doe:ResultColumns', ...
+        '%s: "%s" is not a number. Leave the cell empty if nothing was measured.%s', ...
+        where, cellText, hint);
 end
 
 function mark = whichMark(point, comma)
