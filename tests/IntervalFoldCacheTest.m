@@ -1,6 +1,15 @@
 classdef IntervalFoldCacheTest < matlab.unittest.TestCase
     %IntervalFoldCacheTest - Fold set-up shared by the interval searches
-    %   The searches must accept every form of fold label.
+    %   precomputeIntervalFolds copies the rows of a fold only for a cache
+    %   that is read; the searches must score the chosen columns as
+    %   crossValidate does, with and without the fold Gram matrices, and
+    %   accept every form of fold label.
+
+    properties (TestParameter)
+        design = struct('fiveFolds', 5, 'leaveOneOut', 40)
+        recipe = struct('none', "none", 'smooth', "smooth")
+        strategy = struct('oneStage', "exhaustive", 'twoStages', "forward")
+    end
 
     methods (TestClassSetup)
         function addRoot(testCase)
@@ -10,6 +19,97 @@ classdef IntervalFoldCacheTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function noRowsAreKeptWhenTheCacheIsNotRead(testCase)
+            [X, y, folds] = study(5);
+            [cache, work, pathOpts] = buildCache(X, y, folds, "none");
+            testCase.verifySize(cache, [1 5]);
+            testCase.verifyTrue(all(arrayfun(@(c) isempty(c.TrainX) && isempty(c.TestX), cache)));
+            testCase.verifyFalse(any([cache.HasStages]));
+            testCase.verifyTrue(all(arrayfun(@(c) isempty(c.Error), cache)));
+            testCase.verifyEqual(work.PreprocessingFitCalls, 0);
+            testCase.verifyTrue(pathOpts.FeatureSliceOnly);
+            testCase.verifyFalse(isfield(pathOpts, 'PrecomputedFolds'));
+        end
+
+        function rowsAreKeptWhenTheCacheIsRead(testCase)
+            [X, y, folds] = study(5);
+            returned = buildCache(X, y, folds, ["none", "none"]);
+            verifyRawRows(testCase, returned(1, :), X, folds);
+            verifyRawRows(testCase, returned(2, :), X, folds);
+
+            % A recipe with a fitted stage: the whole cache travels to the search
+            [~, work, pathOpts] = buildCache(X, y, folds, ["none", "smooth"]);
+            testCase.verifyFalse(isfield(pathOpts, 'FeatureSliceOnly'));
+            testCase.verifyEqual(work.PreprocessingFitCalls, 5);
+            testCase.verifySize(pathOpts.PrecomputedFolds, [2 5]);
+            verifyRawRows(testCase, pathOpts.PrecomputedFolds(1, :), X, folds);
+            for f = 1:5
+                [train, fitted] = fitTransform(recipeStep(struct('Kind', "smooth")), X(folds ~= f, :));
+                testCase.verifyEqual(pathOpts.PrecomputedFolds(2, f).TrainX, train, AbsTol=1e-13);
+                testCase.verifyEqual(pathOpts.PrecomputedFolds(2, f).TestX, ...
+                    transform(fitted, X(folds == f, :)), AbsTol=1e-13);
+            end
+        end
+
+        function aFailedRecipeKeepsTheRowsOfTheOthers(testCase)
+            [X, y, folds] = study(5);
+            [~, ~, pathOpts] = buildCache(X, y, folds, ["none", "broken"]);
+            verifyRawRows(testCase, pathOpts.PrecomputedFolds(1, :), X, folds);
+            for f = 1:5
+                failed = pathOpts.PrecomputedFolds(2, f);
+                testCase.verifyEqual(string(failed.Error.identifier), "IntervalFoldCacheTest:BrokenRecipe");
+                testCase.verifyEmpty(failed.TrainX);
+            end
+            found = patworks.modelSelection.intervalPLSSearch(X, y, Width=4, Components=1:3, ...
+                FoldIDs=folds, PreprocessingFactory=@recipeStep, ...
+                PreprocessingCandidates=struct('Kind', {"none", "broken"}), NJobs=1);
+            testCase.verifyEqual(found.BestPreprocessingIndex, 1);
+            testCase.verifyEqual(nnz(found.Results.Status == "passed"), 6 * 3);
+            testCase.verifyEqual(nnz(found.Results.Status == "failed"), 6 * 3);
+            testCase.verifyEqual(found.BestScore, directScore(X, y, folds, found), AbsTol=1e-10);
+        end
+
+        function searchesEqualCrossValidationOfTheChosenColumns(testCase, design)
+            [X, y, folds] = study(design);
+            single = patworks.modelSelection.intervalPLSSearch(X, y, Width=4, Components=1:3, ...
+                FoldIDs=folds, NJobs=1);
+            testCase.verifyEqual(single.BestIntervalIndex, 2);
+            testCase.verifyEqual(single.SelectedIndices, (5:8).');
+            testCase.verifyEqual(single.BestScore, directScore(X, y, folds, single), AbsTol=1e-10);
+
+            several = patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=4, Components=1:3, ...
+                FoldIDs=folds, MaxIntervals=2, NJobs=1);
+            testCase.verifyEqual(several.SelectedIntervalIndices, [2 5]);
+            testCase.verifyEqual(several.SelectedIndices, [5:8, 17:20].');
+            testCase.verifyEqual(several.BestScore, directScore(X, y, folds, several), AbsTol=1e-10);
+        end
+
+        function gramRouteAndPerFoldRouteAgreeOnTheFirstStage(testCase, recipe, strategy)
+            % The first stage reuses the fold Gram matrices built for the
+            % search. Results cannot show the sharing itself; they must be
+            % those of the per-fold fits.
+            [X, y, folds] = study(5);
+            minimum = 1 + (strategy == "exhaustive");     % all pairs at once, or windows and then pairs
+            search = @() patworks.modelSelection.multiIntervalPLSSearch(X, y, Width=4, ...
+                Components=1:3, FoldIDs=folds, Strategy=strategy, MinIntervals=minimum, ...
+                MaxIntervals=2, PreprocessingFactory=@recipeStep, ...
+                PreprocessingCandidates=struct('Kind', recipe), Refit=false, NJobs=1);
+            forced = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", 0);
+            viaGram = search();
+            clear forced
+            never = patworks.regression.internal.fastPLS1Tuning("FoldGramAdvantage", Inf);
+            viaRows = search();
+            clear never
+            testCase.verifyNumElements(viaGram.PathExecutions, 3 - minimum);
+            testCase.verifyEqual(viaGram.PathExecutions{1}.Reason, "batched-pls1");
+            testCase.verifyNotEqual(viaRows.PathExecutions{1}.Reason, "batched-pls1");
+            testCase.verifyEqual(viaGram.SelectedIntervalIndices, [2 5]);
+            testCase.verifyEqual(viaGram.SelectedIndices, viaRows.SelectedIndices);
+            testCase.verifyEqual(viaGram.BestNumComponents, viaRows.BestNumComponents);
+            testCase.verifyEqual(viaGram.Results.SelectionScore, viaRows.Results.SelectionScore, ...
+                RelTol=1e-10);
+        end
+
         function textFoldLabelsGiveTheSearchOfTheNumberedFolds(testCase)
             % A cell array of fold labels used to expand the options of the
             % path search to one element per row.
@@ -74,4 +174,19 @@ function step = recipeStep(settings)
         otherwise
             step = [];
     end
+end
+
+function verifyRawRows(testCase, cache, X, folds)
+    for f = 1:numel(cache)
+        testCase.verifyEqual(cache(f).TrainX, X(folds ~= f, :));
+        testCase.verifyEqual(cache(f).TestX, X(folds == f, :));
+    end
+end
+
+function score = directScore(X, y, folds, found)
+    % RMSECV of the chosen columns by crossValidate, which has no fold cache.
+    model = patworks.regression.PLS(NumComponents=found.BestNumComponents, Scale=false);
+    cv = patworks.modelSelection.crossValidate(model, X(:, found.SelectedIndices), y, ...
+        FoldIDs=folds, Scoring="rmse", NJobs=1);
+    score = cv.Score;
 end

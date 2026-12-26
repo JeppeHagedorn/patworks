@@ -548,6 +548,7 @@ function [search, state] = runPathStage(state, env, candidates, components, refi
                 'MaxComponents', max(components));
             baseOpts.FoldGrams = patworks.modelSelection.internal.intervalFoldGrams( ...
                 env.X, env.Y, resolvedSplits, precomputed, [], workload);
+            pathOpts.FoldGrams = baseOpts.FoldGrams;   % the first stage reuses them too
         end
         state.BasePathOpts = baseOpts;
         state.FoldCacheReady = true;

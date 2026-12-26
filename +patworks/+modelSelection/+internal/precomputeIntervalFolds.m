@@ -5,6 +5,10 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
     %   FOLDCACHE(s, f) holds the fold's transformed TrainX and TestX, the
     %   Error that replaced them, Seconds, HasStages and Stages (the
     %   unfitted full-spectrum stages the factory returned for that fold).
+    %   TrainX and TestX of a fold without stages are filled only when the
+    %   cache is read: with fewer than three outputs, or when it travels in
+    %   PATHOPTS because another fold has stages or an error. Otherwise the
+    %   path search cuts its columns from X (PATHOPTS.FeatureSliceOnly).
 
     callerStream = RandStream.getGlobalStream();
     callerState = callerStream.State;
@@ -31,6 +35,7 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
         'Stages', []);
     foldCache = repmat(template, S, F);
     prepWork = struct('PreprocessingFitCalls', 0);
+    withoutRows = false(S, F);   % stage-free folds whose rows are not copied yet
 
     for s = 1:S
         stageSetting = struct('Settings', prepCandidates(s));
@@ -48,8 +53,7 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
                     stageSetting, prepFactory, p, axis, options.Metadata);
                 foldCache(s, f).Stages = stages;
                 if isempty(stagePipe)
-                    foldCache(s, f).TrainX = X(trIdx, :);
-                    foldCache(s, f).TestX = X(teIdx, :);
+                    withoutRows(s, f) = true;
                 else
                     patworks.modelSelection.internal.validatePrefix(stagePipe);
                     prepWork.PreprocessingFitCalls = prepWork.PreprocessingFitCalls + 1;
@@ -69,6 +73,18 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
         end
     end
 
+    % Copying the rows of every fold costs F times the memory of X, so it is
+    % done only for a cache that somebody reads.
+    featureSliceOnly = nargout >= 3 && ~any([foldCache.HasStages]) && ...
+        all(arrayfun(@(fold) isempty(fold.Error), foldCache), 'all');
+    if ~featureSliceOnly
+        for f = find(any(withoutRows, 1))
+            settings = withoutRows(:, f);
+            [foldCache(settings, f).TrainX] = deal(X(splits(f).TrainIndices, :));
+            [foldCache(settings, f).TestX] = deal(X(splits(f).TestIndices, :));
+        end
+    end
+
     if nargout >= 3
         if nargin < 9 || isempty(direction)
             direction = options.Direction;
@@ -76,12 +92,13 @@ function [foldCache, prepWork, pathOpts] = precomputeIntervalFolds( ...
         if nargin < 10
             refit = options.Refit;
         end
-        pathOpts = buildIntervalPathOpts(options, foldCache, prepWork.PreprocessingFitCalls, direction, refit);
+        pathOpts = buildIntervalPathOpts(options, foldCache, featureSliceOnly, ...
+            prepWork.PreprocessingFitCalls, direction, refit);
     end
     clear restoreCaller
 end
 
-function pathOpts = buildIntervalPathOpts(options, foldCache, prepFits, direction, refit)
+function pathOpts = buildIntervalPathOpts(options, foldCache, featureSliceOnly, prepFits, direction, refit)
     % Groups and FoldIDs can be cell arrays of labels: struct() would expand
     % them to one element per row unless they are wrapped.
     pathOpts = struct( ...
@@ -94,7 +111,7 @@ function pathOpts = buildIntervalPathOpts(options, foldCache, prepFits, directio
     if isfield(options, 'Seed')
         pathOpts.Seed = options.Seed;
     end
-    if ~any([foldCache.HasStages]) && isempty([foldCache.Error])
+    if featureSliceOnly
         pathOpts.FeatureSliceOnly = true;
     else
         pathOpts.PrecomputedFolds = foldCache;
