@@ -1,0 +1,353 @@
+name: PATworks speed-up benchmark
+
+# Compares two commits on the workloads of the speed-ups made after version
+# 1.2.0, and writes the results of version 1.2.0 that their tests compare
+# with. It gates nothing and never runs for main or for ordinary pushes. A
+# push starts one job through the name of its branch:
+#
+#   claude/speedup-fixture*    writes speedup_reference.json with the code of
+#                              the 1.2.0 commit (tools/makeSpeedupFixture.m).
+#                              Commit it as tests/fixtures/speedup_reference.json.
+#   claude/speedup-benchmark*  times baseline and head alternately on one
+#                              machine (tools/benchmarkAuditSpeedups.m).
+#                              Lines of the head commit message set the
+#                              baseline (default: the 1.2.0 commit) and the
+#                              number of rounds (3, the default, or 7):
+#                                  Benchmark-Baseline: <40-digit commit ID>
+#                                  Benchmark-Rounds: 7
+#
+# To run a commit that is already on another branch, push it to such a name:
+#   git push origin <commit>:refs/heads/claude/speedup-fixture-1
+# The fixture is an artifact of the run and also stands in the log of the
+# step "Print the fixture". To take it from a saved log:
+#   tr -d '\r' < job.log | grep -oE 'FIXTURE:[A-Za-z0-9+/=]+$' | cut -d: -f2 | \
+#     base64 -d | gunzip > speedup_reference.json
+# and compare its sha256sum with the one printed above it.
+#
+# A push to these branches also starts the ordinary test run (matlab.yml).
+
+on:
+  push:
+    branches:
+      - 'claude/speedup-fixture*'
+      - 'claude/speedup-benchmark*'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [benchmark, fixture]
+        default: benchmark
+      baseline:
+        description: Commit ID (40 digits) to compare with; empty for version 1.2.0
+        type: string
+        default: ''
+      rounds:
+        description: Rounds of baseline and head
+        type: choice
+        options: ['3', '7']
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: matlab-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # What to run, from the branch name or the inputs, and the same licence
+  # check as matlab.yml: only a public repository is licensed automatically.
+  select:
+    name: Select the job
+    runs-on: ubuntu-24.04
+    outputs:
+      fixture: ${{ steps.select.outputs.fixture }}
+      benchmark: ${{ steps.select.outputs.benchmark }}
+      release120: ${{ steps.select.outputs.release120 }}
+      baseline: ${{ steps.select.outputs.baseline }}
+      rounds: ${{ steps.select.outputs.rounds }}
+    steps:
+      - id: select
+        env:
+          # BaselineCommit of tests/+testSupport/speedupCases.m
+          RELEASE120: 004e1f45ea3ed8004a0a8410982dfc1739e4fd75
+          PRIVATE: ${{ github.event.repository.private }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          INPUT_JOB: ${{ inputs.job }}
+          INPUT_BASELINE: ${{ inputs.baseline }}
+          INPUT_ROUNDS: ${{ inputs.rounds }}
+        run: |
+          # MESSAGE and the inputs are untrusted text: only a commit ID and
+          # a number that match a fixed pattern leave this script.
+          JOB=none
+          BASELINE=""
+          ROUNDS=""
+          if [ "$EVENT" = "push" ]; then
+            case "$REF" in
+              refs/heads/claude/speedup-fixture*) JOB=fixture ;;
+              refs/heads/claude/speedup-benchmark*) JOB=benchmark ;;
+            esac
+            while IFS= read -r LINE; do
+              LINE="${LINE%$'\r'}"
+              case "$LINE" in
+                Benchmark-Baseline:*) BASELINE="${LINE#*:}"; BASELINE="${BASELINE// /}" ;;
+                Benchmark-Rounds:*) ROUNDS="${LINE#*:}"; ROUNDS="${ROUNDS// /}" ;;
+              esac
+            done <<< "$MESSAGE"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$REF" = "refs/heads/main" ]; then
+              echo "::error::This workflow does not run on main; choose another branch or a tag."
+              exit 1
+            fi
+            JOB="$INPUT_JOB"
+            BASELINE="$INPUT_BASELINE"
+            ROUNDS="$INPUT_ROUNDS"
+          fi
+          BASELINE="${BASELINE:-$RELEASE120}"
+          ROUNDS="${ROUNDS:-3}"
+          if ! [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The baseline must be a full commit ID of 40 hexadecimal digits."
+            exit 1
+          fi
+          if [ "$ROUNDS" != "3" ] && [ "$ROUNDS" != "7" ]; then
+            echo "::error::The number of rounds must be 3 or 7."
+            exit 1
+          fi
+          if [ "$PRIVATE" != "false" ]; then
+            JOB=none
+            echo "::notice title=MATLAB skipped::Private repository: MATLAB is not licensed automatically."
+          fi
+          if [ "$JOB" = "fixture" ]; then echo "fixture=true"; else echo "fixture=false"; fi >> "$GITHUB_OUTPUT"
+          if [ "$JOB" = "benchmark" ]; then echo "benchmark=true"; else echo "benchmark=false"; fi >> "$GITHUB_OUTPUT"
+          echo "release120=$RELEASE120" >> "$GITHUB_OUTPUT"
+          echo "baseline=$BASELINE" >> "$GITHUB_OUTPUT"
+          echo "rounds=$ROUNDS" >> "$GITHUB_OUTPUT"
+
+  # Both checkouts are subfolders, so that the start folder of MATLAB holds no
+  # +patworks and only the checkout named by Root is used.
+  fixture:
+    needs: select
+    if: needs.select.outputs.fixture == 'true'
+    name: Results of version 1.2.0 (fixture)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the generator (this commit)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: head
+
+      - name: Check out version 1.2.0
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ needs.select.outputs.release120 }}
+          path: release120
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Compute the results with the code of version 1.2.0
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            mkdir('fixture');
+            makeSpeedupFixture(Root="release120",Output=fullfile("fixture","speedup_reference.json"));
+
+      # The log is the second way to the file: 7-bit text in short lines with
+      # a marker, and the checksum of the file.
+      - name: Print the fixture
+        run: |
+          sha256sum fixture/speedup_reference.json
+          gzip -9 -n -c fixture/speedup_reference.json | base64 -w 120 | sed 's/^/FIXTURE:/'
+
+      - name: Upload the fixture
+        uses: actions/upload-artifact@v4
+        with:
+          name: speedup-reference
+          path: fixture/speedup_reference.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # Baseline and head run in turn, each in a new MATLAB; the order changes
+  # from round to round, so that a slow drift of the machine does not favour
+  # one side.
+  benchmark:
+    needs: select
+    if: needs.select.outputs.benchmark == 'true'
+    name: Baseline against head (${{ needs.select.outputs.rounds }} rounds)
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ needs.select.outputs.rounds == '7' && 350 || 180 }}
+    env:
+      BASELINE: ${{ needs.select.outputs.baseline }}
+    steps:
+      - name: Check out the head (this commit)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: head
+
+      - name: Check out the baseline
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ needs.select.outputs.baseline }}
+          path: baseline
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Round 1, baseline
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=1,Folder="times");
+
+      - name: Round 1, head
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=1,Folder="times");
+
+      - name: Round 2, head
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=2,Folder="times");
+
+      - name: Round 2, baseline
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=2,Folder="times");
+
+      - name: Round 3, baseline
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=3,Folder="times");
+
+      - name: Round 3, head
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=3,Folder="times");
+
+      - name: Round 4, head
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=4,Folder="times");
+
+      - name: Round 4, baseline
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=4,Folder="times");
+
+      - name: Round 5, baseline
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=5,Folder="times");
+
+      - name: Round 5, head
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=5,Folder="times");
+
+      - name: Round 6, head
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=6,Folder="times");
+
+      - name: Round 6, baseline
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=6,Folder="times");
+
+      - name: Round 7, baseline
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="baseline",Label="baseline",Round=7,Folder="times");
+
+      - name: Round 7, head
+        if: needs.select.outputs.rounds == '7'
+        timeout-minutes: 25
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath(fullfile('head','tools'));
+            benchmarkAuditSpeedups(Root="head",Label="head",Round=7,Folder="times");
+
+      - name: Compare the rounds
+        uses: matlab-actions/run-command@v2
+        with:
+          command: addpath(fullfile('head','tools')); benchmarkAuditSpeedups(Summarize="times");
+
+      - name: Copy the table to the run summary
+        if: always()
+        run: |
+          if [ -f times/benchmarkAuditSpeedups.csv ]; then
+            {
+              echo "Baseline \`$BASELINE\`, head \`$GITHUB_SHA\`"
+              echo '```'
+              cat times/benchmarkAuditSpeedups.csv
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the times and the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: speedup-benchmark
+          path: times/
+          if-no-files-found: warn
+          retention-days: 90

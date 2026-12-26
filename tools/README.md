@@ -203,7 +203,19 @@ benchmarkNativeModels(Name="native_current",Reference=false,Profile=true)
 benchmarkFastPLS1(Quick=true)
 benchmarkPreprocessingApp          % app startup and redraw; needs a visible window
 benchmarkAppStartup                % every app window's open time, cold and warm
+benchmarkAuditSpeedups             % times two checkouts alternately; see the benchmark workflow
+makeSpeedupFixture                 % baseline only: writes the reference values of the 1.2.0 commit
 ```
+
+`makeSpeedupFixture(Root=R, Output=F)` refuses to run on any code but the
+unchanged 1.2.0 commit. Its file, `tests/fixtures/speedup_reference.json`,
+holds results that the tests of the speed-ups compare with
+(`testSupport.verifySpeedupReference`). Both tools run in
+`.github/workflows/speedup-benchmark.yml`, which starts from a push to a
+branch named `claude/speedup-fixture*` or `claude/speedup-benchmark*`; its
+header says how to set the baseline and the number of rounds and how to take
+the fixture from the artifact or the job log. `useCheckout` keeps two
+versions apart in all of this.
 
 `probeAppLayout(STATE, Count=N)` opens one gallery state N times at
 1024×768 and compares each with itself after a resize to 1280×800 and back,
