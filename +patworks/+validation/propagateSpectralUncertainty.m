@@ -53,6 +53,8 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     %       spaced, which is the same thing. On an axis that does not run in
     %       one direction (joined ranges) it is scaled to [-1, 1] between the
     %       smallest and the largest axis value.
+    %       If Metadata.XAxis holds missing or infinite values, the tilt is
+    %       linear in variable number.
     %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
