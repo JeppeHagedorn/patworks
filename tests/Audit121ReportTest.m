@@ -70,6 +70,21 @@ classdef Audit121ReportTest < matlab.unittest.TestCase
         end
 
         % ------------------------------------------- unused cross-validation
+        function calibrationSaysWhyCVIsNotUsed(testCase)
+            % Neither one prediction per row nor pooled pairs: the summary
+            % says so instead of leaving the result out without a word.
+            [cal, model] = batchCase();
+            reason = "Cross-validation supplied neither one prediction per row nor complete pooled pairs";
+            r = patworks.report.calibration(model, cal, [], Sections="summary", ...
+                CrossValidation=struct('OutOfFoldPredictions', []));
+            testCase.verifySubstring(sectionText(r, "Summary"), reason);
+            testCase.verifySubstring(string(r.Provenance.CrossValidation), reason);
+
+            % Without a cross-validation result there is nothing to explain.
+            r = patworks.report.calibration(model, cal, [], Sections="summary");
+            testCase.verifyFalse(contains(sectionText(r, "Summary"), "Cross-validation supplied"));
+        end
+
         function classificationSaysWhyCVIsNotUsed(testCase)
             d = patworks.datasets.load("iris");
             samples = table((1:150).', string(d.Samples.Class), repmat(["A"; "B"; "C"], 50, 1), ...
@@ -216,7 +231,7 @@ classdef Audit121ReportTest < matlab.unittest.TestCase
 
         % --------------------------------------------------- validation plots
         function performanceLimitsAreInView(testCase)
-            % Errors within ±15 and SDs of about 1 to 16, limits far beyond.
+            % Errors within ±15 and SDs of about 1.4 to 12, limits far beyond.
             study = precisionStudy();
             settings = {'ErrorLimit', 40, 'ProjectedErrorLimit', 60, 'PrecisionLimit', 100, 'NumSimulations', 0};
             assessment = patworks.validation.assessMethodPerformance(study, settings{:});

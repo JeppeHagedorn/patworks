@@ -261,8 +261,8 @@ function [report, files] = calibration(model, cal, test, options)
             "rule that raised it.", Style="note");
         [card, labels] = summaryCard(displayMetrics, primary, cal, test, units);
         report.addMetrics(card, Caption="Model performance", Labels=labels);
-        if ~isempty(pooledCV)
-            report.addText(cvNote,Style="note");
+        if ~hasCV && strlength(cvNote) > 0   % pooled, or supplied but not usable
+            report.addText(cvNote, Style="note");
         end
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
             "SEP, bias, slope, Syx and R² from"], ...
