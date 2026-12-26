@@ -17,8 +17,8 @@ classdef LocallyWeightedPLS < patworks.regression.internal.NativeRegressorBase
     %                             (Inf, default: all, weighted)
     %       Localization        - phi of the similarity weights
     %                             w = exp(-d/(std(d)*phi)) (1); smaller is
-    %                             more local, Inf gives equal weights (the
-    %                             global PLS model on the neighbours)
+    %                             more local, Inf gives equal weights (one
+    %                             unweighted PLS on the neighbours)
     %       DistanceSpace       - "scores" (default: global PLS scores) or
     %                             "x" (the centred, optionally scaled spectra)
     %       Distance            - "euclidean" (default) or "mahalanobis"
@@ -27,7 +27,8 @@ classdef LocallyWeightedPLS < patworks.regression.internal.NativeRegressorBase
     %       NumGlobalComponents - LVs of the global PLS model that defines
     %                             the score space ([] = NumComponents)
     %       Scale               - false (default) centres only; true
-    %                             autoscales the spectra (as in PLS)
+    %                             autoscales the spectra but not the
+    %                             responses (PLS autoscales both)
     %       NJobs               - parallel workers over blocks of new
     %                             samples ("auto")
     %
@@ -62,8 +63,10 @@ classdef LocallyWeightedPLS < patworks.regression.internal.NativeRegressorBase
     %       vector for several responses), t = Xw, p = X'Wt/(t'Wt),
     %       c = Y'Wt/(t'Wt), X deflated; it stops early when the weighted
     %       data run out of rank.
-    %       With Localization=Inf and all neighbours the prediction is the
-    %       global PLS prediction.
+    %       With Localization=Inf and all neighbours the prediction is
+    %       equal to that of PLS for one response, or with Scale=false;
+    %       PLS(Scale=true) also autoscales the responses, this model scales
+    %       only the spectra.
     %       predict costs O(m*k*p*A) for m new samples (one weighted PLS per
     %       sample) plus O(m*n*d) for the distances; fit only stores data.
     %       Choose NumComponents, NumNeighbors and Localization by

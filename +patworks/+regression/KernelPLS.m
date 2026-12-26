@@ -6,10 +6,11 @@ classdef KernelPLS < patworks.regression.internal.NativeRegressorBase
     %   kernel matrix of the calibration spectra (Rosipal & Trejo 2001), and
     %   predict(FITTED,XNEW) returns predicted responses. Use it for smooth
     %   nonlinear relations between spectra and responses; with
-    %   Kernel="linear" it gives the PLS predictions. Use PLS when the
-    %   relation is linear, LocallyWeightedPLS when different regions of the
-    %   data need different linear models, and RandomForest or
-    %   GradientBoosting for threshold-like effects.
+    %   Kernel="linear" its predictions are equal to PLS for one response, or
+    %   with Scale=false (see Notes). Use PLS when the relation is linear,
+    %   LocallyWeightedPLS when different regions of the data need different
+    %   linear models, and RandomForest or GradientBoosting for
+    %   threshold-like effects.
     %
     %   Options:
     %       NumComponents - number of LVs (2); choose by cross-validation
@@ -47,6 +48,9 @@ classdef KernelPLS < patworks.regression.internal.NativeRegressorBase
     %       The kernel is evaluated on the centred (Scale=true: autoscaled)
     %       spectra and centred in feature space (Scholkopf, Smola & Muller
     %       1998); new samples are centred with the calibration kernel means.
+    %       The responses are only centred: PLS(Scale=true) also autoscales
+    %       them, so with several responses and Scale=true the linear kernel
+    %       does not reproduce PLS.
     %       Algorithm: kernel NIPALS PLS (Rosipal & Trejo 2001, J. Mach.
     %       Learn. Res. 2, 97-123): t = K*u normalised (u = y for one
     %       response, else u = Y*c with c the leading eigenvector of Y'KY,
