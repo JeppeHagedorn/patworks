@@ -4,8 +4,8 @@ classdef StepwiseCLSCacheTest < matlab.unittest.TestCase
     %   per-candidate solves of version 1.2.0, which kept nothing, are a
     %   local function of this file; the two must agree bit for bit.
     %
-    %   See also NativeMixturesTest, testSupport.speedupCases,
-    %   testSupport.speedupReference
+    %   See also NativeMixturesTest, testSupport.verifySpeedupReference,
+    %   testSupport.speedupCases
 
     properties (Constant)
         Confidence = 0.95
@@ -136,21 +136,9 @@ classdef StepwiseCLSCacheTest < matlab.unittest.TestCase
         end
 
         function matchesRelease120(t)
-            % Values computed by the 1.2.0 code (see testSupport.speedupReference).
-            cases = testSupport.speedupCases();
-            reference = testSupport.speedupReference();
-            S = cases.StepwiseCLS.PureSpectra;
-            X = cases.StepwiseCLS.X;
-            algorithms = ["stepwise", "stepwisennls"];
-            for i = 1:2
-                stored = reference.StepwiseCLS.(algorithms(i));
-                model = patworks.regression.CLS(PureSpectra=S, Algorithm=algorithms(i), NJobs=1).fit(X);
-                detail = model.diagnostics(X);
-                t.verifyEqual(detail.SelectedComponents, ...
-                    logical(stored.SelectedComponents), algorithms(i));
-                t.verifyEqual(detail.Concentrations, stored.Concentrations, ...
-                    algorithms(i), RelTol=1e-10);
-            end
+            % Values computed by the 1.2.0 code, for the unbounded, bounded
+            % and mixed component masks (see testSupport.speedupResults).
+            testSupport.verifySpeedupReference(t, "StepwiseCLS");
         end
     end
 
