@@ -520,6 +520,41 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(indexed.Views.Raw.ShadedRanges, [1 2; 11 size(X, 2)]);
         end
 
+        function rangeSelectorKeepsEveryVariableOfAnIndexAxis(testCase)
+            % On the axis 1:p RangeSelector reads indices (End is the first
+            % variable not kept), so a step that keeps everything ends at p+1.
+            stream = RandStream('mt19937ar', 'Seed', 3);
+            X = rand(stream, 12, 50);
+            d = patworks.SpectralData(X);
+            testCase.assertEqual(nnz(getSupport(fit(patworks.preprocessing.RangeSelector(), d))), 50);
+            app = testCase.launch(d, Steps="RangeSelector");
+            testCase.verifyEqual(app.Steps.Values, struct('Start', 1, 'End', 51));
+            testCase.verifyEqual(app.processed(), X);
+            testCase.verifyEmpty(app.Views.Raw.ShadedRanges);
+            testCase.verifyEqual(runRecipe(app.generateCode(), [], [], d), X);
+
+            onAxis = testCase.launch(X, Axis=1:50, Steps="RangeSelector");
+            testCase.verifyEqual(onAxis.Steps.Values, struct('Start', 1, 'End', 51));
+            testCase.verifyEqual(onAxis.processed(), X);
+            testCase.verifyEqual(runRecipe(onAxis.generateCode(), X, 1:50, []), X);
+
+            % An end left empty in a recipe.
+            given = patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=10)});
+            fromRecipe = testCase.launch(d, Recipe=given);
+            testCase.verifyEqual(fromRecipe.Steps.Values, struct('Start', 10, 'End', 51));
+            testCase.verifyEqual(fromRecipe.processed(), X(:, 10:50));
+
+            % A second Range step: after 1 to 20 the axis is 1:20 again
+            % (indices), after 10 to 50 it is not (axis values, End kept).
+            app.setOption(1, "End", 21);
+            app.addStep("RangeSelector");
+            testCase.verifyEqual(app.Steps(2).Values, struct('Start', 1, 'End', 21));
+            testCase.verifyEqual(app.processed(), X(:, 1:20));
+            fromRecipe.addStep("RangeSelector");
+            testCase.verifyEqual(fromRecipe.Steps(2).Values, struct('Start', 10, 'End', 50));
+            testCase.verifyEqual(fromRecipe.processed(), X(:, 10:50));
+        end
+
         function smallValuesPutTheirScaleInTheLabel(testCase)
             % A derivative-sized scale goes into the y label, not above the axis.
             [X, axisValues, ~] = exampleSpectra();

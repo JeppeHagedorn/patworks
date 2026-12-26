@@ -1907,20 +1907,35 @@ function step = defaultStep(entry, meta, width)
     % A new step of catalogue ENTRY with the app's starting settings for
     % the spectra that reach it (WIDTH variables, metadata META).
     values = struct();
+    range = positionRange(meta, width);
     for option = entry.Options
         value = option.Default;
         if option.Kind == "position"
-            % Axis values when an axis reaches the step, else indices
-            % (End is then the first variable not kept).
-            range = [1, width + 1];
-            if isfield(meta, 'XAxis') && numel(meta.XAxis) == width
-                range = [min(meta.XAxis), max(meta.XAxis)];
-            end
             value = range(1 + (value == "last"));
         end
         values.(option.Name) = value;
     end
     step = struct('Name', entry.Name, 'Class', entry.Class, 'Values', values, 'Bypassed', false);
+end
+
+function range = positionRange(meta, width)
+    % Start and End that keep every variable for the spectra that reach the
+    % step, by the rule RangeSelector is fitted with (resolvePositionAxis):
+    % indices (End = the first variable not kept) without an axis or on the
+    % index axis 1:width, axis values otherwise.
+    range = [1, width + 1];
+    if ~isfield(meta, 'XAxis')
+        return
+    end
+    axisValues = meta.XAxis;
+    if ~(isnumeric(axisValues) && isreal(axisValues) && isvector(axisValues) && ...
+            numel(axisValues) == width && all(isfinite(axisValues)))
+        return
+    end
+    axisValues = reshape(double(axisValues), 1, []);
+    if ~isequal(axisValues, 1:width)
+        range = [min(axisValues), max(axisValues)];
+    end
 end
 
 function tf = sameProperty(a, b, name)
