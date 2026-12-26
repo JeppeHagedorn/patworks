@@ -140,6 +140,7 @@ classdef RegressionInfluencePlotTest < matlab.unittest.TestCase
             testCase.verifyEqual(viewer.Component,2);
             latent=patworks.plotting.LatentDiagnosticsPlot(model,X);
             testCase.addTeardown(@() delete(latent));
+            testCase.verifyEqual(latent.Components,1:2);
             testCase.verifyEqual(latent.Component,2);
             chosen=patworks.plotting.RegressionInfluencePlot(model,X,Y(:,1),InitialComponent=1);
             testCase.addTeardown(@() delete(chosen));
