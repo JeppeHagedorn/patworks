@@ -523,7 +523,7 @@ function ids=sampleIDs(value,n)
         if ~isreal(value) || any(~isfinite(value),'all')
             error('patworks:plotting:DiagnosticIDs','Numeric sample IDs must be finite and real.');
         end
-        if isfloat(value), ids=compose('%.17g',value(:)); else, ids=string(value(:)); end
+        if isfloat(value), ids=compose("%.17g",value(:)); else, ids=string(value(:)); end
     elseif isstring(value) || iscellstr(value) || iscategorical(value) || ...
             (ischar(value) && isrow(value))
         if iscategorical(value) && any(isundefined(value),'all')
