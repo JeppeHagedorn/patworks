@@ -1,4 +1,4 @@
-function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
+function [result, norms] = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     %rsimpls - Robust SIMPLS regression from ROBPCA joint scatter
     %   R = rsimpls(X,Y,A,K0,ALPHA,CUTOFF,NUMTRIALS,STREAM) fits A robust
     %   PLS components for N-by-P predictors X and N-by-Q responses Y,
@@ -42,6 +42,11 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     %   InlierMask: a row is an orthogonal inlier when that OD is at most
     %   the cutoff, so with X of rank A every row is.
     %
+    %   [R,NORMS] = rsimpls(...) also returns the 2-norms of the scatter
+    %   that the stopping thresholds and the span check use: NORMS.Sxx of
+    %   its X block and NORMS.Scatter of the joint [X Y] scatter. For wide
+    %   data they come from a factor of the scatter (factorNormSquared).
+    %
     %   See also Hubert, M. & Vanden Branden, K. (2003), Robust methods for
     %   partial least squares regression, J. Chemometrics 17, 537-549;
     %   de Jong, S. (1993), SIMPLS, Chemometrics Intell. Lab. Syst. 18,
@@ -71,6 +76,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     if alpha >= 1
         center = mean(joint, 1);
         scatter = cov(joint);
+        factor = (joint - center).' / sqrt(n - 1);
         robustComponents = jointRank;
     else
         if isempty(k0)
@@ -86,19 +92,21 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
             numTrials, true, stream);
         center = jointModel.Mean;
         scatter = jointModel.Loadings * (jointModel.Eigenvalues .* jointModel.Loadings.');
+        factor = jointModel.Loadings .* sqrt(max(jointModel.Eigenvalues, 0)).';
         jointSubsetSize = jointModel.SubsetSize;
         route = "robpca-" + jointModel.Route;
     end
-    scatter = (scatter + scatter.') / 2;
+    scatter = (scatter + scatter.') / 2;    % factor*factor.' up to rounding
     xCenter = center(1:p);
     Sxx = scatter(1:p, 1:p);
     Sxy = scatter(1:p, p + 1:end);
     Syy = scatter(p + 1:end, p + 1:end);
+    sxxNorm = scatterNorm(Sxx, factor(1:p, :));
 
     % 2. SIMPLS on the (robust) covariances.
     tolerance = 10 * max([n, p, q]) * eps;
     initialNorm = norm(Sxy);
-    if ~(initialNorm > tolerance * sqrt(norm(Sxx) * norm(Syy)))
+    if ~(initialNorm > tolerance * sqrt(sxxNorm * norm(Syy)))
         error('patworks:robust:NoPredictiveCovariance', ...
             'The calibration has no (robust) predictor-response covariance.');
     end
@@ -115,7 +123,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         [leftVectors, ~, ~] = svd(deflated, 'econ');
         weight = leftVectors(:, 1);
         variance = weight.' * Sxx * weight;
-        if ~(variance > tolerance * norm(Sxx))
+        if ~(variance > tolerance * sxxNorm)
             reason = "predictive-covariance-exhausted";
             break
         end
@@ -153,10 +161,18 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         spanRows = jointModel.SubspaceRows;
     end
     % The span is used only when the X loadings S_xx*R and the centre agree
-    % with it (consistentSpan).
+    % with it (consistentSpan). Without a span the norm of the joint
+    % scatter is not needed.
+    xLoadings = Sxx * rotations;
     span = patworks.internal.robust.orthogonalSpan(X(spanRows, :), fitted);
-    span = patworks.internal.robust.consistentSpan(span, Sxx * rotations, xCenter, ...
-        max([max(abs(joint), [], 'all'), max(abs(center))]), norm(scatter));
+    jointNorm = [];
+    if ~isempty(span) || nargout > 1
+        jointNorm = scatterNorm(scatter, factor);
+    end
+    if ~isempty(span)
+        span = patworks.internal.robust.consistentSpan(span, xLoadings, xCenter, ...
+            max([max(abs(joint), [], 'all'), max(abs(center))]), jointNorm);
+    end
     if ~isempty(span)
         xCenter = span.Center + ((xCenter - span.Center) * span.Basis) * span.Basis.';
     end
@@ -214,7 +230,6 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     offset = coefficients(1, :);
     slopes = coefficients(2:end, :);
     coef = (rotations * slopes).';
-    xLoadings = Sxx * rotations;
     prediction = offset + scores * slopes;
 
     % 5. Calibration diagnostics.
@@ -250,4 +265,16 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         'OrthogonalCutoff', odLimit, 'ResponseCutoff', responseLimit, ...
         'OrthogonalRoundingLevel', roundingLevel, 'OrthogonalSpan', span, ...
         'InlierMask', odForCutoff <= odLimit & responseDistance <= responseLimit);
+    norms = struct('Sxx', sxxNorm, 'Scatter', jointNorm);
+end
+
+function value = scatterNorm(S, F)
+    % 2-norm of S = F*F.' from the smaller of the two: the factor of wide
+    % data (few columns), the matrix itself when the factor is no smaller
+    % (Alpha = 1 with at least as many rows as variables).
+    if size(F, 2) < size(F, 1)
+        value = patworks.internal.robust.factorNormSquared(F);
+    else
+        value = norm(S);
+    end
 end

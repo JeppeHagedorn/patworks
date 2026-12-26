@@ -2,6 +2,13 @@ name: PATworks MATLAB
 
 on:
   push:
+    # These branches run speedup-benchmark.yml only. The tags filter keeps tag
+    # pushes: with a branch filter alone GitHub would ignore them.
+    branches-ignore:
+      - 'claude/speedup-fixture*'
+      - 'claude/speedup-benchmark*'
+    tags:
+      - '**'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -456,8 +463,8 @@ jobs:
   # once the package job, every test shard and the coverage gate of that tag
   # have passed. This is the only job that may write to the repository, and
   # it runs no repository code: it downloads the package artifact and uploads
-  # the .mltbx. The release must exist; if it does not, create it and re-run
-  # this job.
+  # the .mltbx, whose name must hold the version of the tag. The release must
+  # exist; if it does not, create it and re-run this job.
   attach:
     needs: [validate, coverage, package]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -485,6 +492,11 @@ jobs:
             exit 1
           fi
           file="${files[0]}"
+          expected="PATworks_MATLAB_${TAG#v}.mltbx"
+          if [ "${file##*/}" != "$expected" ]; then
+            echo "::error title=Version mismatch::The package is ${file##*/}, but tag $TAG needs $expected. Set the version in every file of tests/fixtures/version_sources.json, land that commit on main and tag it."
+            exit 1
+          fi
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             echo "::error title=No release for this tag::Create the GitHub release for $TAG, then re-run this job to attach ${file##*/}."
             exit 1

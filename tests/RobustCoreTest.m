@@ -114,7 +114,13 @@ classdef RobustCoreTest < matlab.unittest.TestCase
         function robpcaRecoversSubspaceUnderOrthogonalContamination(testCase)
             stream=RandStream('mt19937ar','Seed',testSupport.seed(12));[Q,~]=qr(randn(stream,10));truth=Q(:,1:2);
             clean=randn(stream,80,2)*diag([4 2])*truth'+.05*randn(stream,80,10);
-            bad=randn(stream,20,2)*truth'+20*Q(:,3)'+.05*randn(stream,20,10);X=[clean;bad];
+            % The outliers are off the plane only: inside it they are spread
+            % as the clean rows. A tighter cluster would shrink the MCD
+            % scatter of the projected scores (ROBPCA projects every row in
+            % its last stage), and the projection-pursuit route would then
+            % flag more than 11 of the 80 clean rows in 12 % of data sets.
+            % With this spread that happens in 5 of 10,000.
+            bad=randn(stream,20,2)*diag([4 2])*truth'+20*Q(:,3)'+.05*randn(stream,20,10);X=[clean;bad];
             for useMCD=[false true]
                 result=patworks.internal.robust.robpca(X,2,.75,.975,250,useMCD,RandStream('mt19937ar','Seed',0));
                 testCase.verifyEqual(result.Loadings'*result.Loadings,eye(2),AbsTol=1e-10);

@@ -227,6 +227,10 @@ parallel; the fast lane stays one job. The shard count is `SHARDS` in the
 - **Dependencies.** The `package` and `attach` jobs need every shard and
   the coverage job, so nothing is packaged or attached to a release unless
   all of them passed.
+- **Version.** The `attach` job refuses a package whose version is not that
+  of the tag (`PATworks_MATLAB_1.3.0.mltbx` for `v1.3.0`). On every push
+  `VersionSourcesTest` checks that all texts listed in
+  `tests/fixtures/version_sources.json` state one version.
 
 The times come from the JUnit reports of full runs (Windows, the slower
 runner). When the shard durations drift apart, download the `matlab-*`
@@ -345,19 +349,24 @@ A second workflow (`.github/workflows/weekly.yml`) runs every Monday at
 03:17 UTC and on request (**Actions > PATworks weekly > Run workflow**):
 
 - the optional-product profiles `statistics`, `pct` and `pct-statistics` on
-  Windows and Ubuntu (R2026b, `Mode="current"`, products required), with the
-  same `ciValidate` call and reports as the push workflow;
+  Windows and Ubuntu (R2026b, `Mode="current"`, products required), in three
+  shards per OS and profile with the same `ciValidate` call and reports as
+  the push workflow (18 jobs). No coverage floors apply; the
+  `Shards complete (optional profiles)` job runs `tools/mergeCoverage.py` and
+  fails when a shard did not report or a test class did not run exactly once
+  per profile;
 - a **seed sweep**: `tools/seedSweep.m` reruns every test tagged
   `Stochastic` with `PATWORKS_TEST_SEED_OFFSET` set to 0..19 and fails when a
-  test fails for any offset. Tagged tests build their data stream as
+  test fails for any offset. For each such test and offset the log prints the
+  first failing check with its diagnostic. Tagged tests build their data stream as
   `RandStream('mt19937ar','Seed',testSupport.seed(N))`; the offset is 0
   unless the variable is set, so ordinary runs see the usual numbers. The
-  summary is uploaded as `artifacts/seed-sweep/summary.json`.
+  summary, with the same diagnostics (`Tests.Failures`), is uploaded as
+  `artifacts/seed-sweep/summary.json`.
 
 A push starts the same profiles with `[toolboxes]` and the same sweep with
 `[seed-sweep]` in its head commit message
-([Commit-message flags](#commit-message-flags)); those profiles run in shards.
-To run the sweep in MATLAB:
+([Commit-message flags](#commit-message-flags)). To run the sweep in MATLAB:
 
 ```matlab
 addpath('tools')
@@ -367,7 +376,32 @@ report.Flaky                        % tests that failed for some offset
 
 Tag a new test `Stochastic` (`methods (Test, TestTags = {'Stochastic'})`)
 when its assertions (tolerances, selections, coverage rates) depend on a
-random draw, and seed its data with `testSupport.seed`.
+random draw, and seed its data with `testSupport.seed`. Such an assertion has
+to hold for every seed: "this 95 % interval covers the truth" fails for one
+draw in twenty, so count the covered intervals over many draws and bound the
+count, or compare with a closed form.
+
+## Speed-up benchmark
+
+A third workflow (`.github/workflows/speedup-benchmark.yml`) compares two
+commits on the workloads of the speed-ups made after version 1.2.0. It gates
+nothing and never runs for `main` or an ordinary push: the name of the pushed
+branch starts it, and `matlab.yml` ignores those branches.
+
+| Push to | Runs | Artifact |
+| --- | --- | --- |
+| `claude/speedup-benchmark*` | `tools/benchmarkAuditSpeedups.m` on the baseline and the pushed commit in turn, in one job on one machine | `speedup-benchmark`: the times and a table of ratios, also in the run summary |
+| `claude/speedup-fixture*` | `tools/makeSpeedupFixture.m` with the code of the 1.2.0 commit | `speedup-reference`: the values the speed-up tests compare with (`tests/fixtures/speedup_reference.json`) |
+
+```bash
+git push origin <commit>:refs/heads/claude/speedup-benchmark-1
+```
+
+The lines `Benchmark-Baseline: <40-digit commit ID>` and `Benchmark-Rounds: 7`
+in the head commit message change the baseline (default: the 1.2.0 commit)
+and the number of rounds (3 or 7; default 3). The header of the workflow file
+says how to take the fixture from a job log. **Run workflow** in the Actions
+tab offers the same choices on any branch except `main`.
 
 ## Coverage floors
 

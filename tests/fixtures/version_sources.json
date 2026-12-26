@@ -1,0 +1,16 @@
+{
+  "comment": "Every text that states the version of PATworks. VersionSourcesTest and tests/python/test_version_sources.py require one version in all of them. VERSION in a pattern stands for X.Y.Z; patterns are searched line by line, first match only.",
+  "sources": [
+    {"file": "buildUtilities/toolboxSpecification.m", "pattern": "'version',\\s*\"VERSION\""},
+    {"file": "buildUtilities/toolboxSpecification.m", "pattern": "'releaseStatus',\\s*\"Release VERSION;"},
+    {"file": "+patworks/Contents.m", "pattern": "^% Version VERSION "},
+    {"file": "CITATION.cff", "pattern": "^version:\\s*VERSION"},
+    {"file": "README.md", "pattern": "alt=\"Version VERSION\""},
+    {"file": "README.md", "pattern": "badge/version-VERSION-"},
+    {"file": "README.md", "pattern": "for MATLAB, version VERSION,"},
+    {"file": "docs/INSTALLATION.md", "pattern": "PATworks VERSION needs"},
+    {"file": "tools/README.md", "pattern": "PATworks `VERSION`"},
+    {"file": "examples/README.md", "pattern": "PATworks VERSION lists its demos"},
+    {"file": "CHANGELOG.md", "pattern": "^## \\[VERSION\\]"}
+  ]
+}

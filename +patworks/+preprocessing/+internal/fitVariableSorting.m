@@ -17,7 +17,9 @@ function model = fitVariableSorting(X, settings)
     %   squared. With automatic settings every (K, Tolerance) candidate uses
     %   the same couples and per-couple random streams, and the candidate
     %   with the largest sample standard deviation of inlier probabilities
-    %   is kept (first candidate on ties).
+    %   is kept (first candidate on ties). The trials do not depend on the
+    %   tolerance, so each K is one task that evaluates all tolerances
+    %   together; Execution.Candidates.TaskCount is the number of K values.
     %
     %   Randomness: one mrg32k3a stream seeded with Seed; substream 1
     %   draws the couples and substream c+1 the variable subsets of couple c.
@@ -56,10 +58,7 @@ function model = fitVariableSorting(X, settings)
     seed = double(settings.Seed);
 
     % Candidate order: NumParameters outer, Tolerance inner.
-    [toleranceGrid, orderGrid] = ndgrid(tolerances, orders);
-    toleranceList = toleranceGrid(:).';
-    orderList = orderGrid(:).';
-    numCandidates = numel(orderList);
+    numCandidates = numel(orders) * numel(tolerances);
     maxOrder = max(orders);
 
     jobs = settings.NJobs;
@@ -76,11 +75,11 @@ function model = fitVariableSorting(X, settings)
     pairs = [targets, references];
 
     [candidatePlan, pairPlan] = executionPlans(jobs, automaticJobs, ...
-        numCandidates, numCouples, numCandidates * numCouples * numIterations * p * maxOrder);
+        numel(orders), numCouples, numCandidates * numCouples * numIterations * p * maxOrder);
 
     basis = patworks.preprocessing.internal.variableSortingBasis(p, maxOrder - 1);
-    records = patworks.internal.executeTasks(@(index) evaluateCandidate( ...
-        X, pairs, basis, orderList(index), toleranceList(index), ...
+    records = patworks.internal.executeTasks(@(index) evaluateOrder( ...
+        X, pairs, basis, orders(index), tolerances, ...
         numIterations, batchSize, seed, pairPlan), candidatePlan);
     records = [records{:}];
 
@@ -128,16 +127,18 @@ function model = fitVariableSorting(X, settings)
     model.Execution = struct('Candidates', candidatePlan, 'Pairs', pairPlan);
 end
 
-function record = evaluateCandidate(X, pairs, basis, order, tolerance, numIterations, batchSize, seed, pairPlan)
+function records = evaluateOrder(X, pairs, basis, order, tolerances, numIterations, batchSize, seed, pairPlan)
+    % Candidate records of one NumParameters value, one per tolerance.
     p = size(X, 2);
     numCouples = size(pairs, 1);
+    numTolerances = numel(tolerances);
     localBasis = basis(:, 1:order - 1);
     couples = patworks.internal.executeTasks(@(index) oneCouple( ...
-        X, pairs(index, :), index, localBasis, tolerance, numIterations, ...
+        X, pairs(index, :), index, localBasis, tolerances, numIterations, ...
         batchSize, seed), pairPlan);
-    counts = zeros(1, p);
+    counts = zeros(p, numTolerances);
     valid = false(numCouples, 1);
-    inlierCounts = zeros(numCouples, 1);
+    inlierCounts = zeros(numCouples, numTolerances);
     validTrials = 0;
     rejectedTrials = 0;
     for index = 1:numCouples
@@ -146,34 +147,38 @@ function record = evaluateCandidate(X, pairs, basis, order, tolerance, numIterat
         rejectedTrials = rejectedTrials + couple.RejectedTrials;
         if couple.ValidTrials > 0
             valid(index) = true;
-            inlierCounts(index) = couple.Count;
-            counts = counts + double(couple.Mask.');
+            inlierCounts(index, :) = couple.Count;
+            for t = 1:numTolerances
+                counts(:, t) = counts(:, t) + double(bitget(couple.Mask, t));
+            end
         end
     end
+    % Whether a trial is valid does not depend on the tolerance.
     numValid = nnz(valid);
-    if numValid > 0
-        probability = counts / numValid;
-    else
-        probability = zeros(1, p);
-    end
-    % A usable candidate needs a valid couple and enough supported
-    % variables for the weighted baseline of its order.
-    if numValid > 0 && nnz(probability) >= max(1, order - 1)
-        score = std(probability);
-    else
-        score = -Inf;
-    end
-    record = struct('NumParameters', order, 'Tolerance', tolerance, 'Score', score, ...
+    template = struct('NumParameters', order, 'Tolerance', NaN, 'Score', -Inf, ...
         'ValidCouples', numValid, 'ValidTrials', validTrials, ...
-        'RejectedTrials', rejectedTrials, 'Probability', probability, ...
-        'CoupleValid', valid, 'InlierCounts', inlierCounts);
+        'RejectedTrials', rejectedTrials, 'Probability', zeros(1, p), ...
+        'CoupleValid', valid, 'InlierCounts', zeros(numCouples, 1));
+    records = repmat(template, 1, numTolerances);
+    for t = 1:numTolerances
+        records(t).Tolerance = tolerances(t);
+        records(t).InlierCounts = inlierCounts(:, t);
+        if numValid > 0
+            records(t).Probability = counts(:, t).' / numValid;
+        end
+        % A usable candidate needs a valid couple and enough supported
+        % variables for the weighted baseline of its order.
+        if numValid > 0 && nnz(records(t).Probability) >= max(1, order - 1)
+            records(t).Score = std(records(t).Probability);
+        end
+    end
 end
 
-function couple = oneCouple(X, pair, index, basis, tolerance, numIterations, batchSize, seed)
+function couple = oneCouple(X, pair, index, basis, tolerances, numIterations, batchSize, seed)
     stream = RandStream('mrg32k3a', 'Seed', seed);
     stream.Substream = index + 1;
     couple = patworks.preprocessing.internal.variableSortingConsensus( ...
-        X(pair(1), :).', X(pair(2), :).', basis, tolerance, numIterations, ...
+        X(pair(1), :).', X(pair(2), :).', basis, tolerances, numIterations, ...
         batchSize, stream);
 end
 
@@ -203,7 +208,7 @@ function baselineSupportError(terms)
         'The learned weights do not support a %d-term polynomial baseline.', terms);
 end
 
-function [candidatePlan, pairPlan] = executionPlans(jobs, automaticJobs, numCandidates, numCouples, work)
+function [candidatePlan, pairPlan] = executionPlans(jobs, automaticJobs, numOrders, numCouples, work)
     % Automatic requests stay serial for small workloads so that cheap fits
     % never open a pool; explicit requests are honoured by parallelPlan.
     smallAutomatic = automaticJobs && work < 5e7;
@@ -212,7 +217,7 @@ function [candidatePlan, pairPlan] = executionPlans(jobs, automaticJobs, numCand
     else
         planJobs = jobs;
     end
-    candidatePlan = patworks.internal.parallelPlan(numCandidates, NJobs=planJobs, ...
+    candidatePlan = patworks.internal.parallelPlan(numOrders, NJobs=planJobs, ...
         WorkEstimate=work, TaskName="VSN setting candidates");
     if candidatePlan.Method == "parallel"
         pairPlan = patworks.internal.parallelPlan(numCouples, NJobs=1, ...

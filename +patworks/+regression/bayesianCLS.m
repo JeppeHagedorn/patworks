@@ -42,12 +42,19 @@ function result = bayesianCLS(X, pureSpectra, options)
     %   Notes:
     %       Noise is assumed equal on every variable; the interval does not
     %       cover a missing component or a wrong pure spectrum.
+    %       NoiseSigmaMean is computed in closed form given the
+    %       concentrations (for "unconstrained" it has no Monte Carlo
+    %       error). With one pure spectrum and "simplex" the fraction is 1,
+    %       nothing is sampled, and NoiseSigmaMean is the residual standard
+    %       deviation sqrt(RSS/(P-BaselineOrder-3)).
+    %       Results for a given Seed differ from version 1.2.0 within Monte
+    %       Carlo error, because the noise variance is drawn differently.
     %       Guide: docs/MODELS.md (calibration-free and minimal-calibration methods).
     %
     %   References:
     %       Gelman, A., Carlin, J.B., Stern, H.S., Dunson, D.B., Vehtari, A. and
     %         Rubin, D.B. (2013). Bayesian Data Analysis, 3rd ed. CRC Press
-    %         (conjugate noise prior, split R-hat).
+    %         (conjugate noise prior, sec. 14.2 and 14.8; split R-hat).
     %       The Bayesian CLS model and its random-walk Metropolis sampler are
     %       PATworks's own; no single paper describes this method.
     %
@@ -248,20 +255,20 @@ function [chains, accRate, cMAP, sigmaMean] = sampleUnconstrained(cfg, sampleIdx
     dof = max(3, cfg.EffP - K + nu0 + priorDims);
     scaleFactor = sqrt((nu0 * s0Sq + rssHat) / dof);
 
+    % chi-square(dof) = 2*Gamma(dof/2) by the inverse distribution function:
+    % one uniform number per draw instead of dof squared normal ones.
     chains = zeros(cfg.NumDraws, K, cfg.NumChains);
-    sigmaAcc = 0;
     for ch = 1:cfg.NumChains
         st = patworks.internal.mcStreams(cfg.Seed, (sampleIdx - 1) * cfg.NumChains + ch);
         z = randn(st, K, cfg.NumDraws);
-        chi2 = sum(randn(st, dof, cfg.NumDraws).^2, 1);
+        chi2 = 2 * gammaincinv(rand(st, 1, cfg.NumDraws), dof / 2);
         tDraws = cHat + scaleFactor * (cholScale * z) ./ sqrt(chi2 / dof);
         chains(:, :, ch) = tDraws.';
-        % The noise SD of the same joint draw: sigma^2 = (nu0*s0Sq + rssHat)/chi2.
-        sigmaAcc = sigmaAcc + mean(sqrt((nu0 * s0Sq + rssHat) ./ chi2));
     end
     accRate = 1.0;
     cMAP = cHat.';
-    sigmaMean = sigmaAcc / cfg.NumChains;
+    % sigma^2 = (nu0*s0Sq + rssHat)/chi-square(dof), C integrated out
+    sigmaMean = sqrt(nu0 * s0Sq + rssHat) * meanInverseRootChi2(dof);
 end
 
 function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleIdx, G, h, xSq, nu0, s0Sq, nuPost, cInit)
@@ -299,7 +306,7 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
     end
 
     chains = zeros(cfg.NumDraws, K, cfg.NumChains);
-    sigmaSamples = zeros(cfg.NumDraws * cfg.NumChains, 1);
+    scaleSamples = zeros(cfg.NumDraws, cfg.NumChains);
     totalSteps = cfg.NumWarmup + cfg.NumDraws;
     accTotal = 0;
     bestLP = -Inf;
@@ -371,15 +378,22 @@ function [chains, accRate, cMAP, sigmaMean] = sampleConstrainedMCMC(cfg, sampleI
                     bestLP = lpCur;
                     cMAP = cCur.';
                 end
-                chi2 = sum(randn(st, nuPost, 1).^2);
-                sigmaSamples((ch - 1) * cfg.NumDraws + drawIdx) = ...
-                    sqrt((nu0 * s0Sq + quadRss(cCur)) / max(1, chi2));
+                scaleSamples(drawIdx, ch) = sqrt(nu0 * s0Sq + quadRss(cCur));
             end
         end
         accTotal = accTotal + nAccKeep / cfg.NumDraws;
     end
     accRate = accTotal / cfg.NumChains;
-    sigmaMean = mean(sigmaSamples);
+    % Given C, sigma^2 = (nu0*s0Sq + rss(C))/chi-square(nuPost): averaging the
+    % conditional mean of sigma over the draws of C replaces a chi-square draw
+    % per step and has less Monte Carlo error.
+    sigmaMean = mean(scaleSamples, 'all') * meanInverseRootChi2(nuPost);
+end
+
+function value = meanInverseRootChi2(nu)
+    % E[1/sqrt(w)] for w ~ chi-square(nu), nu > 1:
+    % Gamma((nu-1)/2) / (sqrt(2)*Gamma(nu/2))
+    value = exp(gammaln((nu - 1) / 2) - gammaln(nu / 2)) / sqrt(2);
 end
 
 function c = softmaxSimplex(z)

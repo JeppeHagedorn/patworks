@@ -281,6 +281,73 @@ classdef MeasurementAlignmentTest < matlab.unittest.TestCase
             t.verifyEqual(last.LatestValue, 1);
         end
 
+        function availabilityMatchesASortPerPredictionTime(t)
+            % The calibration samples are sorted once. Here every prediction
+            % time filters and sorts on its own, from the documented rules.
+            s = [pointScans("r1", (0:10:400).', "s"); pointScans("r2", (5:10:405).', "s"); ...
+                pointScans("r3", (0:20:400).', "s")];
+            a = sampleTable( ...
+                ["r1"; "r2"; "r1"; "r1"; "r2"; "r1"; "r1"; "r2"; "r1"; "r3"; "r1"; "r2"; "r1"], ...
+                ["c"; "c"; "b"; "a"; "a"; "f"; "d"; "b"; "e"; "a"; "early"; "x"; "nan"], ...
+                [100; 200; 100; 100; 200; 60; 250; 90; 150; 300; -100; 150; NaN]);
+            a.AvailableTime = [180; 210; 120; 230; 260; 390; 255; NaN; 160; 320; -90; 170; 300];
+            a.Role = repmat("calibration", 13, 1);
+            a.Role(9) = "evaluation";
+            a.Value = (1:13).';
+            when = table(["r1"; "r2"; "r3"; "r4"; "r1"; "r1"], [180; 260; 321; 300; 181; 1000], ...
+                'VariableNames', {'RunID', 'Time'});
+            everyScan = patworks.monitoring.alignMeasurements(s, a, 20, Causal=true);
+            given = patworks.monitoring.alignMeasurements(s, a, 20, Causal=true, PredictionTimes=when);
+            t.verifyEqual(height(everyScan.Availability), 41 + 41 + 21);
+            verifySortedPerTime(t, everyScan);
+            verifySortedPerTime(t, given);
+            % By hand at 1000 s in run r1: f (60 s), then a, b and c tied at
+            % 100 s, then d; e is for evaluation, "early" is unmatched and
+            % "nan" has no sample time. The latest is d, row 7.
+            t.verifyEqual(given.Availability.AvailableSampleIDs{6}, ["f"; "a"; "b"; "c"; "d"]);
+            t.verifyEqual(given.Availability.LatestSampleID(6), "d");
+            t.verifyEqual(given.Availability.LatestValue(6), 7);
+            % At 180 s only b is known; c is reported at 180 s exactly.
+            t.verifyEqual(given.Availability.AvailableSampleIDs{1}, "b");
+            t.verifyEqual(given.Availability.PendingSampleIDs{1}, ["f"; "a"; "c"]);
+            t.verifyEqual(given.Availability.AvailableSampleIDs{5}, ["b"; "c"]);
+            % Run r2 at 260 s: a is reported at 260 s and b never.
+            t.verifyEqual(given.Availability.AvailableSampleIDs{2}, ["x"; "c"]);
+            t.verifyEqual(given.Availability.PendingSampleIDs{2}, ["b"; "a"]);
+            t.verifyEqual(given.Availability.AvailableSampleIDs{3}, "a");
+            t.verifyEqual(given.Availability.NumAvailable(4), 0, "a run without samples");
+        end
+
+        function listsAreColumnsWithOneOrNoCalibrationSample(t)
+            % A scalar indexed by a false mask is 0-by-0, which verifyEmpty
+            % accepts; the lists are 0-by-1 strings for any number of samples.
+            s = pointScans("r", (0:10:300).', "s");
+            a = sampleTable("r", "a1", 100);
+            a.AvailableTime = 180;
+            a.Role = "calibration";
+            a.Value = 4;
+            when = table(repmat("r", 3, 1), [50; 120; 190], 'VariableNames', {'RunID', 'Time'});
+            R = patworks.monitoring.alignMeasurements(s, a, 20, Causal=true, PredictionTimes=when);
+            v = R.Availability;
+            t.verifyEqual(cellfun(@(c) size(c, 1), v.AvailableSampleIDs), [0; 0; 1]);
+            t.verifyEqual(cellfun(@(c) size(c, 1), v.PendingSampleIDs), [0; 1; 0]);
+            t.verifyEqual(v.LatestValue, [NaN; NaN; 4]);
+            none = a;
+            none.Role = "evaluation";
+            N = patworks.monitoring.alignMeasurements(s, none, 20, Causal=true, PredictionTimes=when);
+            t.verifyEqual(N.Availability.NumAvailable, zeros(3, 1));
+            t.verifyEqual(N.Availability.NumPending, zeros(3, 1));
+            t.verifyTrue(all(ismissing(N.Availability.LatestSampleID)));
+            for result = {R, N}
+                lists = [result{1}.Availability.AvailableSampleIDs; result{1}.Availability.PendingSampleIDs];
+                for k = 1:numel(lists)
+                    t.verifyTrue(isstring(lists{k}));
+                    t.verifyEqual(size(lists{k}, 2), 1, "list " + k + " is not a column");
+                end
+                verifySortedPerTime(t, result{1});
+            end
+        end
+
         function runsWithOverlappingLocalTimesNeverCrossMatch(t)
             s = [pointScans("A", (0:20).', "A-"); pointScans("B", (0.5:1:20.5).', "B-")];
             v = [ones(21, 1); 100 * ones(21, 1)];
@@ -411,6 +478,44 @@ function [s, a, v] = exposureFixture()
     v = sin((1:42).') * [1 2];
     a = sampleTable(["r1"; "r1"; "r1"; "r2"; "r2"], ["a"; "b"; "c"; "d"; "e"], ...
         [20; 33; 47; 20; 40]);
+end
+
+function verifySortedPerTime(t, R)
+    % Rebuild Availability from Matched, sorting once per prediction time.
+    v = R.Availability;
+    m = R.Matched;
+    n = height(v);
+    [available, pending] = deal(cell(n, 1));
+    latest = strings(n, 1);
+    latest(:) = missing;
+    latestValue = nan(n, 1);
+    never = ismember(m.UpdateStatus, ["unmatched", "inadequate support"]);
+    for k = 1:n
+        inRun = m.Role == "calibration" & m.RunID == v.RunID(k);
+        known = inRun & m.UsableFrom < v.Time(k);
+        taken = inRun & m.SampleTime <= v.Time(k) & ~known & ~never;
+        sorted = byTimeThenID(m(known, :));
+        available{k} = sorted.SampleID;
+        if height(sorted) > 0
+            latest(k) = sorted.SampleID(end);
+            latestValue(k) = sorted.Value(end);
+        end
+        sorted = byTimeThenID(m(taken, :));
+        pending{k} = sorted.SampleID;
+    end
+    t.verifyTrue(isequal(v.AvailableSampleIDs, available), "AvailableSampleIDs");
+    t.verifyTrue(isequal(v.PendingSampleIDs, pending), "PendingSampleIDs");
+    t.verifyEqual(v.NumAvailable, cellfun(@numel, available));
+    t.verifyEqual(v.NumPending, cellfun(@numel, pending));
+    t.verifyTrue(isequaln(v.LatestSampleID, latest), "LatestSampleID");
+    t.verifyTrue(isequaln(v.LatestValue, latestValue), "LatestValue");
+end
+
+function sorted = byTimeThenID(rows)
+    sorted = rows;
+    if height(rows) > 1
+        sorted = sortrows(rows, ["SampleTime", "SampleID"]);
+    end
 end
 
 function rows = cpIndex(cp, ids, original)

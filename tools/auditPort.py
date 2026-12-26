@@ -2,6 +2,9 @@
 
 This is a coverage inventory, not a completion verifier. File presence and a
 few numerical fixtures do not prove complete option or workflow parity.
+
+Historical: it needs the upstream checkout under upstream/, which is not in the
+repository. reference_discovery.py still imports PYTHON_SYMBOL_MAP from here.
 """
 from __future__ import annotations
 
@@ -217,7 +220,7 @@ def main() -> None:
         ]
         report["sourceDiscoveredFunctionCount"] = len(discovery["sourceFunctions"])
         report["nativeDiscoveredPublicFunctionCount"] = len(discovery["functions"])
-    destination = ROOT / "docs" / "API_STATUS.json"
+    destination = ROOT / "docs" / "history" / "API_STATUS.json"
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{report['implementationFilesPresent']}/{len(canonical)} canonical public symbols have implementation files; consult the contract audit and runtime evidence for validated scope.")
     print(destination)
