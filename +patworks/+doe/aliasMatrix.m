@@ -28,8 +28,12 @@ function A=aliasMatrix(plan,options)
     %       With X1 the columns of the stated model and X2 those of the omitted
     %       terms, both on the coded scale, A = X1\X2. Categorical factors use
     %       effect coding (see modelMatrix), so a balanced plan shows zeros
-    %       whichever label comes first. Entries below 1e-12 are set to 0. The
-    %       plan must be able to estimate its own model (error otherwise).
+    %       whichever label comes first. Explicit Terms that hold a product or
+    %       some indicators of a category without the lower-order terms describe
+    %       another model in effect coding than the one fitResponseSurface
+    %       fits; all columns then use treatment coding, as the fit does.
+    %       Entries below 1e-12 are set to 0. The plan must be able to estimate
+    %       its own model (error otherwise).
     %
     %   References:
     %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
@@ -47,14 +51,24 @@ function A=aliasMatrix(plan,options)
             ["interactions","quadratic","purequadratic"])} = "interactions"
     end
     [stated,info]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
-        Model=plan.Model,Terms=plan.Terms,CategoryCoding="effect");
-    [wider,widerInfo]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
-        Model=options.Omitted,CategoryCoding="effect");
-    singular=svd(stated);
-    if sum(singular>max(size(stated))*eps(max([singular;1])))<size(stated,2)
+        Model=plan.Model,Terms=plan.Terms,CategoryCoding="treatment");
+    if ~hasFullColumnRank(stated)
         error('patworks:doe:RankDeficient', ...
             'The plan cannot estimate its stated model; the alias matrix is not defined.');
     end
+    % Effect coding gives nicer numbers but may only replace the coding of the
+    % fit when both describe the same model.
+    coding="treatment";
+    effect=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
+        Model=plan.Model,Terms=plan.Terms,CategoryCoding="effect");
+    [u,~]=qr(stated,"econ");
+    outside=effect-u*(u.'*effect);
+    if hasFullColumnRank(effect) && norm(outside,"fro")<=1e-8*norm(effect,"fro")
+        coding="effect";
+        stated=effect;
+    end
+    [wider,widerInfo]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
+        Model=options.Omitted,CategoryCoding=coding);
     omitted=~ismember(widerInfo.Terms,info.Terms,'rows');
     [u,r]=qr(stated,"econ");
     values=r\(u.'*wider(:,omitted));
@@ -66,4 +80,9 @@ function A=aliasMatrix(plan,options)
             matlab.lang.makeUniqueStrings(names,{},namelengthmax));
         A.Properties.VariableDescriptions=cellstr(names);
     end
+end
+
+function full=hasFullColumnRank(matrix)
+    singular=svd(matrix);
+    full=sum(singular>max(size(matrix))*eps(max([singular;1])))==size(matrix,2);
 end

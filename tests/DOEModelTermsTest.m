@@ -109,6 +109,33 @@ classdef DOEModelTermsTest < matlab.unittest.TestCase
             testCase.verifyEqual(aliases{:,:},zeros(4,2));
         end
 
+        function aliasesFollowTheFittedModel(testCase)
+            % Without the lower-order terms effect coding is another model.
+            % The fitted column is Dose where the label is B, so an omitted
+            % Dose effect shifts its coefficient by exactly 1.
+            schema=patworks.doe.FactorSchema(["Dose","Catalyst"],Bounds=[-1 1;NaN NaN], ...
+                Types=["continuous","categorical"],Levels={[],["A","B"]});
+            runs=table([-1;1;-1;1],["A";"A";"B";"B"],VariableNames={'Dose','Catalyst'});
+            plan=struct('Schema',schema,'PhysicalRuns',runs,'Model',"linear", ...
+                'Terms',[0 0;1 1]);
+            aliases=patworks.doe.aliasMatrix(plan);
+            testCase.verifyEqual(string(aliases.Properties.RowNames), ...
+                ["Intercept";"Dose:Catalyst=B"]);
+            testCase.verifyEqual(string(aliases.Properties.VariableNames), ...
+                ["Dose","Catalyst=B"]);
+            testCase.verifyEqual(aliases{:,:},[0 .5;1 0],AbsTol=1e-12);
+            fitted=patworks.doe.fitResponseSurface(schema,runs,2*runs.Dose,Terms=plan.Terms);
+            testCase.verifyEqual(fitted.Coefficients,2*aliases.Dose,AbsTol=1e-12);
+
+            % One indicator of three labels: the reference is A and C together.
+            [schema,runs]=threeLabels();
+            plan=struct('Schema',schema,'PhysicalRuns',runs,'Model',"linear", ...
+                'Terms',[0 0;1 0]);
+            aliases=patworks.doe.aliasMatrix(plan);
+            testCase.verifyEqual(string(aliases.Properties.VariableNames),"Catalyst=C");
+            testCase.verifyEqual(aliases{:,:},[.5;-.5],AbsTol=1e-12);
+        end
+
         function nothingOmittedGivesNoVariables(testCase)
             plan=patworks.doe.design(doetest.processSchema(),Model="interactions");
             aliases=patworks.doe.aliasMatrix(plan);
