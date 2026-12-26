@@ -119,6 +119,10 @@ classdef EstimatorCatalogue
     %                                      for one parameter)
     %       constructorText(ENTRY, VALUETEXT, SETTINGS, VALUE2TEXT) - its
     %                                      MATLAB call
+    %       fromFitted(ENTRY, FITTED)    - the unfitted estimator with every
+    %                                      constructor option FITTED has,
+    %                                      also those ENTRY does not list,
+    %                                      and its MATLAB call
     %       hasTuning2(ENTRY, SETTINGS)  - true when the second parameter
     %                                      acts with these settings
     %       checkGrid(TUNING, FROM, TO, COUNT) - the grid struct of
@@ -214,6 +218,48 @@ classdef EstimatorCatalogue
             text = entry.Class + "(" + strjoin(parts, ", ") + ")";
         end
 
+        function [model, text] = fromFitted(entry, fitted)
+            %fromFitted - The unfitted estimator with every setting of FITTED, and its MATLAB call
+            %   [MODEL, TEXT] = fromFitted(ENTRY, FITTED) takes the value of
+            %   every constructor option of FITTED (an estimator of class
+            %   ENTRY.Class) and nothing it learned: refitting MODEL on the
+            %   rows FITTED was fitted on gives FITTED again. TEXT writes
+            %   the options ENTRY lists, then every other option whose value
+            %   is not the class default. The option names are read from the
+            %   class (patworks.plot.internal.stepSettings), so an option
+            %   the descriptor does not hold is kept too. An option "auto"
+            %   stays "auto": it is chosen again in every fit.
+            %   Errors patworks:app:ModelSettings when the options cannot be
+            %   read or MODEL does not have the settings of FITTED.
+            C = patworks.app.internal.EstimatorCatalogue;
+            [~, ~, ~, options] = patworks.plot.internal.stepSettings(fitted);
+            names = [entry.Tuning.Name, reshape([entry.Settings.Name], 1, []), ...
+                reshape(string(fieldnames(entry.Fixed)), 1, [])];
+            if ~all(ismember(names, options))
+                error('patworks:app:ModelSettings', 'the options of %s cannot be read', entry.Class);
+            end
+            standard = feval(char(entry.Class));
+            for name = options(~ismember(options, names))
+                if ~isequaln(fitted.(name), standard.(name))
+                    names(end+1) = name; %#ok<AGROW>
+                end
+            end
+            pairs = cell(1, 2 * numel(names));
+            parts = strings(1, numel(names));
+            for k = 1:numel(names)
+                value = fitted.(names(k));
+                pairs(2*k-1:2*k) = {char(names(k)), value};
+                parts(k) = names(k) + "=" + C.literal(value);
+            end
+            model = feval(char(entry.Class), pairs{:});
+            for name = options
+                if ~isequaln(model.(name), fitted.(name))
+                    error('patworks:app:ModelSettings', 'its %s is not kept', name);
+                end
+            end
+            text = entry.Class + "(" + strjoin(parts, ", ") + ")";
+        end
+
         function tf = hasTuning2(entry, settings)
             %hasTuning2 - True when ENTRY has a second tuning parameter that acts with SETTINGS
             tf = ~isempty(entry.Tuning2);
@@ -270,7 +316,23 @@ classdef EstimatorCatalogue
 
         function text = literal(value)
             %literal - MATLAB source text that reads back as exactly VALUE
-            if islogical(value)
+            %   VALUE is a logical, a text, a number or a numeric array (a
+            %   vector is written element by element: "[2, 3]").
+            if isnumeric(value) && ~isscalar(value)
+                if isempty(value) || ~isvector(value)
+                    text = string(mat2str(value, 17));
+                    return
+                end
+                parts = strings(1, numel(value));
+                for k = 1:numel(value)
+                    parts(k) = patworks.app.internal.EstimatorCatalogue.literal(value(k));
+                end
+                separator = ", ";
+                if iscolumn(value)
+                    separator = "; ";
+                end
+                text = "[" + strjoin(parts, separator) + "]";
+            elseif islogical(value)
                 text = string(value);
             elseif isstring(value) || ischar(value)
                 text = """" + string(value) + """";

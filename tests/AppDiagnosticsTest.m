@@ -535,6 +535,94 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=iris, splits=splits));
         end
 
+        function defaultTemplateHasEverySettingOfTheFittedModel(testCase)
+            % Without Model= the cross-validation refits the model on screen:
+            % options the app catalogue does not show are kept too.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            lssvm = patworks.regression.LSSVM(Gamma=100, Kernel="polynomial", KernelScale=20, Degree=2, Coef0=0.5);
+            testCase.verifyDefaultCV(patworks.regression.PLS(NumComponents=3, Algorithm="simpls", StoreCovariance=true), ...
+                cal, y, d, splits, ["Algorithm=""simpls""" "StoreCovariance=true"]);
+            cv = testCase.verifyDefaultCV(lssvm, cal, y, d, splits, ...
+                ["Kernel=""polynomial""" "KernelScale=20" "Degree=2" "Coef0=0.5"]);
+            other = patworks.modelSelection.crossValidate(patworks.regression.LSSVM(Gamma=100, Kernel="polynomial"), ...
+                cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyGreaterThan(abs(cv.Score - other.Score), 1e-6);
+            testCase.verifyDefaultCV(patworks.regression.KNN(NumNeighbors=3, Distance="mahalanobis", Regularization=0.2), ...
+                cal, y, d, splits, ["Distance=""mahalanobis""" "Regularization=0.2"]);
+
+            iris = irisWithTest();
+            cal = iris.role("calibration");
+            y = string(cal.classLabels());
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            testCase.verifyDefaultCV(patworks.classification.SVMDA(Kernel="polynomial", KernelScale=2, Degree=2, ...
+                Coef0=0.5, ClassWeights=[1 5 1], NJobs=1), cal, y, iris, splits, ...
+                ["Kernel=""polynomial""" "KernelScale=2" "Degree=2" "Coef0=0.5" "ClassWeights=[1, 5, 1]"]);
+            % One component count per class, and the rule that rejects no sample.
+            cv = testCase.verifyDefaultCV(patworks.classification.SIMCA(NumComponents=[1 2 3], ...
+                PredictionRule="mostprobable"), cal, y, iris, splits, ...
+                ["NumComponents=[1, 2, 3]" "PredictionRule=""mostprobable"""]);
+            other = patworks.modelSelection.crossValidate(patworks.classification.SIMCA(NumComponents=[1 2 3]), ...
+                cal, y, Splits=splits, Scoring="accuracy", NJobs=1);
+            testCase.verifyNotEqual(cv.OutOfFoldPredictions, other.OutOfFoldPredictions);
+        end
+
+        function everyConstructorOptionReachesTheTemplate(testCase)
+            % fromFitted keeps every option of every catalogue class. The
+            % option names are read here from the constructor's own arguments
+            % block: an option added to a class fails this test until a
+            % value of it that is not the default is given below.
+            C = patworks.app.internal.EstimatorCatalogue;
+            R = struct('PLS', {{patworks.regression.PLS(NumComponents=3, Scale=true, Algorithm="dspls", ...
+                    DType="single", MissingY="omit", StoreCovariance=true, MissingX="em", MaxIterations=77, ...
+                    Tolerance=1e-6)}}, ...
+                'PCR', {{patworks.regression.PCR(NumComponents=3, FitIntercept=false, Scale=true, NJobs=1)}}, ...
+                'LSSVM', {{patworks.regression.LSSVM(Gamma=1/3, Kernel="sigmoid", KernelScale=4.5, Degree=2, ...
+                    Coef0=-0.3, Scale=false, CacheSizeMB=64)}}, ...
+                'KNN', {{patworks.regression.KNN(NumNeighbors=3, Distance="mahalanobis", ...
+                    DistanceWeight="inverse", Scale=true, Regularization=0.2)}});
+            K = struct('PLSDA', {{patworks.classification.PLSDA(NumComponents=3, Scale=true, Algorithm=2, ...
+                    DType="single", MissingX="em", MaxIterations=77, Tolerance=1e-6)}}, ...
+                'SIMCA', {{patworks.classification.SIMCA(NumComponents=[1 2 3], Scale=true, Confidence=0.9, ...
+                    Rule="q", PredictionRule="mostprobable", NJobs=2)}}, ...
+                'SVMDA', {{patworks.classification.SVMDA(Kernel="sigmoid", KernelScale=2.5, Degree=2, ...
+                    Coef0=-0.5, BoxConstraint=3, Scale=false, Tolerance=1e-4, MaxIterations=5000, ...
+                    CacheSizeMB=64, ClassWeights=[1; 2.5; 3], Probability=true, Seed=7, Solver="wss2", NJobs=2), ...
+                    patworks.classification.SVMDA(Type="nu", Nu=0.3), ...
+                    patworks.classification.SVMDA(ClassWeights="balanced")}}, ...
+                'KNN', {{patworks.classification.KNN(NumNeighbors=3, Distance="mahalanobis", ...
+                    DistanceWeight="inverse", Scale=true, Regularization=0.2)}});
+            entries = [C.entries("regression"), C.entries("classification")];
+            for entry = entries
+                models = R;
+                if entry.Task == "classification"
+                    models = K;
+                end
+                testCase.assertTrue(isfield(models, entry.Name), "Add a model of " + entry.Class);
+                models = models.(entry.Name);
+                options = constructorOptions(entry.Class);
+                testCase.assertGreaterThan(numel(options), 3, entry.Class);
+                standard = feval(char(entry.Class));
+                covered = false(size(options));
+                for k = 1:numel(models)
+                    [model, text] = C.fromFitted(entry, models{k});
+                    testCase.verifyTrue(isequaln(model, models{k}), entry.Class);
+                    testCase.verifyTrue(isequaln(eval(text), models{k}), text);
+                    for o = 1:numel(options)
+                        covered(o) = covered(o) || ~isequaln(models{k}.(options(o)), standard.(options(o)));
+                    end
+                end
+                testCase.verifyEmpty(options(~covered), entry.Class);
+                % The defaults write the settings the catalogue shows only.
+                [model, text] = C.fromFitted(entry, standard);
+                testCase.verifyTrue(isequaln(model, standard), entry.Class);
+                testCase.verifyEqual(count(text, "="), ...
+                    1 + numel(entry.Settings) + numel(fieldnames(entry.Fixed)), text);
+            end
+        end
+
         function aSchemaFirstPipelineHasEveryView(testCase)
             % A leading FeatureSchema fitted on data with axis units
             % requires them again: every view and explanation gets them. On
@@ -2427,6 +2515,29 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.addTeardown(@() closeApp(app));
         end
 
+        function cv = verifyDefaultCV(testCase, given, cal, y, data, splits, settings)
+            % The window opened on the fitted GIVEN, without Model=, cross-
+            % validates GIVEN itself, and its code writes SETTINGS.
+            scoring = "rmse";
+            if isstring(y)
+                scoring = "accuracy";
+            end
+            cv = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring=scoring, NJobs=1);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, data, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifyTrue(isequaln(r.CV, cv), class(given));
+            code = string(app.generateCode());
+            for k = 1:numel(settings)
+                testCase.verifySubstring(code, settings(k));
+            end
+            testCase.verifyTrue(isequaln(decisions(r), runScript(code, fitted=fitted, data=data, splits=splits)), ...
+                class(given));
+            again = testCase.launch(fitted, data, Splits=splits, Restore=r.Restore);
+            testCase.verifyTrue(isequaln(again.result().CV, cv), class(given));
+        end
+
         function verifySameAsDrawnAnew(testCase, app, other, kind, rows)
             % OTHER selects ROWS with another lower plot shown, then draws
             % KIND in full: the same lines, legend and limits as in APP.
@@ -2457,6 +2568,17 @@ function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function names = constructorOptions(className)
+    % The name-value options of the constructor of CLASSNAME, from the
+    % arguments block in its source.
+    source = fileread(which(char(className)));
+    parts = split(className, ".");
+    pattern = char("function obj = " + parts(end) + "\(options\)\s+arguments(.*?)\n\s+end");
+    block = regexp(source, pattern, 'tokens', 'once');
+    tokens = regexp(block{1}, '(?m)^\s*options\.(\w+)', 'tokens');
+    names = string(cellfun(@(t) t{1}, tokens, 'UniformOutput', false));
 end
 
 function fitted = plsOn(d, curation)

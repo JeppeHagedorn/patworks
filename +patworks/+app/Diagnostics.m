@@ -78,9 +78,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       Splits       - makeSplits struct over the calibration rows
     %                      (default: the shared default design)
     %       Model        - the unfitted model to cross-validate (default:
-    %                      Recipe + the catalogue estimator with the fitted
-    %                      settings, its KernelScale included when it was
-    %                      given as a number)
+    %                      Recipe + the fitted estimator's class with every
+    %                      constructor option the fitted one has; an option
+    %                      "auto" is chosen again in every fold). Needed for
+    %                      an estimator that is not in the catalogue
     %       Axis         - with a matrix X only: one coordinate per variable
     %       VariableName, FittedName, YName - names in the generated code
     %                      (default: the names of the variables you passed,
@@ -960,9 +961,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function runCrossValidation(obj)
             %runCrossValidation - Cross-validate the model on the splits (R)
             %   Calls patworks.modelSelection.crossValidate of the unfitted
-            %   model (Model=, or Recipe + the catalogue estimator with the
-            %   fitted settings) on the calibration rows, refitting it in
-            %   every training fold. Its predictions can then be shown
+            %   model (Model=, or Recipe + an unfitted estimator with every
+            %   setting of the fitted one) on the calibration rows, refitting
+            %   it in every training fold. Its predictions can then be shown
             %   (useCrossValidated) and result(APP).CV holds it.
             arguments
                 obj (1,1) patworks.app.Diagnostics
@@ -2084,37 +2085,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'Recipe must hold the unfitted steps of the fitted Pipeline (%d steps).', prefix);
                 end
             end
-            C = patworks.app.internal.EstimatorCatalogue;
-            entry = obj.Entry;
-            settings = C.defaults(entry);
-            for spec = reshape(entry.Settings, 1, [])
-                if isprop(obj.Final, spec.Name)
-                    value = obj.Final.(spec.Name);
-                    if spec.Kind == "choice"
-                        value = string(value);
-                    end
-                    settings.(spec.Name) = value;
-                end
-            end
-            tuning = obj.Final.(entry.Tuning.Name);
-            if ~(isnumeric(tuning) && isscalar(tuning))
-                obj.TemplateReason = "The fitted " + entry.Tuning.Name + " is not one number: pass the " + ...
-                    "unfitted model as Model=.";
+            % Every constructor option of the fitted model, not only those the
+            % catalogue shows; what "auto" gave is chosen again in each fold.
+            try
+                [estimator, text] = patworks.app.internal.EstimatorCatalogue.fromFitted(obj.Entry, obj.Final);
+            catch problem
+                obj.TemplateReason = "The unfitted " + obj.className() + " cannot be made from the fitted one (" + ...
+                    string(problem.message) + "): pass the unfitted model as Model= to cross-validate it.";
                 return
             end
-            % A second tuning parameter given as a number (KernelScale) is
-            % part of the fitted model; "auto" is chosen again in each fold.
-            second = {};
-            secondText = {};
-            if C.hasTuning2(entry, settings) && isprop(obj.Final, entry.Tuning2.Name)
-                value = obj.Final.(entry.Tuning2.Name);
-                if isnumeric(value) && isscalar(value) && isfinite(value)
-                    second = {double(value)};
-                    secondText = {C.literal(double(value))};
-                end
-            end
-            estimator = C.build(entry, tuning, settings, second{:});
-            text = C.constructorText(entry, C.literal(tuning), settings, secondText{:});
             if isempty(obj.Recipe)
                 if isa(obj.Fitted, 'patworks.Pipeline')
                     obj.Template = patworks.Pipeline({estimator});
