@@ -123,6 +123,31 @@ classdef Audit121ClassifierApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(data.Predictions, y, AbsTol=1e-9);
             testCase.verifyEqual(data.Residuals, zeros(12, 1), AbsTol=1e-9);
         end
+
+        function scoreIsUndefinedWithOnePositiveWeight(testCase)
+            % One sample has no variance to explain; before, the score was 1
+            % or 0, by whether the prediction equalled the reference exactly.
+            X = (1:6).';
+            y = [1; 3; 2; 5; 4; 6];
+            model = fit(patworks.regression.PLS(NumComponents=1), X, y);
+            single = [1; 0; 0; 0; 0; 0];
+            value = testCase.verifyWarning(@() score(model, X, y, SampleWeights=single), ...
+                'patworks:regression:UndefinedR2');
+            testCase.verifyTrue(isnan(value));
+            value = testCase.verifyWarning( ...
+                @() score(model, X, predict(model, X), SampleWeights=single), ...
+                'patworks:regression:UndefinedR2');
+            testCase.verifyTrue(isnan(value));
+
+            % Two samples: 1 - SSE/SST of those rows about their own mean,
+            % with the predictions of the least-squares line.
+            design = [ones(6, 1), X];
+            fittedLine = design*(design\y);
+            expected = 1 - sum((y(1:2) - fittedLine(1:2)).^2)/sum((y(1:2) - mean(y(1:2))).^2);
+            value = testCase.verifyWarningFree( ...
+                @() score(model, X, y, SampleWeights=[1; 1; 0; 0; 0; 0]));
+            testCase.verifyEqual(value, expected, RelTol=1e-10);
+        end
     end
 end
 
