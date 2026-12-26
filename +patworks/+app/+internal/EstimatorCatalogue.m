@@ -381,10 +381,11 @@ classdef EstimatorCatalogue
 
         function value = kernelScale()
             % KernelScale s of an rbf kernel, beside the regularisation:
-            % half-decade steps one decade either side of sqrt(p), p the
-            % variables the model gets. For autoscaled data the median
-            % heuristic ("auto") gives s close to sqrt(p); the grid uses
-            % only the data's width, never its values.
+            % nine values in quarter-decade steps, one decade either side of
+            % sqrt(p) (to the nearest half decade), p the variables the
+            % model gets. For autoscaled data the median heuristic ("auto")
+            % gives s close to sqrt(p); the grid uses only the data's
+            % width, never its values.
             value = patworks.app.internal.EstimatorCatalogue.tuning("KernelScale", ...
                 "Kernel scale s", "log", NaN, [-4 6], ...
                 @(c) struct('Scale', "log", 'From', round(log10(max(1, modelWidth(c)))) / 2 - 1, ...

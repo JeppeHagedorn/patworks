@@ -400,6 +400,95 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifySubstring(w.Status, "Handed back");
         end
 
+        function aRefusedHandOffKeepsTheWindowOpen(testCase)
+            % The answers of the close button's question. "Use count and
+            % close" closes only when the result was taken: a refused
+            % hand-off leaves the window open, with its changes and the
+            % reason. onCloseAnswer is what the dialog calls.
+            w = testCase.launch();
+            w.setCount(3);
+            refuse = event.listener(w, 'Committed', @(source, ~) rejectHandOff(source, "no room"));
+            testCase.addTeardown(@() delete(refuse));
+            onCloseAnswer(w, 1);
+            testCase.assertFalse(w.IsClosed);
+            testCase.verifyTrue(w.IsDirty);
+            testCase.verifyEqual(w.Status, "Not handed back: no room");
+            onCloseAnswer(w, 3);
+            testCase.verifyFalse(w.IsClosed, 'Cancel keeps the window.');
+            delete(refuse);
+            onCloseAnswer(w, 1);
+            testCase.verifyTrue(w.IsClosed);
+            testCase.verifyFalse(w.IsDirty);
+            testCase.verifyEqual(w.count(), 3);
+
+            % "Close" hands nothing back.
+            other = testCase.launch();
+            other.setCount(2);
+            received = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            listener = event.listener(other, 'Committed', @(~, data) recordInto(received, data));
+            testCase.addTeardown(@() delete(listener));
+            onCloseAnswer(other, 2);
+            testCase.verifyTrue(other.IsClosed);
+            testCase.verifyEqual(double(received.Count), 0);
+        end
+
+        function aStateWithNaNRecordsNoEmptyEdit(testCase)
+            % A NaN in the state (an option that is off) equals itself:
+            % setting what is set already is no change.
+            w = testCase.launch();
+            w.setCount(NaN);
+            testCase.verifyTrue(w.CanUndo);
+            w.setCount(NaN);
+            w.undo();
+            testCase.verifyEqual(w.count(), 0);
+            testCase.verifyFalse(w.CanUndo, 'The second NaN is no change.');
+            % Back at a committed state that holds NaN: nothing to hand back.
+            w.setCount(NaN);
+            w.commit();
+            w.setCount(1);
+            testCase.verifyTrue(w.IsDirty);
+            w.undo();
+            testCase.verifyTrue(isnan(w.count()));
+            testCase.verifyFalse(w.IsDirty);
+
+            % The Data window, whose guide line is NaN until it is set:
+            % choosing the view that is shown keeps what can be redone.
+            axisValues = 1000:10:1490;
+            X = (1 + 0.1 * (1:6).') .* exp(-((axisValues - 1250) / 90) .^ 2);
+            app = patworks.app.Data(patworks.SpectralData(X, Axis=axisValues), Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeWindow(app));
+            app.cutRange(1100, 1200);
+            app.undo();
+            app.setView("raw");
+            testCase.verifyFalse(app.CanUndo);
+            testCase.verifyTrue(app.CanRedo);
+        end
+
+        function fingerprintSeparatesSymmetricEdits(testCase)
+            % The stamp by which a Restore knows its inputs: the number of
+            % bytes, their sum, and two hashes sum(b(i) * g^i) mod p,
+            % compared here with a scalar loop. The two vectors hold the
+            % same values, two pairs of neighbours exchanged in opposite
+            % directions: sums weighted by the position are equal for them.
+            stampOf = @testSupport.TallyWindow.fingerprintOf;
+            first = [5 1 2 2 1 7].';
+            second = [5 2 1 1 2 7].';
+            testCase.verifyNotEqual(stampOf(first), stampOf(second));
+            testCase.verifyEqual(stampOf(first), stampOf([5 1 2 2 1 7].'));
+            testCase.verifyNotEqual(stampOf(first, second), stampOf(second, first));
+            % The last case is longer than the megabyte hashed at a time.
+            cases = {first, second, sqrt(1:140000)};
+            for c = 1:numel(cases)
+                bytes = double(getByteStreamFromArray(cases(c)));
+                parts = double(split(stampOf(cases{c}), "-"));
+                testCase.assertNumElements(parts, 4);
+                expected = [numel(bytes); sum(bytes); byteHash(bytes, 67108859, 1048583); ...
+                    byteHash(bytes, 67108837, 786433)];
+                testCase.verifyEqual(parts(:), expected, sprintf('Case %d', c));
+            end
+            testCase.verifyGreaterThan(numel(bytes), 2 ^ 20);
+        end
+
         function pickReturnsTheCommittedResult(testCase)
             % The hook runs before the window would wait, so nothing blocks.
             previous = patworks.app.internal.AppWindow.pickHook(@(w) commitAfterChange(w, 4));
@@ -539,6 +628,16 @@ end
 
 function target = control(w, tag)
     target = findall(w.Figure, 'Tag', tag);
+end
+
+function value = byteHash(bytes, prime, base)
+    % sum(bytes(i) * base^i) mod PRIME, one byte at a time.
+    value = 0;
+    power = 1;
+    for k = 1:numel(bytes)
+        power = mod(power * base, prime);
+        value = mod(value + power * bytes(k), prime);
+    end
 end
 
 function commitAfterChange(w, value)

@@ -453,6 +453,27 @@ classdef (Abstract) AppWindow < handle
         end
     end
 
+    methods (Hidden)
+        function onCloseAnswer(obj, choice)
+            %onCloseAnswer - The answer to "not handed back. Close anyway?"
+            %   onCloseAnswer(W, CHOICE): 1 hands the result back and
+            %   closes, 2 closes, 3 (Cancel) does nothing. A hand-off that
+            %   was refused (rejectHandOff) keeps the window open, with the
+            %   reason in its status bar.
+            if choice == 1
+                obj.commit();
+                % A picking window: waitForResult reads the result, then
+                % closes. Still dirty: the result was not taken.
+                if obj.Picking || obj.IsDirty
+                    return
+                end
+            end
+            if choice <= 2
+                obj.close();
+            end
+        end
+    end
+
     methods (Static, Hidden)
         function mustBePosition(value)
             %mustBePosition - Empty, or [left bottom width height] with a positive size
@@ -511,10 +532,11 @@ classdef (Abstract) AppWindow < handle
         function stamp = fingerprint(varargin)
             %fingerprint - A short text that changes when any input value changes
             %   S = AppWindow.fingerprint(A, B, ...) serializes the values
-            %   and sums the bytes with position weights (base MATLAB, no
-            %   Java). Equal values give equal stamps; a changed value
-            %   gives another stamp except by a very unlikely coincidence.
-            %   "" when a value cannot be serialized.
+            %   and hashes the bytes (base MATLAB, no Java): their number,
+            %   their sum and two polynomial hashes, sum(b(i)*g^i) mod p.
+            %   Equal values give equal stamps; a changed value gives
+            %   another stamp except by a very unlikely coincidence. ""
+            %   when a value cannot be serialized.
             try
                 bytes = getByteStreamFromArray(varargin);
             catch
@@ -522,17 +544,29 @@ classdef (Abstract) AppWindow < handle
                 return
             end
             n = numel(bytes);
-            sums = zeros(1, 3);
             chunk = 2^20;   % a megabyte at a time: little memory for large data
+            % Both primes are below 2^26, so every product stays below 2^52
+            % and every sum over a chunk below 2^46: exact in doubles.
+            prime = [67108859, 67108837];
+            base = [1048583, 786433];
+            powers = [modularPowers(base(1), prime(1), min(chunk, n)), ...
+                modularPowers(base(2), prime(2), min(chunk, n))];
+            total = 0;
+            hash = [0, 0];
+            scale = [1, 1];   % base^(first - 1) mod prime
             for first = 1:chunk:n
                 last = min(n, first + chunk - 1);
                 b = double(bytes(first:last));
                 b = b(:);
-                position = (first:last).';
-                sums = sums + [sum(b), (mod(position, 65521) + 1).' * b, ...
-                    (mod(position * 7919, 65519) + 1).' * b];
+                count = numel(b);
+                total = total + sum(b);
+                for k = 1:2
+                    part = mod(sum(mod(powers(1:count, k) .* b, prime(k))), prime(k));
+                    hash(k) = mod(hash(k) + mod(scale(k) * part, prime(k)), prime(k));
+                    scale(k) = mod(scale(k) * powers(count, k), prime(k));
+                end
             end
-            stamp = string(sprintf('%d-%.0f-%.0f-%.0f', n, sums));
+            stamp = string(sprintf('%d-%.0f-%.0f-%.0f', n, total, hash));
         end
 
         function args = pickArguments(args, name, secondKey, secondName)
@@ -736,7 +770,7 @@ classdef (Abstract) AppWindow < handle
             compute = toc(stopwatch);
             previous = obj.State;
             obj.State = candidate;
-            if options.Record && ~isequal(previous, candidate)
+            if options.Record && ~isequaln(previous, candidate)   % a NaN equals itself: no change
                 obj.UndoStack{end+1} = previous;
                 obj.UndoActions(end+1) = action;
                 if numel(obj.UndoStack) > obj.MaxHistory
@@ -998,8 +1032,8 @@ classdef (Abstract) AppWindow < handle
             %sameResult - True when states A and B hand back the same result
             %   Going back (undo) to the committed state clears IsDirty.
             %   Override to ignore parts of the state that are only the
-            %   view (a selection).
-            tf = isequal(a, b);
+            %   view (a selection). A NaN equals itself.
+            tf = isequaln(a, b);
         end
 
         function text = describeResult(~, ~)
@@ -1516,18 +1550,6 @@ classdef (Abstract) AppWindow < handle
                 'CloseFcn', @(~, event) obj.onCloseAnswer(event.SelectedOptionIndex));
         end
 
-        function onCloseAnswer(obj, choice)
-            if choice == 1
-                obj.commit();
-                if obj.Picking
-                    return   % waitForResult reads the result, then closes
-                end
-            end
-            if choice <= 2
-                obj.close();
-            end
-        end
-
         function releaseParts(obj)
             obj.NavigationPending = false;
             obj.releaseNavigationTimer();
@@ -1546,6 +1568,16 @@ classdef (Abstract) AppWindow < handle
             obj.Parts = {};
         end
     end
+end
+
+function powers = modularPowers(base, prime, count)
+    % [base; base^2; ...; base^count] mod PRIME, by doubling: every product
+    % of two residues below 2^26 is exact.
+    powers = base;
+    while numel(powers) < count
+        powers = [powers; mod(powers * powers(end), prime)]; %#ok<AGROW>
+    end
+    powers = powers(1:count);
 end
 
 function rows = keepLast(rows, limit)

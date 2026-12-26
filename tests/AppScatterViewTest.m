@@ -197,6 +197,82 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.XLimMode), "auto");
         end
 
+        function limitLinesStayInView(testCase)
+            % MATLAB's automatic limits ignore constant lines: a limit
+            % beyond every point must still lie inside the axes, with the
+            % limits left automatic.
+            [view, ax] = testCase.openView();
+            view.setPoints([0; 0.5; 1], [0; 1; 0.5], repmat("Calibration", 3, 1));
+            anchor = findall(ax, 'Tag', 'PATworksLimitAnchor');
+            testCase.assertNumElements(anchor, 1);
+            plain = [ax.XLim, ax.YLim];
+            view.setLimitLines(5, 7, "limits");
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+            testCase.verifyGreaterThan(ax.YLim(2), 7);
+            testCase.verifyEqual([string(ax.XLimMode), string(ax.YLimMode)], ["auto", "auto"]);
+            testCase.verifyEqual(string(ax.Legend.String), ["Calibration · 3", "limits"]);
+            % A zoom, then resetView: inside again.
+            ax.XLim = [0 1];
+            view.resetView();
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+            % Below the points, on one axis only.
+            view.setLimitLines(-3, NaN, "limits");
+            testCase.verifyLessThan(ax.XLim(1), -3);
+            testCase.verifyEqual(ax.YLim, plain(3:4), AbsTol=1e-12);
+            % None, or among the points: the limits of the points alone.
+            view.setLimitLines(0.5, 0.25, "limits");
+            testCase.verifyEqual([ax.XLim, ax.YLim], plain, AbsTol=1e-12);
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            view.setLimitLines(5, 7, "limits");
+            view.setLimitLines(NaN, NaN);
+            testCase.verifyEqual([ax.XLim, ax.YLim], plain, AbsTol=1e-12);
+            % New points that reach the limit need no help.
+            view.setLimitLines(5, NaN, "limits");
+            view.setPoints([0; 0.5; 6], [0; 1; 0.5], repmat("Calibration", 3, 1));
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            view.setPoints([0; 0.5; 1], [0; 1; 0.5], repmat("Calibration", 3, 1));
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+
+            % Under a prompt, with the 1:1 line and with fixed limits there
+            % is no anchor: those set what is shown themselves.
+            view.setPrompt("Wait");
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            view.setPrompt("");
+            testCase.verifyFalse(all(isnan(anchor.XData)));
+            view.setDiagonal(true);
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            testCase.verifyEqual(ax.XLim, [-0.05 1.05], AbsTol=1e-9);
+            view.setDiagonal(false);
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+            view.setAxisLimits([-1 2], [-1 2]);
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            testCase.verifyEqual([ax.XLim, ax.YLim], [-1 2 -1 2]);
+            % One axis fixed: the other one is automatic and holds its limit.
+            view.setAxisLimits([-1 2], []);
+            testCase.verifyEqual(ax.XLim, [-1 2]);
+            testCase.verifyLessThan(max(anchor.XData), 5);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            testCase.verifyGreaterThan(ax.YLim(2), 7);
+            view.setAxisLimits([], [-1 2]);
+            testCase.verifyEqual(ax.YLim, [-1 2]);
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+            view.setAxisLimits();
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
+
+            % Log axes; a limit that is not on them is left out.
+            view.setLimitLines(NaN, NaN);
+            view.setPoints([1; 10; 100], [1; 10; 100], repmat("Calibration", 3, 1));
+            view.setAxisScale("log");
+            plain = [ax.XLim, ax.YLim];
+            view.setLimitLines(5000, 0.02, "limits");
+            testCase.verifyGreaterThan(ax.XLim(2), 5000);
+            testCase.verifyLessThan(ax.YLim(1), 0.02);
+            testCase.verifyGreaterThan(ax.YLim(1), 0);
+            view.setLimitLines(0, -1, "limits");
+            testCase.verifyTrue(all(isnan(anchor.XData)));
+            testCase.verifyEqual([ax.XLim, ax.YLim], plain, RelTol=1e-12);
+        end
+
         function aClickActsOnReleaseWithoutMoving(testCase)
             [view, ax] = testCase.openView();
             view.setPoints([1; 2; 3], [1; 2; 3], repmat("Calibration", 3, 1));
