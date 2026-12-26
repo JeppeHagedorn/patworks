@@ -169,6 +169,14 @@ classdef DOEFractionalFactorialTest < matlab.unittest.TestCase
             testCase.verifyEqual(info.Confounding.Confounding(3), "Flow + Temperature:pH");
             testCase.verifyEqual(info.DefiningRelation, "Temperature:pH:Flow");
         end
+        function aSingleFactorMayHaveTheNameOfATableOption(testCase)
+            generators = patworks.doe.internal.parseGenerators("a");
+            for name = ["Size" "RowNames" "VariableNames" "VariableTypes" "DimensionNames"]
+                info = patworks.doe.internal.aliasStructure(generators, name);
+                testCase.verifySize(info.Confounding, [1 3], name);
+                testCase.verifyEqual(info.Confounding{:, :}, [name "a" name], name);
+            end
+        end
         function largeRelationsKeepTheirGenerators(testCase)
             % All 31 words on five letters: 31 - 5 = 26 independent words.
             info = aliasesOf(join(wordsOnLetters(5, 1:5), " "));
