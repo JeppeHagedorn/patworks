@@ -202,6 +202,8 @@ classdef SpectraView < handle
     properties (Access = private)
         X = zeros(0, 0)
         Extent = [NaN NaN]          % [lowest highest] finite value of X
+        ColumnLow = zeros(1, 0)     % Lowest and highest finite value of each column of X
+        ColumnHigh = zeros(1, 0)    % (NaN: none), so fitY scans no spectra
         AxisValues = zeros(1, 0)
         ColorValues = []
         ColorLimits = []
@@ -418,7 +420,11 @@ classdef SpectraView < handle
             end
             obj.SampleIDs = ids;
             obj.X = double(X);
-            obj.Extent = finiteExtent(obj.X);
+            [obj.ColumnLow, obj.ColumnHigh] = columnExtent(obj.X);
+            obj.Extent = [NaN NaN];
+            if ~isempty(obj.X)
+                obj.Extent = [min(obj.ColumnLow), max(obj.ColumnHigh)];
+            end
             obj.NonFinite = nonFiniteRows(obj.X);
             obj.AxisValues = reshape(double(axisValues), 1, []);
             obj.LinesCurrent = false;
@@ -653,7 +659,7 @@ classdef SpectraView < handle
                 limits = ax.XLim;
                 inside = obj.AxisValues >= limits(1) & obj.AxisValues <= limits(2);
                 if any(inside) && ~all(inside)
-                    yRange = finiteExtent(obj.X(:, inside));
+                    yRange = [min(obj.ColumnLow(inside)), max(obj.ColumnHigh(inside))];
                 end
             end
             low = yRange(1);
@@ -1138,7 +1144,7 @@ classdef SpectraView < handle
             end
             if any(isinf(X), 'all')
                 % Counted at the edge of the image: +Inf in the top bin,
-                % -Inf in the bottom one (bin clamps to 1..rows).
+                % -Inf in the bottom one.
                 X(X == Inf) = high;
                 X(X == -Inf) = low;
             end
@@ -1151,7 +1157,6 @@ classdef SpectraView < handle
                 axisLast = width;
             end
             rows = obj.DensityRows;
-            bin = @(values) min(rows, 1 + floor((values - low) / (high - low) * rows));
             % An evenly spaced axis with more variables than the plot has
             % pixels is binned in groups of GROUP neighbouring variables:
             % each spectrum contributes the run from its lowest to its
@@ -1180,8 +1185,8 @@ classdef SpectraView < handle
                 lowest = X;
                 highest = X;
             end
-            bottomBin = bin(lowest);
-            topBin = bin(highest);
+            bottomBin = intensityBins(lowest, low, high, rows);   % NaN for a gap
+            topBin = intensityBins(highest, low, high, rows);
             % Each group fills its axis column from its lowest to its
             % highest bin and on towards (not into) the range of the next
             % group, so a steep spectrum is a continuous track; the last
@@ -1197,9 +1202,14 @@ classdef SpectraView < handle
             offset = (column - 1) * (rows + 1);
             opens = first + offset;
             closes = final + 1 + offset;
+            opens = reshape(opens(valid), [], 1);     % a column, also for one spectrum
+            closes = reshape(closes(valid), [], 1);
             cells = (rows + 1) * columns;
-            runs = nnz(valid);
-            change = accumarray([opens(valid); closes(valid)], [ones(runs, 1); -ones(runs, 1)], [cells, 1]);
+            runs = numel(opens);
+            change = zeros(cells, 1);
+            if runs > 0   % none when every value is NaN
+                change = accumarray([opens; closes], [ones(runs, 1); -ones(runs, 1)], [cells, 1]);
+            end
             counts = cumsum(reshape(change, rows + 1, columns), 1);
             counts = counts(1:rows, :);
             obj.Density = struct('Counts', counts, 'XLimits', [axisFirst axisLast], ...
@@ -1637,20 +1647,30 @@ function text = numberText(value)
     text = string(sprintf('%.4g', value));
 end
 
-function extent = finiteExtent(X)
-    % [lowest highest] finite value; min and max skip NaN, so the slower
-    % masked pass is only needed when X holds Inf.
-    extent = [min(X, [], 'all'), max(X, [], 'all')];
-    if isempty(extent)
-        extent = [NaN NaN];
-    elseif ~all(isfinite(extent))
-        values = X(isfinite(X));
-        extent = [NaN NaN];
-        if ~isempty(values)
-            extent = [min(values), max(values)];
-        end
+function [low, high] = columnExtent(X)
+    % Lowest and highest finite value of each column, NaN for a column
+    % without one; min and max skip NaN, so the slower masked pass is only
+    % needed for the columns that hold Inf.
+    if isempty(X)
+        low = nan(1, size(X, 2));
+        high = low;
+        return
     end
-    extent = double(extent);
+    low = min(X, [], 1);
+    high = max(X, [], 1);
+    infinite = isinf(low) | isinf(high);
+    if any(infinite)
+        block = X(:, infinite);
+        block(isinf(block)) = NaN;
+        low(infinite) = min(block, [], 1);
+        high(infinite) = max(block, [], 1);
+    end
+end
+
+function index = intensityBins(values, low, high, rows)
+    % Intensity bin (1 to ROWS) of every value; NaN stays NaN (a gap).
+    index = 1 + floor((values - low) / (high - low) * rows);
+    index(index > rows) = rows;   % the highest value belongs to the top bin
 end
 
 function setTraces(target, axisValues, X, rows)

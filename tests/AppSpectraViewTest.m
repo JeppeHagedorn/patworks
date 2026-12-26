@@ -180,6 +180,49 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             end
         end
 
+        function nanGapsAddNoCounts(testCase)
+            % A spectrum that is constant along the axis fills one bin per
+            % finite value: 11 spectra (one is all NaN) at 80 variables
+            % (20 are a gap) give 880 counts, none in the gap.
+            v = testCase.view(LineBudget=1000);
+            X = (1:12).' * ones(1, 100);
+            X(:, 41:60) = NaN;
+            X(5, :) = NaN;
+            v.setData(X, 1:100);
+            testCase.assertEqual(v.Mode, "density");
+            counts = v.Density.Counts;
+            testCase.verifyEqual(size(counts, 2), 100);
+            testCase.verifyEqual(sum(counts, 'all'), 880);
+            testCase.verifyEqual(nnz(counts(:, 41:60)), 0);
+            testCase.verifyEqual(sum(counts(:, [1:40, 61:100]), 1), repmat(11, 1, 80));
+
+            % Variables binned in groups, on a descending axis: an image
+            % column whose variables are all NaN stays empty, and an
+            % all-NaN spectrum changes nothing.
+            [X, axisValues] = exampleSpectra(500, 2000);
+            axisValues = flip(axisValues);
+            gap = false(1, 2000);
+            gap(501:700) = true;
+            X(:, gap) = NaN;
+            v.setData(X, axisValues);
+            counts = v.Density.Counts;
+            column = imageColumns(axisValues, size(counts, 2));
+            empty = setdiff(column(gap), column(~gap));
+            testCase.assertGreaterThan(numel(empty), 50);
+            testCase.verifyEqual(nnz(counts(:, empty)), 0);
+            testCase.verifyGreaterThanOrEqual(sum(counts(:, unique(column(~gap))), 1), 500);
+            v.setData([X; nan(1, 2000)], axisValues);
+            testCase.verifyEqual(v.Density.Counts, counts);
+
+            % Nothing but NaN: an empty image. One spectrum: one track.
+            single = testCase.view(LineBudget=1);
+            single.setData(nan(2, 4), 1:4);
+            testCase.verifyEqual(nnz(single.Density.Counts), 0);
+            single.setData([1 1 NaN 2 2], 1:5);
+            testCase.verifyEqual(single.Mode, "density");
+            testCase.verifyEqual(sum(single.Density.Counts, 1), [1 1 0 1 1]);
+        end
+
         function spectraWithNaNOrInfAreReportedAndRanked(testCase)
             % An all-NaN spectrum (what SNV makes of a constant one) cannot
             % be drawn, but it is counted in the info line in both modes and
@@ -760,6 +803,32 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             v.resetView();
             testCase.verifyEqual(string(v.Axes.XLimMode), "auto");
         end
+
+        function verticalFitUsesTheVisibleFiniteValues(testCase)
+            % NaN, +Inf, -Inf and variables without a finite value do not
+            % count; the range is that of the finite values in view.
+            X = exampleSpectra(40, 300);
+            X(3, 20) = NaN;
+            X(4, 35) = Inf;
+            X(5, 36) = -Inf;
+            X(:, 101:140) = NaN;
+            X(:, 150) = Inf;
+            X(1:20, 151) = -Inf;
+            v = testCase.view();
+            v.setData(X, 1:300);
+            testCase.verifyEqual(v.Axes.YLim, paddedRange(X), AbsTol=1e-12);
+            for range = [10 40; 30 38; 90 120; 145 155; 151 151; 200 299].'
+                v.Axes.XLim = [range(1) - 0.5, range(2) + 0.5];
+                v.fitY();
+                testCase.verifyEqual(v.Axes.YLim, paddedRange(X(:, range(1):range(2))), ...
+                    sprintf('Variables %d to %d', range), AbsTol=1e-12);
+            end
+            % Nothing finite in view: the range stays as it was.
+            before = v.Axes.YLim;
+            v.Axes.XLim = [104.5 130.5];
+            v.fitY();
+            testCase.verifyEqual(v.Axes.YLim, before);
+        end
     end
 
     methods (Access = private)
@@ -802,6 +871,14 @@ function [X, axisValues] = exampleSpectra(count, width)
     X = (1 + 0.1 * sample) .* exp(-((axisValues - 1500) / 120) .^ 2) + ...
         (0.5 + 0.3 * cos(sample)) .* exp(-((axisValues - 1900) / 80) .^ 2) + ...
         0.02 * sample + 1e-4 * sin(sample) .* (axisValues - 1100);
+end
+
+function limits = paddedRange(X)
+    % The finite range of X with a margin of 4 % on both sides.
+    values = X(isfinite(X));
+    low = min(values);
+    high = max(values);
+    limits = [low - 0.04 * (high - low), high + 0.04 * (high - low)];
 end
 
 function values = drawnLines(v)
