@@ -27,7 +27,8 @@ classdef CooksDistance
     %   Options of fit:
     %       Metadata       - pipeline metadata passed to the prefix (struct())
     %       SampleMetadata - row-aligned metadata, one row per calibration
-    %                        sample, removed with the sample in "refit" (struct())
+    %                        sample, removed with the sample in "refit" (struct());
+    %                        the SampleIDs of a SpectralData are added to it
     %
     %   Properties (after fit):
     %       CriticalValue   - the line used by predict (4/N or Threshold)
@@ -115,11 +116,25 @@ classdef CooksDistance
                 options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct()
                 options.SampleMetadata (1,1) {mustBeA(options.SampleMetadata, 'struct')} = struct()
             end
+            callerHadIDs = isfield(options.Metadata, 'SampleIDs');
             [X, Y, options.Metadata] = patworks.internal.unwrapData(X, Y, options.Metadata);
             X = patworks.internal.matrix(X);
+            % SampleIDs adopted from a SpectralData are one per row, so a
+            % deleted fit must slice them: they go with SampleMetadata (a
+            % SampleIDs field given there wins). Only these local copies
+            % change; the cohort check of predictResiduals compares the
+            % metadata as unwrapData returned it.
+            staticMetadata = options.Metadata;
+            rowMetadata = options.SampleMetadata;
+            if ~callerHadIDs && isfield(staticMetadata, 'SampleIDs')
+                if ~isfield(rowMetadata, 'SampleIDs')
+                    rowMetadata.SampleIDs = staticMetadata.SampleIDs;
+                end
+                staticMetadata = rmfield(staticMetadata, 'SampleIDs');
+            end
             data = patworks.diagnostics.regressionInfluence( ...
                 obj.Model, X, Y, Components=obj.Components, ...
-                Metadata=options.Metadata, SampleMetadata=options.SampleMetadata, ...
+                Metadata=staticMetadata, SampleMetadata=rowMetadata, ...
                 Method=obj.Method, NJobs=obj.NJobs);
             if isempty(obj.Components)
                 data = finalPath(data);

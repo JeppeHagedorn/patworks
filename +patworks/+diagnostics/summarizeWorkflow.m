@@ -48,6 +48,10 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     %       S.OutlierTriage.Error holds the message, a warning
     %       (patworks:diagnostics:TriageFailed) is issued and S.Warnings gets a
     %       patworks:diagnostics:TriageFailed entry; no error is raised.
+    %       An error raised by the model's predict (for example an axis that
+    %       does not match the fitted one) is passed on. A CrossValidation
+    %       result scored with a function handle shows the handle's text as
+    %       S.Performance.CrossValidation.Metric.
     %       ToolboxVersion is read from the installed toolbox (Contents.m). The metrics in S.Performance.Calibration are
     %       in-sample. Guide: docs/REPORTS.md.
     %       Formerly patworks.inspector.summarizeWorkflow; that name still works.
@@ -237,7 +241,11 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
         cvEntry = struct();
         if isfield(cv, 'MeanScore'), cvEntry.MeanScore = cv.MeanScore; end
         if isfield(cv, 'PooledScore'), cvEntry.PooledScore = cv.PooledScore; end
-        if isfield(cv, 'Scoring'), cvEntry.Metric = string(cv.Scoring); end
+        if isfield(cv, 'Scoring')
+            scoring = cv.Scoring;
+            if isa(scoring, 'function_handle'), scoring = func2str(scoring); end
+            cvEntry.Metric = string(scoring);
+        end
         if isfield(cv, 'FoldScores'), cvEntry.NumFolds = numel(cv.FoldScores); end
         if ~isClassification && isfield(cv, 'PooledTruth') && isfield(cv, 'PooledPredictions') && ...
                 isnumeric(cv.PooledTruth) && isnumeric(cv.PooledPredictions) && ...
@@ -393,14 +401,28 @@ function task = resolveTask(isUnsup, isClass)
 end
 
 function out = callPredict(model, X, meta)
-    if ~isempty(fieldnames(meta))
-        try
-            out = model.predict(X, Metadata=meta);
-            return
-        catch
-        end
+    if isempty(fieldnames(meta))
+        out = model.predict(X);
+        return
     end
-    out = model.predict(X);
+    try
+        out = model.predict(X, Metadata=meta);
+    catch problem
+        % Only a model whose predict takes no Metadata option is retried
+        % without it; any other error is the caller's to see.
+        if ~rejectsOptions(problem)
+            rethrow(problem);
+        end
+        out = model.predict(X);
+    end
+end
+
+function tf = rejectsOptions(problem)
+    % As Pipeline: predict does not accept the Metadata name-value option.
+    identifier = string(problem.identifier);
+    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
+        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
+        "InvalidParameter"]);
 end
 
 function m = regressionMetricsSummary(yTrue, yPred, label)
