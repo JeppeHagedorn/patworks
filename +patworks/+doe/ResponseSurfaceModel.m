@@ -244,10 +244,15 @@ classdef ResponseSurfaceModel
             %       Coefficients - Response, Term, Estimate, StandardError,
             %                      DFE, tStatistic, pValue, Lower, Upper and
             %                      VIF (variance inflation factor, 1 for a term
-            %                      without correlation to the others)
+            %                      without correlation to the others; NaN for
+            %                      the intercept, in a model without intercept,
+            %                      and with whole plots or random blocks)
             %       Blending     - for mixtures: the coefficients of Scheffe,
             %                      one per part and per pair of parts. That of a
-            %                      part is the prediction for the pure part.
+            %                      part is the prediction for the pure part,
+            %                      with the other factors at the middle of
+            %                      their bounds and categories at their first
+            %                      label; it has no test against zero.
             %                      Otherwise no rows
             %       Anova        - Response, RowType, Source, DF,
             %                      DenominatorDF, SumSq, MeanSq, F and pValue.
@@ -257,7 +262,9 @@ classdef ResponseSurfaceModel
             %                      may be called Model or Total
             %       Statistics   - Response, NumRuns, DFE, ResidualSD, R2,
             %                      AdjustedR2, PredictedR2, PRESS, LackOfFitP
-            %                      and TotalCorrected
+            %                      and TotalCorrected. R2 is NaN if the response
+            %                      has no variation to explain, such as a
+            %                      constant one
             %       SumOfSquares, Confidence - as used
             %       Notes        - string column: the assumption about the
             %                      errors, and what to mind in these tables

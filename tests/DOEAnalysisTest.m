@@ -250,6 +250,12 @@ classdef DOEAnalysisTest < matlab.unittest.TestCase
             testCase.verifyEqual(rows.Source,"Dose:Catalyst");
             testCase.verifyEqual(rows.SumSq,2,RelTol=1e-12);
             testCase.verifyTrue(any(contains(result.Notes,"which label comes first")));
+
+            % No products, but no intercept either.
+            result=patworks.doe.fitResponseSurface(schema,runs,[1;2;3;5;4], ...
+                Terms=eye(2)).analyze();
+            testCase.verifyTrue(any(contains(result.Notes,"the intercept counts as one")));
+            testCase.verifyFalse(any(contains(result.Notes,"Products")));
         end
 
         function rowTypeSeparatesFactorNames(testCase)
@@ -377,6 +383,35 @@ classdef DOEAnalysisTest < matlab.unittest.TestCase
             sequential=model.analyze(SumOfSquares="sequential").Anova;
             testCase.verifyEqual(sum(sequential.SumSq(3:7)),item.ModelSS,RelTol=1e-10);
             testCase.verifyTrue(startsWith(result.Notes(1),"Fixed block effects"));
+        end
+
+        function replicatesInOtherBlocksGiveNoPureError(testCase)
+            % A 2^2 factorial, once in each of two blocks.
+            schema=patworks.doe.FactorSchema(["A","B"]);
+            runs=table(repmat([-1;1;-1;1],2,1),repmat([-1;-1;1;1],2,1), ...
+                VariableNames=["A","B"]);
+            result=patworks.doe.fitResponseSurface(schema,runs,[1;2;3;5;2;3;4;7], ...
+                Model="linear",Blocks=[1;1;1;1;2;2;2;2]).analyze();
+            anova=result.Anova;
+            testCase.verifyEqual(anova.DF,[1;2;1;1;4;4;0;7]);
+            % Contrast sums 5 (blocks), 7 and 11 over eight runs.
+            testCase.verifyEqual(anova.SumSq,[3.125;21.25;6.125;15.125;1.5;1.5;0;25.875], ...
+                AbsTol=1e-12);
+            lack=anova(anova.RowType=="lack-of-fit",:);
+            testCase.verifyTrue(isnan(lack.F) && isnan(lack.pValue));
+            note=result.Notes(contains(result.Notes,"No runs were repeated"));
+            testCase.verifyNumElements(note,1);
+            testCase.verifyTrue(contains(note,"inside one block"));
+
+            % Three settings, two terms: the blocks take up the third.
+            result=patworks.doe.fitResponseSurface(patworks.doe.FactorSchema("A"), ...
+                table([-1;-1;1;1;0;0],VariableNames="A"),[1;2;4;6;3;5], ...
+                Blocks=[1;1;1;1;2;2]).analyze();
+            anova=result.Anova;
+            testCase.verifyEqual(anova.DF(ismember(anova.RowType, ...
+                ["lack-of-fit","pure-error"])),[0;3]);
+            testCase.verifyTrue(any(contains(result.Notes,"model and the blocks together")));
+            testCase.verifyFalse(any(contains(result.Notes,"a term for every")));
         end
 
         function oneRunBlockHasNoPress(testCase)

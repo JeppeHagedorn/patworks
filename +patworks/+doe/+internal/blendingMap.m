@@ -13,7 +13,8 @@ function [map, names, isPart, reason] = blendingMap(schema, info)
     %   the mixture is mapped in the same way: with a factor T the rows are
     %   T:a, T:b, ... and terms without the mixture stay as they are. ISPART
     %   marks the rows of a single part alone: these are predictions for the
-    %   pure part, so that a test against zero has no meaning.
+    %   pure part, with the other factors at coded 0 and categories at their
+    %   first label, so that a test against zero has no meaning.
     %
     %   The form exists for one mixture group and, for each such monomial,
     %   complete blending terms of the first or of the first and second
