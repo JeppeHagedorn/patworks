@@ -386,7 +386,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % Restore's InputStamp): 2 = stable components in every rank-
         % deficient PLS statistic and the effective robust orthogonal
         % cutoff (after 841d343); 3 = the explanations get the axis units
-        % with the axis (their Provenance lists both).
+        % with the axis (their Provenance lists both), and the refit
+        % Cook's distance is that of the stable components.
         NumericsVersion = 3
         MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors", ...
             "qresidual", "free"]
@@ -2855,7 +2856,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 drawnow limitrate;
                 influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=obj.Meta, ...
                     Method="refit", NJobs=1, RefitRows=k);
-                cook(k) = influence.CooksDistance(k, response, end);
+                % A PLS with fewer stable components than asked: the count
+                % sampleDiagnostics reads (the longer path is NaN).
+                page = numel(influence.ComponentCounts);
+                if ~influence.ValidComponents(end)
+                    match = find(double(influence.ComponentCounts) == L.StableComponents, 1);
+                    if ~isempty(match)
+                        page = match;
+                    end
+                end
+                cook(k) = influence.CooksDistance(k, response, page);
                 finished(k) = true;
                 obj.Cache.Refit = struct('Key', key, 'Cook', cook, 'Finished', finished);
                 if ~isempty(obj.ProgressFcn)

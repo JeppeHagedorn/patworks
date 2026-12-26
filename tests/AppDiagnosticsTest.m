@@ -971,6 +971,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Variance.Component, (1:stable).');
             testCase.verifyError(@() app.showComponents([1 stable + 1]), 'patworks:app:Components');
             testCase.verifyEqual(control(app, 'ScoreX').Limits, [1 max(2, stable)]);
+            % The refit Cook's distance is that of the stable components
+            % too, as the call the generated code writes gives it.
+            app.setMethod("refit");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            testCase.assertTrue(any(isfinite(T.CooksDistance)), 'The refits must keep the stable components.');
+            testCase.verifyTrue(isequaln(app.Table, T));
+            testCase.verifyTrue(isequaln(app.Limits, limits));
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
         function aRestoreFromOlderNumericsDropsItsCaches(testCase)
