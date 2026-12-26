@@ -31,8 +31,9 @@ classdef OPLSFilter < patworks.Transformer
     %       Several responses: every removed component is orthogonal to all
     %       of them, so the filter leaves their covariance with X unchanged.
     %       As published, each loading is made orthogonal to the principal
-    %       components of the response weights X'*y, one column per response,
-    %       that hold more than 1e-10 of their sum of squares. The weights
+    %       components of the response weights X'*y, one column per response.
+    %       Components with less than 1e-10 of their sum of squares are left
+    %       out (a limit chosen here to tell signal from rounding). The weights
     %       are taken for responses scaled to equal variance, so this does
     %       not depend on the response units. Below that limit (responses
     %       that are multiples of each other to about 1e-5) the extra
