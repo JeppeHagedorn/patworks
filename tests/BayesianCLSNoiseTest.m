@@ -105,9 +105,10 @@ classdef BayesianCLSNoiseTest < matlab.unittest.TestCase
                 Constraint, PriorPrecision, ShortOrLong)
             % Given C, sigma^2 = (2*s0^2 + rss(C))/chi-square(nu), so
             % NoiseSigmaMean is the mean over the returned draws of the
-            % conditional mean of sigma. With 4 channels nu is 6, where the
-            % lower bound of 1 on the chi-square draw used up to 1.2.0 made
-            % it 0.7% too small.
+            % conditional mean of sigma. With 4 channels nu is 6 (8 for
+            % "nonnegative" with the shrinkage prior), where the lower
+            % bound of 1 on the chi-square draw used up to 1.2.0 made it
+            % 0.7% (0.07%) too small.
             P = ShortOrLong;
             K = 2;
             lambda = PriorPrecision;
