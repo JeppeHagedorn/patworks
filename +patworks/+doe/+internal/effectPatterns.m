@@ -26,6 +26,10 @@ function patterns = effectPatterns(schema, runs, groups, matrix)
     %     mixture, degree 2   - every product of two parts minus its
     %                           least-squares fit on the parts over the vertices
     %                           and centroids of the region (mixtureRegion).
+    %                           Such a difference is smallest at a vertex and
+    %                           largest at a vertex or on an edge that trades
+    %                           one of the two parts for the other: on larger
+    %                           faces it has saddles only.
     %                           Squares of parts need no shape of their own:
     %                           x^2 is x minus products with the other parts
     %   A pattern counts only if the model can represent it at the runs. A
@@ -35,7 +39,7 @@ function patterns = effectPatterns(schema, runs, groups, matrix)
     %
     %   A mixture term above the second degree has no pattern, nor has a second
     %   degree term when the region has too many vertices to list its edges
-    %   (more than 14 parts, for example); the largest blending can lie there.
+    %   (more than 14 parts, for example), which the least-squares fit needs.
     %
     %   See also termGroups, mixtureRegion, patworks.doe.designPower
     coded = schema.encode(runs);
@@ -142,7 +146,7 @@ function [shape, low, high] = blendingShapes(parts, lower, upper, centered)
     % when CENTERED, and their range over the region.
     shape = zeros(size(parts, 1), 0); low = zeros(1, 0); high = low;
     [points, ~, reached] = patworks.doe.internal.mixtureRegion(lower, upper, 2, 200000);
-    if reached < 1, return; end        % the largest blending can be on an edge
+    if reached < 1, return; end        % too few points for the least-squares fit
     pairs = nchoosek(1:numel(lower), 2);
     shape = parts(:, pairs(:, 1)).*parts(:, pairs(:, 2));
     listed = points(:, pairs(:, 1)).*points(:, pairs(:, 2));
@@ -152,4 +156,17 @@ function [shape, low, high] = blendingShapes(parts, lower, upper, centered)
         listed = listed - points*coefficients;
     end
     low = min(listed, [], 1); high = max(listed, [], 1);
+    % Along an edge on which both parts move, the shape is concave: its peak
+    % can lie between the listed points. Go there from every listed point.
+    for p = 1:size(pairs, 1)
+        first = pairs(p, 1); second = pairs(p, 2);
+        both = points(:, first) + points(:, second);
+        slope = 0;
+        if centered, slope = coefficients(second, p) - coefficients(first, p); end
+        peak = max((both + slope)/2, max(lower(first), both - upper(second)));
+        peak = min(peak, min(upper(first), both - lower(second)));
+        gain = peak.*(both - peak) - points(:, first).*points(:, second) + ...
+            slope*(peak - points(:, first));
+        high(p) = max(high(p), max(listed(:, p) + gain));
+    end
 end

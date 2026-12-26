@@ -203,6 +203,21 @@ classdef DOEPowerTest < matlab.unittest.TestCase
             testCase.verifyEqual(second.Noncentrality, first.Noncentrality, RelTol=1e-7);
             testCase.verifyEqual(second.Power, first.Power, AbsTol=1e-8);
         end
+        function largestBlendingBetweenListedPoints(testCase)
+            % In this region the products A*C and B*C bend most on an edge, away
+            % from its center. A grid of the region gives the range 0.0436794
+            % for both; over vertices and centroids alone it would be 0.0401989
+            % and the noncentrality 8.868932.
+            bounds = [0.12 0.42; 0.07 0.37; 0.12 0.68];
+            points = patworks.doe.internal.mixtureRegion(bounds(:, 1), bounds(:, 2), 2, 1000);
+            testCase.assertSize(points, [11 3]);
+            plan = mixturePlan(["A" "B" "C"], bounds, [points; points], "quadratic");
+            result = patworks.doe.designPower(plan);
+            testCase.verifyEqual(result.Term, ["mixture"; "mixture^2"]);
+            testCase.verifyEqual(result{:, ["DF" "DFE"]}, [2 16; 3 16]);
+            testCase.verifyEqual(result.Noncentrality(2), 7.893968205, RelTol=1e-8);
+            testCase.verifyEqual(result.Power(2), 0.532965407, AbsTol=1e-8);
+        end
         function binaryBlendIsOneProcessFactor(testCase)
             setting = repmat([-1; 0; 1], 2, 1);
             process = patworks.doe.designPower(planOf(setting, Model="quadratic"));
