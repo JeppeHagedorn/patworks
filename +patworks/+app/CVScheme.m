@@ -1321,6 +1321,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 lines(end+1) = patworks.app.internal.WindowInput.loadLine(reference, "beer");
             end
             if ~isequal(obj.Record, patworks.Curation())
+                % The curation lines assign these before they last read the data.
+                [reference, lines] = patworks.app.internal.scriptName(reference, lines, ...
+                    ["excluded", "ids", "scan", "cut"]);
                 lines = [lines, splitlines(obj.Record.generateCode(reference, obj.Original)).'];
                 reference = reference + "Curated";
             end

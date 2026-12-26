@@ -662,6 +662,29 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             app = testCase.launch(single);
             testCase.verifyEqual(app.Settings.NumFolds, 5);
         end
+
+        function dataNamedLikeACurationVariableIsCopied(testCase)
+            % The curation lines assign excluded, ids, scan and cut before
+            % they last read the data: data of such a name is copied first.
+            d = exampleData(true);
+            interior = patworks.Curation().excludeRange(1300, 1400);
+            both = interior.excludeRows(d, 2);   % scan 2 of S01: the ids and scan lines
+            for name = ["cut" "excluded" "ids" "scan"]
+                curation = both;
+                if name == "cut"
+                    curation = interior;   % the mask reads the data itself
+                end
+                app = testCase.launch(d, Curation=curation, VariableName=name);
+                code = app.generateCode();
+                testCase.verifySubstring(code, name + "Data = " + name + ";");
+                testCase.verifySubstring(code, "cal = " + name + "DataCurated.role(""calibration"");");
+                testCase.verifyEqual(runNamedScript(code, name, d), app.result().Splits, name);
+            end
+            % Without a curation nothing assigns the name: no copy.
+            app = testCase.launch(d, VariableName="cut");
+            testCase.verifyFalse(contains(app.generateCode(), "cutData"));
+            testCase.verifyEqual(runNamedScript(app.generateCode(), "cut", d), app.result().Splits);
+        end
     end
 
     methods (Access = private)
@@ -727,6 +750,12 @@ end
 
 function splits = runScript(code, data) %#ok<INUSD>
     % Run generated code on the name it documents (data).
+    eval(code);
+end
+
+function splits = runNamedScript(code, name, value) %#ok<INUSD>
+    % Run generated code with the data in a variable called NAME.
+    eval(name + " = value;");
     eval(code);
 end
 
