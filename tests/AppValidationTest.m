@@ -408,6 +408,23 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 'patworks:app:RestoreWindow');
         end
 
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a row number: on other rows it would ring
+            % another sample, so only the same inputs take it back.
+            [d, ~, ~, fitted] = beer();
+            app = testCase.launch(fitted, d);
+            app.residualsAgainst("sample");
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            same = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+            other = testCase.launch(fitted, d.rows([1, 3:d.NumSamples]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.ResidualAxis, "sample");
+            testCase.verifyEqual(other.Highlighted, 0);
+        end
+
         function keysClicksAndClosing(testCase)
             [data, fitted, baseline] = study();
             app = testCase.launch(fitted, data, Baseline=baseline, NumSimulations=0);

@@ -1078,7 +1078,8 @@ classdef Validation < patworks.app.internal.AppWindow
             if isfield(fields, 'ResidualAxis') && ismember(string(fields.ResidualAxis), ["reference", "sample"])
                 obj.ResidualAxis = string(fields.ResidualAxis);
             end
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            % The marked row is a row number: it names the same sample only on the same inputs.
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted >= 0 && ...
                     fields.Highlighted <= numel(obj.IsCal) && fields.Highlighted == fix(fields.Highlighted)
                 obj.Highlighted = fields.Highlighted;
