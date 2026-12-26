@@ -158,7 +158,7 @@ function h = intervals(model, data, options)
             legendHandles, cellstr(legendLabels), ...
             'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
     end
-    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
+    subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d, count);
     responseText = d.responseLabel(r);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, ...
         "Reference " + responseText, "Predicted " + responseText);

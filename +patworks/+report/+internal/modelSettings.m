@@ -1,7 +1,8 @@
 function stepOptions = modelSettings(model)
     %modelSettings - The constructor options of every step of a model, as a table
     %   T = modelSettings(MODEL) lists, for each step of a Pipeline (or for
-    %   the single estimator), the options its constructor takes and the
+    %   the single estimator), nested Pipelines expanded as in
+    %   summary(MODEL), the options its constructor takes and the
     %   value each has in MODEL: what the user set or left at its default.
     %   Columns: Step, Class, Setting, Value (text).
     %
@@ -17,10 +18,7 @@ function stepOptions = modelSettings(model)
     %   80 characters, true/false, the class of an object, "[n values]"
     %   for a longer array, and "not set" for an empty or NaN option
     %   (which means "none" or "automatic").
-    steps = {model};
-    if isa(model, 'patworks.Pipeline')
-        steps = model.Steps;
-    end
+    steps = patworks.diagnostics.internal.modelSteps(model);
     stepNumber = zeros(0, 1);
     className = strings(0, 1);
     setting = strings(0, 1);

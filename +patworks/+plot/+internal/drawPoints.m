@@ -27,15 +27,18 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
         case "categorical"
             extra = 0;
             for k = 1:numel(spec.Groups)
+                % The palette position counts empty groups too: a group keeps
+                % its colour when the rows of another group are left out.
+                index = extra + 1;
+                if ~isStandardRole(spec.Groups(k))
+                    extra = extra + 1;
+                end
                 mask = spec.Values == spec.Groups(k);
                 if ~any(mask)
                     continue
                 end
                 [color, marker] = patworks.plot.internal.roleStyle(spec.Groups(k), ...
-                    extra + 1, spec.Groups);
-                if ~isStandardRole(spec.Groups(k))
-                    extra = extra + 1;
-                end
+                    index, spec.Groups);
                 h = scatter(ax, x(mask), y(mask), S.MarkerSize, color, marker, common{:}, ...
                     'DisplayName', spec.Groups(k));
                 tips(h, ids(mask), options, spec.Label, spec.Groups(k));

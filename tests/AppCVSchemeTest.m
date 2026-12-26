@@ -613,9 +613,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(texts == "Copy the makeSplits call"));
             testCase.verifyTrue(any(texts == "Click the map"));
         end
-    end
 
-    methods (Access = private)
         function someBlankRolesSplitEveryRowWithRowsAll(testCase)
             % Rows="all" needs no calibration rows: blank roles among
             % others are split as "No role", never guessed; the calibration
@@ -665,6 +663,47 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Settings.NumFolds, 5);
         end
 
+        function dataNamedLikeACurationVariableIsCopied(testCase)
+            % The curation lines assign excluded, ids, scan and cut before
+            % they last read the data: data of such a name is copied first.
+            d = exampleData(true);
+            interior = patworks.Curation().excludeRange(1300, 1400);
+            both = interior.excludeRows(d, 2);   % scan 2 of S01: the ids and scan lines
+            for name = ["cut" "excluded" "ids" "scan"]
+                curation = both;
+                if name == "cut"
+                    curation = interior;   % the mask reads the data itself
+                end
+                app = testCase.launch(d, Curation=curation, VariableName=name);
+                code = app.generateCode();
+                testCase.verifySubstring(code, name + "Data = " + name + ";");
+                testCase.verifySubstring(code, "cal = " + name + "DataCurated.role(""calibration"");");
+                testCase.verifyEqual(runNamedScript(code, name, d), app.result().Splits, name);
+            end
+            % Without a curation nothing assigns the name: no copy.
+            app = testCase.launch(d, VariableName="cut");
+            testCase.verifyFalse(contains(app.generateCode(), "cutData"));
+            testCase.verifyEqual(runNamedScript(app.generateCode(), "cut", d), app.result().Splits);
+        end
+
+        function dataNamedLikeTheSuppliedFoldIDsIsCopied(testCase)
+            % The script of supplied splits assigns foldIDs before it reads
+            % the number of samples: data of that name is copied first.
+            cal = exampleData().role("calibration");   % no other roles: the script reads the data itself
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="contiguous", NumFolds=3);
+            app = testCase.launch(cal, Splits=splits, VariableName="foldIDs");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "foldIDsData = foldIDs;");
+            testCase.verifySubstring(code, "makeSplits(foldIDsData.NumSamples, Method=""predefined""");
+            testCase.verifyEqual(runNamedScript(code, "foldIDs", cal), splits);
+            % Any other name is read as it is.
+            app = testCase.launch(cal, Splits=splits, VariableName="spectra");
+            testCase.verifyFalse(contains(app.generateCode(), "spectraData"));
+            testCase.verifyEqual(runNamedScript(app.generateCode(), "spectra", cal), splits);
+        end
+    end
+
+    methods (Access = private)
         function app = launch(testCase, varargin)
             app = patworks.app.CVScheme(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
@@ -727,6 +766,12 @@ end
 
 function splits = runScript(code, data) %#ok<INUSD>
     % Run generated code on the name it documents (data).
+    eval(code);
+end
+
+function splits = runNamedScript(code, name, value) %#ok<INUSD>
+    % Run generated code with the data in a variable called NAME.
+    eval(name + " = value;");
     eval(code);
 end
 

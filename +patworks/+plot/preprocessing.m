@@ -7,7 +7,8 @@ function h = preprocessing(pipeline, data, options)
     %   per stage; the subtitle names the step.
     %
     %   A final model step (PLS, PCA or anything with predict or XScores)
-    %   is not drawn: its output is not spectral.
+    %   is not drawn: its output is not spectral. A last step that is itself
+    %   a Pipeline counts by its own steps.
     %
     %   Options:
     %       Steps    - stages to draw: 0 = raw, k = after step k
@@ -47,6 +48,7 @@ function h = preprocessing(pipeline, data, options)
         error('patworks:plot:NotFitted', 'Fit the pipeline first and keep the returned value.');
     end
     d = patworks.plot.internal.asData(data);
+    pipeline = patworks.internal.unnestModel(pipeline);   % the stages before a nested final model too
     steps = pipeline.Steps;
     last = numel(steps);
     final = steps{end};

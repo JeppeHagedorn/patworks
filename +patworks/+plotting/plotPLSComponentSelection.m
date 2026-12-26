@@ -75,11 +75,12 @@ function [fig,view] = plotPLSComponentSelection(search,options)
             XLabel='Number of LVs',YLabel=string(metric));
     end
     limit = [];
+    limitLine = gobjects(0);
     if isfield(search,'ScoreTolerance') && ~isempty(search.ScoreTolerance)
         delta = search.ScoreTolerance;
         if strcmp(search.Direction,'maximize'), delta = -delta; end
         limit = scores(optimal)+delta;
-        yline(ax,limit,'--','Color',threshRgb,'LineWidth',1.4,'DisplayName','Tolerance boundary');
+        limitLine = yline(ax,limit,'--','Color',threshRgb,'LineWidth',1.4,'DisplayName','Tolerance boundary');
     end
     xline(ax,t.NumComponents(selected),':','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
         'LineWidth',1.2,'HandleVisibility','off');
@@ -87,6 +88,7 @@ function [fig,view] = plotPLSComponentSelection(search,options)
         'LineWidth',1.6,'DisplayName','Best score');
     plot(ax,t.NumComponents(selected),scores(selected),'ko','MarkerSize',7, ...
         'MarkerFaceColor','k','DisplayName','Selected model');
+    patworks.plotting.internal.includeInLimits(ax,limitLine);
     maxCount = max(t.NumComponents);
     atLimit = t.NumComponents(optimal)==maxCount;
     title(ax,'PLS Component Selection','FontName',S.FontName,'FontSize',S.TitleFontSize,'FontWeight','bold');

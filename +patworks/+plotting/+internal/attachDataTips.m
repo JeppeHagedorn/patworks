@@ -1,7 +1,8 @@
 function attachDataTips(handle,rows,options)
     %attachDataTips - Configure rich interactive DataTip rows on plot objects
     %   attachDataTips(H,ROWS) replaces or appends DataTipTextRow entries on
-    %   graphics primitive H when supported in MATLAB R2026b.
+    %   graphics primitive H when supported in MATLAB R2026b. A string value
+    %   is always text to show; a character vector may name a data property.
     arguments
         handle
         rows cell
@@ -33,6 +34,10 @@ function attachDataTips(handle,rows,options)
             val = rows{k,2};
             if isscalar(val) && nPoints > 1 && (isstring(val) || ischar(val) || isnumeric(val))
                 val = repmat(string(val),nPoints,1);
+            elseif isstring(val) && isscalar(val)
+                % dataTipTextRow reads a string scalar as a property name.
+                text = val;
+                val = @(~) text;
             end
             if numel(val) == nPoints || ischar(val)
                 newRows(end+1) = dataTipTextRow(lbl,val); %#ok<AGROW>

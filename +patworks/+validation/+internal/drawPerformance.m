@@ -34,10 +34,14 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
         end
     end
     limits = [a.Options.ErrorLimit,a.Options.ProjectedErrorLimit];
+    limitLines = gobjects(0,1);
     for limit = unique(limits(isfinite(limits)))
-        yline(errorAxes,limit,':','Color',red,'LineWidth',1.4,'DisplayName',"Allowable error ±"+limit);
-        yline(errorAxes,-limit,':','Color',red,'LineWidth',1.4,'HandleVisibility','off');
+        limitLines(end+1,1) = yline(errorAxes,limit,':','Color',red,'LineWidth',1.4, ...
+            'DisplayName',"Allowable error ±"+limit); %#ok<AGROW>
+        limitLines(end+1,1) = yline(errorAxes,-limit,':','Color',red,'LineWidth',1.4, ...
+            'HandleVisibility','off'); %#ok<AGROW>
     end
+    patworks.plotting.internal.includeInLimits(errorAxes,limitLines);
     xlabel(errorAxes,"Reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
     ylabel(errorAxes,"Result minus reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
     title(errorAxes,"Error Across Measured Range",'FontName',S.FontName,'FontWeight','bold');
@@ -65,7 +69,7 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
     if isfinite(a.Options.PrecisionLimit)
         yline(precisionAxes,a.Options.PrecisionLimit,':','SD criterion','Color',red,'LineWidth',1.4);
     end
-    ylim(precisionAxes,[0 Inf]);
+    patworks.validation.internal.startAtZero(precisionAxes,a.Options.PrecisionLimit);
     ylabel(precisionAxes,"SD ("+unit+")",'FontName',S.FontName,'Interpreter','none');
     title(precisionAxes,"Precision ("+a.Options.ScansPerResult+" scan(s) / prep)", ...
         'FontName',S.FontName,'FontWeight','bold');

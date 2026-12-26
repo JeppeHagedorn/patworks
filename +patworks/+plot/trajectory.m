@@ -160,14 +160,18 @@ function h = trajectory(model, data, options)
     extra = 0;
     for k = 1:numel(groups)
         members = order(group(order) == groups(k));
+        % The palette position counts empty groups too, so a group keeps its colour.
+        index = extra + 1;
+        if ~patworks.plot.internal.isStandardRole(groups(k))
+            extra = extra + 1;
+        end
         if isempty(members)
             continue
         end
         if numel(groups) == 1
             [color, marker] = patworks.plot.internal.roleStyle("calibration", 1);
         else
-            [color, marker] = patworks.plot.internal.roleStyle(groups(k), extra + 1, groups);
-            extra = extra + 1;
+            [color, marker] = patworks.plot.internal.roleStyle(groups(k), index, groups);
         end
         line = plot(ax, time(members), prediction(members), '-', 'Color', color, ...
             'LineWidth', S.LineWidth, 'Marker', '.', 'MarkerSize', 10, ...
@@ -203,6 +207,8 @@ function h = trajectory(model, data, options)
     graphics.Centre = [];
     graphics.Limits = gobjects(0, 1);
     graphics.Alarms = [];
+    limitLines = gobjects(0, 1);   % only yline limits: MATLAB counts plotted ones itself
+    cardText = "";
     if options.Chart ~= "none"
         [~, where] = ismember(data.RowNumber, chartTable.RowNumber);
         data = [data, chartTable(where, 2:end)];
@@ -241,6 +247,7 @@ function h = trajectory(model, data, options)
                         'DisplayName', limitText); ...
                     yline(ax, chartTable.LowerLimit(1), '--', 'Color', coral, 'LineWidth', 1.2, ...
                         'HandleVisibility', 'off')];
+                limitLines = [graphics.Centre; graphics.Limits];
             else
                 graphics.Centre = gobjects(0, 1);
                 for k = 1:numel(segments)
@@ -291,22 +298,22 @@ function h = trajectory(model, data, options)
         info.DecisionInterval = options.DecisionInterval;
         info.NumAlarms = nnz(alarm);
         if options.Chart == "cusum"
-            graphics.Metrics = patworks.plot.internal.card(ax, ...
-                "CUSUM k = " + patworks.plot.internal.formatValue(options.Allowance) + ...
+            cardText = "CUSUM k = " + patworks.plot.internal.formatValue(options.Allowance) + ...
                 ", h = " + patworks.plot.internal.formatValue(options.DecisionInterval) + ...
-                "  ·  " + info.NumAlarms + " alarms");
+                "  ·  " + info.NumAlarms + " alarms";
         elseif options.Chart == "shewhart" && ~grouped
-            graphics.Metrics = patworks.plot.internal.card(ax, ...
-                "Centre " + patworks.plot.internal.formatValue(info.Target) + ...
+            cardText = "Centre " + patworks.plot.internal.formatValue(info.Target) + ...
                 "  ·  SD " + patworks.plot.internal.formatValue(info.ReferenceScale) + ...
-                "  ·  " + info.NumAlarms + " alarms");
+                "  ·  " + info.NumAlarms + " alarms";
         end
     end
     ax.XLimitMethod = 'tight';
+    patworks.plotting.internal.includeInLimits(ax, limitLines);
 
     cardHandle = [];
-    if isfield(graphics, 'Metrics')
-        cardHandle = graphics.Metrics;
+    if strlength(cardText) > 0   % after the limits: the card looks for the emptiest corner
+        cardHandle = patworks.plot.internal.card(ax, cardText);
+        graphics.Metrics = cardHandle;
     end
     graphics.Legend = [];
     if numel(legendLabels) > 1

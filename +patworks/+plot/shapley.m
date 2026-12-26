@@ -115,8 +115,9 @@ function h = shapley(result, data, options)
             drawn = e.Importance;
             spread = e.Spread;
             valueText = "Δ " + upper(e.Metric) + " when permuted";
-            if any(lower(e.Metric) == ["rmse", "mae", "rmsep", "sep", "bias"])
-                valueText = valueText + unitText;
+            metricSuffix = metricUnits(e.Metric, units);
+            if strlength(metricSuffix) > 0
+                valueText = valueText + " (" + strip(metricSuffix) + ")";
             end
             titleText = "Permutation importance";
         otherwise
@@ -252,7 +253,7 @@ function h = shapley(result, data, options)
     cardLines = strings(0, 1);
     switch e.Kind
         case "importance"
-            cardLines(end+1) = "Baseline " + upper(e.Metric) + " " + fmt(e.Baseline) + " " + units;
+            cardLines(end+1) = "Baseline " + upper(e.Metric) + " " + fmt(e.Baseline) + metricSuffix;
         otherwise
             base = e.BaseValue;
             if options.View == "sample"
@@ -296,6 +297,20 @@ function h = shapley(result, data, options)
         'AccountingError', accounting, 'Sample', row, 'SampleID', sampleID, ...
         'NumExplained', numExplained, 'Values', drawn);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function suffix = metricUnits(metric, units)
+    % What follows a value of METRIC: " mg", " (mg)²" for the MSE, nothing
+    % for metrics without units (R², RPD, accuracy).
+    suffix = "";
+    if ~(strlength(units) > 0)
+        return
+    end
+    if any(lower(metric) == ["rmse", "mae", "sep", "syx"])
+        suffix = " " + units;
+    elseif lower(metric) == "mse"
+        suffix = " (" + units + ")²";
+    end
 end
 
 function e = readExplanation(result)

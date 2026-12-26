@@ -261,6 +261,62 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(overview(wb).Status(4), "done");
         end
 
+        function splitsOfOtherRowsAreNotAdopted(testCase)
+            % No CV scheme was chosen, and the calibration rows change
+            % while Model is open: its result is stored stale, and its
+            % splits (over the rows of before) do not become the splits
+            % stage. The reopened window makes its design on the rows of now.
+            d = patworks.datasets.load("beer");   % calibration rows 1:40, one scan each
+            wb = testCase.openWorkbench(d);
+            data = open(wb, "data");
+            data.selectSpectra(2);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            app = open(wb, "model", Window="Model");
+            data.includeSamples(d.SampleID(2));
+            commit(data);
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            testCase.assertEqual(testedRows(result(app).Splits), (1:39).', 'Opened on 39 rows.');
+            commit(app);
+            ws = wb.Workflow;
+            testCase.verifyEmpty(ws.Splits, 'A design of 39 rows is no design of the 40 rows.');
+            testCase.verifyEqual(status(ws, "splits"), "empty");
+            testCase.verifyEqual(ws.Model, result(app).Model, 'The result is stored as it is.');
+            testCase.verifyTrue(isStale(ws, "model"));
+            testCase.verifySubstring(wb.Status, "stale");
+            testCase.verifyFalse(app.IsDirty, 'It was handed back.');
+            close(app);
+            again = open(wb, "model", Window="Model");
+            testCase.verifyEqual(testedRows(result(again).Splits), (1:40).');
+            runCrossValidation(again);
+            setValue(again, 2);
+            commit(again);
+            ws = wb.Workflow;
+            testCase.verifyFalse(isStale(ws, "model"));
+            testCase.verifyEqual(ws.Splits, result(again).Splits);
+            testCase.verifyEqual(testedRows(ws.Splits), (1:40).');
+
+            % Fewer rows now: stored stale too, not refused.
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            data = open(wb, "data");
+            data.selectSpectra(2);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            testCase.verifyFalse(contains(app.Status, "Not handed back"));
+            testCase.verifyFalse(app.IsDirty);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Model, result(app).Model);
+            testCase.verifyTrue(isStale(ws, "model"));
+            testCase.verifyEqual(status(ws, "splits"), "empty");
+        end
+
         function handOffsAndClearsAreUndoable(testCase)
             d = patworks.datasets.load("beer");
             wb = testCase.openWorkbench(d);
@@ -727,6 +783,66 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(wb2.Workflow, stale, 'Nothing is refitted.');
         end
 
+        function summaryCurveFollowsASecondHandOff(testCase)
+            % Model hands back the same model with a longer curve: the model
+            % stage keeps its stamp (nothing downstream goes stale), and the
+            % Summary draws the new curve; undo brings the short one back.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            showView(wb, "summary");
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 3);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 3);
+            stamp = wb.Workflow.Stamps.model;
+            setGrid(app, 1, 8);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            testCase.assertEqual(wb.Workflow.Stamps.model, stamp, 'The same model, fit and CV.');
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 8);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 8);
+            undo(wb);
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 3);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 3);
+        end
+
+        function summaryPlotsFollowTheTaskOfAnOpenedWorkflow(testCase)
+            % A stale model stage keeps its stamp and status when only the
+            % task is changed (setTask) and the saved workflow is opened:
+            % the regression plot of the CV predictions is not kept.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=2)});
+            cal = ws.Calibration;
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, Scoring="rmse", NJobs=1);
+            curve = table([1; 2; 3], [0.9; cv.Score; 0.7], 'VariableNames', {'NumComponents', 'RMSECV'});
+            ws = accept(ws, "Model", struct('Model', model, 'Fitted', fit(model, cal, y), 'CV', cv, ...
+                'Splits', ws.Splits, 'Curve', curve));
+            ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            other = setTask(ws, "classification");
+            testCase.assertEqual(other.Stamps.model, ws.Stamps.model);
+            testCase.assertEqual(status(other, "model"), "stale");
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "classification.mat");
+            save(other, file);
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            showView(wb, "script");
+            showView(wb, "summary");
+            parity = findall(wb.Figure, 'Tag', 'SummaryParity');
+            testCase.assertNotEmpty(findall(parity, 'Type', 'scatter'));
+            load(wb, file);
+            testCase.assertEqual(wb.Workflow.Task, "classification");
+            testCase.verifyEmpty(findall(parity, 'Type', 'scatter'));
+            undo(wb);
+            testCase.verifyNotEmpty(findall(parity, 'Type', 'scatter'));
+        end
+
         function summaryShowsTheRatiosOfTheValidationStage(testCase)
             % The Validation statistics give RPDC, RPDCV and RPDP with the
             % reference SD; statistics stored before RPD existed show none.
@@ -962,6 +1078,74 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyTrue(app.IsClosed, 'A stale model closes Predict too.');
         end
 
+        function predictOpensForOneResponseOfSeveral(testCase)
+            % The workbench gives Predict every response of the calibration
+            % rows; a model of one of them is checked against that one.
+            beer = patworks.datasets.load("beer");
+            y = beer.Y(:, 1);
+            d = patworks.SpectralData(beer.X, Axis=beer.Axis, AxisUnits=beer.AxisUnits, ...
+                Y=[sqrt(abs(y)) + 0.01 * (1:beer.NumSamples).', y], Samples=beer.Samples);
+            ws = setTask(patworks.app.WorkflowState(d), "regression", Response=2);
+            ws = useDefaultSplits(ws);
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            test = d.role("test");
+            app = openPredict(wb, test);
+            testCase.verifyClass(app, 'patworks.app.Predict');
+            expected = patworks.app.Predict(ws.Fitted, test, Calibration=ws.Calibration.response(2), ...
+                Response=1, Reference=test.Y(:, 2), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(expected));
+            got = rmfield(result(app), 'Restore');
+            testCase.verifyTrue(isfinite(got.Limits.T2));
+            testCase.verifyTrue(isequaln(got, rmfield(result(expected), 'Restore')));
+        end
+
+        function handOffThatClosesPredictKeepsTheWindowList(testCase)
+            % Predict was opened first; the hand-off of a stage window
+            % makes the model stale and closes Predict, so the list of open
+            % windows gets shorter while the hand-off is taken.
+            d = patworks.datasets.load("beer");
+            ws = patworks.app.WorkflowState(d.role("calibration"));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            fitted = fit(model, ws.Calibration, responses(ws));
+            wb = patworks.app.Workbench(Workflow=setModel(useDefaultSplits(ws), model, Fitted=fitted), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = openPredict(wb, d.role("test"));
+            pre = open(wb, "recipe");
+            testCase.addTeardown(@() deleteIfValid(pre));
+            addStep(pre, "SNV");
+            commit(pre);
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifySubstring(wb.Status, "Closed Predict");
+            testCase.verifyEqual(wb.OpenStages, "recipe");
+            testCase.verifySameHandle(window(wb, "recipe"), pre);
+            testCase.verifyEqual(height(overview(wb)), 8);
+            close(wb);
+            testCase.verifyTrue(wb.IsClosed);
+            testCase.verifyTrue(pre.IsClosed);
+
+            % The window that handed back gets its new ticket (the splits it
+            % set), so its next hand-off is current.
+            wb = patworks.app.Workbench(Workflow=setModel(ws, model, Fitted=fitted), Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = openPredict(wb, d.role("test"));
+            modelWindow = open(wb, "model", Window="Model");
+            testCase.addTeardown(@() deleteIfValid(modelWindow));
+            setGrid(modelWindow, 1, 3);
+            runCrossValidation(modelWindow);
+            setValue(modelWindow, 2);
+            commit(modelWindow);
+            testCase.verifyTrue(app.IsClosed);
+            testCase.verifyFalse(isStale(wb.Workflow, "model"));
+            setValue(modelWindow, 3);
+            commit(modelWindow);
+            testCase.verifyEqual(wb.Workflow.Model, result(modelWindow).Model);
+            testCase.verifyFalse(isStale(wb.Workflow, "model"), 'Nothing changed while it was open.');
+            testCase.verifyEqual(wb.OpenStages, "model");
+        end
+
         function handOffAfterUndoAcrossAnImportIsRefused(testCase)
             % Undo can take back the import a window was opened on: its
             % hand-off is refused with a reason, not a MATLAB error.
@@ -1086,6 +1270,34 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(cv.Score, expected.Score, 'AbsTol', 1e-12);
         end
 
+        function nestedModelIsSummarizedAndDiagnosedAsTheFlatOne(testCase)
+            % A model of nested Pipelines: the Summary names its PLS, and
+            % Diagnostics opens with the steps before it as its recipe.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            cal = ws.Calibration;
+            y = responses(ws);
+            snv = patworks.preprocessing.SNV();
+            center = patworks.preprocessing.MeanCenter();
+            pls = patworks.regression.PLS(NumComponents=3);
+            flat = patworks.Pipeline({snv, center, pls});
+            for model = {patworks.Pipeline({snv, patworks.Pipeline({center, pls})}), ...
+                    patworks.Pipeline({patworks.Pipeline({snv, center}), pls})}
+                wb = patworks.app.Workbench(Workflow=setModel(ws, model{1}, Fitted=fit(model{1}, cal, y)), ...
+                    Visible="off");
+                testCase.addTeardown(@() deleteIfValid(wb));
+                stages = summary(wb);
+                testCase.verifySubstring(strjoin(stages.Details{stages.Stage == "model"}, " | "), ...
+                    "PLS · NumComponents = 3");
+                testCase.verifySubstring(string(findall(wb.Figure, 'Tag', 'SummaryKeyFigures').Text), "PLS · 3 LV");
+                app = open(wb, "diagnostics");
+                T = patworks.diagnostics.sampleDiagnostics(fit(flat, cal, y), d, NJobs=1);
+                shown = result(app).Table;
+                testCase.verifyEqual(shown.T2, T.T2, AbsTol=1e-9);
+                testCase.verifyEqual(shown.Q, T.Q, AbsTol=1e-9);
+            end
+        end
+
         function validationNamesScansAsTheCurationDoes(testCase)
             % S1 has two scans; Data excludes the first. Validation names
             % the second "scan 2", as Model and patworks.Curation do.
@@ -1112,6 +1324,35 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequaln(rmfield(result(named), 'Restore'), rmfield(result(plain), 'Restore')));
             testCase.verifyEqual(generateCode(named), generateCode(plain));
         end
+
+        function undoToTheOpeningStateIsClean(testCase)
+            % The Diagnostics stage holds NaN (Cook's distance of the rows
+            % the model was not fitted on): undo back to the workflow that
+            % was handed back still leaves nothing to hand back.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = open(wb, "diagnostics");
+            commit(app);
+            close(app);
+            held = wb.Workflow;
+            testCase.assertTrue(any(isnan(held.Diagnostics.Table.CooksDistance)));
+            testCase.assertFalse(isequal(held, wb.Workflow), 'NaN: only isequaln finds it equal to itself.');
+            testCase.verifyTrue(wb.IsDirty, 'Diagnostics was stored since the workbench opened.');
+            commit(wb);
+            testCase.verifyFalse(wb.IsDirty);
+            pre = open(wb, "recipe");
+            testCase.addTeardown(@() deleteIfValid(pre));
+            addStep(pre, "SNV");
+            commit(pre);
+            testCase.verifyTrue(wb.IsDirty);
+            undo(wb);
+            testCase.verifyTrue(isequaln(wb.Workflow, held));
+            testCase.verifyFalse(wb.IsDirty, 'Back at the workflow that was handed back.');
+        end
     end
 
     methods (Access = private)
@@ -1128,6 +1369,18 @@ function d = replicateBeer()
     n = beer.NumSamples;
     ids = "S" + string(ceil((1:n).' / 2));
     d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
+end
+
+function rows = testedRows(splits)
+    % The validation rows of all splits, sorted.
+    tested = cellfun(@(v) reshape(double(v), [], 1), {splits.TestIndices}, 'UniformOutput', false);
+    rows = sort(vertcat(tested{:}));
+end
+
+function count = longestLine(wb, tag)
+    % Points of the longest line in the Summary plot TAG.
+    lines = findall(findall(wb.Figure, 'Tag', tag), 'Type', 'line');
+    count = max([0; arrayfun(@(h) numel(h.XData), lines(:))]);
 end
 
 function writeSpectra(file, n, axisValues, seed, responseName)

@@ -118,6 +118,7 @@ function h = residuals(model, data, options)
     outside = false(n, 1);
     graphics.Limits = gobjects(0, 1);
     graphics.Bias = [];
+    limitLines = gobjects(0, 1);
     if options.Limits
         limits = bias + [-2 2] * sd;
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
@@ -129,8 +130,11 @@ function h = residuals(model, data, options)
             yline(ax, limits(1), '--', "Bias " + char(8722) + "2 SD", 'Color', coral, 'LineWidth', 1.2, ...
                 'LabelHorizontalAlignment', 'left', 'LabelVerticalAlignment', 'bottom', ...
                 'HandleVisibility', 'off')];
+        limitLines = [graphics.Bias; graphics.Limits];
         outside = residual > limits(2) | residual < limits(1);
     end
+    % Also without limits: an earlier draw into these axes may have widened them.
+    patworks.plotting.internal.includeInLimits(ax, limitLines);
 
     units = d.ResponseUnits(r);
     shownBias = bias;

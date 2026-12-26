@@ -171,6 +171,7 @@ classdef Classification < patworks.app.internal.AppWindow
         Headers = struct('Curve', [], 'Confusion', [])   % TileHeader (title and info line) of the other plots
         Graphics = struct()      % Lines, cells and marks of the plots
         Heatmap = []             % TuningHeatmap of 2-D tuning (in the CV curve's tile)
+        CVRuns (1,1) double = 0  % crossValidate calls so far (tests)
     end
 
     properties (Hidden)
@@ -1034,8 +1035,9 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function state = restoreState(obj, restore, sameInput)
-            % The view settings of RESTORE; its fits and CV runs only when
-            % the inputs have the stamp they had.
+            % The view settings of RESTORE; its fits and CV runs, and the
+            % marked row (a row of those inputs), only when the inputs
+            % have the stamp they had.
             fields = restore.Fields;
             if isfield(fields, 'ErrorMetric') && ismember(string(fields.ErrorMetric), ["balanced", "accuracy"])
                 obj.ErrorMetric = string(fields.ErrorMetric);
@@ -1047,7 +1049,7 @@ classdef Classification < patworks.app.internal.AppWindow
             if isfield(fields, 'ClassPair') && numel(fields.ClassPair) == 2
                 obj.ClassPair = reshape(string(fields.ClassPair), 1, 2);   % apply checks it
             end
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
                 obj.Highlighted = fields.Highlighted;
             end
@@ -1163,6 +1165,9 @@ classdef Classification < patworks.app.internal.AppWindow
             %clickCell - The samples of one confusion-matrix cell, named in the status bar
             %   ROWS = clickCell(APP, I, J) for true class I (row) and
             %   assigned class J (column, the last one "Not assigned").
+            %   When the cell counts held-out predictions of splits that do
+            %   not test every row exactly once, ROWS are the samples those
+            %   predictions belong to (one sample may count several times).
             arguments
                 obj
                 row (1,1) double {mustBeInteger, mustBePositive}
@@ -1173,25 +1178,31 @@ classdef Classification < patworks.app.internal.AppWindow
                 rows = zeros(0, 1);
                 return
             end
-            shown = obj.shownRows();
-            truth = obj.View.Truth;
-            accepted = obj.acceptance(report);
-            noClass = ~any(accepted, 2);
-            inRow = shown & truth == report.RowClasses(row);
-            if column == numel(report.ColumnClasses)
-                inCell = inRow & noClass;
+            if obj.showsHeldOutCounts()
+                [rows, counted] = obj.heldOutCell(report, row, column);
+                what = counted + " held-out predictions of " + numel(rows) + " samples";
             else
-                inCell = inRow & accepted(:, column);
+                shown = obj.shownRows();
+                truth = obj.View.Truth;
+                accepted = obj.acceptance(report);
+                noClass = ~any(accepted, 2);
+                inRow = shown & truth == report.RowClasses(row);
+                if column == numel(report.ColumnClasses)
+                    inCell = inRow & noClass;
+                else
+                    inCell = inRow & accepted(:, column);
+                end
+                rows = find(inCell);
+                what = numel(rows) + " samples";
             end
-            rows = find(inCell);
             names = obj.SampleIDs(rows);
             if numel(names) > 8
                 names = [names(1:8); "…"];
             end
-            message = "True " + report.RowClasses(row) + " · not assigned: " + numel(rows) + " samples";
+            message = "True " + report.RowClasses(row) + " · not assigned: " + what;
             if column < numel(report.ColumnClasses)
                 message = "True " + report.RowClasses(row) + " · assigned " + report.ColumnClasses(column) + ...
-                    ": " + numel(rows) + " samples";
+                    ": " + what;
             end
             if ~isempty(rows)
                 message = message + " (" + strjoin(names.', ", ") + ")";
@@ -1534,17 +1545,19 @@ classdef Classification < patworks.app.internal.AppWindow
 
         function point = crossValidatePoint(obj, point, state, value, membership, value2)
             % crossValidate as the code calls it; SIMCA keeps the folds'
-            % models to read every held-out row's membership.
+            % models to read every held-out row's membership, when the
+            % splits test every row exactly once.
             model = obj.makeModel(state, value, value2);
             returnModels = {};
-            if membership
+            if membership && obj.splitsArePartition()
                 returnModels = {'ReturnModels', true};
             end
+            obj.CVRuns = obj.CVRuns + 1;
             cv = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
                 obj.MetaArgs{:}, returnModels{:}, Splits=obj.Splits, Scoring="balancedAccuracy", NJobs=1);
             classes = point.Fitted.Steps{end}.Classes;
             cvMembership = [];
-            if membership && cv.IsPartition
+            if ~isempty(returnModels) && cv.IsPartition
                 cvMembership = false(numel(obj.YCal), numel(classes));
                 for f = 1:numel(cv.FittedModels)
                     if ~isequal(cv.FittedModels{f}.Steps{end}.Classes, classes)
@@ -1555,8 +1568,10 @@ classdef Classification < patworks.app.internal.AppWindow
                     cvMembership(rows, :) = obj.membershipOf(cv.FittedModels{f}, obj.sliceCal(rows));
                 end
             end
-            if membership && isempty(cvMembership)
-                % No membership of every row: the folds' models are not kept.
+            if ~isempty(returnModels) && isempty(cvMembership)
+                % A fold's model has other classes, so there is no membership
+                % of every row: the folds' models are not kept.
+                obj.CVRuns = obj.CVRuns + 1;
                 cv = patworks.modelSelection.crossValidate(model, obj.CalInput, obj.YCal, ...
                     obj.MetaArgs{:}, Splits=obj.Splits, Scoring="balancedAccuracy", NJobs=1);
             end
@@ -1568,6 +1583,16 @@ classdef Classification < patworks.app.internal.AppWindow
             else
                 point.Report = patworks.metrics.classificationReport(obj.YCal, cvMembership, Classes=classes);
             end
+        end
+
+        function tf = splitsArePartition(obj)
+            % Every calibration row is tested exactly once (crossValidate's IsPartition).
+            tested = zeros(numel(obj.YCal), 1);
+            for k = 1:numel(obj.Splits)
+                rows = obj.Splits(k).TestIndices(:);
+                tested(rows) = tested(rows) + 1;
+            end
+            tf = all(tested == 1);
         end
 
         function membership = membershipOf(obj, fitted, rows)
@@ -1711,6 +1736,31 @@ classdef Classification < patworks.app.internal.AppWindow
             if obj.ReportCohort == "test" && ~isempty(obj.View.Reports.Test)
                 tf = ~obj.IsCal;
             end
+        end
+
+        function tf = showsHeldOutCounts(obj)
+            % The confusion shown counts the pooled held-out predictions,
+            % while no row has its one cross-validated prediction: splits
+            % that are no partition, or SIMCA folds with other classes.
+            onTest = obj.ReportCohort == "test" && ~isempty(obj.View.Reports.Test);
+            tf = ~onTest && obj.View.Reports.CalibrationSource == "CV" && obj.View.CalSource == "fit";
+        end
+
+        function [rows, counted] = heldOutCell(obj, report, row, column)
+            % The rows of the data behind a cell of the pooled held-out
+            % confusion, and the number of predictions it counts.
+            cv = obj.View.Point.CV;
+            truth = string(cv.PooledTruth(:));
+            labels = string(cv.PooledPredictions(:));
+            labels(ismissing(labels)) = "";
+            assigned = "";   % the last column: not assigned
+            if column < numel(report.ColumnClasses)
+                assigned = report.ColumnClasses(column);
+            end
+            hit = truth == report.RowClasses(row) & labels == assigned;
+            counted = nnz(hit);
+            calibration = find(obj.IsCal);
+            rows = calibration(unique(cv.PooledSampleIndices(hit)));
         end
 
         function accepted = acceptance(obj, report)
@@ -2331,7 +2381,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     if share(i, j) > 0.6
                         color = T.Text;
                     end
-                    g.CellText(k) = text(ax, j, i, sprintf('%d\n%.0f %%', counts(i, j), 100 * share(i, j)), ...
+                    g.CellText(k) = text(ax, j, i, sprintf('%d\n%s', counts(i, j), shareText(share(i, j))), ...
                         'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                         'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
                         'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
@@ -2805,6 +2855,19 @@ function values = asMatrix(values)
         values = values.X;
     end
     values = double(values);
+end
+
+function text = shareText(share)
+    % "97 %"; a share that is not exactly 0 or 1 never reads 0 % or 100 %.
+    percent = 100 * share;
+    whole = round(percent);   % decides at a tie too, unlike '%.0f'
+    if percent > 0 && whole == 0
+        text = "<1 %";
+    elseif percent < 100 && whole == 100
+        text = ">99 %";
+    else
+        text = string(sprintf('%d %%', whole));
+    end
 end
 
 function text = shortNumber(value)

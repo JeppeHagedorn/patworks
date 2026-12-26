@@ -19,7 +19,8 @@ function h = predicted(model, data, more, options)
     %           Predictions={[], cv.OutOfFoldPredictions}, ...
     %           Names=["calibration" "cross-validation"]);   % RMSEC and RMSECV
     %
-    %   Rows without a reference value (NaN) are left out. A statistic that
+    %   Rows without a reference value (NaN) are left out, and the subtitle
+    %   then says how many are drawn ("22 of 30 with reference"). A statistic that
     %   is not defined for a set reads "n/a" on the card (and is NaN in
     %   H.Info.Metrics): SEP, R², slope and Syx of one sample, Syx of two,
     %   slope and Syx of a constant reference.
@@ -93,6 +94,7 @@ function h = predicted(model, data, more, options)
     rows = cell(numel(sets), 1);
     referenceSD = nan(numel(sets),1);
     ratios = nan(numel(sets),1);
+    [used, total] = deal(zeros(1, numel(sets)));   % samples drawn and given, per set
     metrics = table('Size', [0 10], 'VariableTypes', ["string","string", repmat("double", 1, 8)], ...
         'VariableNames', ["Set","Metric","N","RMSE","SEP","Bias","R2","Slope","Intercept","Syx"]);
     for k = 1:numel(sets)
@@ -111,6 +113,8 @@ function h = predicted(model, data, more, options)
             error('patworks:plot:NoReference', ...
                 'Set %d has no sample with both a reference value and a prediction.', k);
         end
+        used(k) = nnz(keep);
+        total(k) = d.NumSamples;
         residual = prediction - reference;
         rows{k} = table(repmat(names(k), nnz(keep), 1), string(d.SampleID(keep)), reference(keep), ...
             prediction(keep), residual(keep), ...
@@ -162,6 +166,13 @@ function h = predicted(model, data, more, options)
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
         parts = [patworks.plot.internal.describeModel(model), first.Name];
+        if any(used < total)
+            counts = used + " of " + total;
+            if numel(sets) > 1
+                counts = names + " " + counts;
+            end
+            parts(end+1) = strjoin(counts, ", ") + " with reference";
+        end
         subtitleText = strjoin(parts(strlength(parts) > 0), "  ·  ");
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, ...

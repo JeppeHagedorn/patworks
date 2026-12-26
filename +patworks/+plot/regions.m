@@ -165,8 +165,9 @@ function [mask, source] = supportOf(selector, p)
     elseif isa(selector, 'patworks.Pipeline')
         mask = true(1, p);
         found = false;
-        for k = 1:numel(selector.Steps)
-            step = selector.Steps{k};
+        steps = patworks.diagnostics.internal.modelSteps(selector);   % nested Pipelines too
+        for k = 1:numel(steps)
+            step = steps{k};
             if ismethod(step, 'getSupport')
                 local = reshape(logical(step.getSupport()), 1, []);
                 kept = find(mask);

@@ -95,7 +95,7 @@ classdef ExplainedVariancePlot < patworks.plotting.BasePlot
                 threshWidth = get(thresholdOptions,'LineWidth',1.4);
                 thresholdLine = yline(ax,obj.Threshold,threshStyle, ...
                     'Color',threshColor,'Alpha',threshAlpha,'LineWidth',threshWidth, ...
-                    'DisplayName',sprintf('%.0f%% Threshold',100*obj.Threshold));
+                    'DisplayName',sprintf('%g%% Threshold',100*obj.Threshold));
                 legendHandles(2) = thresholdLine;
             end
             if numel(components) <= 20
@@ -111,7 +111,7 @@ classdef ExplainedVariancePlot < patworks.plotting.BasePlot
                 if ~isempty(obj.Threshold)
                     reached = find(obj.CumulativeVariance >= obj.Threshold,1,'first');
                     if ~isempty(reached)
-                        summaryLines = summaryLines + string(sprintf(' (>=%.0f%% at #%d)', ...
+                        summaryLines = summaryLines + string(sprintf(' (>=%g%% at #%d)', ...
                             100*obj.Threshold,reached));
                     end
                 end

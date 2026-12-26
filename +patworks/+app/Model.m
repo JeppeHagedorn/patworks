@@ -190,7 +190,7 @@ classdef Model < patworks.app.internal.AppWindow
         SplitsGiven (1,1) logical = false
         DefaultDesign = []                  % defaultSplits design when no Splits are given
         DataContext = struct('NumTrain', 0, 'NumVariables', 0)
-        Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV
+        Points                   % containers.Map: point key -> Fitted, CalPredicted, RMSEC, CV, TestPredicted
         SuggestionCache          % containers.Map: curve key -> suggestions
         PendingCV                % containers.Map: point key -> CV from a shared PLS path, not yet used
         CancelRequested (1,1) logical = false
@@ -747,7 +747,8 @@ classdef Model < patworks.app.internal.AppWindow
             value = struct('Model', obj.makeModel(state, obj.Value, value2), 'Fitted', point.Fitted, ...
                 'CV', point.CV, 'Curve', obj.curveFor(state), 'TestPredicted', []);
             if ~isempty(obj.OtherInput)
-                value.TestPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
+                point = obj.withTestPrediction(obj.pointKey(state, obj.Value, value2), point);
+                value.TestPredicted = point.TestPredicted;
             end
             value.Response = obj.ResponseIndex;
             value.Splits = obj.Splits;
@@ -922,6 +923,11 @@ classdef Model < patworks.app.internal.AppWindow
             end
             value2 = obj.chosen2(candidate);
             point = obj.computePoint(candidate, value, false, value2);
+            otherPredicted = zeros(0, 1);
+            if ~isempty(obj.OtherInput)
+                point = obj.withTestPrediction(obj.pointKey(candidate, value, value2), point);
+                otherPredicted = point.TestPredicted;
+            end
             view = struct('Entry', entry, 'Grid', grid, 'Value', value, 'Point', point, ...
                 'Grid2', grid2, 'Value2', value2);
             calPredicted = point.CalPredicted;
@@ -929,10 +935,6 @@ classdef Model < patworks.app.internal.AppWindow
             if ~isempty(point.CV) && ~isempty(point.CV.OutOfFoldPredictions)
                 calPredicted = point.CV.OutOfFoldPredictions;
                 view.CalSource = "CV";
-            end
-            otherPredicted = zeros(0, 1);
-            if ~isempty(obj.OtherInput)
-                otherPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
             end
             count = numel(obj.IsCal);
             view.Reference = zeros(count, 1);
@@ -957,13 +959,14 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function state = restoreState(obj, restore, sameInput)
-            % The view settings of RESTORE; its fits and CV runs only when
-            % the inputs have the stamp they had.
+            % The view settings of RESTORE; its fits and CV runs, and the
+            % marked row (a row of those inputs), only when the inputs
+            % have the stamp they had.
             fields = restore.Fields;
             if isfield(fields, 'ResidualAxis') && ismember(string(fields.ResidualAxis), ["reference", "sample"])
                 obj.ResidualAxis = string(fields.ResidualAxis);
             end
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
                 obj.Highlighted = fields.Highlighted;
             end
@@ -1360,7 +1363,8 @@ classdef Model < patworks.app.internal.AppWindow
                 fitted = fit(model, obj.CalInput, obj.YCal, obj.MetaArgs{:});
                 calPredicted = obj.predictRows(fitted, obj.CalInput);
                 point = struct('Fitted', fitted, 'CalPredicted', calPredicted, ...
-                    'RMSEC', patworks.metrics.rmse(obj.YCal, calPredicted), 'CV', []);
+                    'RMSEC', patworks.metrics.rmse(obj.YCal, calPredicted), 'CV', [], ...
+                    'TestPredicted', []);
             end
             if withCV && isempty(point.CV)
                 if isKey(obj.PendingCV, key)
@@ -1372,6 +1376,18 @@ classdef Model < patworks.app.internal.AppWindow
                         obj.MetaArgs{:}, Splits=obj.Splits, Scoring="rmse", NJobs=1);
                 end
             end
+            obj.Points(key) = point;
+        end
+
+        function point = withTestPrediction(obj, key, point)
+            % POINT (of the map's KEY) with predict(Fitted, TEST): computed
+            % when the value is first shown and kept with the point (a
+            % point of an older Restore has no such field). For windows
+            % with rows that are not calibration.
+            if isfield(point, 'TestPredicted') && ~isempty(point.TestPredicted)
+                return
+            end
+            point.TestPredicted = obj.predictRows(point.Fitted, obj.OtherInput);
             obj.Points(key) = point;
         end
 
@@ -1751,7 +1767,10 @@ classdef Model < patworks.app.internal.AppWindow
             T.heading(side, 'Statistics (patworks.metrics)');
             obj.UI.Stats = uilabel(side, 'Text', '', 'Tag', 'Statistics', 'FontColor', T.Text, ...
                 'FontName', T.codeFont(), 'FontSize', T.CodeFontSize, 'VerticalAlignment', 'top', ...
-                'WordWrap', 'off');
+                'WordWrap', 'off', 'Tooltip', ...
+                "(fit, N), (CV, N), (pooled, N): the rows or predictions behind each number. " + ...
+                "pooled: the splits do not test every row exactly once, so RMSECV is the pooled " + ...
+                "error of the N held-out predictions, as on the curve.");
 
             T.heading(side, 'View');
             viewRow = uigridlayout(side, [1 3], 'ColumnWidth', {'fit', '1x', 'fit'}, plain{:});
@@ -2284,8 +2303,14 @@ classdef Model < patworks.app.internal.AppWindow
                 lines(end+1) = "  R² " + shortNumber(stats.R2(k)) + " · bias " + ...
                     shortNumber(stats.Bias(k)); %#ok<AGROW>
             end
-            if obj.View.CalSource == "fit"
+            if isempty(point.CV)
                 lines(end+1) = "RMSECV  run cross-validation";
+            elseif obj.View.CalSource == "fit"
+                % No cross-validated prediction of every row (the splits are
+                % no partition): the pooled error of the held-out
+                % predictions, as the curve shows.
+                lines(end+1) = "RMSECV  " + column9(shortNumber(point.CV.Score)) + "(pooled, " + ...
+                    numel(point.CV.PooledSampleIndices) + ")";
             end
             lines(end+1) = "RPD = SD/RMSE (reference SD of the same rows)";
             text = strjoin(lines, newline);

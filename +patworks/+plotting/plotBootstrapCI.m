@@ -144,11 +144,12 @@ function h=plotBootstrapCI(results,what,components,options)
             {'Lower CI',lowerLimit(:,component);'Upper CI',upperLimit(:,component)}, ...
             XLabel='Coordinate',YLabel=char(field));
         markers=gobjects(0);
+        limitLines=gobjects(3,1);   % those not drawn are ignored
         if options.ShowZero
             yline(ax,0,':','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor));
         end
         if ~isempty(threshold)
-            yline(ax,threshold,'--','Color',palette(4,:),'LineWidth',1.3);
+            limitLines(1)=yline(ax,threshold,'--','Color',palette(4,:),'LineWidth',1.3);
             if options.Highlight
                 beyond=lowerLimit(:,component)>threshold;
                 crossing=original(:,component)>threshold & ~beyond;
@@ -163,12 +164,13 @@ function h=plotBootstrapCI(results,what,components,options)
         end
         if field=="Scores" && isfield(results,'ScoreGlobalLimits')
             if isfinite(results.ScoreGlobalLimits.Lower(component))
-                yline(ax,results.ScoreGlobalLimits.Lower(component),'-.','Color',[.5 .5 .5]);
+                limitLines(2)=yline(ax,results.ScoreGlobalLimits.Lower(component),'-.','Color',[.5 .5 .5]);
             end
             if isfinite(results.ScoreGlobalLimits.Upper(component))
-                yline(ax,results.ScoreGlobalLimits.Upper(component),'-.','Color',[.5 .5 .5]);
+                limitLines(3)=yline(ax,results.ScoreGlobalLimits.Upper(component),'-.','Color',[.5 .5 .5]);
             end
         end
+        patworks.plotting.internal.includeInLimits(ax,limitLines);
         bandLabel = upperText(results.Method);
         if options.BandType=="simultaneous"
             bandLabel = "Simultaneous sup-t";

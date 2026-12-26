@@ -13,7 +13,8 @@ classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsV
     %                          "refit" (refit without each sample; slower)
     %       NJobs            - workers for "refit" (default "auto")
     %       Components       - component counts offered (default all)
-    %       InitialComponent - count shown first (default the last)
+    %       InitialComponent - count shown first (default the last count with
+    %                          defined values)
     %       Response         - response column (default 1)
     %       Metadata         - passed to the model
     %       SampleMetadata   - per-sample metadata passed to each refit
@@ -123,12 +124,15 @@ classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsV
 
         function handles=drawReferences(obj,ax,panel)
             handles=gobjects(0);
-            if panel==1 && isfinite(obj.Diagnostics.Threshold)
-                palette=patworks.plotting.internal.colorMap('tab10');
-                handles(end+1)=yline(ax,obj.Diagnostics.Threshold,'--', ...
-                    '4/N screening heuristic','HandleVisibility','off', ...
-                    'HitTest','off','PickableParts','none','Color',palette(4,:), ...
-                    'Tag','RegressionInfluenceThreshold');
+            if panel==1
+                if isfinite(obj.Diagnostics.Threshold)
+                    palette=patworks.plotting.internal.colorMap('tab10');
+                    handles(end+1)=yline(ax,obj.Diagnostics.Threshold,'--', ...
+                        '4/N screening heuristic','HandleVisibility','off', ...
+                        'HitTest','off','PickableParts','none','Color',palette(4,:), ...
+                        'Tag','RegressionInfluenceThreshold');
+                end
+                patworks.plotting.internal.includeInLimits(ax,handles);
             elseif panel==2
                 handles(end+1)=yline(ax,0,':','HandleVisibility','off', ...
                     'HitTest','off','PickableParts','none','Tag','RegressionInfluenceZeroResidual');

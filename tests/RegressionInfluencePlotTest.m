@@ -145,6 +145,28 @@ classdef RegressionInfluencePlotTest < matlab.unittest.TestCase
             viewer.closeFigures(); testCase.verifyTrue(isgraphics(fig));
         end
 
+        function opensOnTheLastCountWithDefinedValues(testCase)
+            % The third variable is minus the sum of the others: rank 2, so
+            % a PLS of 3 components has nothing defined for the third count.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                'patworks:regression:UnstableComponents'));
+            [~,X,Y]=fixture();
+            X(:,3)=-(X(:,1)+X(:,2));
+            model=patworks.regression.PLS(NumComponents=3).fit(X,Y(:,1));
+            testCase.assertEqual(double(model.MaxStableComponents),2);
+            viewer=patworks.plotting.RegressionInfluencePlot(model,X,Y(:,1));
+            testCase.addTeardown(@() delete(viewer));
+            testCase.verifyEqual(viewer.Components,1:3);
+            testCase.verifyEqual(viewer.Component,2);
+            latent=patworks.plotting.LatentDiagnosticsPlot(model,X);
+            testCase.addTeardown(@() delete(latent));
+            testCase.verifyEqual(latent.Components,1:2);
+            testCase.verifyEqual(latent.Component,2);
+            chosen=patworks.plotting.RegressionInfluencePlot(model,X,Y(:,1),InitialComponent=1);
+            testCase.addTeardown(@() delete(chosen));
+            testCase.verifyEqual(chosen.Component,1);
+        end
+
         function heuristicLineAndConditionalDefinitionAreExplicit(testCase)
             [model,X,Y]=fixture();
             viewer=patworks.plotting.RegressionInfluencePlot(model,X,Y);

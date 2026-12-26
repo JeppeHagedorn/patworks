@@ -142,6 +142,81 @@ classdef AppPredictTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Flags.Chart, flipud(expected.EWMAAlarm));
         end
 
+        function aOneResponseModelOnSeveralResponsesOpens(testCase)
+            % A model fitted on one response, checked against a calibration
+            % that carries another response too: the checks are those of the
+            % window on that response alone.
+            [cal, newData, ~, reference] = beerNew();
+            y = cal.Y(:, 1);
+            other = sqrt(abs(y)) + 0.01 * (1:cal.NumSamples).';
+            cal2 = withResponses(cal, [other, y]);
+            one = cal2.response(2);
+            steps = {patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=3)};
+            pls = fit(patworks.Pipeline(steps), one);
+            robust = fit(patworks.regression.RobustPLS(NumComponents=2), one);
+            for model = {pls, robust}
+                fitted = model{1};
+                app = testCase.launch(fitted, newData, Calibration=cal2, Response=2, Reference=reference);
+                alone = testCase.launch(fitted, newData, Calibration=one, Reference=reference);
+                r = app.result();
+                expected = alone.result();
+                testCase.verifyTrue(isequaln(decisions(r), decisions(expected)), class(fitted));
+                testCase.verifyEmpty(r.Limits.Skipped);
+                testCase.verifyEqual(r.Limits.YRange, [min(y) max(y)]);
+                code = app.generateCode();
+                testCase.verifySubstring(code, "Response=1, Confidence");
+                testCase.verifySubstring(code, "Y=[calY; nan(n, 1)]");
+                out = runScript(code, fitted=fitted, newData=newData, cal=cal2, reference=reference);
+                testCase.verifyTrue(isequaln(out, decisions(r)), class(fitted));
+            end
+            n = newData.NumSamples;
+            app = testCase.launch(pls, newData, Calibration=cal2, Response=2, Reference=reference);
+            r = app.result();
+            [T, L] = patworks.diagnostics.sampleDiagnostics(pls, [cal.X; newData.X], ...
+                Y=[y; nan(n, 1)], TrainingRows=1:cal.NumSamples, Response=1);
+            testCase.verifyEqual(r.Predictions.T2, T.T2(cal.NumSamples + 1:end), RelTol=1e-10);
+            testCase.verifyEqual(r.Predictions.Q, T.Q(cal.NumSamples + 1:end), RelTol=1e-10);
+            testCase.verifyEqual(r.Limits.T2, L.T2PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(r.Limits.Q, L.QCritical, RelTol=1e-12);
+
+            % A calibration matrix with a matrix of responses: the same checks.
+            matrix = testCase.launch(pls, newData, Calibration=cal2.X, CalibrationY=cal2.Y, Response=2, ...
+                Reference=reference);
+            testCase.verifyEqual(matrix.result().Predictions.T2, r.Predictions.T2, RelTol=1e-12);
+            out = runScript(matrix.generateCode(), fitted=pls, newData=newData, cal=cal2.X, ycal=cal2.Y, ...
+                reference=reference);
+            testCase.verifyTrue(isequaln(out, decisions(matrix.result())));
+
+            % A missing value of the response the model does not know is no obstacle.
+            Y = cal2.Y;
+            Y(3, 1) = NaN;
+            gap = withResponses(cal, Y);
+            app = testCase.launch(pls, newData, Calibration=gap, Response=2, Reference=reference);
+            testCase.verifyTrue(isequaln(decisions(app.result()), decisions(r)));
+
+            % A model of both responses is checked with both, and needs both.
+            both = fit(patworks.Pipeline(steps), cal2);
+            app = testCase.launch(both, newData, Calibration=cal2, Response=2, Reference=reference);
+            r = app.result();
+            testCase.verifyEmpty(r.Limits.Skipped);
+            testCase.verifySubstring(app.generateCode(), "Response=2, Confidence");
+            out = runScript(app.generateCode(), fitted=both, newData=newData, cal=cal2, reference=reference);
+            testCase.verifyTrue(isequaln(out, decisions(r)));
+            app = testCase.launch(both, newData, Calibration=gap, Response=2);
+            testCase.verifyTrue(isnan(app.result().Limits.T2));
+            testCase.verifySubstring(strjoin(app.result().Limits.Skipped, " "), "no finite reference value");
+
+            % Two outputs and three responses: which is which is not known.
+            three = withResponses(cal, [cal2.Y, y .^ 2]);
+            app = testCase.launch(both, newData, Calibration=three, Response=2);
+            r = app.result();
+            testCase.verifyTrue(isnan(r.Limits.T2));
+            testCase.verifySubstring(strjoin(r.Limits.Skipped, " "), ...
+                "predicts 2 responses and the calibration has 3");
+            out = runScript(app.generateCode(), fitted=both, newData=newData, cal=three);
+            testCase.verifyTrue(isequaln(out, decisions(r)));
+        end
+
         function inputNamedLikeAScriptVariableIsCopied(testCase)
             [cal, newData, fitted] = beerNew();
             predicted = newData; %#ok<NASGU>
@@ -173,6 +248,21 @@ classdef AppPredictTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.app.Predict(fitted, newData, Calibration=cal, ...
                 Restore=struct('Window', "patworks.app.Model", 'FormatVersion', 1, 'InputStamp', "", ...
                 'State', struct(), 'Fields', struct()), Visible="off"), 'patworks:app:RestoreWindow');
+        end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a row number: on other new rows it would
+            % ring another sample, so only the same inputs take it back.
+            [cal, newData, fitted] = beerNew();
+            first = testCase.launch(fitted, newData, Calibration=cal);
+            first.setConfidence(0.99);
+            first.highlightSample(5);
+            restore = first.result().Restore;
+            other = testCase.launch(fitted, newData.rows([1, 3:newData.NumSamples]), Calibration=cal, ...
+                Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Confidence, 0.99);
+            testCase.verifyEqual(other.Highlighted, 0);
         end
 
         function infoLinesStayClearOfTheAxesToolbar(testCase)
@@ -336,6 +426,12 @@ function [cal, newData, fitted, reference] = beerNew()
     newData = patworks.SpectralData(X, Axis=cal.Axis, AxisName=cal.AxisName, AxisUnits=cal.AxisUnits, ...
         SampleIDs=ids, Name="beer new rows");
     reference = [test.Y(:, 1); NaN; NaN];
+end
+
+function out = withResponses(cal, Y)
+    % The calibration with the response columns Y (the default names y1, y2, ...).
+    out = patworks.SpectralData(cal.X, Axis=cal.Axis, AxisName=cal.AxisName, AxisUnits=cal.AxisUnits, ...
+        Y=Y, Samples=cal.Samples, Name=cal.Name);
 end
 
 function out = runScript(code, inputs)

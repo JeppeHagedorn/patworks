@@ -116,8 +116,9 @@ function h = embedding(model, data, options)
         else
             d = patworks.plot.internal.asData(data);
             X = d.X;
-            if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
-                X = model.transformThrough(d, numel(model.Steps) - 1);
+            flat = patworks.internal.unnestModel(model);
+            if isa(flat, 'patworks.Pipeline') && numel(flat.Steps) > 1
+                X = flat.transformThrough(d, numel(flat.Steps) - 1);
             end
             X = double(X);
             training = estimator.TrainingData;
@@ -245,13 +246,10 @@ end
 
 function [estimator, names] = embeddingModel(model)
     % The fitted UMAP/TSNE and short names of the preprocessing before it.
+    [~, estimator, steps] = patworks.internal.unnestModel(model);
     names = strings(1, 0);
-    estimator = model;
-    if isa(model, 'patworks.Pipeline')
-        estimator = model.Steps{end};
-        for k = 1:numel(model.Steps) - 1
-            names(end+1) = patworks.plot.internal.stepName(model.Steps{k}); %#ok<AGROW>
-        end
+    for k = 1:numel(steps)
+        names(end+1) = patworks.plot.internal.stepName(steps{k}); %#ok<AGROW>
     end
     if ~(isa(estimator, 'patworks.decomposition.UMAP') || isa(estimator, 'patworks.decomposition.TSNE'))
         error('patworks:plot:EmbeddingModel', ...

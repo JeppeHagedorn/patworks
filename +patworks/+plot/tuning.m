@@ -21,7 +21,8 @@ function h = tuning(result, data, options)
     %   A numeric parameter whose positive values span more than two
     %   decades (SVM BoxConstraint, KernelScale, Whittaker lambda) is drawn
     %   on a log axis. Text, struct or object values (preprocessing
-    %   recipes) are drawn as categories in the order of the search.
+    %   recipes) are drawn as categories in the order of the search; unequal
+    %   objects with the same short name are numbered ("EMSC", "EMSC (2)").
     %   Whether lower or higher is better follows the search's Direction.
     %
     %   H = patworks.plot.tuning(RESULT,D) takes the response units for the
@@ -37,12 +38,18 @@ function h = tuning(result, data, options)
     %
     %   H.Data has one row per drawn point or cell: one column per drawn
     %   parameter, Score, StdScore (NaN without fold scores), Candidate (row
-    %   of RESULT.Results that gives the point) and IsBest. H.Info holds
-    %   Layout ("line", "heatmap" or "scatter"), Parameters, Summarised,
-    %   LogScale, Scoring, Direction, BestIndex, BestParameters,
-    %   BestScore, BestFoldSD, NumCandidates, NumFailed and, for heatmaps,
-    %   Grid (score per cell, one row per value of the second parameter),
-    %   GridX and GridY.
+    %   of RESULT.Results that gives the point) and IsBest, true for the
+    %   drawn setting that holds the chosen candidate. After a search with
+    %   ScoreTolerance the chosen candidate need not have the best score of
+    %   its setting: the point shows that best score, the card gives the
+    %   score of the chosen candidate as well, and H.Info.ChosenIsDrawn is
+    %   false.
+    %
+    %   H.Info holds Layout ("line", "heatmap" or "scatter"), Parameters,
+    %   Summarised, LogScale, Scoring, Direction, BestIndex, ChosenIsDrawn,
+    %   BestParameters, BestScore, BestFoldSD, NumCandidates, NumFailed and,
+    %   for heatmaps, Grid (score per cell, one row per value of the second
+    %   parameter), GridX and GridY.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -109,9 +116,9 @@ function h = tuning(result, data, options)
     % ---- best score over the summarised parameters, per drawn setting
     scores = sc.Scores;
     best = result.BestIndex;
-    key = drawn(1).Text;
+    key = drawn(1).Key;
     if numel(drawn) > 1
-        key = key + char(31) + drawn(2).Text;
+        key = key + char(31) + drawn(2).Key;
     end
     [~, ~, groupOf] = unique(key, 'stable');
     count = max(groupOf);
@@ -129,6 +136,11 @@ function h = tuning(result, data, options)
             representative(g) = rows(at);
         end
     end
+    bestGroup = groupOf(best);
+    if scores(best) == scores(representative(bestGroup))
+        representative(bestGroup) = best;   % the chosen one of equal scores
+    end
+    chosenIsDrawn = representative(bestGroup) == best;
     value = scores(representative);
     spread = foldSpread(t);
     sd = spread(representative);
@@ -160,7 +172,7 @@ function h = tuning(result, data, options)
             end
         end
     end
-    bestPosition = positions(groupOf(best), :);
+    bestPosition = positions(bestGroup, :);
     bestScore = scores(best);
 
     layout = "line";
@@ -193,7 +205,7 @@ function h = tuning(result, data, options)
                 graphics.ErrorBars = errorbar(ax, x(keep), y(keep), sd(order(keep)), ...
                     'LineStyle', 'none', 'Color', tab(1, :), 'CapSize', 4, 'HandleVisibility', 'off');
             end
-            graphics.Best = plot(ax, bestPosition(1), bestScore, 'o', 'MarkerSize', 13, ...
+            graphics.Best = plot(ax, bestPosition(1), value(bestGroup), 'o', 'MarkerSize', 13, ...
                 'MarkerEdgeColor', [0.15 0.15 0.15], 'LineWidth', 1.6, 'HandleVisibility', 'off');
             setTicks(ax, 'x', tickValues{1}, tickText{1}, ~drawn(1).IsNumeric);
             if isLog(1)
@@ -289,9 +301,7 @@ function h = tuning(result, data, options)
     if isfinite(bestSD)
         scoreText = scoreText + " ± " + patworks.plot.internal.formatValue(bestSD) + " (fold SD)";
     end
-    if sc.Label ~= sc.Name && strlength(units) > 0
-        scoreText = scoreText + " " + units;
-    end
+    scoreText = scoreText + sc.UnitText;
     otherText = strings(0, 1);
     if ~isempty(summarised)
         pieces = strings(1, numel(summarised));
@@ -300,6 +310,11 @@ function h = tuning(result, data, options)
             pieces(j) = summarised(j) + " = " + column.Text(best);
         end
         otherText = "with " + strjoin(pieces, ", ");
+        if ~chosenIsDrawn
+            drawnText = patworks.plot.internal.formatValue(value(bestGroup)) + sc.UnitText;
+            otherText(2, 1) = "Point drawn: best over " + strjoin(summarised, ", ") + ...
+                ", " + sc.Name + " " + drawnText;
+        end
     end
     if layout ~= "heatmap"
         graphics.Metrics = patworks.plot.internal.card(ax, ...
@@ -332,6 +347,9 @@ function h = tuning(result, data, options)
         end
         if layout == "heatmap"
             pieces(end+1) = "chosen " + strjoin(bestText, ", ") + ": " + scoreText;
+            if ~chosenIsDrawn && ~isempty(summarised)
+                pieces(end) = pieces(end) + " (cell: best, " + drawnText + ")";
+            end
         end
         subtitleText = strjoin(pieces, "  ·  ");
     end
@@ -345,7 +363,7 @@ function h = tuning(result, data, options)
     end
     fixed = numel(chosen) + (1:4);   % rename these, never the parameter names
     names = matlab.lang.makeUniqueStrings([chosen, "Score", "StdScore", "Candidate", "IsBest"], fixed);
-    data = table(variables{:}, value(order), sd(order), rows, rows == best, ...
+    data = table(variables{:}, value(order), sd(order), rows, groupOf(rows) == bestGroup, ...
         'VariableNames', cellstr(names));
     bestParameters = t.Parameters{best};
     if isfield(result, 'BestParameters')
@@ -358,6 +376,7 @@ function h = tuning(result, data, options)
     info.Scoring = sc.Metric;
     info.Direction = sc.Direction;
     info.BestIndex = best;
+    info.ChosenIsDrawn = chosenIsDrawn;
     info.BestParameters = bestParameters;
     info.BestScore = bestScore;
     info.BestFoldSD = bestSD;

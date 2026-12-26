@@ -15,7 +15,7 @@ template = patworks.Pipeline({patworks.preprocessing.SavGol(Window=11, PolyOrder
 model = fit(template, cal);
 %%
 %[text] ## 2. Which beers are unusual, and in what way?
-%[text] Every beer is projected onto the model. $T^2$ (horizontal) measures how far its scores lie from the centre of the calibration scores, in units of their spread: an extreme but well-described beer. $Q$ (vertical) is the squared residual left after the model has reconstructed the spectrum: something the model has not seen. The dashed 95 % limits are estimated from the calibration beers, so about 2 of 40 calibration beers are expected above each limit by chance alone. Test beers above the $Q$ limit deserve a look before their predictions are trusted.
+%[text] Every beer is projected onto the model. $T^2$ (horizontal) measures how far its scores lie from the centre of the calibration scores, in units of their spread: an extreme but well-described beer. $Q$ (vertical) is the squared residual left after the model has reconstructed the spectrum: something the model has not seen. The dashed 95 % limits are set on the calibration beers and are meant for new beers. A calibration beer helped to set them, so it lies above a limit by chance less often than one time in twenty (above the $T^2$ line about one time in a hundred with 40 beers and 4 LVs). A calibration beer beyond a line therefore deserves the same look as a test beer. The 95 % $T^2$ limit for the calibration beers themselves is lower and is returned as `outlierPlot.Info.T2CalibrationLimit`. Test beers above the $Q$ limit deserve a look before their predictions are trusted.
 outlierPlot = patworks.plot.outlierMap(model, d, ColorBy="role");
 outlierPlot.Info.Quadrants
 %%
@@ -46,7 +46,7 @@ learnResult = struct('Name', "beerInfluenceDiagnostics", 'Status', "passed", ...
 %[text] ## Recap
 %[text] - Hotelling $T^2$ flags samples that are extreme but well described by the model; the Q residual flags spectral structure the model does not describe.
 %[text] - Cook's distance also uses the reference values and exists only for calibration samples: it measures how much the fitted values move when one sample is left out, and the 4/n line is a screening rule, not a test.
-%[text] - With 95 % limits estimated from the calibration samples, about one calibration sample in twenty is expected above each limit by chance alone.
+%[text] - The 95 % limits are set on the calibration samples and meant for new ones: a calibration sample lies above a limit by chance less often than one time in twenty (above the $T^2$ line of this map about one time in a hundred), so calibration samples beyond a line deserve a look too.
 %[text] - Q contributions show where in the spectrum a sample differs, and an unusual spectrum is not the same as a large prediction error; diagnostics say where to look, not what to delete.
 %%
 %[text] ## Try this

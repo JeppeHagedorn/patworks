@@ -7,6 +7,7 @@ function [X, T] = latentInput(model, estimator, d)
     %   step) for it: transformLatent when the model has it (PCA: never
     %   whitened), else transform.
     X = d.X;
+    model = patworks.internal.unnestModel(model);
     if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
         X = model.transformThrough(d, numel(model.Steps) - 1);
     end

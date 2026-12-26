@@ -66,10 +66,11 @@ function fig = plotResidualControlChart(r,options)
     hNeg=plot(cs,r.Row,r.CUSUMNegative(:,j),'-.','Color',colors(3,:),'LineWidth',1.6,'DisplayName','Negative CUSUM');
     patworks.plotting.internal.attachDataTips(hPos,{'Residual',r.Residual(:,j)},XLabel='Observation',YLabel='CUSUM+');
     patworks.plotting.internal.attachDataTips(hNeg,{'Residual',r.Residual(:,j)},XLabel='Observation',YLabel='CUSUM-');
-    yline(cs,r.DecisionInterval,'--','Color',threshRgb,'LineWidth',1.3,'DisplayName','Decision limits');
-    yline(cs,-r.DecisionInterval,'--','Color',threshRgb,'LineWidth',1.3,'HandleVisibility','off');
+    limitUpper=yline(cs,r.DecisionInterval,'--','Color',threshRgb,'LineWidth',1.3,'DisplayName','Decision limits');
+    limitLower=yline(cs,-r.DecisionInterval,'--','Color',threshRgb,'LineWidth',1.3,'HandleVisibility','off');
     markSignals(cs,r.Row,r.CUSUMPositive(:,j),r.CUSUMPositive(:,j)>r.DecisionInterval,threshRgb);
     markSignals(cs,r.Row,r.CUSUMNegative(:,j),r.CUSUMNegative(:,j)<-r.DecisionInterval,threshRgb);
+    patworks.plotting.internal.includeInLimits(cs,[limitUpper; limitLower]);
     ylabel(cs,'Standardized CUSUM','FontName',S.FontName);
     xlabel(cs,'Observation in monitoring order','FontName',S.FontName);
     patworks.plotting.internal.enableInteractiveLegend(cs,'Location','best');

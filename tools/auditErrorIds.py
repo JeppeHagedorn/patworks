@@ -115,6 +115,10 @@ SITE_AREA = {
     ("+app/+internal/studyHash.m", "HashBackendUnavailable"): (
         "io",
         "shares handoffFileHash's backend identifiers so one catch covers both"),
+    ("+inspector/PLSInspector.m", "SingularScores"): (
+        "outliers",
+        "the stable-component path of the regression diagnostics raises the "
+        "identifier of the detectors it stands in for, so one catch covers both"),
 }
 
 # Files that only list identifiers raised elsewhere.

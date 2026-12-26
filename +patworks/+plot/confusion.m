@@ -6,7 +6,8 @@ function h = confusion(model, data, options)
     %   (D.classLabels(): Samples.Class, or the column named by ClassColumn)
     %   holds the true classes. Rows are true classes, columns predicted classes;
     %   each cell shows the count and the row percentage (the share of that
-    %   true class), coloured by row percentage on viridis. Samples that a
+    %   true class), coloured by row percentage on viridis. A share that only
+    %   rounds to 0 or 100 reads "<1 %" or ">99 %". Samples that a
     %   strict SIMCA model assigns to no class appear in a "Not assigned"
     %   column.
     %
@@ -88,7 +89,7 @@ function h = confusion(model, data, options)
                 color = [0.1 0.1 0.1];   % viridis is light at the top end
             end
             graphics.Text(i, j) = text(ax, j, i, {sprintf('%d', round(counts(i, j))), ...
-                sprintf('%.0f %%', percent(i, j))}, ...
+                shareText(percent(i, j))}, ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                 'Color', color, 'FontName', S.FontName, 'FontSize', S.AnnotationFontSize + 1, ...
                 'Interpreter', 'none');
@@ -114,3 +115,14 @@ function h = confusion(model, data, options)
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
 end
 
+function text = shareText(percent)
+    % Whole percent; "0 %" and "100 %" are kept for exactly none and all.
+    whole = round(percent);
+    if percent > 0 && whole == 0
+        text = '<1 %';
+    elseif percent < 100 && whole == 100
+        text = '>99 %';
+    else
+        text = sprintf('%d %%', whole);
+    end
+end

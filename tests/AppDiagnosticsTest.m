@@ -78,7 +78,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             pick = randperm(RandStream("mt19937ar", "Seed", 2300), numel(calRows), 8);
             expected = patworks.explain.permutationShapley(fitted, d.X(row, :), d.X(calRows(sort(pick)), :), ...
                 VariableGroups=groups, VariableGroupNames=names, NumPermutations=4, Seed=2300, ...
-                Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
+                Metadata=axisOf(d), MaxEvaluations=200000);
             testCase.verifyTrue(isequaln(r.Shapley{1}, expected));
             testCase.verifyEqual(r.Shapley{1}.BaseValue + sum(r.Shapley{1}.Values), r.Table.Predicted(row), ...
                 AbsTol=1e-8);
@@ -143,6 +143,162 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(apply(r.Curation, d).NumSamples, d.NumSamples - 2);
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, ...
                 curation=curation));
+        end
+
+        function flagsOfARestoreFollowTheirScans(testCase)
+            % Flags of a Restore reopened on other rows (flag, review in
+            % Data, refit, reopen) name the scans that were flagged, never
+            % the scans that have their row numbers now.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.flag([3 5], "check the cuvette");
+            r = app.result();
+            same = testCase.launch(fitted, d, Restore=r.Restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Flags, r.Flags);
+
+            % Another scan (row 1) went out meanwhile: rows 3 and 5 are 2 and 4 now.
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            moved = testCase.launch(plsOn(d, curation), d, Curation=curation, Restore=r.Restore);
+            testCase.verifyEqual(moved.Restored, "state");
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+            testCase.verifyEqual(moved.Flags.SampleID, r.Flags.SampleID);
+            testCase.verifyEqual(moved.Flags.Occurrence, r.Flags.Occurrence);
+            testCase.verifyEqual(moved.Flags.Reason, r.Flags.Reason);
+            testCase.verifyFalse(contains(string(moved.Status), "dropped"));
+            again = moved.result();
+            testCase.verifyEqual(again.Curation, curation.excludeRows(d, [3 5], Reason=r.Flags.Reason));
+            testCase.verifyEqual(decisions(again), runScript(moved.generateCode(), ...
+                fitted=plsOn(d, curation), data=d, curation=curation));
+
+            % The flagged scans went out: no flag is left, and the bar says so.
+            gone = testCase.launch(plsOn(d, r.Curation), d, Curation=r.Curation, Restore=r.Restore);
+            testCase.verifyEqual(gone.Restored, "state");
+            testCase.verifyEqual(height(gone.Flags), 0);
+            testCase.verifyEqual(gone.result().Curation, r.Curation);
+            testCase.verifySubstring(string(gone.Status), "2 flag(s) dropped");
+
+            % Two scans per SampleID: the scan is counted over the original data.
+            twice = twoScansEach(d);
+            app = testCase.launch(plsOn(twice, patworks.Curation()), twice);
+            app.flag([2 3], "odd");
+            curation = patworks.Curation().excludeRows(twice, 1, Reason="failed scan");
+            moved = testCase.launch(plsOn(twice, curation), twice, Curation=curation, ...
+                Restore=app.result().Restore);
+            testCase.verifyEqual(moved.Flags.Row, [1; 2]);
+            testCase.verifyEqual(moved.Flags.SampleID, ["S1"; "S2"]);
+            testCase.verifyEqual(moved.Flags.Occurrence, [2; 1]);
+        end
+
+        function flagsOfAnOlderRestoreNeverMoveToAnotherScan(testCase)
+            % A Restore of 1.2.0 holds its flags by row number only. The
+            % SampleIDs of its sample table find them again when every
+            % SampleID has one scan; with replicate scans they are kept on
+            % the same rows only, and otherwise dropped.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            app = testCase.launch(fitted, d);
+            app.flag([3 5], "check the cuvette");
+            flags = app.Flags;
+            older = withoutFlagKeys(app.result().Restore);
+            other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1)), d, ...
+                Restore=older);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Flags.Row, [3; 5]);
+            moved = testCase.launch(plsOn(d, curation), d, Curation=curation, Restore=older);
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+            testCase.verifyEqual(moved.Flags.SampleID, flags.SampleID);
+            testCase.verifyEqual(moved.Flags.Reason, flags.Reason);
+
+            % Replicate scans: the same rows keep their flags, other rows lose them.
+            twice = twoScansEach(d);
+            curation = patworks.Curation().excludeRows(twice, 1, Reason="failed scan");
+            app = testCase.launch(plsOn(twice, patworks.Curation()), twice);
+            app.flag([2 3], "odd");
+            older = withoutFlagKeys(app.result().Restore);
+            calTwice = twice.role("calibration");
+            other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), calTwice, calTwice.Y(:, 1)), ...
+                twice, Restore=older);
+            testCase.verifyEqual(other.Flags.Row, [2; 3]);
+            moved = testCase.launch(plsOn(twice, curation), twice, Curation=curation, Restore=older);
+            testCase.verifyEqual(height(moved.Flags), 0);
+            testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+
+            % A curation that left one scan per SampleID, reopened on every
+            % scan: which scan was meant is not known.
+            oneEach = patworks.Curation().excludeRows(twice, 1:2:twice.NumSamples);
+            app = testCase.launch(plsOn(twice, oneEach), twice, Curation=oneEach);
+            app.flag([2 4], "odd");
+            every = testCase.launch(plsOn(twice, patworks.Curation()), twice, ...
+                Restore=withoutFlagKeys(app.result().Restore));
+            testCase.verifyEqual(height(every.Flags), 0);
+            testCase.verifySubstring(string(every.Status), "2 flag(s) dropped");
+
+            % A model without a sample table kept no SampleIDs: its older
+            % Restore loses the flags, a Restore with the keys does not.
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            curated = apply(curation, d).role("calibration");
+            app = testCase.launch(fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1)), d);
+            app.flag([3 5], "odd");
+            restore = app.result().Restore;
+            refitted = fit(patworks.regression.LSSVM(Gamma=10), curated, curated.Y(:, 1));
+            moved = testCase.launch(refitted, d, Curation=curation, Restore=withoutFlagKeys(restore));
+            testCase.verifyEqual(height(moved.Flags), 0);
+            testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+            moved = testCase.launch(refitted, d, Curation=curation, Restore=restore);
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+        end
+
+        function flagsOfAMatrixAreDroppedWhenItsRowsChange(testCase)
+            % The SampleIDs of a matrix are its row numbers: with a row
+            % removed they name other scans, so no flag is taken over. The
+            % same matrix with a Curation keeps its numbers.
+            d = patworks.datasets.load("beer");
+            X = d.X;
+            y = d.Y(:, 1);
+            model = patworks.regression.PLS(NumComponents=4);
+            app = testCase.launch(fit(model, X, y), X, y);
+            app.flag([3 5], "check the cuvette");
+            restore = app.result().Restore;
+            curation = patworks.Curation().excludeRows(patworks.SpectralData(X, Y=y), 1, Reason="air bubble");
+            fewer = fit(model, X(2:end, :), y(2:end));
+            for saved = {restore, withoutFlagKeys(restore)}   % as now, and as 1.2.0 wrote it
+                other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), X, y), X, y, ...
+                    Restore=saved{1});
+                testCase.verifyEqual(other.Restored, "state");
+                testCase.verifyEqual(other.Flags.Row, [3; 5]);
+                testCase.verifyFalse(contains(string(other.Status), "dropped"));
+
+                moved = testCase.launch(fewer, X(2:end, :), y(2:end), Restore=saved{1});
+                testCase.verifyEqual(moved.Restored, "state");
+                testCase.verifyEqual(height(moved.Flags), 0);
+                testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+
+                curated = testCase.launch(fewer, X, y, Curation=curation, Restore=saved{1});
+                testCase.verifyEqual(curated.Flags.Row, [2; 4]);
+                testCase.verifyEqual(curated.Flags.SampleID, ["3"; "5"]);
+                testCase.verifyEqual(curated.Flags.Reason, repmat("check the cuvette", 2, 1));
+            end
+        end
+
+        function aRestoreThatIsNotUsedSaysOnlyWhy(testCase)
+            % A Restore the window cannot apply (a selected row above the
+            % rows of now) opens as usual: the status bar gives that
+            % reason, not a count of flags that were never taken.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.flag(1, "odd");
+            restore = app.result().Restore;
+            restore.Fields = rmfield(restore.Fields, {'SelectedIDs', 'SelectedScans', 'FlagIDs', 'FlagScans'});
+            restore.State.Selected = d.NumSamples;
+            restore.State.Selection = d.NumSamples;
+            fewer = d.rows(2:d.NumSamples);
+            opened = testCase.launch(plsOn(fewer, patworks.Curation()), fewer, Restore=restore);
+            testCase.verifyEqual(opened.Restored, "no");
+            testCase.verifySubstring(string(opened.Status), "Not reopened as it was");
+            testCase.verifyFalse(contains(string(opened.Status), "dropped"));
+            testCase.verifyEqual(height(opened.Flags), 0);
         end
 
         function pcrHasTheTriageOfItsPCAPart(testCase)
@@ -330,6 +486,279 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
+        function defaultTemplateKeepsTheFittedKernelScale(testCase)
+            % Without Model= the cross-validation refits the fitted model:
+            % a KernelScale given as a number stays that number, "auto" is
+            % chosen again in every fold.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            given = patworks.regression.LSSVM(Gamma=100, KernelScale=3.2);
+            automatic = patworks.regression.LSSVM(Gamma=100);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            other = patworks.modelSelection.crossValidate(automatic, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.assertGreaterThan(abs(expected.Score - other.Score), 1e-6);
+            testCase.verifyEqual(r.CV.Score, expected.Score, RelTol=1e-12);
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, RelTol=1e-12);
+            testCase.verifySubstring(string(app.generateCode()), "KernelScale=3.2");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, splits=splits));
+
+            fitted = fit(automatic, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            app.runCrossValidation();
+            testCase.verifyEqual(app.result().CV.Score, other.Score, RelTol=1e-12);
+            testCase.verifyFalse(contains(string(app.generateCode()), "KernelScale"));
+
+            iris = irisWithTest();
+            cal = iris.role("calibration");
+            y = string(cal.classLabels());
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            given = patworks.classification.SVMDA(Kernel="rbf", KernelScale=0.2, NJobs=1);
+            automatic = patworks.classification.SVMDA(Kernel="rbf", NJobs=1);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, iris, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, ...
+                Scoring="accuracy", NJobs=1);
+            other = patworks.modelSelection.crossValidate(automatic, cal, y, Splits=splits, ...
+                Scoring="accuracy", NJobs=1);
+            testCase.assertNotEqual(expected.OutOfFoldPredictions, other.OutOfFoldPredictions);
+            testCase.verifyEqual(r.CV.Score, expected.Score, RelTol=1e-12);
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, expected.OutOfFoldPredictions);
+            testCase.verifySubstring(string(app.generateCode()), "KernelScale=0.2");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=iris, splits=splits));
+        end
+
+        function defaultTemplateHasEverySettingOfTheFittedModel(testCase)
+            % Without Model= the cross-validation refits the model on screen:
+            % options the app catalogue does not show are kept too.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            lssvm = patworks.regression.LSSVM(Gamma=100, Kernel="polynomial", KernelScale=20, Degree=2, Coef0=0.5);
+            testCase.verifyDefaultCV(patworks.regression.PLS(NumComponents=3, Algorithm="simpls", StoreCovariance=true), ...
+                cal, y, d, splits, ["Algorithm=""simpls""" "StoreCovariance=true"]);
+            cv = testCase.verifyDefaultCV(lssvm, cal, y, d, splits, ...
+                ["Kernel=""polynomial""" "KernelScale=20" "Degree=2" "Coef0=0.5"]);
+            other = patworks.modelSelection.crossValidate(patworks.regression.LSSVM(Gamma=100, Kernel="polynomial"), ...
+                cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyGreaterThan(abs(cv.Score - other.Score), 1e-6);
+            testCase.verifyDefaultCV(patworks.regression.KNN(NumNeighbors=3, Distance="mahalanobis", Regularization=0.2), ...
+                cal, y, d, splits, ["Distance=""mahalanobis""" "Regularization=0.2"]);
+
+            iris = irisWithTest();
+            cal = iris.role("calibration");
+            y = string(cal.classLabels());
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            testCase.verifyDefaultCV(patworks.classification.SVMDA(Kernel="polynomial", KernelScale=2, Degree=2, ...
+                Coef0=0.5, ClassWeights=[1 5 1], NJobs=1), cal, y, iris, splits, ...
+                ["Kernel=""polynomial""" "KernelScale=2" "Degree=2" "Coef0=0.5" "ClassWeights=[1, 5, 1]"]);
+            % One component count per class, and the rule that rejects no sample.
+            cv = testCase.verifyDefaultCV(patworks.classification.SIMCA(NumComponents=[1 2 3], ...
+                PredictionRule="mostprobable"), cal, y, iris, splits, ...
+                ["NumComponents=[1, 2, 3]" "PredictionRule=""mostprobable"""]);
+            other = patworks.modelSelection.crossValidate(patworks.classification.SIMCA(NumComponents=[1 2 3]), ...
+                cal, y, Splits=splits, Scoring="accuracy", NJobs=1);
+            testCase.verifyNotEqual(cv.OutOfFoldPredictions, other.OutOfFoldPredictions);
+        end
+
+        function everyConstructorOptionReachesTheTemplate(testCase)
+            % fromFitted keeps every option of every catalogue class. The
+            % option names are read here from the constructor's own arguments
+            % block: an option added to a class fails this test until a
+            % value of it that is not the default is given below.
+            C = patworks.app.internal.EstimatorCatalogue;
+            R = struct('PLS', {{patworks.regression.PLS(NumComponents=3, Scale=true, Algorithm="dspls", ...
+                    DType="single", MissingY="omit", StoreCovariance=true, MissingX="em", MaxIterations=77, ...
+                    Tolerance=1e-6)}}, ...
+                'PCR', {{patworks.regression.PCR(NumComponents=3, FitIntercept=false, Scale=true, NJobs=1)}}, ...
+                'LSSVM', {{patworks.regression.LSSVM(Gamma=1/3, Kernel="sigmoid", KernelScale=4.5, Degree=2, ...
+                    Coef0=-0.3, Scale=false, CacheSizeMB=64)}}, ...
+                'KNN', {{patworks.regression.KNN(NumNeighbors=3, Distance="mahalanobis", ...
+                    DistanceWeight="inverse", Scale=true, Regularization=0.2)}});
+            K = struct('PLSDA', {{patworks.classification.PLSDA(NumComponents=3, Scale=true, Algorithm=2, ...
+                    DType="single", MissingX="em", MaxIterations=77, Tolerance=1e-6)}}, ...
+                'SIMCA', {{patworks.classification.SIMCA(NumComponents=[1 2 3], Scale=true, Confidence=0.9, ...
+                    Rule="q", PredictionRule="mostprobable", NJobs=2)}}, ...
+                'SVMDA', {{patworks.classification.SVMDA(Kernel="sigmoid", KernelScale=2.5, Degree=2, ...
+                    Coef0=-0.5, BoxConstraint=3, Scale=false, Tolerance=1e-4, MaxIterations=5000, ...
+                    CacheSizeMB=64, ClassWeights=[1; 2.5; 3], Probability=true, Seed=7, Solver="wss2", NJobs=2), ...
+                    patworks.classification.SVMDA(Type="nu", Nu=0.3), ...
+                    patworks.classification.SVMDA(ClassWeights="balanced")}}, ...
+                'KNN', {{patworks.classification.KNN(NumNeighbors=3, Distance="mahalanobis", ...
+                    DistanceWeight="inverse", Scale=true, Regularization=0.2)}});
+            entries = [C.entries("regression"), C.entries("classification")];
+            for entry = entries
+                models = R;
+                if entry.Task == "classification"
+                    models = K;
+                end
+                testCase.assertTrue(isfield(models, entry.Name), "Add a model of " + entry.Class);
+                models = models.(entry.Name);
+                options = constructorOptions(entry.Class);
+                testCase.assertGreaterThan(numel(options), 3, entry.Class);
+                standard = feval(char(entry.Class));
+                covered = false(size(options));
+                for k = 1:numel(models)
+                    [model, text] = C.fromFitted(entry, models{k});
+                    testCase.verifyTrue(isequaln(model, models{k}), entry.Class);
+                    testCase.verifyTrue(isequaln(eval(text), models{k}), text);
+                    for o = 1:numel(options)
+                        covered(o) = covered(o) || ~isequaln(models{k}.(options(o)), standard.(options(o)));
+                    end
+                end
+                testCase.verifyEmpty(options(~covered), entry.Class);
+                % The defaults write the settings the catalogue shows only.
+                [model, text] = C.fromFitted(entry, standard);
+                testCase.verifyTrue(isequaln(model, standard), entry.Class);
+                testCase.verifyEqual(count(text, "="), ...
+                    1 + numel(entry.Settings) + numel(fieldnames(entry.Fixed)), text);
+            end
+        end
+
+        function anotherRecipeThanTheFittedOneIsNotCrossValidated(testCase)
+            % The recipe is refitted in every fold, so its settings must be
+            % those of the fitted steps; the window says which one is not.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            recipeOf = @(window) patworks.Pipeline({patworks.preprocessing.PQN(), ...
+                patworks.preprocessing.SavGol(Window=window, PolyOrder=2)});
+            pls = patworks.regression.PLS(NumComponents=3);
+            given = patworks.Pipeline([recipeOf(11).Steps, {pls}]);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, d, Recipe=recipeOf(15), Splits=splits);
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:NoCV');
+            button = control(app, 'RunCV');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(button.Tooltip), "step 2, SavGol: another Window");
+            testCase.verifyEmpty(app.result().CV);
+            % The fitted recipe is taken, although PQN has learned its Reference.
+            testCase.assertNotEmpty(fitted.Steps{1}.Reference);
+            app = testCase.launch(fitted, d, Recipe=recipeOf(11), Splits=splits);
+            app.runCrossValidation();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyTrue(isequaln(app.result().CV, expected));
+            % The steps of a nested Pipeline are steps of the model as well.
+            snv = patworks.Pipeline({patworks.preprocessing.SNV()});
+            nested = patworks.Pipeline({patworks.Pipeline([snv.Steps, {pls}])});
+            fitted = fit(nested, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:NoCV');
+            app = testCase.launch(fitted, d, Recipe=snv, Splits=splits);
+            app.runCrossValidation();
+            expected = patworks.modelSelection.crossValidate(nested, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(app.result().CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, RelTol=1e-12);
+            % A model without steps has no recipe.
+            bare = fit(pls, cal, y);
+            testCase.verifyError(@() patworks.app.Diagnostics(bare, d, Recipe=snv, Visible="off"), ...
+                'patworks:app:RecipeMismatch');
+        end
+
+        function everyInputOfARecipeStepIsCompared(testCase)
+            % Inputs that are not in the option list of a step, or are stored
+            % under another name, are settings of the recipe as well.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            pls = patworks.regression.PLS(NumComponents=3);
+            baseline = @(indices) patworks.preprocessing.PolynomialBaseline(Order=2, Indices=indices);
+            spline = @(indices) patworks.preprocessing.SplineBaseline(Indices=indices);
+            pqn = @(reference) patworks.preprocessing.PQN(Reference=reference);
+            recursive = @(threshold) patworks.featureSelection.RecursivePLSSelector(MaxIterations=2, Threshold=threshold);
+            vip = @(count) patworks.featureSelection.VIPSelector(fit(patworks.regression.PLS(NumComponents=count), cal.X, y));
+            scaled = @(factor) patworks.adaptation.MetadataFunctionTransformer(Func=@(x) x * factor);
+            branch = @(factor) patworks.compose.ColumnTransformer({"scaled", scaled(factor), "all"});
+            p = cal.NumVariables;
+            % Fitted step, step of the recipe, what the window names.
+            cases = {baseline([1 300 600 p]), baseline([1 100 200 300]), "PolynomialBaseline: another Indices"; ...
+                spline([1 300 600 p]), spline([1 100 600 p]), "SplineBaseline: another Indices"; ...
+                pqn(mean(cal.X, 1)), pqn(cal.X(1, :)), "PQN: another ReferenceSpectrum"; ...
+                pqn(mean(cal.X, 1)), pqn([]), "PQN: another ReferenceSpectrum"; ...
+                recursive(0.01), recursive(0.2), "RecursivePLSSelector: another Threshold"; ...
+                vip(3), vip(1), "VIPSelector: another "; ...
+                scaled(2), scaled(3), "MetadataFunctionTransformer: another Func"; ...
+                branch(2), branch(3), "ColumnTransformer: another Branches"};
+            for k = 1:size(cases, 1)
+                fitted = fit(patworks.Pipeline({cases{k, 1}, pls}), cal, y);
+                app = testCase.launch(fitted, d, Recipe=patworks.Pipeline(cases(k, 2)), Splits=splits);
+                button = control(app, 'RunCV');
+                testCase.verifyEqual(string(button.Enable), "off", cases{k, 3});
+                testCase.verifySubstring(string(button.Tooltip), "step 1, " + cases{k, 3});
+            end
+            % The same recipe written twice is the same: its two function
+            % handles have one text and captured one value.
+            same = {scaled(2), scaled(2); branch(2), branch(2); baseline([1 300 600 p]), baseline([1 300 600 p])};
+            for k = 1:size(same, 1)
+                given = patworks.Pipeline({same{k, 1}, pls});
+                app = testCase.launch(fit(given, cal, y), d, Recipe=patworks.Pipeline(same(k, 2)), Splits=splits);
+                app.runCrossValidation();
+                expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(app.result().CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, ...
+                    class(same{k, 1}), RelTol=1e-12);
+            end
+        end
+
+        function aSchemaFirstPipelineHasEveryView(testCase)
+            % A leading FeatureSchema fitted on data with axis units
+            % requires them again: every view and explanation gets them. On
+            % the calibration axis the schema changes nothing, so the same
+            % Pipeline without it is the reference.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            testCase.assertGreaterThan(strlength(d.AxisUnits), 0);
+            pls = patworks.regression.PLS(NumComponents=4);
+            fitted = fit(patworks.Pipeline({patworks.io.FeatureSchema(), patworks.preprocessing.SNV(), pls}), cal);
+            plain = fit(patworks.Pipeline({patworks.preprocessing.SNV(), pls}), cal);
+            testCase.assertTrue(isfield(fitted.Steps{1}.Schema, 'XAxisUnits'));
+            app = testCase.launch(fitted, d);
+            reference = testCase.launch(plain, d);
+            testCase.verifyTrue(isequaln(app.Table, reference.Table));
+            row = find(app.Table.Training, 1) + 4;
+            for each = [app, reference]
+                each.selectSample(row);
+                each.setExplain("Intervals", 4);
+                each.setExplain("Repeats", 2);
+                each.setExplain("Permutations", 2);
+                each.setExplain("Background", 4);
+            end
+            for kind = ["spectrum" "qcontrib" "t2contrib" "lvpath" "inner" "cookspath" "spectra"]
+                app.showDrill(kind);
+                reference.showDrill(kind);
+                prompt = control(app, 'DrillPrompt');
+                testCase.verifyEqual(string(prompt.Visible), "off", kind + ": " + string(prompt.String));
+                testCase.verifyEqual(drawnLines(app), drawnLines(reference), kind);
+            end
+            for kind = ["williams" "t2q" "cooks" "scores"]
+                app.showMap(kind);
+                testCase.verifyEqual(app.Views.Map.Prompt, "", kind);
+            end
+            for each = [app, reference]
+                each.computeImportance();
+                each.computeShapley();
+                each.computeEffects();
+            end
+            r = app.result();
+            expected = reference.result();
+            testCase.verifyEqual(r.Importance.MeanImportance, expected.Importance.MeanImportance, AbsTol=1e-12);
+            testCase.verifyEqual(r.Shapley{1}.Values, expected.Shapley{1}.Values, AbsTol=1e-12);
+            testCase.verifyEqual(r.ALE.Effects, expected.ALE.Effects, AbsTol=1e-12);
+            testCase.verifySubstring(string(app.generateCode()), "rmfield(data.metadata(), ""SampleIDs"")");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            app.setMethod("refit");
+            T = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            testCase.verifyTrue(isequaln(app.Table, T));
+        end
+
         function kernelAndTreeModelsShowTheirParameters(testCase)
             % Tier 1 and 3 for models without latent variables.
             [d, ~] = beerPLS();
@@ -434,6 +863,57 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(machines, 'ModelText').Text), "binary machines");
         end
 
+        function nestedPipelineShowsTheFlatModel(testCase)
+            % Pipeline({SNV, Pipeline({SavGol, PLS})}) is the model
+            % Pipeline({SNV, SavGol, PLS}): the same views, tables and code.
+            d = denseSpectra(40, 60);
+            cal = d.role("calibration");
+            snv = patworks.preprocessing.SNV();
+            savgol = patworks.preprocessing.SavGol(Window=7, PolyOrder=2, Derivative=1);
+            pls = patworks.regression.PLS(NumComponents=3);
+            recipe = patworks.Pipeline({snv, savgol});
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=4);
+            flat = fit(patworks.Pipeline({snv, savgol, pls}), cal);
+            nested = fit(patworks.Pipeline({snv, patworks.Pipeline({savgol, pls})}), cal);
+            reference = testCase.launch(flat, d, Recipe=recipe, Splits=splits);
+            app = testCase.launch(nested, d, Recipe=recipe, Splits=splits);
+            testCase.verifyEqual(app.Available, reference.Available);
+            for window = [reference app]
+                window.selectSample(7);
+            end
+            for map = ["williams" "t2q" "cooks" "scores"]
+                reference.showMap(map);
+                app.showMap(map);
+                testCase.verifyEqual(app.Views.Map.X, reference.Views.Map.X, 'AbsTol', 1e-12, map);
+                testCase.verifyEqual(app.Views.Map.Y, reference.Views.Map.Y, 'AbsTol', 1e-12, map);
+            end
+            for drill = ["spectrum" "spectra" "qcontrib" "t2contrib" "inner" "loadings" "variance" ...
+                    "coefficients" "xweights" "rotations"]
+                reference.showDrill(drill);
+                app.showDrill(drill);
+                testCase.verifyTrue(isequaln(drawnLines(app), drawnLines(reference)), drill);
+            end
+            testCase.verifyEqual(app.summary().Steps, reference.summary().Steps);
+            testCase.verifyEqual(height(app.summary().Steps), 3);
+
+            reference.runCrossValidation();
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifyTrue(isequaln(r.Table, reference.result().Table));
+            testCase.verifyTrue(isequaln(r.Limits, reference.result().Limits));
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, reference.result().CV.OutOfFoldPredictions, AbsTol=1e-12);
+            code = app.generateCode();
+            testCase.verifyEqual(code, reference.generateCode());
+            testCase.verifyTrue(isequaln(decisions(r), ...
+                runScript(code, fitted=nested, data=d, recipe=recipe, splits=splits)));
+
+            % StepNames= names the steps as they are counted.
+            named = testCase.launch(nested, d, StepNames=["scatter" "derivative" "model"]);
+            testCase.verifyEqual(named.summary().Steps.Name, ["scatter"; "derivative"; "model"]);
+            testCase.verifyError(@() patworks.app.Diagnostics(nested, d, StepNames=["scatter" "rest"], ...
+                Visible="off"), 'patworks:app:StepNames');
+        end
+
         function simcaShowsTheContributionsOfOneClassModel(testCase)
             % Item: SIMCA per-class contributions and its class score.
             d = irisWithTest();
@@ -509,7 +989,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             columns = edges(3):edges(4) - 1;
             column = columns(ceil(numel(columns) / 2));
             cal = d.role("calibration");
-            meta = struct("XAxis", d.Axis);
+            meta = axisOf(d);
             testCase.verifyTrue(isequaln(r.PartialDependence, patworks.explain.partialDependence(fitted, ...
                 cal.X, Feature=column, NumGridPoints=5, Metadata=meta, MaxEvaluations=200000)));
             testCase.verifyTrue(isequaln(r.ALE, patworks.explain.accumulatedLocalEffects(fitted, ...
@@ -551,7 +1031,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             [groups, names] = intervals(d, 5);
             expected = patworks.explain.permutationImportance(fitted, d.X(rows, :), r.Table.Reference(rows), ...
                 VariableGroups=groups, VariableGroupNames=names, NumRepeats=3, Seed=2300, ...
-                Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
+                Metadata=axisOf(d), MaxEvaluations=200000);
             testCase.verifyTrue(isequaln(r.Importance, expected));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             % The budget of the whole call is checked before any group.
@@ -764,6 +1244,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Variance.Component, (1:stable).');
             testCase.verifyError(@() app.showComponents([1 stable + 1]), 'patworks:app:Components');
             testCase.verifyEqual(control(app, 'ScoreX').Limits, [1 max(2, stable)]);
+            % The refit Cook's distance is that of the stable components
+            % too, as the call the generated code writes gives it.
+            app.setMethod("refit");
+            [T, limits] = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            testCase.assertTrue(any(isfinite(T.CooksDistance)), 'The refits must keep the stable components.');
+            testCase.verifyTrue(isequaln(app.Table, T));
+            testCase.verifyTrue(isequaln(app.Limits, limits));
+            testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
         function aRestoreFromOlderNumericsDropsItsCaches(testCase)
@@ -1524,6 +2012,49 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(string(control(app, 'Reason').Value), "condensation on window");
         end
 
+        function theReasonBoxFollowsTheStatisticsShown(testCase)
+            % The box holds the statistics of the table shown, so a flag
+            % set with it never quotes the other Cook's distance.
+            [d, fitted] = beerPLS();
+            fixed = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            refit = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            [~, row] = max(abs(log(fixed.CooksDistance ./ refit.CooksDistance)));   % NaN for the test rows
+            fixedText = string(sprintf('Cook''s %.3g (', fixed.CooksDistance(row)));
+            refitText = string(sprintf('Cook''s %.3g (', refit.CooksDistance(row)));
+            testCase.assertNotEqual(fixedText, refitText);
+            app = testCase.launch(fitted, d);
+            box = control(app, 'Reason');
+            app.selectSample(row);
+            testCase.verifySubstring(string(box.Value), fixedText);
+            app.setMethod("refit");
+            testCase.verifySubstring(string(box.Value), refitText);
+            app.setMethod("conditional");
+            testCase.verifySubstring(string(box.Value), fixedText);
+            app.setMethod("refit");
+            button = control(app, 'Flag');
+            button.ButtonPushedFcn(button, []);
+            testCase.verifyEqual(app.result().Flags.Row, row);
+            testCase.verifySubstring(app.result().Flags.Reason, refitText);
+            % The reason of a flag is what it was flagged with.
+            app.setMethod("conditional");
+            testCase.verifySubstring(string(box.Value), refitText);
+
+            % Typed text is kept when only the statistics change.
+            calRows = setdiff(find(fixed.Training), row);
+            app.selectSample(calRows(1));
+            box.Value = 'condensation on window';
+            app.setMethod("refit");
+            testCase.verifyEqual(string(box.Value), "condensation on window");
+            % A flag set or taken back from code shows in the box.
+            app.selectSample(calRows(2));
+            statistics = string(box.Value);
+            testCase.verifySubstring(statistics, "Q/Qlim");
+            app.flag(calRows(2), "bubble");
+            testCase.verifyEqual(string(box.Value), "bubble");
+            app.unflag(calRows(2));
+            testCase.verifyEqual(string(box.Value), statistics);
+        end
+
         function shapleyExplainsTheSelectionUpToItsCap(testCase)
             % Review ui-3: S explains every selected sample (current first),
             % at most 32 rows, and says how many were left out.
@@ -1540,6 +2071,29 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyNumElements(app.result().ShapleyRows, 32);
             testCase.verifySubstring(app.Status, "left out");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
+        end
+
+        function shapleyFollowsASettingAlreadyComputed(testCase)
+            % Back to a Background computed before: its Shapley values come
+            % back without a run, in the result and in the lower plot.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.setExplain("Intervals", 4);
+            app.setExplain("Permutations", 2);
+            app.selectSample(5);
+            app.setExplain("Background", 8);
+            app.computeShapley();
+            first = app.result().Shapley{1};
+            drawn = drawnLines(app);
+            info = app.Graphics.Header.Info;
+            app.setExplain("Background", 16);
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Press Shapley");
+            app.computeShapley();
+            testCase.assertFalse(isequaln(drawnLines(app), drawn), 'Another background gives other values.');
+            app.setExplain("Background", 8);
+            testCase.verifyTrue(isequaln(app.result().Shapley{1}, first));
+            testCase.verifyEqual(drawnLines(app), drawn);
+            testCase.verifyEqual(app.Graphics.Header.Info, info);
         end
 
         function anOldRestoreReopensTheScorePairItShowed(testCase)
@@ -1888,6 +2442,47 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(string(app.Graphics.Legend.Location), "best");
         end
 
+        function modelInputViewsRedrawTheSelectionOnly(testCase)
+            % The model-input views draw every spectrum once; selecting then
+            % changes the selected spectra only (BandDraws), and the picture
+            % is the one a window draws anew in the same state.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            fitted = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            other = testCase.launch(fitted, d);
+            app.showDrill("spectrum");
+            app.selectSample(5);
+            count = app.BandDraws;
+            testCase.assertGreaterThan(count, 0);
+            app.selectSample(6);
+            app.selectSample(7);
+            testCase.verifyEqual(app.BandDraws, count);
+            main = control(app, 'DrillMain');
+            testCase.verifyEqual(main.YData, d.X(7, :));
+            testCase.verifySameAsDrawnAnew(app, other, "spectrum", 7);
+            app.selectSample(0);
+            testCase.verifyEqual(app.BandDraws, count);
+            testCase.verifyTrue(all(isnan(main.YData)));
+            testCase.verifySameAsDrawnAnew(app, other, "spectrum", zeros(0, 1));
+
+            app.showDrill("spectra");
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            app.selectSamples([3 9]);
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            highlight = control(app, 'DrillHighlight');
+            spectra = reshape(highlight.YData, d.NumVariables + 1, []).';
+            testCase.verifyEqual(spectra(:, 1:end - 1), d.X([3 9], :));
+            testCase.verifySameAsDrawnAnew(app, other, "spectra", [3; 9]);
+            app.selectSample(0);
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            testCase.verifyTrue(all(isnan(highlight.YData)));
+            testCase.verifySameAsDrawnAnew(app, other, "spectra", zeros(0, 1));
+            % Another view and back is a full draw.
+            app.showDrill("spectrum");
+            testCase.verifyEqual(app.BandDraws, count + 2);
+        end
+
         function freeDiagnosticScatterOfAnyColumns(testCase)
             % PLSInspector's showDiagnostic: any two numeric columns of the
             % table (or of the samples), coloured by a third (viridis, low
@@ -2055,13 +2650,89 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app = patworks.app.Diagnostics(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
         end
+
+        function cv = verifyDefaultCV(testCase, given, cal, y, data, splits, settings)
+            % The window opened on the fitted GIVEN, without Model=, cross-
+            % validates GIVEN itself, and its code writes SETTINGS.
+            scoring = "rmse";
+            if isstring(y)
+                scoring = "accuracy";
+            end
+            cv = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring=scoring, NJobs=1);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, data, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifyTrue(isequaln(r.CV, cv), class(given));
+            code = string(app.generateCode());
+            for k = 1:numel(settings)
+                testCase.verifySubstring(code, settings(k));
+            end
+            testCase.verifyTrue(isequaln(decisions(r), runScript(code, fitted=fitted, data=data, splits=splits)), ...
+                class(given));
+            again = testCase.launch(fitted, data, Splits=splits, Restore=r.Restore);
+            testCase.verifyTrue(isequaln(again.result().CV, cv), class(given));
+        end
+
+        function verifySameAsDrawnAnew(testCase, app, other, kind, rows)
+            % OTHER selects ROWS with another lower plot shown, then draws
+            % KIND in full: the same lines, legend and limits as in APP.
+            other.showDrill("residualdist");
+            if isempty(rows)
+                other.selectSample(0);
+            else
+                other.selectSamples(rows);
+            end
+            before = other.BandDraws;
+            other.showDrill(kind);
+            testCase.assertEqual(other.BandDraws, before + 1);
+            testCase.verifyEqual(drawnLines(app), drawnLines(other), kind);
+            testCase.verifyEqual(string(app.Graphics.Legend.String), string(other.Graphics.Legend.String), kind);
+            testCase.verifyEqual(app.Axes.Drill.XLim, other.Axes.Drill.XLim, kind);
+            testCase.verifyEqual(app.Axes.Drill.YLim, other.Axes.Drill.YLim, kind);
+            testCase.verifyEqual(app.Graphics.Header.Info, other.Graphics.Header.Info, kind);
+        end
     end
+end
+
+function meta = axisOf(d)
+    % The metadata the window passes with the raw spectra: the axis and its units.
+    meta = rmfield(d.metadata(), 'SampleIDs');
 end
 
 function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function names = constructorOptions(className)
+    % The name-value options of the constructor of CLASSNAME, from the
+    % arguments block in its source.
+    source = fileread(which(char(className)));
+    parts = split(className, ".");
+    pattern = char("function obj = " + parts(end) + "\(options\)\s+arguments(.*?)\n\s+end");
+    block = regexp(source, pattern, 'tokens', 'once');
+    tokens = regexp(block{1}, '(?m)^\s*options\.(\w+)', 'tokens');
+    names = string(cellfun(@(t) t{1}, tokens, 'UniformOutput', false));
+end
+
+function fitted = plsOn(d, curation)
+    % PLS with 4 LV on the calibration rows the curation keeps.
+    cal = apply(curation, d).role("calibration");
+    fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function d = twoScansEach(d)
+    % The same spectra named S1, S1, S2, S2, ...: two scans per SampleID.
+    samples = d.Samples;
+    samples.SampleID = "S" + ceil((1:d.NumSamples).' / 2);
+    d = patworks.SpectralData(d.X, Axis=d.Axis, AxisUnits=d.AxisUnits, Y=d.Y, Samples=samples);
+end
+
+function restore = withoutFlagKeys(restore)
+    % The Restore as 1.2.0 wrote it: flags by row number only.
+    restore.Fields = rmfield(restore.Fields, {'FlagIDs', 'FlagScans', 'OriginalRows'});
 end
 
 function row = sideRow(component)
@@ -2158,6 +2829,7 @@ function out = runScript(code, inputs)
         inputs.data = []
         inputs.curation = []
         inputs.recipe = []
+        inputs.splits = []
         inputs.X = []
         inputs.y = []
     end
@@ -2167,6 +2839,7 @@ function out = runScript(code, inputs)
     data = inputs.data; %#ok<NASGU>
     curation = inputs.curation; %#ok<NASGU>
     recipe = inputs.recipe; %#ok<NASGU>
+    splits = inputs.splits; %#ok<NASGU>
     diagnostics = [];
     limits = [];
     cv = [];
@@ -2242,6 +2915,19 @@ function box = settledBox(component)
             return
         end
         previous = box;
+    end
+end
+
+function lines = drawnLines(app)
+    % Every data line of the lower plot with something in it: tag, data and name.
+    tags = "Drill" + ["Band" "CalBand" "TestBand" "ValBand" "Mean" "Main" "Second" "CumX" "CumY" ...
+        "Points" "TestPoints" "ValPoints" "Highlight" "Ring" "Limit"];
+    lines = cell(0, 4);
+    for tag = tags
+        h = findall(app.Axes.Drill, 'Tag', tag);
+        if ~all(isnan(h.YData))
+            lines(end+1, :) = {tag, h.XData, h.YData, string(h.DisplayName)}; %#ok<AGROW>
+        end
     end
 end
 

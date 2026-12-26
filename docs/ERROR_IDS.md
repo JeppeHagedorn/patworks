@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1385 identifiers (1349 errors, 38 warnings).
+build: 1387 identifiers (1351 errors, 38 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -147,6 +147,7 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:app:MissingRole` | error | Rows %s have no Role: give every row one, or pass D.role("calibration"). *(+1 other message)* | `patworks.app.CVScheme`, `patworks.app.internal.calibrationRows` |
 | `patworks:app:Model` | error | The model must be an unfitted estimator or Pipeline. | `patworks.app.WorkflowState` |
 | `patworks:app:ModelName` | error | ModelName must be a valid MATLAB variable name (the code reads the model by it): "%s" is not. *(+1 other message)* | `patworks.app.Explore` |
+| `patworks:app:ModelSettings` | error | the options of %s cannot be read *(+1 other message)* | `patworks.app.internal.EstimatorCatalogue` |
 | `patworks:app:ModelTemplate` | error | Model must be the unfitted model (result(...).Model). | `patworks.app.Diagnostics` |
 | `patworks:app:ModelType` | error | FITTED must be one fitted model or Pipeline (with predict). *(+1 other message)* | `patworks.app.Diagnostics`, `patworks.app.Explore` |
 | `patworks:app:NeedsClasses` | error | Method stratified needs classes: choose a column under Classes first. | `patworks.app.CVScheme` |
@@ -665,6 +666,7 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
 | `patworks:inspector:AxisSize` | error | Axis must contain one coordinate per raw variable. *(+1 other message)* | `patworks.inspector.PreprocessingInspector`, `patworks.inspector.ScreeningInspector` |
+| `patworks:inspector:AxisType` | error | *(built at run time)* | `patworks.inspector.PreprocessingInspector` |
 | `patworks:inspector:ClassificationScreen` | error | *(built at run time)* | `patworks.inspector.ScreeningInspector` |
 | `patworks:inspector:CohortTwice` | error | The data already hold %s rows (Role); do not also pass %s. | `patworks.inspector.internal.fromSpectralData` |
 | `patworks:inspector:DatasetUnavailable` | error | Dataset "%s" is unavailable. Available datasets: %s. | `patworks.inspector.internal.ModelInspector` |
@@ -1075,7 +1077,7 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:outliers:PointsSize` | error | Points must have the score columns of the calibration scores (at least %d). | `patworks.outliers.scoreEllipse` |
 | `patworks:outliers:ScoresSize` | error | Scores must be an n-by-A matrix (samples in rows). | `patworks.outliers.scoreEllipse` |
 | `patworks:outliers:SingleTargetRequired` | error | mccvOutlierMap requires a single-column response vector Y. | `patworks.outliers.mccvOutlierMap` |
-| `patworks:outliers:SingularScores` | error | The current batch score Gram matrix is singular. *(+1 other message)* | `patworks.outliers.StudentizedResiduals`, `patworks.outliers.internal.leverage` |
+| `patworks:outliers:SingularScores` | error | The score Gram matrix of the %d stable components is singular. *(+2 other messages)* | `patworks.inspector.PLSInspector`, `patworks.outliers.StudentizedResiduals`, `patworks.outliers.internal.leverage` |
 | `patworks:outliers:TooFewGroups` | error | At least 4 distinct groups are required for grouped MCCV. | `patworks.outliers.mccvOutlierMap` |
 | `patworks:outliers:TooFewSamples` | error | At least two calibration rows are required. *(+2 other messages)* | `patworks.outliers.OneClassSVM`, `patworks.outliers.mccvOutlierMap`, `patworks.outliers.scoreEllipse` |
 | `patworks:outliers:UndefinedDecision` | warning | *(built at run time)* | `patworks.outliers.internal.ModelResiduals` |
@@ -1210,7 +1212,7 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:plotting:DiagnosticIDs` | error | Numeric sample IDs must be finite and real. *(+3 other messages)* | `patworks.plotting.internal.LinkedDiagnosticsView` |
 | `patworks:plotting:DiagnosticResponse` | error | Response exceeds the observed Y column count. | `patworks.plotting.RegressionInfluencePlot` |
 | `patworks:plotting:DiagnosticRows` | error | OriginalRows must be distinct within each cohort. *(+1 other message)* | `patworks.plotting.internal.LinkedDiagnosticsView` |
-| `patworks:plotting:DiagnosticSelection` | error | Selection structs require Cohort and OriginalRow. | `patworks.plotting.internal.LinkedDiagnosticsView` |
+| `patworks:plotting:DiagnosticSelection` | error | Selection structs require Cohort and OriginalRow. | `patworks.plotting.InfluenceExplorer`, `patworks.plotting.internal.LinkedDiagnosticsView` |
 | `patworks:plotting:InfluenceAxis` | error | Cohorts must share input and final model-input coordinates. *(+1 other message)* | `patworks.plotting.InfluenceExplorer` |
 | `patworks:plotting:InfluenceCohort` | error | An absent external cohort cannot have sample mappings or colors. *(+1 other message)* | `patworks.plotting.InfluenceExplorer` |
 | `patworks:plotting:InfluenceIDs` | error | Numeric IDs must be finite and real. *(+5 other messages)* | `patworks.plotting.InfluenceExplorer` |
@@ -1489,9 +1491,9 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:report:Bootstrap` | error | Bootstrap must be a bootstrapPLS or bootstrapPCA result. | `patworks.report.calibration` |
 | `patworks:report:CrossValidation` | error | Pooled reference values, row indices and response columns must match the calibration data. *(+4 other messages)* | `patworks.report.calibration`, `patworks.report.classification`, `patworks.report.internal.pooledMetricsRow` |
 | `patworks:report:Data` | error | TEST must be a patworks.SpectralData or []. *(+1 other message)* | `patworks.report.calibration`, `patworks.report.classification` |
-| `patworks:report:Exists` | error | A file named %s exists; choose a folder name. *(+2 other messages)* | `patworks.report.Report` |
+| `patworks:report:Exists` | error | A file named %s exists; choose a folder name. *(+2 other messages)* | `patworks.report.Report`, `patworks.report.internal.checkTarget` |
 | `patworks:report:Figure` | error | addFigure takes one patworks.plot.Plot or one figure or axes handle. | `patworks.report.Report` |
-| `patworks:report:Format` | error | Save to a .html, .json, .md or .pdf file, or to a folder (no extension); got "%s". | `patworks.report.Report` |
+| `patworks:report:Format` | error | *(built at run time)* | `patworks.report.internal.checkTarget` |
 | `patworks:report:GroupColumn` | error | CAL has no Samples column "%s" (it has %s). *(+1 other message)* | `patworks.report.internal.groupSummary` |
 | `patworks:report:KeyValue` | error | Supply one value per name (%d). | `patworks.report.Report` |
 | `patworks:report:Metrics` | error | Supply one struct (one field per metric) or a table. *(+1 other message)* | `patworks.report.Report` |
@@ -1508,7 +1510,7 @@ build: 1385 identifiers (1349 errors, 38 warnings).
 | `patworks:report:Output` | error | Give OutputFile or OutputFolder, not both. | `patworks.report.calibration`, `patworks.report.classification` |
 | `patworks:report:PDFFallback` | warning | Report Generator could not write the PDF (%s); writing figures and tables only. | `patworks.report.Report` |
 | `patworks:report:Search` | error | Search must be a plsPathSearch, gridSearch or screenPLS result. | `patworks.report.calibration` |
-| `patworks:report:Target` | error | Supply an output file or folder. | `patworks.report.Report` |
+| `patworks:report:Target` | error | Supply an output file or folder. | `patworks.report.internal.checkTarget` |
 | `patworks:report:TooFewSamples` | error | Permutation importance needs at least 5 samples with finite spectra and reference values. | `patworks.report.calibration` |
 | `patworks:report:Write` | error | Cannot move %s to %s: %s *(+4 other messages)* | `patworks.report.Report` |
 

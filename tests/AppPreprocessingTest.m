@@ -520,6 +520,81 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(indexed.Views.Raw.ShadedRanges, [1 2; 11 size(X, 2)]);
         end
 
+        function rangeSelectorKeepsEveryVariableOfAnIndexAxis(testCase)
+            % On the axis 1:p RangeSelector reads indices (End is the first
+            % variable not kept), so a step that keeps everything ends at p+1.
+            stream = RandStream('mt19937ar', 'Seed', 3);
+            X = rand(stream, 12, 50);
+            d = patworks.SpectralData(X);
+            testCase.assertEqual(nnz(getSupport(fit(patworks.preprocessing.RangeSelector(), d))), 50);
+            app = testCase.launch(d, Steps="RangeSelector");
+            testCase.verifyEqual(app.Steps.Values, struct('Start', 1, 'End', 51));
+            testCase.verifyEqual(app.processed(), X);
+            testCase.verifyEmpty(app.Views.Raw.ShadedRanges);
+            testCase.verifyEqual(runRecipe(app.generateCode(), [], [], d), X);
+
+            onAxis = testCase.launch(X, Axis=1:50, Steps="RangeSelector");
+            testCase.verifyEqual(onAxis.Steps.Values, struct('Start', 1, 'End', 51));
+            testCase.verifyEqual(onAxis.processed(), X);
+            testCase.verifyEqual(runRecipe(onAxis.generateCode(), X, 1:50, []), X);
+
+            % An end left empty in a recipe.
+            given = patworks.Pipeline({patworks.preprocessing.RangeSelector(Start=10)});
+            fromRecipe = testCase.launch(d, Recipe=given);
+            testCase.verifyEqual(fromRecipe.Steps.Values, struct('Start', 10, 'End', 51));
+            testCase.verifyEqual(fromRecipe.processed(), X(:, 10:50));
+
+            % A second Range step: after 1 to 20 the axis is 1:20 again
+            % (indices), after 10 to 50 it is not (axis values, End kept).
+            app.setOption(1, "End", 21);
+            app.addStep("RangeSelector");
+            testCase.verifyEqual(app.Steps(2).Values, struct('Start', 1, 'End', 21));
+            testCase.verifyEqual(app.processed(), X(:, 1:20));
+            fromRecipe.addStep("RangeSelector");
+            testCase.verifyEqual(fromRecipe.Steps(2).Values, struct('Start', 10, 'End', 50));
+            testCase.verifyEqual(fromRecipe.processed(), X(:, 10:50));
+        end
+
+        function oneSidedRangeOfARecipeOnADescendingAxis(testCase)
+            % An empty Start is the first stored variable and an empty End
+            % the last: on 4000 to 400 a Start of 1800 keeps 1800 to 400.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            axisValues = 4000:-2:400;
+            stream = RandStream('mt19937ar', 'Seed', 5);
+            X = rand(stream, 20, numel(axisValues));
+            context = struct('XAxis', axisValues);
+            cases = { ...
+                patworks.preprocessing.RangeSelector(Start=1800), 1800, 400, axisValues <= 1800; ...
+                patworks.preprocessing.RangeSelector(End=1800), 4000, 1800, axisValues >= 1800; ...
+                patworks.preprocessing.RangeSelector(), 400, 4000, true(size(axisValues))};
+            widths = [701 1101 1801];
+            for k = 1:size(cases, 1)
+                [step, first, last, kept] = cases{k, :};
+                given = patworks.Pipeline({step});
+                app = testCase.launch(X, Axis=axisValues, Recipe=given);
+                testCase.verifyEqual(app.Steps.Values, struct('Start', first, 'End', last));
+                testCase.verifyEqual(app.processed(), X(:, kept));
+                testCase.verifySize(app.processed(), [20, widths(k)]);
+                library = transform(fit(given, X, [], Metadata=context), X, Metadata=context);
+                testCase.verifyEqual(app.processed(), library);
+                recipe = app.result().Recipe;
+                testCase.verifyEqual(transform(fit(recipe, X, [], Metadata=context), X, Metadata=context), library);
+                testCase.verifyEqual(runRecipe(app.generateCode(), X, axisValues, []), library);
+
+                % From a file: the recipe the window saves, and the one given.
+                file = fullfile(folder, sprintf('recipe%d.mat', k));
+                app.saveRecipe(file);
+                other = testCase.launch(X, Axis=axisValues);
+                other.loadRecipe(file);
+                testCase.verifyEqual(other.Steps.Values, app.Steps.Values);
+                recipe = given; %#ok<NASGU> saved by name
+                save(file, 'recipe');
+                other.loadRecipe(file);
+                testCase.verifyEqual(other.Steps.Values, app.Steps.Values);
+                testCase.verifyEqual(other.processed(), library);
+            end
+        end
+
         function smallValuesPutTheirScaleInTheLabel(testCase)
             % A derivative-sized scale goes into the y label, not above the axis.
             [X, axisValues, ~] = exampleSpectra();
@@ -883,6 +958,23 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             texts = string(get(findall(control(beer, 'HelpPanel'), 'Type', 'uilabel'), 'Text'));
             testCase.verifyTrue(any(texts == "Name the spectrum, mark it in both plots (Esc clears)"));
             testCase.verifyTrue(any(texts == "Spectra before or after the selected step"));
+        end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked spectrum is a row number: a Restore takes it back
+            % on the same data only.
+            cal = patworks.datasets.load("beer").role("calibration");
+            app = testCase.launch(cal, Steps="SNV");
+            app.highlightSpectrum(5);
+            restore = app.result().Restore;
+            other = testCase.launch(cal.rows([1 3:40]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual([other.Steps.Name], "SNV");
+            testCase.verifyEqual(other.Highlighted, 0);
+            testCase.verifyEmpty(other.Views.Raw.Highlighted);
+            same = testCase.launch(cal, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
         end
 
         function beforeAndAfterTheSelectedStep(testCase)

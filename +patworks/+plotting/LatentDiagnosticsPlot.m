@@ -12,8 +12,10 @@ classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsVie
     %   Options:
     %       XTest, XValidation - further cohorts, scored with the calibration
     %                            limits
-    %       Components         - component counts offered (default all)
-    %       InitialComponent   - count shown first (default the last valid)
+    %       Components         - component counts offered (default every count
+    %                            with defined values)
+    %       InitialComponent   - count shown first (default the last count with
+    %                            defined values)
     %       Confidence         - limit level (default 0.95)
     %       QLimitMethod, T2LimitMethod - "percentile" (only value)
     %       Metadata, TestMetadata, ValidationMetadata - passed to the model
@@ -120,6 +122,7 @@ classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsVie
                     'HandleVisibility','off','HitTest','off','PickableParts','none', ...
                     'Color',thresholdColor,'Tag','LatentDiagnosticsT2Limit');
             end
+            patworks.plotting.internal.includeInLimits(ax,handles);
         end
 
         function values=selectedValues(obj,selection)

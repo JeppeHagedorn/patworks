@@ -130,7 +130,6 @@ function data = plsInnerRelations(model,X,Y,options)
 end
 
 function [estimator,prefix] = extractRegression(model)
-    prefix = {};
     if isa(model,'patworks.decomposition.RotatedPredictor')
         rejectRotatedInnerRelations();
     end
@@ -139,11 +138,7 @@ function [estimator,prefix] = extractRegression(model)
         error('patworks:diagnostics:InvalidModel', ...
             'Supply a fitted continuous PLS model or compatible pipeline.');
     end
-    estimator = model;
-    if isa(model,'patworks.Pipeline')
-        estimator = model.Steps{end};
-        prefix = model.Steps(1:end-1);
-    end
+    [~,estimator,prefix] = patworks.internal.unnestModel(model);
     if isa(estimator,'patworks.decomposition.RotatedPredictor')
         rejectRotatedInnerRelations();
     end

@@ -127,6 +127,22 @@ classdef LearnBeerSheetsTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(w.outlierPlot.Data),60);
             testCase.verifyEqual(height(w.cooksPlot.Data),40);
             testCase.verifyEqual(size(w.model.Steps{end}.XScores,1),40);
+
+            % The text says that the drawn T^2 line is the limit for new
+            % beers and that the limit for the calibration beers is lower.
+            % Tracy, Young and Mason (1992) for 40 beers and 4 LVs, computed
+            % with SciPy: A(n^2-1)/(n(n-A))*Finv(0.95;A,n-A) and
+            % (n-1)^2/n*Betainv(0.95;A/2,(n-A-1)/2).
+            info = w.outlierPlot.Info;
+            testCase.verifyEqual(info.T2Limit,11.697271718466,RelTol=1e-6);
+            testCase.verifyEqual(info.T2CalibrationLimit,8.817277853322,RelTol=1e-6);
+            isCalibration = w.d.Samples.Role=="calibration";
+            testCase.verifyEqual(nnz(isCalibration),40);
+            t2 = w.outlierPlot.Data.T2(isCalibration);
+            q = w.outlierPlot.Data.Q(isCalibration);
+            fprintf(['beerInfluenceDiagnostics: of 40 calibration beers %d above the Q limit, ' ...
+                '%d above the drawn T2 line, %d above the calibration T2 limit\n'], ...
+                nnz(q>info.QLimit),nnz(t2>info.T2Limit),nnz(t2>info.T2CalibrationLimit));
         end
 
         function predictionIntervalsUseProperTrainingOnlyAndExactConformalRank(testCase)

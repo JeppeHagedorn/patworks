@@ -1239,6 +1239,39 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(prompt.String), "nested");
         end
 
+        function aNestedPipelineIsShownAsTheFlatOne(testCase)
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            snv = patworks.preprocessing.SNV();
+            savgol = patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1);
+            pca = patworks.decomposition.PCA(NumComponents=3);
+            flat = fit(patworks.Pipeline({snv, savgol, pca}), cal);
+            nested = fit(patworks.Pipeline({snv, patworks.Pipeline({savgol, pca})}), cal);
+            reference = testCase.launch(d, Model=flat);
+            app = testCase.launch(d, Model=nested);
+            testCase.verifyEqual(app.Method, "pca");
+            testCase.verifyEqual(app.NumComponents, 3);
+            for name = ["Map" "Diagnostics"]
+                expected = reference.Plots.(name);
+                shown = app.Plots.(name);
+                testCase.verifyEqual(shown.X, expected.X, 'AbsTol', 1e-12, name);
+                testCase.verifyEqual(shown.Y, expected.Y, 'AbsTol', 1e-12, name);
+            end
+            for lower = ["loadings" "qcontrib" "lvpath"]
+                for window = [reference app]
+                    window.selectSamples(5);
+                    window.showLower(lower);
+                end
+                testCase.verifyEqual(lowerLines(app), lowerLines(reference), lower);
+            end
+            r = app.result();
+            testCase.verifyEqual(r.T2.PredictionLimit, reference.result().T2.PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(r.Q.Limit, reference.result().Q.Limit, RelTol=1e-12);
+            code = app.generateCode();
+            testCase.verifyEqual(code, reference.generateCode());
+            testCase.verifyTrue(isequaln(withoutRestore(r), runScript(code, d, Model=nested)));
+        end
+
         function aFittedModelItCannotShowIsRefused(testCase)
             d = patworks.datasets.load("beer");
             cal = d.role("calibration");
@@ -1338,7 +1371,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
                 pathQ = findall(lower.Axes, 'Tag', 'PATworksPathQ');
                 pathT2 = findall(lower.Axes, 'Tag', 'PATworksPathT2');
                 testCase.verifyEqual(pathQ.XData, 1:4);
-                testCase.verifyEqual(pathQ.YData, qRatio, RelTol=1e-7);
+                testCase.verifyEqual(pathQ.YData, qRatio, RelTol=1e-10);
                 testCase.verifyEqual(pathT2.YData, t2Ratio, RelTol=1e-7);
                 limit = findall(lower.Axes, 'Tag', 'PATworksPathLimit');
                 testCase.verifyEqual(string(limit.DisplayName), sprintf("%g %% limit", 100 * confidence));
@@ -1356,6 +1389,94 @@ classdef AppExploreTest < matlab.unittest.TestCase
             prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
             testCase.verifyEqual(string(prompt.Visible), "on");
             testCase.verifySubstring(string(prompt.String), "nested");
+        end
+
+        function thePathMeetsTheHandComputationForFittedAndGivenModels(testCase)
+            % The window's own PCA (one SVD for the Q limits of every
+            % count) and the same PCA given as Model= (one SVD per count),
+            % behind a recipe and on data of rank 3 with noise.
+            d = patworks.datasets.load("beer");
+            isCal = string(d.Samples.Role) == "calibration";
+            snv = (d.X - mean(d.X, 2)) ./ std(d.X, 1, 2);
+            snvModel = fit(patworks.decomposition.PCA(NumComponents=4), snv(isCal, :));
+            recipe = patworks.Pipeline({patworks.preprocessing.SNV()});
+            snvGiven = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.decomposition.PCA(NumComponents=4)}), d.role("calibration"));
+            stream = RandStream('mt19937ar', 'Seed', 7);
+            X = 5 + 3 * randn(stream, 30, 3) * randn(stream, 3, 200) + 1e-3 * randn(stream, 30, 200);
+            noisy = fit(patworks.decomposition.PCA(NumComponents=5), X);
+            testRow = find(~isCal, 1) + 3;
+            cases = { ...
+                "own PCA after SNV", {d, 'Recipe', recipe, 'NumComponents', 4}, snvModel, snv, snv(isCal, :), testRow; ...
+                "given PCA after SNV", {d, 'Model', snvGiven}, snvModel, snv, snv(isCal, :), testRow; ...
+                "own PCA, rank 3", {X, 'NumComponents', 5}, noisy, X, X, 7; ...
+                "given PCA, rank 3", {X, 'Model', noisy}, noisy, X, X, 7};
+            for k = 1:size(cases, 1)
+                [name, inputs, model, input, calInput, row] = cases{k, :};
+                app = testCase.launch(inputs{:});
+                app.selectSamples(row);
+                app.showLower("lvpath");
+                for confidence = [0.95 0.99]
+                    if confidence ~= 0.95
+                        app.setConfidence(confidence);
+                    end
+                    [qRatio, t2Ratio, qLimit] = pathByHand(model, input, calInput, row, confidence);
+                    pathQ = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksPathQ');
+                    pathT2 = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksPathT2');
+                    testCase.verifyEqual(pathQ.YData, qRatio, name, RelTol=1e-10);
+                    testCase.verifyEqual(pathT2.YData, t2Ratio, name, RelTol=1e-7);
+                    % The limit drawn at a: that of a PCA of a components.
+                    drawn = qRatio .* qLimit ./ pathQ.YData;
+                    for a = 1:numel(drawn)
+                        alone = fit(patworks.decomposition.PCA(NumComponents=a), calInput);
+                        q = fit(patworks.outliers.QResiduals(alone, Confidence=confidence), calInput);
+                        testCase.verifyEqual(drawn(a), q.CriticalValue, name, RelTol=1e-10);
+                    end
+                end
+            end
+        end
+
+        function thePathOfALargePCAIsTimed(testCase)
+            % Logged, not asserted (shared runners): the first component
+            % path of the window's own PCA and of the same PCA given.
+            stream = RandStream('mt19937ar', 'Seed', 11);
+            X = randn(stream, 60, 2000);
+            given = fit(patworks.decomposition.PCA(NumComponents=10), X);
+            inputs = {{X, 'NumComponents', 10}, {X, 'Model', given}};
+            seconds = zeros(1, 2);
+            drawn = zeros(2, 10);
+            for k = 1:2
+                app = testCase.launch(inputs{k}{:});
+                app.selectSamples(1);
+                started = tic;
+                app.showLower("lvpath");
+                seconds(k) = toc(started);
+                pathQ = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksPathQ');
+                testCase.assertNumElements(pathQ.YData, 10);
+                drawn(k, :) = pathQ.YData;
+            end
+            testCase.verifyEqual(drawn(1, :), drawn(2, :), RelTol=1e-10);
+            testCase.log(1, sprintf(['Explore, Q and T² by components, 60 x 2000, 10 components: ' ...
+                'own PCA %.3f s, given PCA %.3f s'], seconds));
+        end
+
+        function dataNamedLikeACurationVariableIsCopied(testCase)
+            % The curation lines assign excluded, ids, scan and cut: data of
+            % that name is copied before them.
+            [X, axisValues, y] = exampleData();
+            ids = compose("S%02d", ceil((1:size(X, 1)).' / 2));
+            d = patworks.SpectralData(X, Axis=axisValues, Y=y, SampleIDs=ids);
+            c = excludeRows(patworks.Curation(), d, 3, Reason="failed scan");   % one of two scans
+            c = excludeRange(c, 1480, 1560);   % inside the axis: a column mask
+            for name = ["cut", "excluded", "ids", "scan"]
+                app = testCase.launch(d, Curation=c, NumComponents=2, VariableName=name);
+                app.selectSamples([3 7]);
+                code = app.generateCode();
+                testCase.verifySubstring(code, name + "Data = " + name + ";");
+                % The input Model of runScript is put in the variable ModelName: here the data.
+                out = runScript(code, [], Model=d, ModelName=name);
+                testCase.verifyTrue(isequal(withoutRestore(app.result()), out), name);
+            end
         end
 
         function theConfidenceIsAnUndoableSettingCarriedEverywhere(testCase)
@@ -1568,6 +1689,15 @@ function out = runScript(code, data, inputs)
     eval(code);
     out = struct('PCA', pca, 'Fitted', pcaFitted, 'T2', t2, 'Q', q, 'Map', map, ...
         'Samples', selectedSamples);
+end
+
+function values = lowerLines(app)
+    % The data of every line of the lower plot, in drawing order.
+    lines = findall(app.Plots.Lower.Axes, 'Type', 'line');
+    values = cell(numel(lines), 2);
+    for k = 1:numel(lines)
+        values(k, :) = {lines(k).XData, lines(k).YData};
+    end
 end
 
 function value = withoutRestore(r)

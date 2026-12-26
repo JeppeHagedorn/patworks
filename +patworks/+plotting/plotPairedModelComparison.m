@@ -111,10 +111,13 @@ function [fig,view] = plotPairedModelComparison(result,options)
     yIdx=(1:numel(delta))';
     xline(right,0,'--','Color',patworks.plotting.internal.colorRgb(S.ReferenceColor), ...
         'LineWidth',1.3,'HandleVisibility','off');
-    for k=1:numel(delta)
-        stemCol=colors(1,:);
-        if delta(k)>0, stemCol=colors(2,:); end
-        plot(right,[0 delta(k)],[yIdx(k) yIdx(k)],'-','Color',[stemCol 0.55], ...
+    for positive=[false true]
+        % One line per colour, the stems separated by NaN.
+        stems=(delta>0)==positive & ~isnan(delta);
+        if ~any(stems), continue; end
+        stemX=[zeros(1,nnz(stems)); delta(stems).'; NaN(1,nnz(stems))];
+        stemY=[yIdx(stems).'; yIdx(stems).'; NaN(1,nnz(stems))];
+        plot(right,stemX(:),stemY(:),'-','Color',[colors(1+positive,:) 0.55], ...
             'LineWidth',1.4,'HandleVisibility','off','HitTest','off','PickableParts','none');
     end
     ptColors=repmat(colors(1,:),numel(delta),1);

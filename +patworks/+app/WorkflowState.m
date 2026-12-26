@@ -1018,7 +1018,7 @@ classdef WorkflowState
                 obj (1,1) patworks.app.WorkflowState
             end
             assigned = ["curated" "cal" "y" "splits" "recipe" "selector" "model" "fitted" ...
-                "cv" "excluded" "ids" "scan" "pca" "pcaFitted" "t2" "q" "exploreRows" ...
+                "cv" "excluded" "ids" "scan" "cut" "pca" "pcaFitted" "t2" "q" "exploreRows" ...
                 "exploreIDs" "exploreScans" "exploreSamples"];
             lines = ["% Workflow assembled by patworks.app.WorkflowState", ...
                 "% The original data " + obj.DataName + " is read, never changed."];
@@ -1933,10 +1933,7 @@ classdef WorkflowState
                 return
             end
             % Name the latent model Explore handed back (PCA, RotatedPCA or SparsePCA).
-            model = explored.PCA;
-            if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-                model = model.Steps{end};
-            end
+            [~, model] = patworks.internal.unnestModel(explored.PCA);
             if isa(model, 'patworks.decomposition.RotatedPCA')
                 lines = "% Explore: the rotated PCA (RotatedPCA) looked at in patworks.app.Explore (nothing below uses it)";
             elseif isa(model, 'patworks.decomposition.SparsePCA')

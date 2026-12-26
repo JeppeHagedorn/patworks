@@ -187,7 +187,7 @@ classdef Workbench < patworks.app.internal.AppWindow
         UI = struct()
         Current (1,1) double = 1  % Stage row the keyboard acts on
         WindowCloseFcn = []       % The base close request (asks about own changes)
-        SummaryKey = []           % What the Summary plots show (summaryPlotKey)
+        SummaryKey = []           % What the Summary plots show (summaryPlotKey and the curve)
         Opening (1,1) logical = false       % The first frame is being drawn
         PlotsPending (1,1) logical = false  % Summary plots left out of the first frame
         PlotTimer = []            % Draws them just after the window shows
@@ -960,8 +960,10 @@ classdef Workbench < patworks.app.internal.AppWindow
         end
 
         function tf = sameResult(~, a, b)
-            % The workflow is the result; the proposal kept for review is not.
-            tf = isequal(a.Workflow, b.Workflow);
+            % The workflow is the result; the proposal kept for review is
+            % not. A stage can hold NaN (a statistic that is not defined):
+            % isequaln, so a workflow with NaN equals itself.
+            tf = isequaln(a.Workflow, b.Workflow);
         end
     end
 
@@ -1233,8 +1235,13 @@ classdef Workbench < patworks.app.internal.AppWindow
             obj.transact("Accepted " + child.Window, candidate);
             % The window's ticket from now on: a stage it set for its own
             % hand-off (the splits it used) is one of its inputs, so a
-            % second hand-off from the same window is current.
-            obj.Children(index).Stamps = stamps;
+            % second hand-off from the same window is current. The
+            % transaction can close Predict (closeOutdatedPredict), which
+            % shifts the list: look the window up again.
+            index = obj.childIndex(key);
+            if index > 0
+                obj.Children(index).Stamps = stamps;
+            end
             if candidate.Workflow.isStale(entry.Stage)
                 obj.setStatus("Accepted " + child.Window + ", stale: its inputs changed while it was open. " + ...
                     "Reopen " + entry.Label + " to make it current.");
@@ -1508,8 +1515,10 @@ classdef Workbench < patworks.app.internal.AppWindow
         function drawSummary(obj)
             % The Summary tab: one HTML label (cheap) and, when a model
             % with stored CV results is in the workflow, two small plots
-            % made on first need and redrawn only when the model or
-            % validation stage changes.
+            % made on first need and redrawn only when what they show
+            % changes: the model or validation stage, the task, or the
+            % stored curve (a window can hand back the same model with
+            % another curve; the model stage then keeps its stamp).
             if ~isfield(obj.UI, 'Tabs') || obj.UI.Tabs.SelectedTab ~= obj.UI.SummaryTab
                 return
             end
@@ -1524,17 +1533,21 @@ classdef Workbench < patworks.app.internal.AppWindow
                 obj.UI.KeyFigures.Text = figures;
             end
             key = summaryPlotKey(ws);
-            if isequal(key, obj.SummaryKey)
+            show = strlength(key) > 0;
+            drawn = {key};
+            if show
+                drawn = {key, ws.ModelCurve};
+            end
+            if isequaln(drawn, obj.SummaryKey)
                 return
             end
-            show = strlength(key) > 0;
             if show && obj.Opening
                 % The plots are drawn just after the window shows (the
                 % first frame stays as quick as without them).
                 obj.PlotsPending = true;
                 return
             end
-            obj.SummaryKey = key;
+            obj.SummaryKey = drawn;
             if show && isempty(obj.UI.SummaryPlots)
                 obj.UI.SummaryPlots = buildSummaryPlots(obj.UI.SummaryPage);
             end
@@ -1694,8 +1707,9 @@ function app = launchDiagnostics(ws, ~, restore, common)
     fitted = requireFitted(ws, "Diagnostics");
     model = ws.Model;
     recipe = [];
-    if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
-        recipe = patworks.Pipeline(model.Steps(1:end-1));
+    steps = patworks.diagnostics.internal.modelSteps(model);   % Recipe= takes no nested Pipeline
+    if numel(steps) > 1
+        recipe = patworks.Pipeline(steps(1:end-1));
     end
     args = [{'Recipe', recipe, 'Splits', currentSplits(ws), 'Model', model}, responseArgs(ws)];
     app = patworks.app.Diagnostics(fitted, ws.Original, args{:}, common{:}, Curation=ws.Curation, ...
@@ -1772,10 +1786,13 @@ end
 function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
     % Variable selection, Model and Classification cross-validate. With no
     % splits stage yet, the splits the window showed and used become the
-    % splits stage (as the default design when they are that design), so
-    % the script can make them; the window's stamps then take the new
-    % splits when nothing else changed while it was open, and STAMPS (the
-    % window's ticket from then on) keeps them.
+    % splits stage when the window was opened on the calibration rows of
+    % now (as the default design when they are that design), so the
+    % script can make them; the window's stamps then take the new splits
+    % when nothing else changed while it was open, and STAMPS (the
+    % window's ticket from then on) keeps them. On other rows no splits
+    % stage is set: the result is stored stale, and the reopened window
+    % makes its design on the rows of now.
     undecided = windowName == "VariableSelection" && isstruct(result) && isfield(result, 'Decision') && ...
         string(result.Decision) == "none";   % no stage is set: nothing to adopt
     if ~undecided && isempty(ws.Splits) && isstruct(result) && isfield(result, 'Splits') && ~isempty(result.Splits)
@@ -1783,29 +1800,33 @@ function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
         if windowName ~= "VariableSelection"
             stage = "model";
         end
-        % The splits become the ones the window used, so only its other
-        % inputs need to be those it was opened on (a splits stage set,
-        % cleared or undone meanwhile does not matter).
-        unchanged = isequal(withoutSplits(stamps), withoutSplits(ws.inputStamps(stage)));
-        task = ws.Task;
-        if windowName == "Classification"
-            task = "classification";
-        elseif windowName == "Model"
-            task = "regression";
-        end
-        design = [];
-        try
-            design = useDefaultSplits(ws.setTask(task));
-        catch
-            % No default design here (too few rows or classes): as given.
-        end
-        if ~isempty(design) && isequaln(design.Splits, result.Splits)
-            ws = ws.setSplits(result.Splits, Scheme=design.SplitsScheme);
-        else
-            ws = ws.setSplits(result.Splits);
-        end
-        if unchanged
-            stamps = ws.inputStamps(stage);
+        current = ws.inputStamps(stage);
+        sameRows = ~(isstruct(stamps) && isfield(stamps, 'rows')) || isequal(stamps.rows, current.rows);
+        if sameRows
+            % The splits become the ones the window used, so only its other
+            % inputs need to be those it was opened on (a splits stage set,
+            % cleared or undone meanwhile does not matter).
+            unchanged = isequal(withoutSplits(stamps), withoutSplits(current));
+            task = ws.Task;
+            if windowName == "Classification"
+                task = "classification";
+            elseif windowName == "Model"
+                task = "regression";
+            end
+            design = [];
+            try
+                design = useDefaultSplits(ws.setTask(task));
+            catch
+                % No default design here (too few rows or classes): as given.
+            end
+            if ~isempty(design) && isequaln(design.Splits, result.Splits)
+                ws = ws.setSplits(result.Splits, Scheme=design.SplitsScheme);
+            else
+                ws = ws.setSplits(result.Splits);
+            end
+            if unchanged
+                stamps = ws.inputStamps(stage);
+            end
         end
     end
     ws = ws.accept(windowName, result, InputStamps=stamps);
@@ -2053,10 +2074,7 @@ function text = exploreSummary(ws)
     explored = ws.Explore;
     text = "PCA";
     if isstruct(explored) && isfield(explored, 'PCA') && ~isempty(explored.PCA)
-        pca = explored.PCA;
-        if isa(pca, 'patworks.Pipeline')
-            pca = pca.Steps{end};
-        end
+        [~, pca] = patworks.internal.unnestModel(explored.PCA);
         % The latent model Explore handed back: PCA, RotatedPCA or SparsePCA.
         [name, prefix] = deal("PCA", "PC");
         if isa(pca, 'patworks.decomposition.RotatedPCA')
@@ -2112,11 +2130,7 @@ function text = selectionSummary(ws)
 end
 
 function text = modelSummary(ws)
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     text = shortName(last);
     if isprop(last, 'NumComponents') && isnumeric(last.NumComponents) && isscalar(last.NumComponents)
         text = text + " " + last.NumComponents + " LV";
@@ -2280,11 +2294,7 @@ function lines = dataDetails(ws)
 end
 
 function lines = modelDetails(ws)
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     [name, value] = tuningOf(ws, last);
     text = shortName(last);
     if strlength(name) > 0
@@ -2348,10 +2358,7 @@ function metrics = modelMetrics(ws)
     rmsecv = NaN;
     curve = ws.ModelCurve;
     if istable(curve) && width(curve) > 1
-        last = ws.Model;
-        if isa(last, 'patworks.Pipeline') && ~isempty(last.Steps)
-            last = last.Steps{end};
-        end
+        [~, last] = patworks.internal.unnestModel(ws.Model);
         [name, value] = tuningOf(ws, last);
         names = string(curve.Properties.VariableNames);
         if strlength(name) > 0 && names(1) == name
@@ -2513,11 +2520,7 @@ function html = keyFiguresHtml(ws)
         end
         return
     end
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     parts = "<b>" + escapeHtml(shortName(last));
     [name, value] = tuningOf(ws, last);
     if name == "NumComponents" && isfinite(value)
@@ -2598,7 +2601,8 @@ end
 
 function key = summaryPlotKey(ws)
     % What the Summary plots show ("" for no plots): the model and
-    % validation stages, their status and the stored curve or CV.
+    % validation stages with their status, and the task and response the
+    % plots are read by. The curve has no stamp: drawSummary compares it.
     key = "";
     if isempty(ws) || ws.status("model") == "empty"
         return
@@ -2610,7 +2614,7 @@ function key = summaryPlotKey(ws)
         return
     end
     key = strjoin(string([ws.Stamps.model, ws.Stamps.validation])) + " " + ws.status("model") + ...
-        " " + ws.status("validation");
+        " " + ws.status("validation") + " " + ws.Task + " " + ws.Response;
 end
 
 function tf = isCurve(curve)
@@ -2662,10 +2666,7 @@ function drawSummaryPlots(plots, ws)
                 'MarkerFaceColor', style{2}, 'MarkerSize', 4, 'LineWidth', S.LineWidth);
             labels(end+1) = names(j); %#ok<AGROW>
         end
-        last = ws.Model;
-        if isa(last, 'patworks.Pipeline') && ~isempty(last.Steps)
-            last = last.Steps{end};
-        end
+        [~, last] = patworks.internal.unnestModel(ws.Model);
         [name, value] = tuningOf(ws, last);
         if strlength(name) > 0 && isfinite(value)
             handles(end+1) = xline(ax, value, ':', 'Color', S.ReferenceColor, 'LineWidth', 1.2);

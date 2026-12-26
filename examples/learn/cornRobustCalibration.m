@@ -67,7 +67,7 @@ fprintf("Limits: T2 %.3g, Q %.3g, Cook's distance %.3g (4/n)\n", ...
 flagged = find(map.Data.Quadrant ~= "regular" | cooks.Data.OutsideLimit);
 fprintf("Flagged by either diagnostic: %d samples, %d of the %d planted errors among them\n", ...
     numel(flagged), nnz(ismember(plantedRows, flagged)), numel(plantedRows));
-%[text] The flagged list also contains clean samples: at a 95 % limit about one sample in twenty is expected to exceed each limit by chance, and real data has unusual but correct samples. A flag is a reason to look at the sample (its spectrum, its laboratory record), not a reason to delete it.
+%[text] The flagged list also contains clean samples: a calibration sample can exceed a 95 % limit by chance (less often than one time in twenty, and the $T^2$ line about one time in a hundred, because it helped to set the limit), Cook's 4/n line is a screening rule rather than a 95 % limit, and real data has unusual but correct samples. A flag is a reason to look at the sample (its spectrum, its laboratory record), not a reason to delete it.
 %%
 %[text] ## 5. Do robust models make the search unnecessary?
 %[text] Three ways to live with the contaminated calibration, all with seven components:

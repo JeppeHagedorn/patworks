@@ -12,7 +12,7 @@ function g = groupSummary(cal, test, requested, splits, hasCV)
     %   one sample; without those the samples are independent and the bullet
     %   says so. SPLITS is a struct array with TrainIndices and TestIndices
     %   (makeSplits output) or [] when the folds are not recorded; HASCV says
-    %   whether cross-validated predictions are reported.
+    %   whether the report shows a cross-validated result, also a pooled one.
     %
     %   G is a struct:
     %       Kind       - "column", "replicates" or "none"

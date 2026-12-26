@@ -435,6 +435,15 @@ classdef Pipeline < patworks.Transformer
             first = obj.Steps{1};
             tf = isa(first, 'patworks.Transformer') && first.acceptsAnyInputWidth();
         end
+
+        function obj = unnested(obj)
+            %unnested - A last step that is a Pipeline replaced by its steps
+            %   Every other property stays as it is, so a fitted pipeline
+            %   stays fitted (see patworks.internal.unnestModel).
+            while isa(obj.Steps{end}, 'patworks.Pipeline')
+                obj.Steps = [obj.Steps(1:end-1), obj.Steps{end}.Steps];
+            end
+        end
     end
 
     methods (Access = private)
@@ -511,10 +520,10 @@ function y = finalResponses(step, y)
 end
 
 function width = responseWidth(step)
-    % Response count of a fitted final model (NaN when it does not say)
-    if isa(step, 'patworks.Pipeline')
-        width = responseWidth(step.Steps{end});
-        return
+    % Response count of a fitted final model (NaN when it does not say),
+    % read through a last step that is itself a Pipeline.
+    while isa(step, 'patworks.Pipeline')
+        step = step.Steps{end};
     end
     width = NaN;
     if isprop(step, 'NumResponses')

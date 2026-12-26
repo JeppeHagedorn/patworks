@@ -920,7 +920,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
             info = obj.Supplied;
             switch info.Kind
                 case "predefined"
-                    lines = [vectorLines("foldIDs", info.FoldIDs, "the fold of each row, as supplied"), ...
+                    % The script assigns foldIDs before it counts the rows of the data.
+                    [reference, lines] = patworks.app.internal.scriptName(reference, strings(1, 0), "foldIDs");
+                    lines = [lines, vectorLines("foldIDs", info.FoldIDs, "the fold of each row, as supplied"), ...
                         "splits = patworks.modelSelection.makeSplits(" + obj.countCode(reference) + ...
                         ", Method=""predefined"", FoldIDs=foldIDs);"];
                 case "partition"
@@ -1321,6 +1323,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 lines(end+1) = patworks.app.internal.WindowInput.loadLine(reference, "beer");
             end
             if ~isequal(obj.Record, patworks.Curation())
+                % The curation lines assign these before they last read the data.
+                [reference, lines] = patworks.app.internal.scriptName(reference, lines, ...
+                    ["excluded", "ids", "scan", "cut"]);
                 lines = [lines, splitlines(obj.Record.generateCode(reference, obj.Original)).'];
                 reference = reference + "Curated";
             end

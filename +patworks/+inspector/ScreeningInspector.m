@@ -22,8 +22,9 @@ classdef ScreeningInspector < handle
     %                         ([] = the screening's setting)
     %       RMSECVTolerance - pool models within this fraction of the best
     %                         RMSECV ([] = the screening's setting)
-    %       Axis            - one coordinate per variable ([] = from RESULT, or
-    %                         1..p)
+    %       Axis            - one coordinate per variable, also used when
+    %                         refitting a model ([] = from RESULT, or 1..p;
+    %                         a Metadata.XAxis you give is then kept)
     %       XTest, YTest    - test data passed on by createPLSInspector; XTest
     %                         may be a SpectralData (YTest optional)
     %       Metadata        - metadata used when refitting a model (struct())
@@ -158,6 +159,11 @@ classdef ScreeningInspector < handle
             elseif isfield(screeningResult.Metadata, 'XAxis') && ...
                     numel(screeningResult.Metadata.XAxis) == p
                 obj.Axis = reshape(double(screeningResult.Metadata.XAxis), 1, []);
+                if ~isfield(obj.Metadata, 'XAxis')
+                    % Refits read the positions of axis-dependent steps as
+                    % the screen did.
+                    obj.Metadata.XAxis = obj.Axis;
+                end
             else
                 obj.Axis = 1:p;
             end

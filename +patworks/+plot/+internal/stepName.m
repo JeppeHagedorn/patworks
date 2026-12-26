@@ -145,30 +145,46 @@ function name = selectorName(step, short, axisValues, units)
             mask = false(1, total);
             mask(features(features >= 1)) = true;
         end
-    elseif short == "RangeSelector" && isempty(step.Axis) && ~isempty(axisValues)
-        total = numel(axisValues);
-        last = step.End;
-        if last < 0
-            last = total + last + 1;
+    elseif short == "RangeSelector"
+        positions = axisValues;
+        if ~isempty(step.Axis)
+            positions = step.Axis;
         end
-        mask = false(1, total);
-        mask(max(step.Start, 1):min(last - 1, total)) = true;
-    end
-    if short == "RangeSelector" && ~isempty(step.Axis) && (isempty(mask) || ...
-            numel(axisValues) ~= numel(mask))
-        if isempty(mask)
-            name = "Range " + axisText(step.Start) + char(8211) + axisText(step.End) + unitText(units);
+        total = numel(positions);
+        if total == 0
+            name = rangeName(step, @string, ":", "");   % units unknown before fit
             return
         end
-        axisValues = step.Axis;
+        % As resolvePositionAxis: a data axis 1:p is read as indices.
+        if step.PositionUnits == "axis" || (step.PositionUnits == "auto" && ...
+                (~isempty(step.Axis) || ~isequal(positions, 1:total)))
+            name = rangeName(step, @axisText, char(8211), unitText(units));
+            return
+        end
+        if any(fix([step.Start step.End]) ~= [step.Start step.End])
+            name = rangeName(step, @string, ":", "");   % not indices: fit rejects them
+            return
+        end
+        first = 1;
+        if ~isempty(step.Start)
+            first = max(step.Start, 1);
+        end
+        last = total + 1;                               % End = [] keeps the last variable
+        if ~isempty(step.End)
+            last = step.End;                            % the first variable not kept
+            if last < 0
+                last = total + last + 1;
+            end
+        end
+        mask = false(1, total);
+        mask(first:min(last - 1, total)) = true;
     end
     if isempty(mask)
-        if short == "RangeSelector"
-            name = "Range " + string(step.Start) + ":" + string(step.End);
-        else
-            name = "Select all";
-        end
+        name = "Select all";
         return
+    end
+    if short == "RangeSelector" && ~isempty(step.Axis) && numel(axisValues) ~= numel(mask)
+        axisValues = step.Axis;
     end
     kept = find(mask);
     if isempty(kept)
@@ -187,6 +203,24 @@ function name = selectorName(step, short, axisValues, units)
     else
         name = "Select " + string(numel(kept)) + " var " + char(183) + " " + string(runs) + " regions";
     end
+end
+
+function name = rangeName(step, toText, separator, suffix)
+    % An unfitted RangeSelector, named from its settings: "Range 1100–1700 nm",
+    % "Range 1100–end nm", "Range start:15", or "Range all" without settings.
+    if isempty(step.Start) && isempty(step.End)
+        name = "Range all";
+        return
+    end
+    first = "start";
+    last = "end";
+    if ~isempty(step.Start)
+        first = toText(step.Start);
+    end
+    if ~isempty(step.End)
+        last = toText(step.End);
+    end
+    name = "Range " + first + separator + last + suffix;
 end
 
 function count = componentCount(step)
