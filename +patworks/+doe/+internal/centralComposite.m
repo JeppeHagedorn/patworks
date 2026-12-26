@@ -17,6 +17,13 @@ function values = centralComposite(numFactors, type)
     %   declared bounds, and is not a type. It is the inscribed design on
     %   bounds that lie at the axial extremes.
     %
+    %   The faced design estimates the full quadratic model without a center
+    %   run. The inscribed design needs at least one for 2 and 4 factors: the
+    %   factorial radius sqrt(P)/alpha is then 1, so the squared coded factors
+    %   sum to 1 on every run and the squares are collinear with the constant.
+    %   Other small inscribed designs lie close to that sphere (radius 1.03,
+    %   0.94 and 0.87 for 3, 5 and 6 factors) and should have center runs too.
+    %
     %   The caller checks P >= 2, TYPE and the run count before calling.
     %
     %   References:

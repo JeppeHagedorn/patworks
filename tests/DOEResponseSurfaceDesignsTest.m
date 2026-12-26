@@ -55,6 +55,22 @@ classdef DOEResponseSurfaceDesignsTest < matlab.unittest.TestCase
             % Here the mixed sums are 2^p/alpha^4 = 1 and the pure ones 1 + 2.
             testCase.verifyEqual((values.^2).'*(values.^2), ones(p) + 2*eye(p), AbsTol=1e-12);
         end
+        function inscribedNeedsACenterRunForTwoAndFourFactors(testCase)
+            % The factorial radius sqrt(p)/2^(p/4) is 1 for p = 2 and 4, so
+            % every run lies on the unit sphere. For 3, 5 and 6 it does not.
+            for p = 2:6
+                values = patworks.doe.internal.centralComposite(p, "inscribed");
+                terms = (p + 1)*(p + 2)/2;
+                onSphere = any(p == [2 4]);
+                if onSphere
+                    testCase.verifyEqual(sum(values.^2, 2), ones(2^p + 2*p, 1), AbsTol=1e-14);
+                end
+                testCase.verifyEqual(rank(quadraticMatrix(values)), terms - double(onSphere), ...
+                    p + " factors without a center run");
+                testCase.verifyEqual(rank(quadraticMatrix([values; zeros(1, p)])), terms, ...
+                    p + " factors with one center run");
+            end
+        end
         function inscribedOnAxialBoundsIsTheCircumscribedDesign(testCase)
             % Bounds at center +- alpha*h put the factorial at +-h and the
             % axial runs at +-alpha*h in physical units.
