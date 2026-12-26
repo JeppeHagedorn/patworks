@@ -14,10 +14,11 @@ function report = benchmarkAuditSpeedups(options)
     %   and Optimized ms (medians over the rounds), Speedup (median of the
     %   ratios of the rounds), Smallest ratio, Largest ratio, Max numerical
     %   diff (largest difference between the results of the two checkouts,
-    %   relative to the largest baseline value; "different draws" marks
-    %   workloads whose random numbers may change), Rounds, MATLAB release,
-    %   Threads and Note. A ratio counts as a gain only when all rounds
-    %   agree; two checkouts of the same code give the noise floor.
+    %   relative to the largest baseline value, over the rounds that both
+    %   completed; "different draws" marks workloads whose random numbers may
+    %   change), Rounds, MATLAB release, Threads and Note. A ratio counts as a
+    %   gain only when all rounds agree; two checkouts of the same code give
+    %   the noise floor.
     %
     %   A workload that fails is reported in Note and does not stop the
     %   others; Summarize raises patworks:benchmark:CaseFailed after writing
@@ -377,15 +378,31 @@ function report = summarize(folder)
     for k = 1:numel(names)
         before = NaN(1, numel(rounds));
         after = NaN(1, numel(rounds));
-        note = "";
+        difference = NaN(1, numel(rounds));
+        compared = false(1, numel(rounds));
+        [sizesDiffer, newDraws] = deal(false);
+        [target, workload, note] = deal("");
         for r = 1:numel(rounds)
             old = findCase(baseline, rounds(r), names(k));
             new = findCase(head, rounds(r), names(k));
             before(r) = 1000 * old.Seconds;
             after(r) = 1000 * new.Seconds;
-            if r == 1
-                [target, workload] = deal(new.Target, new.Workload);
-                difference = differenceText(old.Result, new.Result, new.NewDraws);
+            % A workload that failed in one round has no result there, and
+            % none of its description when its data could not be made.
+            if target == ""
+                target = new.Target;
+            end
+            if workload == ""
+                workload = new.Workload;
+            end
+            newDraws = newDraws || new.NewDraws;
+            if ~isempty(old.Result) && ~isempty(new.Result)
+                if isequal(size(old.Result), size(new.Result))
+                    compared(r) = true;
+                    difference(r) = relativeDifference(old.Result, new.Result);
+                else
+                    sizesDiffer = true;
+                end
             end
             if note == "" && old.Error ~= ""
                 note = "baseline failed: " + old.Error;
@@ -395,7 +412,8 @@ function report = summarize(folder)
         end
         ratio = before ./ after;
         rows(k, :) = {target, workload, median(before), median(after), median(ratio), ...
-            min(ratio), max(ratio), difference, numel(rounds), head(1).Release, head(1).Threads, note};
+            min(ratio), max(ratio), differenceText(difference(compared), sizesDiffer, newDraws), ...
+            numel(rounds), head(1).Release, head(1).Threads, note};
     end
     report = cell2table(rows, 'VariableNames', {'Target', 'Workload', 'Baseline ms', ...
         'Optimized ms', 'Speedup', 'Smallest ratio', 'Largest ratio', 'Max numerical diff', ...
@@ -433,18 +451,26 @@ function result = findCase(records, number, name)
     end
 end
 
-function text = differenceText(old, new, newDraws)
-    if isempty(old) || isempty(new)
-        text = "";
-        return
-    end
-    if ~isequal(size(old), size(new))
+function difference = relativeDifference(old, new)
+    % Largest absolute difference over the largest baseline value; NaN when a
+    % result holds a NaN.
+    difference = max(abs(new - old), [], 'all', 'includenan') / ...
+        max(max(abs(old), [], 'all'), realmin);
+end
+
+function text = differenceText(differences, sizesDiffer, newDraws)
+    % DIFFERENCES has one value per round that could be compared.
+    if sizesDiffer
         text = "sizes differ";
         return
     end
-    difference = max(abs(new - old), [], 'all') / max(max(abs(old), [], 'all'), realmin);
-    text = string(sprintf('%.1e', difference));
-    if newDraws && difference > 0
+    if isempty(differences)
+        text = "";
+        return
+    end
+    largest = max(differences, [], 'all', 'includenan');
+    text = string(sprintf('%.1e', largest));
+    if newDraws && largest > 0
         text = "different draws (" + text + ")";
     end
 end

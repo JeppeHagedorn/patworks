@@ -173,20 +173,44 @@ classdef SpeedupReferenceTest < matlab.unittest.TestCase
             % Three rounds with ratios 2, 4 and 3; the head fails in one case.
             times = [2 4 3];
             for k = 1:3
-                testCase.writeRound(folder, "baseline", k, [times(k) 1], ["" ""]);
-                testCase.writeRound(folder, "head", k, [1 NaN], ["" "id: message"]);
+                testCase.writeRound(folder, "baseline", k, [times(k) 1], ["" ""], {1, 1});
+                testCase.writeRound(folder, "head", k, [1 NaN], ["" "id: message"], {1, []});
             end
             testCase.verifyError(@() benchmarkAuditSpeedups(Summarize=folder), ...
                 'patworks:benchmark:CaseFailed');
-            written = readtable(fullfile(folder, 'benchmarkAuditSpeedups.csv'), ...
-                FileType="text", Delimiter=",", TextType="string", VariableNamingRule="preserve", ...
-                ReadVariableNames=true);
+            written = testCase.readReport(folder);
             testCase.verifyEqual(written.Speedup(1), 3);
             testCase.verifyEqual(written.("Smallest ratio")(1), 2);
             testCase.verifyEqual(written.("Largest ratio")(1), 4);
             testCase.verifyEqual(written.("Baseline ms")(1), 3000);
             testCase.verifyEqual(written.Rounds, [3; 3]);
             testCase.verifyEqual(written.Note(2), "head failed: id: message");
+        end
+
+        function benchmarkComparesTheResultsOfAllRounds(testCase)
+            folder = string(testCase.applyFixture( ...
+                matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            % The first case differs most in round 2 (by 1, largest baseline
+            % value 2); the baseline of the second fails in round 1 and the
+            % results differ in round 3 only (by 1 from 4).
+            shift = [0 1 0.5];
+            testCase.writeRound(folder, "baseline", 1, [1 NaN], ["" "id: message"], {[1 2], []});
+            testCase.writeRound(folder, "baseline", 2, [1 1], ["" ""], {[1 2], 4});
+            testCase.writeRound(folder, "baseline", 3, [1 1], ["" ""], {[1 2], 4});
+            for k = 1:3
+                testCase.writeRound(folder, "head", k, [1 1], ["" ""], ...
+                    {[1 + shift(k), 2], 4 + (k == 3)});
+            end
+            testCase.verifyError(@() benchmarkAuditSpeedups(Summarize=folder), ...
+                'patworks:benchmark:CaseFailed');
+            written = testCase.readReport(folder);
+            testCase.verifyEqual(double(written.("Max numerical diff")), [0.5; 0.25]);
+
+            testCase.writeRound(folder, "head", 3, [1 1], ["" ""], {[1 2 3], [5 5]});
+            testCase.verifyError(@() benchmarkAuditSpeedups(Summarize=folder), ...
+                'patworks:benchmark:CaseFailed');
+            written = testCase.readReport(folder);
+            testCase.verifyEqual(written.("Max numerical diff"), ["sizes differ"; "sizes differ"]);
         end
     end
 
@@ -217,9 +241,16 @@ classdef SpeedupReferenceTest < matlab.unittest.TestCase
             end
         end
 
-        function writeRound(~, folder, label, number, seconds, problems)
+        function written = readReport(~, folder)
+            written = readtable(fullfile(folder, 'benchmarkAuditSpeedups.csv'), ...
+                FileType="text", Delimiter=",", TextType="string", VariableNamingRule="preserve", ...
+                ReadVariableNames=true);
+        end
+
+        function writeRound(~, folder, label, number, seconds, problems, values)
+            % Two workloads; VALUES is a cell with the result of each.
             results = struct('Name', {"first", "second"}, 'Target', "code", 'Workload', "data", ...
-                'NewDraws', false, 'Seconds', num2cell(seconds), 'Result', 1, ...
+                'NewDraws', false, 'Seconds', num2cell(seconds), 'Result', values, ...
                 'Error', cellstr(problems));
             for k = 1:numel(results)
                 results(k).Error = string(results(k).Error);
