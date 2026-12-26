@@ -129,6 +129,23 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             named.render(ax);
             blank.render(ax);
             testCase.verifyEqual(testCase.legendNames(ax), "Test");
+
+            % Nor does a stack of either size coloured by a value: it has a
+            % colorbar, and makes no legend when the axes have none.
+            for count = [10 60]
+                valued = patworks.plotting.SpectraPlot(1:50, testCase.waves(count), ...
+                    ColorBy=(1:count).');
+                ax = testCase.newAxes();
+                named.render(ax);
+                valued.render(ax);
+                testCase.verifyEqual(testCase.legendNames(ax), "Test");
+                testCase.verifyNumElements(findall(ax.Parent, 'Type', 'colorbar'), 1);
+                ax = testCase.newAxes();
+                valued.render(ax);
+                testCase.verifyEmpty(ax.Legend);
+                named.render(ax);
+                testCase.verifyEqual(testCase.legendNames(ax), "Test");
+            end
         end
 
         function envelopeKeepsItsLegendRule(testCase)

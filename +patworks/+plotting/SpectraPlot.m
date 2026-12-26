@@ -165,17 +165,24 @@ classdef SpectraPlot < patworks.plotting.BasePlot
                     (~isfield(options,'YLim') || isempty(options.YLim))
                 ylim(ax,patworks.plotting.calculateYLimForXLim(obj.X,obj.Y,options.XLim));
             end
-            if ~isempty(obj.ColorBy) && ~info.IsCategorical
+            isContinuous = ~isempty(obj.ColorBy) && ~info.IsCategorical;
+            if isContinuous
                 patworks.plotting.internal.addColorbar(ax,info,obj.ColorbarLabel);
-            elseif useBatch
+            end
+            if useBatch
                 % The legend lists the named objects of the axes. An existing
                 % legend has added the unnamed lines of this stack as
-                % "data1", ...: naming the entries drops those too.
+                % "data1", ...: naming the entries drops those too. A stack
+                % colored by value names none and adds no legend of its own.
                 entries = [namedEntries(earlier); batchLegendHandles(:)];
                 if ~isempty(batchLegendHandles) || (~isempty(entries) && hasLegend(ax))
                     lgd = legend(ax,entries,'Location','best');
                     patworks.plotting.internal.enableInteractiveLegend(lgd);
                 end
+            elseif isContinuous
+                % The colorbar explains a small stack. Its lines have no
+                % legend icon, so an existing legend stays as it is.
+                return
             elseif isempty(unnamedTraces(ax))
                 patworks.plotting.internal.updateLegend(ax);
             else
