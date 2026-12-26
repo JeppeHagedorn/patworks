@@ -13,7 +13,8 @@ classdef RegressionInfluencePlot < patworks.plotting.internal.LinkedDiagnosticsV
     %                          "refit" (refit without each sample; slower)
     %       NJobs            - workers for "refit" (default "auto")
     %       Components       - component counts offered (default all)
-    %       InitialComponent - count shown first (default the last)
+    %       InitialComponent - count shown first (default the last count with
+    %                          defined values)
     %       Response         - response column (default 1)
     %       Metadata         - passed to the model
     %       SampleMetadata   - per-sample metadata passed to each refit
