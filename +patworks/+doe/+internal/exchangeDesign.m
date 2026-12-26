@@ -29,15 +29,17 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %         of one start (default: 100)
     %       Trace - Record every accepted exchange (default: false)
     %
-    %   INFO is a scalar structure. LogDet and ICriterion are those of the
-    %   result (ICriterion is NaN without a region). Starts holds the starts
-    %   used. Columns with one entry per start: StartCriterion (log det(M) or
-    %   the I-criterion the start reached, NaN when it failed), StartEfficiency
-    %   (relative to the result, at most 1), TrackedCriterion (I only: the value
-    %   carried through the update formulas), Status ("converged", "max-passes"
-    %   or "failed"), Converged, Passes, Exchanges and UsedRidge. BestStart,
-    %   RidgeStarts, FailedStarts, CandidateCondition (condition number of
-    %   [C;F]), MomentRank (NaN without a region) and Tolerances are scalars.
+    %   INFO is a scalar structure. Algorithm, Criterion and NumStarts (the
+    %   number of starts searched) say what was run. LogDet and ICriterion are
+    %   those of the result (ICriterion is NaN without a region). Starts holds
+    %   the starts used. Columns with one entry per start: StartCriterion (log
+    %   det(M) or the I-criterion the start reached, NaN when it failed),
+    %   StartEfficiency (relative to the result, at most 1), TrackedCriterion
+    %   (I only: the value carried through the update formulas), Status
+    %   ("converged", "max-passes" or "failed"), Converged, Passes, Exchanges
+    %   and UsedRidge. BestStart, RidgeStarts, FailedStarts, CandidateCondition
+    %   (condition number of [C;F]), MomentRank (NaN without a region) and
+    %   Tolerances are scalars.
     %   Trace is a cell column with one matrix per start and one row per
     %   accepted exchange: phase (1 D, 2 I), position in the design, candidate
     %   removed, candidate added, determinant ratio (phase 1) or decrease of the
@@ -62,9 +64,12 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %   tied and go to the lowest index, so rounding does not decide.
     %
     %   Errors: patworks:doe:RankDeficient when [C;F] cannot estimate the model
-    %   or no start reaches a design that can. Warning:
-    %   patworks:doe:SearchNotConverged when the result comes from a start that
-    %   MaxPasses stopped.
+    %   or no start reaches a design that can. patworks:doe:RunBudget when more
+    %   distinct runs are asked for than there are candidates.
+    %   patworks:doe:ExchangeInput when FixedRows, RegionRows or Moments do not
+    %   match the model terms, Criterion "i" has no region, or Starts is not a
+    %   valid list of candidates. Warning: patworks:doe:SearchNotConverged when
+    %   the result comes from a start that MaxPasses stopped.
     %
     %   References:
     %       Fedorov, V.V. (1972). Theory of Optimal Experiments. Academic Press.
@@ -123,7 +128,9 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     moments = whitenedMoments(options.RegionRows, options.Moments, R, scale);
     momentRank = NaN;
     if ~isempty(moments)
-        % Averaging many region rows leaves rounding above numTerms*eps.
+        % Averaging many region rows leaves rounding above numTerms*eps. The
+        % limit suits whitened coordinates only: the raw moments of a narrow
+        % mixture region fall below it although they have full rank.
         spectrum = eig(moments);
         momentRank = sum(spectrum > limits.Singular*max(spectrum));
     end
