@@ -163,6 +163,7 @@ function h = screening(result, options)
     if top > bottom
         ylim(ax, [bottom top]);
     end
+    patworks.plotting.internal.includeInLimits(ax, graphics.Limits);
 
     graphics.Legend = [];
     if numel(legendHandles) > 1

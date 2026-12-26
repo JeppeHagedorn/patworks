@@ -111,6 +111,7 @@ function h = scores(model, data, options)
         'EllipseRadii', NaN(1, numel(c)), 'EllipseCenter', NaN(1, numel(c)), ...
         'Covariance', NaN(numel(c)), 'NumOutside', 0);
     graphics.Ellipse = [];
+    limitLines = gobjects(0, 1);
     if options.Ellipse
         n = size(calibration, 1);
         k = numel(c);
@@ -130,6 +131,7 @@ function h = scores(model, data, options)
             graphics.Ellipse = [ ...
                 yline(ax, ellipse.Curve(2), '--', 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText); ...
                 yline(ax, ellipse.Curve(1), '--', 'Color', coral, 'LineWidth', 1.2, 'HandleVisibility', 'off')];
+            limitLines = graphics.Ellipse;
         else
             graphics.Ellipse = plot(ax, ellipse.Curve(:, 1), ellipse.Curve(:, 2), '--', ...
                 'Color', coral, 'LineWidth', 1.2, 'DisplayName', limitText);
@@ -141,6 +143,7 @@ function h = scores(model, data, options)
         info.Covariance = covariance;
         info.NumOutside = nnz(outside);
     end
+    patworks.plotting.internal.includeInLimits(ax, limitLines);
     graphics.Legend = [];
     if numel(legendLabels) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...

@@ -3,9 +3,10 @@ function h = cvSchemes(data, schemes, options)
     %   H = patworks.plot.cvSchemes(D,SCHEMES) answers "which samples does
     %   each design test together, and does any design split a group?".
     %   There is one row per scheme and one column per sample; a cell's
-    %   colour is the fold (split) in which the sample is tested, cycling
-    %   through the categorical palette, and samples a scheme never tests
-    %   are light grey. D is the SpectralData the rows refer to, or the
+    %   colour is the fold (split) in which the sample is tested, and
+    %   samples a scheme never tests are light grey. There are nine fold
+    %   colours: with more folds they repeat, the subtitle says so and the
+    %   legend does not list the folds. D is the SpectralData the rows refer to, or the
     %   number of samples. patworks.plot.splits shows one design in detail
     %   (training, test and gap per split).
     %
@@ -122,6 +123,7 @@ function h = cvSchemes(data, schemes, options)
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
     maxFolds = max([1; numSplits]);
+    numColours = 9;                     % distinct colours of roleStyle: tab10 without coral
     palette = zeros(maxFolds, 3);
     for k = 1:maxFolds
         palette(k, :) = patworks.plot.internal.roleStyle("Fold " + k, k);   % never coral
@@ -171,7 +173,7 @@ function h = cvSchemes(data, schemes, options)
 
     graphics.Keys = gobjects(0, 1);
     keyLabels = strings(0, 1);
-    if maxFolds <= 10
+    if maxFolds <= numColours
         for k = 1:maxFolds
             graphics.Keys(end+1, 1) = plot(ax, NaN, NaN, 's', 'MarkerSize', 9, ...
                 'MarkerEdgeColor', [0.35 0.37 0.38], 'MarkerFaceColor', palette(k, :), ...
@@ -202,7 +204,7 @@ function h = cvSchemes(data, schemes, options)
         if ~isempty(groupCode)
             subtitleText = subtitleText + sprintf("  ·  %d %s groups", numel(groups), options.GroupBy);
         end
-        if maxFolds > 10
+        if maxFolds > numColours
             subtitleText = subtitleText + "  ·  fold colours repeat";
         end
         if ~isempty(d)

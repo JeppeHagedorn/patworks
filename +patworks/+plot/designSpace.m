@@ -4,8 +4,9 @@ function h = designSpace(design, surface, options)
     %   space were experiments run?". PLAN is a struct from
     %   patworks.doe.design; its physical runs are drawn on the first two
     %   numeric factors (axis labels with the factor units). Marker shapes
-    %   distinguish run types (design, center, forced); replicated runs
-    %   share a point and are counted in H.Data.Replicates.
+    %   distinguish run types (design, center, forced). Runs of one type
+    %   that share a point (replicates, or runs that differ only in the
+    %   other factors) are drawn as one larger marker.
     %
     %   H = patworks.plot.designSpace(PLAN,SURFACE) also draws the fitted
     %   patworks.doe.ResponseSurfaceModel as filled viridis contours over the
@@ -26,8 +27,11 @@ function h = designSpace(design, surface, options)
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per run (RunID, the two factor settings, RunType,
-    %   Replicates and, with SURFACE, Predicted); H.Info holds the factors,
-    %   the fixed settings and the predicted response range on the grid.
+    %   Replicates, RunsAtPoint and, with SURFACE, Predicted). Replicates
+    %   counts the runs with the same setting of every factor, whatever
+    %   their run type; RunsAtPoint counts the runs drawn as the same marker.
+    %   H.Info holds the factors, the fixed settings, the number of markers
+    %   and the predicted response range on the grid.
     %
     %   Example:
     %       schema = patworks.doe.FactorSchema(["Temperature","pH"], ...
@@ -154,10 +158,13 @@ function h = designSpace(design, surface, options)
     end
     info.Fixed = fixed;
 
-    % One marker per distinct setting and run type; replicates are counted.
-    [~, first, group] = unique([x1, x2, double(categorical(runTypes))], 'rows', 'stable');
-    replicates = accumarray(group, 1);
-    replicates = replicates(group);
+    replicates = countReplicates(runs, schema);
+    % One marker per plotted point and run type, sized by its number of runs.
+    point = [sameSetting(x1, schema.Bounds(index(1), :)), sameSetting(x2, schema.Bounds(index(2), :))];
+    [~, first, group] = unique([point, double(categorical(runTypes))], 'rows', 'stable');
+    runsAtPoint = accumarray(group, 1);
+    runsAtPoint = runsAtPoint(group);
+    [runTexts, replicateTexts, isMixed] = markerTexts(group, runIDs, replicates);
     types = unique(runTypes, 'stable');
     shapes = struct('design', 'o', 'center', 's', 'forced', '^');
     graphics.Points = gobjects(0, 1);
@@ -167,12 +174,17 @@ function h = designSpace(design, surface, options)
         if isfield(shapes, types(k))
             marker = shapes.(types(k));
         end
-        sizes = S.MarkerSize * (1 + 0.5 * (replicates(rows) - 1));
+        sizes = S.MarkerSize * (1 + 0.5 * (runsAtPoint(rows) - 1));
+        replicateTip = replicates(rows);
+        if any(isMixed(group(rows)))
+            replicateTip = replicateTexts(group(rows));
+        end
         handle = scatter(ax, x1(rows), x2(rows), sizes, [1 1 1], marker, 'filled', ...
             'MarkerEdgeColor', [0.12 0.12 0.12], 'LineWidth', 1.2, ...
             'DisplayName', sprintf('%s (%d)', types(k), nnz(runTypes == types(k))));
         patworks.plotting.internal.attachDataTips(handle, ...
-            {'Run', runIDs(rows); 'Replicates', replicates(rows)}, XLabel=labels(1), YLabel=labels(2));
+            {'Runs', runTexts(group(rows)); 'Runs at this point', runsAtPoint(rows); ...
+            'Replicates', replicateTip}, XLabel=labels(1), YLabel=labels(2));
         graphics.Points(end+1, 1) = handle;
     end
     pad1 = 0.05 * diff(schema.Bounds(index(1), :));
@@ -211,14 +223,62 @@ function h = designSpace(design, surface, options)
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, labels(1), labels(2));
 
-    data = table(runIDs, x1, x2, runTypes, replicates, ...
-        'VariableNames', {'RunID', char(factors(1)), char(factors(2)), 'RunType', 'Replicates'});
+    data = table(runIDs, x1, x2, runTypes, replicates, runsAtPoint, ...
+        'VariableNames', {'RunID', char(factors(1)), char(factors(2)), 'RunType', ...
+        'Replicates', 'RunsAtPoint'});
     if hasSurface
         predicted = surface.predict(runs);
         data.Predicted = predicted(:, options.Response);
     end
     info.NumPoints = numel(first);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function replicates = countReplicates(runs, schema)
+    % Per run, the number of runs with the same setting of every factor.
+    keys = zeros(height(runs), 0);
+    present = ismember(schema.Names, string(runs.Properties.VariableNames));
+    for k = reshape(find(present), 1, [])
+        value = runs.(schema.Names(k));
+        if schema.Types(k) ~= "categorical"
+            value = sameSetting(double(value), schema.Bounds(k, :));
+        end
+        [~, ~, code] = unique(value);   % numbers or category labels
+        keys(:, end+1) = code; %#ok<AGROW>
+    end
+    [~, ~, setting] = unique(keys, 'rows');
+    count = accumarray(setting, 1);
+    replicates = count(setting);
+end
+
+function position = sameSetting(value, bounds)
+    % Position within the bounds, rounded so that settings equal up to
+    % round-off compare equal: a plan computes grid levels, center points and
+    % forced runs in different ways.
+    position = round((value - bounds(1)) / diff(bounds), 9);
+end
+
+function [runTexts, replicateTexts, isMixed] = markerTexts(group, runIDs, replicates)
+    % Data tip texts per marker: the runs it stands for (at most six named)
+    % and their replicates, "2", or "1 to 3" when the runs differ (isMixed).
+    numMarkers = max([0; group]);
+    [runTexts, replicateTexts] = deal(strings(numMarkers, 1));
+    isMixed = false(numMarkers, 1);
+    maxNamed = 6;
+    for k = 1:numMarkers
+        members = find(group == k);
+        runTexts(k) = strjoin(runIDs(members(1:min(end, maxNamed))), ", ");
+        if numel(members) > maxNamed
+            runTexts(k) = runTexts(k) + " +" + (numel(members) - maxNamed) + " more";
+        end
+        fewest = min(replicates(members));
+        most = max(replicates(members));
+        replicateTexts(k) = string(fewest);
+        isMixed(k) = most > fewest;
+        if isMixed(k)
+            replicateTexts(k) = fewest + " to " + most;
+        end
+    end
 end
 
 function value = fixedValue(schema, k, fixed)
