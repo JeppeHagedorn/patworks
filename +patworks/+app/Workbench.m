@@ -1233,8 +1233,13 @@ classdef Workbench < patworks.app.internal.AppWindow
             obj.transact("Accepted " + child.Window, candidate);
             % The window's ticket from now on: a stage it set for its own
             % hand-off (the splits it used) is one of its inputs, so a
-            % second hand-off from the same window is current.
-            obj.Children(index).Stamps = stamps;
+            % second hand-off from the same window is current. The
+            % transaction can close Predict (closeOutdatedPredict), which
+            % shifts the list: look the window up again.
+            index = obj.childIndex(key);
+            if index > 0
+                obj.Children(index).Stamps = stamps;
+            end
             if candidate.Workflow.isStale(entry.Stage)
                 obj.setStatus("Accepted " + child.Window + ", stale: its inputs changed while it was open. " + ...
                     "Reopen " + entry.Label + " to make it current.");
