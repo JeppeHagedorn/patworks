@@ -42,25 +42,44 @@ jobs:
   optional-profiles:
     needs: licence
     if: needs.licence.outputs.available == 'true'
-    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }}
+    name: ${{ matrix.release }} / ${{ matrix.os }} / ${{ matrix.profile }} / shard ${{ matrix.shard }} of 3
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    # Three shards per OS and profile, as in matlab.yml: one unsharded job
+    # needs more than an hour and was cancelled at its limit every week.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, ubuntu-24.04]
         release: [R2026b]
         profile: [statistics, pct, pct-statistics]
+        shard: [1, 2, 3]
     env:
-      PATWORKS_CI_PROFILE: weekly-${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}
+      PATWORKS_CI_PROFILE: weekly-${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}-shard${{ matrix.shard }}of3
       PATWORKS_CI_MODE: current
       PATWORKS_CI_REQUIRE_PCT: ${{ contains(matrix.profile, 'pct') }}
       PATWORKS_CI_REQUIRE_STATISTICS: ${{ contains(matrix.profile, 'statistics') }}
+      PATWORKS_CI_SHARD: ${{ matrix.shard }}
+      PATWORKS_CI_SHARD_COUNT: 3
     steps:
       - name: Check out source and reference fixtures
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      # The runtimes PortableExportRuntimeTest needs, as in matlab.yml.
+      - name: Set up Python for the export verifiers
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up a JDK for the export verifiers
+        id: java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Set up MATLAB and selected optional products
         uses: matlab-actions/setup-matlab@v2
@@ -68,29 +87,38 @@ jobs:
           release: ${{ matrix.release }}
           products: ${{ matrix.profile == 'pct-statistics' && 'Parallel_Computing_Toolbox Statistics_and_Machine_Learning_Toolbox' || matrix.profile == 'pct' && 'Parallel_Computing_Toolbox' || 'Statistics_and_Machine_Learning_Toolbox' }}
 
-      - name: Analyze and run every explicit test class (batch licence token)
+      - name: Analyze and run this shard's test classes (batch licence token)
         if: needs.licence.outputs.token == 'true'
         uses: matlab-actions/run-command@v2
         env:
           MLM_LICENSE_TOKEN: ${{ secrets.MLM_LICENSE_TOKEN }}
+          PATWORKS_PYTHON: ${{ steps.python.outputs.python-path }}
+          PATWORKS_JAVA_HOME: ${{ steps.java.outputs.path }}
         with:
           command: >-
             addpath('tools');
             ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
-            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
+            Shard=str2double(getenv('PATWORKS_CI_SHARD')),
+            ShardCount=str2double(getenv('PATWORKS_CI_SHARD_COUNT')));
 
-      - name: Analyze and run every explicit test class (public repository licence)
+      - name: Analyze and run this shard's test classes (public repository licence)
         if: needs.licence.outputs.token != 'true'
         uses: matlab-actions/run-command@v2
+        env:
+          PATWORKS_PYTHON: ${{ steps.python.outputs.python-path }}
+          PATWORKS_JAVA_HOME: ${{ steps.java.outputs.path }}
         with:
           command: >-
             addpath('tools');
             ciValidate(Profile=getenv('PATWORKS_CI_PROFILE'),
             Mode=getenv('PATWORKS_CI_MODE'),
             RequirePCT=strcmp(getenv('PATWORKS_CI_REQUIRE_PCT'),'true'),
-            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'));
+            RequireStatistics=strcmp(getenv('PATWORKS_CI_REQUIRE_STATISTICS'),'true'),
+            Shard=str2double(getenv('PATWORKS_CI_SHARD')),
+            ShardCount=str2double(getenv('PATWORKS_CI_SHARD_COUNT')));
 
       - name: Upload JUnit, coverage, analysis and environment reports
         if: always()
@@ -100,6 +128,31 @@ jobs:
           path: artifacts/ci/${{ env.PATWORKS_CI_PROFILE }}/
           if-no-files-found: warn
           retention-days: 14
+
+  # Fails when a shard of a profile did not report or a test class ran in
+  # none or in two of its shards. The coverage floors belong to the base
+  # profile; the table of these profiles is for information.
+  partition:
+    needs: [licence, optional-profiles]
+    if: ${{ !cancelled() && needs.licence.outputs.available == 'true' }}
+    name: Shards complete (optional profiles)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the merge script
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+
+      - name: Download the test reports of every shard
+        uses: actions/download-artifact@v4
+        with:
+          pattern: matlab-*
+          path: shards
+
+      - name: Check that every test class ran once per profile
+        run: python3 tools/mergeCoverage.py shards --output artifacts/coverage
 
   seed-sweep:
     needs: licence
