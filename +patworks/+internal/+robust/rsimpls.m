@@ -94,11 +94,12 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     Sxx = scatter(1:p, 1:p);
     Sxy = scatter(1:p, p + 1:end);
     Syy = scatter(p + 1:end, p + 1:end);
+    sxxNorm = norm(Sxx);    % an SVD of a p-by-p matrix: once, not per component
 
     % 2. SIMPLS on the (robust) covariances.
     tolerance = 10 * max([n, p, q]) * eps;
     initialNorm = norm(Sxy);
-    if ~(initialNorm > tolerance * sqrt(norm(Sxx) * norm(Syy)))
+    if ~(initialNorm > tolerance * sqrt(sxxNorm * norm(Syy)))
         error('patworks:robust:NoPredictiveCovariance', ...
             'The calibration has no (robust) predictor-response covariance.');
     end
@@ -115,7 +116,7 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         [leftVectors, ~, ~] = svd(deflated, 'econ');
         weight = leftVectors(:, 1);
         variance = weight.' * Sxx * weight;
-        if ~(variance > tolerance * norm(Sxx))
+        if ~(variance > tolerance * sxxNorm)
             reason = "predictive-covariance-exhausted";
             break
         end
@@ -153,10 +154,14 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
         spanRows = jointModel.SubspaceRows;
     end
     % The span is used only when the X loadings S_xx*R and the centre agree
-    % with it (consistentSpan).
+    % with it (consistentSpan). Without a span the norm of the joint
+    % scatter is not needed.
+    xLoadings = Sxx * rotations;
     span = patworks.internal.robust.orthogonalSpan(X(spanRows, :), fitted);
-    span = patworks.internal.robust.consistentSpan(span, Sxx * rotations, xCenter, ...
-        max([max(abs(joint), [], 'all'), max(abs(center))]), norm(scatter));
+    if ~isempty(span)
+        span = patworks.internal.robust.consistentSpan(span, xLoadings, xCenter, ...
+            max([max(abs(joint), [], 'all'), max(abs(center))]), norm(scatter));
+    end
     if ~isempty(span)
         xCenter = span.Center + ((xCenter - span.Center) * span.Basis) * span.Basis.';
     end
@@ -214,7 +219,6 @@ function result = rsimpls(X, Y, A, k0, alpha, cutoff, numTrials, stream)
     offset = coefficients(1, :);
     slopes = coefficients(2:end, :);
     coef = (rotations * slopes).';
-    xLoadings = Sxx * rotations;
     prediction = offset + scores * slopes;
 
     % 5. Calibration diagnostics.
