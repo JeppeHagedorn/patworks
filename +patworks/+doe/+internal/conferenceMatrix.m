@@ -23,7 +23,8 @@ function C = conferenceMatrix(order)
     if order == 16 || order == 40
         half = patworks.doe.internal.conferenceMatrix(order/2);
         identity = eye(order/2);
-        C = [half, half + identity; half - identity, -half];
+        % Not -half, which would store the zeros of its diagonal as -0.
+        C = [half, half + identity; half - identity, 0 - half];
         return
     end
     q = order - 1;

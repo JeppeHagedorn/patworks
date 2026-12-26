@@ -65,6 +65,9 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
                 X = [ones(2*m + 1, 1), runs];
                 testCase.verifyEqual(X.'*X, diag([2*m + 1, repmat(2*(m-1), 1, m)]), ...
                     sprintf('Order %d', m));
+                % 1/(-0) is -Inf: no zero is stored as -0, in any order.
+                testCase.verifyEqual(1./runs(runs == 0), Inf(3*m, 1), ...
+                    sprintf('Order %d', m));
             end
         end
         function mainEffectsClearOfSecondOrder(testCase)
