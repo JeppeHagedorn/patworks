@@ -554,7 +554,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:doe:FactorTypes` | error | Declare one supported type per factor. | `patworks.doe.FactorSchema` |
 | `patworks:doe:FactorUnits` | error | Supply one unit label per factor. | `patworks.doe.FactorSchema` |
 | `patworks:doe:FileExists` | error | Choose a new nonempty destination; existing paths are never overwritten. | `patworks.doe.exportPlan` |
-| `patworks:doe:Generators` | error | Fractional factorial planning requires explicit generators. *(+1 other message)* | `patworks.doe.design` |
+| `patworks:doe:Generators` | error | Fractional factorial planning requires explicit generators. *(+4 other messages)* | `patworks.doe.design`, `patworks.doe.internal.parseGenerators` |
 | `patworks:doe:HardToChange` | error | Declare unique known hard-to-change factor names. | `patworks.doe.design` |
 | `patworks:doe:IndependentResponses` | warning | *(built at run time)* | `patworks.doe.designSpaceMC` |
 | `patworks:doe:InfeasibleForcedRun` | error | A forced or center setting violates ConstraintFcn. | `patworks.doe.design` |
