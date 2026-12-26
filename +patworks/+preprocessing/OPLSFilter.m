@@ -36,10 +36,11 @@ classdef OPLSFilter < patworks.Transformer
     %       are taken for responses scaled to equal variance, so this does
     %       not depend on the response units. Below that limit (responses
     %       that are multiples of each other to about 1e-5) the extra
-    %       direction does not count and the result is that of one response;
-    %       above it the filter changes clearly. A constant response is
-    %       ignored. The part predicted first follows the largest covariance:
-    %       scale the responses yourself if their units differ much.
+    %       direction does not count and the result is that without the
+    %       redundant response; above it the filter changes clearly. A
+    %       constant response is ignored. The part predicted first follows
+    %       the largest covariance: scale the responses yourself if their
+    %       units differ much.
     %
     %   References:
     %       Trygg, J. and Wold, S. (2002). Orthogonal projections to latent
