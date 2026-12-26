@@ -23,8 +23,14 @@ function result = assessSpectralPrecision(X,study,options)
     %                         with globally unique labels ("LabA-Day1"). A
     %                         Preparation ID under more than one Day or Lab,
     %                         or a Day ID under more than one Lab, is an
-    %                         error (NestedIdentity); reuse across materials
-    %                         is harmless and accepted
+    %                         error (NestedIdentity), also when its rows
+    %                         are of different materials. A Preparation label
+    %                         reused in several materials on the same Day
+    %                         and in the same Lab denotes separate
+    %                         preparations, one per material (otherwise use
+    %                         labels such as "MaterialA-P1"); an equal Day,
+    %                         Analyst, Instrument or Lab label is the same
+    %                         day, analyst, instrument or lab in all of them
     %       Condition       - separate assessments, e.g. "static", "moving"
     %       AcquisitionOrder - numeric, datetime or duration scan order used
     %                         by the averaging check (default: row order)
@@ -124,9 +130,10 @@ function result = assessSpectralPrecision(X,study,options)
     %       Model. Scan i of material l is x_i = m_l + sum_f u_f(ID) + e_i at
     %       every wavelength: fixed material means, independent zero-mean
     %       random effects per Preparation, Day, Analyst, Instrument and Lab ID
-    %       and scan error e. For two scans of one material and condition the
-    %       mean cancels and E[(x_i - x_j)^2]/2 = s2_scan + the s2_f of the
-    %       factors whose IDs differ. Pairs are pooled by the factors they
+    %       (Preparation IDs are counted within the material) and scan error
+    %       e. For two scans of one material and condition the mean cancels
+    %       and E[(x_i - x_j)^2]/2 = s2_scan + the s2_f of the factors whose
+    %       IDs differ. Pairs are pooled by the factors they
     %       share and the components are the pair-weighted least-squares
     %       solution (method of moments, as in assessMethodPerformance; not a
     %       likelihood fit). SignedVariance is unconstrained and can be
@@ -530,10 +537,16 @@ function e = estimateCondition(Xc,Pc,rows,factors,options)
     n = height(rows);
     f = numel(factors);
     id = zeros(n,f);
+    level = findgroups(rows.Material);
     for j = 1:f
         id(:,j) = findgroups(rows.(factors(j)));
+        if factors(j)=="Preparation"
+            % Preparation 1 of material A is not preparation 1 of material
+            % B: number the (label, material) pairs, in label order, so
+            % labels unique over the materials keep their numbers and draws.
+            id(:,j) = findgroups((id(:,j)-1)*n+level);
+        end
     end
-    level = findgroups(rows.Material);
     design = patworks.validation.internal.contrastDesign(id,level);
     Y = [Xc,Pc];
     moments = patworks.validation.internal.pairMoments(design,Y);

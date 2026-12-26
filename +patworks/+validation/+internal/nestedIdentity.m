@@ -6,13 +6,18 @@ function message = nestedIdentity(data,checks)
     %   Rows with a missing INNER or OUTER value are ignored. MESSAGE is ""
     %   when every check passes, else a sentence naming the first reused ID.
     %
-    %   The precision estimators treat equal IDs as the same physical
-    %   effect. Preparation labels 1..3 reused on every day make
+    %   The precision estimators number a Preparation ID within its
+    %   material (level) and every other factor ID over the whole condition;
+    %   within one material, equal IDs are the same physical effect.
+    %   Preparation labels 1..3 reused on every day therefore make
     %   "preparation 1 of day 1" and "preparation 1 of day 2" one
     %   preparation, so pairs from different days count as sharing a
     %   preparation and every component is corrupted. Callers choose which
     %   factors are nested (a preparation may legitimately be scanned on
     %   two instruments, so Instrument and Analyst are not checked).
+    %   The material is not considered: labels reused in two materials that
+    %   were measured on different days are reported too, although the
+    %   estimators would keep those preparations apart.
     message = "";
     names = string(data.Properties.VariableNames);
     for k = 1:size(checks,1)

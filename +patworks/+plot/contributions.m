@@ -99,10 +99,8 @@ function h = contributions(model, data, sample, options)
     end
     axisValues = double(reshape(own.XAxis, 1, []));
     xText = d.axisLabel();
-    zeroBased = 0:numel(axisValues) - 1;
-    if isequal(axisValues, zeroBased) && ~isequal(d.Axis, zeroBased)
-        % No axis survived the preprocessing: show the 1-based variable index.
-        axisValues = 1:numel(axisValues);
+    if ~keepsAxis(model, one.metadata())
+        % No axis survived the preprocessing: AXISVALUES is the variable index.
         xText = "Model input variable (index)";
     end
 
@@ -141,6 +139,17 @@ function h = contributions(model, data, sample, options)
         'Total', total, 'CalibrationTotal', calibrationTotal, ...
         'Top5', axisValues(ranked(1:min(5, numel(ranked)))), 'LimitReference', referenceText);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function kept = keepsAxis(model, metadata)
+    % True when the preprocessing of MODEL passes an axis on to the model
+    % input. The values cannot tell: 1:3 is both the index of three scores
+    % and the first three points of an axis 1:p.
+    [~, prefix] = patworks.outliers.internal.extractModel(model);
+    for index = 1:numel(prefix)
+        metadata = prefix{index}.transformMetadata(metadata);
+    end
+    kept = isfield(metadata, 'XAxis') && ~isempty(metadata.XAxis);
 end
 
 function row = sampleRow(d, sample, rowOption)

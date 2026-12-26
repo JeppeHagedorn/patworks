@@ -167,6 +167,24 @@ classdef PlotApiReviewFixesTest < matlab.unittest.TestCase
                 Visible="off"), 'patworks:plot:Sample');
         end
 
+        function contributionsNameTheAxisTheModelSees(testCase)
+            % A PCA prefix leaves no axis: 1-based index. A window at the
+            % start of an axis 1:p keeps the axis, although its values
+            % are the same as an index.
+            d = testCase.Data;
+            time = patworks.SpectralData(d.X, Axis=1:30, AxisName="Time", AxisUnits="s", Y=d.Y(:, 1));
+            scores = fit(patworks.Pipeline({patworks.decomposition.PCA(NumComponents=3), ...
+                patworks.regression.PLS(NumComponents=2)}), time);
+            h = patworks.plot.contributions(scores, time, Row=4, Visible="off");
+            testCase.verifyEqual(h.Data.Axis, (1:3).');
+            testCase.verifyEqual(string(h.Axes.XLabel.String), "Model input variable (index)");
+            window = fit(patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=1:10), ...
+                patworks.regression.PLS(NumComponents=2)}), time);
+            h = patworks.plot.contributions(window, time, Row=4, Visible="off");
+            testCase.verifyEqual(h.Data.Axis, (1:10).');
+            testCase.verifyEqual(string(h.Axes.XLabel.String), "Time (s)");
+        end
+
         % ------------------------------------------------------------- M4
         function innerRelationFiltersOnlyTheModelledResponse(testCase)
             cal = testCase.Data.role("calibration");

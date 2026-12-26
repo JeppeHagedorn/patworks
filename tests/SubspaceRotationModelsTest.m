@@ -49,6 +49,24 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(second/1e80,first,AbsTol=1e-12);
             testCase.verifyEqual(first(end,:),zeros(1,3));
         end
+        function equalSumsOfSquaresKeepTheComponentOrder(testCase)
+            % Both matrices already have simple structure: no rotation, only
+            % the order of the columns. One rounding unit is not a larger
+            % column; 0.1 % is.
+            [tied,R]=patworks.decomposition.orthomax([1 0;0 1+eps]);
+            testCase.verifyEqual(R,eye(2),AbsTol=1e-14);
+            testCase.verifyEqual(tied,eye(2),AbsTol=1e-14);
+            [larger,R]=patworks.decomposition.orthomax([1 0;0 1.001]);
+            testCase.verifyEqual(R,[0 1;1 0],AbsTol=1e-14);
+            testCase.verifyEqual(larger,[0 1;1.001 0],AbsTol=1e-14);
+        end
+        function rotatedPlsIsOrderedBySumOfSquaredLoadings(testCase)
+            X=pcaFixture();y=X(:,1)-.3*X(:,3);
+            base=patworks.regression.PLS(NumComponents=3).fit(X,y);
+            model=patworks.decomposition.orthomax(base);
+            size2=sum(model.XLoadings.^2,1);
+            testCase.verifyLessThan(diff(size2),0);
+        end
         function rotatedPcaRetainsReconstructionAndFullCovarianceT2(testCase)
             X=pcaFixture();base=patworks.decomposition.PCA(NumComponents=2).fit(X);
             R=[cos(.6) -sin(.6);sin(.6) cos(.6)];
@@ -234,6 +252,20 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
     end
 
     methods (Test, TestTags = {'Stochastic'})
+        function rotatedPCAOrderIgnoresRowOrder(testCase)
+            % PCA loadings do not depend on the order of the rows, so
+            % "rotated component 1" must not either.
+            stream=RandStream('mt19937ar','Seed',testSupport.seed(211));
+            template=patworks.decomposition.RotatedPCA(NumComponents=3);
+            for trial=1:50
+                X=(randn(stream,40,3).*[5 3 2])*randn(stream,3,60)+.05*randn(stream,40,60);
+                rows=randperm(stream,40);
+                first=template.fit(X);
+                second=template.fit(X(rows,:));
+                testCase.verifyEqual(second.XLoadings,first.XLoadings,sprintf('Data set %d',trial),AbsTol=1e-8);
+                testCase.verifyEqual(second.XScores,first.XScores(rows,:),sprintf('Data set %d',trial),AbsTol=1e-6);
+            end
+        end
         function sbcWideRidgeIncludesCovarianceNullSpace(testCase)
             stream=RandStream('mt19937ar','Seed',testSupport.seed(39));X=randn(stream,7,30);g=randn(stream,30,1);
             ridge=.2;S=cov(X);S=S+ridge*trace(S)/30*eye(30);raw=S\g;expected=raw/(g.'*raw);

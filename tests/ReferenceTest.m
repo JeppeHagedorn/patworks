@@ -76,6 +76,27 @@ classdef ReferenceTest < matlab.unittest.TestCase
                 testCase.verifyFalse(template.IsFitted);
                 return
             end
+            if string(referenceCase.name) == "projection_opls_multivariate_two"
+                % chemotools makes the OPLS loading orthogonal to the first
+                % weight of X'Y only, so with several responses it removes
+                % variation correlated with them. PATworks follows Trygg and
+                % Wold (2002) and uses the weights of every response, so the
+                % pinned numbers no longer apply. Check that transform
+                % repeats the fit's own deflation and that the removed
+                % scores are orthogonal to both responses.
+                Xtrain = referenceCase.Xtrain;
+                Y = referenceCase.trainResponse;
+                Yc = Y - mean(Y, 1);
+                expected = Xtrain - fitted.XScoresOrth * fitted.XLoadingsOrth.';
+                testCase.verifyEqual(actualTrain, expected, ...
+                    AbsTol=1e-10 * max(abs(Xtrain), [], 'all'));
+                testCase.verifySize(Yc, [size(Xtrain, 1) 2]);
+                testCase.verifyEqual(fitted.XScoresOrth.' * Yc, zeros(2), ...
+                    AbsTol=1e-10 * norm(fitted.XScoresOrth) * norm(Yc));
+                testCase.verifySize(actualTest, size(referenceCase.Xtest));
+                testCase.verifyFalse(template.IsFitted);
+                return
+            end
             if any(string(referenceCase.name) == replacedByPublishedMethod())
                 % chemotools Wold OSC deflates the calibration with t* but
                 % transforms with X*w for a one-component weight, which is
@@ -117,7 +138,9 @@ end
 
 function names = replacedByPublishedMethod()
     % Reference cases whose chemotools numbers PATworks no longer matches on
-    % purpose (see CHANGELOG and third_party/CHEMOTOOLS_LICENSE.txt).
+    % purpose (see CHANGELOG and third_party/CHEMOTOOLS_LICENSE.txt), checked
+    % through Scores and Loadings. OPLS with several responses has its own
+    % check above.
     names = ["projection_osc_default", "projection_osc_wold_multivariate"];
 end
 

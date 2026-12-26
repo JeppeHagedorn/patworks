@@ -18,8 +18,9 @@ function [components,precision,notes] = precisionStudy(data,factors,condition,op
     %                   NumSimulations, Seed and Confidence
     %   Outputs:
     %       COMPONENTS - one row per source ("Scan", then FACTORS): Groups
-    %                    (distinct IDs), Variance, SD and the bootstrap
-    %                    Lower/Upper SD limits
+    %                    (distinct IDs; for Preparation counted within each
+    %                    level), Variance, SD and the bootstrap Lower/Upper
+    %                    SD limits
     %       PRECISION  - one row per scope (scan, repeatability,
     %                    intermediate, reproducibility): SD, Lower, Upper and
     %                    the Reason a value is or is not estimable
@@ -27,8 +28,10 @@ function [components,precision,notes] = precisionStudy(data,factors,condition,op
     %
     %   Model. Row i of level l is y_i = m_l + sum_f u_f(id_f(i)) + e_i, with
     %   fixed level means m_l, independent random effects u_f ~ (0, s2_f) per
-    %   ID of factor f, and scan error e_i ~ (0, s2_scan). For two rows i, j of
-    %   the same level, m_l cancels and
+    %   ID of factor f, and scan error e_i ~ (0, s2_scan). A Preparation label
+    %   reused at several levels denotes one preparation per level; a label of
+    %   another factor is one effect at every level. For two rows i, j of the
+    %   same level, m_l cancels and
     %       E[(y_i - y_j)^2]/2 = s2_scan + sum over {f : id_f(i) ~= id_f(j)} s2_f.
     %   Pairs are grouped by the exact set of factors whose IDs they share
     %   (their "pattern"); the mean half squared difference of a pattern
@@ -71,10 +74,16 @@ function [components,precision,notes] = precisionStudy(data,factors,condition,op
         notes(end+1,1) = condition+": "+omitted+" validation rows omitted from precision (missing result, material level or factor ID).";
     end
     id = zeros(height(data),p-1);
+    level = findgroups(data.Level);
     for j = 1:p-1
         id(:,j) = findgroups(data.(factors(j)));
+        if factors(j)=="Preparation"
+            % A preparation belongs to one material level: number the (label,
+            % level) pairs, in label order, so labels unique over the levels
+            % keep their numbers and draws (as in assessSpectralPrecision).
+            id(:,j) = findgroups((id(:,j)-1)*height(data)+level);
+        end
     end
-    level = findgroups(data.Level);
     % Pairs are only formed within a level, so the fixed level means
     % cancel from every contrast.
     design = patworks.validation.internal.contrastDesign(id,level);

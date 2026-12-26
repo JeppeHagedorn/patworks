@@ -130,10 +130,22 @@ classdef InfluenceExplorerTest < matlab.unittest.TestCase
             viewer.selectSamples("calibration",2);
             selected=viewer.exportSelected();
             testCase.verifyEqual(selected.RawXAxis,900:10:980);
-            testCase.verifyEqual(selected.ModelInputXAxis,0:2);
+            testCase.verifyEqual(selected.ModelInputXAxis,1:3);
             testCase.verifyTrue(contains(selected.ContributionXAxisLabel,"component"));
             testCase.verifySize(selected.RawSpectra,[1 9]);
             testCase.verifySize(selected.ModelInputSpectra,[1 3]);
+        end
+        function withoutAnAxisBothPanelsUseOneBasedIndices(testCase)
+            [model,X]=fixture();
+            viewer=patworks.plotting.InfluenceExplorer(model,X);
+            testCase.addTeardown(@() delete(viewer));
+            viewer.selectSamples("calibration",2);
+            selected=viewer.exportSelected();
+            testCase.verifyEqual(selected.RawXAxis,1:9);
+            testCase.verifyEqual(selected.ModelInputXAxis,1:9);
+            direct=patworks.diagnostics.modelContributions(model,X);
+            testCase.verifyEqual(direct.Axis,1:9);
+            testCase.verifyEqual(direct.XAxis,1:9);
         end
         function selectedContributionsEqualPredictionAPI(testCase)
             [model,X,T]=fixture();

@@ -139,6 +139,87 @@ classdef ProjectionTest < matlab.unittest.TestCase
                 'patworks:preprocessing:ZeroNorm');
         end
 
+        function oplsRemovesOnlyResponseOrthogonalVariation(testCase)
+            % Trygg and Wold (2002): the removed scores are orthogonal to
+            % every response, so X'Y is unchanged. Up to 1.2.0 the filter was
+            % orthogonal to the first direction of X'Y only (correlation 0.24
+            % on these data).
+            [X, Y] = severalResponses();
+            fitted = fit(patworks.preprocessing.OPLSFilter(NumComponents=3), X, Y);
+            Yc = Y - mean(Y, 1);
+            correlation = (fitted.XScoresOrth.' * Yc) ./ ...
+                (vecnorm(fitted.XScoresOrth).' * vecnorm(Yc));
+            testCase.verifyEqual(correlation, zeros(3), AbsTol=1e-10);
+            before = (X - mean(X, 1)).' * Yc;
+            after = (transform(fitted, X) - mean(X, 1)).' * Yc;
+            testCase.verifyEqual(after, before, AbsTol=1e-10 * norm(before));
+            testCase.verifyGreaterThan(fitted.RemovedVarianceRatio, 0.01);
+        end
+
+        function oplsStaysOrthogonalWhenLittleOfTheLoadingIsLeft(testCase)
+            % Six overlapping bands and 1e-4 noise: from the fourth component
+            % less than 1e-5 of the loading is orthogonal to the responses.
+            % Projecting it once leaves a correlation of 4e-5; twice, 2e-12.
+            stream = RandStream('mt19937ar', 'Seed', 8);
+            bands = exp(-((1:60) - linspace(1, 60, 6).').^2 / 72);
+            amounts = rand(stream, 40, 6);
+            X = amounts*bands + 1e-4*(rand(stream, 40, 60) - 0.5);
+            Y = amounts(:, 1:3) + 0.05*(rand(stream, 40, 3) - 0.5);
+            fitted = fit(patworks.preprocessing.OPLSFilter(NumComponents=5), X, Y);
+            Yc = Y - mean(Y, 1);
+            correlation = (fitted.XScoresOrth.' * Yc) ./ ...
+                (vecnorm(fitted.XScoresOrth).' * vecnorm(Yc));
+            testCase.verifyEqual(correlation, zeros(5, 3), AbsTol=1e-9);
+            before = (X - mean(X, 1)).' * Yc;
+            after = (transform(fitted, X) - mean(X, 1)).' * Yc;
+            testCase.verifyEqual(after, before, AbsTol=1e-10 * norm(before));
+        end
+
+        function oplsTreatsNearlyCollinearResponsesAsOne(testCase)
+            % A second response that is a multiple of the first adds no
+            % weight direction above the published limit (1e-10 of the sum of
+            % squares), so the one-response result is the reference. A
+            % numerical-rank rule would follow the 1e-7 noise instead.
+            [X, Y, noise] = severalResponses();
+            y = Y(:, 1);
+            noise = noise * norm(y - mean(y)) / norm(noise);
+            template = patworks.preprocessing.OPLSFilter(NumComponents=2);
+            single = fitTransform(template, X, y);
+            scale = max(abs(X - mean(X, 1)), [], 'all');
+            testCase.verifyEqual(fitTransform(template, X, [y, 2*y]), single, ...
+                AbsTol=1e-10 * scale);
+            testCase.verifyEqual(fitTransform(template, X, [y, 2*y + 1e-7*noise]), ...
+                single, AbsTol=1e-5 * scale);
+            distinct = fitTransform(template, X, [y, 2*y + 1e-2*noise]);
+            testCase.verifyGreaterThan(max(abs(distinct - single), [], 'all'), 0.1 * scale);
+        end
+
+        function oplsIgnoresConstantResponsesAndResponseUnits(testCase)
+            % A constant response has no weight, whatever rounding centring
+            % leaves (0.1 is not exact in binary). A response in units a
+            % million times smaller must still count.
+            [X, Y] = severalResponses();
+            template = patworks.preprocessing.OPLSFilter(NumComponents=2);
+            scale = max(abs(X - mean(X, 1)), [], 'all');
+            single = fitTransform(template, X, Y(:, 1));
+            withConstant = fitTransform(template, X, [Y(:, 1), 0.1*ones(size(Y, 1), 1)]);
+            testCase.verifyEqual(withConstant, single, AbsTol=1e-10 * scale);
+
+            fitted = fit(template, X, Y(:, 1:2) .* [1 1e6]);
+            Yc = Y(:, 1:2) - mean(Y(:, 1:2), 1);
+            correlation = (fitted.XScoresOrth.' * Yc) ./ ...
+                (vecnorm(fitted.XScoresOrth).' * vecnorm(Yc));
+            testCase.verifyEqual(correlation, zeros(2), AbsTol=1e-10);
+        end
+
+        function oplsRejectsVariationSpannedByTheResponses(testCase)
+            % Two variables and two responses that determine them: every
+            % direction of X belongs to a response.
+            X = [1 0; 0 1; -1 0; 0 -1; 2 1];
+            testCase.verifyError(@() fit(patworks.preprocessing.OPLSFilter(), ...
+                X, X*[1 2; 3 -1]), 'patworks:preprocessing:ZeroNorm');
+        end
+
         function oscRejectsZeroNormScores(testCase, oscMethod)
             template = patworks.preprocessing.OSC( ...
                 NumComponents=1, Method=oscMethod);
@@ -355,6 +436,16 @@ function fitted = fitProjection(kind, X, Y)
     else
         fitted = template.fit(X, Y);
     end
+end
+
+function [X, Y, noise] = severalResponses()
+    % 40 spectra of 60 independent uniform variables and three correlated
+    % responses with noise; NOISE is one more independent column.
+    stream = RandStream('mt19937ar', 'Seed', 8);
+    X = rand(stream, 40, 60) - 0.5;
+    mixing = 3*(rand(stream, 3, 3) - 0.5);
+    Y = X(:, 1:3)*mixing + 0.2*(rand(stream, 40, 3) - 0.5);
+    noise = rand(stream, 40, 1) - 0.5;
 end
 
 function [X, y] = oscData(shape)

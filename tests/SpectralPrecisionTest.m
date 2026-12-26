@@ -577,12 +577,17 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             days = study;
             days.Day = mod(study.Day-1,2)+1;                     % 1, 2 in every lab
             t.verifyError(@() assess(X,days,NumSimulations=0),'patworks:validation:NestedIdentity');
-            % Labels reused across materials are harmless (pairs never cross
-            % materials) and common, so they are accepted.
+            % Preparation labels reused across materials are common and
+            % accepted: they denote one preparation per material (counts and
+            % intervals: reusedPreparationLabelsAreSeparatePreparations).
+            % The days and labs are the same ones for both materials.
             twice = [study;study];
             twice.Material(17:32) = 60;
             rr = assess([X;X+10],twice,NumSimulations=0);
             t.verifyEqual(rr.Components.Variance(:,1),[2;7;28;112],AbsTol=1e-9);
+            t.verifyEqual(rr.Design.Counts.Preparations,16);
+            t.verifyEqual(rr.Design.Counts.Days,4);
+            t.verifyEqual(rr.Design.Counts.Labs,2);
             % Compound IDs restore the closed form.
             fixed = reused;
             fixed.Preparation = "Day"+study.Day+"-"+reused.Preparation;
@@ -599,6 +604,43 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             t.verifyWarning(@() patworks.validation.assessMethodPerformance(scalar,NumSimulations=0), ...
                 'patworks:validation:NestedIdentity');
         end
+
+        function reusedPreparationLabelsAreSeparatePreparations(t)
+            % 5 materials x 3 preparations x 2 scans. Labels 1..3 in every
+            % material describe the same 15 preparations as the labels
+            % "P1-M1".."P3-M5", which sort in the same order and so get the
+            % same draws: every estimate, interval and count must agree.
+            % (Counted over the study, labels 1..3 were 3 preparations and
+            % one simulated effect was shared by five of them.)
+            [y,study] = reusedPreparationStudy();
+            compound = study;
+            compound.Preparation = "P"+study.Preparation+"-M"+study.Material;
+            args = {'Model',[1;0],'NumSimulations',60,'Seed',4,'SpectralIntervals',true};
+            a = assess([y,2*y+7],study,args{:});
+            b = assess([y,2*y+7],compound,args{:});
+            t.verifyEqual(a.Design.Counts.Preparations,15);
+            t.verifyEqual(a.Design.Counts,b.Design.Counts);
+            t.verifyEqual(a.Design.Sources,b.Design.Sources);
+            t.verifyEqual(a.Components,b.Components);
+            t.verifyEqual(a.Precision,b.Precision);
+            t.verifyEqual(a.Response.Components,b.Response.Components);
+            t.verifyEqual(a.Response.Precision,b.Response.Precision);
+            t.verifyEqual(a.Planning,b.Planning);
+            % The point estimates are the balanced ANOVA ones.
+            cells = reshape(y,2,3,5);
+            prepMeans = squeeze(mean(cells,1));                  % 3 x 5
+            msScan = sum((cells-mean(cells,1)).^2,'all')/15;
+            msPrep = 2*sum((prepMeans-mean(prepMeans,1)).^2,'all')/10;
+            expected = [msScan;(msPrep-msScan)/2];
+            t.verifyEqual(a.Response.Components.Variance,expected,RelTol=1e-10);
+            t.verifyTrue(all(isfinite(a.Response.Components.Upper)));
+            % The scalar estimator applies the same rule.
+            scalar = table(y,study.Material,study.Preparation,VariableNames=["Result","Level","Preparation"]);
+            s = patworks.validation.assessMethodPerformance(scalar,NumSimulations=60,Seed=4);
+            t.verifyEqual(s.Components.Groups,[30;15]);
+            t.verifyEqual(a.Response.Components.Lower,s.Components.Lower,AbsTol=1e-8);
+            t.verifyEqual(a.Response.Components.Upper,s.Components.Upper,AbsTol=1e-8);
+        end
     end
 end
 
@@ -614,6 +656,15 @@ function [X,study] = nestedStudy()
     X = [y,2*y+7];
     study = table(repmat(50,16,1),findgroups(lab(:),day(:),prep(:)),findgroups(lab(:),day(:)), ...
         findgroups(lab(:)),VariableNames=["Material","Preparation","Day","Lab"]);
+end
+
+function [y,study] = reusedPreparationStudy()
+    % 5 materials x 3 preparations x 2 scans with preparation labels 1..3
+    % in every material; preparation variation well above scan variation.
+    [scan,prep,material] = ndgrid(1:2,1:3,1:5);
+    k = (1:30)';
+    y = 10*material(:)+2*sin(2.1*ceil(k/2))+0.5*cos(1.3*k);
+    study = table(material(:),prep(:),scan(:),VariableNames=["Material","Preparation","AcquisitionOrder"]);
 end
 
 function c = referenceCase(name)

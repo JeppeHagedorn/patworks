@@ -35,9 +35,10 @@ classdef RotatedPCA < patworks.Transformer
     %   (QResiduals and HotellingT2 using the full score covariance).
     %
     %   Notes:
-    %       Centres internally, no scaling. Rotated components are ordered by
-    %       their sum of squared loadings, and the sign is chosen so that
-    %       the large loadings are positive.
+    %       Centres internally, no scaling. The rotated loadings all have
+    %       unit sum of squares, so component k is the one rotated from PCA
+    %       component k; it need not have the k-th largest variance. The
+    %       sign is chosen so that the large loadings are positive.
     %
     %   References:
     %       Kaiser, H.F. (1958). The varimax criterion for analytic rotation in

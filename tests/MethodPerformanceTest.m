@@ -56,6 +56,28 @@ classdef MethodPerformanceTest < matlab.unittest.TestCase
             t.verifyEqual(a.Precision.Upper,b.Precision.Upper,AbsTol=1e-10);
             t.verifyTrue(all(a.Precision.Upper>a.Precision.Lower));
         end
+        function reusedPreparationLabelsAreSeparatePreparations(t)
+            % 5 levels x 3 preparations x 2 scans. Labels 1..3 at every
+            % level describe the same 15 preparations as "P1-L1".."P3-L5",
+            % which sort in the same order and so get the same draws: every
+            % estimate, interval and count must agree. The two days are
+            % shared by all levels and stay two.
+            [~,prep,level] = ndgrid(1:2,1:3,1:5);
+            k = (1:30)';
+            result = 10*level(:)+2*sin(2.1*ceil(k/2))+0.5*cos(1.3*k);
+            day = "D"+(1+(prep(:)==3));
+            reused = table(10*level(:),result,prep(:),day,VariableNames=["Reference","Result","Preparation","Day"]);
+            compound = reused;
+            compound.Preparation = "P"+prep(:)+"-L"+level(:);
+            a = assess(reused,NumSimulations=60,Seed=4,PrecisionByLevel=true);
+            b = assess(compound,NumSimulations=60,Seed=4,PrecisionByLevel=true);
+            t.verifyEqual(a.Components.Source',["Scan","Preparation","Day"]);
+            t.verifyEqual(a.Components.Groups,[30;15;2]);
+            t.verifyEqual(a.Components,b.Components);
+            t.verifyEqual(a.Precision,b.Precision);
+            t.verifyEqual(a.PrecisionByLevel,b.PrecisionByLevel);
+            t.verifyTrue(isfinite(a.Components.Upper(a.Components.Source=="Preparation")));
+        end
         function unequalScanCountsGiveEqualWeightToReports(t)
             d = table([10;10;10;10],[12;12;12;8],["a";"a";"a";"b"], ...
                 VariableNames=["Reference","Result","ReportID"]);
