@@ -160,7 +160,8 @@ function h = designSpace(design, surface, options)
 
     replicates = countReplicates(runs, schema);
     % One marker per plotted point and run type, sized by its number of runs.
-    [~, first, group] = unique([x1, x2, double(categorical(runTypes))], 'rows', 'stable');
+    point = [sameSetting(x1, schema.Bounds(index(1), :)), sameSetting(x2, schema.Bounds(index(2), :))];
+    [~, first, group] = unique([point, double(categorical(runTypes))], 'rows', 'stable');
     runsAtPoint = accumarray(group, 1);
     runsAtPoint = runsAtPoint(group);
     [runTexts, replicateTexts, isMixed] = markerTexts(group, runIDs, replicates);
@@ -236,14 +237,25 @@ end
 function replicates = countReplicates(runs, schema)
     % Per run, the number of runs with the same setting of every factor.
     keys = zeros(height(runs), 0);
-    names = schema.Names(ismember(schema.Names, string(runs.Properties.VariableNames)));
-    for name = reshape(names, 1, [])
-        [~, ~, code] = unique(runs.(name));   % numbers or category labels
+    present = ismember(schema.Names, string(runs.Properties.VariableNames));
+    for k = reshape(find(present), 1, [])
+        value = runs.(schema.Names(k));
+        if schema.Types(k) ~= "categorical"
+            value = sameSetting(double(value), schema.Bounds(k, :));
+        end
+        [~, ~, code] = unique(value);   % numbers or category labels
         keys(:, end+1) = code; %#ok<AGROW>
     end
     [~, ~, setting] = unique(keys, 'rows');
     count = accumarray(setting, 1);
     replicates = count(setting);
+end
+
+function position = sameSetting(value, bounds)
+    % Position within the bounds, rounded so that settings equal up to
+    % round-off compare equal: a plan computes grid levels, center points and
+    % forced runs in different ways.
+    position = round((value - bounds(1)) / diff(bounds), 9);
 end
 
 function [runTexts, replicateTexts, isMixed] = markerTexts(group, runIDs, replicates)
