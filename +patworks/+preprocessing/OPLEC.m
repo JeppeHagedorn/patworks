@@ -90,7 +90,14 @@ classdef OPLEC < patworks.Transformer
             % b = T*alpha and b.*y = T*beta: [T, -y.*T] * [beta; alpha] = 0.
             % The right singular vector of the smallest singular value is
             % the least-squares solution with unit norm.
-            [~, ~, nullVectors] = svd([scores, -Y .* scores]);
+            equations = [scores, -Y .* scores];
+            if size(equations, 1) >= size(equations, 2)
+                [~, ~, nullVectors] = svd(equations, 'econ');   % no n-by-n left factor
+            else
+                % Fewer samples than columns: only the full right factor
+                % contains the null space.
+                [~, ~, nullVectors] = svd(equations);
+            end
             solution = nullVectors(:, end);
             beta = solution(1:nComponents);
             alpha = solution(nComponents+1:end);
