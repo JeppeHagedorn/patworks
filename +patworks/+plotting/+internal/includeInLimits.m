@@ -5,12 +5,14 @@ function includeInLimits(ax, lines, options)
     %   limits from the data only: a limit beyond the plotted samples is not
     %   drawn, although the legend or the card still names it.
     %
-    %   An axis is widened to MARGIN times its new span beyond the outermost
-    %   line (default 0.08; in decades on a log axis) and never narrowed.
-    %   Only a widened axis gets the limit mode "manual". Limits set by the
-    %   caller or by zooming are left alone, as are datetime, duration and
-    %   categorical axes. Lines that are deleted, belong to other axes, or
-    %   have no finite position (positive, on a log axis) do not count.
+    %   An axis is widened to MARGIN times the span of its automatic limits
+    %   and the lines together beyond the outermost line (default 0.08; in
+    %   decades on a log axis) and never narrowed. Only a widened axis gets
+    %   the limit mode "manual". Limits set by the caller or by zooming are
+    %   left alone, as are datetime, duration and categorical axes and a log
+    %   axis whose automatic limits are not positive. Lines that are deleted,
+    %   belong to other axes, or have no finite position (positive, on a log
+    %   axis) do not count.
     %
     %   The lines passed and the limits set are remembered with AX, so that a
     %   later draw into the same axes starts from the automatic limits of
@@ -65,7 +67,7 @@ function kept = linesOf(ax, groups)
         group = group(isgraphics(group, 'constantline'));
         for k = 1:numel(group)
             line = group(k);
-            if isequal(line.Parent, ax) && ~any(kept == line)
+            if ~isempty(line.Parent) && line.Parent == ax && ~any(kept == line)
                 kept(end+1, 1) = line; %#ok<AGROW>
             end
         end
