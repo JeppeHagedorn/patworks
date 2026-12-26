@@ -101,11 +101,13 @@ function h = bootstrap(result, data, options)
             sprintf('%g %% pointwise (%s)', level, upper2(result)));
         handles(end+1, 1) = graphics.Pointwise;
     end
+    limitLine = gobjects(0);   % the zero line is no limit
     if isVIP
         coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
         graphics.Reference = yline(ax, options.Threshold, '--', 'Color', coral, 'LineWidth', 1.2, ...
             'DisplayName', "VIP = " + patworks.plot.internal.formatValue(options.Threshold));
         handles(end+1, 1) = graphics.Reference;
+        limitLine = graphics.Reference;
     else
         graphics.Reference = yline(ax, 0, ':', 'Color', S.ZeroLineColor, 'HandleVisibility', 'off');
     end
@@ -115,6 +117,7 @@ function h = bootstrap(result, data, options)
     patworks.plotting.internal.attachDataTips(graphics.Estimate, ...
         {'Lower', lowerBound; 'Upper', upperBound}, XLabel=xText, YLabel=label);
     ax.XLimitMethod = 'tight';
+    patworks.plotting.internal.includeInLimits(ax, limitLine);
 
     graphics.Legend = [];
     if numel(handles) > 1
