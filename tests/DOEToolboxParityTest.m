@@ -58,6 +58,7 @@ classdef DOEToolboxParityTest < matlab.unittest.TestCase
             logLine(testCase,"MATLAB "+string(version)+", toolbox version "+productVersion);
             testCase.verifySize(fracfact('a b ab'),[4 3]);
             testCase.verifySize(ccdesign(2,'Type','faced','Fraction',0,'Center',0),[8 2]);
+            testCase.verifySize(ccdesign(2,'Type','inscribed','Fraction',0,'Center',0),[8 2]);
             testCase.verifySize(bbdesign(3,'Center',0),[12 3]);
             testCase.verifySize(bbdesign(6,'Center',0),[48 6]);
         end
