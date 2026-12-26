@@ -622,18 +622,30 @@ function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sample
     latest = strings(m, 1);
     latest(:) = missing;
     latestValue = nan(m, 1);
-    calibration = role == "calibration" & ~isnan(sampleT);
+    % Sort the calibration samples once by sample time, then ID (independent
+    % of the row order); a subset of the sorted list is itself sorted.
+    calRows = reshape(find(role == "calibration" & ~isnan(sampleT)), [], 1);
+    if ~isempty(calRows)
+        [~, order] = sortrows(table(sampleT(calRows), sampleID(calRows)));
+        calRows = calRows(order);
+    end
+    calRun = sampleRun(calRows);
+    calT = sampleT(calRows);
+    calID = sampleID(calRows);
+    calUsable = usable(calRows);
+    calNever = neverUsable(calRows);
     for k = 1:m
-        inRun = calibration & sampleRun == predRun(k);
-        isAvailable = inRun & usable < predT(k);   % strictly earlier, as in replayReferenceRun
-        isPending = inRun & sampleT <= predT(k) & ~isAvailable & ~neverUsable;
-        available{k} = orderedIDs(find(isAvailable), sampleT, sampleID);
-        pending{k} = orderedIDs(find(isPending), sampleT, sampleID);
-        if ~isempty(available{k})
-            [ids, rows] = orderedIDs(find(isAvailable), sampleT, sampleID);
-            latest(k) = ids(end);
+        inRun = calRun == predRun(k);
+        isAvailable = inRun & calUsable < predT(k);   % strictly earlier, as in replayReferenceRun
+        isPending = inRun & calT <= predT(k) & ~isAvailable & ~calNever;
+        % A single ID indexed by false is 0-by-0; every list is a column.
+        available{k} = reshape(calID(isAvailable), [], 1);
+        pending{k} = reshape(calID(isPending), [], 1);
+        last = find(isAvailable, 1, 'last');
+        if ~isempty(last)
+            latest(k) = calID(last);
             if ~isempty(sampleValue)
-                latestValue(k) = sampleValue(rows(end));
+                latestValue(k) = sampleValue(calRows(last));
             end
         end
     end
@@ -644,16 +656,4 @@ function out = availableAt(predRun, predScan, predT, sampleRun, sampleID, sample
     if ~isempty(sampleValue)
         out.LatestValue = latestValue;
     end
-end
-
-function [ids, rows] = orderedIDs(rows, sampleT, sampleID)
-    % Sample IDs sorted by sample time, then ID (independent of row order).
-    rows = rows(:);
-    if isempty(rows)
-        ids = strings(0, 1);
-        return
-    end
-    [~, order] = sortrows(table(sampleT(rows), sampleID(rows)));
-    rows = rows(order);
-    ids = sampleID(rows);
 end
