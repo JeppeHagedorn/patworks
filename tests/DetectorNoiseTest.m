@@ -11,7 +11,10 @@ classdef DetectorNoiseTest < matlab.unittest.TestCase
     %   the same with 5 % source flicker per acquisition. The script
     %   implements both estimators independently (the MATLAB results must
     %   match it) and gives the sampling SD of each estimate (the MATLAB
-    %   results must lie within four of them of the true values). Design:
+    %   results must lie within four of them of the true values). Further
+    %   blocks: two studies for the bias from the noise of the group means,
+    %   with the mean error of the fit over many simulated studies as truth,
+    %   and two studies with two acquisitions of integer counts. Design:
     %   docs/design/COSMIC_RAY_REMOVAL.md, section 8.
 
     properties
@@ -160,6 +163,127 @@ classdef DetectorNoiseTest < matlab.unittest.TestCase
                 rows = find(ref.Groups == g);
                 expected = (1 + truthScale(rows)) / mean(1 + truthScale(rows)) - 1;
                 testCase.verifyEqual(noise.ScaleCheck.Scales(rows), expected, AbsTol=0.005);
+            end
+        end
+
+        function photonTransferReportsTheLevelNoiseBound(testCase)
+            % Fit.LevelNoiseBiasBound against the independent NumPy formula.
+            ref = testCase.Ref;
+            e = ref.LevelNoise;
+            free = patworks.preprocessing.estimateDetectorNoise(ref.Raw, ...
+                Method="photonTransfer", Groups=ref.Groups, Dark=ref.TrueDark);
+            testCase.verifySize(free.Fit.LevelNoiseBiasBound, [1 2]);
+            testCase.verifyEqual(free.Fit.LevelNoiseBiasBound, row(e.TransferBound), RelTol=1e-6);
+            % 0.15 and 0.06 standard errors: no warning.
+            testCase.verifyLessThan(abs(free.Fit.LevelNoiseBiasBound), 0.2 * free.Fit.CoefficientSE);
+            testCase.verifyEmpty(free.Warnings);
+            fixed = patworks.preprocessing.estimateDetectorNoise(ref.Raw, ...
+                Method="photonTransfer", Groups=ref.Groups, Dark=ref.TrueDark, ...
+                ReadVariance=ref.TransferFixed.FixedReadVariance);
+            testCase.verifySize(fixed.Fit.LevelNoiseBiasBound, [1 1]);
+            testCase.verifyEqual(fixed.Fit.LevelNoiseBiasBound, e.TransferFixedBound, RelTol=1e-6);
+            testCase.verifyEmpty(fixed.Warnings);
+            for name = ["NoDark", "Dark"]
+                block = e.(name);
+                noise = patworks.preprocessing.estimateDetectorNoise(block.Counts, ...
+                    Method="photonTransfer", Groups=block.Groups);
+                testCase.verifyEqual(noise.ReadVariance, block.ReadVariance, 'RelTol', 1e-8, name);
+                testCase.verifyEqual(noise.Gain, block.Gain, 'RelTol', 1e-8, name);
+                testCase.verifyEqual(noise.Fit.LevelNoiseBiasBound, ...
+                    row(block.LevelNoiseBiasBound), 'RelTol', 1e-6, name);
+            end
+        end
+
+        function levelNoiseBoundMatchesTheSimulatedBias(testCase)
+            % No dark current: all of the read variance is symmetric noise
+            % and the bound is the first-order bias itself. Truth: the mean
+            % error of the fit over 1000 simulated studies (first-order
+            % theory is 18 to 19 % above it with three acquisitions).
+            block = testCase.Ref.LevelNoise.NoDark;
+            noise = patworks.preprocessing.estimateDetectorNoise(block.Counts, ...
+                Method="photonTransfer", Groups=block.Groups);
+            bound = noise.Fit.LevelNoiseBiasBound;
+            bias = row(block.MonteCarlo.MeanError);
+            testCase.verifyLessThanOrEqual(abs(bound - bias), 0.3 * abs(bias));
+            testCase.verifyEqual(sign(bound), [1 -1]);
+            testCase.verifyTrue(any(startsWith(noise.Warnings, "LevelNoise:")));
+            % The study's read variance (true value 4^2) is high by several
+            % standard errors, and the bound accounts for most of it.
+            truth = testCase.Ref.Truth.ReadSD ^ 2;
+            testCase.verifyGreaterThan(noise.ReadVariance - truth, 4 * noise.ReadVarianceSE);
+            testCase.verifyLessThan(abs(noise.ReadVariance - bound(1) - truth), ...
+                0.5 * abs(noise.ReadVariance - truth));
+        end
+
+        function levelNoiseBoundIsAnUpperBoundWithDarkCurrent(testCase)
+            % Dark-current shot noise is not symmetric: the bias is the
+            % bound times one minus its share of the read variance, here
+            % 1 - 25/41. Truth: the mean error over 4000 simulated studies.
+            truth = testCase.Ref.Truth;
+            block = testCase.Ref.LevelNoise.Dark;
+            noise = patworks.preprocessing.estimateDetectorNoise(block.Counts, ...
+                Method="photonTransfer", Groups=block.Groups);
+            bound = noise.Fit.LevelNoiseBiasBound;
+            bias = row(block.MonteCarlo.MeanError);
+            darkShot = truth.Gain ^ 2 * truth.DarkElectrons;
+            share = darkShot / (darkShot + truth.ReadSD ^ 2);
+            testCase.verifyGreaterThan(bound(1), 2 * bias(1));
+            testCase.verifyLessThanOrEqual(abs((1 - share) * bound - bias), 0.3 * abs(bias));
+            testCase.verifyTrue(any(startsWith(noise.Warnings, "LevelNoise:")));
+        end
+
+        function levelNoiseWarningNamesTheGroupSizes(testCase)
+            % ReadVariance fixed, two acquisitions at the lowest power only:
+            % the bound on the gain is 1.4 standard errors.
+            block = testCase.Ref.LevelNoise.NoDark;
+            noise = patworks.preprocessing.estimateDetectorNoise(block.Counts(7:8, :), ...
+                Method="photonTransfer", ReadVariance=16);
+            testCase.verifyLessThan(noise.Fit.LevelNoiseBiasBound, -noise.GainSE);
+            text = noise.Warnings(startsWith(noise.Warnings, "LevelNoise:"));
+            testCase.assertNumElements(text, 1);
+            testCase.verifySubstring(text, "with 2 acquisitions per group");
+            testCase.verifySubstring(text, "bias the gain by up to about -");
+            % Groups of two and three acquisitions, both coefficients fitted.
+            keep = [1 2 4:9];
+            noise = patworks.preprocessing.estimateDetectorNoise(block.Counts(keep, :), ...
+                Method="photonTransfer", Groups=block.Groups(keep));
+            text = noise.Warnings(startsWith(noise.Warnings, "LevelNoise:"));
+            testCase.assertNumElements(text, 1);
+            testCase.verifySubstring(text, "with 2 to 3 acquisitions per group");
+            testCase.verifySubstring(text, "bias the read variance by up to about +");
+        end
+
+        function levelNoiseBoundIsUndefinedForAnInvalidFit(testCase)
+            % The flicker data give a negative read variance: no bound, no
+            % LevelNoise warning.
+            ref = testCase.Ref;
+            noise = patworks.preprocessing.estimateDetectorNoise(ref.FlickerRaw, ...
+                Method="photonTransfer", Groups=ref.Groups, Dark=ref.TrueDark);
+            testCase.verifyLessThan(noise.ReadVariance, 0);
+            testCase.verifyEqual(noise.Fit.LevelNoiseBiasBound, [NaN NaN]);
+            testCase.verifyFalse(any(startsWith(noise.Warnings, "LevelNoise:")));
+        end
+
+        function fewAcquisitionsOfIntegerCountsStillFit(testCase)
+            % Two acquisitions per group, integer counts. Up to 1.2.0 a start
+            % line with a negative intercept let single points of zero
+            % variance take over: gain 0 reported as converged ("Collapse"),
+            % or an error. "Restart" needs the second start.
+            truth = testCase.Ref.Truth;
+            for name = ["Collapse", "Restart"]
+                block = testCase.Ref.FewAcquisitions.(name);
+                noise = patworks.preprocessing.estimateDetectorNoise(block.Counts, ...
+                    Method="photonTransfer", Groups=block.Groups);
+                testCase.verifyEqual(noise.Gain, block.Gain, 'RelTol', 1e-8, name);
+                testCase.verifyEqual(noise.ReadVariance, block.ReadVariance, 'RelTol', 1e-8, name);
+                testCase.verifyEqual(noise.Curvature.ZScore, block.CurvatureZ, 'AbsTol', 1e-6, name);
+                testCase.verifyEqual(noise.NumUsed, block.NumUsed, name);
+                testCase.verifyTrue(noise.Fit.Converged, name);
+                testCase.verifyLessThan(abs(noise.Gain - truth.Gain), 4 * noise.GainSE, name);
+                testCase.verifyLessThan(abs(noise.ReadVariance - truth.ReadVariance), ...
+                    4 * noise.ReadVarianceSE, name);
+                testCase.verifyGreaterThan(noise.NumUsed, 0.95 * height(noise.Channels), name);
+                testCase.verifyFalse(any(startsWith(noise.Warnings, "GainNotPositive")), name);
             end
         end
 
