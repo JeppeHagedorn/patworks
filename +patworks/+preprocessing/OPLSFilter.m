@@ -114,6 +114,9 @@ classdef OPLSFilter < patworks.Transformer
                         (weight.'*loading / (weight.'*weight))*weight;
                 else
                     orthogonalWeight = loading - basis*(basis.'*loading);
+                    % Twice: one projection loses digits when little is left.
+                    orthogonalWeight = orthogonalWeight - ...
+                        basis*(basis.'*orthogonalWeight);
                 end
                 % One variable, or nothing left orthogonal to y: the
                 % orthogonal direction is undefined (0/0 would give NaN).

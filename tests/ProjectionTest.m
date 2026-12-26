@@ -156,6 +156,25 @@ classdef ProjectionTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(fitted.RemovedVarianceRatio, 0.01);
         end
 
+        function oplsStaysOrthogonalWhenLittleOfTheLoadingIsLeft(testCase)
+            % Six overlapping bands and 1e-4 noise: from the fourth component
+            % less than 1e-5 of the loading is orthogonal to the responses.
+            % Projecting it once leaves a correlation of 4e-5; twice, 2e-12.
+            stream = RandStream('mt19937ar', 'Seed', 8);
+            bands = exp(-((1:60) - linspace(1, 60, 6).').^2 / 72);
+            amounts = rand(stream, 40, 6);
+            X = amounts*bands + 1e-4*(rand(stream, 40, 60) - 0.5);
+            Y = amounts(:, 1:3) + 0.05*(rand(stream, 40, 3) - 0.5);
+            fitted = fit(patworks.preprocessing.OPLSFilter(NumComponents=5), X, Y);
+            Yc = Y - mean(Y, 1);
+            correlation = (fitted.XScoresOrth.' * Yc) ./ ...
+                (vecnorm(fitted.XScoresOrth).' * vecnorm(Yc));
+            testCase.verifyEqual(correlation, zeros(5, 3), AbsTol=1e-9);
+            before = (X - mean(X, 1)).' * Yc;
+            after = (transform(fitted, X) - mean(X, 1)).' * Yc;
+            testCase.verifyEqual(after, before, AbsTol=1e-10 * norm(before));
+        end
+
         function oplsTreatsNearlyCollinearResponsesAsOne(testCase)
             % A second response that is a multiple of the first adds no
             % weight direction above the published limit (1e-10 of the sum of
