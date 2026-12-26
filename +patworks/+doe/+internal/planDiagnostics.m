@@ -15,18 +15,16 @@ function result = planDiagnostics(plan, region)
     %   never from C'*C: narrow mixture bounds give condition numbers above
     %   1e6, and their square would leave few correct digits.
     %
-    %   See also predictionRegion, patworks.doe.diagnostics
+    %   See also modelRank, predictionRegion, patworks.doe.diagnostics
     [matrix, terms] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, ...
         Model=plan.Model, Terms=plan.Terms);
     [n, q] = size(matrix);
-    values = svd(matrix);
-    tolerance = max(n, q)*eps(max([values; 1]));
-    modelRank = sum(values > tolerance);
+    [termRank, tolerance, values] = patworks.doe.internal.modelRank(matrix, plan.Schema);
     aliases = null(matrix, tolerance);
-    fullRank = modelRank == q;
+    fullRank = termRank == q;
 
     if region.Source == "plan-runs"
-        region.Rows = matrix; region.NumPoints = n; region.MomentRank = modelRank;
+        region.Rows = matrix; region.NumPoints = n; region.MomentRank = termRank;
     end
     listed = region.Source == "prediction-runs";
     checkSource = region.CheckSource; checkRows = region.CheckRows;
@@ -59,8 +57,8 @@ function result = planDiagnostics(plan, region)
 
     norms = sqrt(sum(matrix.^2, 1));
     normalized = matrix./max(norms, eps);
-    result = struct('Rank', modelRank, 'NumTerms', q, 'NumRuns', n, ...
-        'ResidualDegreesOfFreedom', n - modelRank, ...
+    result = struct('Rank', termRank, 'NumTerms', q, 'NumRuns', n, ...
+        'ResidualDegreesOfFreedom', n - termRank, ...
         'IsFullRank', fullRank, 'ConditionNumber', condition, ...
         'SingularValues', values, 'AliasDirections', aliases, ...
         'NormalizedTermGram', normalized.'*normalized, ...

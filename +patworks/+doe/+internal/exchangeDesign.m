@@ -25,6 +25,9 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %         with seed 2300)
     %       Starts - Explicit starts, one row of N candidate indices per start.
     %         They replace NumStarts and Stream.
+    %       RankTolerance - Singular values of [C;F] up to this one count as
+    %         zero, for candidates whose rounding is larger than that of the
+    %         matrix itself; see modelRank (default: 0)
     %       MaxPasses - Largest number of passes over the design in each phase
     %         of one start (default: 100)
     %       Trace - Record every accepted exchange (default: false)
@@ -82,7 +85,7 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %       Matsumoto, M. and Nishimura, T. (1998). Mersenne Twister. ACM
     %         Transactions on Modeling and Computer Simulation 8, 3-30.
     %
-    %   See also patworks.doe.design, patworks.doe.diagnostics
+    %   See also modelRank, patworks.doe.design, patworks.doe.diagnostics
     arguments
         candidateMatrix (:,:) double {mustBeNonempty, mustBeReal, mustBeFinite}
         numRuns (1,1) double {mustBeInteger, mustBePositive}
@@ -94,6 +97,7 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
         options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 10
         options.Stream (1,1) RandStream = RandStream('mt19937ar', 'Seed', 2300)
         options.Starts (:,:) double {mustBeInteger, mustBePositive} = []
+        options.RankTolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 0
         options.MaxPasses (1,1) double {mustBeInteger, mustBePositive} = 100
         options.Trace (1,1) logical = false
     end
@@ -116,8 +120,9 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     stacked = [candidateMatrix; fixed];
     numRows = size(stacked, 1);
     [~, R] = qr(stacked, "econ");
-    if size(R, 1) < numTerms || ...
-            min(abs(diag(R))) <= max(size(stacked))*eps(max(abs(diag(R))))
+    singular = svd(R);                      % those of [C;F]
+    if size(R, 1) < numTerms || singular(end) <= ...
+            max(options.RankTolerance, max(size(stacked))*eps(singular(1)))
         error('patworks:doe:RankDeficient', ...
             'The candidate and fixed runs cannot estimate all %d model terms.', numTerms);
     end
@@ -227,7 +232,7 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
         'UsedRidge', usedRidge, ...
         'RidgeStarts', sum(usedRidge), ...
         'FailedStarts', sum(status == "failed"), ...
-        'CandidateCondition', cond(R), ...
+        'CandidateCondition', singular(1)/singular(end), ...
         'MomentRank', momentRank, ...
         'Tolerances', limits, ...
         'Trace', {traces});

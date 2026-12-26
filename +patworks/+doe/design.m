@@ -191,7 +191,7 @@ function plan=design(schema,options)
         fixedMatrix=patworks.doe.modelMatrix(schema,fixed, ...
             Model=options.Model,Terms=modelInfo.Terms);
         q=size(candidateMatrix,2);
-        if rank([candidateMatrix;fixedMatrix])<q
+        if patworks.doe.internal.modelRank([candidateMatrix;fixedMatrix],schema)<q
             error('patworks:doe:RankDeficient','Feasible candidates cannot identify the stated model terms.');
         end
         if double(budget)<q

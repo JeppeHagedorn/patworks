@@ -72,7 +72,7 @@ function region = predictionRegion(schema, modelInfo, options)
         'MomentRank', 0, 'Rows', noRows, 'CheckRows', noRows, 'CheckSource', "", ...
         'NumCheckPoints', 0, 'NumDraws', 0, 'NumConstraintRows', 0);
     if ~isempty(options.PredictionRuns)
-        region = averageOver(region, "prediction-runs", ...
+        region = averageOver(region, schema, "prediction-runs", ...
             modelRows(schema, modelInfo, options.PredictionRuns));
         region.CheckRows = region.Rows; region.CheckSource = "prediction-runs";
         region.NumCheckPoints = region.NumPoints;
@@ -96,12 +96,12 @@ function region = predictionRegion(schema, modelInfo, options)
         region.Moments = analyticMoments(schema, modelInfo);
         region.MomentRank = rank(region.Moments);
     elseif ~isempty(sampleRows)
-        region = averageOver(region, "sampled", sampleRows);
+        region = averageOver(region, schema, "sampled", sampleRows);
     elseif ~isempty(gridRows)
-        region = averageOver(region, "candidate-grid", gridRows);
+        region = averageOver(region, schema, "candidate-grid", gridRows);
     elseif ~isempty(options.FallbackRuns)
         fallbackRows = modelRows(schema, modelInfo, options.FallbackRuns);
-        region = averageOver(region, "candidates", fallbackRows);
+        region = averageOver(region, schema, "candidates", fallbackRows);
     end
     names = ["grid", "sample", "candidates"];
     used = [~isempty(gridRows), ~isempty(sampleRows), ~isempty(fallbackRows)];
@@ -110,12 +110,12 @@ function region = predictionRegion(schema, modelInfo, options)
     region.NumCheckPoints = size(region.CheckRows, 1);
 end
 
-function region = averageOver(region, source, rows)
+function region = averageOver(region, schema, source, rows)
     % The rank comes from the rows: rows.'*rows squares their condition.
     region.Source = source; region.Rows = rows;
     region.NumPoints = size(rows, 1);
     region.Moments = rows.'*rows/region.NumPoints;
-    region.MomentRank = rank(rows);
+    region.MomentRank = patworks.doe.internal.modelRank(rows, schema);
 end
 
 function rows = modelRows(schema, modelInfo, runs)
