@@ -250,6 +250,38 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(moved.Flags.Row, [2; 4]);
         end
 
+        function flagsOfAMatrixAreDroppedWhenItsRowsChange(testCase)
+            % The SampleIDs of a matrix are its row numbers: with a row
+            % removed they name other scans, so no flag is taken over. The
+            % same matrix with a Curation keeps its numbers.
+            d = patworks.datasets.load("beer");
+            X = d.X;
+            y = d.Y(:, 1);
+            model = patworks.regression.PLS(NumComponents=4);
+            app = testCase.launch(fit(model, X, y), X, y);
+            app.flag([3 5], "check the cuvette");
+            restore = app.result().Restore;
+            curation = patworks.Curation().excludeRows(patworks.SpectralData(X, Y=y), 1, Reason="air bubble");
+            fewer = fit(model, X(2:end, :), y(2:end));
+            for saved = {restore, withoutFlagKeys(restore)}   % as now, and as 1.2.0 wrote it
+                other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), X, y), X, y, ...
+                    Restore=saved{1});
+                testCase.verifyEqual(other.Restored, "state");
+                testCase.verifyEqual(other.Flags.Row, [3; 5]);
+                testCase.verifyFalse(contains(string(other.Status), "dropped"));
+
+                moved = testCase.launch(fewer, X(2:end, :), y(2:end), Restore=saved{1});
+                testCase.verifyEqual(moved.Restored, "state");
+                testCase.verifyEqual(height(moved.Flags), 0);
+                testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+
+                curated = testCase.launch(fewer, X, y, Curation=curation, Restore=saved{1});
+                testCase.verifyEqual(curated.Flags.Row, [2; 4]);
+                testCase.verifyEqual(curated.Flags.SampleID, ["3"; "5"]);
+                testCase.verifyEqual(curated.Flags.Reason, repmat("check the cuvette", 2, 1));
+            end
+        end
+
         function aRestoreThatIsNotUsedSaysOnlyWhy(testCase)
             % A Restore the window cannot apply (a selected row above the
             % rows of now) opens as usual: the status bar gives that
@@ -2203,7 +2235,7 @@ end
 
 function restore = withoutFlagKeys(restore)
     % The Restore as 1.2.0 wrote it: flags by row number only.
-    restore.Fields = rmfield(restore.Fields, {'FlagIDs', 'FlagScans'});
+    restore.Fields = rmfield(restore.Fields, {'FlagIDs', 'FlagScans', 'OriginalRows'});
 end
 
 function row = sideRow(component)

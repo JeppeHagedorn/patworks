@@ -257,7 +257,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       given: pass the original data with Curation= when scans were
     %       excluded (as the Workbench does), so that a scan keeps its
     %       number. In data curated beforehand a replicate scan can take
-    %       the number of one that was removed.
+    %       the number of one that was removed. In a matrix, and in a
+    %       SpectralData made without SampleIDs, the SampleIDs are the row
+    %       numbers, so any row can take the number of another: the flags
+    %       are dropped when a matrix has another number of rows than
+    %       before; check them after any other change of the rows.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -486,7 +490,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 if obj.FlagsDropped > 0
                     notes(end+1) = "Reopened on other inputs: " + obj.FlagsDropped + " flag(s) dropped (their " + ...
-                        "scans are not in the data now, or an older Restore kept them by row number only).";
+                        "scans are not in the data now, or only their row numbers were known).";
                 end
             end
             if ~isempty(notes)
@@ -1417,6 +1421,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
                 'CurrentID', current.SampleID, 'CurrentScan', current.Occurrence, ...
                 'FlagIDs', flagged.SampleID, 'FlagScans', flagged.Occurrence, ...
+                'OriginalRows', obj.Original.NumSamples, ...
                 'TriageKeys', {keys(obj.Triage)}, ...
                 'TriageValues', {values(obj.Triage)}, 'CVResult', {obj.CVResult}, ...
                 'ExplainKeys', {keys(obj.ExplainCache)}, 'ExplainValues', {values(obj.ExplainCache)});
@@ -1736,12 +1741,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % scan is found again by SampleID and scan (Occurrence over the
             % original data); a scan that is gone loses its flag. Row
             % numbers are used only for a Restore without keys whose rows
-            % have the SampleIDs of the rows of now.
+            % have the SampleIDs of the rows of now. The SampleIDs of a
+            % matrix are its row numbers: with another number of rows they
+            % name other scans, so no flag is kept.
             saved = reshape(double(state.FlagRows), [], 1);
             reasons = reshape(string(state.FlagReasons), [], 1);
             found = zeros(numel(saved), 1);
             if numel(reasons) ~= numel(saved)
                 reasons = strings(numel(saved), 1);   % not a state this window wrote: no flag is kept
+            elseif obj.InputKind == "matrix" && ~isequal(obj.savedRowCount(fields), obj.Original.NumSamples)
+                found(:) = 0;   % row numbers of another matrix: no flag is kept
             elseif all(isfield(fields, {'FlagIDs', 'FlagScans'})) && numel(fields.FlagIDs) == numel(saved) && ...
                     numel(fields.FlagScans) == numel(saved)
                 ids = reshape(string(fields.FlagIDs), [], 1);
@@ -1780,6 +1789,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             rows = reshape(rows, [], 1);
             reasons = reshape(kept(first), [], 1);
             dropped = nnz(~keep);
+        end
+
+        function count = savedRowCount(obj, fields)
+            % Rows of the original data of the window that wrote FIELDS. An
+            % older Restore of a matrix shows only its last row in use, the
+            % largest SampleID of the table it kept ([] or NaN: not known).
+            if isfield(fields, 'OriginalRows')
+                count = double(fields.OriginalRows);
+            else
+                count = max(double(obj.savedSampleIDs(fields)));
+            end
         end
 
         function ids = savedSampleIDs(~, fields)
