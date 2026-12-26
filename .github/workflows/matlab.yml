@@ -46,6 +46,8 @@ jobs:
       fast: ${{ steps.check.outputs.fast }}
       shards: ${{ steps.check.outputs.shards }}
       shard_list: ${{ steps.check.outputs.shard_list }}
+      profiles: ${{ steps.check.outputs.profiles }}
+      seed_sweep: ${{ steps.check.outputs.seed_sweep }}
     steps:
       - id: check
         env:
@@ -54,16 +56,46 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           MESSAGE: ${{ github.event.head_commit.message }}
+          PCT: ${{ inputs.parallel_toolbox }}
+          STATISTICS: ${{ inputs.statistics_toolbox }}
         run: |
+          # MESSAGE is untrusted text: it is only ever compared with fixed
+          # flags here, and every output written below is a fixed string.
+          # Flags in the head commit message of a push to a branch (a tag
+          # ignores them, so tagging a flagged commit runs the base profile):
+          #   [toolboxes]   base, pct, statistics and pct-statistics profiles
+          #   [statistics]  base and statistics profiles
+          #   [seed-sweep]  the seed-sweep job
+          # Each implies the full suite, like [full-ci]. PCT and STATISTICS
+          # are the dispatch inputs, empty for every other event.
+          FULL=false
+          SEED_SWEEP=false
+          if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/* ]]; then
+            if [[ "$MESSAGE" == *"[full-ci]"* ]]; then FULL=true; fi
+            if [[ "$MESSAGE" == *"[toolboxes]"* ]]; then FULL=true; PCT=true; STATISTICS=true; fi
+            if [[ "$MESSAGE" == *"[statistics]"* ]]; then FULL=true; STATISTICS=true; fi
+            if [[ "$MESSAGE" == *"[seed-sweep]"* ]]; then FULL=true; SEED_SWEEP=true; fi
+          fi
+          if [ "$PCT" = "true" ] && [ "$STATISTICS" = "true" ]; then
+            PROFILES='["base","pct","statistics","pct-statistics"]'
+          elif [ "$PCT" = "true" ]; then
+            PROFILES='["base","pct"]'
+          elif [ "$STATISTICS" = "true" ]; then
+            PROFILES='["base","statistics"]'
+          else
+            PROFILES='["base"]'
+          fi
+          echo "profiles=$PROFILES" >> "$GITHUB_OUTPUT"
+          echo "seed_sweep=$SEED_SWEEP" >> "$GITHUB_OUTPUT"
           # Fast lane: pushes to claude/gui-* branches run only the app tests
-          # on Ubuntu (analysis still covers everything). [full-ci] in the head
-          # commit message, a manual dispatch or any other branch runs the full
-          # suite, which main requires.
+          # on Ubuntu (analysis still covers everything). One of the flags
+          # above, a manual dispatch or any other branch runs the full suite,
+          # which main requires.
           # The full suite runs in SHARDS parallel jobs per OS and profile
           # (tools/ciShards.m partitions the test classes by measured time);
           # the fast lane is a single job.
           SHARDS=3
-          if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/claude/gui-* ]] && [[ "$MESSAGE" != *"[full-ci]"* ]]; then
+          if [ "$EVENT" = "push" ] && [[ "$REF" == refs/heads/claude/gui-* ]] && [ "$FULL" = "false" ]; then
             echo "fast=true" >> "$GITHUB_OUTPUT"
             SHARDS=1
           else
@@ -98,7 +130,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.licence.outputs.fast == 'true' && '["ubuntu-24.04"]' || '["windows-2022","ubuntu-24.04"]') }}
         release: ${{ fromJSON(inputs.latest && '["R2026b","latest"]' || '["R2026b"]') }}
-        profile: ${{ fromJSON(inputs.parallel_toolbox && inputs.statistics_toolbox && '["base","pct","statistics","pct-statistics"]' || inputs.parallel_toolbox && '["base","pct"]' || inputs.statistics_toolbox && '["base","statistics"]' || '["base"]') }}
+        profile: ${{ fromJSON(needs.licence.outputs.profiles) }}
         shard: ${{ fromJSON(needs.licence.outputs.shard_list) }}
     env:
       PATWORKS_CI_PROFILE: ${{ matrix.release }}-${{ matrix.os }}-${{ matrix.profile }}${{ needs.licence.outputs.shards != '1' && format('-shard{0}of{1}', matrix.shard, needs.licence.outputs.shards) || '' }}
@@ -278,6 +310,43 @@ jobs:
             release/**/*.mltbx
             artifacts/package_report.json
             artifacts/package_smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Reruns the tests tagged 'Stochastic' with shifted data seeds
+  # (tools/seedSweep.m), the same steps as the seed sweep of weekly.yml. Runs
+  # for pushes to a branch whose head commit message contains [seed-sweep].
+  # No other job waits for it, but a failing sweep fails the run.
+  seed-sweep:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      needs.licence.outputs.seed_sweep == 'true'
+    name: R2026b / ubuntu-24.04 / seed sweep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Rerun the Stochastic tests with seed offsets 0..19
+        uses: matlab-actions/run-command@v2
+        with:
+          command: addpath('tools'); seedSweep(Offsets=0:19);
+
+      - name: Upload the seed-sweep summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seed-sweep
+          path: artifacts/seed-sweep/
           if-no-files-found: warn
           retention-days: 30
 
