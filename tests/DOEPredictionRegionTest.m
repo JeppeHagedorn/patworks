@@ -314,8 +314,9 @@ classdef DOEPredictionRegionTest < matlab.unittest.TestCase
             plan = patworks.doe.design(boxOf(["x1", "x2"]), Randomize=false, ...
                 ConstraintFcn=@(runs) runs.x1 + runs.x2 <= 0);
             testCase.verifyTrue(isequaln(patworks.doe.diagnostics(plan), plan.Diagnostics));
+            testCase.verifyEqual(plan.Diagnostics.PredictionRegion.Source, "sampled");
             % A plan without a stored region is treated as unconstrained.
-            if isfield(plan, 'Region'), plan = rmfield(plan, 'Region'); end
+            plan = rmfield(plan, 'Region');
             info = patworks.doe.diagnostics(plan);
             testCase.verifyEqual(info.PredictionRegion.Source, "analytic");
             testCase.verifyEqual(info.LogDetInformation, plan.Diagnostics.LogDetInformation);

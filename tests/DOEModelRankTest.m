@@ -64,6 +64,11 @@ classdef DOEModelRankTest < matlab.unittest.TestCase
             plan = inscribed(schema, 1);
             info = patworks.doe.diagnostics(plan, PredictionRuns=circle.PhysicalRuns);
             testCase.verifyEqual(info.PredictionRegion.MomentRank, 5);
+            % The I-search weighs the same number of terms.
+            candidates = rankOf(schema, plan.PhysicalRuns);
+            [~, search] = patworks.doe.internal.exchangeDesign(candidates, 7, ...
+                Criterion="i", RegionRows=rankOf(schema, circle.PhysicalRuns));
+            testCase.verifyEqual(search.MomentRank, 5);
         end
         function largeQuadraticModelsKeepFullRank(testCase)
             % A range of 1 at a distance of 1e6: the coded settings hold 9 digits.

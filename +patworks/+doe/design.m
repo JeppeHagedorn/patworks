@@ -1,5 +1,5 @@
 function plan=design(schema,options)
-    %design - Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D-optimal)
+    %design - Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D/I-optimal)
     %   PLAN = patworks.doe.design(SCHEMA, Family=F) generates the runs of a
     %   designed experiment for the factors in the FactorSchema SCHEMA and
     %   returns them with stable run IDs and a randomized execution order. Use
@@ -18,8 +18,11 @@ function plan=design(schema,options)
     %                       needs Generators), "central-composite" (inside
     %                       the bounds, see CompositeType; 2 or more
     %                       factors), "box-behnken" (3 or more factors; add
-    %                       CenterPoints for a quadratic model), and, with the
-    %                       Statistics toolbox: "d-optimal" (needs NumRuns)
+    %                       CenterPoints for a quadratic model), "d-optimal"
+    %                       (the runs that estimate the model terms best) or
+    %                       "i-optimal" (the runs with the lowest prediction
+    %                       variance, averaged over the feasible region); both
+    %                       optimal families need NumRuns
     %       NumRuns       - total number of runs, including ForcedRuns,
     %                       replicates and CenterPoints (default [] = the size
     %                       the family gives; a fixed-size family must match)
@@ -34,18 +37,28 @@ function plan=design(schema,options)
     %                       one block); randomization stays inside each block
     %       HardToChange  - factor names kept contiguous (whole plots) within
     %                       each block
-    %       ConstraintFcn - @(runs) logical column; keeps feasible candidates
+    %       ConstraintFcn - @(runs) logical column; keeps feasible candidates.
+    %                       Also called on tables of sampled settings, see
+    %                       Notes
+    %       PredictionRuns - table of physical settings at which the plan should
+    %                       predict well (default: the whole feasible region).
+    %                       "i-optimal" averages the prediction variance over
+    %                       them, and Diagnostics reports it there for every
+    %                       family. A repeated row counts as often as it is
+    %                       listed; at most MaxCandidates rows
     %       Model         - "linear" (default), "interactions" or "quadratic":
-    %                       the model used for D-optimal selection and the
+    %                       the model used for the optimal families and the
     %                       diagnostics
     %       Terms         - explicit exponent matrix over the basis (see
     %                       modelMatrix) instead of Model
-    %       Candidates    - table of physical candidate runs for "d-optimal"
-    %                       (default: 3 levels per continuous factor crossed
-    %                       with category levels and mixture lattices)
-    %       AvoidDuplicates - D-optimal: do not pick settings already in the
-    %                       forced or center runs (default true)
-    %       NumStarts     - D-optimal exchange restarts (default 10)
+    %       Candidates    - table of physical candidate runs for the optimal
+    %                       families (default: 3 levels per continuous factor
+    %                       crossed with category levels and mixture lattices)
+    %       AvoidDuplicates - optimal families: pick each setting at most once,
+    %                       and none that is already in the forced or center
+    %                       runs (default true)
+    %       NumStarts     - optimal families: random starts of the search
+    %                       (default 10); more starts can find a better plan
     %       MixtureDegree - simplex-lattice resolution (default 3)
     %       Generators    - fractional-factorial generators, one word per
     %                       factor, e.g. "a b ab": letters name the base
@@ -67,17 +80,40 @@ function plan=design(schema,options)
     %       ReplicateGroup, ReplicateIndex
     %       Model, Terms, ModelInfo - the stated model (see modelMatrix)
     %       Diagnostics   - patworks.doe.diagnostics of the plan
+    %       Region        - what defines the region the plan should predict
+    %                       well in: ConstraintFcn, PredictionRuns,
+    %                       MixtureDegree and FallbackRuns (candidates, stored
+    %                       only when the region cannot be described otherwise)
     %       Provenance    - family, engine, seed, rejected candidate count, ...;
     %                       for a fractional factorial also Confounding
     %                       (table: alias chain of every main effect and
     %                       two-factor interaction), DefiningRelation and
-    %                       Resolution
+    %                       Resolution; for an optimal plan also Search (see
+    %                       Notes)
     %
     %   Notes:
     %       ConstraintFcn can remove factorial corners and destroy balance;
-    %       check Provenance.RejectedCandidateCount and Diagnostics. D-optimal
-    %       selection is an exchange search, not a certified optimum. Blocks
-    %       are not fitted as model effects.
+    %       check Provenance.RejectedCandidateCount and Diagnostics. Blocks are
+    %       not fitted as model effects.
+    %
+    %       The optimal families use a modified Fedorov exchange: from NumStarts
+    %       random starts it swaps runs for better candidates until no swap
+    %       helps. "d-optimal" makes det(X'*X) large; "i-optimal" continues
+    %       from that plan and lowers Diagnostics.AveragePredictionVariance.
+    %       Neither result is a certified optimum. Provenance.Search holds the
+    %       criterion and its value for the selected runs (before Replicates),
+    %       what each start reached relative to the best (StartEfficiency; if
+    %       few are near 1, raise NumStarts), Passes, Exchanges, Converged,
+    %       RidgeStarts, FailedStarts and CandidateCondition. It is absent when
+    %       forced and center runs fill the budget. The same Seed gives the
+    %       same plan within one version of PATworks.
+    %
+    %       With a ConstraintFcn or bounded mixture parts the feasible region is
+    %       described by a sample (see diagnostics): ConstraintFcn is then
+    %       called on tables of at most 20000 rows, fewer than 240000 rows in
+    %       all. PredictionRuns avoids those calls. For "i-optimal" the warning
+    %       patworks:doe:PredictionRegion says when the region could only be
+    %       described by discrete settings, or spans fewer terms than the model.
     %
     %       Fractional-factorial, central-composite and Box-Behnken rows are in
     %       standard order with the first factor changing slowest. A
@@ -108,7 +144,15 @@ function plan=design(schema,options)
     %       Box, G.E.P. and Behnken, D.W. (1960). Some new three level designs
     %         for the study of quantitative variables. Technometrics 2, 455-475.
     %       Fedorov, V.V. (1972). Theory of Optimal Experiments. Academic Press
-    %         (D-optimal exchange).
+    %         (exchange of runs).
+    %       Cook, R.D. and Nachtsheim, C.J. (1980). A comparison of algorithms
+    %         for constructing exact D-optimal designs. Technometrics 22,
+    %         315-324 (modified Fedorov exchange).
+    %       Hardin, R.H. and Sloane, N.J.A. (1993). A new approach to the
+    %         construction of optimal designs. J. Stat. Planning and Inference
+    %         37, 339-369 (I-optimal designs).
+    %       Goos, P. and Jones, B. (2011). Optimal Design of Experiments. Wiley
+    %         (when to choose D- or I-optimal).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
@@ -121,13 +165,14 @@ function plan=design(schema,options)
         schema (1,1) patworks.doe.FactorSchema
         options.Family {mustBeTextScalar,mustBeMember(options.Family, ...
             ["full-factorial","fractional-factorial","central-composite", ...
-            "box-behnken","latin-hypercube","d-optimal","mixture"])} = "full-factorial"
+            "box-behnken","latin-hypercube","d-optimal","i-optimal","mixture"])} = "full-factorial"
         options.NumRuns = []
         options.Replicates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
         options.CenterPoints (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
         options.ForcedRuns {mustBeA(options.ForcedRuns,'table')} = table()
         options.Candidates {mustBeA(options.Candidates,'table')} = table()
         options.ConstraintFcn = []
+        options.PredictionRuns {mustBeA(options.PredictionRuns,'table')} = table()
         options.Model {mustBeTextScalar,mustBeMember(options.Model,["linear","interactions","quadratic"])} = "linear"
         options.Terms = []
         options.Generators {mustBeTextScalar} = ""
@@ -142,6 +187,7 @@ function plan=design(schema,options)
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
     end
     family=string(options.Family); p=numel(schema.Names);
+    optimal=any(family==["d-optimal","i-optimal"]);
     budget=options.NumRuns;
     if ~isempty(budget) && (~isnumeric(budget) || ~isreal(budget) || ...
             ~isscalar(budget) || ~isfinite(budget) || budget<1 || budget~=fix(budget))
@@ -150,18 +196,25 @@ function plan=design(schema,options)
     if ~isempty(options.ConstraintFcn) && ~isa(options.ConstraintFcn,'function_handle')
         error('patworks:doe:Constraint','ConstraintFcn must be a function handle or empty.');
     end
-    if family~="d-optimal" && ~isempty(options.Candidates)
-        error('patworks:doe:Candidates','Candidates is supported only for d-optimal designs.');
+    if ~optimal && ~isempty(options.Candidates)
+        error('patworks:doe:Candidates','Candidates is supported only for d-optimal and i-optimal designs.');
     end
     stream=RandStream('mt19937ar','Seed',double(options.Seed));
     forced=physicalRuns(schema,options.ForcedRuns);
     center=centerRuns(schema,double(options.CenterPoints));
     checkFixed(options.ConstraintFcn,[forced;center]);
+    predictionRuns=physicalRuns(schema,options.PredictionRuns);
+    checkPrediction(options.ConstraintFcn,predictionRuns,double(options.MaxCandidates));
+    % What defines the prediction region: name-value arguments of
+    % predictionRegion, stored in the plan so that diagnostics repeats them.
+    definition=struct('ConstraintFcn',{options.ConstraintFcn}, ...
+        'PredictionRuns',predictionRuns,'MixtureDegree',double(options.MixtureDegree), ...
+        'FallbackRuns',emptyRuns(schema));
     replicates=double(options.Replicates);
     details=struct();                    % provenance only this family has
-    if family=="d-optimal"
+    if optimal
         if isempty(budget)
-            error('patworks:doe:RunBudget','D-optimal planning requires a total NumRuns.');
+            error('patworks:doe:RunBudget','Optimal designs require a total NumRuns.');
         end
         additional=(double(budget)-height(forced)-height(center))/replicates;
         if additional<0 || additional~=fix(additional)
@@ -185,17 +238,24 @@ function plan=design(schema,options)
         coded=schema.encode(candidates);
         [~,uniqueRows]=unique(coded{:,:},'rows','stable');
         candidates=candidates(uniqueRows,:); original=original(uniqueRows);
+        feasibleCandidates=candidates;
         fixed=[forced;center];
         [candidateMatrix,modelInfo]=patworks.doe.modelMatrix(schema,candidates, ...
             Model=options.Model,Terms=options.Terms);
         fixedMatrix=patworks.doe.modelMatrix(schema,fixed, ...
             Model=options.Model,Terms=modelInfo.Terms);
         q=size(candidateMatrix,2);
-        if patworks.doe.internal.modelRank([candidateMatrix;fixedMatrix],schema)<q
+        [termRank,tolerance]=patworks.doe.internal.modelRank([candidateMatrix;fixedMatrix],schema);
+        if termRank<q
             error('patworks:doe:RankDeficient','Feasible candidates cannot identify the stated model terms.');
         end
         if double(budget)<q
             error('patworks:doe:RunBudget','Total runs cannot be fewer than model terms.');
+        end
+        if additional>0 && additional+patworks.doe.internal.modelRank(fixedMatrix,schema)<q
+            error('patworks:doe:RankDeficient', ...
+                ['%d distinct design settings and %d fixed runs cannot estimate %d model terms; ' ...
+                'lower Replicates or raise NumRuns.'],additional,height(fixed),q);
         end
         if options.AvoidDuplicates && ~isempty(fixed)
             candidateCodes=schema.encode(candidates); fixedCodes=schema.encode(fixed);
@@ -207,25 +267,29 @@ function plan=design(schema,options)
         if options.AvoidDuplicates && additional>candidateCount
             error('patworks:doe:RunBudget','Not enough unique feasible candidates for the requested runs.');
         end
+        [region,definition]=describeRegion(schema,modelInfo,definition,feasibleCandidates);
         candidateIndices=[];
         if additional==0
             base=emptyRuns(schema);
             engine="native:fixed-runs";
         else
-            requireEngine('candexch');
-            settings=statset('Streams',stream,'UseParallel',false);
-            selected=candexch(candidateMatrix,additional, ...
-                'FixedRows',fixedMatrix/sqrt(replicates),'NumTries',double(options.NumStarts), ...
-                'AvoidDuplicates',options.AvoidDuplicates,'Display','off','Options',settings);
+            criterion=extractBefore(family,2);      % "d" or "i"
+            [selected,info]=patworks.doe.internal.exchangeDesign(candidateMatrix,additional, ...
+                FixedRows=fixedMatrix/sqrt(replicates),Criterion=criterion, ...
+                RegionRows=region.Rows,Moments=region.Moments, ...
+                AvoidDuplicates=options.AvoidDuplicates,NumStarts=double(options.NumStarts), ...
+                Stream=stream,RankTolerance=tolerance);
+            if criterion=="i", checkRegion(region,q); end
             base=candidates(selected,:); candidateIndices=original(selected);
-            engine="Statistics:candexch";
+            engine="native:modified-fedorov";
+            details.Search=searchRecord(info);
         end
     else
         engine="native"; candidateIndices=[];
         switch family
             case "full-factorial"
                 if any(schema.Types=="mixture")
-                    error('patworks:doe:UnsupportedFamily','Use mixture or d-optimal for compositional factors.');
+                    error('patworks:doe:UnsupportedFamily','Use mixture, d-optimal or i-optimal for compositional factors.');
                 end
                 base=gridRuns(schema,double(options.MixtureDegree),false,double(options.MaxCandidates));
             case "mixture"
@@ -334,6 +398,9 @@ function plan=design(schema,options)
     end
     [~,modelInfo]=patworks.doe.modelMatrix(schema,physical, ...
         Model=options.Model,Terms=options.Terms);
+    if ~optimal
+        [region,definition]=describeRegion(schema,modelInfo,definition,emptyRuns(schema));
+    end
     provenance=struct('Family',family,'Engine',engine,'Seed',double(options.Seed), ...
         'Randomized',options.Randomize,'HardToChange',hard, ...
         'Replicates',replicates,'CenterPoints',double(options.CenterPoints), ...
@@ -357,9 +424,10 @@ function plan=design(schema,options)
         'RunIDs',"RUN-"+compose('%06d',(1:n).'),'RunOrder',order, ...
         'Blocks',{blocks},'RunTypes',runTypes,'ReplicateGroup',replicateGroup, ...
         'ReplicateIndex',replicateIndex,'Model',string(options.Model), ...
-        'Terms',modelInfo.Terms,'ModelInfo',modelInfo,'Provenance',provenance);
-    plan.Diagnostics=patworks.doe.diagnostics(plan);
-    if family=="d-optimal" && ~plan.Diagnostics.IsFullRank
+        'Terms',modelInfo.Terms,'ModelInfo',modelInfo,'Provenance',provenance, ...
+        'Region',definition);
+    plan.Diagnostics=patworks.doe.internal.planDiagnostics(plan,region);
+    if optimal && ~plan.Diagnostics.IsFullRank
         error('patworks:doe:RankDeficient','The selected design cannot estimate the stated model.');
     end
 end
@@ -391,59 +459,15 @@ function runs=centerRuns(schema,count)
 end
 
 function runs=gridRuns(schema,degree,threeLevels,limit)
-    p=numel(schema.Names); units={}; columns={};
-    handled=false(1,p);
-    for k=1:p
-        if handled(k), continue; end
-        if schema.Types(k)=="mixture"
-            mask=schema.MixtureGroups==schema.MixtureGroups(k);
-            members=find(mask); handled(mask)=true;
-            expected=exp(gammaln(degree+numel(members))-gammaln(degree+1)-gammaln(numel(members)));
-            if expected>limit+1e-6
-                error('patworks:doe:CandidateBudget','Mixture lattice exceeds MaxCandidates.');
-            end
-            lattice=compositions(degree,numel(members))/degree;
-            keep=all(lattice>=schema.Bounds(members,1).'-1e-12 & ...
-                lattice<=schema.Bounds(members,2).'+1e-12,2);
-            units{end+1}=lattice(keep,:); columns{end+1}=members; %#ok<AGROW>
-        else
-            handled(k)=true; columns{end+1}=k; %#ok<AGROW>
-            if schema.Types(k)=="categorical"
-                values=(1:numel(schema.Levels{k})).';
-            else
-                physical=schema.Levels{k};
-                if isempty(physical)
-                    count=2+double(threeLevels);
-                    physical=linspace(schema.Bounds(k,1),schema.Bounds(k,2),count);
-                end
-                values=2*(physical(:)-schema.Bounds(k,1))/diff(schema.Bounds(k,:))-1;
-            end
-            units{end+1}=values; %#ok<AGROW>
-        end
+    [runs,~,status]=patworks.doe.internal.candidateGrid(schema,degree,threeLevels,limit);
+    switch status
+        case "empty"
+            error('patworks:doe:NoFeasibleRuns','The selected mixture lattice has no feasible settings.');
+        case "lattice-too-large"
+            error('patworks:doe:CandidateBudget','Mixture lattice exceeds MaxCandidates.');
+        case "too-large"
+            error('patworks:doe:CandidateBudget','Cartesian candidate grid exceeds MaxCandidates.');
     end
-    count=prod(cellfun(@(x)size(x,1),units));
-    if count<1
-        error('patworks:doe:NoFeasibleRuns','The selected mixture lattice has no feasible settings.');
-    elseif count>limit
-        error('patworks:doe:CandidateBudget','Cartesian candidate grid exceeds MaxCandidates.');
-    end
-    coded=zeros(1,p);
-    for unit=1:numel(units)
-        values=units{unit}; previous=size(coded,1);
-        coded=repmat(coded,size(values,1),1);
-        coded(:,columns{unit})=repelem(values,previous,1);
-    end
-    runs=schema.decode(array2table(coded,VariableNames=cellstr(schema.Names)));
-end
-
-function values=compositions(total,parts)
-    if parts==1, values=total; return; end
-    blocks=cell(total+1,1);
-    for first=0:total
-        rest=compositions(total-first,parts-1);
-        blocks{first+1}=[repmat(first,size(rest,1),1),rest];
-    end
-    values=vertcat(blocks{:});
 end
 
 function mask=feasible(callback,runs)
@@ -461,16 +485,54 @@ function checkFixed(callback,runs)
     end
 end
 
-function continuousOnly(schema)
-    if any(schema.Types~="continuous")
-        error('patworks:doe:UnsupportedFamily','This family supports continuous process factors only.');
+function checkPrediction(callback,runs,limit)
+    if height(runs)>limit
+        error('patworks:doe:PredictionRuns', ...
+            'PredictionRuns has %d rows, more than MaxCandidates (%d).',height(runs),limit);
+    end
+    if any(~feasible(callback,runs))
+        error('patworks:doe:PredictionRuns','A prediction run violates ConstraintFcn.');
     end
 end
 
-function requireEngine(name)
-    if isempty(which(name)) || ~license('test','Statistics_Toolbox')
-        error('patworks:doe:MissingStatisticsToolbox', ...
-            'This design family requires %s and a licensed Statistics and Machine Learning Toolbox.',name);
+function [region,definition]=describeRegion(schema,modelInfo,definition,fallback)
+    % FALLBACK is stored only when the region had to be taken from it.
+    trial=definition; trial.FallbackRuns=fallback;
+    settings=namedargs2cell(trial);
+    region=patworks.doe.internal.predictionRegion(schema,modelInfo,settings{:});
+    if region.Source=="candidates", definition=trial; end
+end
+
+function checkRegion(region,numTerms)
+    % What the user of an I-optimal plan should know about its region.
+    if any(region.Source==["candidate-grid","candidates"])
+        warning('patworks:doe:PredictionRegion', ...
+            ['The feasible region could not be sampled; the plan minimises the ' ...
+            'average variance over %d discrete settings.'],region.NumPoints);
+    end
+    if region.MomentRank<numTerms
+        warning('patworks:doe:PredictionRegion', ...
+            ['The prediction region spans %d of %d model terms. The I-criterion puts no ' ...
+            'weight on the others, so the plan may estimate them poorly; see ' ...
+            'Diagnostics.DEfficiency.'],region.MomentRank,numTerms);
+    end
+end
+
+function record=searchRecord(info)
+    % What the exchange search did, for Provenance.
+    value=info.LogDet;
+    if info.Criterion=="i", value=info.ICriterion; end
+    record=struct('Algorithm',info.Algorithm,'Criterion',info.Criterion, ...
+        'NumStarts',info.NumStarts,'BestStart',info.BestStart,'CriterionValue',value, ...
+        'StartEfficiency',info.StartEfficiency,'Passes',info.Passes, ...
+        'Exchanges',info.Exchanges,'Converged',info.Converged, ...
+        'RidgeStarts',info.RidgeStarts,'FailedStarts',info.FailedStarts, ...
+        'CandidateCondition',info.CandidateCondition);
+end
+
+function continuousOnly(schema)
+    if any(schema.Types~="continuous")
+        error('patworks:doe:UnsupportedFamily','This family supports continuous process factors only.');
     end
 end
 
