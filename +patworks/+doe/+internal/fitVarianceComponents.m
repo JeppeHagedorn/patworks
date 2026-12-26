@@ -23,8 +23,8 @@ function [fits, df] = fitVarianceComponents(X, Y, indicators, names)
     %   The restricted likelihood is maximised over the ratios of the variances
     %   to that of e: from a grid, by a one-dimensional search for each
     %   variance with the other at zero, and for two variances also by a
-    %   simplex search. A ratio of zero wins ties. Fisher scoring then removes
-    %   the tolerance of the search, as long as the likelihood does not drop.
+    %   simplex search. Fisher scoring then removes the tolerance of the search,
+    %   as long as the likelihood does not drop. A variance of zero wins ties.
     %
     %   Errors: patworks:doe:VarianceComponents when a variance has no degrees
     %   of freedom, or when the runs of a group do not vary.
@@ -105,17 +105,33 @@ function theta = estimate(X, y, Z)
         settings = optimset('Display', 'off', 'TolX', 1e-10, 'TolFun', 1e-12, ...
             'MaxIter', 2000, 'MaxFunEvals', 4000);
         found = fminsearch(@(s) objective(fromLog(s)), log(start), settings);
-        [best, lowest] = better(best, lowest, fromLog(found), objective);
+        best = better(best, lowest, fromLog(found), objective);
     end
 
-    best(best <= 1e-10) = 0;
-    [~, variance] = objective(best);
-    theta = [best, 1]*variance;
+    [theta, lowest] = polished(best, X, y, Z, objective);
+    % The simplex search cannot reach zero. Try it only now: before scoring, a
+    % search that stopped early can look like a tie.
+    for k = find(theta(1:count) > 0)
+        trial = theta(1:count)/theta(end);
+        trial(k) = 0;
+        if objective(trial) <= lowest + 1e-10*max(1, abs(lowest))
+            theta = polished(trial, X, y, Z, objective);
+        end
+    end
+end
+
+function [theta, value] = polished(eta, X, y, Z, objective)
+    % Variances and criterion after Fisher scoring from the variance ratios
+    % ETA. Zeros stay zero. The start is kept when the likelihood drops.
+    [value, variance] = objective(eta);
+    theta = [eta, 1]*variance;
     active = theta > 0;
     refined = zeros(size(theta));
     refined(active) = scoring(X, y, Z(active), theta(active));
-    if objective(refined(1:count)/refined(end)) <= lowest + 1e-9*max(1, abs(lowest))
+    refinedValue = objective(refined(1:end-1)/refined(end));
+    if refinedValue <= value + 1e-9*max(1, abs(value))
         theta = refined;
+        value = refinedValue;
     end
 end
 

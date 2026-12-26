@@ -178,19 +178,24 @@ classdef DOEMixedModelTest < matlab.unittest.TestCase
 
         function zeroComponentNextToAnother(testCase)
             % Five blocks of four plots of two runs. Adjacent strata whose mean
-            % squares are in the wrong order are pooled.
+            % squares are in the wrong order are pooled. The other component is
+            % also made very large, where the likelihood is nearly flat.
             names = ["two components, zero whole-plot variance", ...
                 "two components, zero block variance"];
-            for k = 1:2
+            shifts = [repelem([3; -1; -4; 0; 2], 8, 1), repelem(sin((1:20).'), 2, 1)];
+            for setting = [1 1 1 2 2 2; 0 100 1000 0 100 1000]
+                k = setting(1);
                 item = named(testCase.Reference, names(k));
+                item.Y = item.Y + setting(2)*shifts(:, k);
                 model = fitCase(testCase, item);
-                y = item.Y; b = item.X\y;
+                y = item.Y; b = item.X\y; residual = y - item.X*b;
                 plotMean = mean(reshape(y, 2, []), 1).';
                 blockMean = mean(reshape(y, 8, []), 1).';
                 blockSum = 8*sum((blockMean - mean(y)).^2);
                 plotSum = 2*sum((plotMean - repelem(blockMean, 4, 1) - ...
                     b(2)*item.X(1:2:end, 2)).^2);
-                runSum = sum((y - item.X*b).^2) - blockSum - plotSum;
+                runSum = sum((residual - ...
+                    repelem(mean(reshape(residual, 2, []), 1).', 2, 1)).^2);
                 if k == 1
                     run = (plotSum + runSum)/32;
                     expected = [(blockSum/4 - run)/8; 0; run];
