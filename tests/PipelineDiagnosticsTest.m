@@ -87,6 +87,34 @@ classdef PipelineDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyError(@() score(fitted, two), 'patworks:estimator:MissingResponses');
         end
 
+        function storedResponsesOfAnotherWidthAreNotUsedForOneResponse(testCase)
+            % Models of one response that have no NumResponses property, and
+            % a nested pipeline, whose last step tells the count.
+            [X, y, axis] = mixtureData();
+            nested = patworks.Pipeline({patworks.preprocessing.MeanCenter(), ...
+                patworks.regression.MLR()});
+            paired = patworks.regression.ConsistencyRegressor();
+            models = {fit(nested, X, y), ...
+                fit(patworks.regression.PredictorEnvelope(Dimension=2), X, y), ...
+                fitPaired(paired, X, X + 0.01, y)};
+            one = patworks.SpectralData(X, Axis=axis, Y=y);
+            two = patworks.SpectralData(X, Axis=axis, Y=[y, y.^2]);
+            for k = 1:numel(models)
+                pipe = fixedPipeline(models{k});
+                label = class(models{k});
+                expected = predict(models{k}, X);
+                data = diagnostics(pipe, two);
+                testCase.verifyEqual(data.Predictions, expected, label);
+                testCase.verifyEmpty(data.Residuals, label);
+                data = diagnostics(pipe, one);
+                testCase.verifyEqual(data.Predictions, expected, label);
+                testCase.verifyEqual(data.Residuals, y - expected, label);
+            end
+            pipe = fixedPipeline(models{1});
+            testCase.verifyError(@() score(pipe, two), 'patworks:estimator:MissingResponses');
+            testCase.verifyEqual(score(pipe, one), score(pipe, X, y));
+        end
+
         function aModelWithoutOptionsWorksInEveryMethod(testCase)
             [X, y, axis] = mixtureData();
             expected = sum(X, 2);

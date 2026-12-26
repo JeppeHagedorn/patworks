@@ -512,6 +512,10 @@ end
 
 function width = responseWidth(step)
     % Response count of a fitted final model (NaN when it does not say)
+    if isa(step, 'patworks.Pipeline')
+        width = responseWidth(step.Steps{end});
+        return
+    end
     width = NaN;
     if isprop(step, 'NumResponses')
         width = double(step.NumResponses);
@@ -519,8 +523,11 @@ function width = responseWidth(step)
         width = double(step.NumTargets);
     elseif isa(step, 'patworks.regression.CLS') || isa(step, 'patworks.regression.PACLS')
         width = double(step.NumComponents);
-    elseif isa(step, 'patworks.regression.SBC') || isa(step, 'patworks.regression.DomainInvariantPLS')
-        width = 1;
+    elseif isa(step, 'patworks.regression.SBC') || ...
+            isa(step, 'patworks.regression.DomainInvariantPLS') || ...
+            isa(step, 'patworks.regression.PredictorEnvelope') || ...
+            isa(step, 'patworks.regression.internal.PairedRegressor')
+        width = 1;   % models of one response, without a count of their own
     end
     if ~(isscalar(width) && isnumeric(width))
         width = NaN;
