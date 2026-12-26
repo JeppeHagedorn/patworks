@@ -194,5 +194,43 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             valueTip = string(tip([], struct('Position', [1 1], 'Target', lines(113))));
             testCase.verifyEqual(valueTip(end), "Extract: 3.25");
         end
+
+        %% Screening
+        function cardCountsWithTheDrawnLimits(testCase)
+            % Six models counted by hand. Inside 1.05 and 1.25: models 1 and
+            % 3 (also the Pareto front). Inside 1.2 and 2: models 1 to 5.
+            result = screeningResult();
+
+            standard = patworks.plotting.ScreeningRatioPlot(result);
+            [~, ax] = standard.show(Visible="off");
+            testCase.verifySubstring(join(testCase.cardLines(ax)), "(2 sweet-spot)");
+            testCase.verifyEqual(standard.getData().SweetSpot, result.Models.InSweetSpot);
+
+            wide = patworks.plotting.ScreeningRatioPlot(result, MaxRatio=2, RMSECVLimit=1.2);
+            [~, ax] = wide.show(Visible="off");
+            testCase.verifySubstring(join(testCase.cardLines(ax)), "(5 sweet-spot)");
+            testCase.verifyEqual(wide.getData().SweetSpot, [true; true; true; true; true; false]);
+            testCase.verifyEqual(wide.getData().InSweetSpot, result.Models.InSweetSpot);
+
+            % No model at or below a ratio of 1: the Pareto models within
+            % the RMSECV limit, as screenPLS counts them.
+            none = patworks.plotting.ScreeningRatioPlot(result, MaxRatio=1);
+            testCase.verifyEqual(find(none.getData().SweetSpot), [1; 3]);
+            none = patworks.plotting.ScreeningRatioPlot(result, MaxRatio=1, RMSECVLimit=1.02);
+            testCase.verifyEqual(find(none.getData().SweetSpot), 1);
+        end
     end
+end
+
+function result = screeningResult()
+    % Six screened models; the screen's own limits are 1.05 and 1.25.
+    rmsecv = [1.00; 1.02; 1.04; 1.10; 1.15; 1.30];
+    ratio = [1.10; 1.30; 1.05; 1.60; 1.90; 1.20];
+    models = table((1:6).', "recipe " + (1:6).', repmat("SNV", 6, 1), repmat("none", 6, 1), ...
+        rmsecv, rmsecv./ratio, ratio, [2; 3; 2; 4; 5; 1], repmat(50, 6, 1), 0.9*ones(6, 1), ...
+        logical([1; 0; 1; 0; 0; 0]), logical([1; 0; 1; 0; 0; 0]), repmat("passed", 6, 1), ...
+        'VariableNames', {'ModelID', 'Recipe', 'Family', 'VarSelection', 'RMSECV', 'RMSEC', ...
+        'Ratio', 'NumComponents', 'NumVariables', 'R2CV', 'IsPareto', 'InSweetSpot', 'Status'});
+    result = struct('Models', models, 'BestModelID', 1, ...
+        'Thresholds', struct('MaxRatio', 1.25, 'RMSECVLimit', 1.05));
 end
