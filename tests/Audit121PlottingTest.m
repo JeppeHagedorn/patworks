@@ -267,6 +267,24 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
                 'patworks:plotting:DiagnosticSelection');
             testCase.verifyEqual(explorer.Selection.SampleID, "T2");
         end
+
+        %% Colours
+        function qualitativeMapsTakeConsecutiveColours(testCase)
+            % The three groups took rows 1, 4 and 7 of the ten colours.
+            tab10 = [78 121 167; 242 142 43; 89 161 79]/255;
+            for name = ["tab10" "tableau10" "Tab10"]
+                colors = patworks.plotting.getColorsFromLabels(["A"; "B"; "C"], name);
+                testCase.verifyEqual(colors, [tab10 ones(3, 1)], AbsTol=1e-15);
+            end
+            vega10 = patworks.plotting.internal.colorMap("vega10");
+            colors = patworks.plotting.getColorsFromLabels("L" + (11:21).', "vega10");
+            testCase.verifyEqual(colors(:, 1:3), vega10([1:10 1], :));
+
+            % A continuous map is still read at 0, 1/3 and 2/3 of its length.
+            viridis = patworks.plotting.internal.colorMap("viridis");
+            colors = patworks.plotting.getColorsFromLabels(["A"; "B"; "C"], "viridis");
+            testCase.verifyEqual(colors(:, 1:3), viridis([1 86 171], :));
+        end
     end
 end
 
