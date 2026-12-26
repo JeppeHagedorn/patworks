@@ -52,7 +52,7 @@ function A=aliasMatrix(plan,options)
     end
     [stated,info]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
         Model=plan.Model,Terms=plan.Terms,CategoryCoding="treatment");
-    if ~hasFullColumnRank(stated)
+    if patworks.doe.internal.modelRank(stated,plan.Schema)<size(stated,2)
         error('patworks:doe:RankDeficient', ...
             'The plan cannot estimate its stated model; the alias matrix is not defined.');
     end
@@ -73,9 +73,4 @@ function A=aliasMatrix(plan,options)
             matlab.lang.makeUniqueStrings(names,{},namelengthmax));
         A.Properties.VariableDescriptions=cellstr(names);
     end
-end
-
-function full=hasFullColumnRank(matrix)
-    singular=svd(matrix);
-    full=sum(singular>max(size(matrix))*eps(max([singular;1])))==size(matrix,2);
 end

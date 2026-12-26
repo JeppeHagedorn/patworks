@@ -70,6 +70,15 @@ classdef DOEModelRankTest < matlab.unittest.TestCase
                 Criterion="i", RegionRows=rankOf(schema, circle.PhysicalRuns));
             testCase.verifyEqual(search.MomentRank, 5);
         end
+        function aliasesAndPowerUseTheSameRule(testCase, Bounds)
+            schema = factors(2, Bounds);
+            without = inscribed(schema, 0);
+            testCase.verifyError(@() patworks.doe.aliasMatrix(without), 'patworks:doe:RankDeficient');
+            testCase.verifyError(@() patworks.doe.designPower(without), 'patworks:doe:RankDeficient');
+            with = inscribed(schema, 1);
+            testCase.verifyEqual(width(patworks.doe.aliasMatrix(with)), 0);
+            testCase.verifyEqual(height(patworks.doe.designPower(with)), 5);
+        end
         function largeQuadraticModelsKeepFullRank(testCase)
             % A range of 1 at a distance of 1e6: the coded settings hold 9 digits.
             for p = 2:8

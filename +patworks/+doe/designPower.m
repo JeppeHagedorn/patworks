@@ -191,26 +191,12 @@ function [matrix, testMatrix, info] = modelMatrices(plan)
     % partial tests compare: effect coding when it describes the same model.
     [matrix, info] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, ...
         Model=plan.Model, Terms=plan.Terms, CategoryCoding="treatment");
-    if ~hasFullColumnRank(matrix)
+    if patworks.doe.internal.modelRank(matrix, plan.Schema) < size(matrix, 2)
         error('patworks:doe:RankDeficient', ...
             'The plan cannot estimate its stated model; power is not defined.');
     end
-    testMatrix = matrix;
-    if any(plan.Schema.Types == "categorical")
-        effectCoded = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, ...
-            Model=plan.Model, Terms=plan.Terms, CategoryCoding="effect");
-        [basis, ~] = qr(matrix, "econ");
-        outside = effectCoded - basis*(basis.'*effectCoded);
-        if hasFullColumnRank(effectCoded) && ...
-                norm(outside, "fro") <= 1e-8*norm(effectCoded, "fro")
-            testMatrix = effectCoded;
-        end
-    end
-end
-
-function full = hasFullColumnRank(matrix)
-    singular = svd(matrix);
-    full = sum(singular > max(size(matrix))*eps(max([singular; 1]))) == size(matrix, 2);
+    testMatrix = patworks.doe.internal.effectCoding(plan.Schema, plan.PhysicalRuns, ...
+        plan.Model, plan.Terms, matrix);
 end
 
 function effect = effectColumn(effect, sd, labels)

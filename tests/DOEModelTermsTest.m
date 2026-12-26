@@ -136,6 +136,36 @@ classdef DOEModelTermsTest < matlab.unittest.TestCase
             testCase.verifyEqual(aliases{:,:},[.5;-.5],AbsTol=1e-12);
         end
 
+        function oneRuleForTheCategoryCoding(testCase)
+            % analyze and designPower test the same columns, so the sums of
+            % squares of a response without noise are the noncentralities.
+            schema=patworks.doe.FactorSchema(["Dose","Catalyst"],Bounds=[-1 1;NaN NaN], ...
+                Types=["continuous","categorical"],Levels={[-1 0 1],["A","B","C"]});
+            complete=[0 0 0;eye(3);1 1 0;1 0 1];
+            coefficients=[1;2;-1;.5;.7;-.3]; keep={1:6,[1 3 4 5 6]};
+            expected=["effect","treatment"];
+            for k=1:2
+                plan=patworks.doe.design(schema,Terms=complete(keep{k},:));
+                stated=patworks.doe.modelMatrix(schema,plan.PhysicalRuns,Terms=plan.Terms);
+                [~,coding]=patworks.doe.internal.effectCoding(schema,plan.PhysicalRuns, ...
+                    plan.Model,plan.Terms,stated);
+                testCase.verifyEqual(coding,expected(k));
+                model=patworks.doe.fitResponseSurface(schema,plan.PhysicalRuns, ...
+                    stated*coefficients(keep{k}),Terms=plan.Terms);
+                anova=model.analyze().Anova;
+                power=patworks.doe.designPower(plan,Coefficients=coefficients(keep{k}));
+                testCase.verifyEqual(anova.Source(anova.RowType=="term"),power.Term);
+                testCase.verifyEqual(power.Noncentrality, ...
+                    anova.SumSq(anova.RowType=="term"),RelTol=1e-10);
+            end
+            % Without categories there is nothing to choose.
+            matrix=[1 -1;1 1];
+            [same,coding]=patworks.doe.internal.effectCoding(patworks.doe.FactorSchema("Dose"), ...
+                table([-1;1],VariableNames={'Dose'}),"linear",[],matrix);
+            testCase.verifyEqual(same,matrix);
+            testCase.verifyEqual(coding,"effect");
+        end
+
         function nothingOmittedGivesNoVariables(testCase)
             plan=patworks.doe.design(doetest.processSchema(),Model="interactions");
             aliases=patworks.doe.aliasMatrix(plan);
