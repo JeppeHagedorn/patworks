@@ -1,7 +1,7 @@
 classdef Audit121ValidationTest < matlab.unittest.TestCase
     %Audit121ValidationTest - Validation fixes from the audit of version 1.2.0
     %   Precision by level for material without reference values
-    %   (assessMethodPerformance).
+    %   (assessMethodPerformance) and the time stamp of writeModelReport.
     %   Expected values are closed forms of balanced layouts, or the
     %   assessment of one level's rows alone.
 
@@ -115,6 +115,24 @@ classdef Audit121ValidationTest < matlab.unittest.TestCase
             % Rows 13:16 are two preparations with two scans each, 0.1 on
             % either side of the preparation mean.
             testCase.verifyEqual(blocks.SD(9), sqrt(2*0.1^2), AbsTol=1e-9);
+        end
+
+        function createdUTCIsISO8601(testCase)
+            % The stamp used the display format of the session.
+            t = linspace(-1, 1, 30).';
+            X = [t, t.^2, sin(2*t), cos(3*t), exp(0.4*t)];
+            y = 2*t - 0.1*t.^2 + 0.6*sin(2*t);
+            model = fit(patworks.regression.PLS(NumComponents=2), X, y);
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+
+            report = patworks.validation.writeModelReport(model, X, y, ...
+                OutputFolder=fullfile(folder, 'report'));
+
+            summary = jsondecode(fileread(report.SummaryFile));
+            stamp = string(summary.CreatedUTC);
+            testCase.assertMatches(stamp, "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$");
+            written = datetime(stamp, InputFormat="yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone="UTC");
+            testCase.verifyTrue(abs(datetime('now', TimeZone="UTC") - written) < minutes(5));
         end
     end
 end
