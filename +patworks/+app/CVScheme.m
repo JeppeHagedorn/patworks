@@ -920,7 +920,9 @@ classdef CVScheme < patworks.app.internal.AppWindow
             info = obj.Supplied;
             switch info.Kind
                 case "predefined"
-                    lines = [vectorLines("foldIDs", info.FoldIDs, "the fold of each row, as supplied"), ...
+                    % The script assigns foldIDs before it counts the rows of the data.
+                    [reference, lines] = patworks.app.internal.scriptName(reference, strings(1, 0), "foldIDs");
+                    lines = [lines, vectorLines("foldIDs", info.FoldIDs, "the fold of each row, as supplied"), ...
                         "splits = patworks.modelSelection.makeSplits(" + obj.countCode(reference) + ...
                         ", Method=""predefined"", FoldIDs=foldIDs);"];
                 case "partition"

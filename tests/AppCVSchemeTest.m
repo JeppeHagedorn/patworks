@@ -685,6 +685,22 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(app.generateCode(), "cutData"));
             testCase.verifyEqual(runNamedScript(app.generateCode(), "cut", d), app.result().Splits);
         end
+
+        function dataNamedLikeTheSuppliedFoldIDsIsCopied(testCase)
+            % The script of supplied splits assigns foldIDs before it reads
+            % the number of samples: data of that name is copied first.
+            cal = exampleData().role("calibration");   % no other roles: the script reads the data itself
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="contiguous", NumFolds=3);
+            app = testCase.launch(cal, Splits=splits, VariableName="foldIDs");
+            code = app.generateCode();
+            testCase.verifySubstring(code, "foldIDsData = foldIDs;");
+            testCase.verifySubstring(code, "makeSplits(foldIDsData.NumSamples, Method=""predefined""");
+            testCase.verifyEqual(runNamedScript(code, "foldIDs", cal), splits);
+            % Any other name is read as it is.
+            app = testCase.launch(cal, Splits=splits, VariableName="spectra");
+            testCase.verifyFalse(contains(app.generateCode(), "spectraData"));
+            testCase.verifyEqual(runNamedScript(app.generateCode(), "spectra", cal), splits);
+        end
     end
 
     methods (Access = private)
