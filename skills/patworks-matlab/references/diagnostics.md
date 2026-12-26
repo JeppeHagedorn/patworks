@@ -4,8 +4,9 @@ Find calibration outliers, or new samples whose prediction should not be
 trusted. **Hotelling T²**: distance from the calibration centre *inside*
 the model; high = extreme, the prediction extrapolates. **Q residual**:
 the part of the spectrum the model does *not* describe; high = something
-new (interferent, fault). Limits come from the calibration rows at 95 %:
-about one calibration sample in twenty exceeds each by chance.
+new (interferent, fault). Limits come from the calibration rows at 95 %
+and are meant for new samples; a calibration sample exceeds the Q limit or
+the map's T² line by chance less often than one time in twenty.
 
 ## Flag samples
 
