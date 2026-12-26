@@ -48,6 +48,7 @@ over their limits `ReducedT2`, `ReducedQ`, `NormalizedCooksD`, above
 - **Two T² limits.** Calibration rows are held to the lower
   `limits.T2CalibrationLimit`, new rows to `limits.T2PredictionLimit`;
   `ReducedT2` uses the row's own (`T2Critical` = the calibration one).
+  About one calibration row in twenty exceeds its own T² limit by chance.
 - **Cook's distance** (line 4/N) is for calibration rows only (new rows
   `NaN`). `Method="refit"` refits without each row (slow).
 - **Studentized residual**: calibration rows e/(s√(1−h)), new rows the
