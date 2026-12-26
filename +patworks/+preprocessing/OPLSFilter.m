@@ -10,7 +10,8 @@ classdef OPLSFilter < patworks.Transformer
     %
     %   Options:
     %       NumComponents - orthogonal components removed (default 1); at most
-    %                       min(n - 1, p)
+    %                       min(n - 1, p), fewer when the responses leave
+    %                       less variation (see Notes)
     %
     %   Properties:
     %       MeanX, MeanY          - calibration means
@@ -27,6 +28,22 @@ classdef OPLSFilter < patworks.Transformer
     %       fit raises patworks:preprocessing:ZeroNorm when no variation
     %       orthogonal to the response is left for a component (for example
     %       with a single variable).
+    %       Several responses: every removed component is orthogonal to all
+    %       of them, so the filter leaves their covariance with X unchanged.
+    %       As published, each loading is made orthogonal to the principal
+    %       components of the response weights X'*y, one column per response,
+    %       that hold more than 1e-10 of their sum of squares. The weights
+    %       are taken for responses scaled to equal variance, so this does
+    %       not depend on the response units. Below that limit (responses
+    %       that are multiples of each other to about 1e-5) the extra
+    %       direction does not count and the result is that of one response;
+    %       above it the filter changes clearly. A constant response is
+    %       ignored. The part predicted first follows the largest covariance:
+    %       scale the responses yourself if their units differ much.
+    %
+    %   References:
+    %       Trygg, J. and Wold, S. (2002). Orthogonal projections to latent
+    %       structures (O-PLS). J. Chemometrics 16, 119-128.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -84,6 +101,7 @@ classdef OPLSFilter < patworks.Transformer
             obj.XWeightsOrth = zeros(nFeatures, obj.NumComponents);
             obj.XLoadingsOrth = zeros(nFeatures, obj.NumComponents);
             obj.XScoresOrth = zeros(nSamples, obj.NumComponents);
+            basis = responseWeightBasis(Xk, Y, Yc);
             for component = 1:obj.NumComponents
                 [left, ~, ~] = patworks.decomposition.internal.svdParts(Xk.'*Yc);
                 weight = left(:, 1);
@@ -91,8 +109,12 @@ classdef OPLSFilter < patworks.Transformer
                 scores = Xk*weight / (weight.'*weight);
                 requireVariation(norm(scores)^2 > 1e-12 * total, component);
                 loading = (scores.'*Xk).' / (scores.'*scores);
-                orthogonalWeight = loading - ...
-                    (weight.'*loading / (weight.'*weight))*weight;
+                if isempty(basis)
+                    orthogonalWeight = loading - ...
+                        (weight.'*loading / (weight.'*weight))*weight;
+                else
+                    orthogonalWeight = loading - basis*(basis.'*loading);
+                end
                 % One variable, or nothing left orthogonal to y: the
                 % orthogonal direction is undefined (0/0 would give NaN).
                 requireVariation(norm(orthogonalWeight) > 1e-8 * norm(loading), component);
@@ -122,6 +144,30 @@ classdef OPLSFilter < patworks.Transformer
             Y = Xc + obj.MeanX;
         end
     end
+end
+
+function basis = responseWeightBasis(Xc, Y, Yc)
+    % Orthonormal basis of the weights of several responses (Trygg & Wold
+    % 2002): the principal components of W = [X'*y1, X'*y2, ...] that hold
+    % more than 1e-10 of its sum of squares. p-by-0 for one response, where
+    % the weight of the component itself is that basis. Removing components
+    % orthogonal to it leaves X'*Y, and so W, unchanged: once is enough.
+    % The paper divides each X'*y by y'*y and scales the data beforehand;
+    % dividing by norm(y) gives the same directions for scaled responses and
+    % keeps the 1e-10 limit independent of the response units.
+    basis = zeros(size(Xc, 2), 0);
+    if size(Yc, 2) == 1
+        return
+    end
+    % A constant response has no weight; its centred values are rounding.
+    varies = max(abs(Yc), [], 1) > size(Y, 1)*eps*max(abs(Y), [], 1);
+    if ~any(varies)
+        return
+    end
+    Yc = Yc(:, varies);
+    weights = (Xc.'*Yc) ./ vecnorm(Yc, 2, 1);
+    [left, singular] = patworks.decomposition.internal.svdParts(weights);
+    basis = left(:, singular.^2 > 1e-10 * sum(singular.^2));
 end
 
 function requireVariation(enough, component)
