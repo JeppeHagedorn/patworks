@@ -215,6 +215,7 @@ function names = uncitedFiles()
         "patworks.doe.FactorSchema"
         "patworks.doe.diagnostics"
         "patworks.doe.exportPlan"
+        "patworks.doe.joinResults"
         "patworks.doe.joinSpectra"
         "patworks.doe.linearConstraint"
         "patworks.doe.modelMatrix"
