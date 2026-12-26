@@ -124,8 +124,8 @@ function noise = estimateDetectorNoise(X, options)
     %       or ReadVariance from darks reduce the bias. The bound is NaN when
     %       the fit did not converge or the gain or fitted read variance is
     %       not positive.
-    %       With two acquisitions per group and read noise near the
-    %       quantization step the fit can still fail
+    %       With few acquisitions per group (above all two) and read noise
+    %       near the quantization step the fit can still fail
     %       (patworks:preprocessing:DetectorNoiseLevels) or give a negative
     %       read variance (ReadVarianceNegative).
     %
