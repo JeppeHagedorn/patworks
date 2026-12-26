@@ -276,8 +276,8 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 end
             end
 
-            xlabel(ax, sprintf('Reduced Hotelling T^2 (T^2 / T^2_{%.0f%%})', 100*obj.Confidence), 'FontName', S.FontName);
-            ylabel(ax, sprintf('Reduced Q Residual (Q / Q_{%.0f%%})', 100*obj.Confidence), 'FontName', S.FontName);
+            xlabel(ax, sprintf('Reduced Hotelling T^2 (T^2 / T^2_{%g%%})', 100*obj.Confidence), 'FontName', S.FontName);
+            ylabel(ax, sprintf('Reduced Q Residual (Q / Q_{%g%%})', 100*obj.Confidence), 'FontName', S.FontName);
             title(ax, options.Title, 'FontName', S.FontName, 'FontSize', S.TitleFontSize, ...
                 'FontWeight', 'bold', 'Interpreter', 'none');
 
@@ -289,8 +289,8 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
             nCook = nnz(T.Archetype == "influential-assay-suspect");
             if ~is3D
                 lines = [ ...
-                    sprintf('Samples: %d | Conf: %.0f%%', height(T), 100*obj.Confidence), ...
-                    sprintf('Keep Leverage: %d | Q-Out: %d | Cook-Suspect: %d', nGoodLev, nQ, nCook)];
+                    sprintf("Samples: %d | Conf: %g%%", height(T), 100*obj.Confidence), ...
+                    sprintf("Keep Leverage: %d | Q-Out: %d | Cook-Suspect: %d", nGoodLev, nQ, nCook)];
                 patworks.plotting.internal.metricsBox(ax, lines, Location="northeast");
             end
 

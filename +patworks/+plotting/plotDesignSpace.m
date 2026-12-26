@@ -78,7 +78,7 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
         if any(ds.JointProbability(:) >= ds.MinProbability) && any(ds.JointProbability(:) < ds.MinProbability)
             [~, hBound] = contour(ax, ds.Grid1, ds.Grid2, ds.JointProbability, ...
                 [ds.MinProbability ds.MinProbability], 'LineColor', redThreshold, ...
-                'LineWidth', 2.4, 'DisplayName', sprintf('Design Space (P = %.0f%%)', 100*ds.MinProbability));
+                'LineWidth', 2.4, 'DisplayName', sprintf('Design Space (P = %g%%)', 100*ds.MinProbability));
             handles.Boundary = hBound;
         end
 
@@ -132,7 +132,7 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
             XLabel=ds.PlotFactors(1), YLabel="Joint Probability");
         handles.ContourFill = hLine;
         hBound = yline(ax, ds.MinProbability, '--', 'Color', redThreshold, 'LineWidth', 1.6, ...
-            'DisplayName', sprintf('Min Reliability (%.0f%%)', 100*ds.MinProbability));
+            'DisplayName', sprintf('Min Reliability (%g%%)', 100*ds.MinProbability));
         handles.Boundary = hBound;
         xlabel(ax, axisLabelText(ds.PlotFactors(1), ds.PlotFactorUnits(1)), ...
             'FontName', S.FontName, 'Interpreter', 'none');
@@ -158,9 +158,9 @@ function [fig, ax, handles] = plotDesignSpace(ds, options)
 
     if options.ShowMetrics
         lines = [ ...
-            sprintf('CQAs: %d | MC: %d', numel(ds.ResponseNames), ds.NumSimulations), ...
-            sprintf('P >= %.0f%%: %.1f%% of grid', 100*ds.MinProbability, 100*ds.DesignSpaceFraction), ...
-            sprintf('Max P: %.1f%%', 100*ds.BestOperatingPoint.JointProbability)];
+            sprintf("CQAs: %d | MC: %d", numel(ds.ResponseNames), ds.NumSimulations), ...
+            sprintf("P >= %g%%: %.1f%% of grid", 100*ds.MinProbability, 100*ds.DesignSpaceFraction), ...
+            sprintf("Max P: %.1f%%", 100*ds.BestOperatingPoint.JointProbability)];
         handles.MetricsBox = patworks.plotting.internal.metricsBox(ax, lines, Location="northeast");
     end
 end

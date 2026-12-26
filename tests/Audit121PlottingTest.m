@@ -331,6 +331,42 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             testCase.verifyEqual(points(:, 2), sort(change), AbsTol=1e-12);
         end
 
+        %% Percent labels
+        function percentLabelsKeepTheirDigits(testCase)
+            % 99.9 % was printed as "100%", 97.5 % as "98%".
+            [~, ax] = patworks.plotting.ExplainedVariancePlot([0.90 0.085 0.0142], ...
+                Threshold=0.999).show(Visible="off");
+            testCase.verifyTrue(any(testCase.legendNames(ax) == "99.9% Threshold"));
+            testCase.verifySubstring(join(testCase.cardLines(ax)), ">=99.9% at #3");
+            [~, ax] = patworks.plotting.ExplainedVariancePlot([0.90 0.085 0.0142], ...
+                Threshold=0.95).show(Visible="off");
+            testCase.verifyTrue(any(testCase.legendNames(ax) == "95% Threshold"));
+
+            t = (1:20).';
+            [~, ax] = patworks.plotting.ScoresPlot([sin(t) cos(1.7*t)], ...
+                ConfidenceEllipse=0.975).show(Visible="off");
+            testCase.verifyTrue(any(testCase.displayNames(ax) == "97.5% Confidence Ellipse"));
+
+            [model, X, y] = triageModel();
+            triage = patworks.plotting.OutlierTriagePlot(model, X, y, Confidence=0.999);
+            [~, ax] = triage.show(Visible="off");
+            testCase.verifySubstring(string(ax.XLabel.String), "T^2_{99.9%}");
+            testCase.verifySubstring(string(ax.YLabel.String), "Q_{99.9%}");
+            % The lines of the card ran into each other here and below.
+            lines = testCase.cardLines(ax);
+            testCase.assertNumElements(lines, 2);
+            testCase.verifyEqual(lines(1), "Samples: 24 | Conf: 99.9%");
+
+            space = struct('JointProbability', [0.2; 0.99; 0.4], 'MinProbability', 0.975, ...
+                'PlotFactors', "Temperature", 'PlotFactorUnits', "C", 'Axis1', [20; 30; 40], ...
+                'Axis2', [], 'Mode', "scatter", 'ResponseNames', "Purity", 'NumSimulations', 100, ...
+                'DesignSpaceFraction', 1/3, 'BestOperatingPoint', struct('JointProbability', 0.99));
+            [~, ax] = patworks.plotting.plotDesignSpace(space, Visible="off");
+            testCase.verifyTrue(any(testCase.legendNames(ax) == "Min Reliability (97.5%)"));
+            testCase.verifyEqual(testCase.cardLines(ax), ...
+                ["CQAs: 1 | MC: 100"; "P >= 97.5%: 33.3% of grid"; "Max P: 99.0%"]);
+        end
+
         %% Markers
         function markersCycleBeyondTenCategories(testCase)
             % docs/VISUAL_STYLE.md: beyond ten categories, where the colours
@@ -396,4 +432,17 @@ function [model, X, Xnew] = componentModel()
     X = sin(rows*(1:9)/11) + cos(rows*(1:9)/17) + 0.02*sin(rows.^2*(1:9)/13);
     model = fit(patworks.decomposition.PCA(NumComponents=3), X);
     Xnew = X([3 8 13 18], :) + 0.03*cos((1:4).'*(1:9));
+end
+
+function [model, X, y] = triageModel()
+    % Two overlapping bands on ten channels with a small deterministic
+    % disturbance; y depends on both concentrations.
+    t = (1:24).';
+    channel = 1:10;
+    c1 = 1 + 0.5*sin(0.9*t) + t/24;
+    c2 = 2 + cos(1.7*t);
+    X = c1 * exp(-((channel - 3)/2).^2) + c2 * exp(-((channel - 7)/2).^2) + ...
+        0.02*sin(1.3*t*channel);
+    y = 3*c1 - c2 + 0.05*cos(2.3*t);
+    model = fit(patworks.regression.PLS(NumComponents=2), X, y);
 end
