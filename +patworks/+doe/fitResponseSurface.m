@@ -13,7 +13,8 @@ function model=fitResponseSurface(schema,runs,y,options)
     %       Y      - responses, one row per run (columns = responses)
     %
     %   Options:
-    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Model - "linear" (default), "interactions", "quadratic" or
+    %               "purequadratic" (linear terms and squares, no products)
     %       Terms - explicit exponent matrix (see modelMatrix); overrides Model
     %
     %   Notes:
@@ -40,7 +41,7 @@ function model=fitResponseSurface(schema,runs,y,options)
         runs {mustBeA(runs,'table')}
         y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
         options.Model {mustBeTextScalar,mustBeMember(options.Model, ...
-            ["linear","interactions","quadratic"])} = "linear"
+            ["linear","interactions","quadratic","purequadratic"])} = "linear"
         options.Terms = []
     end
     model=patworks.doe.ResponseSurfaceModel(schema,runs,y, ...
