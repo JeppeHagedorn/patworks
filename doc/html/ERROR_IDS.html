@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1386 identifiers (1350 errors, 38 warnings).</p>
+build: 1387 identifiers (1351 errors, 38 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -680,6 +680,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <thead><tr><th>Identifier</th><th>Kind</th><th>Message</th><th>Raised in</th></tr></thead>
 <tbody>
 <tr><td><code>patworks:inspector:AxisSize</code></td><td>error</td><td>Axis must contain one coordinate per raw variable. <em>(+1 other message)</em></td><td><code>patworks.inspector.PreprocessingInspector</code>, <code>patworks.inspector.ScreeningInspector</code></td></tr>
+<tr><td><code>patworks:inspector:AxisType</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.inspector.PreprocessingInspector</code></td></tr>
 <tr><td><code>patworks:inspector:ClassificationScreen</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.inspector.ScreeningInspector</code></td></tr>
 <tr><td><code>patworks:inspector:CohortTwice</code></td><td>error</td><td>The data already hold %s rows (Role); do not also pass %s.</td><td><code>patworks.inspector.internal.fromSpectralData</code></td></tr>
 <tr><td><code>patworks:inspector:DatasetUnavailable</code></td><td>error</td><td>Dataset "%s" is unavailable. Available datasets: %s.</td><td><code>patworks.inspector.internal.ModelInspector</code></td></tr>
@@ -1097,7 +1098,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:outliers:PointsSize</code></td><td>error</td><td>Points must have the score columns of the calibration scores (at least %d).</td><td><code>patworks.outliers.scoreEllipse</code></td></tr>
 <tr><td><code>patworks:outliers:ScoresSize</code></td><td>error</td><td>Scores must be an n-by-A matrix (samples in rows).</td><td><code>patworks.outliers.scoreEllipse</code></td></tr>
 <tr><td><code>patworks:outliers:SingleTargetRequired</code></td><td>error</td><td>mccvOutlierMap requires a single-column response vector Y.</td><td><code>patworks.outliers.mccvOutlierMap</code></td></tr>
-<tr><td><code>patworks:outliers:SingularScores</code></td><td>error</td><td>The current batch score Gram matrix is singular. <em>(+1 other message)</em></td><td><code>patworks.outliers.StudentizedResiduals</code>, <code>patworks.outliers.internal.leverage</code></td></tr>
+<tr><td><code>patworks:outliers:SingularScores</code></td><td>error</td><td>The score Gram matrix of the %d stable components is singular. <em>(+2 other messages)</em></td><td><code>patworks.inspector.PLSInspector</code>, <code>patworks.outliers.StudentizedResiduals</code>, <code>patworks.outliers.internal.leverage</code></td></tr>
 <tr><td><code>patworks:outliers:TooFewGroups</code></td><td>error</td><td>At least 4 distinct groups are required for grouped MCCV.</td><td><code>patworks.outliers.mccvOutlierMap</code></td></tr>
 <tr><td><code>patworks:outliers:TooFewSamples</code></td><td>error</td><td>At least two calibration rows are required. <em>(+2 other messages)</em></td><td><code>patworks.outliers.OneClassSVM</code>, <code>patworks.outliers.mccvOutlierMap</code>, <code>patworks.outliers.scoreEllipse</code></td></tr>
 <tr><td><code>patworks:outliers:UndefinedDecision</code></td><td>warning</td><td><em>(built at run time)</em></td><td><code>patworks.outliers.internal.ModelResiduals</code></td></tr>
@@ -1236,7 +1237,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:plotting:DiagnosticIDs</code></td><td>error</td><td>Numeric sample IDs must be finite and real. <em>(+3 other messages)</em></td><td><code>patworks.plotting.internal.LinkedDiagnosticsView</code></td></tr>
 <tr><td><code>patworks:plotting:DiagnosticResponse</code></td><td>error</td><td>Response exceeds the observed Y column count.</td><td><code>patworks.plotting.RegressionInfluencePlot</code></td></tr>
 <tr><td><code>patworks:plotting:DiagnosticRows</code></td><td>error</td><td>OriginalRows must be distinct within each cohort. <em>(+1 other message)</em></td><td><code>patworks.plotting.internal.LinkedDiagnosticsView</code></td></tr>
-<tr><td><code>patworks:plotting:DiagnosticSelection</code></td><td>error</td><td>Selection structs require Cohort and OriginalRow.</td><td><code>patworks.plotting.internal.LinkedDiagnosticsView</code></td></tr>
+<tr><td><code>patworks:plotting:DiagnosticSelection</code></td><td>error</td><td>Selection structs require Cohort and OriginalRow.</td><td><code>patworks.plotting.InfluenceExplorer</code>, <code>patworks.plotting.internal.LinkedDiagnosticsView</code></td></tr>
 <tr><td><code>patworks:plotting:InfluenceAxis</code></td><td>error</td><td>Cohorts must share input and final model-input coordinates. <em>(+1 other message)</em></td><td><code>patworks.plotting.InfluenceExplorer</code></td></tr>
 <tr><td><code>patworks:plotting:InfluenceCohort</code></td><td>error</td><td>An absent external cohort cannot have sample mappings or colors. <em>(+1 other message)</em></td><td><code>patworks.plotting.InfluenceExplorer</code></td></tr>
 <tr><td><code>patworks:plotting:InfluenceIDs</code></td><td>error</td><td>Numeric IDs must be finite and real. <em>(+5 other messages)</em></td><td><code>patworks.plotting.InfluenceExplorer</code></td></tr>
@@ -1518,9 +1519,9 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:report:Bootstrap</code></td><td>error</td><td>Bootstrap must be a bootstrapPLS or bootstrapPCA result.</td><td><code>patworks.report.calibration</code></td></tr>
 <tr><td><code>patworks:report:CrossValidation</code></td><td>error</td><td>Pooled reference values, row indices and response columns must match the calibration data. <em>(+4 other messages)</em></td><td><code>patworks.report.calibration</code>, <code>patworks.report.classification</code>, <code>patworks.report.internal.pooledMetricsRow</code></td></tr>
 <tr><td><code>patworks:report:Data</code></td><td>error</td><td>TEST must be a patworks.SpectralData or []. <em>(+1 other message)</em></td><td><code>patworks.report.calibration</code>, <code>patworks.report.classification</code></td></tr>
-<tr><td><code>patworks:report:Exists</code></td><td>error</td><td>A file named %s exists; choose a folder name. <em>(+2 other messages)</em></td><td><code>patworks.report.Report</code></td></tr>
+<tr><td><code>patworks:report:Exists</code></td><td>error</td><td>A file named %s exists; choose a folder name. <em>(+2 other messages)</em></td><td><code>patworks.report.Report</code>, <code>patworks.report.internal.checkTarget</code></td></tr>
 <tr><td><code>patworks:report:Figure</code></td><td>error</td><td>addFigure takes one patworks.plot.Plot or one figure or axes handle.</td><td><code>patworks.report.Report</code></td></tr>
-<tr><td><code>patworks:report:Format</code></td><td>error</td><td>Save to a .html, .json, .md or .pdf file, or to a folder (no extension); got "%s".</td><td><code>patworks.report.Report</code></td></tr>
+<tr><td><code>patworks:report:Format</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.report.internal.checkTarget</code></td></tr>
 <tr><td><code>patworks:report:GroupColumn</code></td><td>error</td><td>CAL has no Samples column "%s" (it has %s). <em>(+1 other message)</em></td><td><code>patworks.report.internal.groupSummary</code></td></tr>
 <tr><td><code>patworks:report:KeyValue</code></td><td>error</td><td>Supply one value per name (%d).</td><td><code>patworks.report.Report</code></td></tr>
 <tr><td><code>patworks:report:Metrics</code></td><td>error</td><td>Supply one struct (one field per metric) or a table. <em>(+1 other message)</em></td><td><code>patworks.report.Report</code></td></tr>
@@ -1537,7 +1538,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:report:Output</code></td><td>error</td><td>Give OutputFile or OutputFolder, not both.</td><td><code>patworks.report.calibration</code>, <code>patworks.report.classification</code></td></tr>
 <tr><td><code>patworks:report:PDFFallback</code></td><td>warning</td><td>Report Generator could not write the PDF (%s); writing figures and tables only.</td><td><code>patworks.report.Report</code></td></tr>
 <tr><td><code>patworks:report:Search</code></td><td>error</td><td>Search must be a plsPathSearch, gridSearch or screenPLS result.</td><td><code>patworks.report.calibration</code></td></tr>
-<tr><td><code>patworks:report:Target</code></td><td>error</td><td>Supply an output file or folder.</td><td><code>patworks.report.Report</code></td></tr>
+<tr><td><code>patworks:report:Target</code></td><td>error</td><td>Supply an output file or folder.</td><td><code>patworks.report.internal.checkTarget</code></td></tr>
 <tr><td><code>patworks:report:TooFewSamples</code></td><td>error</td><td>Permutation importance needs at least 5 samples with finite spectra and reference values.</td><td><code>patworks.report.calibration</code></td></tr>
 <tr><td><code>patworks:report:Write</code></td><td>error</td><td>Cannot move %s to %s: %s <em>(+4 other messages)</em></td><td><code>patworks.report.Report</code></td></tr>
 </tbody>
