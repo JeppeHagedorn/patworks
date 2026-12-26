@@ -44,7 +44,8 @@ function [result,data]=importSpectra(file,options)
     %       Source   - Engine, Method, File, Bytes, SHA256
     %       Format   - "table", "text", "jcamp", "spc", "opus" or "mrspectra"
     %       tables and instrument files also: SampleMetadata; instrument
-    %       files also ExcludedVariables
+    %       files also ExcludedVariables: the columns removed with
+    %       MissingVariables="exclude" (empty otherwise)
     %
     %   Example:
     %       file = string(tempname) + ".csv";
@@ -215,10 +216,11 @@ function result=excludeMissing(result,missingMode)
     if any(bad) && missingMode=="error"
         error('patworks:io:NonfiniteVariables','Input contains nonfinite spectral variables.');
     end
+    result.ExcludedVariables=zeros(1,0);
     if missingMode=="exclude"
+        result.ExcludedVariables=find(bad);
         result.X=result.X(:,~bad);result.Columns=result.Columns(~bad);
         result.Metadata.XAxis=result.Metadata.XAxis(~bad);
         if isempty(result.Columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
     end
-    result.ExcludedVariables=find(bad);
 end

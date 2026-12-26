@@ -143,6 +143,62 @@ classdef AdaptationTest < matlab.unittest.TestCase
             testCase.verifySize(fitted.T, [5 5]);
         end
 
+        function sstRejectsComponentsBeyondTheCentredRank(testCase)
+            % Centring n standards leaves rank n-1. NumComponents=n used to
+            % keep an arbitrary direction that changed with the row order.
+            [X, source, Xtest] = noisyStandards();
+            metadata = struct('XSource', source);
+            full = patworks.adaptation.SpectralSpaceTransform(NumComponents=6);
+            testCase.verifyError(@() full.fit(X, Metadata=metadata), ...
+                'patworks:adaptation:TooManyComponents');
+
+            largest = patworks.adaptation.SpectralSpaceTransform(NumComponents=5);
+            fitted = largest.fit(X, Metadata=metadata);
+            order = [3 1 6 2 5 4];
+            permuted = largest.fit(X(order, :), Metadata=struct('XSource', source(order, :)));
+            testCase.verifySize(fitted.P1, [5 30]);
+            testCase.verifyEqual(transform(permuted, Xtest), transform(fitted, Xtest), AbsTol=1e-10);
+
+            % Without centring the six standards support six components.
+            uncentred = patworks.adaptation.SpectralSpaceTransform(NumComponents=6, WithMean=false);
+            testCase.verifySize(uncentred.fit(X, Metadata=metadata).P1, [6 30]);
+
+            % A small variation on a large offset: rounding of the means must
+            % not count as a sixth direction.
+            offset = struct('XSource', 1 + 1e-6*source);
+            testCase.verifyError(@() full.fit(1 + 1e-6*X, Metadata=offset), ...
+                'patworks:adaptation:TooManyComponents');
+        end
+
+        function sstRejectsComponentsBeyondTheRankOfTheStandards(testCase)
+            % Two of six standards are scans of one sample: centred rank 4.
+            [X, source] = noisyStandards();
+            X(6, :) = X(5, :);
+            source(6, :) = source(5, :);
+            metadata = struct('XSource', source);
+            template = patworks.adaptation.SpectralSpaceTransform(NumComponents=5);
+            testCase.verifyError(@() template.fit(X, Metadata=metadata), ...
+                'patworks:adaptation:TooManyComponents');
+            supported = patworks.adaptation.SpectralSpaceTransform(NumComponents=4);
+            testCase.verifySize(supported.fit(X, Metadata=metadata).P1, [4 30]);
+
+            % The same standards as a small variation on a large offset.
+            offset = struct('XSource', 1 + 1e-6*source);
+            for withStd = [false true]
+                template = patworks.adaptation.SpectralSpaceTransform(NumComponents=5, WithStd=withStd);
+                testCase.verifyError(@() template.fit(1 + 1e-6*X, Metadata=offset), ...
+                    'patworks:adaptation:TooManyComponents');
+                supported = patworks.adaptation.SpectralSpaceTransform(NumComponents=4, WithStd=withStd);
+                testCase.verifySize(supported.fit(1 + 1e-6*X, Metadata=offset).P1, [4 30]);
+            end
+
+            % One latent signal: a second component does not exist.
+            [X, source] = affineStandards();
+            template = patworks.adaptation.SpectralSpaceTransform(NumComponents=2);
+            testCase.verifyError(@() template.fit(X, Metadata=struct('XSource', source)), ...
+                'patworks:adaptation:TooManyComponents');
+        end
+
         function spectralSpaceUsesPopulationDomainDeviations(testCase)
             [X, source, Xtest, expected] = affineStandards();
             template = patworks.adaptation.SpectralSpaceTransform( ...
@@ -449,6 +505,20 @@ function [X, source, Xtest, expected] = affineStandards()
     Xtest = [7; 8]*(1:5) + offsets;
     source = 1.5*X + 0.1*(1:5);
     expected = 1.5*Xtest + 0.1*(1:5);
+end
+
+function [X, source, Xtest] = noisyStandards()
+    % Six standards and four test spectra of three bands on two instruments.
+    stream = RandStream('mt19937ar', 'Seed', 11);
+    position = linspace(0, 1, 30);
+    bands = [exp(-((position - 0.25)/0.10).^2); exp(-((position - 0.50)/0.15).^2); ...
+        exp(-((position - 0.75)/0.08).^2)];
+    primary = (0.2 + rand(stream, 10, 3))*bands + 0.01*randn(stream, 10, 30);
+    secondary = 1.08*primary + 0.03*circshift(primary, 1, 2) + 0.02*sin(6*position) + ...
+        0.005*randn(stream, 10, 30);
+    X = secondary(1:6, :);
+    source = primary(1:6, :);
+    Xtest = secondary(7:10, :);
 end
 
 function [func, getCount] = countedFunction()
