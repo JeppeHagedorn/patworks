@@ -39,8 +39,8 @@ function x = solveSignal(rhs,apply,L,M)
     % below 1e-9 relative, or at the rounding level of the system: forming
     % M*x alone has an error of the order eps*norm(|M|*|x|) (Higham 2002,
     % Accuracy and Stability of Numerical Algorithms, Sec. 3.5), which
-    % exceeds 1e-9*norm(rhs) for spectra in counts (about 1e4 and above)
-    % because M has absolute floors of 1e-6. The factor 16 is a margin; the
+    % exceeds 1e-9*norm(rhs) for spectra in counts (a few thousand and
+    % above) because M has absolute floors of 1e-6. The factor 16 is a margin; the
     % largest residual observed was 1.0 times that level.
     x = zeros(size(rhs));
     if all(rhs==0)

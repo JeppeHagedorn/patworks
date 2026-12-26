@@ -16,9 +16,14 @@ classdef BEADS < patworks.Transformer
     %                       coordinates with a banded preconditioner; a
     %                       solve is accepted when its residual is below 1e-9
     %                       relative or at the rounding level of the system.
-    %                       Only pcg supports standalone export. Refit and
-    %                       validate the complete pipeline when changing
-    %                       solvers.
+    %                       Only pcg supports standalone export, and the
+    %                       exported code accepts only the 1e-9 limit: it
+    %                       stops with an error on spectra in counts (a few
+    %                       thousand and above). For a model to export,
+    %                       divide the spectra (new ones too) and Lambdas by
+    %                       one constant that brings the peak height near 1.
+    %                       Refit and validate the complete pipeline when
+    %                       changing solvers.
     %       Cutoff        - cut-off frequency of the baseline's low-pass
     %                       filter, cycles per variable (default 0.006); lower
     %                       = smoother baseline
