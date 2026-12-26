@@ -48,8 +48,11 @@ function [results, info] = joinResults(plan, source, options)
     %       for axis values.
     %
     %       Between commas, a number with a decimal comma needs quotes, as
-    %       spreadsheets write it. A row where a number was split in two is an
-    %       error if it has too many cells, or too few beside whole numbers.
+    %       spreadsheets write it. A row where a number may have been split in
+    %       two is an error if it has more or fewer cells than there are
+    %       columns. A split number that fills the row exactly cannot be told
+    %       from two results; with decimal commas, use quotes or semicolons
+    %       between the columns.
     %
     %       Give the file rather than a table from readtable, which has already
     %       decided what the commas mean. Cells that a workbook stores as
@@ -233,7 +236,11 @@ function sheet = textSheet(file)
     for k = 1:numel(rows)
         cells = tidy(rows{k});
         used = min(width, numel(cells));
-        if any(cells(used+1:end) ~= "")
+        % Between commas an empty cell too many is a sign as well: "85,3"
+        % typed in a row that ends in empty cells pushes one of them out.
+        tooMany = any(cells(used+1:end) ~= "") || ...
+            delimiter == "," && numel(cells) > width && any(cells ~= "");
+        if tooMany
             error('patworks:doe:ResultColumns', ...
                 ['Row %d below the column names (%s) has %d cells for %d columns. ' ...
                 'In a file with commas between the columns, put a number with a ' ...
@@ -441,20 +448,23 @@ end
 
 function checkShortRows(sheet, ids, changed, columns)
     % Spreadsheets leave out empty cells at the end of a row. In a file with
-    % commas between the columns, such a row could also hide "85,3" typed
-    % without quotes: two whole numbers in place of one.
+    % commas between the columns, such a row could also hide a number typed
+    % without quotes: "85,3", "1.234,5" or "1,234.5" in two cells. The left
+    % part is then a whole number, perhaps with points between thousands. The
+    % right part is digits only, or three digits before a decimal point.
     if sheet.Delimiter ~= ","
         return
     end
     neighbours = columns(2:end) - columns(1:end-1) == 1;
     for row = reshape(find(sheet.Short), 1, [])
-        left = isDigits(sheet.Text(row, columns(1:end-1)));
-        right = isDigits(sheet.Text(row, columns(2:end)));
+        left = isLike(sheet.Text(row, columns(1:end-1)), '^[+-]?\d+(?:[.]\d{3})*$');
+        right = isLike(sheet.Text(row, columns(2:end)), ...
+            '^(?:\d+|\d{3}[.]\d+)(?:[eE][+-]?\d+)?$');
         if changed(row) || any(left & right & neighbours)
             error('patworks:doe:ResultColumns', ...
-                ['Run %s has fewer cells than there are columns, so a decimal comma may ' ...
-                'have split a number in two. Put numbers with a decimal comma in quotes ' ...
-                'or write a decimal point, and add the missing commas at the end of the row.'], ...
+                ['Run %s has fewer cells than there are columns, so a comma inside a number ' ...
+                'may have split it in two. Put numbers with a comma in quotes or write only ' ...
+                'a decimal point, and add the missing commas at the end of the row.'], ...
                 ids(row));
         end
     end
@@ -561,10 +571,6 @@ function found = isLike(text, pattern)
     if ~isempty(text)
         found(:) = ~cellfun(@isempty, regexp(cellstr(text), pattern, 'once'));
     end
-end
-
-function found = isDigits(text)
-    found = isLike(text, '^[+-]?\d+(?:[eE][+-]?\d+)?$');
 end
 
 function text = shortList(names)
