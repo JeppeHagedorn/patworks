@@ -17,8 +17,13 @@ function [count, tolerance, values] = modelRank(matrix, schema)
     %   The second limit matters when the bounds are narrow against their
     %   distance from zero. With bounds [300 310] an exactly singular plan has
     %   a smallest singular value near 1e-14, above the usual limit, and would
-    %   pass as estimable. Mixture parts and categories are not rescaled and
-    %   add nothing, so narrow mixture bounds keep the usual limit.
+    %   pass as estimable.
+    %
+    %   Mixture parts and categories are not rescaled and add nothing, so a
+    %   schema without continuous factors keeps the usual limit. One continuous
+    %   factor raises the limit for the whole matrix: mixture bounds about 1e-4
+    %   wide together with a factor of range 1 at a distance of 1e6 from zero
+    %   can then count as rank deficient.
     %
     %   See also planDiagnostics, exchangeDesign, patworks.doe.modelMatrix
     values = svd(matrix);
