@@ -1,10 +1,10 @@
 classdef VSNToleranceGridTest < matlab.unittest.TestCase
     %VSNToleranceGridTest - One VSN consensus pass serves the whole tolerance grid
     %   The references are the single-tolerance consensus of release 1.2.0,
-    %   kept below as a local function, and fits with fixed settings (one
-    %   tolerance at a time).
+    %   kept below as a local function, fits with fixed settings (one
+    %   tolerance at a time) and results stored by the 1.2.0 code.
     %
-    %   See also NativeVSNTest
+    %   See also NativeVSNTest, testSupport.verifySpeedupReference
     methods (TestClassSetup)
         function addProject(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
@@ -130,6 +130,10 @@ classdef VSNToleranceGridTest < matlab.unittest.TestCase
                     testCase.verifyEqual(fitted.Result.inlier_counts, inlierCounts);
                 end
             end
+        end
+        function gridMatchesRelease120(testCase)
+            % Default (7 candidates) and NumParameters="auto" (35).
+            testSupport.verifySpeedupReference(testCase, "VSN");
         end
         function plannedWorkspaceIsTheRelease120Formula(testCase)
             X = calibrationSpectra();
