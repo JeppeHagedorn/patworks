@@ -2,11 +2,13 @@ classdef ResponseSurfaceModel
     %ResponseSurfaceModel - Fitted polynomial response surface with intervals
     %   OBJ = patworks.doe.ResponseSurfaceModel(SCHEMA, RUNS, Y, Model=M)
     %   fits an ordinary least-squares polynomial (via QR) to one or more
-    %   response columns. Create it with fitResponseSurface; use predict for
-    %   predictions with mean or prediction intervals.
+    %   response columns. Create it with fitResponseSurface; use analyze for
+    %   the analysis of variance, and predict for predictions with mean or
+    %   prediction intervals.
     %
     %   Options:
-    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Model - "linear" (default), "interactions", "quadratic" or
+    %               "purequadratic" (linear terms and squares, no products)
     %       Terms - explicit exponent matrix (see modelMatrix); overrides Model
     %       WholePlots, Blocks, BlockEffects - whole plots and blocks of the
     %               runs, as in fitResponseSurface
@@ -18,6 +20,12 @@ classdef ResponseSurfaceModel
     %       run); Confidence defaults to 0.95. DETAILS holds Leverage, DFE,
     %       UncertaintyDefined, Confidence, Alpha (= 1 - Confidence),
     %       CriticalValue and StandardError.
+    %
+    %   analyze:
+    %       RESULT = analyze(OBJ, Confidence=C, SumOfSquares=S,
+    %       ResponseNames=N) returns the coefficient table, the analysis of
+    %       variance with lack of fit, and fit statistics such as R2 and
+    %       predicted R2. See help patworks.doe.ResponseSurfaceModel.analyze.
     %
     %   Properties:
     %       Coefficients     - one column per response, rows follow TermNames
@@ -39,6 +47,7 @@ classdef ResponseSurfaceModel
     %                          "Run"), Variance, DegreesOfFreedom and AtZero
     %       BlockCoefficients - effect of every fixed block, one row per block;
     %                          they add up to zero
+    %       Runs             - the physical settings of the fit, one row per run
     %       Rank, ConditionNumber, Model, ModelInfo, Schema
     %
     %   Notes:
@@ -68,6 +77,9 @@ classdef ResponseSurfaceModel
     %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + 0.1*sin((1:height(runs)).');
     %       model = patworks.doe.fitResponseSurface(factors, runs, y);
     %       [yhat, lo, hi] = model.predict(runs(1:2,:), Interval="prediction")
+    %       result = model.analyze();
+    %       result.Anova
+    %       result.Statistics
     %
     %   See also fitResponseSurface, optimizeCandidates, designSpaceMC
     properties (SetAccess=private)
@@ -83,6 +95,7 @@ classdef ResponseSurfaceModel
         ConditionNumber % Singular-value condition number
         Model % Declared model family
         ModelInfo % Basis and mixture-reference information
+        Runs = [] % Physical settings of the fit; [] in models saved by 1.2.0
         % Stated whole plots and blocks. The defaults also serve models that
         % were saved before these properties existed.
         ErrorStructure = struct('Type',"independent",'WholePlots',zeros(0,1), ...
@@ -105,7 +118,7 @@ classdef ResponseSurfaceModel
                 runs {mustBeA(runs,'table')}
                 y {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonempty}
                 options.Model {mustBeTextScalar,mustBeMember(options.Model, ...
-                    ["linear","interactions","quadratic"])} = "linear"
+                    ["linear","interactions","quadratic","purequadratic"])} = "linear"
                 options.Terms = []
                 options.WholePlots = []
                 options.Blocks = []
@@ -129,7 +142,7 @@ classdef ResponseSurfaceModel
             dof=size(matrix,1)-size(matrix,2);
             variance=NaN(1,size(y,2));
             if dof>0, variance=sum(residuals.^2,1)/dof; end
-            obj.Schema=schema; obj.Terms=info.Terms; obj.TermNames=info.TermNames;
+            obj.Schema=schema; obj.Runs=runs; obj.Terms=info.Terms; obj.TermNames=info.TermNames;
             obj.Coefficients=coefficients; obj.DFE=dof;
             obj.ResidualVariance=variance; obj.Residuals=residuals;
             obj.FittedResponse=fitted; obj.Rank=modelRank;
@@ -210,6 +223,117 @@ classdef ResponseSurfaceModel
                 'UncertaintyDefined',defined,'Alpha',alpha,'Confidence',1-alpha, ...
                 'Interval',string(options.Interval),'CriticalValue',critical, ...
                 'Assumptions',assumptions,'StandardError',standardError);
+        end
+
+        function result=analyze(obj,options)
+            %ANALYZE - Coefficient table, analysis of variance and fit statistics
+            %   RESULT = ANALYZE(OBJ) shows which terms matter, whether the
+            %   model describes the runs, and how well it may predict.
+            %
+            %   RESULT = ANALYZE(OBJ,Name=Value) sets options:
+            %       Confidence    - level of the coefficient intervals
+            %                       (default 0.95)
+            %       SumOfSquares  - "partial" (default; every term adjusted for
+            %                       the others, type III) or "sequential" (for
+            %                       the terms before it, type I)
+            %       ResponseNames - one name per response (default "Y1",
+            %                       "Y2", ...)
+            %
+            %   RESULT is a struct. Its tables have the rows of the first
+            %   response, then those of the second, and so on.
+            %       Coefficients - Response, Term, Estimate, StandardError,
+            %                      DFE, tStatistic, pValue, Lower, Upper and
+            %                      VIF (variance inflation factor, 1 for a term
+            %                      without correlation to the others)
+            %       Blending     - for mixtures: the coefficients of Scheffe,
+            %                      one per part and per pair of parts. That of a
+            %                      part is the prediction for the pure part.
+            %                      Otherwise no rows
+            %       Anova        - Response, RowType, Source, DF,
+            %                      DenominatorDF, SumSq, MeanSq, F and pValue.
+            %                      RowType is "blocks", "model", "term",
+            %                      "residual", "lack-of-fit", "pure-error" or
+            %                      "total". Select rows by it, since a factor
+            %                      may be called Model or Total
+            %       Statistics   - Response, NumRuns, DFE, ResidualSD, R2,
+            %                      AdjustedR2, PredictedR2, PRESS, LackOfFitP
+            %                      and TotalCorrected
+            %       SumOfSquares, Confidence - as used
+            %       Notes        - string column: the assumption about the
+            %                      errors, and what to mind in these tables
+            %
+            %   A term is a factor, a product or a power. The labels of a
+            %   category, and the parts of a mixture, share one row of Anova.
+            %   That row does not depend on which label comes first or which
+            %   part comes last; the coefficients do. With products in the
+            %   model their p-values can therefore differ from Anova. For a
+            %   mixture read Blending and Anova.
+            %
+            %   Lack of fit compares the residuals with the scatter of
+            %   repeated runs: a small pValue means that the model misses
+            %   something. It needs repeated settings. Predicted R2 comes from
+            %   PRESS, the squared errors when every run is left out in turn;
+            %   it can be negative. Without an intercept Total and R2 are not
+            %   corrected for the mean (TotalCorrected is false).
+            %
+            %   Values that the runs cannot give are NaN, and Notes says why. A
+            %   saturated model, or one that fits a response exactly, has no
+            %   estimate of the error and so no standard errors or tests.
+            %
+            %   With fixed blocks all terms are adjusted for the blocks, R2
+            %   refers to the variation inside the blocks, and only runs
+            %   repeated in one block give pure error. With whole plots or
+            %   random blocks Anova has the F tests of the terms by the method
+            %   of Kenward and Roger, each with its own DenominatorDF, but no
+            %   sums of squares; R2, PRESS, lack of fit and VIF are NaN, and
+            %   "sequential" is not available.
+            %
+            %   References:
+            %       Allen, D.M. (1974). The relationship between variable
+            %         selection and data augmentation and a method for
+            %         prediction. Technometrics 16, 125-127.
+            %       Draper, N.R. and Smith, H. (1998). Applied Regression
+            %         Analysis, 3rd ed. Wiley.
+            %       Marquardt, D.W. (1970). Generalized inverses, ridge
+            %         regression, biased linear estimation, and nonlinear
+            %         estimation. Technometrics 12, 591-612.
+            %       Scheffe, H. (1958). Experiments with mixtures. J. R. Stat.
+            %         Soc. B 20, 344-360.
+            %       Searle, S.R. (1971). Linear Models. Wiley.
+            %
+            %   Example:
+            %       factors = patworks.doe.FactorSchema(["Temperature","pH"], ...
+            %           Bounds=[20 80; 4 8]);
+            %       plan = patworks.doe.design(factors, Replicates=2);
+            %       runs = plan.PhysicalRuns;
+            %       y = 2 + 0.05*runs.Temperature - 0.3*runs.pH + ...
+            %           0.1*sin((1:height(runs)).');
+            %       model = patworks.doe.fitResponseSurface(factors, runs, y);
+            %       result = model.analyze(ResponseNames="Yield");
+            %       result.Anova
+            %       result.Notes
+            %
+            %   See also fitResponseSurface, predict
+            arguments
+                obj (1,1) patworks.doe.ResponseSurfaceModel
+                options.Confidence (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
+                    mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = .95
+                options.SumOfSquares {mustBeTextScalar,mustBeMember(options.SumOfSquares, ...
+                    ["partial","sequential"])} = "partial"
+                options.ResponseNames {mustBeText} = strings(1,0)
+            end
+            patworks.doe.internal.requireRuns(obj.Runs,size(obj.Residuals,1));
+            numResponses=size(obj.Coefficients,2);
+            names=reshape(string(options.ResponseNames),1,[]);
+            if isempty(names), names="Y"+(1:numResponses); end
+            if numel(names)~=numResponses || any(ismissing(names))
+                error('patworks:doe:ResponseSize', ...
+                    'ResponseNames needs one name per response (%d).',numResponses);
+            end
+            alpha=.05;   % as in predict
+            if options.Confidence~=.95, alpha=1-double(options.Confidence); end
+            result=patworks.doe.internal.analysisTables(obj,alpha, ...
+                string(options.SumOfSquares),names);
         end
     end
 
