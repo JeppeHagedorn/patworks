@@ -1552,13 +1552,19 @@ classdef Validation < patworks.app.internal.AppWindow
             % The model Compare pairs with this one: the held model, else
             % Baseline= (Model [] when there is none). Key names its
             % predictions and comparisons in the caches ("" = Baseline=, so
-            % the caches of a Restore made before holding stay valid).
+            % the caches of a Restore made before holding stay valid); with
+            % the held CV a comparison tests, so that this model held with
+            % another CV is another baseline.
             if isfield(state, 'Held') && ~isempty(state.Held)
                 cv = [];
+                key = "held:" + state.Held.Stamp;
                 if obj.Task == "classification" && ~isempty(obj.CV)
                     cv = state.Held.CV;
+                    if ~isempty(cv) && isfield(state.Held, 'CVStamp')
+                        key = key + "|" + state.Held.CVStamp;
+                    end
                 end
-                base = struct('Model', state.Held.Model, 'CV', cv, 'Key', "held:" + state.Held.Stamp, ...
+                base = struct('Model', state.Held.Model, 'CV', cv, 'Key', key, ...
                     'IsHeld', true, 'Word', "held model");
             else
                 base = struct('Model', obj.Baseline, 'CV', obj.BaselineCV, 'Key', "", ...
@@ -1614,14 +1620,16 @@ classdef Validation < patworks.app.internal.AppWindow
             W = patworks.app.internal.WindowInput;
             cv = [];
             cvName = "";
+            cvStamp = "";
             if obj.Task == "classification" && ~isempty(obj.CV)
                 cv = obj.CV;
+                cvStamp = patworks.app.internal.AppWindow.fingerprint(cv);
                 cvName = W.codeName(obj.Names.CV, "cv");
             end
             held = struct('Model', obj.Fitted, 'Name', W.codeName(obj.Names.Fitted, "fitted"), ...
                 'CV', cv, 'CVName', cvName, 'Label', obj.modelLabel(), 'Task', obj.Task, ...
                 'Data', obj.dataStamp(), ...
-                'Stamp', obj.fittedStamp());
+                'Stamp', obj.fittedStamp(), 'CVStamp', cvStamp);
         end
 
         function checkRestoredHeld(obj, restore)

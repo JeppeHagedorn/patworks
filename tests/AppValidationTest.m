@@ -1254,6 +1254,46 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv), decisions(first.result()));
         end
 
+        function holdingThisModelAgainComparesItsOwnCV(testCase)
+            % This model held with a CV on other splits, then held here
+            % with CV=: the held model is the same, its CV is not. Compare
+            % tests the CV held now, not the one compared before, and the
+            % code reproduces it.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            cvs = cell(1, 2);
+            for k = 1:2
+                splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=3 + k);
+                cvs{k} = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), ...
+                    Splits=splits, NJobs=1);
+            end
+            first = testCase.launch(fitted, d, CV=cvs{1});
+            first.holdModel();
+            app = testCase.launch(fitted, d, CV=cvs{2}, Restore=first.result().Restore);
+            app.showView("compare");
+            refusal = "McNemar's test of the cross-validations was not run: ";
+            testCase.verifySubstring(app.result().Comparison.CVMessage, "same splits");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), refusal);
+
+            app.holdModel();
+            c = app.result().Comparison;
+            expected = patworks.metrics.pairedClassifierComparison(cvs{2}, cvs{2}, ...
+                ModelNames=["Baseline" "This model"]);
+            testCase.verifyEqual(c.CVMessage, "");
+            testCase.assertNotEmpty(c.CVPaired);
+            testCase.verifyEqual(c.CVPaired.Summary, expected.Summary);
+            testCase.verifyFalse(contains(string(control(app, 'CompareNote').Text), refusal));
+            testCase.verifyEqual(runScript(app.generateCode(), data=d, fitted=fitted, cv=cvs{2}), ...
+                decisions(app.result()));
+
+            % Undo: the CV held before, and its refusal.
+            app.undo();
+            testCase.verifySubstring(app.result().Comparison.CVMessage, "same splits");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), refusal);
+        end
+
         function escStopsAnAssessmentAndKeepsNothing(testCase)
             % Post-v1.0 backlog: Esc, Ctrl+. and Stop interrupt a running
             % assessMethodPerformance between bootstrap draws; nothing of
