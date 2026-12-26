@@ -11,21 +11,29 @@ function [matrix,info]=modelMatrix(schema,runs,options)
     %       RUNS   - table of physical settings, one column per factor
     %
     %   Options:
-    %       Model - "linear" (default), "interactions" or "quadratic"
+    %       Model - "linear" (default), "interactions" (adds products),
+    %               "quadratic" (adds products and squares) or
+    %               "purequadratic" (adds squares only)
     %       Terms - explicit nonnegative integer exponent matrix, one row per
     %               term and one column per INFO.BasisNames entry (overrides
     %               Model)
+    %       CategoryCoding - columns of a categorical factor: "treatment"
+    %               (default; 1 for the label, 0 otherwise) or "effect" (as
+    %               treatment, but -1 for the first label, so that the
+    %               effects of all labels sum to zero)
     %
     %   Result:
     %       C    - runs-by-terms model matrix on the coded scale
     %       INFO - Terms, TermNames, BasisNames, BasisFactorIndices,
-    %              DroppedMixtureFactors, Model
+    %              DroppedMixtureFactors, Model, CategoryCoding
     %
     %   Notes:
-    %       Categorical factors become treatment indicators (first label is
-    %       the reference). With an intercept one mixture part per group is
-    %       left out (INFO.DroppedMixtureFactors); its effect is not zero, it
-    %       is the reference.
+    %       Categorical factors get one column per label except the first; the
+    %       term names do not depend on CategoryCoding. Fitted models use
+    %       treatment coding (first label is the reference). With an
+    %       intercept one mixture part per group is left out
+    %       (INFO.DroppedMixtureFactors); its effect is not zero, it is the
+    %       reference.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -38,8 +46,10 @@ function [matrix,info]=modelMatrix(schema,runs,options)
         schema (1,1) patworks.doe.FactorSchema
         runs {mustBeA(runs,'table')}
         options.Model {mustBeTextScalar,mustBeMember(options.Model, ...
-            ["linear","interactions","quadratic"])} = "linear"
+            ["linear","interactions","quadratic","purequadratic"])} = "linear"
         options.Terms = []
+        options.CategoryCoding {mustBeTextScalar,mustBeMember(options.CategoryCoding, ...
+            ["treatment","effect"])} = "treatment"
     end
     coded=schema.encode(runs); n=height(runs);
     basis=zeros(n,0); names=strings(1,0); source=zeros(1,0);
@@ -53,8 +63,9 @@ function [matrix,info]=modelMatrix(schema,runs,options)
         if ismember(schema.Names(k),dropped), continue; end
         value=coded.(schema.Names(k));
         if schema.Types(k)=="categorical"
+            reference=double(value==1)*double(string(options.CategoryCoding)=="effect");
             for level=2:numel(schema.Levels{k})
-                basis(:,end+1)=double(value==level); %#ok<AGROW>
+                basis(:,end+1)=double(value==level)-reference; %#ok<AGROW>
                 names(end+1)=schema.Names(k)+"="+schema.Levels{k}(level); %#ok<AGROW>
                 source(end+1)=k; category(end+1)=true; %#ok<AGROW>
             end
@@ -66,7 +77,7 @@ function [matrix,info]=modelMatrix(schema,runs,options)
     d=size(basis,2); terms=options.Terms;
     if isempty(terms)
         terms=[zeros(1,d);eye(d)];
-        if string(options.Model)~="linear"
+        if ismember(string(options.Model),["interactions","quadratic"])
             for left=1:d
                 for right=left+1:d
                     if category(left) && category(right) && source(left)==source(right)
@@ -77,7 +88,7 @@ function [matrix,info]=modelMatrix(schema,runs,options)
                 end
             end
         end
-        if string(options.Model)=="quadratic"
+        if ismember(string(options.Model),["quadratic","purequadratic"])
             terms=[terms;2*eye(d)];
             terms(end-d+find(category),:)=[];
         end
@@ -92,7 +103,9 @@ function [matrix,info]=modelMatrix(schema,runs,options)
         parts=strings(1,0);
         for coordinate=reshape(find(terms(term,:)>0),1,[])
             power=terms(term,coordinate);
-            matrix(:,term)=matrix(:,term).*basis(:,coordinate).^power;
+            exponent=power;
+            if category(coordinate), exponent=1; end   % a label is present or not
+            matrix(:,term)=matrix(:,term).*basis(:,coordinate).^exponent;
             name=names(coordinate);
             if power>1, name=name+"^"+string(power); end
             parts(end+1)=name; %#ok<AGROW>
@@ -102,5 +115,6 @@ function [matrix,info]=modelMatrix(schema,runs,options)
     end
     info=struct('Terms',double(terms),'TermNames',termNames, ...
         'BasisNames',names,'BasisFactorIndices',source, ...
-        'DroppedMixtureFactors',dropped,'Model',string(options.Model));
+        'DroppedMixtureFactors',dropped,'Model',string(options.Model), ...
+        'CategoryCoding',string(options.CategoryCoding));
 end
