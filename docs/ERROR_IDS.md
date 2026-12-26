@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1386 identifiers (1350 errors, 38 warnings).
+build: 1385 identifiers (1349 errors, 38 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -288,7 +288,6 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | Identifier | Kind | Message | Raised in |
 | --- | --- | --- | --- |
 | `patworks:augmentation:InvalidMinimumShift` | error | MinShift must be empty or a scalar no greater than Shift. | `patworks.augmentation.FractionalShift` |
-| `patworks:augmentation:InvalidMirrorShift` | error | The upstream mirror rule cannot assign this shift to the spectrum. | `patworks.augmentation.internal.indexShiftRow` |
 | `patworks:augmentation:InvalidPoissonRate` | error | Rates must be a matrix of finite rates below flintmax/2. | `patworks.augmentation.internal.RandomState` |
 | `patworks:augmentation:InvalidRandomBounds` | error | Uniform bounds must define a finite nonnegative interval. *(+1 other message)* | `patworks.augmentation.internal.RandomState` |
 | `patworks:augmentation:InvalidRandomState` | error | State must come from getState of an mt19937ar RandomState. *(+1 other message)* | `patworks.augmentation.internal.RandomState`, `patworks.augmentation.internal.mustBeRandomState` |
@@ -1267,7 +1266,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | --- | --- | --- | --- |
 | `patworks:preprocessing:AllMissingColumn` | error | An entirely missing calibration variable needs an explicit constant fallback. | `patworks.preprocessing.FittedImputer` |
 | `patworks:preprocessing:AllMissingRow` | error | *(built at run time)* | `patworks.preprocessing.FittedImputer` |
-| `patworks:preprocessing:AreaRequiresAxis` | error | Area aggregation needs an axis: give Axis or fit on SpectralData. | `patworks.preprocessing.BandNormalizer` |
+| `patworks:preprocessing:AreaRequiresAxis` | error | *(built at run time)* | `patworks.preprocessing.BandNormalizer` |
 | `patworks:preprocessing:AxisNotMonotonic` | error | The axis must be strictly increasing or decreasing. | `patworks.preprocessing.GaussianSmoother`, `patworks.preprocessing.LOWESSSmoother` |
 | `patworks:preprocessing:AxisSize` | error | Axis must be a vector. *(+1 other message)* | `patworks.preprocessing.BandNormalizer`, `patworks.preprocessing.PeakNormalizer` |
 | `patworks:preprocessing:BackgroundSize` | error | Background must be a vector or a matrix. *(+2 other messages)* | `patworks.preprocessing.BackgroundFit` |
@@ -1325,7 +1324,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:preprocessing:InvalidMissingData` | error | Supply a nonempty dense real numeric matrix with finite or NaN entries. | `patworks.preprocessing.internal.missingMatrix` |
 | `patworks:preprocessing:InvalidPadding` | error | Padding must be a scalar. | `patworks.preprocessing.BEADS` |
 | `patworks:preprocessing:InvalidPenaltyOrder` | error | Order (%d) must be smaller than the number of B-splines (%d). | `patworks.preprocessing.PSplineSmoother` |
-| `patworks:preprocessing:InvalidPolynomialOrder` | error | PolyOrder must be less than Window. | `patworks.preprocessing.SavGol` |
+| `patworks:preprocessing:InvalidPolynomialOrder` | error | PolyOrder must be less than Window. *(+1 other message)* | `patworks.preprocessing.SavGol`, `patworks.preprocessing.internal.savitzkyGolayDesign` |
 | `patworks:preprocessing:InvalidPQNCalibration` | error | Reference construction requires finite, positive L1 sums on the selected bands. | `patworks.preprocessing.PQN` |
 | `patworks:preprocessing:InvalidRange` | error | FeatureRange must contain two strictly increasing limits. *(+7 other messages)* | `patworks.preprocessing.MinMaxScaler`, `patworks.preprocessing.RangeSelector` |
 | `patworks:preprocessing:InvalidReference` | error | Reference must be a vector or empty. | `patworks.preprocessing.ReferenceBaseline` |
@@ -1377,7 +1376,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:preprocessing:WindowTooLong` | error | Window cannot exceed the feature count in interp mode. | `patworks.preprocessing.internal.savitzkyGolayCore` |
 | `patworks:preprocessing:WindowTooWide` | error | The derivative window exceeds the spectral width. | `patworks.preprocessing.SIMCADerivative` |
 | `patworks:preprocessing:ZeroBandFactor` | warning | The band factor is zero for %d spectra; no scaling. | `patworks.preprocessing.BandNormalizer` |
-| `patworks:preprocessing:ZeroNorm` | error | Component %d has no variation orthogonal to the response; use fewer components. *(+3 other messages)* | `patworks.preprocessing.OPLSFilter`, `patworks.preprocessing.OSC` |
+| `patworks:preprocessing:ZeroNorm` | error | Component %d has no variation orthogonal to the response; use fewer components. *(+4 other messages)* | `patworks.preprocessing.OPLSFilter`, `patworks.preprocessing.OSC` |
 | `patworks:preprocessing:ZeroNormalizationScale` | error | Selected spectral variables have zero centered energy. *(+1 other message)* | `patworks.preprocessing.CenteredVectorNormalizer`, `patworks.preprocessing.SubsetSNV` |
 | `patworks:preprocessing:ZeroPeakFactor` | warning | The value at Point is zero for %d spectra; no scaling. | `patworks.preprocessing.PeakNormalizer` |
 | `patworks:preprocessing:ZeroReferenceNorm` | error | Reference has zero or near-zero norm in the scaling interval. | `patworks.preprocessing.ReferenceBaseline` |
@@ -1472,7 +1471,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:regression:TransferData` | error | Supply at least two spectra per domain and a common feature count. | `patworks.regression.DomainInvariantPLS` |
 | `patworks:regression:TransferPrefix` | error | Preprocessing must preserve specimens and produce common feature columns. | `patworks.regression.DomainInvariantPLS` |
 | `patworks:regression:TransferTarget` | error | Pass a separate unlabeled adaptation matrix as the third fit input. | `patworks.regression.DomainInvariantPLS` |
-| `patworks:regression:UndefinedR2` | warning | R squared is undefined with fewer than two samples. | `patworks.regression.PLS` |
+| `patworks:regression:UndefinedR2` | warning | R squared is undefined with fewer than two samples of positive weight. | `patworks.regression.PLS` |
 | `patworks:regression:UnidentifiableSignal` | error | Analyte response has no stable projection in the retained noise covariance span. *(+1 other message)* | `patworks.regression.SBC` |
 | `patworks:regression:UnknownTuning` | error | *(built at run time)* | `patworks.regression.internal.fastPLS1Tuning` |
 | `patworks:regression:UnstableComponents` | warning | *(built at run time)* | `patworks.regression.internal.finalizePLSState` |

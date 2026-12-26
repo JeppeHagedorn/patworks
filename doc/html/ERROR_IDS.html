@@ -33,7 +33,7 @@ written in the source (<code>%s</code>, <code>%d</code> and <code>%g</code> are 
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (<code>internal</code> names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1386 identifiers (1350 errors, 38 warnings).</p>
+build: 1385 identifiers (1349 errors, 38 warnings).</p>
 <p><strong>Areas:</strong> <a href="#adaptation">adaptation</a>, <a href="#app">app</a>, <a href="#arguments">arguments</a>, <a href="#augmentation">augmentation</a>, <a href="#classification">classification</a>, <a href="#compose">compose</a>, <a href="#curation">curation</a>, <a href="#data">data</a>, <a href="#datasets">datasets</a>, <a href="#decomposition">decomposition</a>, <a href="#detection">detection</a>, <a href="#diagnostics">diagnostics</a>, <a href="#doe">doe</a>, <a href="#estimator">estimator</a>, <a href="#explain">explain</a>, <a href="#featureselection">featureSelection</a>, <a href="#inspector">inspector</a>, <a href="#io">io</a>, <a href="#metrics">metrics</a>, <a href="#missing">missing</a>, <a href="#modelselection">modelSelection</a>, <a href="#monitoring">monitoring</a>, <a href="#multiway">multiway</a>, <a href="#outliers">outliers</a>, <a href="#parallel">parallel</a>, <a href="#pipeline">pipeline</a>, <a href="#plot">plot</a>, <a href="#plotting">plotting</a>, <a href="#preprocessing">preprocessing</a>, <a href="#regression">regression</a>, <a href="#report">report</a>, <a href="#robust">robust</a>, <a href="#utils">utils</a>, <a href="#validation">validation</a></p>
 <h2 id="adaptation">adaptation</h2>
 <table>
@@ -289,7 +289,6 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <thead><tr><th>Identifier</th><th>Kind</th><th>Message</th><th>Raised in</th></tr></thead>
 <tbody>
 <tr><td><code>patworks:augmentation:InvalidMinimumShift</code></td><td>error</td><td>MinShift must be empty or a scalar no greater than Shift.</td><td><code>patworks.augmentation.FractionalShift</code></td></tr>
-<tr><td><code>patworks:augmentation:InvalidMirrorShift</code></td><td>error</td><td>The upstream mirror rule cannot assign this shift to the spectrum.</td><td><code>patworks.augmentation.internal.indexShiftRow</code></td></tr>
 <tr><td><code>patworks:augmentation:InvalidPoissonRate</code></td><td>error</td><td>Rates must be a matrix of finite rates below flintmax/2.</td><td><code>patworks.augmentation.internal.RandomState</code></td></tr>
 <tr><td><code>patworks:augmentation:InvalidRandomBounds</code></td><td>error</td><td>Uniform bounds must define a finite nonnegative interval. <em>(+1 other message)</em></td><td><code>patworks.augmentation.internal.RandomState</code></td></tr>
 <tr><td><code>patworks:augmentation:InvalidRandomState</code></td><td>error</td><td>State must come from getState of an mt19937ar RandomState. <em>(+1 other message)</em></td><td><code>patworks.augmentation.internal.RandomState</code>, <code>patworks.augmentation.internal.mustBeRandomState</code></td></tr>
@@ -1293,7 +1292,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tbody>
 <tr><td><code>patworks:preprocessing:AllMissingColumn</code></td><td>error</td><td>An entirely missing calibration variable needs an explicit constant fallback.</td><td><code>patworks.preprocessing.FittedImputer</code></td></tr>
 <tr><td><code>patworks:preprocessing:AllMissingRow</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.preprocessing.FittedImputer</code></td></tr>
-<tr><td><code>patworks:preprocessing:AreaRequiresAxis</code></td><td>error</td><td>Area aggregation needs an axis: give Axis or fit on SpectralData.</td><td><code>patworks.preprocessing.BandNormalizer</code></td></tr>
+<tr><td><code>patworks:preprocessing:AreaRequiresAxis</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.preprocessing.BandNormalizer</code></td></tr>
 <tr><td><code>patworks:preprocessing:AxisNotMonotonic</code></td><td>error</td><td>The axis must be strictly increasing or decreasing.</td><td><code>patworks.preprocessing.GaussianSmoother</code>, <code>patworks.preprocessing.LOWESSSmoother</code></td></tr>
 <tr><td><code>patworks:preprocessing:AxisSize</code></td><td>error</td><td>Axis must be a vector. <em>(+1 other message)</em></td><td><code>patworks.preprocessing.BandNormalizer</code>, <code>patworks.preprocessing.PeakNormalizer</code></td></tr>
 <tr><td><code>patworks:preprocessing:BackgroundSize</code></td><td>error</td><td>Background must be a vector or a matrix. <em>(+2 other messages)</em></td><td><code>patworks.preprocessing.BackgroundFit</code></td></tr>
@@ -1351,7 +1350,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:preprocessing:InvalidMissingData</code></td><td>error</td><td>Supply a nonempty dense real numeric matrix with finite or NaN entries.</td><td><code>patworks.preprocessing.internal.missingMatrix</code></td></tr>
 <tr><td><code>patworks:preprocessing:InvalidPadding</code></td><td>error</td><td>Padding must be a scalar.</td><td><code>patworks.preprocessing.BEADS</code></td></tr>
 <tr><td><code>patworks:preprocessing:InvalidPenaltyOrder</code></td><td>error</td><td>Order (%d) must be smaller than the number of B-splines (%d).</td><td><code>patworks.preprocessing.PSplineSmoother</code></td></tr>
-<tr><td><code>patworks:preprocessing:InvalidPolynomialOrder</code></td><td>error</td><td>PolyOrder must be less than Window.</td><td><code>patworks.preprocessing.SavGol</code></td></tr>
+<tr><td><code>patworks:preprocessing:InvalidPolynomialOrder</code></td><td>error</td><td>PolyOrder must be less than Window. <em>(+1 other message)</em></td><td><code>patworks.preprocessing.SavGol</code>, <code>patworks.preprocessing.internal.savitzkyGolayDesign</code></td></tr>
 <tr><td><code>patworks:preprocessing:InvalidPQNCalibration</code></td><td>error</td><td>Reference construction requires finite, positive L1 sums on the selected bands.</td><td><code>patworks.preprocessing.PQN</code></td></tr>
 <tr><td><code>patworks:preprocessing:InvalidRange</code></td><td>error</td><td>FeatureRange must contain two strictly increasing limits. <em>(+7 other messages)</em></td><td><code>patworks.preprocessing.MinMaxScaler</code>, <code>patworks.preprocessing.RangeSelector</code></td></tr>
 <tr><td><code>patworks:preprocessing:InvalidReference</code></td><td>error</td><td>Reference must be a vector or empty.</td><td><code>patworks.preprocessing.ReferenceBaseline</code></td></tr>
@@ -1403,7 +1402,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:preprocessing:WindowTooLong</code></td><td>error</td><td>Window cannot exceed the feature count in interp mode.</td><td><code>patworks.preprocessing.internal.savitzkyGolayCore</code></td></tr>
 <tr><td><code>patworks:preprocessing:WindowTooWide</code></td><td>error</td><td>The derivative window exceeds the spectral width.</td><td><code>patworks.preprocessing.SIMCADerivative</code></td></tr>
 <tr><td><code>patworks:preprocessing:ZeroBandFactor</code></td><td>warning</td><td>The band factor is zero for %d spectra; no scaling.</td><td><code>patworks.preprocessing.BandNormalizer</code></td></tr>
-<tr><td><code>patworks:preprocessing:ZeroNorm</code></td><td>error</td><td>Component %d has no variation orthogonal to the response; use fewer components. <em>(+3 other messages)</em></td><td><code>patworks.preprocessing.OPLSFilter</code>, <code>patworks.preprocessing.OSC</code></td></tr>
+<tr><td><code>patworks:preprocessing:ZeroNorm</code></td><td>error</td><td>Component %d has no variation orthogonal to the response; use fewer components. <em>(+4 other messages)</em></td><td><code>patworks.preprocessing.OPLSFilter</code>, <code>patworks.preprocessing.OSC</code></td></tr>
 <tr><td><code>patworks:preprocessing:ZeroNormalizationScale</code></td><td>error</td><td>Selected spectral variables have zero centered energy. <em>(+1 other message)</em></td><td><code>patworks.preprocessing.CenteredVectorNormalizer</code>, <code>patworks.preprocessing.SubsetSNV</code></td></tr>
 <tr><td><code>patworks:preprocessing:ZeroPeakFactor</code></td><td>warning</td><td>The value at Point is zero for %d spectra; no scaling.</td><td><code>patworks.preprocessing.PeakNormalizer</code></td></tr>
 <tr><td><code>patworks:preprocessing:ZeroReferenceNorm</code></td><td>error</td><td>Reference has zero or near-zero norm in the scaling interval.</td><td><code>patworks.preprocessing.ReferenceBaseline</code></td></tr>
@@ -1499,7 +1498,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).</p>
 <tr><td><code>patworks:regression:TransferData</code></td><td>error</td><td>Supply at least two spectra per domain and a common feature count.</td><td><code>patworks.regression.DomainInvariantPLS</code></td></tr>
 <tr><td><code>patworks:regression:TransferPrefix</code></td><td>error</td><td>Preprocessing must preserve specimens and produce common feature columns.</td><td><code>patworks.regression.DomainInvariantPLS</code></td></tr>
 <tr><td><code>patworks:regression:TransferTarget</code></td><td>error</td><td>Pass a separate unlabeled adaptation matrix as the third fit input.</td><td><code>patworks.regression.DomainInvariantPLS</code></td></tr>
-<tr><td><code>patworks:regression:UndefinedR2</code></td><td>warning</td><td>R squared is undefined with fewer than two samples.</td><td><code>patworks.regression.PLS</code></td></tr>
+<tr><td><code>patworks:regression:UndefinedR2</code></td><td>warning</td><td>R squared is undefined with fewer than two samples of positive weight.</td><td><code>patworks.regression.PLS</code></td></tr>
 <tr><td><code>patworks:regression:UnidentifiableSignal</code></td><td>error</td><td>Analyte response has no stable projection in the retained noise covariance span. <em>(+1 other message)</em></td><td><code>patworks.regression.SBC</code></td></tr>
 <tr><td><code>patworks:regression:UnknownTuning</code></td><td>error</td><td><em>(built at run time)</em></td><td><code>patworks.regression.internal.fastPLS1Tuning</code></td></tr>
 <tr><td><code>patworks:regression:UnstableComponents</code></td><td>warning</td><td><em>(built at run time)</em></td><td><code>patworks.regression.internal.finalizePLSState</code></td></tr>
