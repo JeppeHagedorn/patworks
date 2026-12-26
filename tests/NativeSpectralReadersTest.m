@@ -36,6 +36,31 @@ classdef NativeSpectralReadersTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(result.X(1,2)));
             testCase.verifyError(@()patworks.io.readMRSpectra(file,MissingVariables="error"),'patworks:io:NonfiniteVariables');
         end
+        function keptMissingVariablesAreNotExcluded(testCase)
+            % ExcludedVariables lists the columns that were removed; it used
+            % to list the incomplete columns also when they were kept.
+            folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            raman=writeRaman(folder,"missing",[1 2 3],[1 NaN 3 4 5 6],[10 20 30]);
+            jcamp=string(fullfile(folder,"missing.jdx"));
+            writelines(["##TITLE=missing";"##JCAMP-DX=4.24";"##DATA TYPE=INFRARED SPECTRUM"; ...
+                "##XUNITS=1/CM";"##YUNITS=ABSORBANCE";"##XFACTOR=1";"##YFACTOR=1"; ...
+                "##FIRSTX=10";"##LASTX=30";"##NPOINTS=3";"##XYDATA=(X++(Y..Y))"; ...
+                "10 1 ? 3";"##END="],jcamp);
+            readers={@(varargin)patworks.io.readMRSpectra(raman,varargin{:}), ...
+                @(varargin)patworks.io.importSpectra(raman,varargin{:}), ...
+                @(varargin)patworks.io.importSpectra(jcamp,varargin{:})};
+            for index=1:numel(readers)
+                kept=readers{index}('MissingVariables',"keep");
+                testCase.verifyEqual(kept.ExcludedVariables,zeros(1,0));
+                testCase.verifyEqual(kept.Columns,1:3);
+                testCase.verifyEqual(kept.Metadata.XAxis,[10 20 30]);
+                testCase.verifyEqual(kept.X(1,:),[1 NaN 3]);
+                excluded=readers{index}('MissingVariables',"exclude");
+                testCase.verifyEqual(excluded.ExcludedVariables,2);
+                testCase.verifyEqual(excluded.Columns,[1 3]);
+                testCase.verifyEqual(excluded.X(1,:),[1 3]);
+            end
+        end
         function mrspectraRejectsTruncationInsteadOfPadding(testCase)
             folder=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             file=writeRaman(folder,"short",[2 3 4],1:23,[10 20 30 40]);

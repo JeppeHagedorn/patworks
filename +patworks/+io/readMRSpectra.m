@@ -22,8 +22,10 @@ function result=readMRSpectra(files,options)
     %                        SourceMetadata (the JSON), SourceShapes
     %       SampleMetadata - SpectrumID, File, RowInFile, Label and one
     %                        column per leading dimension
-    %       Rows, Columns, ExcludedVariables, Source (with SHA256 of both
-    %       files), Format, MissingVariables
+    %       ExcludedVariables - the columns removed with
+    %                        MissingVariables="exclude" (empty otherwise)
+    %       Rows, Columns, Source (with SHA256 of both files), Format,
+    %       MissingVariables
     %
     %   Notes:
     %       The binary size must match the declared Shape exactly; nothing is
@@ -65,8 +67,8 @@ function result=readMRSpectra(files,options)
     if any(bad) && options.MissingVariables=="error"
         error('patworks:io:NonfiniteVariables','The input contains nonfinite spectral values.');
     end
-    columns=1:size(X,2);
-    if options.MissingVariables=="exclude",columns=columns(~bad);X=X(:,columns);end
+    columns=1:size(X,2);excluded=zeros(1,0);
+    if options.MissingVariables=="exclude",excluded=find(bad);columns=columns(~bad);X=X(:,columns);end
     if isempty(columns),error('patworks:io:NoVariables','No finite spectral variables remain.');end
     metadata=parts{1}.Metadata;metadata.XAxis=metadata.XAxis(columns);
     metadata.SampleIDs=vertcatCells(parts,"IDs");
@@ -85,7 +87,7 @@ function result=readMRSpectra(files,options)
     end
     sources=cellfun(@(v)v.Source,parts,UniformOutput=false);
     result=struct('X',X,'Metadata',metadata,'SampleMetadata',sample, ...
-        'Rows',(1:size(X,1))','Columns',columns,'ExcludedVariables',find(bad), ...
+        'Rows',(1:size(X,1))','Columns',columns,'ExcludedVariables',excluded, ...
         'Source',[sources{:}],'Format',"mrspectra",'MissingVariables',string(options.MissingVariables));
 end
 function part=readOne(file,budget)
