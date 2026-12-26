@@ -613,9 +613,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(texts == "Copy the makeSplits call"));
             testCase.verifyTrue(any(texts == "Click the map"));
         end
-    end
 
-    methods (Access = private)
         function someBlankRolesSplitEveryRowWithRowsAll(testCase)
             % Rows="all" needs no calibration rows: blank roles among
             % others are split as "No role", never guessed; the calibration
@@ -664,7 +662,9 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             app = testCase.launch(single);
             testCase.verifyEqual(app.Settings.NumFolds, 5);
         end
+    end
 
+    methods (Access = private)
         function app = launch(testCase, varargin)
             app = patworks.app.CVScheme(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
