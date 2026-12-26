@@ -14,7 +14,8 @@ function [fig,view] = plotCVSplits(source,sampleCount,options)
     %   Options:
     %       InnerOf      - show the inner splits of outer split J of a nested
     %                      result (default 0: outer splits)
-    %       SplitIndices - splits to draw (default the first 80)
+    %       SplitIndices - splits to draw (default: all, or 80 evenly spaced
+    %                      from the first to the last when there are more)
     %       Groups       - group of each sample (default from the result);
     %                      a group is "shared" when it is in both training
     %                      and test of one split

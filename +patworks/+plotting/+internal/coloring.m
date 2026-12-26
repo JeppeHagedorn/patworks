@@ -34,7 +34,9 @@ function info = coloring(values,count,mode,colormap)
     if ~isempty(values)
         map = patworks.plotting.internal.colorMap(info.Colormap);
         if info.IsCategorical
-            if ~isnumeric(info.Colormap) && string(info.Colormap)=="tab10"
+            if ~isnumeric(info.Colormap) && any(strcmpi(string(info.Colormap), ...
+                    ["tab10","tableau10","vega10","tab10_classic"]))
+                % The qualitative maps: one colour after the other.
                 info.Colors = map(mod(info.Groups-1,size(map,1))+1,:);
                 return
             end

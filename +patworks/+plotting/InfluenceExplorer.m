@@ -32,7 +32,10 @@ classdef InfluenceExplorer < handle
     %       show also takes Visible, Title and FigSize ([12.4 7.6] inches)
     %
     %   Methods:
-    %       selectSamples(OBJ, IDS) or selectSamples(OBJ, COHORT, ROWS)
+    %       selectSamples(OBJ, IDS) or selectSamples(OBJ, COHORT, ROWS), or
+    %           selectSamples(OBJ, S) with a struct array (Cohort,
+    %           OriginalRow), as linkSelections sends it
+    %       getSampleMap(OBJ) - cohort, name and rows of every sample
     %       exportSelected(OBJ) - curves and identities of the selection
     %       setContributionMode, render (into four axes), closeFigures
     %
@@ -50,7 +53,7 @@ classdef InfluenceExplorer < handle
     %       v.selectSamples("test", 2);
     %       v.closeFigures();
     %
-    %   See also patworks.plot.outlierMap, patworks.plot.contributions, patworks.diagnostics.modelContributions
+    %   See also patworks.plot.outlierMap, patworks.plot.contributions, patworks.diagnostics.modelContributions, linkSelections
     properties (SetAccess=private)
         Convention="native" % Explicit diagnostic convention
         ContributionMode="squared" % Signed amplitudes or their squares
@@ -191,10 +194,34 @@ classdef InfluenceExplorer < handle
                 'Cohorts',obj.Cohorts,'Selection',obj.Selection);
         end
 
+        function map=getSampleMap(obj)
+            %getSampleMap - Return all cohort and source-row identities
+            %   MAP = getSampleMap(OBJ) has one row per included sample:
+            %   Cohort, SampleID, OriginalRow, InputRow and CohortRow.
+            names=["Calibration","Test","Validation"];
+            cohort=strings(0,1); ids=strings(0,1); rows=zeros(0,1);
+            providedRows=zeros(0,1); cohortRows=zeros(0,1);
+            for name=names
+                item=obj.Cohorts.(name);
+                if isempty(item), continue; end
+                n=numel(item.OriginalRows);
+                cohort=[cohort;repmat(lower(name),n,1)]; %#ok<AGROW>
+                ids=[ids;item.SampleIDs]; %#ok<AGROW>
+                rows=[rows;item.OriginalRows]; %#ok<AGROW>
+                providedRows=[providedRows;item.InputRows]; %#ok<AGROW>
+                cohortRows=[cohortRows;(1:n).']; %#ok<AGROW>
+            end
+            map=table(cohort,ids,rows,providedRows,cohortRows,'VariableNames', ...
+                {'Cohort','SampleID','OriginalRow','InputRow','CohortRow'});
+        end
+
         function selected=selectSamples(obj,identities,originalRows)
             %selectSamples - Select stable IDs or cohort source-row numbers
             %   DATA = selectSamples(OBJ,IDS) replaces the selection.
             %   DATA = selectSamples(OBJ,COHORT,ROWS) disambiguates cohorts.
+            %   DATA = selectSamples(OBJ,S) takes a struct array with Cohort
+            %   and OriginalRow, for samples of several cohorts at once.
+            %   Empty IDs or an empty struct clear the selection.
             %   Duplicate requests retain their first appearance.
             arguments
                 obj
@@ -212,6 +239,23 @@ classdef InfluenceExplorer < handle
                 end
                 for row=reshape(rows,1,[])
                     position=find(cohort.OriginalRows==row,1);
+                    if isempty(position)
+                        error('patworks:plotting:UnknownInfluenceSample', ...
+                            'The source row is unknown or excluded from this cohort.');
+                    end
+                    requested(end+1)=selectionEntry(name,cohort,position); %#ok<AGROW>
+                end
+            elseif isstruct(identities)
+                if ~isempty(identities) && ~all(isfield(identities,{'Cohort','OriginalRow'}))
+                    error('patworks:plotting:DiagnosticSelection', ...
+                        'Selection structs require Cohort and OriginalRow.');
+                end
+                for index=1:numel(identities)
+                    name=cohortName(identities(index).Cohort);
+                    row=sourceRows(identities(index).OriginalRow,1,false);
+                    cohort=obj.Cohorts.(name);
+                    position=[];
+                    if ~isempty(cohort), position=find(cohort.OriginalRows==row,1); end
                     if isempty(position)
                         error('patworks:plotting:UnknownInfluenceSample', ...
                             'The source row is unknown or excluded from this cohort.');
@@ -411,14 +455,16 @@ classdef InfluenceExplorer < handle
                         'HitTest','off','PickableParts','none','Tag','InfluenceColorCategory');
                 end
             end
+            limits=gobjects(0,1);
             if ~isempty(obj.Thresholds)
                 threshColor=patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
-                obj.Graphics(end+1)=xline(ax(1),obj.Thresholds.Q,'--', ...
+                limits(1,1)=xline(ax(1),obj.Thresholds.Q,'--', ...
                     'Color',threshColor,'LineWidth',1.4, ...
                     'Tag','InfluenceQThreshold','HandleVisibility','off');
-                obj.Graphics(end+1)=yline(ax(1),obj.Thresholds.T2,'--', ...
+                limits(2,1)=yline(ax(1),obj.Thresholds.T2,'--', ...
                     'Color',threshColor,'LineWidth',1.4, ...
                     'Tag','InfluenceT2Threshold','HandleVisibility','off');
+                obj.Graphics=[obj.Graphics,reshape(limits,1,[])];
             end
             if isempty(ax(1).Legend) && finiteCount>0
                 obj.Graphics(end+1)=patworks.plotting.internal.enableInteractiveLegend( ...
@@ -454,6 +500,7 @@ classdef InfluenceExplorer < handle
                     title(ax(index),titles(index),'FontName',S.FontName,'FontWeight','bold','Interpreter','none');
                 end
             end
+            patworks.plotting.internal.includeInLimits(ax(1),limits);
             obj.updateSelectionGraphics();
         end
 

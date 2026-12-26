@@ -15,7 +15,8 @@ classdef SpectraPlot < patworks.plotting.BasePlot
     %       ColorMode     - "categorical" or "continuous" (default: detected)
     %       Colormap      - colormap for continuous coloring
     %       ColorbarLabel - colorbar title (default 'Reference Value')
-    %       Labels        - one name per spectrum (legend and data tips)
+    %       Labels        - one name per spectrum (legend and data tips; a
+    %                       blank name gets no legend entry)
     %       ShowEnvelope  - draw mean +/- 1 SD behind the lines (default false)
     %       ReverseX      - reverse the x axis, e.g. for cm^-1 (default false)
     %       show/render also take Alpha (0.75), LineWidth (1.5), Color,
@@ -98,6 +99,8 @@ classdef SpectraPlot < patworks.plotting.BasePlot
             mode = "spectral";
         end
         function renderCore(obj,ax,options)
+            % What earlier renders drew, in creation order.
+            earlier = flipud(findobj(ax,'-property','DisplayName'));
             info = patworks.plotting.internal.coloring(obj.ColorBy, ...
                 size(obj.Y,1),obj.ColorMode,obj.Colormap);
             defaultAlpha = 0.78;
@@ -121,7 +124,7 @@ classdef SpectraPlot < patworks.plotting.BasePlot
             if isempty(obj.ColorBy)
                 count = min(count,numel(obj.Labels));
             end
-            batchLegendHandles = [];
+            batchLegendHandles = gobjects(0,1);
             useBatch = count > 16;
             if useBatch
                 batchLegendHandles = obj.renderBatchLines(ax,count,info,options);
@@ -162,15 +165,34 @@ classdef SpectraPlot < patworks.plotting.BasePlot
                     (~isfield(options,'YLim') || isempty(options.YLim))
                 ylim(ax,patworks.plotting.calculateYLimForXLim(obj.X,obj.Y,options.XLim));
             end
-            if ~isempty(obj.ColorBy) && ~info.IsCategorical
+            isContinuous = ~isempty(obj.ColorBy) && ~info.IsCategorical;
+            if isContinuous
                 patworks.plotting.internal.addColorbar(ax,info,obj.ColorbarLabel);
-            elseif useBatch
-                if ~isempty(batchLegendHandles)
-                    lgd = legend(ax,batchLegendHandles,'Location','best');
+            end
+            if useBatch
+                % The legend lists the named objects of the axes. An existing
+                % legend has added the unnamed lines of this stack as
+                % "data1", ...: naming the entries drops those too. A stack
+                % colored by value names none and adds no legend of its own.
+                entries = [namedEntries(earlier); batchLegendHandles(:)];
+                if ~isempty(batchLegendHandles) || (~isempty(entries) && hasLegend(ax))
+                    lgd = legend(ax,entries,'Location','best');
                     patworks.plotting.internal.enableInteractiveLegend(lgd);
                 end
-            else
+            elseif isContinuous
+                % The colorbar explains a small stack. Its lines have no
+                % legend icon, so an existing legend stays as it is.
+                return
+            elseif isempty(unnamedTraces(ax))
                 patworks.plotting.internal.updateLegend(ax);
+            else
+                % legend(ax,'show') would list the unnamed lines of the large
+                % stack an earlier render drew into these axes.
+                entries = namedEntries(flipud(findobj(ax,'-property','DisplayName')));
+                if ~isempty(entries)
+                    lgd = legend(ax,entries);
+                    patworks.plotting.internal.enableInteractiveLegend(lgd);
+                end
             end
         end
     end
@@ -193,12 +215,15 @@ classdef SpectraPlot < patworks.plotting.BasePlot
             startIdx = ax.ColorOrderIndex;
             colorCell = cell(count,1);
             nameCell = cell(count,1);
+            tipCell = cell(count,1);
             showInLegend = false(count,1);
             usedGroups = false(numel(info.Categories),1);
 
             for i = 1:count
                 specLabel = char(obj.Labels(min(i,numel(obj.Labels))));
                 dispName = '';
+                group = "";
+                value = NaN;
                 if ~isempty(fixedColor)
                     rgb = fixedColor;
                 elseif isempty(obj.ColorBy)
@@ -208,37 +233,42 @@ classdef SpectraPlot < patworks.plotting.BasePlot
                     rgb = info.Colors(i,:);
                 end
                 if isempty(obj.ColorBy)
-                    if obj.LabelsProvided
+                    if obj.LabelsProvided && ~isempty(specLabel)
                         dispName = specLabel;
                         showInLegend(i) = true;
                     end
                 elseif info.IsCategorical
                     g = info.Groups(i);
+                    group = string(info.Categories(g));
                     if ~usedGroups(g)
                         dispName = char(info.Categories(g));
                         usedGroups(g) = true;
                         showInLegend(i) = true;
                     end
+                else
+                    value = double(obj.ColorBy(i));
                 end
-                if alpha < 1
+                if ~isnumeric(rgb) || numel(rgb) ~= 3
+                    colorCell{i} = rgb;   % text such as 'k', for MATLAB to read
+                elseif alpha < 1
                     colorCell{i} = [reshape(double(rgb),1,3), alpha];
                 else
                     colorCell{i} = reshape(double(rgb),1,3);
                 end
                 nameCell{i} = dispName;
+                % Each line carries its own tip, so several stacks in one
+                % axes keep theirs.
+                tipCell{i} = struct('Label',string(specLabel),'Group',group, ...
+                    'Value',value,'ValueLabel',string(obj.ColorbarLabel));
             end
             if isempty(fixedColor) && isempty(obj.ColorBy)
                 ax.ColorOrderIndex = mod(startIdx + count - 1, nPal) + 1;
             end
-            idxCell = num2cell((1:count).');
-            set(hLines,{'Color'},colorCell,{'DisplayName'},nameCell,{'UserData'},idxCell);
+            set(hLines,{'Color'},colorCell,{'DisplayName'},nameCell,{'UserData'},tipCell);
             legendHandles = hLines(showInLegend);
+            setappdata(ax,'PATworksUnnamedTraces',[unnamedTraces(ax); hLines(~showInLegend)]);
             fig = ancestor(ax,'figure');
             if ~isempty(fig) && isvalid(fig)
-                meta = struct('Lines',{hLines},'Labels',{obj.Labels},'ColorBy',{obj.ColorBy}, ...
-                    'ColorbarLabel',string(obj.ColorbarLabel),'IsCategorical',info.IsCategorical, ...
-                    'Categories',{info.Categories},'Groups',{info.Groups});
-                ax.UserData = meta;
                 dcm = datacursormode(fig);
                 dcm.UpdateFcn = @spectraBatchTipCallback;
             end
@@ -248,21 +278,56 @@ end
 
 function txt = spectraBatchTipCallback(~,eventObj)
     pos = eventObj.Position;
-    target = eventObj.Target;
+    data = eventObj.Target.UserData;
     txt = {sprintf('Coordinate: %.4g',pos(1)), sprintf('Intensity: %.4g',pos(2))};
-    ax = ancestor(target,'axes');
-    if ~isempty(ax) && isstruct(ax.UserData) && isfield(ax.UserData,'Labels') && ...
-            isnumeric(target.UserData) && isscalar(target.UserData)
-        meta = ax.UserData;
-        idx = target.UserData;
-        specLabel = char(meta.Labels(min(idx,numel(meta.Labels))));
-        txt = [{sprintf('Spectrum: %s',specLabel)}, txt];
-        if ~isempty(meta.ColorBy)
-            if meta.IsCategorical
-                txt{end+1} = sprintf('Group: %s',char(meta.Categories(meta.Groups(idx))));
-            else
-                txt{end+1} = sprintf('%s: %.4g',char(meta.ColorbarLabel),meta.ColorBy(idx));
-            end
+    if isstruct(data) && isscalar(data) && ...
+            all(isfield(data,{'Label','Group','Value','ValueLabel'}))
+        txt = [{sprintf('Spectrum: %s',data.Label)}, txt];
+        if strlength(data.Group) > 0
+            txt{end+1} = sprintf('Group: %s',data.Group);
+        elseif ~isnan(data.Value)
+            txt{end+1} = sprintf('%s: %.4g',data.ValueLabel,data.Value);
         end
     end
+end
+
+function entries = namedEntries(objects)
+    % The objects legend(ax,'show') would name: a DisplayName, a visible
+    % handle and a legend icon, as in updateLegend.
+    entries = gobjects(0,1);
+    if isempty(objects)
+        return
+    end
+    named = objects(strlength(string(get(objects,{'DisplayName'}))) > 0);
+    for k = 1:numel(named)
+        item = named(k);
+        if string(item.HandleVisibility) == "off"
+            continue
+        end
+        iconOn = true;
+        try %#ok<TRYNC>
+            iconOn = string(item.Annotation.LegendInformation.IconDisplayStyle) ~= "off";
+        end
+        if iconOn
+            entries(end+1,1) = item; %#ok<AGROW>
+        end
+    end
+end
+
+function traces = unnamedTraces(ax)
+    % Unnamed lines of large stacks that legend(ax,'show') would list as
+    % "data1", "data2", ...
+    traces = gobjects(0,1);
+    if ~isappdata(ax,'PATworksUnnamedTraces')
+        return
+    end
+    traces = getappdata(ax,'PATworksUnnamedTraces');
+    traces = traces(isvalid(traces));
+    if ~isempty(traces)
+        traces = traces(string(get(traces,{'HandleVisibility'})) ~= "off");
+    end
+end
+
+function tf = hasLegend(ax)
+    tf = ~isempty(ax.Legend) && isvalid(ax.Legend);
 end

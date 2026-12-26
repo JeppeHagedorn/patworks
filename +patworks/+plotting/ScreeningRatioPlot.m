@@ -14,6 +14,8 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
     %                         1.25)
     %       RMSECVLimit     - RMSECV limit (default from RESULT.Thresholds,
     %                         else 1.05 x the best RMSECV)
+    %                         These two are the limits drawn and the limits
+    %                         the summary box counts the sweet spot with
     %       SelectedModelID - model to mark (default RESULT.BestModelID)
     %       ShowPareto      - draw the Pareto front (default true)
     %       ShowThresholds  - draw the two limits (default true)
@@ -82,6 +84,11 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
         end
 
         function data = getData(obj)
+            %getData - Return the plotted models, limits and Pareto front
+            %   DATA = getData(OBJ): SweetSpot marks the models inside
+            %   MaxRatio and RMSECVLimit of this plot (when there are none,
+            %   the Pareto models within RMSECVLimit); InSweetSpot is the
+            %   screen's own column, from its own thresholds.
             T = obj.ScreeningResult.Models;
             valid = T.Status == "passed" & isfinite(T.RMSECV) & isfinite(T.Ratio);
             Tv = T(valid, :);
@@ -89,6 +96,11 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
             [~, pOrd] = sort(Tv.RMSECV(paretoMask));
             pIdx = find(paretoMask);
             pIdx = pIdx(pOrd);
+            % The rule of screenPLS with the limits of this plot.
+            sweet = Tv.RMSECV <= obj.RMSECVLimit & Tv.Ratio <= obj.MaxRatio;
+            if ~any(sweet)
+                sweet = Tv.IsPareto & Tv.RMSECV <= obj.RMSECVLimit;
+            end
             data = struct( ...
                 'ModelID', Tv.ModelID, ...
                 'Recipe', Tv.Recipe, ...
@@ -102,6 +114,7 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
                 'R2CV', Tv.R2CV, ...
                 'IsPareto', Tv.IsPareto, ...
                 'InSweetSpot', Tv.InSweetSpot, ...
+                'SweetSpot', sweet, ...
                 'ParetoX', Tv.RMSECV(pIdx), ...
                 'ParetoY', Tv.Ratio(pIdx), ...
                 'MaxRatio', obj.MaxRatio, ...
@@ -236,13 +249,15 @@ classdef ScreeningRatioPlot < patworks.plotting.BasePlot
             yTop = max([obj.MaxRatio * 1.25, min(max(d.Ratio) * 1.05, max(2.0, q98 * 1.12))]);
             yBot = min(0.85, min(d.Ratio) * 0.96);
             ylim(ax, [yBot, yTop]);
+            patworks.plotting.internal.includeInLimits(ax, ...
+                findall(ax, 'Tag', 'PATworksRMSECVLimitLine'));
 
             if ~isContinuous || obj.ShowPareto || obj.ShowThresholds
                 patworks.plotting.internal.enableInteractiveLegend(ax, 'Location', 'northeast');
             end
 
             if showCard
-                nSweet = nnz(d.InSweetSpot);
+                nSweet = nnz(d.SweetSpot);
                 lines = [ ...
                     sprintf("Screened: %d models (%d sweet-spot)", numel(d.ModelID), nSweet); ...
                     sprintf("Min RMSECV: %.4g", min(d.RMSECV))];
