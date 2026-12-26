@@ -77,7 +77,7 @@ classdef ScatterView < handle
     %       setSecondCurve(V, X, Y, NAME) - a coral dotted curve with its
     %                                own legend entry ([] removes)
     %       setLimitLines(V, XLIMIT, YLIMIT, NAME) - coral dashed lines (NaN:
-    %                                none)
+    %                                none); automatic limits include them
     %       setZeroLines(V, TF, WHICH) - dotted lines through zero; WHICH
     %                                "both" (default), "x" (the vertical
     %                                line x = 0) or "y" (y = 0)
@@ -152,6 +152,7 @@ classdef ScatterView < handle
         SecondCurve
         LimitX
         LimitY
+        LimitAnchor                        % Unseen points that keep the limit lines inside automatic limits
         LimitKey
         SelectedKey
         ZeroX
@@ -247,6 +248,8 @@ classdef ScatterView < handle
                 'HandleVisibility', 'off', 'Tag', 'PATworksLimitX', quiet{:});
             obj.LimitY = yline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
                 'HandleVisibility', 'off', 'Tag', 'PATworksLimitY', quiet{:});
+            obj.LimitAnchor = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'none', ...
+                'HandleVisibility', 'off', 'Tag', 'PATworksLimitAnchor', quiet{:});
             obj.LimitKey = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
                 'Tag', 'PATworksLimitKey', quiet{:});
             obj.SelectionMarks = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
@@ -395,6 +398,8 @@ classdef ScatterView < handle
 
         function setLimitLines(obj, xLimit, yLimit, name)
             %setLimitLines - Coral dashed limits: vertical at XLIMIT, horizontal at YLIMIT (NaN: none)
+            %   Automatic axis limits include them, also when every point
+            %   lies on one side of a limit.
             arguments
                 obj
                 xLimit (1,1) double = NaN
@@ -403,6 +408,7 @@ classdef ScatterView < handle
             end
             placeLine(obj.LimitX, xLimit);
             placeLine(obj.LimitY, yLimit);
+            obj.placeAnchor();
             obj.LimitKey.DisplayName = name;
             obj.drawLegend();
         end
@@ -457,6 +463,7 @@ classdef ScatterView < handle
             if ~strcmp(obj.Axes.YScale, yScale)
                 obj.Axes.YScale = yScale;
             end
+            obj.placeAnchor();
             obj.drawLegend();
         end
 
@@ -553,6 +560,7 @@ classdef ScatterView < handle
                 set(obj.LimitY, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitY.UserData, true)));
                 obj.setZeroLines(isequal(obj.ZeroX.UserData, true), obj.ZeroWhich);
             end
+            obj.placeAnchor();
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = shown;
             end
@@ -694,8 +702,9 @@ classdef ScatterView < handle
 
         function applyLimits(obj)
             % Fixed limits, else one range for both axes under the 1:1
-            % line, else automatic.
+            % line, else automatic (with the limit lines inside).
             ax = obj.Axes;
+            obj.placeAnchor();
             if ~isempty(obj.FixedXLim)
                 ax.XLim = obj.FixedXLim;
             end
@@ -719,6 +728,37 @@ classdef ScatterView < handle
                 set(ax, 'XLim', limits, 'YLim', limits);
             end
             set(obj.DiagonalLine, 'XData', limits, 'YData', limits);
+        end
+
+        function placeAnchor(obj)
+            % MATLAB's automatic limits ignore constant lines, so a limit
+            % that no point reaches would lie outside the axes. An unseen
+            % line object (no marker, no line) holds one point just beyond
+            % each such limit; the limits stay automatic, as resetView and
+            % the zoom expect. None under a prompt, fixed limits or the
+            % 1:1 line.
+            x = NaN;
+            y = NaN;
+            if obj.Prompt == "" && ~obj.Diagonal && isempty(obj.FixedXLim) && isempty(obj.FixedYLim)
+                xLog = strcmp(obj.Axes.XScale, 'log');
+                yLog = strcmp(obj.Axes.YScale, 'log');
+                drawn = isfinite(obj.X) & isfinite(obj.Y) & (~xLog | obj.X > 0) & (~yLog | obj.Y > 0);
+                px = obj.X(drawn);
+                py = obj.Y(drawn);
+                beyondX = beyondLimit(px, obj.LimitX, xLog);
+                beyondY = beyondLimit(py, obj.LimitY, yLog);
+                if isfinite(beyondX)
+                    x(end+1) = beyondX;
+                    y(end+1) = py(1);
+                end
+                if isfinite(beyondY)
+                    x(end+1) = px(1);
+                    y(end+1) = beyondY;
+                end
+            end
+            if ~isequaln(obj.LimitAnchor.XData, x) || ~isequaln(obj.LimitAnchor.YData, y)
+                set(obj.LimitAnchor, 'XData', x, 'YData', y);
+            end
         end
 
         function drawPoints(obj)
@@ -972,6 +1012,34 @@ function [points, at, span] = onScale(points, at, limits, scale)
         limits = log10(max(limits, realmin));
     end
     span = max(diff(limits), eps);
+end
+
+function value = beyondLimit(points, handle, isLog)
+    % A coordinate 4 % beyond the constant line HANDLE, counted on the axis
+    % scale over the span of the POINTS and the line; NaN when the line is
+    % not wanted, not on a log axis, or within the range of the points.
+    value = NaN;
+    if isempty(points) || ~isequal(handle.UserData, true)
+        return
+    end
+    limit = handle.Value;
+    if isLog
+        if limit <= 0
+            return
+        end
+        limit = log10(limit);
+        points = log10(points);
+    end
+    low = min(points);
+    high = max(points);
+    if limit > high
+        value = limit + 0.04 * (limit - low);
+    elseif limit < low
+        value = limit - 0.04 * (high - limit);
+    end
+    if isLog
+        value = 10 ^ value;
+    end
 end
 
 function placeLine(handle, value)
