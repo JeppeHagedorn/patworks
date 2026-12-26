@@ -2,8 +2,8 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
     %YResidualsPlot - Draw residuals against sample number or another variable
     %   Lower-level drawing class used by the inspectors; for a standard
     %   figure use patworks.plot.residuals. OBJ = patworks.plotting.
-    %   YResidualsPlot(R) draws the residuals R against zero-based sample
-    %   numbers, with a zero line.
+    %   YResidualsPlot(R) draws the residuals R against the sample numbers
+    %   1..N, with a zero line.
     %
     %   Options:
     %       XValues           - values for the horizontal axis instead
