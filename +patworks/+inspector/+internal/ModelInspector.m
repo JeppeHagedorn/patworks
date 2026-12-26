@@ -667,14 +667,17 @@ classdef ModelInspector < handle
             end
             [t2Limits,t2Labels] = obj.hotellingCohortLimits(names,hotelling);
             coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
-            for index = 1:numel(t2Limits)
+            for index = find(isfinite(t2Limits))
                 xline(axesHandle,t2Limits(index),'--',t2Labels(index),'Color',coral, ...
                     'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
                     'Tag','PATworksDistanceXLimit','LabelVerticalAlignment','top');
             end
-                xlabel(axesHandle,"Hotelling's T²");
-                ylabel(axesHandle,'Q residuals');
-                title(axesHandle,'Model Distances');
+            patworks.plotting.internal.includeInLimits(axesHandle, ...
+                [findall(axesHandle,'Tag','PATworksDistanceXLimit'); ...
+                findall(axesHandle,'Tag','PATworksDistanceYLimit')]);
+            xlabel(axesHandle,"Hotelling's T²");
+            ylabel(axesHandle,'Q residuals');
+            title(axesHandle,'Model Distances');
             obj.sizeFigure(figureHandle,options.FigSize);
             obj.trackFigures(struct('distances',figureHandle));
         end
@@ -1157,7 +1160,7 @@ classdef ModelInspector < handle
             coral = patworks.plotting.internal.colorRgb(S.ThresholdColor);
             if isfield(obj.DiagnosticLimits,char(state.X))
                 limit = obj.DiagnosticLimits.(char(state.X));
-                for k = 1:numel(limit.Values)
+                for k = find(isfinite(limit.Values))
                     xline(axesHandle,limit.Values(k),'--',limitLabel(limit,k),'Color',coral,'LineWidth',1.3, ...
                         'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
                         'LabelVerticalAlignment','top','HitTest','off','PickableParts','none');
@@ -1165,7 +1168,7 @@ classdef ModelInspector < handle
             end
             if isfield(obj.DiagnosticLimits,char(state.Y))
                 limit = obj.DiagnosticLimits.(char(state.Y));
-                for k = 1:numel(limit.Values)
+                for k = find(isfinite(limit.Values))
                     yline(axesHandle,limit.Values(k),'--',limitLabel(limit,k),'Color',coral,'LineWidth',1.3, ...
                         'HandleVisibility','off','Tag','PATworksDiagnosticLimit', ...
                         'LabelHorizontalAlignment','right','HitTest','off','PickableParts','none');
@@ -1186,6 +1189,8 @@ classdef ModelInspector < handle
                 subtitle(axesHandle,"Not shown, no value on an axis: "+strjoin(counts,", "));
             end
             patworks.plotting.internal.styleAxes(axesHandle,Mode="scatter");
+            patworks.plotting.internal.includeInLimits(axesHandle, ...
+                findall(axesHandle,'Tag','PATworksDiagnosticLimit'));
             patworks.plotting.internal.updateLegend(axesHandle);
         end
 

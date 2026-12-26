@@ -109,8 +109,15 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       every open view (a click selects, Shift-click adds or removes)
     %
     %   Notes:
-    %       RMSE pools all responses; R2 averages them. The inspector is a
-    %       handle object; closeFigures closes the figures it opened.
+    %       RMSE and R2 are the means of the per-response values (as
+    %       patworks.metrics.rmse). The inspector is a handle object;
+    %       closeFigures closes the figures it opened.
+    %       For a PLS that extracted fewer components than NumComponents
+    %       (its MaxStableComponents) the regression diagnostics (leverage,
+    %       studentized residual, Cook's distance) use the stable
+    %       components, as sampleDiagnostics; the properties
+    %       LeverageDetector and StudentizedDetector then raise
+    %       patworks:outliers:SingularScores.
     %       Guide: docs/DIAGNOSTICS.md.
     %       XAxis= is a deprecated alias of Axis= (warns once per session);
     %       the XAxis property reads Axis.
@@ -779,8 +786,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
         function statistics = getRegressionStats(obj, dataset, options)
             %getRegressionStats - Return selected-target regression diagnostics
             %   S = getRegressionStats(OBJ,DATASET,Response=I) returns
-            %   raw X, selected YTrue/YPred, signed batch-local Studentized
-            %   residuals, and current-batch score leverage.
+            %   raw X, selected YTrue/YPred, signed Studentized residuals,
+            %   and current-batch score leverage.
             %   Studentized is that of StudentizedDetector
             %   (patworks.outliers.StudentizedResiduals fitted on the
             %   "train" rows): s^2 = SSE/(n-A-1) and h = 1/n +
@@ -789,6 +796,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   row (test, validation, or a "train" split that is only part
             %   of the calibration set) e/(s*sqrt(1+h)). Leverages is the
             %   batch-local score leverage of LeverageDetector (no 1/n).
+            %   A is NumComponents, or the stable components of a PLS that
+            %   extracted fewer (its later scores are exactly zero).
             %
             %   See also StudentizedDetector, LeverageDetector, getPredictions
             arguments
@@ -799,8 +808,13 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             data = obj.getDataset(dataset);
             predictions = obj.getPredictions(dataset);
             index = obj.targetIndex(options.Response,size(data.Y,2));
-            leverage = obj.LeverageDetector.predictResiduals(data.X,Metadata=obj.Metadata);
-            studentized = obj.studentizedResiduals(dataset,index);
+            stable = obj.stableComponents();
+            if stable < size(obj.getLatentScores("train"),2)
+                [leverage,studentized] = obj.stableRegressionStats(dataset,index,stable);
+            else
+                leverage = obj.LeverageDetector.predictResiduals(data.X,Metadata=obj.Metadata);
+                studentized = obj.studentizedResiduals(dataset,index);
+            end
             pm = patworks.regression.internal.predictionMetrics(data.Y(:,index),predictions(:,index));
             statistics = struct('X',data.X,'YTrue',data.Y(:,index), ...
                 'YPred',predictions(:,index),'Studentized',studentized, ...
@@ -1006,18 +1020,24 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             plotObject = patworks.plotting.DistancesPlot(statistics.Studentized, ...
                 X=statistics.Leverages,ColorBy=obj.targetColors( ...
                 separatedColorBy,'train',1,options.Response), ...
-                ConfidenceLines=[obj.LeverageDetector.CriticalValue limit], ...
+                ConfidenceLines=[obj.leverageLimit() limit], ...
                 ColorMode=options.ColorMode,Label=obj.cohortLabel("train"), ...
                 Color=cohortColor,Marker=cohortMarker);
             [figures.distances_leverage_studentized,axesHandle] = ...
                 plotObject.render(Visible=options.Visible);
             obj.addSelectable(axesHandle,"points","train",[], ...
                 statistics.Leverages,statistics.Studentized);
-            % The lower limit mirrors the upper one and stays out of the legend.
-            yline(axesHandle,-abs(limit),'--', ...
-                'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
-                'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
-                'Tag','PATworksDistanceYLimit');
+            % The lower limit mirrors the upper one and stays out of the
+            % legend. NaN (no residual degrees of freedom) draws none.
+            if isfinite(limit)
+                yline(axesHandle,-abs(limit),'--', ...
+                    'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
+                    'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
+                    'Tag','PATworksDistanceYLimit');
+            end
+            patworks.plotting.internal.includeInLimits(axesHandle, ...
+                [findall(axesHandle,'Tag','PATworksDistanceXLimit'); ...
+                findall(axesHandle,'Tag','PATworksDistanceYLimit')]);
             xlabel(axesHandle,'Leverage');
             ylabel(axesHandle,'Studentized Residuals');
             title(axesHandle,'Studentized Residuals vs Leverage');
@@ -1083,7 +1103,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 if ~isempty(influence)
                     cooks = NaN(count,1);
                     if calibration
-                        cooks = reshape(influence.CooksDistance(:,response,end),[],1);
+                        cooks = obj.cooksDistance(influence,response);
                         obj.DiagnosticLimits.(char("CooksDistance"+suffix)) = ...
                             struct('Values',influence.Threshold, ...
                             'Label',sprintf('4/N = %.3g',influence.Threshold));
@@ -1094,7 +1114,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             T.Leverage = leverage;
             if calibration
                 obj.DiagnosticLimits.Leverage = struct( ...
-                    'Values',obj.LeverageDetector.CriticalValue,'Label',level);
+                    'Values',obj.leverageLimit(),'Label',level);
             end
         end
 
@@ -1133,8 +1153,97 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             studentized = values(:,index);
         end
 
+        function count = stableComponents(obj)
+            %stableComponents - Number of components that have scores
+            %   NumComponents, or the MaxStableComponents of a PLS that
+            %   stopped early: its later scores are exactly zero, so their
+            %   Gram matrix is singular.
+            count = size(obj.getLatentScores("train"),2);
+            if isprop(obj.Estimator,'MaxStableComponents')
+                stable = double(obj.Estimator.MaxStableComponents);
+                if isscalar(stable) && stable >= 1
+                    count = min(count,stable);
+                end
+            end
+        end
+
+        function [leverage, studentized] = stableRegressionStats(obj, dataset, index, stable)
+            %stableRegressionStats - Regression diagnostics on STABLE components
+            %   [H,R] = stableRegressionStats(OBJ,DATASET,I,S) returns the
+            %   leverage and the studentized residual of response I on the
+            %   first S score columns, with the definitions of
+            %   patworks.outliers.Leverage (H of the batch's own uncentred
+            %   scores, no 1/n) and patworks.outliers.StudentizedResiduals
+            %   (s^2 = SSE/(n-S-1), h = 1/n + centred score leverage on the
+            %   "train" rows; NaN without residual degrees of freedom).
+            %   A batch or a training set with a singular Gram matrix raises
+            %   the identifier of those detectors.
+            calibration = obj.getDataset("train");
+            data = obj.getDataset(dataset);
+            trainScores = double(obj.getLatentScores("train"));
+            trainScores = trainScores(:,1:stable);
+            scores = double(obj.getLatentScores(dataset));
+            scores = scores(:,1:stable);
+            n = size(trainScores,1);
+            centre = mean(trainScores,1);
+            centredTrain = trainScores-centre;
+            batchGram = scores.'*scores;
+            trainGram = centredTrain.'*centredTrain;
+            if rcond(batchGram) == 0 || rcond(trainGram) == 0
+                error('patworks:outliers:SingularScores', ...
+                    'The score Gram matrix of the %d stable components is singular.',stable);
+            end
+            leverage = sum((scores/batchGram).*scores,2);
+
+            trainPredictions = double(obj.getPredictions("train"));
+            predictions = double(obj.getPredictions(dataset));
+            trainResidual = double(calibration.Y(:,index))-trainPredictions(:,index);
+            residual = double(data.Y(:,index))-predictions(:,index);
+            degrees = n-stable-1;
+            spread = NaN;
+            if degrees > 0
+                spread = sqrt(sum(trainResidual.^2)/degrees);
+            end
+            centred = scores-centre;
+            h = 1/n+sum((centred/trainGram).*centred,2);
+            if string(dataset) == "train" && obj.trainIsCalibration()
+                rowScale = patworks.outliers.internal.realSqrt(1-h);
+            else
+                rowScale = sqrt(1+h);
+            end
+            studentized = residual./(spread.*rowScale);
+        end
+
+        function limit = leverageLimit(obj)
+            %leverageLimit - Limit of the leverage axis
+            %   The CriticalValue of LeverageDetector, or the same
+            %   percentile of the training leverages on the stable components.
+            stable = obj.stableComponents();
+            if stable < size(obj.getLatentScores("train"),2)
+                limit = patworks.outliers.internal.linearPercentile( ...
+                    obj.stableRegressionStats("train",1,stable),obj.Confidence);
+            else
+                limit = obj.LeverageDetector.CriticalValue;
+            end
+        end
+
+        function values = cooksDistance(obj, influence, response)
+            %cooksDistance - Cook's distance of one response, all components
+            %   regressionInfluence leaves the path of NumComponents NaN for
+            %   a PLS that stopped early; its fit is that of the stable
+            %   components, so their path is returned (as sampleDiagnostics).
+            page = numel(influence.ComponentCounts);
+            if ~influence.ValidComponents(end)
+                match = find(double(influence.ComponentCounts) == obj.stableComponents(),1);
+                if ~isempty(match)
+                    page = match;
+                end
+            end
+            values = reshape(influence.CooksDistance(:,response,page),[],1);
+        end
+
         function influence = calibrationInfluence(obj)
-            %calibrationInfluence - Cook's distance with all components, or []
+            %calibrationInfluence - Cook's distance per component count, or []
             %   [] when regressionInfluence refuses the model or the data (its
             %   patworks:* errors); any other error is a defect and is passed on.
             if ~obj.InfluenceChecked
@@ -1423,11 +1532,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             %   data (its patworks:* errors), so the other figures of inspect
             %   are still created; any other error is a defect and is passed on.
             figureHandle = [];
-            influence = obj.calibrationInfluence();   % last page: all components
+            influence = obj.calibrationInfluence();
             if isempty(influence)
                 return
             end
-            cooks = reshape(influence.CooksDistance(:,options.Response,end),[],1);
+            cooks = obj.cooksDistance(influence,options.Response);
             defined = isfinite(cooks);
             if ~any(defined)
                 return
@@ -1504,10 +1613,15 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 obj.addSelectable(axesHandle,"points",names(index),[],residual,q);
             end
             % Out of the legend, as the limit lines of the sibling views.
-            yline(axesHandle,obj.QResidualsLimit,'--', ...
-                'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
-                'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
-                'Tag','PATworksDistanceYLimit');
+            % NaN (the components reproduce X exactly) draws none.
+            if isfinite(obj.QResidualsLimit)
+                yline(axesHandle,obj.QResidualsLimit,'--', ...
+                    'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
+                    'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
+                    'Tag','PATworksDistanceYLimit');
+            end
+            patworks.plotting.internal.includeInLimits(axesHandle, ...
+                findall(axesHandle,'Tag','PATworksDistanceYLimit'));
             xlabel(axesHandle,'Y Residuals');
             ylabel(axesHandle,'Q residuals');
             title(axesHandle,'Q Residuals vs Y Residuals');
