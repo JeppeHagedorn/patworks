@@ -219,6 +219,54 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             none = patworks.plotting.ScreeningRatioPlot(result, MaxRatio=1, RMSECVLimit=1.02);
             testCase.verifyEqual(find(none.getData().SweetSpot), 1);
         end
+
+        %% Linked selection
+        function influenceExplorerLinks(testCase)
+            [model, X, Xnew] = componentModel();
+            explorer = patworks.plotting.InfluenceExplorer(model, X, XTest=Xnew);
+            testCase.addTeardown(@() delete(explorer));
+            latent = patworks.plotting.LatentDiagnosticsPlot(model, X, XTest=Xnew);
+            testCase.addTeardown(@() delete(latent));
+            link = patworks.plotting.linkSelections({explorer, latent});
+            testCase.addTeardown(@() delete(link));
+
+            explorer.selectSamples("calibration", [3 7]);
+            testCase.verifyEqual([latent.Selection.OriginalRow], [3 7]);
+            latent.selectSamples("calibration", [9 2]);
+            testCase.verifyEqual([explorer.Selection.OriginalRow], [9 2]);
+            latent.selectSamples(struct('Cohort', {"calibration", "test"}, 'OriginalRow', {5, 2}));
+            testCase.verifyEqual([explorer.Selection.Cohort], ["calibration" "test"]);
+            testCase.verifyEqual([explorer.Selection.OriginalRow], [5 2]);
+            testCase.verifyEqual(explorer.exportSelected().RawSpectra, [X(5, :); Xnew(2, :)]);
+            latent.selectSamples(struct('Cohort', {}, 'OriginalRow', {}));
+            testCase.verifyEmpty(explorer.Selection);
+        end
+
+        function influenceExplorerNamesItsSamples(testCase)
+            [model, X, Xnew] = componentModel();
+            explorer = patworks.plotting.InfluenceExplorer(model, X(1:5, :), ...
+                OriginalRows=[50 12 90 7 21], IncludedRows=[4 2], ...
+                SampleIDs=["A" "B" "C" "D" "E"], XTest=Xnew(1:2, :), TestSampleIDs=["T1" "T2"]);
+            testCase.addTeardown(@() delete(explorer));
+
+            testCase.verifyEqual(explorer.getSampleMap(), table( ...
+                ["calibration"; "calibration"; "test"; "test"], ["D"; "B"; "T1"; "T2"], ...
+                [7; 12; 1; 2], [4; 2; 1; 2], [1; 2; 1; 2], 'VariableNames', ...
+                {'Cohort', 'SampleID', 'OriginalRow', 'InputRow', 'CohortRow'}));
+
+            explorer.selectSamples(struct('Cohort', "test", 'OriginalRow', 2));
+            testCase.verifyEqual(explorer.Selection.SampleID, "T2");
+            % An excluded row, an absent cohort and a struct without rows.
+            testCase.verifyError(@() explorer.selectSamples( ...
+                struct('Cohort', "calibration", 'OriginalRow', 50)), ...
+                'patworks:plotting:UnknownInfluenceSample');
+            testCase.verifyError(@() explorer.selectSamples( ...
+                struct('Cohort', "validation", 'OriginalRow', 1)), ...
+                'patworks:plotting:UnknownInfluenceSample');
+            testCase.verifyError(@() explorer.selectSamples(struct('Cohort', "test")), ...
+                'patworks:plotting:DiagnosticSelection');
+            testCase.verifyEqual(explorer.Selection.SampleID, "T2");
+        end
     end
 end
 
@@ -233,4 +281,12 @@ function result = screeningResult()
         'Ratio', 'NumComponents', 'NumVariables', 'R2CV', 'IsPareto', 'InSweetSpot', 'Status'});
     result = struct('Models', models, 'BestModelID', 1, ...
         'Thresholds', struct('MaxRatio', 1.25, 'RMSECVLimit', 1.05));
+end
+
+function [model, X, Xnew] = componentModel()
+    % A three-component PCA of 32 smooth rows, and four new rows.
+    rows = (1:32).';
+    X = sin(rows*(1:9)/11) + cos(rows*(1:9)/17) + 0.02*sin(rows.^2*(1:9)/13);
+    model = fit(patworks.decomposition.PCA(NumComponents=3), X);
+    Xnew = X([3 8 13 18], :) + 0.03*cos((1:4).'*(1:9));
 end
