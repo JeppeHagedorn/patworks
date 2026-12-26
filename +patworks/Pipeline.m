@@ -528,7 +528,11 @@ function y = finalResponses(step, y)
 end
 
 function width = responseWidth(step)
-    % Response count of a fitted final model (NaN when it does not say)
+    % Response count of a fitted final model (NaN when it does not say),
+    % read through a last step that is itself a Pipeline.
+    while isa(step, 'patworks.Pipeline')
+        step = step.Steps{end};
+    end
     width = NaN;
     if isprop(step, 'NumResponses')
         width = double(step.NumResponses);

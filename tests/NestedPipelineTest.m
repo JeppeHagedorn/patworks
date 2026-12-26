@@ -94,6 +94,30 @@ classdef NestedPipelineTest < matlab.unittest.TestCase
             testCase.verifyEqual(nested.YScores, flat.YScores, AbsTol=1e-12);
         end
 
+        function storedResponsesAreReadForTheFinalModel(testCase)
+            % A SpectralData with more responses than the model has: they are
+            % left out by diagnostics, and score asks for responses.
+            d = testCase.Data;
+            two = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, AxisUnits=d.AxisUnits, ...
+                Y=[d.Y, 2 * d.Y + 1]);
+            flat = diagnostics(testCase.Flat, two);
+            nested = diagnostics(testCase.Nested, two);
+            testCase.verifyEmpty(nested.Residuals);
+            testCase.verifyEmpty(nested.Metrics);
+            testCase.verifyEqual(nested.Scores, flat.Scores, AbsTol=1e-12);
+            testCase.verifyEqual(nested.QResiduals, flat.QResiduals, AbsTol=1e-12);
+            for model = {testCase.Flat, testCase.Nested}
+                testCase.verifyError(@() score(model{1}, two), 'patworks:estimator:MissingResponses');
+            end
+
+            % Responses that match the model are used.
+            flat = diagnostics(testCase.Flat, d);
+            nested = diagnostics(testCase.Nested, d);
+            testCase.verifyNotEmpty(nested.Residuals);
+            testCase.verifyEqual(nested.Residuals, flat.Residuals, AbsTol=1e-12);
+            testCase.verifyEqual(score(testCase.Nested, d), score(testCase.Flat, d), AbsTol=1e-12);
+        end
+
         function plotsShowTheSameModel(testCase)
             d = testCase.Data;
             cal = testCase.Calibration;
