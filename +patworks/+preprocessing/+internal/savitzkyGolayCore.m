@@ -16,13 +16,17 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
     %   an odd derivative at a mirrored end) are returned as exactly zero;
     %   see derivativeZeros.
     %
-    %   Coefficients: with offsets x_j = j - (W-1)/2 and the W-by-(P+1)
-    %   design A(j,k+1) = x_j^k, the least-squares polynomial through a
-    %   window y has coefficients beta = pinv(A)*y, and its D-th derivative
-    %   at the centre is D!*beta_D = h'*y with h = pinv(A')*e_D*D!. The
-    %   coefficients are computed, not taken from the 1964 tables, so the
-    %   table errors corrected by Steinier, Termonia & Deltour (1972) do
-    %   not arise.
+    %   Coefficients: with m = (W-1)/2, offsets u_j = (j - m)/m scaled to
+    %   [-1, 1] (j = 0..W-1) and the W-by-(P+1) design A(j,k+1) = u_j^k, the
+    %   least-squares polynomial through a window y has coefficients
+    %   beta = pinv(A)*y, and its D-th derivative per variable step at the
+    %   centre is D!*beta_D/m^D = h'*y with h = pinv(A')*e_D*D!/m^D. Powers
+    %   of unscaled offsets span so many decades that long windows with high
+    %   orders lose the high-order terms to rounding; the scaled design keeps
+    %   them, and orders it cannot represent either are an error (see
+    %   savitzkyGolayDesign). The coefficients are computed, not taken from
+    %   the 1964 tables, so the table errors corrected by Steinier, Termonia
+    %   & Deltour (1972) do not arise.
     %
     %   References:
     %       Savitzky, A., Golay, M.J.E. (1964). Smoothing and
@@ -31,6 +35,8 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
     %       Steinier, J., Termonia, Y., Deltour, J. (1972). Comments on
     %       smoothing and differentiation of data by simplified least
     %       square procedure. Analytical Chemistry 44, 1906-1909.
+    %
+    %   See also savitzkyGolayDesign, padRows, derivativeZeros
     nFeatures = size(X, 2);
     halfWindow = floor(windowLength / 2);
     if mode == "interp" && nFeatures < windowLength
@@ -45,11 +51,11 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
         return
     end
 
-    offsets = (0:windowLength-1) - (windowLength - 1) / 2;
-    design = offsets(:).^(0:polyorder);
+    [design, half] = patworks.preprocessing.internal.savitzkyGolayDesign( ...
+        windowLength, polyorder);
     target = zeros(polyorder + 1, 1);
     target(deriv + 1) = factorial(deriv);
-    coefficients = pinv(design.') * target;
+    coefficients = (pinv(design.') * target) / half^deriv;
     if shortInterp
         coefficients = coefficients / sum(coefficients);
     end
@@ -68,19 +74,20 @@ function Y = savitzkyGolayCore(X, windowLength, polyorder, deriv, mode, shortInt
 
     % "interp" ends: fit the degree-P polynomial to the first (last) W
     % values by least squares and replace the first (last) floor(W/2)
-    % outputs by its D-th derivative at those samples' own integer
-    % positions, as SciPy's savgol_filter(mode="interp") does. With an even
-    % window the interior outputs sit half a step to the right (above) but
-    % the edge outputs do not.
+    % outputs by its D-th derivative at those samples' own positions (on
+    % the scaled offsets of the design), as SciPy's
+    % savgol_filter(mode="interp") does. With an even window the interior
+    % outputs sit half a step to the right (above) but the edge outputs do
+    % not.
     if mode == "interp"
-        localPositions = (0:windowLength-1).';
-        edgeDesign = localPositions.^(0:polyorder);
-        leftCoefficients = edgeDesign \ X(:, 1:windowLength).';
-        rightCoefficients = edgeDesign \ X(:, end-windowLength+1:end).';
+        leftCoefficients = design \ X(:, 1:windowLength).';
+        rightCoefficients = design \ X(:, end-windowLength+1:end).';
         powers = deriv:polyorder;
         derivativeScale = arrayfun(@(k) factorial(k) / factorial(k - deriv), powers);
-        leftEval = ((0:halfWindow-1).').^(powers - deriv) .* derivativeScale;
-        rightEval = ((windowLength-halfWindow:windowLength-1).').^(powers - deriv) .* derivativeScale;
+        leftOffsets = ((0:halfWindow-1).' - half) / half;
+        rightOffsets = ((windowLength-halfWindow:windowLength-1).' - half) / half;
+        leftEval = leftOffsets.^(powers - deriv) .* derivativeScale / half^deriv;
+        rightEval = rightOffsets.^(powers - deriv) .* derivativeScale / half^deriv;
         Y(:, 1:halfWindow) = (leftEval * leftCoefficients(deriv+1:end, :)).';
         Y(:, end-halfWindow+1:end) = (rightEval * rightCoefficients(deriv+1:end, :)).';
     end
