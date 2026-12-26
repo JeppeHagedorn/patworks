@@ -18,8 +18,6 @@ Work through the items that apply before reporting a change as done.
 - [ ] `functionSignatures.json` has its arguments and name-value options.
 - [ ] The relevant `docs/` guide and the README capability table mention it.
 - [ ] `CHANGELOG.md` has an entry under the upcoming version.
-- [ ] Generated inventories refreshed if they cover it:
-      `python3 tools/auditMethods.py` (`docs/METHODS_COVERAGE.*`).
 
 ## Demos
 
@@ -59,7 +57,21 @@ Work through the items that apply before reporting a change as done.
 
 ## Release
 
-- [ ] Version bumped consistently (`CHANGELOG.md`, `docs/INSTALLATION.md`,
-      README badge, `version` in `buildUtilities/toolboxSpecification.m`).
-- [ ] Full CI including optional profiles (`workflow_dispatch` with
-      `parallel_toolbox` and `statistics_toolbox`).
+- [ ] Version bumped in every place; `VersionSourcesTest` and
+      `python3 -m pytest tests/python/test_version_sources.py` fail otherwise
+      (list: `tests/fixtures/version_sources.json`), and a tag whose package
+      has another version is refused by the `attach` job:
+      - `buildUtilities/toolboxSpecification.m`: `version` and `releaseStatus`
+      - `+patworks/Contents.m`: version and date
+      - `CITATION.cff`: `version` and `date-released` (`cff-version` stays)
+      - `README.md`: the badge (image address and `alt` text) and the
+        citation sentence
+      - first sentence of `docs/INSTALLATION.md` and `tools/README.md`
+      - `examples/README.md`: "PATworks X.Y.Z lists its demos"
+      - `CHANGELOG.md`: the heading of the release with its date
+- [ ] `CLAUDE.md` ("Version X.Y.Z."): no test reads it, and the owner edits or
+      approves that file.
+- [ ] Full CI including the optional profiles and the seed sweep: `[toolboxes]`
+      and `[seed-sweep]` in the head message of a commit that will not itself
+      land on `main` (`docs/CI.md`, Commit-message flags), or `workflow_dispatch` with `parallel_toolbox` and
+      `statistics_toolbox`.

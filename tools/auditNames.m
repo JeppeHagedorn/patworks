@@ -36,7 +36,7 @@ function report = auditNames(packageRoot,options)
     exampleFiles = dir(fullfile(root,'examples','*.m'));
     globalFiles = [rootFiles(:);exampleFiles(:)];
     if options.PublicExamples
-        learnFiles=dir(fullfile(root,'examples','learn','*.mlx'));
+        learnFiles=dir(fullfile(root,'examples','learn','*.m'));   % plain-text Live Scripts
         globalFiles=[globalFiles;learnFiles(:)];
     end
     names = strings(numel(globalFiles),1);
