@@ -7,6 +7,8 @@ classdef TallyWindow < patworks.app.internal.AppWindow
     %   pretends that its edit field has keyboard focus.
     %   V = testSupport.TallyWindow.pick(...) opens one and waits for it
     %   (AppWindow.waitForResult).
+    %   S = testSupport.TallyWindow.fingerprintOf(A, B, ...) is the stamp a
+    %   window's Restore holds of its inputs (AppWindow.fingerprint).
 
     properties (SetAccess = private)
         Drawn (1,1) double = 0            % Calls of draw
@@ -37,7 +39,7 @@ classdef TallyWindow < patworks.app.internal.AppWindow
         end
 
         function setCount(obj, value)
-            obj.transact("set " + value, value);
+            obj.transact("set " + sprintf('%g', value), value);   % NaN too
         end
 
         function setCountFromControl(obj, value)
@@ -67,11 +69,16 @@ classdef TallyWindow < patworks.app.internal.AppWindow
             w = testSupport.TallyWindow(varargin{:});
             value = w.waitForResult();
         end
+
+        function stamp = fingerprintOf(varargin)
+            %fingerprintOf - AppWindow.fingerprint, which only windows can call
+            stamp = patworks.app.internal.AppWindow.fingerprint(varargin{:});
+        end
     end
 
     methods (Access = protected)
         function text = describeResult(~, value)
-            text = "the count " + value;
+            text = "the count " + sprintf('%g', value);
         end
 
         function apply(obj, candidate)
@@ -83,7 +90,7 @@ classdef TallyWindow < patworks.app.internal.AppWindow
 
         function draw(obj)
             obj.Drawn = obj.Drawn + 1;
-            obj.Label.Text = string(obj.State);
+            obj.Label.Text = sprintf('%g', obj.State);
         end
 
         function navigate(obj, offset)
