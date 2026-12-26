@@ -13,6 +13,20 @@ function shifted = indexShiftRow(spectrum,shift,paddingMode,padValue)
         shifted = circshift(spectrum,shift,2);
         return
     end
+    if paddingMode == "mirror"
+        % Reflect the outside positions about the first and last variable
+        % (period 2*(p-1)), as fractionalShiftRow does.
+        last = count-1;
+        if last == 0
+            shifted = spectrum;
+            return
+        end
+        positions = mod((0:last)-shift,2*last);
+        beyond = positions > last;
+        positions(beyond) = 2*last-positions(beyond);
+        shifted = spectrum(positions+1);
+        return
+    end
     shifted = zeros(size(spectrum));
     padCount = abs(shift);
     if shift >= 0
@@ -37,18 +51,6 @@ function shifted = indexShiftRow(spectrum,shift,paddingMode,padValue)
                 shifted(1:min(padCount,count)) = spectrum(1);
             else
                 shifted(end-min(padCount,count)+1:end) = spectrum(end);
-            end
-        case "mirror"
-            if shift < 0 && padCount >= count
-                error('patworks:augmentation:InvalidMirrorShift', ...
-                    'The upstream mirror rule cannot assign this shift to the spectrum.');
-            end
-            if shift > 0
-                extent = min(padCount,count);
-                shifted(1:extent) = fliplr(spectrum(1:extent));
-            else
-                reversed = fliplr(spectrum(1:end-1));
-                shifted(end-padCount+1:end) = reversed(1:padCount);
             end
         case "linear"
             if padCount == 0

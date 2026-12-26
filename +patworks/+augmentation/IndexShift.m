@@ -10,8 +10,9 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %       Shift       - largest shift, in variables (default 0)
     %       PaddingMode - how the vacated end is filled: "linear" (default; line
     %                     fitted to the end values), "zeros", "constant",
-    %                     "extend" (repeat the end value), "mirror" or "wrap"
-    %                     (circular)
+    %                     "extend" (repeat the end value), "mirror" (reflect
+    %                     about the end variable, whose value is not
+    %                     repeated) or "wrap" (circular)
     %       PadValue    - value used by "constant" (default 0)
     %       Seed        - integer seed for a reproducible stream (default []: the
     %                     shared stream, see seedGlobalRandomState)
@@ -19,10 +20,9 @@ classdef IndexShift < patworks.augmentation.Augmenter
     %   Notes:
     %       Only the vacated end is padded ("constant" leaves genuine zeros
     %       inside the spectrum alone), and a zero shift returns the
-    %       spectrum unchanged in every mode. "mirror" still errors
-    %       (patworks:augmentation:InvalidMirrorShift) for a negative shift as
-    %       long as the spectrum. Positive shifts move bands to higher variable
-    %       numbers, as in FractionalShift.
+    %       spectrum unchanged in every mode. "mirror" follows the same rule at
+    %       both ends and accepts a shift of any size. Positive shifts move
+    %       bands to higher variable numbers, as in FractionalShift.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");

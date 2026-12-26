@@ -146,6 +146,39 @@ classdef AugmentationTest < matlab.unittest.TestCase
             testCase.verifyEqual(actual,[1 2 3 4 5;6 7 8 9 10]);
         end
 
+        function indexMirrorMatchesFractionalShift(testCase)
+            % Reflection about the end variable at both ends, for any shift.
+            % Up to 1.2.0 a positive shift repeated the first value and a
+            % negative shift as long as the spectrum was an error.
+            spectrum = [1 3 2 5 4 6 2 1 3];
+            shiftRow = @(row,shift) patworks.augmentation.internal.indexShiftRow( ...
+                row,shift,"mirror",0);
+            testCase.verifyEqual(shiftRow(spectrum,2),[2 3 1 3 2 5 4 6 2]);
+            testCase.verifyEqual(shiftRow(spectrum,-2),[2 5 4 6 2 1 3 1 2]);
+            testCase.verifyEqual(shiftRow(spectrum,-9),[1 2 6 4 5 2 3 1 3]);
+            for shift = -12:12
+                fractional = patworks.augmentation.internal.fractionalShiftRow( ...
+                    spectrum,shift,"mirror",0);
+                testCase.verifyEqual(shiftRow(spectrum,shift),fractional, ...
+                    sprintf('shift %d',shift),AbsTol=1e-12);
+            end
+            % Period 2*(p-1) = 16.
+            testCase.verifyEqual(shiftRow(spectrum,16),spectrum);
+            % Two variables alternate; one variable has nothing to reflect.
+            testCase.verifyEqual(shiftRow([4 7],1),[7 4]);
+            testCase.verifyEqual(shiftRow(5,3),5);
+            testCase.verifyEqual(shiftRow(5,-3),5);
+        end
+
+        function indexMirrorAcceptsShiftsLongerThanTheSpectrum(testCase)
+            % Shift=20 on 3 variables: every row is one of the 4 phases of
+            % the reflected sequence 1 2 4 2 1 2 4 2 ...
+            template = patworks.augmentation.IndexShift(Shift=20,PaddingMode="mirror",Seed=42);
+            actual = fitTransform(template,repmat([1 2 4],60,1));
+            phases = [1 2 4;2 1 2;4 2 1;2 4 2];
+            testCase.verifyTrue(all(ismember(actual,phases,'rows')));
+        end
+
         function zeroGaussianWidthIsIdentity(testCase)
             template = patworks.augmentation.GaussianBroadening(Sigma=0,Seed=42);
             fitted = fit(template,ones(2,5));
