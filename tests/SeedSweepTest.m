@@ -11,12 +11,19 @@ classdef SeedSweepTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function writeScratchClass(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(root, 'tools')));
-            scratch = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
-            [~, token] = fileparts(tempname);
+            % Under artifacts, not the system folder: on the Windows runner
+            % that one has a short 8.3 name, which test discovery may not
+            % match with the resolved path of the class.
+            parent = fullfile(root, 'artifacts');
+            if ~isfolder(parent), mkdir(parent); end
+            folder = tempname(parent);
+            mkdir(folder);
+            testCase.addTeardown(@() rmdir(folder, 's'));
+            [~, token] = fileparts(folder);
             testCase.ClassName = "Sweep" + replace(string(token), "-", "_") + "Test";
-            testCase.Folder = string(fullfile(scratch.Folder, 'classes'));
-            mkdir(testCase.Folder);
+            testCase.Folder = string(folder);
             writelines([ ...
                 "classdef " + testCase.ClassName + " < matlab.unittest.TestCase"
                 "    methods (Test, TestTags = {'Stochastic'})"
@@ -37,7 +44,7 @@ classdef SeedSweepTest < matlab.unittest.TestCase
     methods (Test)
         function failingCheckIsReportedWithItsOffset(testCase)
             before = getenv('PATWORKS_TEST_SEED_OFFSET');
-            output = fullfile(testCase.Folder, "summary");
+            output = fullfile(testCase.Folder, "summary"); %#ok<NASGU> used in evalc
             [text, report] = evalc(['seedSweep(Offsets=0:1, FailOnFlaky=false, ', ...
                 'Folder=testCase.Folder, OutputFolder=output)']);
 
