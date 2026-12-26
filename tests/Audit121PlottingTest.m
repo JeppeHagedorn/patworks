@@ -1,0 +1,198 @@
+classdef Audit121PlottingTest < matlab.unittest.TestCase
+    %Audit121PlottingTest - Fixes in the patworks.plotting classes after 1.2.0
+    %   Legends, colours and data tips of spectral stacks, the sweet-spot
+    %   count of the screening plot, linked selection with InfluenceExplorer,
+    %   percent labels, qualitative colormaps, markers beyond ten categories,
+    %   the stems of the paired comparison and limit lines beyond the data.
+    %   Expected values are the inputs of each test, closed forms or
+    %   enumerations; graphics are read from their properties.
+
+    methods (TestClassSetup)
+        function addRepository(testCase)
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
+                fileparts(fileparts(mfilename('fullpath')))));
+        end
+    end
+
+    methods (TestMethodSetup)
+        function closeFigures(testCase)
+            before = findall(groot, 'Type', 'figure');
+            testCase.addTeardown(@() delete(setdiff(findall(groot, 'Type', 'figure'), before)));
+        end
+    end
+
+    methods (Static)
+        function Y = waves(count)
+            % COUNT distinct smooth spectra on the axis 1:50.
+            rows = (1:count).';
+            Y = 1 + rows/count + sin((1:50)/8 + rows/10);
+        end
+
+        function ax = newAxes()
+            ax = axes(figure('Visible', 'off'));
+        end
+
+        function labels = firstOnly(name, count)
+            % The labels an overlay of cohorts gives: one name, the rest blank.
+            labels = repmat("", count, 1);
+            labels(1) = name;
+        end
+
+        function names = legendNames(ax)
+            names = strings(1, 0);
+            if ~isempty(ax.Legend)
+                names = reshape(string(ax.Legend.String), 1, []);
+            end
+        end
+
+        function names = displayNames(ax)
+            names = string(get(findall(ax, '-property', 'DisplayName'), {'DisplayName'}));
+        end
+
+        function lines = cardLines(ax)
+            % The lines of the summary box, one string each.
+            card = findall(ax, 'Tag', 'PATworksMetricsBox');
+            lines = strtrim(splitlines(strjoin(string(card.String), newline)));
+        end
+
+        function name = shortMarker(marker)
+            % MATLAB returns the long names of some markers.
+            name = replace(string(marker), ["square" "diamond" "pentagram" "hexagram"], ...
+                ["s" "d" "p" "h"]);
+        end
+    end
+
+    methods
+        function verifyInView(testCase, ax, lines)
+            % Every constant line lies strictly inside the limits it crosses.
+            testCase.assertNotEmpty(lines);
+            for k = 1:numel(lines)
+                limits = ax.YLim;
+                if lower(string(lines(k).InterceptAxis)) == "x"
+                    limits = ax.XLim;
+                end
+                testCase.verifyGreaterThan(lines(k).Value, limits(1));
+                testCase.verifyLessThan(lines(k).Value, limits(2));
+            end
+        end
+    end
+
+    methods (Test)
+        %% Spectral stacks
+        function blankLabelsMakeNoLegend(testCase)
+            % A blank name names nothing, in stacks of either size. Above 16
+            % spectra each line was listed as "data1", "data2", ...
+            for count = [10 60]
+                plotObject = patworks.plotting.SpectraPlot(1:50, testCase.waves(count), ...
+                    Labels=repmat("", count, 1));
+                [~, ax] = plotObject.show(Visible="off");
+                testCase.verifyEmpty(ax.Legend);
+            end
+
+            X = testCase.waves(60);
+            pipeline = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=1)}), X, X(:, 5) - X(:, 30));
+            inspector = patworks.inspector.PreprocessingInspector(pipeline, X);
+            testCase.addTeardown(@() inspector.closeFigures());
+            figures = struct2cell(inspector.inspect(Visible="off"));
+            testCase.assertNotEmpty(figures);
+            for k = 1:numel(figures)
+                testCase.verifyEmpty(findall(figures{k}, 'Type', 'legend'));
+            end
+        end
+
+        function cohortEntriesSurviveEveryRenderOrder(testCase)
+            % Two cohorts in one axes, each with its name on the first
+            % spectrum only: the legend is the two names, whichever of the
+            % stacks is above 16 spectra.
+            for counts = [60 10 60; 30 60 10]
+                ax = testCase.newAxes();
+                names = ["Train" "Test"];
+                for k = 1:2
+                    plotObject = patworks.plotting.SpectraPlot(1:50, testCase.waves(counts(k)), ...
+                        Labels=testCase.firstOnly(names(k), counts(k)));
+                    plotObject.render(ax);
+                end
+                testCase.verifyEqual(numel(findobj(ax, 'Type', 'line')), sum(counts));
+                testCase.verifyEqual(testCase.legendNames(ax), names);
+            end
+
+            % An unnamed stack adds no entries, before or after a named one.
+            blank = patworks.plotting.SpectraPlot(1:50, testCase.waves(60), Labels=repmat("", 60, 1));
+            named = patworks.plotting.SpectraPlot(1:50, testCase.waves(10), ...
+                Labels=testCase.firstOnly("Test", 10));
+            ax = testCase.newAxes();
+            blank.render(ax);
+            named.render(ax);
+            testCase.verifyEqual(testCase.legendNames(ax), "Test");
+            ax = testCase.newAxes();
+            named.render(ax);
+            blank.render(ax);
+            testCase.verifyEqual(testCase.legendNames(ax), "Test");
+        end
+
+        function envelopeKeepsItsLegendRule(testCase)
+            % The envelope is listed beside a small stack, not beside the
+            % named entries of a large one.
+            large = patworks.plotting.SpectraPlot(1:50, testCase.waves(60), ...
+                Labels=testCase.firstOnly("Train", 60), ShowEnvelope=true);
+            [~, ax] = large.show(Visible="off");
+            testCase.verifyEqual(testCase.legendNames(ax), "Train");
+
+            small = patworks.plotting.SpectraPlot(1:50, testCase.waves(10), ShowEnvelope=true);
+            [~, ax] = small.show(Visible="off");
+            testCase.verifyTrue(any(contains(testCase.legendNames(ax), "1 SD")));
+        end
+
+        function letterColoursDrawAbove16Spectra(testCase)
+            % Color="k" failed in the path for more than 16 spectra.
+            plotObject = patworks.plotting.SpectraPlot(1:50, testCase.waves(20));
+            [~, ax] = plotObject.show(Visible="off", Color="k");
+            lines = findobj(ax, 'Type', 'line');
+            testCase.assertNumElements(lines, 20);
+            testCase.verifyEqual(vertcat(lines.Color), zeros(20, 3));
+
+            [~, ax] = plotObject.show(Visible="off", Color="none");
+            lines = findobj(ax, 'Type', 'line');
+            testCase.assertNumElements(lines, 20);
+            testCase.verifyEqual(string(lines(1).Color), "none");
+        end
+
+        function batchTipsReadTheirOwnRender(testCase)
+            % Line 45 of the first stack was given the name of the last
+            % sample of the second one.
+            first = testCase.waves(60);
+            fig = figure('Visible', 'off');
+            ax = axes(fig);
+            firstPlot = patworks.plotting.SpectraPlot(1:50, first, Labels="A" + (1:60));
+            firstPlot.render(ax);
+            secondPlot = patworks.plotting.SpectraPlot(1:50, 2*testCase.waves(30), Labels="B" + (1:30));
+            secondPlot.render(ax);
+            lines = flipud(findobj(ax, 'Type', 'line'));
+            testCase.assertNumElements(lines, 90);
+            testCase.assertEqual(reshape(lines(45).YData, 1, []), first(45, :));
+
+            cursor = datacursormode(fig);
+            tip = cursor.UpdateFcn;
+            lines45 = string(tip([], struct('Position', [3 0.5], 'Target', lines(45))));
+            testCase.verifyEqual(reshape(lines45, 1, []), ...
+                ["Spectrum: A45" "Coordinate: 3" "Intensity: 0.5"]);
+            lines61 = string(tip([], struct('Position', [3 0.5], 'Target', lines(61))));
+            testCase.verifyEqual(lines61(1), "Spectrum: B1");
+
+            % Groups and values are read from the line too.
+            grouped = patworks.plotting.SpectraPlot(1:50, testCase.waves(20), ...
+                ColorBy=repmat(["low"; "high"], 10, 1));
+            grouped.render(ax);
+            valued = patworks.plotting.SpectraPlot(1:50, testCase.waves(18), ...
+                ColorBy=(1:18).' + 0.25, ColorbarLabel="Extract");
+            valued.render(ax);
+            lines = flipud(findobj(ax, 'Type', 'line'));
+            testCase.assertNumElements(lines, 128);
+            groupTip = string(tip([], struct('Position', [1 1], 'Target', lines(92))));
+            testCase.verifyEqual(groupTip(end), "Group: high");
+            valueTip = string(tip([], struct('Position', [1 1], 'Target', lines(113))));
+            testCase.verifyEqual(valueTip(end), "Extract: 3.25");
+        end
+    end
+end
