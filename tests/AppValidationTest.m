@@ -665,6 +665,24 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(report.Data(:, perClass)), shown(:));
         end
 
+        function confusionCellsNeverRoundToAllOrNothing(testCase)
+            % Two classes far apart, with one sample of A among the B
+            % samples: the counts are known, and a share that is not
+            % exactly 0 or 1 never reads 0 % or 100 %. 199 and 1 of 200
+            % are ties of the rounding (99.5 % and 0.5 %).
+            expected = {250, ["249|>99 %", "1|<1 %"; "0|0 %", "250|100 %"]; ...
+                200, ["199|>99 %", "1|1 %"; "0|0 %", "200|100 %"]};
+            for k = 1:size(expected, 1)
+                n = expected{k, 1};
+                [X, labels] = oneAmongTheOthers(n);
+                fitted = fit(patworks.classification.PLSDA(NumComponents=1), X, labels);
+                app = testCase.launch(fitted, X, labels);
+                report = app.result().ClassReports.Report{1};
+                testCase.assertEqual(report.Counts(:, 1:2), [n - 1, 1; 0, n]);
+                testCase.verifyEqual(confusionTexts(app.Axes.Confusion), expected{k, 2}, "n = " + n);
+            end
+        end
+
         function classifierCompareRunsMcNemar(testCase)
             % McNemar's test of the test rows equals a direct
             % pairedClassifierComparison call; replicate scans make the
@@ -1370,6 +1388,27 @@ function data = irisWithTest()
     samples.Role = repmat("calibration", data.NumSamples, 1);
     samples.Role(5:5:end) = "test";
     data = patworks.SpectralData(data.X, Axis=data.Axis, Samples=samples, Name="iris");
+end
+
+function [X, labels] = oneAmongTheOthers(n)
+    % Two clusters of N samples in two variables; sample 1 of A lies in the cluster of B.
+    k = (1:n).';
+    A = 0.5 * [sin(k), cos(1.7 * k)];
+    A(1, :) = [6, 6];
+    B = 6 + 0.5 * [sin(2.1 * k), cos(k)];
+    X = [A; B];
+    labels = [repmat("A", n, 1); repmat("B", n, 1)];
+end
+
+function values = confusionTexts(ax)
+    % The text of every cell, by row (true class) and column: "count|share".
+    texts = findall(ax, 'Tag', 'ConfusionText');
+    position = vertcat(texts.Position);
+    values = strings(max(position(:, 2)), max(position(:, 1)));
+    for k = 1:numel(texts)
+        lines = strip(splitlines(string(texts(k).String)));
+        values(position(k, 2), position(k, 1)) = strjoin(lines, "|");
+    end
 end
 
 function [X, axisValues, y] = spectra(count)

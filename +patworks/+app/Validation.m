@@ -3807,7 +3807,7 @@ function drawConfusion(ax, header, report, heading, subtitle)
             if share(i, j) > 0.6
                 color = T.Text;
             end
-            text(ax, j, i, sprintf('%d\n%.0f %%', counts(i, j), 100 * share(i, j)), ...
+            text(ax, j, i, sprintf('%d\n%s', counts(i, j), shareText(share(i, j))), ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                 'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
                 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
@@ -3825,6 +3825,19 @@ function drawConfusion(ax, header, report, heading, subtitle)
     ax.YLabel.String = "True class";
     header.setTitle(heading);
     header.setInfo(subtitle);
+end
+
+function text = shareText(share)
+    % "97 %"; a share that is not exactly 0 or 1 never reads 0 % or 100 %.
+    percent = 100 * share;
+    whole = round(percent);   % halves away from zero; '%.0f' leaves a tie to the C library
+    if percent > 0 && whole == 0
+        text = "<1 %";
+    elseif percent < 100 && whole == 100
+        text = ">99 %";
+    else
+        text = string(sprintf('%d %%', whole));
+    end
 end
 
 function text = mccTooltip()
