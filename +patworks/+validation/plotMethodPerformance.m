@@ -3,10 +3,11 @@ function fig = plotMethodPerformance(assessment,options)
     %   F = patworks.validation.plotMethodPerformance(A) draws a completed
     %   assessMethodPerformance result in one figure: the error at each
     %   reference level with its intervals and limits on the left, the
-    %   precision SD of each scope on the right; the title gives the
-    %   conclusion. "N/E" marks a scope without enough evidence. Use it to
-    %   review an assessment; writeMethodPerformanceReport exports the same
-    %   plot with the tables.
+    %   precision SD of each scope on the right (Repeat., Interm. and
+    %   Reprod.: repeatability, intermediate precision, reproducibility); the
+    %   title gives the conclusion. "N/E" marks a scope without enough
+    %   evidence. Use it to review an assessment; writeMethodPerformanceReport
+    %   exports the same plot with the tables.
     %
     %   Options:
     %       Condition - acquisition condition to draw (default: the first one)

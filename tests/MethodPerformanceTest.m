@@ -194,6 +194,27 @@ classdef MethodPerformanceTest < matlab.unittest.TestCase
             t.verifyEqual(a.Precision.SD(1),sqrt(2),AbsTol=1e-9);
             t.verifyEmpty(a.Levels);
         end
+        function plotLabelsAndLegendAreReadable(t)
+            % Two large errors at the low levels, small ones above: the bias
+            % line falls steeply through the middle of the axes and only the
+            % upper right corner is free.
+            reference = [4.2 7.1 10.1 10.4 10.5 10.6 10.7 11.2 11.5 12.1 13 15.6 16.2].';
+            bias = [2.07 2.12 -.06 .28 -.83 .44 -.42 .09 -.41 -.6 -.09 -.89 -.75].';
+            study = table(reference,reference+bias,(1:13).', ...
+                'VariableNames',{'Reference','Result','ReportID'});
+            a = assess(study,ErrorLimit=1,NumSimulations=0);
+            f = patworks.validation.plotMethodPerformance(a,Visible="off");
+            t.addTeardown(@close,f);
+            shown = findall(f,'Type','axes');
+            titles = arrayfun(@(ax) string(ax.Title.String),shown);
+            errors = shown(startsWith(titles,"Error"));
+            precision = shown(startsWith(titles,"Precision"));
+            t.assertNumElements(errors,1); t.assertNumElements(precision,1);
+            t.verifyEqual(string(errors.Legend.Location),"northeast");
+            t.verifyEqual(reshape(string(precision.XTickLabel),1,[]),["Scan" "Repeat." "Interm." "Reprod."]);
+            t.verifyEqual(precision.XTickLabelRotation,0);
+            t.verifyEqual(string(precision.XLabel.String),"Precision scope");
+        end
         function reportAndPlotUseStoredEstimates(t)
             a = assess(curvatureStudy(),IndependentUnit="ReportID",BiasLimit=.4);
             f = patworks.validation.plotMethodPerformance(a,Visible="off");

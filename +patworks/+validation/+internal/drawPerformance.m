@@ -45,7 +45,10 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
     xlabel(errorAxes,"Reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
     ylabel(errorAxes,"Result minus reference ("+unit+")",'FontName',S.FontName,'Interpreter','none');
     title(errorAxes,"Error Across Measured Range",'FontName',S.FontName,'FontWeight','bold');
-    patworks.plotting.internal.enableInteractiveLegend(errorAxes,'Location','best');
+    % 'best' keeps clear of points only: the legend could cover the bias line
+    % between two levels. chooseCorner counts the line too.
+    corner = patworks.plotting.internal.chooseCorner(errorAxes,BoxSize=[0.48 0.34]);
+    patworks.plotting.internal.enableInteractiveLegend(errorAxes,'Location',char(corner));
 
     cla(precisionAxes,'reset');
     patworks.plotting.internal.styleAxes(precisionAxes,Mode="bar",Compact=true);
@@ -65,7 +68,11 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
             'HorizontalAlignment','center','VerticalAlignment','bottom');
     end
     xlim(precisionAxes,[.5 4.5]); xticks(precisionAxes,tick);
-    xticklabels(precisionAxes,scopeLabels);
+    % Full names do not fit side by side in the app window: MATLAB would turn
+    % them and the panel edge would cut them. The data tips give them in full.
+    xticklabels(precisionAxes,["Scan","Repeat.","Interm.","Reprod."]);
+    precisionAxes.XTickLabelRotation = 0;
+    xlabel(precisionAxes,"Precision scope",'FontName',S.FontName,'Interpreter','none');
     if isfinite(a.Options.PrecisionLimit)
         yline(precisionAxes,a.Options.PrecisionLimit,':','SD criterion','Color',red,'LineWidth',1.4);
     end
