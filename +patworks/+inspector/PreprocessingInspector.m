@@ -18,6 +18,8 @@ classdef PreprocessingInspector < handle
     %       XValidation, YValidation - validation spectra and their colour values
     %       Axis         - one coordinate or text label per raw variable
     %                      ([] = 1..p); text labels are kept as a string array
+    %                      for getStepData and getPreprocessedXAxis (inspect
+    %                      and inspectSpectra need numeric coordinates)
     %       Metadata     - metadata for metadata-dependent steps (struct());
     %                      XAxisUnits also names the plot axis ("nm":
     %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹))

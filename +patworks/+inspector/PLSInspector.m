@@ -42,7 +42,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       Components       - component numbers or LV counts shown
     %                          ([] = all fitted)
     %       InitialComponent - LV count shown first by
-    %                          createInfluenceExplorer ([] = the fitted count)
+    %                          createLatentDiagnosticsPlot and
+    %                          createCooksDistancePlot ([] = the last count
+    %                          with defined values)
     %       SampleIDs, OriginalRows, TestOriginalRows, ValidationOriginalRows
     %                        - sample labels and source rows ([] = the
     %                          inspector's labels and rows 1..N)
@@ -117,7 +119,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       studentized residual, Cook's distance) use the stable
     %       components, as sampleDiagnostics; the properties
     %       LeverageDetector and StudentizedDetector then raise
-    %       patworks:outliers:SingularScores.
+    %       patworks:outliers:SingularScores. getRegressionInfluence keeps
+    %       one page per component count, with a NaN Cook's distance above
+    %       MaxStableComponents; createCooksDistancePlot opens on the last
+    %       count that has values.
     %       Guide: docs/DIAGNOSTICS.md.
     %       XAxis= is a deprecated alias of Axis= (warns once per session);
     %       the XAxis property reads Axis.

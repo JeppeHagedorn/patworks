@@ -131,6 +131,14 @@ classdef Audit121InspectorTest < matlab.unittest.TestCase
             points = findobj(figures.distances_cooks, 'Type', 'scatter');
             testCase.verifyEqual(points.YData(:), cook, RelTol=1e-8, AbsTol=1e-10);
 
+            % One page per count: page 3 has no Cook's distance, so the
+            % interactive view opens on the stable count.
+            influence = inspector.getRegressionInfluence();
+            testCase.verifyEqual(influence.CooksDistance(:, 1, 2), cook, RelTol=1e-8, AbsTol=1e-10);
+            testCase.verifyTrue(all(isnan(influence.CooksDistance(:, 1, 3))));
+            [~, ~, view] = inspector.createCooksDistancePlot(Visible="off");
+            testCase.verifyEqual(view.Component, 2);
+
             % A detector on all three components does not exist.
             testCase.verifyError(@() inspector.LeverageDetector, 'patworks:outliers:SingularScores');
             testCase.verifyError(@() inspector.StudentizedDetector, 'patworks:outliers:SingularScores');
