@@ -1,4 +1,4 @@
-"""Reference values for DOEAnalysisTest and DOEPowerTest. Run from the repository root:
+"""Reference values for DOEModelTermsTest, DOEAnalysisTest and DOEPowerTest. Run from the repository root:
     python3 tests/fixtures/make_doe_analysis_fixture.py [output.json]
 Needs numpy, scipy, pandas and statsmodels (0.15.0 used), and doe_screening_reference.json in the same folder.
 Nothing here comes from PATworks: coefficient tables, sums of squares and PRESS are from statsmodels, partial and

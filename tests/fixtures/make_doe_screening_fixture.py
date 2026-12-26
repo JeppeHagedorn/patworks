@@ -1,5 +1,5 @@
-"""Reference values for DOEScreeningDesignsTest, DOEMixtureRegionTest and DOEMaximinHypercubeTest.
-Run from the repository root (numpy only):
+"""Reference values for DOEModelTermsTest, DOEScreeningDesignsTest, DOEMixtureRegionTest and
+DOEMaximinHypercubeTest. Run from the repository root (numpy only):
     python3 tests/fixtures/make_doe_screening_fixture.py [output.json]
 Vertices and faces come from a different algorithm than the toolbox: every set of q-1 active bounds is solved
 as a linear system, and faces are found by trying every subset of bounds."""
