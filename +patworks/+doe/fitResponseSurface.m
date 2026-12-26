@@ -3,7 +3,8 @@ function model=fitResponseSurface(schema,runs,y,options)
     %   MODEL = patworks.doe.fitResponseSurface(SCHEMA, RUNS, Y, Model=M)
     %   fits an ordinary least-squares polynomial in the factors to one or
     %   more responses and returns a ResponseSurfaceModel. Use it after the
-    %   runs are made; use MODEL.predict for predictions with intervals and
+    %   runs are made; use MODEL.analyze to see which terms matter and how well
+    %   the model fits, MODEL.predict for predictions with intervals and
     %   optimizeCandidates or designSpaceMC to search the factor space.
     %
     %   MODEL = patworks.doe.fitResponseSurface(..., WholePlots=W) fits a
