@@ -55,6 +55,19 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
     end
 
     methods
+        function text = tipTexts(testCase, handle, label)
+            % Texts of one data tip row, one per point.
+            rows = handle.DataTipTemplate.DataTipRows;
+            tip = rows(string({rows.Label}) == label);
+            testCase.assertNumElements(tip, 1);
+            value = tip.Value;
+            if isa(value, 'function_handle')
+                value = value(handle.XData);   % text of a series with one point
+            end
+            text = string(value);
+            testCase.assertNumElements(text, numel(handle.XData));
+        end
+
         function verifyLinesInView(testCase, ax, lines)
             % Every constant line lies strictly inside the axis it crosses.
             testCase.assertNotEmpty(lines);
@@ -174,6 +187,20 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
             testCase.verifyEqual(nameOf(range(), onAxis{:}), "Range all");
         end
 
+        function fractionalRangeIndicesAreNamedFromTheSettings(testCase)
+            % Fit refuses these positions; a summary before fit still names them.
+            axisValues = 1000:10:1490;
+            step = patworks.preprocessing.RangeSelector(Start=5.5, End=15, ...
+                PositionUnits="index", Axis=axisValues);
+            testCase.verifyError(@() fit(step, ones(3, 50)), 'patworks:preprocessing:InvalidRange');
+            T = summary(patworks.Pipeline({step, patworks.regression.PLS(NumComponents=4)}));
+            testCase.verifyEqual(T.Name(1), "Range 5.5:15");
+
+            half = patworks.preprocessing.RangeSelector(End=15.5);
+            testCase.verifyEqual(patworks.plot.internal.stepName(half, Detail=true, Axis=1:50), ...
+                "Range start:15.5");
+        end
+
         function rangeSelectorIndicesAreNamedByTheirAxisValues(testCase)
             % Variable indices exclude End. The name before fit is checked
             % against the variables the fitted selector keeps.
@@ -212,11 +239,9 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
                 repmat(1.5*patworks.plotting.Style.MarkerSize, 4, 1), AbsTol=1e-12);
 
             % The data tip names the runs a marker stands for.
-            rows = h.Graphics.Points(1).DataTipTemplate.DataTipRows;
-            tip = rows(strcmp({rows.Label}, 'Runs'));
+            texts = testCase.tipTexts(h.Graphics.Points(1), "Runs");
             first = h.Data.Temperature == h.Graphics.Points(1).XData(1) & ...
                 h.Data.pH == h.Graphics.Points(1).YData(1);
-            texts = string(tip.Value);
             testCase.verifyEqual(texts(1), strjoin(h.Data.RunID(first), ", "));
 
             % The same with a categorical third factor and every run done twice.
@@ -242,6 +267,35 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.Replicates, 1 + double(corner));
             testCase.verifyEqual(h.Data.RunsAtPoint, ones(5, 1));
             testCase.verifyEqual(h.Info.NumPoints, 5);
+        end
+
+        function replicatesIgnoreRoundOff(testCase)
+            % The middle level of the grid and the center point are the same
+            % setting, but their computed values differ in the last bit.
+            schema = patworks.doe.FactorSchema(["Flow", "pH"], Bounds=[0.1 0.5; 4 8], ...
+                Levels={[0.1 0.3 0.5], [4 6 8]});
+            plan = patworks.doe.design(schema, Family="full-factorial", CenterPoints=1, ...
+                Randomize=false);
+            h = patworks.plot.designSpace(plan, Visible="off");
+            middle = abs(h.Data.Flow - 0.3) < 1e-9 & h.Data.pH == 6;
+            testCase.assertEqual(nnz(middle), 2);
+            testCase.assertNumElements(unique(h.Data.Flow(middle)), 2);
+            testCase.verifyEqual(h.Data.Replicates, 1 + double(middle));
+            testCase.verifyEqual(h.Data.RunsAtPoint, ones(10, 1));
+        end
+
+        function dataTipOfASingleMarkerNamesItsRuns(testCase)
+            schema = patworks.doe.FactorSchema(["Temperature", "pH"], Bounds=[20 80; 4 8]);
+            plan = patworks.doe.design(schema, Family="full-factorial", CenterPoints=3, ...
+                Randomize=false);
+            h = patworks.plot.designSpace(plan, Visible="off");
+            center = testCase.named(h.Graphics.Points, "center (3)");
+            testCase.assertNumElements(center, 1);
+            testCase.assertNumElements(center.XData, 1);
+            testCase.verifyEqual(testCase.tipTexts(center, "Runs"), ...
+                strjoin(h.Data.RunID(h.Data.RunType == "center"), ", "));
+            testCase.verifyEqual(testCase.tipTexts(center, "Runs at this point"), "3");
+            testCase.verifyEqual(testCase.tipTexts(center, "Replicates"), "3");
         end
 
         % ------------------------------------------------------------------ colours
