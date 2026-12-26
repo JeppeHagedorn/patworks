@@ -155,7 +155,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %       showEvidence(APP, NAME)         - the assessment table shown
     %                                         ("TestedLevels", "Criteria", ...)
     %       writeReport(APP, KIND, FOLDER)  - write a report: "validation"
-    %                                         (CV), "model" (PLS only),
+    %                                         (CV), "model" (PLS with one
+    %                                         response only),
     %                                         "comparison" or
     %                                         "methodPerformance" into the
     %                                         new or empty FOLDER
@@ -766,7 +767,8 @@ classdef Validation < patworks.app.internal.AppWindow
             %       "validation"        - writeValidationReport of CV
             %       "model"             - writeModelReport of the fitted model
             %                             with the calibration rows and the
-            %                             cohort as its test set (PLS only)
+            %                             cohort as its test set (a PLS with
+            %                             one response only)
             %       "comparison"        - writePairedModelReport of the
             %                             comparison with Baseline
             %       "methodPerformance" - writeMethodPerformanceReport of the
@@ -2125,6 +2127,11 @@ classdef Validation < patworks.app.internal.AppWindow
                     if ~obj.IsPLS
                         [available, why] = deal(false, ...
                             "writeModelReport documents a PLS regression model (or a Pipeline ending in PLS) only.");
+                    elseif size(obj.Predicted, 2) > 1
+                        [available, why] = deal(false, sprintf(['the model predicts %d responses and the window ' ...
+                            'validates one (Response=%d); writeModelReport documents all of them: call ' ...
+                            'patworks.validation.writeModelReport(fitted, X, Y, ...) with every response.'], ...
+                            size(obj.Predicted, 2), obj.ResponseIndex));
                     end
                 case "comparison"
                     if classifier
@@ -2167,7 +2174,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 case "model"
                     y = obj.YRef;
                     if obj.InputKind == "data"
-                        args = {'Metadata', struct("XAxis", obj.Data.Axis)};
+                        % The axis and its units: a leading FeatureSchema asks for both.
+                        args = {'Metadata', rmfield(obj.Data.metadata(), 'SampleIDs')};
                         reportRows = find(obj.CohortLabel == state.Cohort & isfinite(y));
                         if ~isempty(reportRows)
                             args = [{'XTest', obj.Data.X(reportRows, :), 'YTest', y(reportRows)}, args];
@@ -2235,8 +2243,8 @@ classdef Validation < patworks.app.internal.AppWindow
                             lines = strings(1, 0);
                         end
                         lines(end+1) = "patworks.validation.writeModelReport(" + n.Fitted + ", " + n.Data + ...
-                            ".X(isCal, :), y(isCal), " + test + "Metadata=struct(""XAxis"", " + n.Data + ...
-                            ".Axis), OutputFolder=folder);";
+                            ".X(isCal, :), y(isCal), " + test + "Metadata=rmfield(" + n.Data + ...
+                            ".metadata(), ""SampleIDs""), OutputFolder=folder);";
                     else
                         test = "";
                         if obj.TestYGiven
@@ -3146,6 +3154,9 @@ classdef Validation < patworks.app.internal.AppWindow
                     text = "CV: open with CV=";
                 case "model"
                     text = "Model: PLS regression only";
+                    if obj.IsPLS
+                        text = "Model: one response only";
+                    end
                 case "comparison"
                     if classifier
                         text = "Comparison: regression only";

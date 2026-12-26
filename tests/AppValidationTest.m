@@ -278,6 +278,65 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(pls.Status, "Not applied");
         end
 
+        function modelReportIsOffForSeveralResponses(testCase)
+            % The window validates one response and writeModelReport
+            % documents every response of the model: off, with the reason.
+            d2 = twoResponses();
+            pls2 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=3)}), d2.role("calibration"));
+            app = testCase.launch(pls2, d2, Response=2);
+            button = control(app, 'ReportModel');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(button.Tooltip), "predicts 2 responses");
+            testCase.verifySubstring(string(button.Tooltip), "Response=2");
+            testCase.verifySubstring(string(control(app, 'ReportHint').Text), "Model: one response only");
+            refused = fullfile(testCase.Folder, "refused");
+            testCase.verifyError(@() app.writeReport("model", refused), 'patworks:app:ReportUnavailable');
+            testCase.verifyFalse(isfolder(refused));
+            testCase.verifyEqual(height(app.Reports), 0);
+
+            % A model of one of the two responses, on the same data: written.
+            one = d2.response(2);
+            pls1 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=3)}), one.role("calibration"));
+            app = testCase.launch(pls1, d2, Response=2);
+            testCase.verifyEqual(string(control(app, 'ReportModel').Enable), "on");
+            testCase.verifyFalse(contains(string(control(app, 'ReportHint').Text), "Model:"));
+            folder = app.writeReport("model", fullfile(testCase.Folder, "one"));
+            splits = reportSplits(folder);
+            for name = ["train", "test"]
+                role = replace(name, "train", "calibration");
+                rows = d2.role(role);
+                testCase.verifyEqual(splits.(name).RMSE, ...
+                    patworks.metrics.rmse(rows.Y(:, 2), predict(pls1, rows)), name, RelTol=1e-10);
+            end
+        end
+
+        function modelReportOfASchemaFirstPipeline(testCase)
+            % A FeatureSchema fitted on data with axis units asks for the
+            % units too: the report gets the metadata predict gets. The
+            % schema changes no value, so the numbers are those without it.
+            [d, cal] = beer();
+            steps = {patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)};
+            fitted = fit(patworks.Pipeline([{patworks.io.FeatureSchema()}, steps]), cal);
+            testCase.assertTrue(isfield(fitted.Steps{1}.Schema, 'XAxisUnits'));
+            app = testCase.launch(fitted, d);
+            first = fullfile(testCase.Folder, "first");
+            written = app.writeReport("model", fullfile(first, "model"));
+            testCase.verifyTrue(isfile(fullfile(written, "report.html")));
+            plain = testCase.launch(fit(patworks.Pipeline(steps), cal), d);
+            expected = reportSplits(plain.writeReport("model", fullfile(testCase.Folder, "plain")));
+            splits = reportSplits(written);
+            for name = ["train", "test"]
+                testCase.verifyEqual(splits.(name).RMSE, expected.(name).RMSE, name, RelTol=1e-12);
+            end
+            r = app.result();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "Metadata=rmfield(data.metadata(), ""SampleIDs"")");
+            second = fullfile(testCase.Folder, "second");
+            out = runScript(rebase(code, second), data=d, fitted=fitted);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyEqual(reportSplits(fullfile(second, "model")), splits);
+        end
+
         function theSidebarShowsTheSettingsOfTheViewShown(testCase)
             % The method performance settings are in the sidebar only with
             % their view (built when first shown, with values set from
@@ -1277,6 +1336,21 @@ function [d, cal, test, fitted, cv] = beer()
     fitted = fit(model, cal);
     splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
     cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
+end
+
+function d2 = twoResponses()
+    % Beer with two responses: a smooth function of the extract, and the extract.
+    d = patworks.datasets.load("beer");
+    y = d.Y(:, 1);
+    other = sqrt(abs(y)) + 0.01 * (1:d.NumSamples).';
+    d2 = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, AxisUnits=d.AxisUnits, ...
+        Y=[other, y], Samples=d.Samples, Name=d.Name);
+end
+
+function splits = reportSplits(folder)
+    % The error statistics of a written model report (train and test).
+    summary = jsondecode(fileread(fullfile(folder, "report.json")));
+    splits = summary.Splits;
 end
 
 function [data, fitted, baseline, cv] = studyWithValidation()
