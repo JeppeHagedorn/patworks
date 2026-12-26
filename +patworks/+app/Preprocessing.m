@@ -1318,8 +1318,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
         function steps = stepsFromRecipe(obj, pipeline)
             % The app's steps for an unfitted Pipeline of catalogue steps.
             % A position left empty (RangeSelector() keeps everything)
-            % gets the app's start value for the axis that reaches it, so
-            % the steps before it are fitted on the calibration spectra.
+            % gets the value that keeps the variables RangeSelector keeps
+            % on the axis that reaches the step (positionRange), so the
+            % steps before it are fitted on the calibration spectra.
             if ~(isa(pipeline, 'patworks.Pipeline') && isscalar(pipeline))
                 error('patworks:app:RecipeType', ...
                     'The recipe must be a patworks.Pipeline of preprocessing steps.');
@@ -1347,7 +1348,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                         k, class(step));
                 end
                 entry = obj.Library(match);
-                spec = defaultStep(entry, meta, size(spectra, 2));
+                oneSided = all(ismember(["Start", "End"], optionNames(entry.Options))) && ...
+                    xor(isempty(step.Start), isempty(step.End));
+                spec = defaultStep(entry, meta, size(spectra, 2), oneSided);
                 for option = entry.Options
                     value = step.(option.Name);
                     if ~isempty(value)
@@ -1903,11 +1906,15 @@ function steps = emptySteps()
     steps = repmat(struct('Name', "", 'Class', "", 'Values', struct(), 'Bypassed', false), 1, 0);
 end
 
-function step = defaultStep(entry, meta, width)
+function step = defaultStep(entry, meta, width, oneSided)
     % A new step of catalogue ENTRY with the app's starting settings for
-    % the spectra that reach it (WIDTH variables, metadata META).
+    % the spectra that reach it (WIDTH variables, metadata META). ONESIDED:
+    % for a given step with exactly one of Start and End (positionRange).
+    if nargin < 4
+        oneSided = false;
+    end
     values = struct();
-    range = positionRange(meta, width);
+    range = positionRange(meta, width, oneSided);
     for option = entry.Options
         value = option.Default;
         if option.Kind == "position"
@@ -1918,11 +1925,14 @@ function step = defaultStep(entry, meta, width)
     step = struct('Name', entry.Name, 'Class', entry.Class, 'Values', values, 'Bypassed', false);
 end
 
-function range = positionRange(meta, width)
+function range = positionRange(meta, width, oneSided)
     % Start and End that keep every variable for the spectra that reach the
     % step, by the rule RangeSelector is fitted with (resolvePositionAxis):
     % indices (End = the first variable not kept) without an axis or on the
-    % index axis 1:width, axis values otherwise.
+    % index axis 1:width, axis values otherwise. ONESIDED (a given step with
+    % exactly one of Start and End empty): the ends of the axis as stored,
+    % which is how RangeSelector reads an empty Start or End, also on a
+    % descending axis.
     range = [1, width + 1];
     if ~isfield(meta, 'XAxis')
         return
@@ -1933,8 +1943,12 @@ function range = positionRange(meta, width)
         return
     end
     axisValues = reshape(double(axisValues), 1, []);
-    if ~isequal(axisValues, 1:width)
-        range = [min(axisValues), max(axisValues)];
+    if isequal(axisValues, 1:width)
+        return
+    end
+    range = [min(axisValues), max(axisValues)];
+    if oneSided
+        range = [axisValues(1), axisValues(end)];
     end
 end
 

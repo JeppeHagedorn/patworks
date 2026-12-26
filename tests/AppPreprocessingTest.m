@@ -555,6 +555,46 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(fromRecipe.processed(), X(:, 10:50));
         end
 
+        function oneSidedRangeOfARecipeOnADescendingAxis(testCase)
+            % An empty Start is the first stored variable and an empty End
+            % the last: on 4000 to 400 a Start of 1800 keeps 1800 to 400.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            axisValues = 4000:-2:400;
+            stream = RandStream('mt19937ar', 'Seed', 5);
+            X = rand(stream, 20, numel(axisValues));
+            context = struct('XAxis', axisValues);
+            cases = { ...
+                patworks.preprocessing.RangeSelector(Start=1800), 1800, 400, axisValues <= 1800; ...
+                patworks.preprocessing.RangeSelector(End=1800), 4000, 1800, axisValues >= 1800; ...
+                patworks.preprocessing.RangeSelector(), 400, 4000, true(size(axisValues))};
+            widths = [701 1101 1801];
+            for k = 1:size(cases, 1)
+                [step, first, last, kept] = cases{k, :};
+                given = patworks.Pipeline({step});
+                app = testCase.launch(X, Axis=axisValues, Recipe=given);
+                testCase.verifyEqual(app.Steps.Values, struct('Start', first, 'End', last));
+                testCase.verifyEqual(app.processed(), X(:, kept));
+                testCase.verifySize(app.processed(), [20, widths(k)]);
+                library = transform(fit(given, X, [], Metadata=context), X, Metadata=context);
+                testCase.verifyEqual(app.processed(), library);
+                recipe = app.result().Recipe;
+                testCase.verifyEqual(transform(fit(recipe, X, [], Metadata=context), X, Metadata=context), library);
+                testCase.verifyEqual(runRecipe(app.generateCode(), X, axisValues, []), library);
+
+                % From a file: the recipe the window saves, and the one given.
+                file = fullfile(folder, sprintf('recipe%d.mat', k));
+                app.saveRecipe(file);
+                other = testCase.launch(X, Axis=axisValues);
+                other.loadRecipe(file);
+                testCase.verifyEqual(other.Steps.Values, app.Steps.Values);
+                recipe = given; %#ok<NASGU> saved by name
+                save(file, 'recipe');
+                other.loadRecipe(file);
+                testCase.verifyEqual(other.Steps.Values, app.Steps.Values);
+                testCase.verifyEqual(other.processed(), library);
+            end
+        end
+
         function smallValuesPutTheirScaleInTheLabel(testCase)
             % A derivative-sized scale goes into the y label, not above the axis.
             [X, axisValues, ~] = exampleSpectra();
