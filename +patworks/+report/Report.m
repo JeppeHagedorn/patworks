@@ -65,13 +65,18 @@ classdef Report < handle
     %       "report.html"  - one self-contained HTML file: images embedded as
     %                        base64 PNG, CSS inline, table of contents, CSV
     %                        evidence as embedded download links
-    %       "out/folder"   - (no extension) index.html, report.json,
-    %                        figures/*.png and evidence/*.csv
+    %       "out/folder"   - (no extension, or TargetKind="folder")
+    %                        index.html, report.json, figures/*.png and
+    %                        evidence/*.csv
     %       ".json", ".md", ".pdf" - that format (Markdown with PNGs next to it)
     %   Options of save:
     %       Format     - subset of ["html","pdf","json","md"] (default: the
     %                    extension of TARGET, or ["html","json"] for a folder);
     %                    extra formats go next to TARGET with the same name
+    %       TargetKind - "auto" (default): TARGET is a folder when its last
+    %                    part has no extension; "folder" writes a folder
+    %                    whatever its name ("beer-1.2.0"); "file" needs one
+    %                    of the extensions above (error patworks:report:Format)
     %       Resolution - not used for figures any more: they are captured at
     %                    addFigure, at the Resolution given to the
     %                    constructor (default 150); kept for compatibility
@@ -338,7 +343,8 @@ classdef Report < handle
         function files = save(obj, target, options)
             %save - Write the report as HTML, a folder, JSON, Markdown or PDF
             %   FILES = save(R,TARGET,Format=F,Resolution=DPI,Overwrite=TF,
-            %   PDFMode=M); see the class help for the layout of each target.
+            %   PDFMode=M,TargetKind=K); see the class help for the layout of
+            %   each target.
             arguments
                 obj (1,1) patworks.report.Report
                 target (1,1) string
@@ -346,54 +352,25 @@ classdef Report < handle
                 options.Resolution (1,1) double {mustBePositive} = 150
                 options.Overwrite (1,1) logical = false
                 options.PDFMode (1,1) string {mustBeMember(options.PDFMode, ["auto","full","figures"])} = "auto"
+                options.TargetKind (1,1) string {mustBeMember(options.TargetKind, ["auto","folder","file"])} = "auto"
             end
-            if strlength(target) == 0
-                error('patworks:report:Target', 'Supply an output file or folder.');
-            end
-            [folder, baseName, extension] = fileparts(target);
-            extension = lower(extension);
-            isFolderTarget = extension == "";
-            formats = reshape(options.Format, 1, []);
-            if isempty(formats)
-                if isFolderTarget
-                    formats = ["html", "json"];
-                else
-                    formats = formatOf(extension);
-                end
-            end
-            formats = unique(formats, 'stable');
-            if ~isFolderTarget
-                formatOf(extension);   % validates the extension
-            end
-            if any(formats == "pdf") && options.PDFMode == "full" && ~hasReportGenerator()
+            place = patworks.report.internal.checkTarget(target, options.TargetKind, ...
+                options.Format, options.Overwrite);
+            if any(place.Formats == "pdf") && options.PDFMode == "full" && ~hasReportGenerator()
                 error('patworks:report:NoReportGenerator', ...
                     'PDFMode="full" needs MATLAB Report Generator; use "auto" or "figures".');
             end
             assets = prepareAssets(obj, options.Resolution);
-            settings = struct('Formats', formats, 'PDFMode', options.PDFMode);
+            settings = struct('Formats', place.Formats, 'PDFMode', options.PDFMode);
 
-            if isFolderTarget
-                if isfile(target)
-                    error('patworks:report:Exists', 'A file named %s exists; choose a folder name.', target);
-                end
-                isNew = ~isfolder(target);
-                if ~isNew
-                    listing = dir(target);
-                    isNew = isempty(setdiff({listing.name}, {'.', '..'}));
-                end
-                if ~isNew && ~options.Overwrite
-                    error('patworks:report:Exists', ...
-                        'Folder %s is not empty; choose a new folder or set Overwrite=true.', target);
-                end
-                if isNew
-                    % Stage and publish atomically, like the validation writers.
-                    files = patworks.validation.internal.writeReportFolder(target, ...
-                        @(stage, published) writeFolder(obj, stage, published, assets, settings));
-                else
-                    files = replaceFolder(obj, target, assets, settings);
-                end
+            if ~place.IsFolder
+                files = writeFiles(obj, place, assets, settings, options.Overwrite);
+            elseif place.IsFilled
+                files = replaceFolder(obj, target, assets, settings);
             else
-                files = writeFiles(obj, folder, baseName, extension, assets, settings, options.Overwrite);
+                % Stage and publish atomically, like the validation writers.
+                files = patworks.validation.internal.writeReportFolder(target, ...
+                    @(stage, published) writeFolder(obj, stage, published, assets, settings));
             end
         end
 
@@ -577,19 +554,15 @@ function removeFolderIfPresent(folder)
     end
 end
 
-function files = writeFiles(obj, folder, baseName, extension, assets, settings, overwrite)
-    % File target: every format next to TARGET with the same name; the HTML
-    % is self-contained and Markdown gets its PNGs next to it.
-    if strlength(folder) == 0
-        folder = string(pwd);
-    end
+function files = writeFiles(obj, place, assets, settings, overwrite)
+    % File target: every format next to TARGET with the same name (PLACE, see
+    % checkTarget); the HTML is self-contained and Markdown gets its PNGs
+    % next to it. The files are looked up again: the PNG names are known only
+    % now, and a file can have appeared while the figures were prepared.
+    folder = place.Folder;
+    targets = place.Files;
     files = emptyFiles();
     files.Folder = folder;
-    targets = struct('html', fullfile(folder, baseName + ".html"), 'json', fullfile(folder, baseName + ".json"), ...
-        'md', fullfile(folder, baseName + ".md"), 'pdf', fullfile(folder, baseName + ".pdf"));
-    if extension == ".htm"
-        targets.html = fullfile(folder, baseName + extension);
-    end
     planned = strings(0, 1);
     for fmt = settings.Formats
         planned(end+1, 1) = targets.(fmt); %#ok<AGROW>
@@ -600,7 +573,7 @@ function files = writeFiles(obj, folder, baseName, extension, assets, settings, 
         for b = 1:numel(assets{s})
             link = struct('Image', "", 'DataFile', "");
             if strlength(assets{s}{b}.Image) > 0
-                link.Image = baseName + "-" + assets{s}{b}.Image;
+                link.Image = place.BaseName + "-" + assets{s}{b}.Image;
                 if any(settings.Formats == "md")
                     planned(end+1, 1) = fullfile(folder, link.Image); %#ok<AGROW>
                 end
@@ -1431,22 +1404,6 @@ function str = createdText(obj)
     created = obj.Created;
     created.Format = "yyyy-MM-dd'T'HH:mm:ss'Z'";
     str = string(created);
-end
-
-function fmt = formatOf(extension)
-    switch extension
-        case {".html", ".htm"}
-            fmt = "html";
-        case ".json"
-            fmt = "json";
-        case ".md"
-            fmt = "md";
-        case ".pdf"
-            fmt = "pdf";
-        otherwise
-            error('patworks:report:Format', ...
-                'Save to a .html, .json, .md or .pdf file, or to a folder (no extension); got "%s".', extension);
-    end
 end
 
 function encoded = base64(bytes)
