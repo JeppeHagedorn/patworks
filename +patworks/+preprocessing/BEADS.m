@@ -51,14 +51,16 @@ classdef BEADS < patworks.Transformer
     %
     %       Export. Rounding decides how closely the exported code can match
     %       MATLAB, and the difference grows with the square of the spectral
-    %       values: about 1e-13 for peaks near 1, but up to 5e-9 of the
-    %       largest spectral value for spectra of 1e4 to 4e5 counts. The
-    %       solve itself differs as much from a dense one. The checks of
-    %       patworks.io.exportBundle (AbsTol and RelTol, 1e-10 each) then
-    %       fail although the code is right. For a model to export, divide
-    %       the spectra (new ones too) and Lambdas by one constant that
-    %       brings the peak height near 1, or set AbsTol, for a model that
-    %       ends with BEADS near 1e-8 times the largest spectral value.
+    %       values: below 1e-12 for peaks near 1, but, as a fraction of the
+    %       largest spectral value, up to about 5e-10 at 2e4 counts, 1e-8 at
+    %       4e5 and 2e-8 at 1e6. The solve itself differs as much from a
+    %       dense one. The checks of patworks.io.exportBundle (AbsTol and
+    %       RelTol, 1e-10 each) then fail although the code is right. For a
+    %       model to export, divide the spectra (new ones too) and Lambdas
+    %       by one constant that brings the peak height near 1, or set
+    %       AbsTol. For a model that ends with BEADS, use 1e-8 times the
+    %       largest spectral value up to 2e4 counts and 1e-7 times it from
+    %       there to 1e6.
     %
     %   Example:
     %       x = 1:800;
