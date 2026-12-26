@@ -27,14 +27,16 @@ function [handles, labels, bar] = drawSpectra(ax, axis, X, spec)
         case "categorical"
             extra = 0;
             for k = 1:numel(spec.Groups)
+                % The palette position counts empty groups too (as drawPoints).
+                index = extra + 1;
+                if ~patworks.plot.internal.isStandardRole(spec.Groups(k))
+                    extra = extra + 1;
+                end
                 mask = spec.Values == spec.Groups(k);
                 if ~any(mask)
                     continue
                 end
-                color = patworks.plot.internal.roleStyle(spec.Groups(k), extra + 1, spec.Groups);
-                if ~patworks.plot.internal.isStandardRole(spec.Groups(k))
-                    extra = extra + 1;
-                end
+                color = patworks.plot.internal.roleStyle(spec.Groups(k), index, spec.Groups);
                 lines = plot(ax, axis, X(mask, :).', 'Color', [color alpha], 'LineWidth', width);
                 set(lines(2:end), 'HandleVisibility', 'off');
                 lines(1).DisplayName = spec.Groups(k);
