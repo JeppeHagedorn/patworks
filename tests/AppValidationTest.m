@@ -1460,7 +1460,7 @@ end
 function values = confusionTexts(ax)
     % The text of every cell, by row (true class) and column: "count|share".
     texts = findall(ax, 'Tag', 'ConfusionText');
-    position = vertcat(texts.Position);
+    position = round(vertcat(texts.Position));
     values = strings(max(position(:, 2)), max(position(:, 1)));
     for k = 1:numel(texts)
         lines = strip(splitlines(string(texts(k).String)));
