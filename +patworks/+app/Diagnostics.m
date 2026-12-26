@@ -76,7 +76,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       Recipe       - the unfitted preprocessing Pipeline of FITTED
     %                      (needed to cross-validate a Pipeline with steps;
     %                      with other settings than the fitted steps the
-    %                      window says so and does not cross-validate)
+    %                      window says so and does not cross-validate. It
+    %                      cannot tell when an option was given to the
+    %                      fitted step, the recipe leaves it out and fit
+    %                      fills it in, as Weights of WhittakerFilter)
     %       Splits       - makeSplits struct over the calibration rows
     %                      (default: the shared default design)
     %       Model        - the unfitted model to cross-validate (default:
@@ -2086,8 +2089,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 other = obj.otherRecipeSetting(steps, fittedSteps);
                 if other ~= ""
-                    obj.TemplateReason = "The Recipe is not the one the model was fitted with (" + other + ...
-                        "): pass that recipe (or the unfitted model as Model=) to cross-validate it.";
+                    obj.TemplateReason = "The Recipe does not give the fitted steps (" + other + "): pass the recipe " + ...
+                        "the model was fitted with (or the unfitted model as Model=) to cross-validate it.";
                     return
                 end
             end
@@ -2117,16 +2120,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         function text = otherRecipeSetting(obj, steps, fittedSteps)
             % The first setting of the recipe that is not the one of the
             % fitted step ("step 1, SavGol: another Window"), "" when every
-            % one is. Some steps store what they learn in the property of an
-            % option (PQN.Reference): such a property changes when the recipe
-            % is fitted on the calibration rows, and is not a setting. The
-            % recipe is only fitted when a property differs. How a step is
-            % computed (NJobs, MaxMemoryMB) does not change the model.
+            % one is. Every public property is compared, the options first:
+            % an input can be stored under another name (PQN Reference in
+            % ReferenceSpectrum) or not be an option (the model of a
+            % VIPSelector). What a step learns is public too: such a property
+            % changes when the recipe is fitted on the calibration rows, and
+            % is not a setting. The recipe is only fitted when a property
+            % differs. How a step is computed (NJobs, MaxMemoryMB) does not
+            % change the model.
             text = "";
             learned = {};
+            skipped = ["NJobs", "MaxMemoryMB", "IsFitted", "NumFeaturesIn", "NumFeaturesOut"];
             for k = 1:numel(steps)
-                [~, ~, ~, names] = patworks.plot.internal.stepSettings(steps{k});
-                for name = names(~ismember(names, ["NJobs", "MaxMemoryMB"]))
+                [~, ~, ~, options] = patworks.plot.internal.stepSettings(steps{k});
+                stored = storedProperties(steps{k});
+                names = [options, stored(~ismember(stored, options))];
+                for name = names(~ismember(names, skipped))
                     given = steps{k}.(name);
                     if sameSetting(given, fittedSteps{k}.(name))
                         continue
@@ -5572,12 +5581,43 @@ end
 % ---- local functions -----------------------------------------------------
 
 function tf = sameSetting(a, b)
-    % isequaln, with function handles compared by their text.
-    if isa(a, 'function_handle') && isa(b, 'function_handle')
-        tf = strcmp(func2str(a), func2str(b));
-    else
-        tf = isequaln(a, b);
+    % isequaln, except that two function handles are the same when their text
+    % and the values they captured are (isequaln: only copies of one handle),
+    % also when a cell, a struct or a PATworks step holds them.
+    tf = isequaln(a, b);
+    if tf || ~strcmp(class(a), class(b)) || ~isequal(size(a), size(b))
+        return
     end
+    if isa(a, 'function_handle')
+        tf = strcmp(func2str(a), func2str(b)) && sameSetting(captured(a), captured(b));
+    elseif iscell(a)
+        tf = all(cellfun(@sameSetting, a, b), 'all');
+    elseif isstruct(a)
+        tf = isequal(sort(fieldnames(a)), sort(fieldnames(b))) && ...
+            sameSetting(struct2cell(a), struct2cell(orderfields(b, a)));
+    elseif isa(a, 'patworks.Transformer') && isscalar(a)
+        tf = all(arrayfun(@(name) sameSetting(a.(name), b.(name)), storedProperties(a)));
+    end
+end
+
+function values = captured(f)
+    % The workspace of an anonymous function; {} for a named one.
+    values = {};
+    info = functions(f);
+    if isfield(info, 'workspace')
+        values = info.workspace;
+    end
+end
+
+function names = storedProperties(step)
+    % The public, visible properties that hold a value (not Dependent ones).
+    list = metaclass(step).PropertyList;
+    keep = false(1, numel(list));
+    for k = 1:numel(list)
+        p = list(k);
+        keep(k) = isequal(p.GetAccess, 'public') && ~p.Hidden && ~p.Constant && ~p.Dependent;
+    end
+    names = reshape(string({list(keep).Name}), 1, []);
 end
 
 function tip = whyOff(reason, tip)

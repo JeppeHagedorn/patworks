@@ -663,6 +663,51 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 'patworks:app:RecipeMismatch');
         end
 
+        function everyInputOfARecipeStepIsCompared(testCase)
+            % Inputs that are not in the option list of a step, or are stored
+            % under another name, are settings of the recipe as well.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            pls = patworks.regression.PLS(NumComponents=3);
+            baseline = @(indices) patworks.preprocessing.PolynomialBaseline(Order=2, Indices=indices);
+            spline = @(indices) patworks.preprocessing.SplineBaseline(Indices=indices);
+            pqn = @(reference) patworks.preprocessing.PQN(Reference=reference);
+            recursive = @(threshold) patworks.featureSelection.RecursivePLSSelector(MaxIterations=2, Threshold=threshold);
+            vip = @(count) patworks.featureSelection.VIPSelector(fit(patworks.regression.PLS(NumComponents=count), cal.X, y));
+            scaled = @(factor) patworks.adaptation.MetadataFunctionTransformer(Func=@(x) x * factor);
+            branch = @(factor) patworks.compose.ColumnTransformer({"scaled", scaled(factor), "all"});
+            p = cal.NumVariables;
+            % Fitted step, step of the recipe, what the window names.
+            cases = {baseline([1 300 600 p]), baseline([1 100 200 300]), "PolynomialBaseline: another Indices"; ...
+                spline([1 300 600 p]), spline([1 100 600 p]), "SplineBaseline: another Indices"; ...
+                pqn(mean(cal.X, 1)), pqn(cal.X(1, :)), "PQN: another ReferenceSpectrum"; ...
+                pqn(mean(cal.X, 1)), pqn([]), "PQN: another ReferenceSpectrum"; ...
+                recursive(0.01), recursive(0.2), "RecursivePLSSelector: another Threshold"; ...
+                vip(3), vip(1), "VIPSelector: another "; ...
+                scaled(2), scaled(3), "MetadataFunctionTransformer: another Func"; ...
+                branch(2), branch(3), "ColumnTransformer: another Branches"};
+            for k = 1:size(cases, 1)
+                fitted = fit(patworks.Pipeline({cases{k, 1}, pls}), cal, y);
+                app = testCase.launch(fitted, d, Recipe=patworks.Pipeline(cases(k, 2)), Splits=splits);
+                button = control(app, 'RunCV');
+                testCase.verifyEqual(string(button.Enable), "off", cases{k, 3});
+                testCase.verifySubstring(string(button.Tooltip), "step 1, " + cases{k, 3});
+            end
+            % The same recipe written twice is the same: its two function
+            % handles have one text and captured one value.
+            same = {scaled(2), scaled(2); branch(2), branch(2); baseline([1 300 600 p]), baseline([1 300 600 p])};
+            for k = 1:size(same, 1)
+                given = patworks.Pipeline({same{k, 1}, pls});
+                app = testCase.launch(fit(given, cal, y), d, Recipe=patworks.Pipeline(same(k, 2)), Splits=splits);
+                app.runCrossValidation();
+                expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+                testCase.verifyEqual(app.result().CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, ...
+                    class(same{k, 1}), RelTol=1e-12);
+            end
+        end
+
         function aSchemaFirstPipelineHasEveryView(testCase)
             % A leading FeatureSchema fitted on data with axis units
             % requires them again: every view and explanation gets them. On
