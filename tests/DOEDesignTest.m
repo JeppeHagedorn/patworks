@@ -175,6 +175,36 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             testCase.verifyEqual(plan.PhysicalRuns{:,:}, ...
                 [20 4;20 8;80 4;80 8;20 6;80 6;50 4;50 8],AbsTol=1e-12);
         end
+        function inscribedCompositeHasItsAxialPointsOnTheBounds(testCase)
+            % Center 50 and 6, half ranges 30 and 2; the cube at 1/sqrt(2) of them.
+            plan=patworks.doe.design(doetest.processSchema(),Family="central-composite", ...
+                CompositeType="inscribed",CenterPoints=1,Randomize=false);
+            t=30/sqrt(2); h=2/sqrt(2);
+            testCase.verifyEqual(plan.PhysicalRuns{:,:}, ...
+                [50-t 6-h;50-t 6+h;50+t 6-h;50+t 6+h;20 6;80 6;50 4;50 8;50 6],AbsTol=1e-12);
+            testCase.verifyEqual(plan.Provenance.Engine,"native:central-composite:inscribed");
+            testCase.verifyEqual(plan.Provenance.AlgorithmSettings.CompositeType,"inscribed");
+            testCase.verifyEqual(plan.Provenance.Construction, ...
+                "2^2 factorial and 4 axial points, inscribed (cube at +-0.7071, rotatable)");
+            testCase.verifyError(@() patworks.doe.design(doetest.processSchema(), ...
+                Family="central-composite",CompositeType="circumscribed"), ...
+                'MATLAB:validators:mustBeMember');
+        end
+        function inscribedCompositeNeedsACenterPointForTwoAndFourFactors(testCase)
+            for p=2:5
+                schema=patworks.doe.FactorSchema("X"+(1:p),Bounds=repmat([20 80],p,1));
+                for type=["faced","inscribed"]
+                    without=patworks.doe.design(schema,Family="central-composite", ...
+                        CompositeType=type,Model="quadratic");
+                    with=patworks.doe.design(schema,Family="central-composite", ...
+                        CompositeType=type,Model="quadratic",CenterPoints=1);
+                    label=type+", "+p+" factors";
+                    testCase.verifyEqual(without.Diagnostics.IsFullRank, ...
+                        type=="faced" || ~any(p==[2 4]),label);
+                    testCase.verifyTrue(with.Diagnostics.IsFullRank,label);
+                end
+            end
+        end
         function boxBehnkenAddsCenterPointsToTheNativeDesign(testCase)
             schema=patworks.doe.FactorSchema(["A","B","C"], ...
                 Bounds=repmat([-1 1],3,1));

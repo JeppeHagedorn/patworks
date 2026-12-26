@@ -15,9 +15,9 @@ function plan=design(schema,options)
     %                       "latin-hypercube" (continuous factors, needs
     %                       NumRuns), "mixture" (simplex lattice per mixture
     %                       group), "fractional-factorial" (two levels,
-    %                       needs Generators), "central-composite" (face
-    %                       centered, inside the bounds; 2 or more factors),
-    %                       "box-behnken" (3 or more factors; add
+    %                       needs Generators), "central-composite" (inside
+    %                       the bounds, see CompositeType; 2 or more
+    %                       factors), "box-behnken" (3 or more factors; add
     %                       CenterPoints for a quadratic model), and, with the
     %                       Statistics toolbox: "d-optimal" (needs NumRuns)
     %       NumRuns       - total number of runs, including ForcedRuns,
@@ -51,6 +51,11 @@ function plan=design(schema,options)
     %                       factor, e.g. "a b ab": letters name the base
     %                       factors (a-z, then A-Z), a word is the product of
     %                       its letters, a leading "-" changes its sign
+    %       CompositeType - "faced" (default; axial points on the faces of the
+    %                       cube) or "inscribed" (axial points on the bounds,
+    %                       cube shrunk by 2^(p/4) for p factors; rotatable).
+    %                       With 2 or 4 factors "inscribed" needs at least one
+    %                       center point (CenterPoints) for a quadratic model
     %       MaxCandidates - cap on generated or supplied candidates
     %                       (default 50000)
     %
@@ -76,10 +81,12 @@ function plan=design(schema,options)
     %
     %       Fractional-factorial, central-composite and Box-Behnken rows are in
     %       standard order with the first factor changing slowest. A
-    %       Box-Behnken plan needs at least one center point to fit a quadratic
-    %       model. Confounding, DefiningRelation and Resolution describe the
-    %       generated fraction, before constraints and forced runs (see
-    %       RejectedCandidateCount and ForcedRunCount).
+    %       Box-Behnken plan, and an inscribed composite with 2 or 4 factors,
+    %       need at least one center point to fit a quadratic model: all their
+    %       other runs lie at one distance from the center. Confounding,
+    %       DefiningRelation and Resolution describe the generated fraction,
+    %       before constraints and forced runs (see RejectedCandidateCount and
+    %       ForcedRunCount).
     %
     %   References:
     %       McKay, M.D., Beckman, R.J. and Conover, W.J. (1979). A comparison of
@@ -95,6 +102,9 @@ function plan=design(schema,options)
     %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
     %         of optimum conditions. J. R. Stat. Soc. B 13, 1-45 (central
     %         composite).
+    %       Box, G.E.P. and Hunter, J.S. (1957). Multi-factor experimental
+    %         designs for exploring response surfaces. Ann. Math. Statist. 28,
+    %         195-241 (rotatable, inscribed composite).
     %       Box, G.E.P. and Behnken, D.W. (1960). Some new three level designs
     %         for the study of quantitative variables. Technometrics 2, 455-475.
     %       Fedorov, V.V. (1972). Theory of Optimal Experiments. Academic Press
@@ -121,6 +131,7 @@ function plan=design(schema,options)
         options.Model {mustBeTextScalar,mustBeMember(options.Model,["linear","interactions","quadratic"])} = "linear"
         options.Terms = []
         options.Generators {mustBeTextScalar} = ""
+        options.CompositeType {mustBeTextScalar,mustBeMember(options.CompositeType,["faced","inscribed"])} = "faced"
         options.MixtureDegree (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 3
         options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
         options.AvoidDuplicates (1,1) {mustBeA(options.AvoidDuplicates,'logical')} = true
@@ -259,10 +270,15 @@ function plan=design(schema,options)
                         'A central composite design needs two or more continuous factors.');
                 end
                 checkCount(2^p+2*p,double(options.MaxCandidates));
-                values=patworks.doe.internal.centralComposite(p);
+                type=string(options.CompositeType);
+                values=patworks.doe.internal.centralComposite(p,type);
                 base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
-                engine="native:central-composite:faced";
-                details.Construction=sprintf("2^%d factorial and %d axial points, face centered",p,2*p);
+                engine="native:central-composite:"+type;
+                placement="face centered";
+                if type=="inscribed"
+                    placement=sprintf("inscribed (cube at +-%.4g, rotatable)",2^(-p/4));
+                end
+                details.Construction=sprintf("2^%d factorial and %d axial points, %s",p,2*p,placement);
             case "box-behnken"
                 continuousOnly(schema);
                 if p<3
@@ -327,6 +343,7 @@ function plan=design(schema,options)
         'GlobalOptimumCertified',false, ...
         'RandomizationScope',"Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted");
     provenance.AlgorithmSettings=struct('Generators',string(options.Generators), ...
+        'CompositeType',string(options.CompositeType), ...
         'MixtureDegree',double(options.MixtureDegree),'NumTries',double(options.NumStarts),'NumStarts',double(options.NumStarts), ...
         'AvoidDuplicates',options.AvoidDuplicates,'MaxCandidates',double(options.MaxCandidates));
     provenance.ConstraintFunction="";

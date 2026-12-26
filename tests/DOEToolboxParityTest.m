@@ -143,6 +143,31 @@ classdef DOEToolboxParityTest < matlab.unittest.TestCase
             [refusal,values]=ask(@() ccdesign(p,'Type','faced','Fraction',0,'Center',0));
             compareRows(testCase,"ccdesign k="+p,refusal,values,entry.Values);
         end
+        function inscribedCompositeEqualsCcdesign(testCase,CompositeFactors)
+            % The faced reference with its cube at +-1/alpha, alpha = 2^(p/4):
+            % the closed form that DOEResponseSurfaceDesignsTest checks.
+            p=CompositeFactors; composites=testCase.Reference.CentralComposite;
+            entry=composites([composites.NumFactors]==p);
+            expected=entry.Values; expected(1:2^p,:)=expected(1:2^p,:)/2^(p/4);
+            label="ccdesign inscribed k="+p;
+            [refusal,values]=ask(@() ccdesign(p,'Type','inscribed','Fraction',0,'Center',0));
+            if refusal~=""
+                logLine(testCase,label+": refused by the toolbox: "+refusal);
+                return
+            end
+            if ~isequal(size(values),size(expected))
+                summary=label+": not the design of the reference, "+shape(values)+" against "+shape(expected);
+                logLine(testCase,summary); logRows(testCase,label,values);
+                testCase.verifyFail(summary);
+                return
+            end
+            deviation=max(abs(values-expected),[],'all'); equal=deviation<=1e-12;
+            summary=label+": "+shape(values)+", largest difference from the reference "+ ...
+                sprintf("%.3g",deviation);
+            logLine(testCase,summary);
+            if ~equal, logRows(testCase,label,values); end
+            testCase.verifyTrue(equal,summary);
+        end
         function bbdesignEqualsTheReference(testCase,BoxBehnkenFactors)
             k=BoxBehnkenFactors; boxes=testCase.Reference.BoxBehnken;
             entry=boxes([boxes.NumFactors]==k);
