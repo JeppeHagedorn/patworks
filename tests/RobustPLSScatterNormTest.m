@@ -13,6 +13,15 @@ classdef RobustPLSScatterNormTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function fitMatchesRelease120(testCase)
+            % Coefficients, centres, scores, distances, cutoffs, flags and
+            % TerminationReason of a robust (Alpha = 0.75) and a classical
+            % fit on 40 x 60 spectra, computed by the code of 1.2.0. A later
+            % change that means to alter RobustPLS numbers retires this
+            % method; the stored values are not regenerated.
+            testSupport.verifySpeedupReference(testCase, "RobustPLS");
+        end
+
         function exhaustedCovarianceStopsAWideFit(testCase)
             % X = U*Q' with five centred orthonormal sinusoids U and an
             % orthonormal Q, so Sxx is a multiple of the projector Q*Q'.
