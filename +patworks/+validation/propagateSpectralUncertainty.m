@@ -241,28 +241,7 @@ function out = runModelPredict(model, Xbatch, wholeMeta, rowMeta, N)
         meta = patworks.modelSelection.internal.sliceMetadata( ...
             wholeMeta, rowMeta, repmat((1:N).', copies, 1), rowNames);
     end
-    if isempty(fieldnames(meta))
-        out = model.predict(Xbatch);
-        return
-    end
-    try
-        out = model.predict(Xbatch, Metadata=meta);
-    catch problem
-        % Only a model whose predict takes no Metadata option is retried
-        % without it; any other error is the caller's to see.
-        if ~rejectsOptions(problem)
-            rethrow(problem);
-        end
-        out = model.predict(Xbatch);
-    end
-end
-
-function tf = rejectsOptions(problem)
-    % As Pipeline: predict does not accept the Metadata name-value option.
-    identifier = string(problem.identifier);
-    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
-        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
-        "InvalidParameter"]);
+    out = patworks.internal.callWithMetadata(model, 'predict', {Xbatch}, meta);
 end
 
 function draws = simulatePerturbedPredictions(evalPredict, X, dX, d2X, normGrid, B, Q, spec, maxBatchRows, seed, streamOffset)

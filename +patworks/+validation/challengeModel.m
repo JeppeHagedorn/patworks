@@ -230,7 +230,8 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     mandatory = resolveMandatory(options.MandatoryRange);
 
     % Original predictions of the undisturbed raw spectra.
-    rawOriginal = double(predictRows(fittedModel, X, options.Metadata));
+    rawOriginal = double(patworks.internal.callWithMetadata( ...
+        fittedModel, 'predict', {X}, options.Metadata));
     if size(rawOriginal, 1) ~= N || options.Response > size(rawOriginal, 2)
         error('patworks:validation:InvalidResponse', ...
             'MODEL returned %d-by-%d predictions for %d rows; Response=%d is not available.', ...
@@ -242,7 +243,8 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
     if ~all(required)
         probe = X;
         probe(:, ~required) = X(:, ~required) + 1 + abs(X(:, ~required));
-        probed = double(predictRows(fittedModel, probe, options.Metadata));
+        probed = double(patworks.internal.callWithMetadata( ...
+            fittedModel, 'predict', {probe}, options.Metadata));
         tolerance = 1e-9 * max(1, max(abs(rawOriginal), [], 'all'));
         if ~isequal(size(probed), size(rawOriginal)) || max(abs(probed - rawOriginal), [], 'all') > tolerance
             error('patworks:validation:RequiredChannelsInfluence', ...
@@ -311,7 +313,8 @@ function result = challengeModel(fittedModel, X, disturbance, severity, options)
                 Xs = Xs + options.NoiseSD * ...
                     randn(patworks.internal.mcStreams(options.Seed, 2 * r - 1), N, P);
             end
-            prediction = double(predictRows(fittedModel, Xs, options.Metadata));
+            prediction = double(patworks.internal.callWithMetadata( ...
+                fittedModel, 'predict', {Xs}, options.Metadata));
             challenged(:, k, r) = prediction(:, options.Response);
             if diagnosticsAvailable
                 T2(:, k, r) = detectors{1}.predictResiduals(Xs, Metadata=options.Metadata);
@@ -844,28 +847,4 @@ function value = fingerprint(X)
     % same order, different for almost any other data.
     weights = reshape(1:numel(X), size(X)) / numel(X);
     value = [size(X), sum(X, 'all'), sum(X .^ 2, 'all'), sum(X .* weights, 'all')];
-end
-
-function out = predictRows(model, X, metadata)
-    if isempty(fieldnames(metadata))
-        out = model.predict(X);
-        return
-    end
-    try
-        out = model.predict(X, Metadata=metadata);
-    catch problem
-        % Only a model whose predict takes no Metadata option is retried
-        % without it; any other error is the caller's to see.
-        if ~rejectsOptions(problem)
-            rethrow(problem);
-        end
-        out = model.predict(X);
-    end
-end
-
-function tf = rejectsOptions(problem)
-    identifier = string(problem.identifier);
-    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
-        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
-        "InvalidParameter"]);
 end

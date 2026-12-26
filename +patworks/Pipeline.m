@@ -209,16 +209,8 @@ classdef Pipeline < patworks.Transformer
                 if isempty(y)
                     data = finalStep.diagnostics(Xt, metaArgs{:});
                 else
-                    try
-                        data = finalStep.diagnostics(Xt, y, metaArgs{:});
-                    catch problem
-                        % Retry without Metadata only for a final model whose
-                        % diagnostics takes no name-value options.
-                        if isempty(metaArgs) || ~rejectsOptions(problem)
-                            rethrow(problem);
-                        end
-                        data = finalStep.diagnostics(Xt, y);
-                    end
+                    data = patworks.internal.callWithMetadata( ...
+                        finalStep, 'diagnostics', {Xt, y}, metadata);
                 end
             else
                 prediction = finalStep.predict(Xt, metaArgs{:});
@@ -534,13 +526,6 @@ function width = responseWidth(step)
     if ~(isscalar(width) && isnumeric(width))
         width = NaN;
     end
-end
-
-function tf = rejectsOptions(problem)
-    identifier = string(problem.identifier);
-    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
-        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
-        "InvalidParameter"]);
 end
 
 function metadata = applyStepMetadata(step, metadata)

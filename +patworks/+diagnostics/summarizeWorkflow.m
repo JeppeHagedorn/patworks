@@ -223,7 +223,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
     warningsList = repmat(struct('Code',"",'Severity',"",'Message',"",'Remediation',""), 0, 1);
 
     if ~isUnsupervised && ~isempty(YTrain)
-        yPredCal = callPredict(model, XTrain, meta);
+        yPredCal = patworks.internal.callWithMetadata(model, 'predict', {XTrain}, meta);
         if isClassification
             accCal = patworks.metrics.evaluate(YTrain, yPredCal, Metric="accuracy");
             balCal = patworks.metrics.evaluate(YTrain, yPredCal, Metric="balancedAccuracy");
@@ -270,7 +270,7 @@ function [summary, jsonText] = summarizeWorkflow(model, XTrain, YTrain, options)
 
     hasTest = (nTest > 0) && ~isempty(options.YTest) && ~isUnsupervised;
     if hasTest
-        yPredTe = callPredict(model, XTest, meta);
+        yPredTe = patworks.internal.callWithMetadata(model, 'predict', {XTest}, meta);
         if isClassification
             accTe = patworks.metrics.evaluate(options.YTest, yPredTe, Metric="accuracy");
             balTe = patworks.metrics.evaluate(options.YTest, yPredTe, Metric="balancedAccuracy");
@@ -398,31 +398,6 @@ function task = resolveTask(isUnsup, isClass)
     else
         task = "regression";
     end
-end
-
-function out = callPredict(model, X, meta)
-    if isempty(fieldnames(meta))
-        out = model.predict(X);
-        return
-    end
-    try
-        out = model.predict(X, Metadata=meta);
-    catch problem
-        % Only a model whose predict takes no Metadata option is retried
-        % without it; any other error is the caller's to see.
-        if ~rejectsOptions(problem)
-            rethrow(problem);
-        end
-        out = model.predict(X);
-    end
-end
-
-function tf = rejectsOptions(problem)
-    % As Pipeline: predict does not accept the Metadata name-value option.
-    identifier = string(problem.identifier);
-    tf = any(identifier == ["MATLAB:TooManyInputs", "MATLAB:maxrhs"]) || ...
-        contains(identifier, ["NameValue", "nameValue", "UnrecognizedParameter", ...
-        "InvalidParameter"]);
 end
 
 function m = regressionMetricsSummary(yTrue, yPred, label)
