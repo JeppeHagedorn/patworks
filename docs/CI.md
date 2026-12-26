@@ -14,7 +14,7 @@ rule that matters most: a change is verified only when a gate run (on CI, or
 | --- | --- | --- |
 | Local current path | You changed code and have MATLAB | `ciValidate(Profile="local")` |
 | Local base path | You want to check behaviour without the optional toolboxes on the path | `ciValidate(Profile="local-base", Mode="base-path")` |
-| Hosted CI | Every push and pull request; optional-toolbox profiles on demand | automatic; **Actions > PATworks MATLAB > Run workflow** for the extra profiles |
+| Hosted CI | Every push and pull request; optional-toolbox profiles on demand | automatic; a [commit-message flag](#commit-message-flags) or **Actions > PATworks MATLAB > Run workflow** for the extra profiles |
 | Quick test run | Iterating on one area | `runtests("tests/<Name>Test.m")`, `runPATworksTests` |
 | GUI fast lane | Pushes to `claude/gui-*` branches (app windows) | automatic: Ubuntu only, `ciValidate(Tests="app")`; put `[full-ci]` in the head commit message for the full suite |
 
@@ -22,7 +22,8 @@ The fast lane still analyses every source file but runs only the app test
 classes (`tests/App*Test.m`, `CurationTest`, `GuiIndependenceTest`) and checks
 only the `app` coverage floor, plus the app gallery job. It is for iterating
 on a GUI branch; `main` only ever moves to a commit whose **full** run passed
-(a `[full-ci]` push, a manual run of the workflow, or any other branch).
+(a push with `[full-ci]` or another flag that implies it, a manual run of the
+workflow, or any other branch).
 External contributors open a pull request, which always gets the full run;
 see [CONTRIBUTING](../CONTRIBUTING.md#commits-and-pull-requests).
 
@@ -125,16 +126,16 @@ each profile has its own folder.
 The workflow runs **R2026b on Windows 2022 and Ubuntu 24.04** with the
 base-path profile on every push and pull request, each split into three
 test shards ([Shards](#shards)); a shard job may run for 120 minutes.
-Manual dispatch
-(`workflow_dispatch`) can add the latest stable release and the optional
-products:
+Manual dispatch (`workflow_dispatch`) can add the latest stable release and
+the optional products; a push selects the products with a
+[commit-message flag](#commit-message-flags):
 
-| Selected products | Profiles per OS and release |
-| --- | --- |
-| Neither | base |
-| PCT | base, pct |
-| Statistics | base, statistics |
-| Both | base, pct, statistics, pct-statistics |
+| Selected products | Flag of a push | Profiles per OS and release | Test jobs |
+| --- | --- | --- | --- |
+| Neither | none | base | 6 |
+| PCT | (dispatch only) | base, pct | 12 |
+| Statistics | `[statistics]` | base, statistics | 12 |
+| Both | `[toolboxes]` | base, pct, statistics, pct-statistics | 24 |
 
 Optional-product profiles require their products to be callable and
 licensed, and are sharded like the base profile. Every shard runs its part
@@ -156,6 +157,34 @@ head commit message contains `[package]`. On every other push
 (`buildUtilities/tbxManifest.m`) against the tree: allowlisted files exist,
 runtime resources, `doc/html` and the skill are listed, and `docs/design`,
 `docs/history`, `tests` and `tools` are not.
+
+### Commit-message flags
+
+A push can ask for more than the default run by naming a flag, anywhere in
+the message of its **head** commit (the last commit pushed), exactly as
+written here. Flags can be combined.
+
+| Flag | Adds | Full suite on `claude/gui-*` |
+| --- | --- | --- |
+| `[full-ci]` | nothing on other branches, whose runs are always full | yes |
+| `[statistics]` | the `statistics` profile (6 more shard jobs) | yes |
+| `[toolboxes]` | the `pct`, `statistics` and `pct-statistics` profiles (18 more shard jobs) | yes |
+| `[seed-sweep]` | the `seed-sweep` job: `seedSweep(Offsets=0:19)`, as in the [weekly run](#weekly-robustness-run) | yes |
+| `[package]` | the `package` job | no |
+| `[gallery]` | the `gallery` job (help examples of `patworks.plot`) | no |
+
+- Pull requests ignore every flag. Tags ignore the first four: a version tag
+  runs the base profiles, `package` and `attach`, whatever the message of the
+  tagged commit says.
+- The coverage, `package` and `attach` jobs wait for every shard of every
+  profile in the run. With `[toolboxes] [package]` the package is therefore
+  built only after all 24 shard jobs pass, and an optional profile that fails
+  stops it. No job waits for the seed sweep, but the run fails when it fails.
+- GitHub limits how many jobs run at once, so a `[toolboxes]` run takes
+  longer than a default one. Use `[statistics]` when the change needs only
+  the Statistics and Machine Learning Toolbox.
+- Do not write a flag in brackets in a commit message that only talks about
+  it: the workflow cannot tell the difference.
 
 ## Shards
 
@@ -320,6 +349,11 @@ A second workflow (`.github/workflows/weekly.yml`) runs every Monday at
   `RandStream('mt19937ar','Seed',testSupport.seed(N))`; the offset is 0
   unless the variable is set, so ordinary runs see the usual numbers. The
   summary is uploaded as `artifacts/seed-sweep/summary.json`.
+
+A push starts the same profiles with `[toolboxes]` and the same sweep with
+`[seed-sweep]` in its head commit message
+([Commit-message flags](#commit-message-flags)); those profiles run in shards.
+To run the sweep in MATLAB:
 
 ```matlab
 addpath('tools')
