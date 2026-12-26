@@ -1004,7 +1004,9 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                     (string(fields.ColorBy) == "cohort" || ~isempty(obj.ColorValues))
                 obj.ColorBy = string(fields.ColorBy);
             end
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            % The marked spectrum is a row number: on other data it would
+            % mark another spectrum.
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
                 obj.Highlighted = fields.Highlighted;
             end

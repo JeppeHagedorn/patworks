@@ -885,6 +885,23 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyTrue(any(texts == "Spectra before or after the selected step"));
         end
 
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked spectrum is a row number: a Restore takes it back
+            % on the same data only.
+            cal = patworks.datasets.load("beer").role("calibration");
+            app = testCase.launch(cal, Steps="SNV");
+            app.highlightSpectrum(5);
+            restore = app.result().Restore;
+            other = testCase.launch(cal.rows([1 3:40]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual([other.Steps.Name], "SNV");
+            testCase.verifyEqual(other.Highlighted, 0);
+            testCase.verifyEmpty(other.Views.Raw.Highlighted);
+            same = testCase.launch(cal, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+        end
+
         function beforeAndAfterTheSelectedStep(testCase)
             [X, ~, ~] = exampleSpectra();
             app = testCase.launch(X, Steps=["SNV", "SavGol"]);
