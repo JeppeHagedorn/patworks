@@ -161,6 +161,10 @@ function name = selectorName(step, short, axisValues, units)
             name = rangeName(step, @axisText, char(8211), unitText(units));
             return
         end
+        if any(fix([step.Start step.End]) ~= [step.Start step.End])
+            name = rangeName(step, @string, ":", "");   % not indices: fit rejects them
+            return
+        end
         first = 1;
         if ~isempty(step.Start)
             first = max(step.Start, 1);
