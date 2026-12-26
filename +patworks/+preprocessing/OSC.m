@@ -8,7 +8,9 @@ classdef OSC < patworks.Transformer
     %   DirectOrthogonalization are alternatives.
     %
     %   Options:
-    %       NumComponents - components removed (default 2)
+    %       NumComponents - components removed (default 2); at most the rank
+    %                       of the part of X orthogonal to the response, else
+    %                       patworks:preprocessing:ZeroNorm
     %       Method        - "wold" (default; Wold et al. 1998), "sjoblom"
     %                       (Sjoblom et al. 1998) or "fearn" (Fearn 2000,
     %                       not iterative)
@@ -205,9 +207,20 @@ classdef OSC < patworks.Transformer
             W = X.' * Y;
             inverse = patworks.decomposition.internal.pseudoInverse(W.' * W);
             Z = X - (X * W) * (inverse * W.');
-            [~, ~, directions] = patworks.decomposition.internal.svdParts(Z);
-            count = min(obj.NumComponents, size(directions, 2));
-            weights = directions(:, 1:count);
+            [~, singular, directions] = patworks.decomposition.internal.svdParts(Z);
+            % The score of direction k is X*v_k = Z*v_k, of norm singular(k),
+            % so the limit of the score check below decides how many
+            % directions exist. Beyond the rank of Z they are rounding noise
+            % that need not be orthogonal to the response, and their scores
+            % X*v_k can pass that check.
+            total = sum(X.^2, 'all');
+            available = nnz(singular.^2 > 1e-12 * total);
+            if obj.NumComponents > available
+                error('patworks:preprocessing:ZeroNorm', ...
+                    ['Only %d component(s) of X are orthogonal to the response; ' ...
+                    'use fewer components.'], available);
+            end
+            weights = directions(:, 1:obj.NumComponents);
             weightNorms = sqrt(sum(weights.^2, 1));
             if any(abs(weightNorms) <= 1e-8)
                 error('patworks:preprocessing:ZeroNorm', ...
@@ -216,7 +229,7 @@ classdef OSC < patworks.Transformer
             weights = weights ./ weightNorms;
             scores = X * weights;
             scoreGram = scores.' * scores;
-            if any(diag(scoreGram) <= 1e-12 * sum(X.^2, 'all'))
+            if any(diag(scoreGram) <= 1e-12 * total)
                 error('patworks:preprocessing:ZeroNorm', ...
                     'Fearn method encountered a zero-norm score vector.');
             end
