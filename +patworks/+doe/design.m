@@ -388,7 +388,12 @@ function plan=design(schema,options)
         error('patworks:doe:Blocks','Blocks requires one finite/nonmissing label per standard-order run.');
     end
     blocks=reshape(blocks,[],1);
-    hard=string(options.HardToChange);
+    hard=options.HardToChange;
+    if ~(isstring(hard) || ischar(hard) || iscellstr(hard) || iscategorical(hard) || ...
+            isnumeric(hard) && isempty(hard))
+        error('patworks:doe:HardToChange','HardToChange must be a list of factor names.');
+    end
+    hard=reshape(string(hard),1,[]);
     if any(ismissing(hard)) || ~all(ismember(hard,schema.Names)) || numel(unique(hard))~=numel(hard)
         error('patworks:doe:HardToChange','Declare unique known hard-to-change factor names.');
     end
