@@ -157,10 +157,18 @@ classdef SpectralSpaceTransform < patworks.Transformer
             % A direction beyond the rank is rounding noise and would change
             % with the order of the standards.
             tolerance = max(max(size(combined))*eps(values(1)), 1e-12*values(1));
+            samples = size(combined, 1);
+            if obj.WithMean
+                % A computed mean of n values is wrong by up to n*eps(largest
+                % value), the same in every row: a false direction that scales
+                % with the raw offset, not with the centred data.
+                meanError = samples*[eps(max(abs(source), [], 1))./obj.SourceStd, ...
+                    eps(max(abs(X), [], 1))./obj.TargetStd];
+                tolerance = max(tolerance, sqrt(samples)*norm(meanError));
+            end
             available = nnz(values > tolerance);
             if obj.WithMean
-                % Rounding of the means can leave a value above the tolerance.
-                available = min(available, size(combined, 1) - 1);
+                available = min(available, samples - 1); % closed form after centring
             end
             if obj.NumComponents > available
                 error('patworks:adaptation:TooManyComponents', ...

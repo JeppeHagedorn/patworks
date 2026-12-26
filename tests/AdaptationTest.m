@@ -182,6 +182,16 @@ classdef AdaptationTest < matlab.unittest.TestCase
             supported = patworks.adaptation.SpectralSpaceTransform(NumComponents=4);
             testCase.verifySize(supported.fit(X, Metadata=metadata).P1, [4 30]);
 
+            % The same standards as a small variation on a large offset.
+            offset = struct('XSource', 1 + 1e-6*source);
+            for withStd = [false true]
+                template = patworks.adaptation.SpectralSpaceTransform(NumComponents=5, WithStd=withStd);
+                testCase.verifyError(@() template.fit(1 + 1e-6*X, Metadata=offset), ...
+                    'patworks:adaptation:TooManyComponents');
+                supported = patworks.adaptation.SpectralSpaceTransform(NumComponents=4, WithStd=withStd);
+                testCase.verifySize(supported.fit(1 + 1e-6*X, Metadata=offset).P1, [4 30]);
+            end
+
             % One latent signal: a second component does not exist.
             [X, source] = affineStandards();
             template = patworks.adaptation.SpectralSpaceTransform(NumComponents=2);
