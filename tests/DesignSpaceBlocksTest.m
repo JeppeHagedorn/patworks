@@ -1,7 +1,10 @@
 classdef DesignSpaceBlocksTest < matlab.unittest.TestCase
     %DesignSpaceBlocksTest - designSpaceMC in simulation blocks equals one draw of everything
     %   The reference forms every draw at once, grid points by simulations,
-    %   from the same random stream, as release 1.2.0 did.
+    %   from the same random stream, as release 1.2.0 did. For two responses
+    %   of one model, stored results of 1.2.0 are a second reference.
+    %
+    %   See also patworks.doe.designSpaceMC, testSupport.verifySpeedupReference
     properties (TestParameter)
         Mode = {'predictive', 'mean'}
     end
@@ -50,6 +53,11 @@ classdef DesignSpaceBlocksTest < matlab.unittest.TestCase
             marginal = reshape(ds.MarginalProbability, [], 2);
             t.verifyLessThan(min(marginal, [], 1), [0.05 0.05]);
             t.verifyGreaterThan(max(marginal, [], 1), [0.95 0.95]);
+        end
+
+        function jointResponsesMatchRelease120(t)
+            % Both modes: counts exactly, means and SDs to 1e-10.
+            testSupport.verifySpeedupReference(t, "DesignSpace");
         end
 
         function fewSimulationsFitInOneBlock(t)
