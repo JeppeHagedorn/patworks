@@ -113,7 +113,7 @@ classdef Audit121PlotBTest < matlab.unittest.TestCase
             card = cardText(h);
             testCase.verifyTrue(contains(card, "RMSECV 0.33"));
             testCase.verifyTrue(contains(card, "with NumComponents = 4"));
-            testCase.verifyTrue(contains(card, "Point drawn: best over NumComponents, RMSECV 0.3"));
+            testCase.verifyTrue(endsWith(card, "Point drawn: best over NumComponents, RMSECV 0.3"));
 
             % With both parameters drawn the chosen row is its own cell.
             full = patworks.plot.tuning(result, Visible="off");
