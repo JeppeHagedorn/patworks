@@ -21,7 +21,9 @@ function [rotated, R, history, information] = orthomax(input, options)
     %
     %   Notes:
     %       Rotated columns are ordered by sum of squared loadings, with the
-    %       sign that makes the large loadings positive.
+    %       sign that makes the large loadings positive. Columns with equal
+    %       sums of squares (to 10 digits; always the case for PCA and PCR
+    %       loadings) keep the order of the unrotated components.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -115,7 +117,14 @@ function [rotated, R, history, information] = orthomax(input, options)
     end
 
     rotated = original * R;
-    [~, order] = sort(sum((rotated / scale).^2, 1), 'descend');
+    % Orthonormal loadings (PCA, PCR) stay orthonormal: every column has the
+    % same sum of squares up to rounding. Compare 10 digits, so that the
+    % stable sort keeps the component order instead of sorting the rounding.
+    key = sum((rotated / scale).^2, 1);
+    if max(key) > 0
+        key = round(key / max(key), 10);
+    end
+    [~, order] = sort(key, 'descend');
     signs = sign(sum((rotated(:, order) / scale).^3, 1));
     signs(signs == 0) = 1;
     R = R(:, order) .* signs;
