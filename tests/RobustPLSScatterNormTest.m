@@ -2,8 +2,9 @@ classdef RobustPLSScatterNormTest < matlab.unittest.TestCase
     %RobustPLSScatterNormTest - Scatter norms in patworks.internal.robust.rsimpls
     %   rsimpls compares its cross-covariance and score variances with
     %   2-norms of the robust (or classical) scatter of [X Y]. These norms
-    %   only set stopping thresholds, so taking them once per fit changes
-    %   neither the fit nor when it stops.
+    %   only set stopping thresholds, so taking them once per fit, and from
+    %   a factor of the scatter for wide data, changes neither the fit nor
+    %   when it stops.
     methods (TestClassSetup)
         function project(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
@@ -37,6 +38,50 @@ classdef RobustPLSScatterNormTest < matlab.unittest.TestCase
             testCase.verifyError(@() fit(patworks.regression.RobustPLS( ...
                 NumComponents=2, Alpha=1), X, Y), 'patworks:robust:NoPredictiveCovariance');
         end
+
+        function normsUsedEqualTheMatrixNorms(testCase)
+            % The two norms the fit used against norm() of a scatter built
+            % here: cov([X Y]) for Alpha = 1 and the scatter of the joint
+            % ROBPCA, from a second stream at the same seed, otherwise.
+            % Rows and variables cover the factor (fewer factor columns
+            % than variables) and the matrix form, and both ROBPCA routes.
+            numComponents = 3;
+            k0 = 5;
+            cutoff = 0.975;
+            numTrials = 60;
+            for sizes = [30 30 60; 12 60 8]
+                n = sizes(1);
+                p = sizes(2);
+                [X, Y] = latentData(n, p);
+                for alpha = [0.75 1]
+                    label = sprintf('%d x %d, alpha %g', n, p, alpha);
+                    [~, norms] = patworks.internal.robust.rsimpls(X, Y, numComponents, k0, ...
+                        alpha, cutoff, numTrials, RandStream('mt19937ar', 'Seed', 7));
+                    if alpha < 1
+                        model = patworks.internal.robust.robpca([X, Y], k0, alpha, cutoff, ...
+                            numTrials, true, RandStream('mt19937ar', 'Seed', 7));
+                        S = model.Loadings * (model.Eigenvalues .* model.Loadings.');
+                    else
+                        S = cov([X, Y]);
+                    end
+                    S = (S + S.') / 2;
+                    testCase.verifyEqual(norms.Sxx, norm(S(1:p, 1:p)), label, RelTol=1e-13);
+                    testCase.verifyEqual(norms.Scatter, norm(S), label, RelTol=1e-13);
+                    % The two differ, so neither can stand in for the other.
+                    testCase.verifyGreaterThan(norms.Scatter, (1 + 1e-6) * norms.Sxx, label);
+                end
+            end
+        end
+
+        function factorNormEqualsTheMatrixNorm(testCase)
+            F = randn(RandStream('mt19937ar', 'Seed', 11), 60, 5) .* [5 3 1 0.1 1e-6];
+            testCase.verifyEqual(patworks.internal.robust.factorNormSquared(F), ...
+                norm(F * F.'), RelTol=1e-13);
+            testCase.verifyEqual(patworks.internal.robust.factorNormSquared(F.'), ...
+                norm(F.' * F), RelTol=1e-13);
+            testCase.verifyEqual(patworks.internal.robust.factorNormSquared(zeros(60, 0)), 0);
+            testCase.verifyEqual(patworks.internal.robust.factorNormSquared(zeros(4, 2)), 0);
+        end
     end
 end
 
@@ -53,4 +98,12 @@ end
 function [X, Q] = projectorSpectra()
     Q = sinusoids(300);
     X = sinusoids(40) * Q.';
+end
+
+function [X, Y] = latentData(n, p)
+    % Four latent variables with noise: full centred rank, two responses.
+    stream = RandStream('mt19937ar', 'Seed', 3100 + p);
+    T = randn(stream, n, 4) .* [4 3 2 1];
+    X = T * randn(stream, 4, p) + 0.1 * randn(stream, n, p);
+    Y = T * randn(stream, 4, 2) + 0.1 * randn(stream, n, 2);
 end
