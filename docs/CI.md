@@ -183,6 +183,10 @@ written here. Flags can be combined.
 - GitHub limits how many jobs run at once, so a `[toolboxes]` run takes
   longer than a default one. Use `[statistics]` when the change needs only
   the Statistics and Machine Learning Toolbox.
+- A flag stays with its commit: fast-forwarding `main` to a flagged commit is a
+  new push, so the flagged jobs run again there, and a failing seed sweep
+  fails that run of `main` too. When one run is enough, put `[toolboxes]` or
+  `[seed-sweep]` on a commit that will not itself land on `main`.
 - Do not write a flag in brackets in a commit message that only talks about
   it: the workflow cannot tell the difference.
 
