@@ -30,8 +30,10 @@ function noise = estimateDetectorNoise(X, options)
     %                          (gamma GLM, iteratively reweighted, weights
     %                          from the variance of a variance estimate),
     %                          excluding points in the far chi-square tail
-    %                          (cosmic rays); checks for multiplicative
-    %                          noise (curvature and acquisition scale)
+    %                          (cosmic rays) and points whose fitted
+    %                          variance is not positive; checks for
+    %                          multiplicative noise (curvature and
+    %                          acquisition scale)
     %
     %   Options:
     %       Method          - "darks" or "photonTransfer" (default "darks")
@@ -77,7 +79,11 @@ function noise = estimateDetectorNoise(X, options)
     %                         Gaussian channels), ChannelVarianceSD, Min/Max
     %       Fit             - photonTransfer: Coefficients, CoefficientNames,
     %                         CoefficientSE, Dispersion (Pearson; about 1),
-    %                         Alpha, NumExcluded, Iterations, Converged
+    %                         Alpha, NumExcluded, Iterations, Converged,
+    %                         LevelNoiseBiasBound (first-order upper bound
+    %                         on the bias, estimate minus truth, of each
+    %                         coefficient from the noise of the group
+    %                         means; see Notes)
     %       Curvature       - photonTransfer: Coefficient of Level^2, SE,
     %                         ZScore, Significant (ZScore > 3), RelativeEffect
     %       ScaleCheck      - photonTransfer: per-row relative Scales against
@@ -86,7 +92,7 @@ function noise = estimateDetectorNoise(X, options)
     %       Assumptions, Warnings - text; warnings start with a code
     %                         (Curvature, ScaleVariation, GainNotPositive,
     %                         GainUncertain, ReadVarianceNegative,
-    %                         ManyExcluded, NotConverged)
+    %                         LevelNoise, ManyExcluded, NotConverged)
     %       Threshold, SaturationLevel
     %
     %   Notes:
@@ -106,6 +112,23 @@ function noise = estimateDetectorNoise(X, options)
     %       Standard errors are asymptotic (Fisher information times the
     %       Pearson dispersion). Design: docs/design/COSMIC_RAY_REMOVAL.md.
     %
+    %       The levels are group means and carry noise themselves. With few
+    %       acquisitions per group the fitted read variance is therefore
+    %       biased high and the gain low, and more channels do not help.
+    %       Fit.LevelNoiseBiasBound is the first-order size of that bias for
+    %       Poisson shot noise when the whole read variance is symmetric
+    %       noise (read noise, quantization); when a share f of it is
+    %       dark-current shot noise the bias is (1 - f) times the value. The
+    %       estimates are not corrected. A LevelNoise warning is given when
+    %       the bound exceeds one standard error; more acquisitions per group
+    %       or ReadVariance from darks reduce the bias. The bound is NaN when
+    %       the fit did not converge or the gain or fitted read variance is
+    %       not positive.
+    %       With two acquisitions per group and read noise near the
+    %       quantization step the fit can still fail
+    %       (patworks:preprocessing:DetectorNoiseLevels) or give a negative
+    %       read variance (ReadVarianceNegative).
+    %
     %   Example:
     %       rng(1);
     %       p = 400; gain = 2.5; readSD = 4;          % counts/electron, counts
@@ -124,6 +147,12 @@ function noise = estimateDetectorNoise(X, options)
     %         Bellingham. doi:10.1117/3.725073
     %       McCullagh P, Nelder JA (1989). Generalized Linear Models, 2nd
     %         ed. Chapman & Hall (gamma family, Pearson dispersion).
+    %       Stefanski LA (1985). The effects of measurement error on
+    %         parameter estimation. Biometrika 72:583-592.
+    %         doi:10.1093/biomet/72.3.583
+    %       Carroll RJ, Ruppert D, Stefanski LA, Crainiceanu CM (2006).
+    %         Measurement Error in Nonlinear Models, 2nd ed. Chapman &
+    %         Hall/CRC (first-order bias from noisy levels).
     %       EMVA Standard 1288, release 4.0 (2021): system gain K, dark noise.
     %
     %   See also removeCosmicRays, patworks.SpectralData
@@ -387,6 +416,7 @@ function noise = transferEstimate(X, opts)
     curvature = struct('Coefficient', q, 'SE', qSE, 'ZScore', z, 'Significant', z > 3, ...
         'RelativeEffect', q * top^2 / (quadraticR + quadraticG * top));
     check = scaleCheck(Y, groupOf, numGroups, linear.Include, linear.Mu, p);
+    biasBound = levelNoiseBound(L, nu, linear, fixed);
     excludedPoints = usable & ~linear.Include;
 
     warnings = strings(0, 1);
@@ -411,6 +441,9 @@ function noise = transferEstimate(X, opts)
     if rv < 0
         warnings(end + 1, 1) = "ReadVarianceNegative: the fitted intercept is negative; " + ...
             "add a low-signal group or fix ReadVariance from darks.";
+    end
+    if any(abs(biasBound) > reshape(linear.SE, 1, []))
+        warnings(end + 1, 1) = levelNoiseWarning(biasBound, nu(usable) + 1, fixed);
     end
     if nnz(excludedPoints) > 0.05 * nnz(usable)
         warnings(end + 1, 1) = sprintf(['ManyExcluded: %d of %d points are outliers of the ' ...
@@ -437,7 +470,8 @@ function noise = transferEstimate(X, opts)
     noise.Fit = struct('Coefficients', reshape(linear.Beta, 1, []), 'CoefficientNames', names, ...
         'CoefficientSE', reshape(linear.SE, 1, []), 'Dispersion', linear.Dispersion, ...
         'Alpha', linear.Alpha, 'NumExcluded', nnz(excludedPoints), ...
-        'Iterations', linear.Iterations, 'Converged', linear.Converged);
+        'Iterations', linear.Iterations, 'Converged', linear.Converged, ...
+        'LevelNoiseBiasBound', biasBound);
     noise.Curvature = curvature;
     noise.ScaleCheck = check;
     noise.Assumptions = [
@@ -492,28 +526,20 @@ function fit = transferFit(L, v, nu, usable, degree, fixed, fixedR, threshold)
     beta = [startBeta; zeros(numel(powers) - numel(startBeta), 1)];
 
     tiny = max(1e-9 * median(u(usable)), realmin);
-    include = [];
-    converged = false;
-    for iteration = 1:200
-        mu = max(D * beta + offset, tiny);
-        tail = gammainc(nu .* v ./ (2 * mu), nu / 2, 'upper');
-        newInclude = usable & tail >= alpha;
-        w = nu ./ (2 * mu .^ 2);
-        sw = sqrt(w(newInclude));
-        A = sw .* D(newInclude, :);
-        if nnz(newInclude) <= numel(powers) || rcond(A.' * A) < 1e-12
-            error('patworks:preprocessing:DetectorNoiseLevels', ...
-                'Too few points or levels remain to fit the noise model.');
-        end
-        betaNew = A \ (sw .* y(newInclude));
-        done = isequal(include, newInclude) && ...
-            max(abs(betaNew - beta)) <= 1e-12 * max(1, max(abs(beta)));
-        include = newInclude;
-        beta = betaNew;
-        if done
-            converged = true;
-            break
-        end
+    [beta, include, iteration, converged, ok] = reweightedFit(D, y, v, nu, usable, offset, ...
+        beta, tiny, alpha);
+    if ~ok && ~fixed && startBeta(1) < 0
+        % The first start had a negative intercept, so its variances at low
+        % levels were not positive: one restart from the line through the
+        % origin and the bin medians.
+        origin = zeros(numel(powers), 1);
+        origin(2) = (tb.' * ub) / (tb.' * tb);
+        [beta, include, iteration, converged, ok] = reweightedFit(D, y, v, nu, usable, offset, ...
+            origin, tiny, alpha);
+    end
+    if ~ok
+        error('patworks:preprocessing:DetectorNoiseLevels', ...
+            'Too few points or levels remain to fit the noise model.');
     end
 
     mu = max(D * beta + offset, tiny);
@@ -528,6 +554,98 @@ function fit = transferFit(L, v, nu, usable, degree, fixed, fixedR, threshold)
     fit = struct('Beta', beta ./ unscale, 'SE', sqrt(diag(covariance)) ./ unscale, ...
         'Include', include, 'Mu', mu, 'Dispersion', dispersion, 'Alpha', alpha, ...
         'ResidualDegreesOfFreedom', dfResidual, 'Iterations', iteration, 'Converged', converged);
+end
+
+function [beta, include, iteration, converged, ok] = reweightedFit(D, y, v, nu, usable, offset, ...
+        beta, tiny, alpha)
+    % Iteratively reweighted least squares from the start BETA. A point is
+    % left out of an iteration when its variance estimate lies in the far
+    % chi-square tail, or when its fitted variance is not positive: clamped
+    % to TINY it would get a weight that overrules all other points. OK is
+    % false when too few points or levels remain to solve for BETA.
+    include = [];
+    converged = false;
+    ok = false;
+    for iteration = 1:200
+        fitted = D * beta + offset;
+        mu = max(fitted, tiny);
+        tail = gammainc(nu .* v ./ (2 * mu), nu / 2, 'upper');
+        newInclude = usable & tail >= alpha & fitted > tiny;
+        w = nu ./ (2 * mu .^ 2);
+        sw = sqrt(w(newInclude));
+        A = sw .* D(newInclude, :);
+        if nnz(newInclude) <= size(D, 2) || rcond(A.' * A) < 1e-12
+            return
+        end
+        betaNew = A \ (sw .* y(newInclude));
+        done = isequal(include, newInclude) && ...
+            max(abs(betaNew - beta)) <= 1e-12 * max(1, max(abs(beta)));
+        include = newInclude;
+        beta = betaNew;
+        if done
+            converged = true;
+            break
+        end
+    end
+    ok = true;
+end
+
+function bound = levelNoiseBound(L, nu, fit, fixed)
+    % First-order bias of the linear fit from the noise of the levels.
+    % A level is the mean of m = nu + 1 acquisitions with variance mu/m and
+    % covariance k3/m with the variance estimate (k3: third cumulant of one
+    % acquisition). Expanding the estimating function w*(v - mu)*d, d the
+    % design row and d' its derivative with respect to the level, gives
+    %     bias = inv(sum(w*d*d.')) * sum((w/m)*(k3 - G*mu)*(d' - 2*G/mu*d)).
+    % With k3 = G^2*L (Poisson photoelectrons, all other noise symmetric)
+    % this is an upper bound: dark-current shot noise adds to k3.
+    bound = NaN(1, numel(fit.Beta));
+    gain = fit.Beta(end);
+    if ~fit.Converged || ~(gain > 0) || (~fixed && ~(fit.Beta(1) > 0))
+        return
+    end
+    level = L(fit.Include);
+    mu = fit.Mu(fit.Include);
+    dof = nu(fit.Include);
+    w = dof ./ (2 * mu .^ 2);
+    scale = max(abs(level));
+    t = level / scale;
+    factor = w ./ (dof + 1) .* (gain^2 * max(level, 0) - gain * mu);
+    D = t;
+    score = factor .* (1 / scale - 2 * gain * t ./ mu);
+    unscale = scale;
+    if ~fixed
+        D = [ones(numel(t), 1), t];
+        score = [factor .* (-2 * gain ./ mu), score];
+        unscale = [1; scale];
+    end
+    A = sqrt(w) .* D;
+    M = A.' * A;
+    if ~(rcond(M) > 1e-12)
+        return
+    end
+    bound = reshape((M \ sum(score, 1).') ./ unscale, 1, []);
+end
+
+function text = levelNoiseWarning(bound, acquisitions, fixed)
+    fewest = min(acquisitions);
+    most = max(acquisitions);
+    count = sprintf('%d', fewest);
+    if most > fewest
+        count = sprintf('%d to %d', fewest, most);
+    end
+    if fixed
+        text = sprintf(['LevelNoise: with %s acquisitions per group the noise of the group ' ...
+            'means can bias the gain by up to about %+.3g, more than its standard error (the ' ...
+            'bias is smaller when part of the read variance is dark-current shot noise). ' ...
+            'Use more acquisitions per group.'], count, bound(1));
+    else
+        text = sprintf(['LevelNoise: with %s acquisitions per group the noise of the group ' ...
+            'means can bias the read variance by up to about %+.3g and the gain by up to ' ...
+            'about %+.3g; at least one exceeds its standard error (the bias is smaller when ' ...
+            'part of the read variance is dark-current shot noise). Use more acquisitions ' ...
+            'per group or fix ReadVariance from darks.'], count, bound(1), bound(2));
+    end
 end
 
 function check = scaleCheck(Y, groupOf, numGroups, include, mu, p)
