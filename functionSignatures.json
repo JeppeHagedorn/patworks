@@ -716,6 +716,31 @@
       {"name": "NJobs", "kind": "namevalue", "type": [["numeric"], ["choices={'auto'}"]]}
     ]
   },
+  "patworks.doe.design": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "Family", "kind": "namevalue", "type": [["choices={'full-factorial','fractional-factorial','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]]},
+      {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Replicates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CenterPoints", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "ForcedRuns", "kind": "namevalue", "type": ["table"]},
+      {"name": "Candidates", "kind": "namevalue", "type": ["table"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "PredictionRuns", "kind": "namevalue", "type": ["table"]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic'}"]]},
+      {"name": "Terms", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "CompositeType", "kind": "namevalue", "type": [["choices={'faced','inscribed'}"]]},
+      {"name": "MixtureDegree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumStarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "AvoidDuplicates", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "Randomize", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
   "patworks.doe.designSpaceMC": {
     "inputs": [
       {"name": "models", "kind": "required"},

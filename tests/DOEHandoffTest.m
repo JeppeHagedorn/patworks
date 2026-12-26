@@ -52,5 +52,25 @@ classdef DOEHandoffTest < matlab.unittest.TestCase
             testCase.verifyError(@() patworks.doe.exportPlan(plan,jsonFile), ...
                 'patworks:doe:FileExists');
         end
+        function fractionalFactorialPlanExportsItsConfoundingAsJson(testCase)
+            fixture=testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            schema=patworks.doe.FactorSchema(["Temperature","pH","Flow"], ...
+                Bounds=[20 80;4 8;1 5]);
+            plan=patworks.doe.design(schema,Family="fractional-factorial", ...
+                Generators="a b ab",Seed=2);
+            jsonFile=fullfile(fixture.Folder,'fraction.json');
+            patworks.doe.exportPlan(plan,jsonFile);
+            text=fileread(jsonFile); saved=jsondecode(text).Provenance;
+            testCase.assertClass(saved.Confounding,'struct');
+            testCase.verifySize(saved.Confounding,[6 1]);
+            testCase.verifyEqual(string(fieldnames(saved.Confounding)), ...
+                ["Term";"Generator";"Confounding"]);
+            testCase.verifyEqual(string(saved.Confounding(3).Confounding),"Flow + Temperature:pH");
+            testCase.verifyEqual(saved.Resolution,3);
+            testCase.verifyEqual(string(saved.Engine),"native:fractional-factorial");
+            testCase.verifyEqual(string(saved.DefiningRelation),"Temperature:pH:Flow");
+            % A relation of one word is still written as a list.
+            testCase.verifyNotEmpty(regexp(text,'"DefiningRelation":\s*\[','once'));
+        end
     end
 end
