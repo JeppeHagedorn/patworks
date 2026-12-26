@@ -79,7 +79,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                      (default: the shared default design)
     %       Model        - the unfitted model to cross-validate (default:
     %                      Recipe + the catalogue estimator with the fitted
-    %                      settings)
+    %                      settings, its KernelScale included when it was
+    %                      given as a number)
     %       Axis         - with a matrix X only: one coordinate per variable
     %       VariableName, FittedName, YName - names in the generated code
     %                      (default: the names of the variables you passed,
@@ -2101,8 +2102,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     "unfitted model as Model=.";
                 return
             end
-            estimator = C.build(entry, tuning, settings);
-            text = C.constructorText(entry, C.literal(tuning), settings);
+            % A second tuning parameter given as a number (KernelScale) is
+            % part of the fitted model; "auto" is chosen again in each fold.
+            second = {};
+            secondText = {};
+            if C.hasTuning2(entry, settings) && isprop(obj.Final, entry.Tuning2.Name)
+                value = obj.Final.(entry.Tuning2.Name);
+                if isnumeric(value) && isscalar(value) && isfinite(value)
+                    second = {double(value)};
+                    secondText = {C.literal(double(value))};
+                end
+            end
+            estimator = C.build(entry, tuning, settings, second{:});
+            text = C.constructorText(entry, C.literal(tuning), settings, secondText{:});
             if isempty(obj.Recipe)
                 if isa(obj.Fitted, 'patworks.Pipeline')
                     obj.Template = patworks.Pipeline({estimator});

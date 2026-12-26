@@ -486,6 +486,55 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
+        function defaultTemplateKeepsTheFittedKernelScale(testCase)
+            % Without Model= the cross-validation refits the fitted model:
+            % a KernelScale given as a number stays that number, "auto" is
+            % chosen again in every fold.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            given = patworks.regression.LSSVM(Gamma=100, KernelScale=3.2);
+            automatic = patworks.regression.LSSVM(Gamma=100);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            other = patworks.modelSelection.crossValidate(automatic, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.assertGreaterThan(abs(expected.Score - other.Score), 1e-6);
+            testCase.verifyEqual(r.CV.Score, expected.Score, RelTol=1e-12);
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, RelTol=1e-12);
+            testCase.verifySubstring(string(app.generateCode()), "KernelScale=3.2");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d, splits=splits));
+
+            fitted = fit(automatic, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            app.runCrossValidation();
+            testCase.verifyEqual(app.result().CV.Score, other.Score, RelTol=1e-12);
+            testCase.verifyFalse(contains(string(app.generateCode()), "KernelScale"));
+
+            iris = irisWithTest();
+            cal = iris.role("calibration");
+            y = string(cal.classLabels());
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            given = patworks.classification.SVMDA(Kernel="rbf", KernelScale=0.2, NJobs=1);
+            automatic = patworks.classification.SVMDA(Kernel="rbf", NJobs=1);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, iris, Splits=splits);
+            app.runCrossValidation();
+            r = app.result();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, ...
+                Scoring="accuracy", NJobs=1);
+            other = patworks.modelSelection.crossValidate(automatic, cal, y, Splits=splits, ...
+                Scoring="accuracy", NJobs=1);
+            testCase.assertNotEqual(expected.OutOfFoldPredictions, other.OutOfFoldPredictions);
+            testCase.verifyEqual(r.CV.Score, expected.Score, RelTol=1e-12);
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, expected.OutOfFoldPredictions);
+            testCase.verifySubstring(string(app.generateCode()), "KernelScale=0.2");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=iris, splits=splits));
+        end
+
         function aSchemaFirstPipelineHasEveryView(testCase)
             % A leading FeatureSchema fitted on data with axis units
             % requires them again: every view and explanation gets them. On
@@ -2522,6 +2571,7 @@ function out = runScript(code, inputs)
         inputs.data = []
         inputs.curation = []
         inputs.recipe = []
+        inputs.splits = []
         inputs.X = []
         inputs.y = []
     end
@@ -2531,6 +2581,7 @@ function out = runScript(code, inputs)
     data = inputs.data; %#ok<NASGU>
     curation = inputs.curation; %#ok<NASGU>
     recipe = inputs.recipe; %#ok<NASGU>
+    splits = inputs.splits; %#ok<NASGU>
     diagnostics = [];
     limits = [];
     cv = [];
