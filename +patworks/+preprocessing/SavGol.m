@@ -11,7 +11,8 @@ classdef SavGol < patworks.Transformer
     %   Options:
     %       Window      - window width in variables, >= 3 (default 3); odd when
     %                     Derivative = 0
-    %       PolyOrder   - polynomial degree, less than Window (default 1)
+    %       PolyOrder   - polynomial degree, less than Window (default 1);
+    %                     see Notes for very high orders
     %       Derivative  - derivative order (default 0 = smoothing); above
     %                     PolyOrder the output is all zeros
     %       PaddingMode - how the ends are handled: "nearest" (default),
@@ -27,6 +28,10 @@ classdef SavGol < patworks.Transformer
     %       With PaddingMode="interp", data shorter than Window are smoothed
     %       (Derivative = 0) with "nearest" padding instead; a derivative
     %       then raises patworks:preprocessing:WindowTooLong.
+    %       The polynomial is fitted on offsets scaled to [-1, 1], so long
+    %       windows keep full accuracy. A PolyOrder that double precision
+    %       cannot fit on the window (some orders above 22) raises
+    %       patworks:preprocessing:InvalidPolynomialOrder.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -60,6 +65,12 @@ classdef SavGol < patworks.Transformer
             if options.PolyOrder >= options.Window
                 error('patworks:preprocessing:InvalidPolynomialOrder', ...
                     'PolyOrder must be less than Window.');
+            end
+            if options.Derivative <= options.PolyOrder
+                % Raises InvalidPolynomialOrder here rather than at the first
+                % transform. A higher derivative is zero and needs no fit.
+                patworks.preprocessing.internal.savitzkyGolayDesign( ...
+                    double(options.Window), double(options.PolyOrder));
             end
             obj.Window = double(options.Window);
             obj.PolyOrder = double(options.PolyOrder);
