@@ -44,6 +44,9 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
     %       Starts - Explicit starts, a structure array with the fields
     %         HardGroup (one setting per whole plot) and Selected (one candidate
     %         per run). They replace NumStarts and Stream.
+    %       RankTolerance - Singular values of the candidate and decided rows up
+    %         to this one count as zero, for candidates whose rounding is larger
+    %         than that of the matrix itself (default: 0)
     %       MaxPasses - Largest number of passes over the design in each phase
     %         of one start (default: 100)
     %       Trace - Record every accepted move (default: false)
@@ -117,6 +120,7 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
         options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 10
         options.Stream (1,1) RandStream = RandStream('mt19937ar', 'Seed', 2300)
         options.Starts struct = struct([])
+        options.RankTolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 0
         options.MaxPasses (1,1) double {mustBeInteger, mustBePositive} = 100
         options.Trace (1,1) logical = false
     end
@@ -140,8 +144,9 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
     stacked = [candidateMatrix; fixed];
     numRows = size(stacked, 1);
     [~, R] = qr(stacked, "econ");
-    if size(R, 1) < numTerms || ...
-            min(abs(diag(R))) <= max(size(stacked))*eps(max(abs(diag(R))))
+    singular = svd(R);                      % those of the stacked rows
+    if size(R, 1) < numTerms || singular(end) <= ...
+            max(options.RankTolerance, max(size(stacked))*eps(singular(1)))
         error('patworks:doe:RankDeficient', ...
             'The candidate and fixed runs cannot estimate all %d model terms.', numTerms);
     end
@@ -265,7 +270,7 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
         'UsedRidge', usedRidge, ...
         'RidgeStarts', sum(usedRidge), ...
         'FailedStarts', sum(status == "failed"), ...
-        'CandidateCondition', cond(R), ...
+        'CandidateCondition', singular(1)/singular(end), ...
         'MomentRank', momentRank, ...
         'Tolerances', limits, ...
         'Trace', {traces});

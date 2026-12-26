@@ -338,6 +338,17 @@ classdef DOEStructuredEngineTest < matlab.unittest.TestCase
             problem.B = eye(7);
             testCase.verifyError(@() searchIn(problem, "d"), 'patworks:doe:RankDeficient');
         end
+        function rankToleranceDecidesTheRank(testCase)
+            % One factor, quadratic: the smallest singular value of the three
+            % candidate rows is sqrt((5-sqrt(17))/2) = 0.6622.
+            problem = gridProblem(1, 3, 0, "quadratic", [], [1 1 1 2 2 2]', "random", 1);
+            smallest = sqrt((5 - sqrt(17))/2);
+            [~, info] = searchIn(problem, "d", RankTolerance=.99*smallest);
+            testCase.verifyEqual(info.CandidateCondition, ...
+                sqrt((5 + sqrt(17))/2)/smallest, 'RelTol', 1e-12);
+            testCase.verifyError(@() searchIn(problem, "d", RankTolerance=1.01*smallest), ...
+                'patworks:doe:RankDeficient');
+        end
         function streamIsTheOnlyRandomSource(testCase)
             problem = gridProblem(2, 3, 1, "quadratic", repelem((1:4)', 3), [], "none", 1);
             before = rng;
