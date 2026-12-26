@@ -48,7 +48,9 @@ function assessment = assessMethodPerformance(study,options)
     %       Confidence          - level of the confidence intervals (default 0.95)
     %       Coverage            - fraction of future results inside prediction and
     %                             projected intervals (default 0.95)
-    %       PrecisionByLevel    - also estimate precision at each level (default false)
+    %       PrecisionByLevel    - also estimate precision at each assay level, and
+    %                             at each Level label of rows that have no
+    %                             reference value (default false)
     %       NumSimulations      - parametric bootstrap draws for the precision
     %                             SD intervals (default 200; 0 = point
     %                             estimates only; 1 is an error)
@@ -85,6 +87,11 @@ function assessment = assessMethodPerformance(study,options)
     %                       MaxDeparture, lack-of-fit F and p, Deming fit
     %       Precision     - SD with Lower/Upper per Scope; Components holds the
     %                       variance components
+    %       PrecisionByLevel - with the option: the Precision rows of each level,
+    %                       plus Reference and Level. Assay levels come first
+    %                       (Level is missing when one Reference carries several
+    %                       labels), then one block per Level label over its
+    %                       rows without a reference value (Reference is NaN)
     %       Sensitivity, SignalResponse, LowLevels, SystemChecks,
     %       SystemSuitability, Reports, Observations, Design (notes on
     %       confounded factors), Options
@@ -243,13 +250,25 @@ function [c,notes] = assessCondition(raw,reports,factors,name,options,interrupt)
     halfWidth = repmat(z*c.Precision.SD(selected),height(c.Levels),1);
     c.PrecisionByLevel = c.Precision([],:);
     c.PrecisionByLevel.Reference = zeros(0,1);
+    c.PrecisionByLevel.Level = strings(0,1);
     if options.PrecisionByLevel
         for k = 1:height(c.Levels)
             ref = c.Levels.Reference(k);
-            [~,p] = patworks.validation.internal.precisionStudy(raw(raw.Reference==ref,:),factors,name,options,interrupt);
-            p.Reference = repmat(ref,height(p),1);
+            rows = raw(raw.Reference==ref,:);
+            label = unique(rows.Level);
+            if ~isscalar(label), label = string(missing); end
+            p = levelPrecision(rows,ref,label,factors,name,options,interrupt);
             c.PrecisionByLevel = [c.PrecisionByLevel;p];
             halfWidth(k) = z*p.SD(selected);
+        end
+        % Material known by its Level label only (no reference value) has
+        % no row in Levels: its precision follows the assay levels.
+        unassayed = raw(isnan(raw.Reference) & ~ismissing(raw.Level),:);
+        labels = unique(unassayed.Level,'stable');
+        for k = 1:numel(labels)
+            p = levelPrecision(unassayed(unassayed.Level==labels(k),:),NaN,labels(k), ...
+                factors,name,options,interrupt);
+            c.PrecisionByLevel = [c.PrecisionByLevel;p];
         end
     end
     c.Levels.ProjectedLower = c.Levels.Bias-halfWidth;
@@ -258,6 +277,13 @@ function [c,notes] = assessCondition(raw,reports,factors,name,options,interrupt)
     [~,c.LowLevels] = patworks.validation.internal.agreementStudy(reports(reports.Role=="low-level",:),name,options);
     c.Criteria = performanceCriteria(c.Agreement,c.Levels,c.Precision,options);
     c.TestedLevels = testedLevels(c.Levels,c.Criteria);
+end
+
+function p = levelPrecision(rows,reference,label,factors,name,options,interrupt)
+    % The precision of one level's rows, named by its reference and label.
+    [~,p] = patworks.validation.internal.precisionStudy(rows,factors,name,options,interrupt);
+    p.Reference = repmat(reference,height(p),1);
+    p.Level = repmat(label,height(p),1);
 end
 
 function t = testedLevels(levels,criteria)

@@ -35,7 +35,7 @@ function result=writeModelReport(model,X,Y,options)
     %       documented model), ValidationReportFile (with CrossValidation)
     %
     %   Notes:
-    %       Any other model (PCR, MLR, PLSDA, PCA, SVR, ...) raises
+    %       Any other model (PCR, MLR, PLSDA, PCA, SVR, a rotated PLS, ...) raises
     %       patworks:validation:InvalidModel before anything is written; an
     %       unfitted model raises patworks:estimator:NotFitted.
     %       Spectra and the model object are not written; the validation
@@ -118,7 +118,7 @@ function result=exportModel(model,X,Y,options,output,published)
         'Scope',"Public fitted factors and preprocessing types; not full model serialization");
     description.XScale=estimator.XStd;description.YScale=estimator.YStd;
     summary=struct('Title',string(options.Title), ...
-        'CreatedUTC',string(datetime('now',TimeZone='UTC')), ...
+        'CreatedUTC',string(datetime('now',TimeZone='UTC',Format="yyyy-MM-dd'T'HH:mm:ss'Z'")), ...
         'MATLABVersion',string(version),'ModelRefitted',false, ...
         'Provenance',options.Provenance,'FeatureSchema',schema,'Splits',struct(), ...
         'MetricsNote',"Descriptive calibration and supplied held-out errors; no automatic cross-validation");
@@ -199,11 +199,7 @@ function requireContinuousPLS(model)
     while isa(estimator,'patworks.Pipeline') && ~isempty(estimator.Steps)
         estimator=estimator.Steps{end};
     end
-    isPLS=isobject(estimator) && isscalar(estimator) && ...
-        patworks.outliers.internal.modelKind(estimator)=="pls" && ...
-        ~isa(estimator,'patworks.classification.PLSDA') && ...
-        ~(isa(estimator,'patworks.decomposition.RotatedPredictor') && estimator.BaseKind=="plsda");
-    if ~isPLS
+    if ~isscalar(estimator) || ~isContinuousPLS(estimator)
         error('patworks:validation:InvalidModel', ...
             ['writeModelReport needs a fitted continuous PLS model (patworks.regression.PLS) ' ...
             'or a Pipeline ending in one; got %s. For other models use writeValidationReport ' ...
@@ -213,6 +209,12 @@ function requireContinuousPLS(model)
         error('patworks:estimator:NotFitted','writeModelReport needs a fitted model.');
     end
 end
+function tf=isContinuousPLS(estimator)
+    % A RotatedPredictor of a PLS is not a PLS: it has no XMean, YMean,
+    % XStd or YStd to document.
+    tf=isa(estimator,'patworks.regression.PLS') && ...
+        ~isa(estimator,'patworks.classification.PLSDA');
+end
 function [estimator,prefix,splits]=reportSplits(model,X,Y,options)
     % The fitted PLS, its fitted preprocessing prefix, and the calibration
     % ("train") and optional test split with their predictions. Predictions
@@ -221,9 +223,7 @@ function [estimator,prefix,splits]=reportSplits(model,X,Y,options)
     % report stopped building an inspector, so the reported numbers are
     % unchanged. Nothing is refitted.
     [estimator,prefix]=patworks.outliers.internal.extractModel(model);
-    if patworks.outliers.internal.modelKind(estimator)~="pls" || ...
-            isa(estimator,'patworks.classification.PLSDA') || ...
-            (isa(estimator,'patworks.decomposition.RotatedPredictor') && estimator.BaseKind=="plsda")
+    if ~isContinuousPLS(estimator)
         error('patworks:validation:InvalidModel', ...
             'writeModelReport needs a fitted continuous PLS model or a Pipeline ending in one.');
     end
