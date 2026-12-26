@@ -7,17 +7,6 @@ classdef AppClassificationTest < matlab.unittest.TestCase
     %   eval(generateCode()) (isequal).
 
     methods (TestClassSetup)
-        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
-            % Iris has 4 variables; a selection recipe keeping 3 caps PLS-DA
-            % at 3 components.
-            d = patworks.datasets.load("iris");
-            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=[true true true false])});
-            app = testCase.launch(d, Recipe=recipe);
-            testCase.verifyEqual(app.Grid, 1:3);
-            plain = testCase.launch(d);
-            testCase.verifyEqual(plain.Grid, 1:4);
-        end
-
         function addPaths(testCase)
             root = fileparts(fileparts(mfilename('fullpath')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture(root));
@@ -80,6 +69,17 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.setValue(1);
             testCase.verifyEqual(string(ax.XLabel.String), "Sample (row of the data)");
             testCase.verifyEqual(string(ax.YLabel.String), "LV 1");
+        end
+
+        function theDefaultGridFollowsTheWidthAfterTheRecipe(testCase)
+            % Iris has 4 variables; a selection recipe keeping 3 caps PLS-DA
+            % at 3 components.
+            d = patworks.datasets.load("iris");
+            recipe = patworks.Pipeline({patworks.preprocessing.IndexSelector(Features=[true true true false])});
+            app = testCase.launch(d, Recipe=recipe);
+            testCase.verifyEqual(app.Grid, 1:3);
+            plain = testCase.launch(d);
+            testCase.verifyEqual(plain.Grid, 1:4);
         end
 
         function mccTooltipNamesEveryUndefinedCase(testCase)
@@ -841,6 +841,129 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifySubstring(C.constructorText(C.lookup("SIMCA", "classification"), "2", C.defaults(C.lookup("SIMCA", "classification"))), ...
                 "NJobs=1");
         end
+
+        function aCellListsTheHeldOutPredictionsItCounts(testCase)
+            % With splits that do not test every row exactly once the matrix
+            % counts pooled held-out predictions: a click lists the samples
+            % those predictions belong to, not rows by their fitted label.
+            d = patworks.datasets.load("iris");
+            roles = repmat("calibration", d.NumSamples, 1);
+            roles(1:7:end) = "test";
+            d = withRoles(d, roles);
+            calRows = find(roles == "calibration");
+            labels = string(d.classLabels());
+            count = numel(calRows);
+            app = testCase.launch(d, Splits=patworks.modelSelection.makeSplits(count, ...
+                Method="holdout", TestFraction=0.3, Labels=labels(calRows)));
+            app.setGrid(1, 2);
+            app.runCrossValidation();
+            testCase.verifyListedCells(app, calRows);
+            % A holdout tests a row at most once: as many samples as predictions.
+            counts = app.result().Report.Counts;
+            for i = 1:3
+                testCase.verifyNumElements(app.clickCell(i, i), counts(i, i));
+            end
+            % The test rows have one prediction each, as before.
+            app.showReport("test");
+            listed = app.clickCell(1, 1);
+            testCase.verifyNumElements(listed, app.result().TestReport.Counts(1, 1));
+            testCase.verifyTrue(all(roles(listed) == "test"));
+            testCase.verifyFalse(contains(app.Status, "held-out"), app.Status);
+
+            % Repeats: a sample may count several times in one cell.
+            repeated = testCase.launch(d, Splits=patworks.modelSelection.makeSplits(count, ...
+                Method="stratified", NumFolds=5, NumRepeats=3, Labels=labels(calRows)));
+            repeated.setGrid(1, 2);
+            repeated.runCrossValidation();
+            testCase.verifyListedCells(repeated, calRows);
+            testCase.verifyEqual(sum(repeated.result().Report.Counts, 'all'), 3 * count);
+        end
+
+        function aCellListsTheRowsSIMCADoesNotAssign(testCase)
+            % A held-out row far outside every class model is in the "Not
+            % assigned" column; a click there lists it.
+            d = irisSubset();
+            labels = string(d.classLabels());
+            X = [d.X; 10 * mean(d.X(labels == "setosa", :), 1)];
+            labels(51) = "setosa";
+            test = [(1:3:50).'; 51];
+            splits = struct('TrainIndices', setdiff((1:51).', test), 'TestIndices', test);
+            app = testCase.launch(X, labels, Splits=splits, Estimator="SIMCA");
+            app.setGrid(1, 2);
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifyEqual(r.Report.Mode, "labels");
+            none = notAssigned(r.CV.PooledPredictions);
+            testCase.assertTrue(none(r.CV.PooledSampleIndices == 51), 'The added row is in no class.');
+            testCase.verifyListedCells(app, (1:51).');
+            listed = app.clickCell(1, 4);
+            testCase.verifyEqual(r.Report.RowClasses(1), "setosa");
+            testCase.verifyTrue(ismember(51, listed));
+            testCase.verifyTrue(startsWith(app.Status, "True setosa · not assigned: " + ...
+                r.Report.Counts(1, 4) + " held-out predictions of " + numel(listed) + " samples ("), app.Status);
+        end
+
+        function simcaOnAHoldoutRunsEachCVOnce(testCase)
+            % The folds' models are asked for only when the splits test
+            % every row once; otherwise they were computed and thrown away.
+            d = irisSubset();
+            labels = string(d.classLabels());
+            splits = patworks.modelSelection.makeSplits(50, Method="holdout", TestFraction=0.3, Labels=labels);
+            app = testCase.launch(d.X, labels, Splits=splits, Estimator="SIMCA");
+            app.setGrid(1, 2);
+            app.runCrossValidation();
+            testCase.verifyEqual(app.CVRuns, 2);
+            r = app.result();
+            expected = patworks.modelSelection.crossValidate(r.Model, d.X, labels, Splits=splits, ...
+                Scoring="balancedAccuracy", NJobs=1);
+            testCase.verifyTrue(isequaln(r.CV, expected));
+            testCase.verifyFalse(contains(app.generateCode(), "ReturnModels"));
+
+            % The default design is a partition: one run with the folds' models.
+            partition = testCase.launch(d.X, labels, Estimator="SIMCA");
+            partition.setGrid(1, 2);
+            partition.runCrossValidation();
+            testCase.verifyEqual(partition.CVRuns, 2);
+            testCase.verifyEqual(partition.result().Report.Mode, "membership");
+        end
+
+        function confusionCellsNeverRoundToAllOrNothing(testCase)
+            % One of n samples of A lies in the cluster of B. 249 of 250 is
+            % not 100 % and 1 of 250 not 0 %; 1 of 200 is a tie (0.5 %).
+            for n = [250 200]
+                k = (1:n).';
+                A = [sin(k), cos(1.7 * k)];
+                B = [10 + sin(2.3 * k), 5 + cos(0.9 * k)];
+                A(end, :) = [10 5];
+                app = testCase.launch([A; B], [repmat("A", n, 1); repmat("B", n, 1)]);
+                counts = shownReportCounts(app);
+                testCase.assertEqual(counts, [n - 1, 1; 0, n]);
+                few = "<1 %";
+                if n == 200
+                    few = "1 %";
+                end
+                testCase.verifyEqual(cellText(app, 1, 1), string(n - 1) + newline + ">99 %");
+                testCase.verifyEqual(cellText(app, 1, 2), "1" + newline + few);
+                testCase.verifyEqual(cellText(app, 2, 1), "0" + newline + "0 %");
+                testCase.verifyEqual(cellText(app, 2, 2), string(n) + newline + "100 %");
+            end
+        end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a view of the rows it was made on: taken
+            % back on the same inputs, dropped on others (row 5 is then
+            % another sample).
+            d = irisSubset();
+            app = testCase.launch(d);
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            same = testCase.launch(d, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+            other = testCase.launch(d.rows([1, 3:50]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Highlighted, 0);
+        end
     end
 
     methods (Access = private)
@@ -855,7 +978,50 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             target.Value = value;
             target.ValueChangedFcn(target, []);
         end
+
+        function verifyListedCells(testCase, app, calRows)
+            % Every cell lists the samples of the pooled held-out
+            % predictions of result(APP).CV it counts, and says how many.
+            r = app.result();
+            truth = string(r.CV.PooledTruth);
+            labels = string(r.CV.PooledPredictions);
+            labels(notAssigned(r.CV.PooledPredictions)) = "Not assigned";
+            for i = 1:numel(r.Report.RowClasses)
+                for j = 1:numel(r.Report.ColumnClasses)
+                    where = "Cell " + i + ", " + j;
+                    hit = truth == r.Report.RowClasses(i) & labels == r.Report.ColumnClasses(j);
+                    testCase.verifyEqual(nnz(hit), r.Report.Counts(i, j), where);
+                    listed = app.clickCell(i, j);
+                    testCase.verifyEqual(listed, calRows(unique(r.CV.PooledSampleIndices(hit))), where);
+                    said = extractBetween(app.Status, ": ", " held-out predictions of ");
+                    testCase.verifyEqual(str2double(said), r.Report.Counts(i, j), app.Status);
+                end
+            end
+        end
     end
+end
+
+function tf = notAssigned(labels)
+    % Predictions that name no class ("" or missing).
+    labels = string(labels);
+    tf = ismissing(labels) | strlength(labels) == 0;
+end
+
+function counts = shownReportCounts(app)
+    % The counts written in a 2-by-2 confusion plot.
+    counts = zeros(2, 2);
+    for i = 1:2
+        for j = 1:2
+            counts(i, j) = str2double(extractBefore(cellText(app, i, j), newline));
+        end
+    end
+end
+
+function text = cellText(app, row, column)
+    % The text in one cell of the confusion plot, its lines joined by newline.
+    texts = control(app, 'ConfusionText');
+    at = arrayfun(@(t) isequal(t.Position(1:2), [column row]), texts);
+    text = strjoin(reshape(string(cellstr(texts(at).String)), 1, []), newline);
 end
 
 function d = irisSubset()

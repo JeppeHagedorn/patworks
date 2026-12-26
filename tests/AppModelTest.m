@@ -623,6 +623,76 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifySubstring(app.Suggestions.Note, "partition");
             testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
             testCase.verifySubstring(app.Views.Predicted.InfoString, "fitted (not cross-validated)");
+
+            % The statistics give the pooled error of the held-out
+            % predictions, as the curve, and no longer ask for a run.
+            label = control(app, 'Statistics');
+            lines = splitlines(string(label.Text));
+            testCase.verifyFalse(any(contains(lines, "run cross-validation")), string(label.Text));
+            cv = app.result().CV;
+            pooled = sqrt(mean((cv.PooledPredictions - cv.PooledTruth) .^ 2));
+            isPooled = startsWith(lines, "RMSECV");
+            testCase.assertEqual(nnz(isPooled), 1, string(label.Text));
+            testCase.verifySubstring(lines(isPooled), " " + sprintf('%.4g', pooled) + " ");
+            testCase.verifyTrue(endsWith(lines(isPooled), "(pooled, 5)"), lines(isPooled));
+            % No wider than the lines already there: the label does not wrap.
+            testCase.verifyLessThanOrEqual(strlength(lines(isPooled)), max(strlength(lines(~isPooled))));
+            testCase.verifySubstring(string(label.Tooltip), "held-out predictions");
+        end
+
+        function testPredictionsAreKeptWithThePoint(testCase)
+            % predict(Fitted, TEST) is computed when a value is first shown
+            % and kept with its fit, also in the Restore.
+            [data, ~] = beer();
+            test = data.role("test");
+            app = testCase.launch(data);   % shows value 2
+            app.setValue(4);
+            app.setGrid(1, 3);             % shows value 3
+            app.runCrossValidation();      % value 1 is computed, not shown
+            r = app.result();
+            testCase.verifyEqual(r.TestPredicted, predict(r.Fitted, test));
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), data));
+            names = string(r.Restore.Fields.PointKeys);
+            points = r.Restore.Fields.Points;
+            testCase.assertNumElements(points, 4);
+            for k = 1:numel(points)
+                if endsWith(names(k), "|1")
+                    testCase.verifyEmpty(points{k}.TestPredicted, 'Not shown: not predicted.');
+                else
+                    testCase.verifyEqual(points{k}.TestPredicted, predict(points{k}.Fitted, test), names(k));
+                end
+            end
+
+            % A Restore from before the predictions were kept.
+            older = r.Restore;
+            older.Fields.Points = cellfun(@(p) rmfield(p, 'TestPredicted'), points, 'UniformOutput', false);
+            again = testCase.launch(data, Restore=older);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(decisions(again.result()), decisions(r));
+
+            % What is kept is what is shown: a planted value comes back.
+            planted = r.Restore;
+            at = find(endsWith(names, "|3"));
+            testCase.assertNumElements(at, 1);
+            planted.Fields.Points{at}.TestPredicted(:) = 99;
+            marked = testCase.launch(data, Restore=planted);
+            testCase.verifyEqual(marked.result().TestPredicted, repmat(99, test.NumSamples, 1));
+        end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a view of the rows it was made on: taken
+            % back on the same inputs, dropped on others (row 5 is then
+            % another sample).
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            same = testCase.launch(data, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+            other = testCase.launch(data.rows([1, 3:data.NumSamples]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Highlighted, 0);
         end
 
         function useModelFiresCommittedAndPickWaits(testCase)
@@ -707,7 +777,7 @@ classdef AppModelTest < matlab.unittest.TestCase
 
             app.setTuning2D(true);
             testCase.verifyTrue(app.Tuning2D);
-            % One decade either side of sqrt(p), in half decades, 9 values.
+            % One decade either side of sqrt(p), in quarter decades, 9 values.
             centre = round(log10(cal.NumVariables)) / 2;
             testCase.verifyEqual(app.Grid2, logspace(centre - 1, centre + 1, 9));
             testCase.verifyEqual(app.Value2, app.Grid2(5));
