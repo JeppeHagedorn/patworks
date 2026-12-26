@@ -10,7 +10,9 @@ function ds = designSpaceMC(models, specs, options)
     %   Inputs:
     %       MODELS - ResponseSurfaceModel (one or more response columns) or a
     %                cell of models sharing the same FactorSchema; each needs
-    %                DFE >= 1
+    %                DFE >= 1. Models fitted with whole plots or random
+    %                blocks are refused, because their errors are not
+    %                independent; fixed blocks are fine
     %       SPECS  - M-by-2 [LSL USL] per response (-Inf/Inf for one-sided)
     %
     %   Options:
@@ -107,6 +109,11 @@ function ds = designSpaceMC(models, specs, options)
             'SPECS has %d rows, but supplied models contain %d total responses.', size(specs, 1), totalCQAs);
     end
     for mIdx = 1:numel(modelList)
+        if modelList{mIdx}.ErrorStructure.Type == "mixed"
+            error('patworks:doe:MixedModelNotSupported', ...
+                ['designSpaceMC draws independent errors; model %d was fitted with whole plots ' ...
+                 'or random blocks. Use its predict method with Interval="prediction".'], mIdx);
+        end
         if modelList{mIdx}.DFE < 1
             error('patworks:doe:InsufficientDFE', ...
                 'Model %d has zero residual degrees of freedom; posterior uncertainty requires DFE >= 1.', mIdx);
