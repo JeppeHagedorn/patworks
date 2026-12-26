@@ -64,9 +64,10 @@ classdef LocallyWeightedPLS < patworks.regression.internal.NativeRegressorBase
     %       c = Y'Wt/(t'Wt), X deflated; it stops early when the weighted
     %       data run out of rank.
     %       With Localization=Inf and all neighbours the prediction is
-    %       equal to that of PLS for one response, or with Scale=false;
-    %       PLS(Scale=true) also autoscales the responses, this model scales
-    %       only the spectra.
+    %       equal to that of PLS (default Algorithm) for one response, or
+    %       with Scale=false; PLS(Scale=true) also autoscales the responses,
+    %       this model scales only the spectra. With several responses
+    %       PLS(Algorithm="simpls") is a slightly different model.
     %       predict costs O(m*k*p*A) for m new samples (one weighted PLS per
     %       sample) plus O(m*n*d) for the distances; fit only stores data.
     %       Choose NumComponents, NumNeighbors and Localization by
