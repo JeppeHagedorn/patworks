@@ -135,20 +135,35 @@ classdef DistancesPlot < patworks.plotting.BasePlot
             end
             patworks.plotting.internal.scatterData(ax,obj.X,obj.Y,defaults);
             threshRgb = patworks.plotting.internal.colorRgb(S.ThresholdColor);
-            if ~isnan(obj.ConfidenceLines(1)) && isempty(findobj(ax,'Tag','PATworksDistanceXLimit'))
+            % One line per limit when several cohorts share the axes.
+            if ~isnan(obj.ConfidenceLines(1)) && ...
+                    ~isDrawn(ax,'PATworksDistanceXLimit',obj.ConfidenceLines(1))
                 xline(ax,obj.ConfidenceLines(1),'--','Color',threshRgb, ...
                     'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
                     'Tag','PATworksDistanceXLimit');
             end
-            if ~isnan(obj.ConfidenceLines(2)) && isempty(findobj(ax,'Tag','PATworksDistanceYLimit'))
+            if ~isnan(obj.ConfidenceLines(2)) && ...
+                    ~isDrawn(ax,'PATworksDistanceYLimit',obj.ConfidenceLines(2))
                 yline(ax,obj.ConfidenceLines(2),'--','Color',threshRgb, ...
                     'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
                     'Tag','PATworksDistanceYLimit');
             end
+            patworks.plotting.internal.includeInLimits(ax, ...
+                [findall(ax,'Tag','PATworksDistanceXLimit'); ...
+                findall(ax,'Tag','PATworksDistanceYLimit')]);
             if ~isempty(obj.Annotations)
                 patworks.plotting.annotatePoints(ax,obj.X,obj.Y,obj.Annotations, ...
                     FontSize=S.AnnotationFontSize-1,Offset=[5 5]);
             end
         end
+    end
+end
+
+function tf = isDrawn(ax,tag,value)
+    % The limit lines are out of findobj's sight (HandleVisibility "off").
+    lines = findall(ax,'Tag',tag);
+    tf = false;
+    for k = 1:numel(lines)
+        tf = tf || isequal(lines(k).Value,value);
     end
 end

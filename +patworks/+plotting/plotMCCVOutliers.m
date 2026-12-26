@@ -85,6 +85,7 @@ function [fig, ax, handles] = plotMCCVOutliers(mccv, options)
         'DisplayName', sprintf('Mean Cutoff (%.3g)', mccv.MeanCutoff));
     hCutY = yline(ax, mccv.SDCutoff, '-.', 'Color', redColor, 'LineWidth', 1.5, ...
         'DisplayName', sprintf('SD Cutoff (%.3g)', mccv.SDCutoff));
+    patworks.plotting.internal.includeInLimits(ax, [hCutX; hCutY]);
 
     annHandles = gobjects(0);
     if options.AnnotateFlagged && ~isempty(mccv.FlaggedIndices)

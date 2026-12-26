@@ -455,14 +455,16 @@ classdef InfluenceExplorer < handle
                         'HitTest','off','PickableParts','none','Tag','InfluenceColorCategory');
                 end
             end
+            limits=gobjects(0,1);
             if ~isempty(obj.Thresholds)
                 threshColor=patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
-                obj.Graphics(end+1)=xline(ax(1),obj.Thresholds.Q,'--', ...
+                limits(1,1)=xline(ax(1),obj.Thresholds.Q,'--', ...
                     'Color',threshColor,'LineWidth',1.4, ...
                     'Tag','InfluenceQThreshold','HandleVisibility','off');
-                obj.Graphics(end+1)=yline(ax(1),obj.Thresholds.T2,'--', ...
+                limits(2,1)=yline(ax(1),obj.Thresholds.T2,'--', ...
                     'Color',threshColor,'LineWidth',1.4, ...
                     'Tag','InfluenceT2Threshold','HandleVisibility','off');
+                obj.Graphics=[obj.Graphics,reshape(limits,1,[])];
             end
             if isempty(ax(1).Legend) && finiteCount>0
                 obj.Graphics(end+1)=patworks.plotting.internal.enableInteractiveLegend( ...
@@ -498,6 +500,7 @@ classdef InfluenceExplorer < handle
                     title(ax(index),titles(index),'FontName',S.FontName,'FontWeight','bold','Interpreter','none');
                 end
             end
+            patworks.plotting.internal.includeInLimits(ax(1),limits);
             obj.updateSelectionGraphics();
         end
 

@@ -265,8 +265,9 @@ classdef OutlierTriagePlot < patworks.plotting.Display & handle
                 view(ax, [-36, 24]);
                 rotate3d(ax, 'on');
             else
-                xline(ax, 1.0, '--', 'Color', redCol, 'LineWidth', 1.5, 'DisplayName', 'T^2 Limit (1.0)');
-                yline(ax, 1.0, '-.', 'Color', redCol, 'LineWidth', 1.5, 'DisplayName', 'Q Limit (1.0)');
+                limitT2 = xline(ax, 1.0, '--', 'Color', redCol, 'LineWidth', 1.5, 'DisplayName', 'T^2 Limit (1.0)');
+                limitQ = yline(ax, 1.0, '-.', 'Color', redCol, 'LineWidth', 1.5, 'DisplayName', 'Q Limit (1.0)');
+                patworks.plotting.internal.includeInLimits(ax, [limitT2; limitQ]);
                 if options.AnnotateFlagged
                     flagged = find(T.Archetype ~= "inlier");
                     if ~isempty(flagged)

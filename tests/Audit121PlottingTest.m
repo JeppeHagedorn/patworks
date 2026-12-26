@@ -410,6 +410,167 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             series = findobj(ax, 'Type', 'scatter');
             testCase.verifyEqual(string({series.Marker}), ["o" "o"]);
         end
+
+        %% Limit lines beyond the data
+        function distanceLimitsAreInView(testCase)
+            ax = testCase.newAxes();
+            first = patworks.plotting.DistancesPlot([1 2 1.5], X=[0.1 0.3 0.2], ConfidenceLines=[1 5]);
+            first.render(ax);
+            testCase.verifyInView(ax, findall(ax, 'Tag', 'PATworksDistanceXLimit'));
+            testCase.verifyInView(ax, findall(ax, 'Tag', 'PATworksDistanceYLimit'));
+
+            % A second cohort beyond the first frame extends the axes and
+            % repeats neither line; a limit of its own gets a line.
+            second = patworks.plotting.DistancesPlot([9 2 3], X=[4 0.5 0.6], ConfidenceLines=[1 5]);
+            second.render(ax);
+            testCase.verifyGreaterThan(ax.XLim(2), 4);
+            testCase.verifyGreaterThan(ax.YLim(2), 9);
+            testCase.verifyNumElements(findall(ax, 'Tag', 'PATworksDistanceXLimit'), 1);
+            testCase.verifyNumElements(findall(ax, 'Tag', 'PATworksDistanceYLimit'), 1);
+            third = patworks.plotting.DistancesPlot([1 2 3], X=[1 2 3], ConfidenceLines=[6 5]);
+            third.render(ax);
+            lines = findall(ax, 'Tag', 'PATworksDistanceXLimit');
+            testCase.verifyEqual(sort([lines.Value]), [1 6]);
+            testCase.verifyInView(ax, lines);
+        end
+
+        function residualBandIsInView(testCase)
+            % The population SD of +/-1 is 1: a 3 SD band ends at +/-3.
+            plotObject = patworks.plotting.YResidualsPlot([1; -1; 1; -1], AddConfidenceBand=3);
+            [~, ax] = plotObject.show(Visible="off");
+            lines = findall(ax, 'Type', 'constantline');
+            testCase.verifyEqual(sort([lines.Value]), [-3 0 3], AbsTol=1e-12);
+            testCase.verifyInView(ax, lines);
+        end
+
+        function triageLimitsAreInView(testCase)
+            % At 99.9 % every reduced statistic is below 0.5.
+            [model, X, y] = triageModel();
+            triage = patworks.plotting.OutlierTriagePlot(model, X, y, Confidence=0.999);
+            testCase.assertLessThan(triage.TriageTable.ReducedT2, 0.9);
+            testCase.assertLessThan(triage.TriageTable.ReducedQ, 0.9);
+            [~, ax] = triage.show(Visible="off");
+            lines = findall(ax, 'Type', 'constantline');
+            testCase.assertNumElements(lines, 2);
+            testCase.verifyInView(ax, lines);
+
+            % There and back: the 3-D view sets its own limits.
+            triage.setViewMode("3d");
+            triage.setViewMode("2d");
+            testCase.verifyInView(ax, findall(ax, 'Type', 'constantline'));
+        end
+
+        function linkedDiagnosticLimitsAreInView(testCase)
+            [model, X] = componentModel();
+            latent = patworks.plotting.LatentDiagnosticsPlot(model, X, Confidence=0.999);
+            testCase.addTeardown(@() delete(latent));
+            [~, ax] = latent.show(Visible="off");
+            for component = [3 1 2]
+                latent.setComponent(component);
+                for panel = 1:3
+                    testCase.verifyInView(ax(panel), findall(ax(panel), 'Type', 'constantline'));
+                end
+            end
+
+            % A straight line with errors of +/-0.1: the largest Cook's
+            % distance is 0.105, below 4/24 = 0.167.
+            x = (1:24).';
+            y = x + 0.1*(-1).^x;
+            straight = fit(patworks.regression.PLS(NumComponents=1), x*[1 2], y);
+            influence = patworks.plotting.RegressionInfluencePlot(straight, x*[1 2], y);
+            testCase.addTeardown(@() delete(influence));
+            testCase.assertLessThan(influence.getData().CooksDistance(:), 0.11);
+            [~, ax] = influence.show(Visible="off");
+            line = findall(ax(1), 'Tag', 'RegressionInfluenceThreshold');
+            testCase.assertNumElements(line, 1);
+            testCase.verifyEqual(line.Value, 1/6, AbsTol=1e-12);
+            testCase.verifyInView(ax(1), line);
+        end
+
+        function explorerThresholdsAreInView(testCase)
+            [model, X] = componentModel();
+            explorer = patworks.plotting.InfluenceExplorer(model, X, ...
+                Thresholds=struct('Q', 100, 'T2', 1000, 'Convention', "native"));
+            testCase.addTeardown(@() delete(explorer));
+            [~, ax] = explorer.show(Visible="off");
+            testCase.verifyInView(ax(1), findall(ax(1), 'Tag', 'InfluenceQThreshold'));
+            testCase.verifyInView(ax(1), findall(ax(1), 'Tag', 'InfluenceT2Threshold'));
+        end
+
+        function screeningLimitIsInView(testCase)
+            plotObject = patworks.plotting.ScreeningRatioPlot(screeningResult(), RMSECVLimit=3);
+            [~, ax] = plotObject.show(Visible="off");
+            line = findall(ax, 'Tag', 'PATworksRMSECVLimitLine');
+            testCase.assertNumElements(line, 1);
+            testCase.verifyInView(ax, line);
+        end
+
+        function detectionAndChartLimitsAreInView(testCase)
+            detection = struct('Scores', (6:-1:1).', 'TargetNames', "ABS", ...
+                'QResiduals', (1:6).', 'QLimit', 50, 'ImageSize', [], ...
+                'Classifications', ["detected"; "clutter"; "clutter"; "possible"; "no-call"; "excluded"]);
+            [~, panels] = patworks.plotting.plotTargetDetection(detection, Visible="off");
+            testCase.verifyInView(panels(3), findall(panels(3), 'Type', 'constantline'));
+
+            % CUSUM in control: both decision lines beyond the statistics.
+            row = (1:20).';
+            small = 0.1*sin(row);
+            quiet = false(20, 1);
+            chart = struct('Row', row, 'Residual', small, 'EWMA', small/2, ...
+                'UpperLimit', ones(20, 1), 'LowerLimit', -ones(20, 1), 'Target', 0, ...
+                'CUSUMPositive', max(small, 0), 'CUSUMNegative', min(small, 0), ...
+                'EWMAAlarm', quiet, 'CUSUMAlarm', quiet, 'DecisionInterval', 5);
+            fig = patworks.plotting.plotResidualControlChart(chart, Visible="off");
+            lines = findall(fig, 'Type', 'constantline');
+            lines = lines(abs([lines.Value]) == 5);
+            testCase.assertNumElements(lines, 2);
+            testCase.verifyInView(ancestor(lines(1), 'axes'), lines);
+        end
+
+        function outlierMapCutoffsAreInView(testCase)
+            % No sample flagged: both cutoffs beyond every sample.
+            samples = table("S" + (1:5).', (1:5).', zeros(5, 1), 10*ones(5, 1), ...
+                'VariableNames', {'SampleID', 'SampleIndex', 'MeanSignedError', 'TestCount'});
+            map = struct('SampleTable', samples, 'MeanAbsError', (1:5).'/10, ...
+                'ErrorSD', (5:-1:1).'/10, 'MeanCutoff', 2, 'SDCutoff', 3, ...
+                'Category', repmat("inlier", 5, 1), 'FlaggedIndices', zeros(0, 1), ...
+                'NumIterations', 50, 'TrainFraction', 0.8, 'PooledRMSE', 0.3);
+            [~, ax, handles] = patworks.plotting.plotMCCVOutliers(map, Visible="off");
+            testCase.verifyInView(ax, [handles.MeanCutoffLine; handles.SDCutoffLine]);
+            testCase.verifyEqual(testCase.cardLines(ax), ...
+                ["MCCV RMSE: 0.3"; "Flagged: 0 / 5 (Y:0, Lev:0, Both:0)"]);
+        end
+
+        function selectionAndBootstrapLimitsAreInView(testCase)
+            % Every candidate within the tolerance: the boundary is 100
+            % above the best score.
+            results = table(ones(4, 1), (1:4).', [4; 3; 2; 2.5], [4; 3; 1; 2], ...
+                repmat("passed", 4, 1), 'VariableNames', ...
+                {'PreprocessingCandidate', 'NumComponents', 'MeanScore', 'Rank', 'Status'});
+            search = struct('Results', results, 'BestIndex', 1, 'Scoring', "rmse", ...
+                'Direction', "minimize", 'ScoreTolerance', 100, 'Aggregation', "pooled");
+            [~, view] = patworks.plotting.plotPLSComponentSelection(search, Visible="off");
+            line = findall(view.Axes, 'DisplayName', 'Tolerance boundary');
+            testCase.assertNumElements(line, 1);
+            testCase.verifyEqual(line.Value, 102);
+            testCase.verifyInView(view.Axes, line);
+
+            % VIP below its threshold of 1 in one panel, scores far inside
+            % their limits in the other figure.
+            block = @(centre) struct('Original', centre, 'Lower', centre - 0.1, 'Upper', centre + 0.1);
+            bootstrap = struct('VIP', block(0.4 + 0.1*sin((1:12).')), ...
+                'Scores', block(0.2*cos((1:12).')), 'Confidence', 0.95, ...
+                'Method', "percentile", 'NumValid', 100, ...
+                'ScoreGlobalLimits', struct('Lower', -4, 'Upper', 6));
+            h = patworks.plotting.plotBootstrapCI(bootstrap, "vip", Highlight=false, Visible="off");
+            lines = findall(h.Axes, 'Type', 'constantline');
+            testCase.verifyEqual(sort([lines.Value]), [0 1]);
+            testCase.verifyInView(h.Axes, lines([lines.Value] == 1));
+            h = patworks.plotting.plotBootstrapCI(bootstrap, "scores", Visible="off");
+            lines = findall(h.Axes, 'Type', 'constantline');
+            testCase.verifyEqual(sort([lines.Value]), [-4 0 6]);
+            testCase.verifyInView(h.Axes, lines);
+        end
     end
 end
 

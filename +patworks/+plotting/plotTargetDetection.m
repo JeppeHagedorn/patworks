@@ -107,9 +107,11 @@ function [fig, panels] = plotTargetDetection(result, options)
             {'Classification',string(result.Classifications(:,options.Target))}, ...
             XLabel='Spectrum row',YLabel='Q residual');
         hold(panels(3),'on');
+        limitLine = gobjects(0);
         if isfinite(result.QLimit)
-            yline(panels(3),result.QLimit,'--','Q limit','Color',palette(4,:),'LineWidth',1.3);
+            limitLine = yline(panels(3),result.QLimit,'--','Q limit','Color',palette(4,:),'LineWidth',1.3);
         end
+        patworks.plotting.internal.includeInLimits(panels(3),limitLine);
         ylabel(panels(3),'Q residual','FontName',S.FontName);
         xlabel(panels(3),'Spectrum row','FontName',S.FontName);
         linkaxes(panels,'x');

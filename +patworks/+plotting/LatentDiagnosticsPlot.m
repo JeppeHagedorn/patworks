@@ -120,6 +120,7 @@ classdef LatentDiagnosticsPlot < patworks.plotting.internal.LinkedDiagnosticsVie
                     'HandleVisibility','off','HitTest','off','PickableParts','none', ...
                     'Color',thresholdColor,'Tag','LatentDiagnosticsT2Limit');
             end
+            patworks.plotting.internal.includeInLimits(ax,handles);
         end
 
         function values=selectedValues(obj,selection)

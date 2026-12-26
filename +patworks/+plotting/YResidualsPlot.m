@@ -112,13 +112,14 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
             data = obj.getData();
             hadLegend = ~isempty(ax.Legend) && isgraphics(ax.Legend);
             threshRgb = patworks.plotting.internal.colorRgb(S.ThresholdColor);
+            bandLines = gobjects(0,1);
             if ~isempty(data.BandLower)
                 yregion(ax,data.BandLower,data.BandUpper, ...
                     'FaceColor',threshRgb,'FaceAlpha',0.08,'EdgeColor','none', ...
                     'HandleVisibility','off');
-                yline(ax,data.BandUpper,'--','Color',threshRgb,'LineWidth',1.4, ...
+                bandLines(1,1) = yline(ax,data.BandUpper,'--','Color',threshRgb,'LineWidth',1.4, ...
                     'DisplayName',sprintf('±%.1fσ',data.NStd));
-                yline(ax,data.BandLower,'--','Color',threshRgb,'LineWidth',1.4,'HandleVisibility','off');
+                bandLines(2,1) = yline(ax,data.BandLower,'--','Color',threshRgb,'LineWidth',1.4,'HandleVisibility','off');
             end
             if obj.AddZeroLine
                 yline(ax,0,'-','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
@@ -138,6 +139,7 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
             settings.EdgeColor = patworks.plotting.internal.option(options,'EdgeColor','white');
             settings.LineWidth = patworks.plotting.internal.option(options,'LineWidth',0.6);
             patworks.plotting.internal.scatterData(ax,data.X,data.Y,settings);
+            patworks.plotting.internal.includeInLimits(ax,bandLines);
             if ~isempty(obj.Annotations)
                 patworks.plotting.annotatePoints(ax,data.X,data.Y,obj.Annotations);
             end
