@@ -295,6 +295,10 @@ classdef Explore < patworks.app.internal.AppWindow
         LowerViews = ["loadings", "variance", "qcontrib", "t2contrib", "lvpath"]
         LowerLabels = ["Loadings over the axis", "Explained variance", "Q contributions", ...
             "T² contributions", "Q and T² by components"]
+        % Variables the script assigns after it read the data (the last
+        % four in the lines of patworks.Curation/generateCode).
+        ScriptNames = ["pca", "pcaFitted", "t2", "q", "map", "selectedRows", "sampleIDs", "scans", ...
+            "selectedSamples", "excluded", "ids", "scan", "cut"]
     end
 
     methods
@@ -1266,8 +1270,7 @@ classdef Explore < patworks.app.internal.AppWindow
             elseif strlength(name) == 0 || ~isvarname(name)
                 names = "data";
             else
-                [copy, ~] = patworks.app.internal.scriptName(name, strings(1, 0), ["pca", "pcaFitted", ...
-                    "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
+                [copy, ~] = patworks.app.internal.scriptName(name, strings(1, 0), obj.ScriptNames);
                 names = unique([name, copy], 'stable');
             end
         end
@@ -2086,9 +2089,35 @@ classdef Explore < patworks.app.internal.AppWindow
                 route = obj.ViewCache(key);
                 return
             end
+            base = obj.pathBase(state);
+            route.Components = base.Components;
+            route.Q = base.Q;
+            route.T2 = base.T2;
+            route.TrainingRows = base.TrainingRows;
+            route.QLimit = nan(1, numel(base.Components));
+            route.T2Limit = route.QLimit;
+            for k = 1:numel(base.Components)
+                route.QLimit(k) = patworks.outliers.internal.jacksonMudholkar(base.Eigenvalues{k}, state.Confidence);
+                if base.Informative(k) > 0
+                    [~, route.T2Limit(k)] = patworks.diagnostics.internal.hotellingLimits( ...
+                        base.TrainingRows, base.Informative(k), state.Confidence);
+                end
+            end
+            obj.ViewCache(key) = route;
+        end
+
+        function base = pathBase(obj, state)
+            % What componentPath needs whatever the confidence, cached by
+            % model: Q and T² of every row at each count, the covariance
+            % eigenvalues of the calibration residuals at each count, and
+            % the informative components among the first a.
+            key = ['pathBase|' obj.latentKey(state, false)];
+            if isKey(obj.ViewCache, key)
+                base = obj.ViewCache(key);
+                return
+            end
             entry = obj.latentEntry(state);
             model = entry.Model;
-            level = state.Confidence;
             cal = obj.Cal;
             args = {};
             if any(~obj.IsCal)
@@ -2096,19 +2125,18 @@ classdef Explore < patworks.app.internal.AppWindow
                 args = {'XTest', others.X, 'TestMetadata', others.metadata()};
             end
             found = patworks.diagnostics.latentDiagnostics(model, cal.X, args{:}, ...
-                'Metadata', cal.metadata(), 'Confidence', level);
+                'Metadata', cal.metadata());
             counts = found.Components;
-            route.Components = counts;
-            route.Q = nan(obj.Data.NumSamples, numel(counts));
-            route.T2 = route.Q;
-            route.Q(obj.IsCal, :) = found.Calibration.Q;
-            route.T2(obj.IsCal, :) = found.Calibration.T2;
+            base = struct('Components', counts, 'Q', nan(obj.Data.NumSamples, numel(counts)), ...
+                'T2', nan(obj.Data.NumSamples, numel(counts)), 'Eigenvalues', {cell(1, numel(counts))}, ...
+                'Informative', zeros(1, numel(counts)), 'TrainingRows', entry.T2.NumSamples);
+            base.Q(obj.IsCal, :) = found.Calibration.Q;
+            base.T2(obj.IsCal, :) = found.Calibration.T2;
             if any(~obj.IsCal)
-                route.Q(~obj.IsCal, :) = found.Test.Q;
-                route.T2(~obj.IsCal, :) = found.Test.T2;
+                base.Q(~obj.IsCal, :) = found.Test.Q;
+                base.T2(~obj.IsCal, :) = found.Test.T2;
             end
-            % The limits at each count, from the model input of the
-            % calibration rows (after the pipeline prefix).
+            % The model input of the calibration rows (after the pipeline prefix).
             estimator = model;
             prepared = cal.X;
             if isa(model, 'patworks.Pipeline')
@@ -2118,29 +2146,53 @@ classdef Explore < patworks.app.internal.AppWindow
                     prepared = double(transform(prefix, cal));
                 end
             end
-            scores = estimator.transformLatent(prepared);
+            base.Eigenvalues = obj.residualSpectra(estimator, prepared, counts);
             % T²: as HotellingT2 fitted with the first a components, the
             % N training rows of the model (its NumSamples, not the
             % calibration rows here when a model was given) and the
             % informative components among them (a score variance above
             % 1e-12 of the largest, PCA eigenvalues descending).
-            n = entry.T2.NumSamples;
             scale = sqrt(reshape(estimator.ExplainedVariance, 1, []));
             informative = scale > 1e-12 * max([scale, 0]);
-            route.QLimit = nan(1, numel(counts));
-            route.T2Limit = route.QLimit;
             for k = 1:numel(counts)
-                a = counts(k);
-                residual = prepared - (scores(:, 1:a) * estimator.Components(1:a, :) + estimator.Mean);
-                route.QLimit(k) = patworks.outliers.internal.jacksonMudholkar( ...
-                    patworks.outliers.internal.residualEigenvalues(residual, prepared), level);
-                used = nnz(informative(1:a));
-                if used > 0
-                    [~, route.T2Limit(k)] = patworks.diagnostics.internal.hotellingLimits(n, used, level);
+                base.Informative(k) = nnz(informative(1:counts(k)));
+            end
+            obj.ViewCache(key) = base;
+        end
+
+        function spectra = residualSpectra(obj, estimator, prepared, counts)
+            % The nonzero covariance eigenvalues (residualEigenvalues) of
+            % the calibration residuals PREPARED less the first a components
+            % of the PCA ESTIMATOR, one cell for each a of COUNTS: what the
+            % Jackson-Mudholkar limit (Jackson & Mudholkar 1979,
+            % Technometrics 21, 341-349) is made from.
+            % A PCA fitted here by SVD on exactly these rows, Xc = U S V',
+            % leaves the residual sum over k > a of s_k u_k v_k' after a
+            % components: its eigenvalues are the variances of components
+            % a+1 to A and those of the residual after A, so one more SVD
+            % serves every count. The variances must then add up to that
+            % of PREPARED; otherwise, and for a model given as Model=
+            % (its rows may be others), each count has its own SVD.
+            residuals = @(scores, a) prepared - (scores(:, 1:a) * estimator.Components(1:a, :) + estimator.Mean);
+            scores = estimator.transformLatent(prepared);
+            spectra = cell(1, numel(counts));
+            if ~obj.hasGiven() && string(estimator.SolverFitted) == "full"
+                variances = reshape(estimator.ExplainedVariance, [], 1);
+                total = sum(var(prepared, 0, 1));
+                tail = patworks.outliers.internal.residualEigenvalues( ...
+                    residuals(scores, numel(variances)), prepared);
+                if abs(sum(variances) + sum(tail) - total) <= 1e-8 * total
+                    for k = 1:numel(counts)
+                        head = variances(counts(k)+1:end);
+                        spectra{k} = [head(head > 1e-12 * total); tail];   % the cutoff of residualEigenvalues
+                    end
+                    return
                 end
             end
-            route.TrainingRows = n;
-            obj.ViewCache(key) = route;
+            for k = 1:numel(counts)
+                spectra{k} = patworks.outliers.internal.residualEigenvalues( ...
+                    residuals(scores, counts(k)), prepared);
+            end
         end
 
         function drawSelection(obj)
@@ -2503,8 +2555,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 lines = [lines, given];
             else
                 % The data is read again after the script assigns these.
-                [name, lines] = patworks.app.internal.scriptName(name, lines, ["pca", "pcaFitted", ...
-                    "t2", "q", "map", "selectedRows", "sampleIDs", "scans", "selectedSamples"]);
+                [name, lines] = patworks.app.internal.scriptName(name, lines, obj.ScriptNames);
                 lines = [lines, given];
             end
             if ~isempty(obj.Curation)
