@@ -103,6 +103,7 @@ function drawPlanning(ax,rr,condition,palette,S)
     if quantity~="RMS over channels", units = rr.ResponseUnits; end
     red = palette(4,:);
     preparations = unique(plan.Preparations)';
+    limits = rr.Options.TargetSD;   % heights of the horizontal lines
     for k = preparations
         rows = plan(plan.Preparations==k,:);
         color = palette(mod(find(preparations==k)-1,size(palette,1))+1,:);
@@ -119,6 +120,7 @@ function drawPlanning(ax,rr,condition,palette,S)
         if isfinite(rows.FloorSD(1))
             yline(ax,rows.FloorSD(1),'--','Color',color,'LineWidth',1.2, ...
                 'DisplayName',"Floor, "+k+" preparation(s)");
+            limits(end+1) = rows.FloorSD(1); %#ok<AGROW>
         end
     end
     target = rr.Options.TargetSD;
@@ -129,7 +131,7 @@ function drawPlanning(ax,rr,condition,palette,S)
     scans = unique(plan.Scans);
     xticks(ax,scans);
     xlim(ax,[min(scans)/1.3 max(scans)*1.3]);
-    ylim(ax,[0 Inf]);
+    patworks.validation.internal.startAtZero(ax,limits);
     xlabel(ax,"Scans per preparation",'FontName',S.FontName);
     ylabel(ax,"SD of one result ("+units+")",'FontName',S.FontName,'Interpreter','none');
     title(ax,quantity+" | "+plan.Scope(1),'FontName',S.FontName,'FontWeight','bold','Interpreter','none');

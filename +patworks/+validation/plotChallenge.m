@@ -131,7 +131,7 @@ function drawResponse(ax, result, palette, S)
             'MarkerSize', 9, 'DisplayName', "Abstention (no prediction; drawn at the limit)");
     end
 
-    ylim(ax, [0 Inf]);
+    patworks.validation.internal.startAtZero(ax, limit);
     xlabel(ax, "Severity (" + design.SeverityUnits + ")", 'FontName', S.FontName, 'Interpreter', 'none');
     ylabel(ax, string(design.Criterion), 'FontName', S.FontName, 'Interpreter', 'none');
     title(ax, "Response Curve", 'FontName', S.FontName, 'FontWeight', 'bold');

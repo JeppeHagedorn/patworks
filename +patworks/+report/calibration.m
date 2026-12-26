@@ -31,7 +31,11 @@ function [report, files] = calibration(model, cal, test, options)
     %
     %   Options:
     %       CrossValidation - crossValidate or nestedValidate result; its
-    %                         OutOfFoldPredictions give RMSECV
+    %                         OutOfFoldPredictions give RMSECV. A repeated
+    %                         or partial design gives pooled RMSECV and
+    %                         RPDCV and the fold statement, but no
+    %                         cross-validation plots and no check of slope
+    %                         and bias
     %       Splits, Template - instead of CrossValidation: run
     %                         crossValidate(Template, ...) on these splits
     %                         of CAL (Seed 2300) for out-of-fold predictions;
@@ -49,8 +53,9 @@ function [report, files] = calibration(model, cal, test, options)
     %       Notes           - free text added to the summary (markdown-light)
     %       Sections        - subset of the section names above (default all)
     %       OutputFile      - save to this file (.html: one self-contained file)
-    %       OutputFolder    - save to this new or empty folder (index.html,
-    %                         report.json, figures/, evidence/)
+    %       OutputFolder    - save to this new or empty folder, whatever its
+    %                         name (index.html, report.json, figures/,
+    %                         evidence/)
     %       Format          - formats to write: "html", "json", "md", "pdf"
     %       Overwrite       - replace existing output files (default false)
     %       Resolution      - figure resolution in dpi (default 150)
@@ -150,6 +155,13 @@ function [report, files] = calibration(model, cal, test, options)
     if strlength(options.OutputFile) > 0 && strlength(options.OutputFolder) > 0
         error('patworks:report:Output', 'Give OutputFile or OutputFolder, not both.');
     end
+    [target, targetKind] = deal(options.OutputFile, "file");
+    if strlength(options.OutputFolder) > 0
+        [target, targetKind] = deal(options.OutputFolder, "folder");
+    end
+    if strlength(target) > 0   % refuse a wrong target before anything is computed
+        patworks.report.internal.checkTarget(target, targetKind, options.Format, options.Overwrite);
+    end
     if ~isempty(options.Splits) && isempty(options.Template)
         error('patworks:report:NeedTemplate', ['Splits needs Template= (an unfitted copy of the ' ...
             'model) so that cross-validation never refits the supplied model.']);
@@ -212,7 +224,8 @@ function [report, files] = calibration(model, cal, test, options)
     [outliers, outlierProblem, outlierIdentifier, outlierExpected] = ...
         outlierStatistics(model, combined, cal);
     groups = patworks.report.internal.groupSummary(cal, test, options.GroupColumn, ...
-        patworks.report.internal.recordedSplits(options.Splits, options.CrossValidation), hasCV);
+        patworks.report.internal.recordedSplits(options.Splits, options.CrossValidation), ...
+        hasCV || ~isempty(pooledCV));
     words = dataWords(cal);
     axisText = cal.axisLabel();   % what the axis columns of the data table hold
     if cal.AxisName == "Variable index"
@@ -248,14 +261,14 @@ function [report, files] = calibration(model, cal, test, options)
             "rule that raised it.", Style="note");
         [card, labels] = summaryCard(displayMetrics, primary, cal, test, units);
         report.addMetrics(card, Caption="Model performance", Labels=labels);
-        if ~isempty(pooledCV)
-            report.addText(cvNote,Style="note");
+        if ~hasCV && strlength(cvNote) > 0   % pooled, or supplied but not usable
+            report.addText(cvNote, Style="note");
         end
         report.addKeyValue(["Model", "Response", "Calibration data", "Test data", ...
             "SEP, bias, slope, Syx and R² from"], ...
             [modelText, responseText, describeSet(cal), describeSet(test), primary.Set]);
         report.addText([checks(metrics, primary, outliers, outlierProblem, roles, calReference, ...
-            testReference, units, testNote); groups.Bullets]);
+            testReference, units, testNote, ~isempty(pooledCV)); groups.Bullets]);
         if ~isempty(options.Notes)
             report.addText(["**Notes**"; ""; options.Notes(:)]);
         end
@@ -544,13 +557,9 @@ function [report, files] = calibration(model, cal, test, options)
     report.Provenance = provenanceStruct(model, estimator, cal, test, options, cvNote);
 
     files = struct();
-    target = options.OutputFile;
-    if strlength(options.OutputFolder) > 0
-        target = options.OutputFolder;
-    end
     if strlength(target) > 0
-        files = report.save(target, Format=options.Format, Overwrite=options.Overwrite, ...
-            Resolution=options.Resolution);
+        files = report.save(target, TargetKind=targetKind, Format=options.Format, ...
+            Overwrite=options.Overwrite, Resolution=options.Resolution);
     end
     patworks.report.internal.warnIfFailed(report);
 end
@@ -630,11 +639,12 @@ function [prediction, note, outOfFold, pooled] = crossValidatedPredictions(optio
     end
     outOfFold = double(cv.OutOfFoldPredictions);
     if isempty(outOfFold)
-        [pooled,note] = patworks.report.internal.pooledMetricsRow(cv,cal,r);
+        [pooled, pooledNote] = patworks.report.internal.pooledMetricsRow(cv, cal, r);
         if isempty(pooled)
-            note = "Cross-validation supplied neither one prediction per row nor complete pooled pairs. " + ...
-                "RMSECV and RPDCV are not reported.";
+            pooledNote = "Cross-validation supplied neither one prediction per row nor complete " + ...
+                "pooled pairs. RMSECV and RPDCV are not reported.";
         end
+        note = strip(note + " " + pooledNote);   % after the note on the report's own run
         return
     end
     if size(outOfFold, 1) ~= cal.NumSamples
@@ -675,9 +685,10 @@ function [card, labels] = summaryCard(metrics, primary, cal, test, units)
 end
 
 function bullets = checks(metrics, primary, outliers, outlierProblem, roles, calReference, ...
-        testReference, units, testNote)
+        testReference, units, testNote, pooledOnly)
     % One bullet per check; "Flag:" marks the ones that fail. The rules are
-    % written into the sentence so that no threshold is hidden.
+    % written into the sentence so that no threshold is hidden. POOLEDONLY:
+    % the cross-validation holds pooled predictions, which METRICS leaves out.
     fmt = @(v) string(sprintf('%.3g', v));
     withUnits = @(v) fmt(v) + unitSuffix(units);
     bullets = "**Checks**";
@@ -708,7 +719,12 @@ function bullets = checks(metrics, primary, outliers, outlierProblem, roles, cal
         end
     end
     if isempty(checked)
-        if ~any(sets == "test") && ~any(sets == "cross-validation")
+        if ~any(sets == "test") && pooledOnly
+            bullets(end+1) = "- Slope and bias are not checked: the cross-validation result holds " + ...
+                "repeated or partial predictions, not one out-of-fold prediction per calibration " + ...
+                "sample, and repeated predictions of one sample are not independent. They need a " + ...
+                "test set or a cross-validation that tests every sample once.";
+        elseif ~any(sets == "test") && ~any(sets == "cross-validation")
             bullets(end+1) = "- Slope and bias are not checked: they need a test set or " + ...
                 "cross-validation (calibration predictions are fitted to the reference).";
         elseif ~any(sets == "test")
@@ -826,12 +842,20 @@ function [flagged, sentence] = excessOutside(k, n, confidence)
         % Nothing is outside: no probability to weigh and nothing to list.
         sentence = sentence + ".";
     elseif k == 1
-        sentence = sentence + ", and 1 or more has probability " + string(sprintf('%.2g', tail)) + ...
+        sentence = sentence + ", and 1 or more has probability " + tailText(tail, flagged) + ...
             " (binomial; flag below 0.01). The sample is listed under Diagnostics.";
     else
         sentence = sentence + ", and " + k + " or more has probability " + ...
-            string(sprintf('%.2g', tail)) + " (binomial; flag below 0.01). The samples are " + ...
+            tailText(tail, flagged) + " (binomial; flag below 0.01). The samples are " + ...
             "listed under Diagnostics.";
+    end
+end
+
+function shown = tailText(tail, flagged)
+    % A flagged probability must not print as the value it is compared with.
+    shown = string(sprintf('%.2g', tail));
+    if flagged && str2double(shown) >= 0.01
+        shown = "just under 0.01";
     end
 end
 

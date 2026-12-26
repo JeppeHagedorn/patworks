@@ -25,7 +25,10 @@ function [report, files] = classification(model, cal, test, options)
     %
     %   Options:
     %       CrossValidation - crossValidate result of the classifier; its
-    %                         OutOfFoldPredictions give the CV confusion matrix
+    %                         OutOfFoldPredictions give the CV confusion
+    %                         matrix. A result without one prediction per
+    %                         sample (a repeated or partial design) is not
+    %                         scored, and the report says so
     %       ClassColumn     - Samples column with the true classes (default "":
     %                         CAL.ClassColumn if set, else "Class")
     %       GroupColumn     - Samples column that groups the samples, e.g.
@@ -37,7 +40,7 @@ function [report, files] = classification(model, cal, test, options)
     %       Notes           - free text added to the summary (markdown-light)
     %       Sections        - subset of the section names above (default all)
     %       OutputFile      - save to this file (.html: one self-contained file)
-    %       OutputFolder    - save to this new or empty folder
+    %       OutputFolder    - save to this new or empty folder, whatever its name
     %       Format          - formats to write: "html", "json", "md", "pdf"
     %       Overwrite       - replace existing output files (default false)
     %       Resolution      - figure resolution in dpi (default 150)
@@ -117,6 +120,13 @@ function [report, files] = classification(model, cal, test, options)
     if strlength(options.OutputFile) > 0 && strlength(options.OutputFolder) > 0
         error('patworks:report:Output', 'Give OutputFile or OutputFolder, not both.');
     end
+    [target, targetKind] = deal(options.OutputFile, "file");
+    if strlength(options.OutputFolder) > 0
+        [target, targetKind] = deal(options.OutputFolder, "folder");
+    end
+    if strlength(target) > 0   % refuse a wrong target before anything is computed
+        patworks.report.internal.checkTarget(target, targetKind, options.Format, options.Overwrite);
+    end
     if isempty(test)
         test = [];
     elseif ~isa(test, 'patworks.SpectralData') || ~isscalar(test)
@@ -175,6 +185,9 @@ function [report, files] = classification(model, cal, test, options)
         sets(end+1) = struct('Name', "cross-validation", 'Data', cal, 'Truth', calTruth, ...
             'Predicted', cvPredicted);
     end
+    cvUnused = ~isempty(options.CrossValidation) && ~hasCV;
+    cvReason = "the supplied cross-validation result has no single out-of-fold prediction per " + ...
+        "calibration sample (a repeated or partial design)";
     if ~isempty(test)
         sets(end+1) = struct('Name', "test", 'Data', test, 'Truth', testTruth, ...
             'Predicted', predictClasses(model, test));
@@ -218,9 +231,13 @@ function [report, files] = classification(model, cal, test, options)
 
     if include("summary")
         report.addSection("Summary");
-        report.addText("How to read: " + accuracyGuide(sets, scored) + " Check per-class " + ...
+        report.addText("How to read: " + accuracyGuide(sets, scored, cvUnused) + " Check per-class " + ...
             "sensitivity in Performance: a high overall accuracy can hide a class that is missed.", ...
             Style="note");
+        if cvUnused
+            report.addText("Cross-validation: " + cvReason + ", so no cross-validated confusion " + ...
+                "matrix or accuracy is reported.", Style="note");
+        end
         card = struct('NumCalibration', cal.NumSamples);
         labels = "n calibration";
         if ~isempty(test)
@@ -237,7 +254,7 @@ function [report, files] = classification(model, cal, test, options)
         report.addMetrics(card, Caption="Classification performance", Labels=labels);
         report.addKeyValue(["Model", "Classes", "Calibration data", "Test data"], ...
             [modelText, strjoin(reshape(classes, 1, []), ", "), describeSet(cal), describeSet(test)]);
-        report.addText([classChecks(sets, classes, testNote, detail); groups.Bullets]);
+        report.addText([classChecks(sets, classes, testNote, detail, cvUnused); groups.Bullets]);
         if ~isempty(options.Notes)
             report.addText(["**Notes**"; ""; options.Notes(:)]);
         end
@@ -266,6 +283,9 @@ function [report, files] = classification(model, cal, test, options)
         addPlot(report, keep, "Confusion matrix: calibration", 60, ...
             @() patworks.plot.confusion(model, cal.rows(calLabelled), ...
             Truth=calTruth(calLabelled), Visible="off"));
+        if cvUnused
+            report.addNotShown("Confusion matrix: cross-validation", cvReason, Expected=true);
+        end
         for k = 2:numel(sets)
             labelled = sets(k).Labelled;
             if sets(k).Name == "test"
@@ -371,6 +391,10 @@ function [report, files] = classification(model, cal, test, options)
         report.addText("How to read: what produced this report, so that it can be reproduced.", ...
             Style="note");
         seeds = patworks.report.internal.recordedSeeds(struct('CrossValidation', {options.CrossValidation}));
+        if cvUnused
+            ofCV = startsWith(seeds, "CrossValidation:");
+            seeds(ofCV) = seeds(ofCV) + " (result not used: no out-of-fold prediction per sample)";
+        end
         seedText = "none recorded in the supplied results";
         if ~isempty(seeds)
             seedText = strjoin(reshape(seeds, 1, []), "; ");
@@ -390,13 +414,9 @@ function [report, files] = classification(model, cal, test, options)
         'Roles', {unique(roles).'});
 
     files = struct();
-    target = options.OutputFile;
-    if strlength(options.OutputFolder) > 0
-        target = options.OutputFolder;
-    end
     if strlength(target) > 0
-        files = report.save(target, Format=options.Format, Overwrite=options.Overwrite, ...
-            Resolution=options.Resolution);
+        files = report.save(target, TargetKind=targetKind, Format=options.Format, ...
+            Overwrite=options.Overwrite, Resolution=options.Resolution);
     end
     patworks.report.internal.warnIfFailed(report);
 end
@@ -606,10 +626,11 @@ function wrong = misclassified(sets)
         'VariableNames', {'SampleID', 'Set', 'TrueClass', 'PredictedClass'});
 end
 
-function bullets = classChecks(sets, classes, testNote, detail)
+function bullets = classChecks(sets, classes, testNote, detail, cvUnused)
     % Stated rules only: samples that are not scored, classes without test
     % samples, classes never predicted correctly, classes the model does not
     % know, samples left unassigned and the number of misclassified samples.
+    % CVUNUSED: a cross-validation result was supplied but cannot be scored.
     bullets = ["**Checks**"; ""];
     if strlength(testNote) > 0
         bullets(end+1) = "- The test set is predicted but not scored: " + testNote + ".";
@@ -631,7 +652,11 @@ function bullets = classChecks(sets, classes, testNote, detail)
     final = sets(last);
     final.Truth = final.Truth(final.Labelled);
     final.Predicted = final.Predicted(final.Labelled);
-    if final.Name == "calibration"
+    if final.Name == "calibration" && cvUnused
+        bullets(end+1) = "- Accuracy is from the calibration set only: the supplied cross-validation " + ...
+            "result is not used (see the note above). Add a test set with true classes, or a " + ...
+            "cross-validation that tests every sample once, for an honest estimate.";
+    elseif final.Name == "calibration"
         bullets(end+1) = "- Accuracy is from the calibration set only; add a test set with true " + ...
             "classes or cross-validation for an honest estimate.";
     end
@@ -701,7 +726,7 @@ function verb = isAre(n)
     end
 end
 
-function guide = accuracyGuide(sets, scored)
+function guide = accuracyGuide(sets, scored, cvUnused)
     % Which accuracy estimates performance on future samples, naming only
     % the sets that are scored in this report.
     names = [sets(reshape(scored, 1, [])).Name];
@@ -712,9 +737,12 @@ function guide = accuracyGuide(sets, scored)
         guide = "cross-validated accuracy estimates performance on future samples of the kind " + ...
             "in the calibration set (it is not an independent test); calibration accuracy is optimistic.";
     else
+        absent = "no scored test set or cross-validation";
+        if cvUnused
+            absent = "no scored test set and no cross-validation it can use";
+        end
         guide = "calibration accuracy is optimistic because the model was fitted to these " + ...
-            "samples, and this report has no scored test set or cross-validation to estimate " + ...
-            "performance on future samples.";
+            "samples, and this report has " + absent + " to estimate performance on future samples.";
     end
 end
 
