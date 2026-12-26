@@ -8,6 +8,8 @@ function s = dScoring(search, units)
     %       Name      - display name ("RMSECV", "CV balanced accuracy",
     %                   "RPDCV (SD/RMSE)")
     %       Label     - axis/colorbar label with UNITS where they apply
+    %       UnitText  - what follows a value of the score in a text: " mg",
+    %                   " (mg)²" for the MSE, "" for metrics without units
     %       Direction - "minimize" or "maximize"
     %       Better    - "lower is better" or "higher is better"
     %       NumFolds  - folds behind the chosen score (NaN when unknown)
@@ -65,11 +67,14 @@ function s = dScoring(search, units)
         name = "CV " + pretty(hit);
     end
     label = name;
+    unitText = "";
     if strlength(units) > 0 && ~isempty(hit)
         if any(lower(metric) == ["rmse", "mae", "sep", "syx"])
             label = name + " (" + units + ")";
+            unitText = " " + units;
         elseif lower(metric) == "mse"
             label = name + " ((" + units + ")²)";
+            unitText = " (" + units + ")²";
         end
     end
     better = "lower is better";
@@ -81,5 +86,5 @@ function s = dScoring(search, units)
         folds = numel(search.BestCV.FoldScores);
     end
     s = struct('Scores', scores, 'Metric', metric, 'Name', name, 'Label', label, ...
-        'Direction', direction, 'Better', better, 'NumFolds', folds);
+        'UnitText', unitText, 'Direction', direction, 'Better', better, 'NumFolds', folds);
 end

@@ -21,7 +21,8 @@ function h = candidates(search, data, options)
     %   from the SpectralData D the search ran on.
     %
     %   Options:
-    %       TopK               - most candidates to draw (default 8)
+    %       TopK               - most candidates to draw (default 8); above
+    %                            nine the curve colours repeat
     %       Labels             - one legend label per candidate, in search
     %                            order (default: the varying settings)
     %       ComponentParameter - component field of a gridSearch (default
@@ -120,7 +121,8 @@ function h = candidates(search, data, options)
             error('patworks:plot:Compare', 'Compare must be a completed search result.');
         end
         compare = readSearch(options.Compare, options.ComponentParameter, units);
-        maxDifference = compareDifference(main, compare);
+        partnerOf = matchCandidates(main, compare);
+        maxDifference = compareDifference(main, compare, partnerOf);
     end
 
     [fig, ax, owns] = patworks.plot.internal.canvas(options.Parent, "wide", options.Visible);
@@ -154,8 +156,8 @@ function h = candidates(search, data, options)
             repmat(labels(c), numel(score), 1), components, score, repmat(rankOf(c), numel(score), 1), ...
             'VariableNames', {'Series', 'Candidate', 'Label', 'NumComponents', 'Score', 'Rank'});
         if ~isempty(compare)
-            other = find(compare.Labels == main.Labels(c), 1);
-            if ~isempty(other)
+            other = partnerOf(c);
+            if other > 0
                 partners = find(compare.Candidate == other);
                 [otherComponents, order] = sort(compare.Components(partners));
                 otherScore = compare.Scores(partners(order));
@@ -195,6 +197,7 @@ function h = candidates(search, data, options)
         legendHandles(end+1, 1) = graphics.Tolerance;
         legendLabels(end+1, 1) = "Tolerance limit";
     end
+    patworks.plotting.internal.includeInLimits(ax, graphics.Tolerance);
     allComponents = unique(main.Components);
     if numel(allComponents) <= 25
         xticks(ax, allComponents);
@@ -210,10 +213,7 @@ function h = candidates(search, data, options)
         graphics.Legend.Interpreter = 'none';
     end
 
-    unitText = "";
-    if main.Label ~= main.Name
-        unitText = " " + units;
-    end
+    unitText = main.UnitText;
     card = [ ...
         "Chosen: " + labels(main.Chosen) + "  ·  " + main.CountPrefix + main.ChosenComponents + ...
             main.CountSuffix; ...
@@ -243,6 +243,9 @@ function h = candidates(search, data, options)
         end
         if ~isempty(d)
             pieces(end+1) = patworks.plot.internal.describeData(d);
+        end
+        if numel(shown) > 9   % the palette of roleStyle: tab10 without coral
+            pieces(end+1) = "curve colours repeat";
         end
         subtitleText = strjoin(pieces, "  ·  ");
     end
@@ -284,7 +287,8 @@ function s = readSearch(search, componentParameter, units)
             end
         end
         [~, candidate] = ismember(candidate, ids);
-        labels = varyingLabels(patworks.plot.internal.dParameters(recipes), (1:numel(ids)).');
+        others = patworks.plot.internal.dParameters(recipes);
+        first = (1:numel(ids)).';
     else
         columns = patworks.plot.internal.dParameters(t.Parameters);
         allNames = [columns.Name];
@@ -309,10 +313,9 @@ function s = readSearch(search, componentParameter, units)
         others = columns([columns.Varying] & (1:numel(columns)) ~= hit);
         key = repmat("", height(t), 1);
         for j = 1:numel(others)
-            key = key + others(j).Text + char(31);
+            key = key + others(j).Key + char(31);
         end
         [~, first, candidate] = unique(key, 'stable');
-        labels = varyingLabels(others, first);
     end
     best = search.BestIndex;
     optimal = best;
@@ -325,7 +328,8 @@ function s = readSearch(search, componentParameter, units)
     end
     s.Candidate = candidate(:);
     s.Components = components(:);
-    s.Labels = labels;
+    s.Labels = varyingLabels(others, first, "Text");
+    s.Keys = varyingLabels(others, first, "Key");
     s.BestIndex = best;
     s.Chosen = candidate(best);
     s.ChosenComponents = components(best);
@@ -336,8 +340,9 @@ function s = readSearch(search, componentParameter, units)
     s.Tolerance = tolerance;
 end
 
-function labels = varyingLabels(columns, rows)
-    % "value" for one varying setting, "name=value, ..." for several.
+function labels = varyingLabels(columns, rows, field)
+    % "value" for one varying setting, "name=value, ..." for several; FIELD
+    % is "Text" for display or "Key" to tell all candidates apart.
     varying = columns([columns.Varying]);
     labels = "Candidate " + string((1:numel(rows)).');
     if isempty(varying)
@@ -349,21 +354,36 @@ function labels = varyingLabels(columns, rows)
     labels = strings(numel(rows), 1);
     for k = 1:numel(rows)
         if isscalar(varying)
-            labels(k) = varying.Text(rows(k));
+            labels(k) = varying.(field)(rows(k));
         else
             pieces = strings(1, numel(varying));
             for j = 1:numel(varying)
-                pieces(j) = varying(j).Name + "=" + varying(j).Text(rows(k));
+                pieces(j) = varying(j).Name + "=" + varying(j).(field)(rows(k));
             end
             labels(k) = strjoin(pieces, ", ");
         end
     end
 end
 
-function difference = compareDifference(main, compare)
-    % Largest absolute score difference over matching (label, components) pairs.
-    mainKey = main.Labels(main.Candidate) + char(31) + string(main.Components);
-    otherKey = compare.Labels(compare.Candidate) + char(31) + string(compare.Components);
+function partnerOf = matchCandidates(main, compare)
+    % Candidate of COMPARE with the label of each candidate of MAIN, 0 for
+    % none. Numbers that print alike share a label: their keys then decide.
+    partnerOf = zeros(numel(main.Labels), 1);
+    for c = 1:numel(main.Labels)
+        same = find(compare.Labels == main.Labels(c));
+        exact = same(compare.Keys(same) == main.Keys(c));
+        if ~isempty(exact)
+            partnerOf(c) = exact(1);
+        elseif ~isempty(same)
+            partnerOf(c) = same(1);
+        end
+    end
+end
+
+function difference = compareDifference(main, compare, partnerOf)
+    % Largest absolute score difference over matching (candidate, components) pairs.
+    mainKey = string(partnerOf(main.Candidate)) + char(31) + string(main.Components);
+    otherKey = string(compare.Candidate) + char(31) + string(compare.Components);
     [found, where] = ismember(mainKey, otherKey);
     if ~any(found)
         error('patworks:plot:Compare', ['Compare shares no candidate label and component count ' ...
