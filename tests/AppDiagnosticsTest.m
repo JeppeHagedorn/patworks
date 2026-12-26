@@ -1749,6 +1749,29 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
+        function shapleyFollowsASettingAlreadyComputed(testCase)
+            % Back to a Background computed before: its Shapley values come
+            % back without a run, in the result and in the lower plot.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.setExplain("Intervals", 4);
+            app.setExplain("Permutations", 2);
+            app.selectSample(5);
+            app.setExplain("Background", 8);
+            app.computeShapley();
+            first = app.result().Shapley{1};
+            drawn = drawnLines(app);
+            info = app.Graphics.Header.Info;
+            app.setExplain("Background", 16);
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Press Shapley");
+            app.computeShapley();
+            testCase.assertFalse(isequaln(drawnLines(app), drawn), 'Another background gives other values.');
+            app.setExplain("Background", 8);
+            testCase.verifyTrue(isequaln(app.result().Shapley{1}, first));
+            testCase.verifyEqual(drawnLines(app), drawn);
+            testCase.verifyEqual(app.Graphics.Header.Info, info);
+        end
+
         function anOldRestoreReopensTheScorePairItShowed(testCase)
             % Review ui-4: a Restore from before the score pair showed
             % Component against the next one (the previous at the last).
