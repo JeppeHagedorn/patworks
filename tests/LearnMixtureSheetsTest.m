@@ -127,6 +127,19 @@ classdef LearnMixtureSheetsTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(w.map.Data.Q(w.spikedRow), w.map.Info.QLimit);
             testCase.verifyGreaterThan(w.map.Data.T2(w.scaledRow), w.map.Info.T2Limit);
 
+            % The drawn T^2 line is the limit for new samples; the limit of
+            % the calibration samples is lower, so chance alone puts a
+            % calibration sample beyond the line less than 1 time in 20.
+            % Tracy, Young and Mason (1992) for 60 samples and 7 LVs,
+            % computed with SciPy.
+            info = w.map.Info;
+            testCase.verifyEqual(info.T2Limit, 17.334531265376, RelTol=1e-6);
+            testCase.verifyEqual(info.T2CalibrationLimit, 13.217071393437, RelTol=1e-6);
+            fprintf(['cornRobustCalibration: of 60 calibration samples %d above the Q limit, ' ...
+                '%d above the drawn T2 line, %d above the calibration T2 limit\n'], ...
+                nnz(w.map.Data.Q > info.QLimit), nnz(w.map.Data.T2 > info.T2Limit), ...
+                nnz(w.map.Data.T2 > info.T2CalibrationLimit));
+
             testCase.verifyGreaterThan(metrics.ContaminatedPLSRMSEP, metrics.CleanPLSRMSEP);
             testCase.verifyNumElements(w.robust.InlierMask, 60);
             testCase.verifyNumElements(w.huber.TrainingWeights, 60);

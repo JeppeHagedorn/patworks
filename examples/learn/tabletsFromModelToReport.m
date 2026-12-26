@@ -42,7 +42,7 @@ fprintf("RMSECV from crossValidate %.4f mg, from the search %.4f mg\n", cv.Poole
 %%
 %[text] ## 4. What does the fitted model contain?
 %[text] `summary` lists the fitted steps in the order a new spectrum meets them, with nested pipelines expanded:
-%[text] - **Name**: the short name used in every diagram, for example `SG 15 · d1 · poly 2` or `Range 600–1698 nm`.
+%[text] - **Name**: the short name of the step, for example `SG 15 · d1 · poly 2`. A range step is named by the columns it keeps in this table (`Range 1–551`) and by its wavelengths in the pipeline diagram of section 5 (`Range 600–1700 nm`).
 %[text] - **Settings**: only the options that differ from the defaults; an empty cell means the step runs with its defaults.
 %[text] - **WidthIn**, **WidthOut**: variables in and out. A filter keeps the width, a range selector shrinks it, and PLS turns the spectrum into as many scores as it has LVs.
 %[text] - **Learned**: what `fit` estimated from the calibration tablets. "nothing (row-wise)" marks steps such as SNV that treat each spectrum on its own and so cannot leak information between tablets; "mean spectrum" is what centring subtracts from every future tablet.

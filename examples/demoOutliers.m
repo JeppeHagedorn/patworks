@@ -68,7 +68,7 @@ function result = demoOutliers(options)
     metrics = struct; metrics.Methods = names; metrics.UpperLimits = limits;
     metrics.AboveUpperLimit = counts;
     result = demoSupport.result(mfilename,[peak.Figure map.Figure errors.Figure],metrics, ...
-        'Leverage and Studentized statistics depend on the prediction batch. Studentized values are signed with an upper cutoff. Definitions follow PATworks and need not equal similarly named vendor diagnostics.');
+        'Leverage depends on the prediction batch; Studentized residuals use the calibration statistics from fit. Studentized values are signed with an upper cutoff. Definitions follow PATworks and need not equal similarly named vendor diagnostics.');
     if demoSupport.showSteps(options.PauseBetweenSteps)
         disp(result.Metrics);
     end
