@@ -2118,6 +2118,47 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(string(app.Graphics.Legend.Location), "best");
         end
 
+        function modelInputViewsRedrawTheSelectionOnly(testCase)
+            % The model-input views draw every spectrum once; selecting then
+            % changes the selected spectra only (BandDraws), and the picture
+            % is the one a window draws anew in the same state.
+            [d, ~] = beerPLS();
+            cal = d.role("calibration");
+            fitted = fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            other = testCase.launch(fitted, d);
+            app.showDrill("spectrum");
+            app.selectSample(5);
+            count = app.BandDraws;
+            testCase.assertGreaterThan(count, 0);
+            app.selectSample(6);
+            app.selectSample(7);
+            testCase.verifyEqual(app.BandDraws, count);
+            main = control(app, 'DrillMain');
+            testCase.verifyEqual(main.YData, d.X(7, :));
+            testCase.verifySameAsDrawnAnew(app, other, "spectrum", 7);
+            app.selectSample(0);
+            testCase.verifyEqual(app.BandDraws, count);
+            testCase.verifyTrue(all(isnan(main.YData)));
+            testCase.verifySameAsDrawnAnew(app, other, "spectrum", zeros(0, 1));
+
+            app.showDrill("spectra");
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            app.selectSamples([3 9]);
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            highlight = control(app, 'DrillHighlight');
+            spectra = reshape(highlight.YData, d.NumVariables + 1, []).';
+            testCase.verifyEqual(spectra(:, 1:end - 1), d.X([3 9], :));
+            testCase.verifySameAsDrawnAnew(app, other, "spectra", [3; 9]);
+            app.selectSample(0);
+            testCase.verifyEqual(app.BandDraws, count + 1);
+            testCase.verifyTrue(all(isnan(highlight.YData)));
+            testCase.verifySameAsDrawnAnew(app, other, "spectra", zeros(0, 1));
+            % Another view and back is a full draw.
+            app.showDrill("spectrum");
+            testCase.verifyEqual(app.BandDraws, count + 2);
+        end
+
         function freeDiagnosticScatterOfAnyColumns(testCase)
             % PLSInspector's showDiagnostic: any two numeric columns of the
             % table (or of the samples), coloured by a third (viridis, low
@@ -2284,6 +2325,25 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
         function app = launch(testCase, varargin)
             app = patworks.app.Diagnostics(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
+        end
+
+        function verifySameAsDrawnAnew(testCase, app, other, kind, rows)
+            % OTHER selects ROWS with another lower plot shown, then draws
+            % KIND in full: the same lines, legend and limits as in APP.
+            other.showDrill("residualdist");
+            if isempty(rows)
+                other.selectSample(0);
+            else
+                other.selectSamples(rows);
+            end
+            before = other.BandDraws;
+            other.showDrill(kind);
+            testCase.assertEqual(other.BandDraws, before + 1);
+            testCase.verifyEqual(drawnLines(app), drawnLines(other), kind);
+            testCase.verifyEqual(string(app.Graphics.Legend.String), string(other.Graphics.Legend.String), kind);
+            testCase.verifyEqual(app.Axes.Drill.XLim, other.Axes.Drill.XLim, kind);
+            testCase.verifyEqual(app.Axes.Drill.YLim, other.Axes.Drill.YLim, kind);
+            testCase.verifyEqual(app.Graphics.Header.Info, other.Graphics.Header.Info, kind);
         end
     end
 end

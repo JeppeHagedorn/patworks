@@ -324,6 +324,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % computing the sample table, and building the controls (the first
         % draw is the "opened" row of Timings). Diagnostic only.
         OpenSeconds = struct('Inputs', NaN, 'Table', NaN, 'Controls', NaN)
+        BandDraws (1,1) double = 0            % Times the model-input spectra of every row were drawn (tests)
     end
 
     properties (Access = private)
@@ -375,7 +376,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         UI = struct()
         Form = []
         Side = struct('Handle', {}, 'Height', {}, 'Shown', {})   % Sidebar rows in order (layoutSidebar)
-        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'Table', "")
+        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'DrillBase', "", 'Table', "")
         Bundled (1,1) logical = false
         StepNames = strings(1, 0)             % StepNames= (one per Pipeline step), or none
     end
@@ -4703,38 +4704,50 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             kind = obj.DrillKind;
             row = obj.State.Selected;
             reason = obj.Available.(kind);
-            key = kind + "|" + row + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
+            % What the plot shows besides the selection, then the selection.
+            base = kind + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
                 string(obj.importanceKey(obj.State)) + "|" + obj.State.Importance + "|" + ...
                 string(obj.effectsKey(obj.State)) + "|" + obj.State.Effects + "|" + ...
                 string(obj.shapleyKey(obj.State, 0)) + "|" + ...   % every setting of the Shapley values
                 strjoin(string(obj.State.ShapleyRows.'), ",");
             if kind == "qq"
-                key = key + "|" + strjoin(string(obj.State.Selection.'), ",") + "|" + obj.State.Method;
-            elseif kind == "spectra"
-                key = key + "|" + strjoin(string(obj.State.Selection.'), ",");
+                base = base + "|" + obj.State.Method;
             elseif kind == "inner"
-                key = key + "|" + obj.YScoreMode;
+                base = base + "|" + obj.YScoreMode;
+            end
+            key = base + "|" + row;
+            if ismember(kind, ["qq", "spectra"])
+                key = key + "|" + strjoin(string(obj.State.Selection.'), ",");
             end
             if key == obj.Drawn.Drill
                 return
             end
+            % The model-input views draw every spectrum once; another
+            % selection then changes the selected spectra only.
+            selectionOnly = reason == "" && ismember(kind, ["spectrum", "spectra"]) && ...
+                base == obj.Drawn.DrillBase && string(g.Prompt.Visible) == "off";
             obj.Drawn.Drill = key;
-            clearDrill(g);
+            obj.Drawn.DrillBase = base;
             ax = g.Axes;
-            g.Header.setTitle(obj.DrillLabels(obj.DrillKinds == kind));
-            g.Header.setInfo(" ");
-            if reason == ""
-                try
-                    reason = obj.fillDrill(kind, row);
-                catch problem
-                    reason = "Not available: " + string(problem.message);
-                end
-            end
-            if reason ~= ""
+            if selectionOnly
+                obj.fillDrillSelection(kind, row);
+            else
                 clearDrill(g);
-                g.Prompt.String = reason;
-                g.Prompt.Visible = 'on';
-                g.Header.setInfo(' ');
+                g.Header.setTitle(obj.DrillLabels(obj.DrillKinds == kind));
+                g.Header.setInfo(" ");
+                if reason == ""
+                    try
+                        reason = obj.fillDrill(kind, row);
+                    catch problem
+                        reason = "Not available: " + string(problem.message);
+                    end
+                end
+                if reason ~= ""
+                    clearDrill(g);
+                    g.Prompt.String = reason;
+                    g.Prompt.Visible = 'on';
+                    g.Header.setInfo(' ');
+                end
             end
             visible = drillLines(g);
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
@@ -4756,6 +4769,37 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 g.Legend.Visible = 'on';
                 placeDrillLegend(g.Legend, ax);
             end
+        end
+
+        function fillDrillSelection(obj, kind, row)
+            % The selected spectra of the model-input views, or nothing.
+            g = obj.Graphics;
+            input = obj.modelInput();
+            if kind == "spectrum"
+                target = g.Main;
+                rows = row(row > 0);
+                name = "";
+                if ~isempty(rows)
+                    name = obj.Keys.label(rows);
+                end
+            else
+                target = g.Highlight;
+                rows = obj.State.Selection;
+                name = "Selected · " + numel(rows);
+                if isscalar(rows)
+                    name = "Selected · " + obj.Keys.label(rows);
+                end
+            end
+            if isempty(rows)
+                set(target, 'XData', NaN, 'YData', NaN, 'DisplayName', '');
+                return
+            end
+            xs = input.Axis;
+            ys = input.X(rows, :);
+            if kind == "spectra"
+                [xs, ys] = stack(xs, ys);
+            end
+            set(target, 'XData', xs, 'YData', ys, 'DisplayName', char(name));
         end
 
         function reason = fillDrill(obj, kind, row)
@@ -4932,10 +4976,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     set(g.Band, 'XData', xs, 'YData', ys, 'DisplayName', ...
                         sprintf('Calibration rows (%d, every one)', size(calX, 1)));
                     set(g.Mean, 'XData', input.Axis, 'YData', mean(calX, 1), 'DisplayName', 'Calibration mean');
-                    if row > 0
-                        set(g.Main, 'XData', input.Axis, 'YData', X(row, :), ...
-                            'DisplayName', char(obj.Keys.label(row)));
-                    end
+                    obj.fillDrillSelection(kind, row);
+                    obj.BandDraws = obj.BandDraws + 1;
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Model input";
                     g.Header.setInfo("The spectra as the model sees them (after its preprocessing)");
@@ -5062,15 +5104,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                             set(bands(k), 'XData', xs, 'YData', ys, 'DisplayName', char(obj.cohortText(rows)));
                         end
                     end
-                    selection = obj.State.Selection;
-                    if ~isempty(selection)
-                        [xs, ys] = stack(input.Axis, input.X(selection, :));
-                        name = "Selected · " + numel(selection);
-                        if isscalar(selection)
-                            name = "Selected · " + obj.Keys.label(selection);
-                        end
-                        set(g.Highlight, 'XData', xs, 'YData', ys, 'DisplayName', char(name));
-                    end
+                    obj.fillDrillSelection(kind, row);
+                    obj.BandDraws = obj.BandDraws + 1;
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Model input";
                     g.Header.setInfo("Every row as the model sees it (after its preprocessing): calibration " + ...
