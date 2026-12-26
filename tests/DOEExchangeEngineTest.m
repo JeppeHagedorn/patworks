@@ -208,8 +208,13 @@ classdef DOEExchangeEngineTest < matlab.unittest.TestCase
                 spectrum = eig(rows'*rows);
                 needsRidge = min(spectrum) <= 1e-4*max(spectrum);
                 testCase.verifyEqual(info.UsedRidge(k), needsRidge);
-                final = [item.C(item.Starts(k).Final, :); item.F];
-                testCase.verifyEqual(rank(final), size(item.C, 2));
+                % The design the search itself reached, from its own trace.
+                design = info.Starts(k, :)';
+                steps = info.Trace{k};
+                for s = 1:size(steps, 1)
+                    design(steps(s, 2)) = steps(s, 4);
+                end
+                testCase.verifyEqual(rank([item.C(design, :); item.F]), size(item.C, 2));
             end
             testCase.verifyEqual(info.RidgeStarts, item.RidgeStarts);
             testCase.verifyEqual(info.FailedStarts, 0);
