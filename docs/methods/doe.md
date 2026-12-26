@@ -9,7 +9,7 @@ Each name links to its source, whose help text has the full description, the opt
 | Name | Kind | What it does | Options |
 | --- | --- | --- | --- |
 | [`asca`](../../+patworks/+doe/asca.m) | function | Show which variables respond to each factor of a balanced experiment | `NumComponents`, `Scale` |
-| [`design`](../../+patworks/+doe/design.m) | function | Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D-optimal) | `Family`, `NumRuns`, `Replicates`, `CenterPoints`, `ForcedRuns`, `Randomize`, `Seed`, `Blocks`, and 11 more |
+| [`design`](../../+patworks/+doe/design.m) | function | Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D/I-optimal) | `Family`, `NumRuns`, `Replicates`, `CenterPoints`, `ForcedRuns`, `Randomize`, `Seed`, `Blocks`, and 12 more |
 | [`designSpaceMC`](../../+patworks/+doe/designSpaceMC.m) | function | Map the probability that all responses meet their specifications | `PlotFactors`, `FixedValues`, `GridSize`, `NumSimulations`, `Mode`, `MinProbability`, `ResponseNames`, `Seed` |
 | [`desirability`](../../+patworks/+doe/desirability.m) | function | Combine several responses into one 0-1 desirability score | `Bounds`, `Goals`, `Targets`, `Weights`, `Importance` |
 | [`diagnostics`](../../+patworks/+doe/diagnostics.m) | function | Check whether a plan can estimate its model, and how precisely | `PredictionRuns` |
