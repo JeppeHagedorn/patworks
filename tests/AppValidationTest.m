@@ -762,6 +762,29 @@ classdef AppValidationTest < matlab.unittest.TestCase
                 baselineCV=baselineCV), decisions(app.result()));
         end
 
+        function resultKeepsCellPredictionsInOneStruct(testCase)
+            % A classifier fitted on a cellstr predicts a cell array:
+            % result() is still one struct, with the predictions as
+            % predict returns them.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            labels = cellstr(string(cal.classLabels()));
+            testLabels = cellstr(string(test.classLabels()));
+            fitted = fit(patworks.classification.PLSDA(NumComponents=2), cal.X, labels);
+            expected = predict(fitted, test.X);
+            testCase.assertClass(expected, 'cell');
+            testCase.assertGreaterThan(numel(expected), 1);
+            app = testCase.launch(fitted, cal.X, labels, Test=test.X, TestY=testLabels);
+            r = app.result();
+            testCase.verifySize(r, [1 1]);
+            testCase.verifyEqual(r.TestPredicted, expected);
+            testCase.verifyEqual(r.Predictions.Predicted(cal.NumSamples + 1:end), string(expected));
+            testCase.verifyEqual(r.Statistics.Accuracy(2), mean(strcmp(expected, testLabels)), AbsTol=1e-12);
+            testCase.verifyEqual(runScript(app.generateCode(), fitted=fitted, Xcal=cal.X, ycal=labels, ...
+                Xtest=test.X, ytest=testLabels), decisions(r));
+        end
+
         function simcaIsJudgedPerClassModel(testCase)
             d = irisWithTest();
             cal = d.role("calibration");
@@ -1357,7 +1380,7 @@ function out = runScript(code, inputs)
     classReports = [];
     eval(code);
     out = struct('Statistics', statistics, 'ClassReports', [], 'Predictions', predictions, ...
-        'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], 'Reports', reports);
+        'TestPredicted', {testPredicted}, 'Comparison', [], 'Assessment', [], 'Reports', reports);
     out.ClassReports = classReports;
     out.Comparison = comparison;
     out.Assessment = assessment;
