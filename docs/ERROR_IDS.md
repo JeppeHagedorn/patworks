@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1386 identifiers (1350 errors, 38 warnings).
+build: 1388 identifiers (1351 errors, 39 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -544,6 +544,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:doe:DesignCovariance` | error | The model's R factor does not match its %d model terms. | `patworks.doe.designSpaceMC` |
 | `patworks:doe:DesirabilitySettings` | error | Predictions must have sample rows and response columns. *(+6 other messages)* | `patworks.doe.desirability` |
 | `patworks:doe:DuplicateRunID` | error | Choose an explicit measurement replicate policy for duplicate IDs. | `patworks.doe.joinSpectra` |
+| `patworks:doe:ExchangeInput` | error | FixedRows, RegionRows and Moments need one column per model term (%d). *(+3 other messages)* | `patworks.doe.internal.exchangeDesign` |
 | `patworks:doe:ExportFolder` | error | The export parent folder must exist. | `patworks.doe.exportPlan` |
 | `patworks:doe:ExportFormat` | error | Use a .csv or .json destination. | `patworks.doe.exportPlan` |
 | `patworks:doe:ExportWrite` | error | Cannot open the export: %s | `patworks.doe.exportPlan` |
@@ -571,14 +572,15 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:doe:MixtureSum` | error | Mixture fractions in each group must sum to one. | `patworks.doe.FactorSchema` |
 | `patworks:doe:ModelTerms` | error | Terms must be unique nonnegative integer exponent rows over the reported basis. | `patworks.doe.modelMatrix` |
 | `patworks:doe:NoFeasibleRuns` | error | No feasible candidate settings remain. *(+3 other messages)* | `patworks.doe.design`, `patworks.doe.optimizeCandidates` |
-| `patworks:doe:RankDeficient` | error | Response surface terms are aliased; inspect design diagnostics. *(+2 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.design` |
+| `patworks:doe:RankDeficient` | error | The candidate and fixed runs cannot estimate all %d model terms. *(+4 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.design`, `patworks.doe.internal.exchangeDesign` |
 | `patworks:doe:ResponseNames` | error | ResponseNames must have one label per CQA (%d). | `patworks.doe.designSpaceMC` |
 | `patworks:doe:ResponseSize` | error | Supply one finite response row per design run. | `patworks.doe.ResponseSurfaceModel` |
-| `patworks:doe:RunBudget` | error | NumRuns must be a positive integer total budget. *(+7 other messages)* | `patworks.doe.design` |
+| `patworks:doe:RunBudget` | error | %d distinct runs cannot be chosen from %d candidates. *(+8 other messages)* | `patworks.doe.design`, `patworks.doe.internal.exchangeDesign` |
 | `patworks:doe:RunIdentity` | error | Measured run IDs must be explicit text labels. *(+3 other messages)* | `patworks.doe.joinSpectra`, `patworks.doe.planRunSheet` |
 | `patworks:doe:SchemaMismatch` | error | All ResponseSurfaceModel objects must share identical FactorSchema names. | `patworks.doe.designSpaceMC` |
+| `patworks:doe:SearchNotConverged` | warning | *(built at run time)* | `patworks.doe.internal.exchangeDesign` |
 | `patworks:doe:SpecCountMismatch` | error | SPECS has %d rows, but supplied models contain %d total responses. | `patworks.doe.designSpaceMC` |
-| `patworks:doe:UnsupportedFamily` | error | Use mixture or d-optimal for compositional factors. *(+2 other messages)* | `patworks.doe.design` |
+| `patworks:doe:UnsupportedFamily` | error | Use mixture or d-optimal for compositional factors. *(+4 other messages)* | `patworks.doe.design` |
 
 ## estimator
 
