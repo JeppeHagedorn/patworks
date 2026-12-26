@@ -639,6 +639,79 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScriptBare(code, X), bare.result().Data);
         end
 
+        function dataNamedLikeACurationVariableIsCopied(testCase)
+            % The curation lines assign excluded, ids, scan and cut (and the
+            % suggested step firstStep): data of that name is copied first.
+            base = exampleData();
+            ids = ["P1"; "P2"; "P2"; "P3"; "P2"; "P4"; "P5"; "P6"; "P7"; "P8"; "P9"; "P10"];
+            d = patworks.SpectralData(base.X, Axis=base.Axis, SampleIDs=ids);
+            for name = ["cut", "excluded", "ids", "scan", "firstStep"]
+                app = testCase.launch(d, VariableName=name);
+                app.cutRange(1400, 1500);   % inside the axis: a column mask, cut
+                app.selectSpectra(3);       % one scan of three: ids and scan
+                app.excludeSelected("air spectrum");
+                app.setView("snv");
+                app.useViewAsFirstStep(true);
+                code = app.generateCode();
+                testCase.verifySubstring(code, name + "Data = " + name + ";");
+                testCase.verifySubstring(code, "cut = (" + name + "DataCurated.Axis >= 1400");
+                r = app.result();
+                [curated, firstStep] = runNamed(code, name, d);
+                testCase.verifyEqual(curated, r.Data, name);
+                testCase.verifyEqual(firstStep, r.SuggestedFirstStep, name);
+            end
+            % The bundled data under such a name.
+            bundled = patworks.app.Data(VariableName="cut", Visible="off", IdleDelay=Inf);
+            testCase.addTeardown(@() closeApp(bundled));
+            bundled.cutRange(1400, 1500);
+            testCase.verifyEqual(runNamed(bundled.generateCode(), "cut", []), bundled.result().Data);
+        end
+
+        function atypicalOrderIsRankedAgainAfterAnExclusion(testCase)
+            % Flat spectra at 0, 1, 2 and 10: about the median 1.5 of all
+            % four the distances rank 4 1 2 3 (ties in row order), about
+            % the median 1 of the first three 4 1 3 2. The raw view draws
+            % the same spectra before and after.
+            d = patworks.SpectralData([0; 1; 2; 10] * ones(1, 6));
+            app = testCase.launch(d);
+            app.sortSamples("atypical");
+            testCase.verifyEqual(control(app, 'SampleList').ItemsData, [4 1 2 3]);
+            app.selectSpectra(4);
+            app.excludeSelected("off scale");
+            testCase.verifyEqual(app.View, "raw");
+            testCase.verifyEqual(control(app, 'SampleList').ItemsData, [4 1 3 2]);
+            % As the window opened again, and as one that never saw row 4 in.
+            restored = testCase.launch(d, Restore=app.result().Restore);
+            testCase.verifyEqual(control(restored, 'SampleList').ItemsData, [4 1 3 2]);
+            fresh = testCase.launch(d, Curation=app.Curation);
+            fresh.sortSamples("atypical");
+            testCase.verifyEqual(control(fresh, 'SampleList').ItemsData, [4 1 3 2]);
+            % Undo and taking the scan back rank about all four again.
+            app.undo();
+            testCase.verifyEqual(control(app, 'SampleList').ItemsData, [4 1 2 3]);
+            app.redo();
+            testCase.verifyEqual(control(app, 'SampleList').ItemsData, [4 1 3 2]);
+            app.includeSamples(d.SampleID(4));
+            testCase.verifyEqual(control(app, 'SampleList').ItemsData, [4 1 2 3]);
+        end
+
+        function selectionIsNotTakenToOtherData(testCase)
+            % Selected spectra are row numbers: on other data they would
+            % name (and "Exclude selected" would exclude) other spectra.
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d);
+            app.cutRange(1880, 2250);
+            app.selectSpectra([3 5]);
+            restore = app.result().Restore;
+            other = testCase.launch(d.rows(2:60), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Selected, zeros(1, 0));
+            testCase.verifyEqual(other.Curation, app.Curation);
+            same = testCase.launch(d, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Selected, [3 5]);
+        end
+
         function reopeningWithACurationShowsEveryDecision(testCase)
             d = exampleData();
             first = testCase.launch(d);
@@ -904,6 +977,15 @@ function [curated, firstStep, original] = runScript(code, name, X, y, axisValues
     eval(code);
     curated = eval(name + "Curated");
     original = eval(name);
+end
+
+function [curated, firstStep] = runNamed(code, name, source) %#ok<INUSD>
+    % Run generated code on SOURCE held in a variable called NAME, which
+    % the code copies to NAME + "Data" first.
+    firstStep = [];
+    eval(name + " = source;");
+    eval(code);
+    curated = eval(name + "DataCurated");
 end
 
 function curated = runScriptBare(code, spectra) %#ok<INUSD>

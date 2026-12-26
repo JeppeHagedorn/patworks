@@ -42,7 +42,8 @@ classdef Data < patworks.app.internal.AppWindow
     %                    X for a matrix)
     %       Restore    - result(APP).Restore of an earlier Data window:
     %                    reopen as it was (view, selection and curation;
-    %                    a Curation given as well replaces its curation)
+    %                    a Curation given as well replaces its curation).
+    %                    On other data the selection is not taken over
     %       Title      - window title (default "Data")
     %       Position   - [left bottom width height] of the window in pixels
     %       Visible    - "on" (default) or "off"
@@ -641,7 +642,9 @@ classdef Data < patworks.app.internal.AppWindow
             %   ranges. The curated data is the data's name + "Curated"
             %   (dataCurated, for example). A matrix input is first wrapped
             %   as SpectralData, as the window does; a suggested first
-            %   recipe step is the variable firstStep, not applied.
+            %   recipe step is the variable firstStep, not applied. A data
+            %   name that these lines assign (excluded, ids, scan, cut,
+            %   firstStep) is first copied to NAME + "Data".
             %
             %   See also result, patworks.Curation/generateCode
             arguments
@@ -663,6 +666,9 @@ classdef Data < patworks.app.internal.AppWindow
                     lines(end+1) = "% The app wraps the matrix as SpectralData (SampleIDs 1..n):";
                     lines(end+1) = call + ");";
             end
+            % The data is read again after the script assigns these.
+            [name, lines] = patworks.app.internal.scriptName(name, lines, ...
+                ["excluded", "ids", "scan", "cut", "firstStep"]);
             lines(end+1) = obj.State.Curation.generateCode(name, obj.Original);
             step = obj.suggestedStep(obj.State);
             if ~isempty(step)
@@ -727,6 +733,11 @@ classdef Data < patworks.app.internal.AppWindow
                 [X, axisValues] = obj.displaySpectra(candidate, excludedRows);
                 display = struct('Key', {key}, 'X', X, 'Axis', axisValues, 'Order', []);
                 stamp = stamp + 1;
+            end
+            if ~isempty(display.Order) && ~isequal(obj.fitRows(excludedRows), obj.fitRows(obj.ExcludedRows))
+                % Ranked against the median of other calibration spectra
+                % (the raw view keeps its spectra at an exclusion): again.
+                display.Order = [];
             end
             orderCuration = obj.OrderCuration;
             restored = obj.RestoredOrder;
@@ -828,6 +839,11 @@ classdef Data < patworks.app.internal.AppWindow
                     'Curation', fields.OrderCuration, 'Order', fields.Order);
             end
             state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+            if ~sameInput && isstruct(state) && isfield(state, 'Selected')
+                % Row numbers of the data it was made on: on other data
+                % they may name other spectra ("Exclude selected" acts on them).
+                state.Selected = zeros(1, 0);
+            end
             if ~isempty(obj.GivenCuration) && ~isequal(state.Curation, obj.GivenCuration)
                 state.Curation = obj.GivenCuration;
                 state.Selected = zeros(1, 0);
