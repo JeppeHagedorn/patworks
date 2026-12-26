@@ -399,7 +399,8 @@ classdef ScatterView < handle
         function setLimitLines(obj, xLimit, yLimit, name)
             %setLimitLines - Coral dashed limits: vertical at XLIMIT, horizontal at YLIMIT (NaN: none)
             %   Automatic axis limits include them, also when every point
-            %   lies on one side of a limit.
+            %   lies on one side of a limit; fixed limits (setAxisLimits)
+            %   and the common range of the 1:1 line (setDiagonal) do not.
             arguments
                 obj
                 xLimit (1,1) double = NaN
@@ -735,11 +736,11 @@ classdef ScatterView < handle
             % that no point reaches would lie outside the axes. An unseen
             % line object (no marker, no line) holds one point just beyond
             % each such limit; the limits stay automatic, as resetView and
-            % the zoom expect. None under a prompt, fixed limits or the
-            % 1:1 line.
+            % the zoom expect. None on an axis with fixed limits, under a
+            % prompt or with the 1:1 line.
             x = NaN;
             y = NaN;
-            if obj.Prompt == "" && ~obj.Diagonal && isempty(obj.FixedXLim) && isempty(obj.FixedYLim)
+            if obj.Prompt == "" && ~obj.Diagonal
                 xLog = strcmp(obj.Axes.XScale, 'log');
                 yLog = strcmp(obj.Axes.YScale, 'log');
                 drawn = isfinite(obj.X) & isfinite(obj.Y) & (~xLog | obj.X > 0) & (~yLog | obj.Y > 0);
@@ -747,11 +748,11 @@ classdef ScatterView < handle
                 py = obj.Y(drawn);
                 beyondX = beyondLimit(px, obj.LimitX, xLog);
                 beyondY = beyondLimit(py, obj.LimitY, yLog);
-                if isfinite(beyondX)
+                if isempty(obj.FixedXLim) && isfinite(beyondX)
                     x(end+1) = beyondX;
                     y(end+1) = py(1);
                 end
-                if isfinite(beyondY)
+                if isempty(obj.FixedYLim) && isfinite(beyondY)
                     x(end+1) = px(1);
                     y(end+1) = beyondY;
                 end

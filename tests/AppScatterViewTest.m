@@ -247,6 +247,15 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.setAxisLimits([-1 2], [-1 2]);
             testCase.verifyTrue(all(isnan(anchor.XData)));
             testCase.verifyEqual([ax.XLim, ax.YLim], [-1 2 -1 2]);
+            % One axis fixed: the other one is automatic and holds its limit.
+            view.setAxisLimits([-1 2], []);
+            testCase.verifyEqual(ax.XLim, [-1 2]);
+            testCase.verifyLessThan(max(anchor.XData), 5);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            testCase.verifyGreaterThan(ax.YLim(2), 7);
+            view.setAxisLimits([], [-1 2]);
+            testCase.verifyEqual(ax.YLim, [-1 2]);
+            testCase.verifyGreaterThan(ax.XLim(2), 5);
             view.setAxisLimits();
             testCase.verifyGreaterThan(ax.XLim(2), 5);
 
