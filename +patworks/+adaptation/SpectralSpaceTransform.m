@@ -14,7 +14,8 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %
     %   Options:
     %       NumComponents - joint singular components kept (default 2; at most the
-    %                       number of standards)
+    %                       number of standards, one fewer with WithMean=true,
+    %                       and at most the rank of the paired standards)
     %       WithMean      - centre each instrument on its own mean (default true)
     %       WithStd       - also divide each instrument by its population SD per
     %                       variable (default false; a zero SD becomes 1, with a warning)
@@ -35,6 +36,9 @@ classdef SpectralSpaceTransform < patworks.Transformer
     %       and the step returns spectra unchanged; XSource must have the size of X.
     %       Paired standards passed as the third input instead of Metadata.XSource
     %       are an error (patworks:adaptation:SourceAsResponse), not an identity.
+    %       More components than the paired standards support are an error
+    %       (patworks:adaptation:TooManyComponents): centring n standards leaves
+    %       n-1 independent directions, and replicate standards add none.
     %       Guide: docs/CALIBRATION_TRANSFER.md.
     %
     %   References:
@@ -149,7 +153,21 @@ classdef SpectralSpaceTransform < patworks.Transformer
                 error('patworks:adaptation:TooManyComponents', ...
                     'NumComponents cannot exceed min(samples, twice spectral width).');
             end
-            [~, ~, directions] = patworks.adaptation.internal.thinSvd(combined);
+            [~, values, directions] = patworks.adaptation.internal.thinSvd(combined);
+            % A direction beyond the rank is rounding noise and would change
+            % with the order of the standards.
+            tolerance = max(max(size(combined))*eps(values(1)), 1e-12*values(1));
+            available = nnz(values > tolerance);
+            if obj.WithMean
+                % Rounding of the means can leave a value above the tolerance.
+                available = min(available, size(combined, 1) - 1);
+            end
+            if obj.NumComponents > available
+                error('patworks:adaptation:TooManyComponents', ...
+                    ['NumComponents (%d) exceeds the numerical rank (%d) of the paired ' ...
+                    'standards (with WithMean=true at most the number of standards minus one).'], ...
+                    obj.NumComponents, available);
+            end
             obj.P1 = directions(1:count, 1:obj.NumComponents).';
             obj.P2 = directions(count+1:end, 1:obj.NumComponents).';
             obj.A = patworks.adaptation.internal.numpyPinv(obj.P2);
