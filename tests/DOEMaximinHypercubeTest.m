@@ -96,7 +96,7 @@ classdef DOEMaximinHypercubeTest < matlab.unittest.TestCase
                 best = max(best, min(pairDistances(ranks)));
             end
             [~, info] = search(20, 5, seeded(1), 10);
-            % Squared distances near 187 against 83.
+            % Squared distances 187 against 88.
             testCase.verifyGreaterThan(info.MinDistance2, 1.5*best);
         end
         function bestStartIsKept(testCase)
