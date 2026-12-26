@@ -22,7 +22,7 @@ function result = modelContributions(model,X,options)
     %
     %   Options:
     %       Axis       - one coordinate per raw variable; passed through the
-    %                    prefix to DATA.Axis ([] = 0-based indices)
+    %                    prefix to DATA.Axis ([] = 1-based indices)
     %       Metadata   - metadata for the fitted preprocessing (struct())
     %       Convention - "native" only; "vendor" is retired and errors
     %       Class      - SIMCA only (required there): the class whose PCA
@@ -85,7 +85,7 @@ function result = modelContributions(model,X,options)
         X=prefix{index}.transform(X,Metadata=metadata);
         metadata=prefix{index}.transformMetadata(metadata);
     end
-    axis=0:size(X,2)-1;
+    axis=1:size(X,2);
     if isfield(metadata,'XAxis') && ~isempty(metadata.XAxis)
         axis=reshape(metadata.XAxis,1,[]);
         if numel(axis)~=size(X,2)
