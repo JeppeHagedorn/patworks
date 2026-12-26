@@ -330,6 +330,50 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             testCase.verifyEqual(points(:, 1), (1:count).');
             testCase.verifyEqual(points(:, 2), sort(change), AbsTol=1e-12);
         end
+
+        %% Markers
+        function markersCycleBeyondTenCategories(testCase)
+            % docs/VISUAL_STYLE.md: beyond ten categories, where the colours
+            % repeat, the markers differ. The default marker counted as an
+            % explicit one, so categories 1 and 11 looked the same.
+            groups = repelem(compose("G%02d", (1:12).'), 2);
+            values = (1:24).';
+            cycle = string(patworks.plotting.Style.CycleMarkers);
+            for kind = ["predicted" "distances"]
+                for given = [false true]
+                    options = {'ColorBy', groups};
+                    marker = "o";
+                    if given
+                        options = {'ColorBy', groups, 'Marker', "s"};
+                        marker = "s";
+                    end
+                    if kind == "predicted"
+                        plotObject = patworks.plotting.PredictedVsActualPlot(values, values + 1, options{:});
+                    else
+                        plotObject = patworks.plotting.DistancesPlot(values, options{:});
+                    end
+                    testCase.verifyEqual(string(plotObject.Marker), marker);
+                    [~, ax] = plotObject.show(Visible="off");
+                    series = findobj(ax, 'Type', 'scatter');
+                    testCase.assertNumElements(series, 12);
+                    for k = 1:12
+                        shown = series(endsWith(string({series.DisplayName}), compose("G%02d", k)));
+                        testCase.assertNumElements(shown, 1);
+                        expected = "s";
+                        if ~given
+                            expected = cycle(mod(k - 1, numel(cycle)) + 1);
+                        end
+                        testCase.verifyEqual(testCase.shortMarker(shown.Marker), expected);
+                    end
+                end
+            end
+
+            % Up to ten categories the colours suffice.
+            few = patworks.plotting.DistancesPlot(values, ColorBy=repelem(["A"; "B"], 12));
+            [~, ax] = few.show(Visible="off");
+            series = findobj(ax, 'Type', 'scatter');
+            testCase.verifyEqual(string({series.Marker}), ["o" "o"]);
+        end
     end
 end
 

@@ -16,7 +16,9 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     %       Units         - response units added to the errors
     %       ColorBy, ColorMode, Colormap, ColorbarLabel ("Value") - coloring
     %       SampleIDs     - names shown in data tips
-    %       Color ("#4E79A7"), Marker ("o"), AddIdealLine (true) - display
+    %       Color ("#4E79A7"), Marker, AddIdealLine (true) - display (default
+    %                       marker "o"; from the eleventh category on the
+    %                       default markers differ, see Style.CycleMarkers)
     %
     %   Properties:
     %       YTrue, YPred, Response and the options above
@@ -50,6 +52,7 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
         Actual
         Predicted
         Multivariate = false
+        MarkerGiven = false
     end
     methods
         function obj = PredictedVsActualPlot(actual,predicted,options)
@@ -62,7 +65,7 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 options.Label {mustBeTextScalar} = ""
                 options.Color = "#4E79A7"
                 options.Colormap = []
-                options.Marker {mustBeTextScalar} = "o"
+                options.Marker {mustBeTextScalar} = ""
                 options.AddIdealLine (1,1) {mustBeA(options.AddIdealLine,'logical')} = true
                 options.ShowMetrics (1,1) logical = true
                 options.NumComponents = []
@@ -78,6 +81,10 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
             obj.Predicted = patworks.plotting.internal.diagnosticTarget(predicted,options.Response);
             obj.YTrue = actual;
             obj.YPred = predicted;
+            obj.MarkerGiven = strlength(string(options.Marker)) > 0;
+            if ~obj.MarkerGiven
+                options.Marker = "o";
+            end
             names = fieldnames(options);
             for k=1:numel(names)
                 obj.(names{k}) = options.(names{k});
@@ -140,11 +147,14 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
                 idealLine.Tag = 'PATworksIdealLine';
             end
             settings = options;
-            fields = {'ColorBy','ColorMode','Colormap','ColorbarLabel','Color','Label','Marker'};
+            fields = {'ColorBy','ColorMode','Colormap','ColorbarLabel','Color','Label'};
             for k=1:numel(fields)
                 if ~isfield(settings,fields{k})
                     settings.(fields{k}) = obj.(fields{k});
                 end
+            end
+            if obj.MarkerGiven && ~isfield(settings,'Marker')
+                settings.Marker = obj.Marker;
             end
             settings.SampleIDs = obj.SampleIDs;
             settings.XTipLabel = 'Reference';
