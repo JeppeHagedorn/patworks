@@ -1,4 +1,4 @@
-function couple = variableSortingConsensus(target, reference, basis, tolerance, numIterations, batchSize, stream)
+function couple = variableSortingConsensus(target, reference, basis, tolerances, numIterations, batchSize, stream)
     %variableSortingConsensus - Largest minimal-model consensus for one spectrum couple
     %   C = variableSortingConsensus(T, R, B, TOL, ITER, BATCH, STREAM)
     %   models the target spectrum T (P-by-1) as a*R + B*c, where R is the
@@ -10,8 +10,16 @@ function couple = variableSortingConsensus(target, reference, basis, tolerance, 
     %   largest count defines the consensus. Rank-deficient trials
     %   (rcond <= 1e-12) are skipped and counted.
     %
-    %   C has fields Mask (P-by-1 logical), Count, ValidTrials and
-    %   RejectedTrials. A couple without a valid trial has an empty mask.
+    %   TOL is a vector of 1 to 8 tolerances. The subsets and the fitted
+    %   models do not depend on the tolerance, so one pass over the trials
+    %   gives, for every TOL(t), the consensus a call with TOL(t) alone gives.
+    %
+    %   C has fields Mask, Count, ValidTrials and RejectedTrials. Mask is a
+    %   P-by-1 uint8 that packs the inlier flags of all tolerances into one
+    %   byte per variable: bitget(Mask,t) is 1 for the inliers at TOL(t).
+    %   Count(t) is their number (1-by-numel(TOL)). ValidTrials and
+    %   RejectedTrials are scalars. A couple without a valid trial has a
+    %   zero Mask and zero counts.
     %
     %   See also fitVariableSorting, variableSortingBasis
     %   Rabatel, Marini, Walczak & Roger (2020), VSN: Variable sorting for
@@ -32,8 +40,12 @@ function couple = variableSortingConsensus(target, reference, basis, tolerance, 
         subsets(trial, :) = randperm(stream, p, order);
     end
 
-    best = 0;
-    mask = false(p, 1);
+    % One bit per tolerance; more than 8 tolerances is an index error here.
+    numTolerances = numel(tolerances);
+    flags = uint8([1 2 4 8 16 32 64 128]);
+    flags = flags(1:numTolerances);
+    best = zeros(1, numTolerances);
+    mask = zeros(p, 1, 'uint8');
     validTrials = 0;
     for first = 1:batchSize:numIterations
         last = min(first + batchSize - 1, numIterations);
@@ -59,11 +71,16 @@ function couple = variableSortingConsensus(target, reference, basis, tolerance, 
         for term = 2:order
             fitted = fitted + design(:, term) .* coefficients(term, :);
         end
-        inliers = abs(fitted - target) <= tolerance;
-        [blockBest, at] = max(sum(inliers, 1));
-        if blockBest > best
-            best = blockBest;
-            mask = inliers(:, at);
+        residual = abs(fitted - target);
+        for t = 1:numTolerances
+            inliers = residual <= tolerances(t);
+            [blockBest, at] = max(sum(inliers, 1));
+            if blockBest > best(t)
+                best(t) = blockBest;
+                % Replace bit t of every variable, keep the other bits.
+                mask = bitor(bitand(mask, bitcmp(flags(t))), ...
+                    flags(t) * uint8(inliers(:, at)));
+            end
         end
     end
     couple = struct('Mask', mask, 'Count', best, ...
