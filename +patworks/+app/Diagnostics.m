@@ -4074,7 +4074,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             row = obj.State.Selected;
             selection = obj.State.Selection;
-            reasonKey = strjoin(string(selection.'), ",");
+            % What the reason box is filled from: the selection, the table
+            % (Cook's method; the class of a PLS-DA) and the flag reason.
+            flaggedAs = "";
+            if row > 0
+                flaggedAs = strjoin(obj.State.FlagReasons(obj.State.FlagRows == row).', "");
+            end
+            reasonKey = strjoin(string(selection.'), ",") + "|" + obj.State.Method + "|" + ...
+                obj.State.ClassIndex + "|" + flaggedAs;
             if numel(selection) > 1
                 % Several: the reason box is empty (each flag gets its own
                 % statistics) unless something is typed in it.
@@ -4098,8 +4105,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if ~isfield(obj.Drawn, 'ReasonKey') || obj.Drawn.ReasonKey ~= reasonKey
                 % The box is filled anew, except when the selection only
-                % grew and the box holds text the user typed (not the text
-                % filled in here): that reason is kept for every sample.
+                % grew or stayed and the box holds text the user typed (not
+                % the text filled in here): that reason is kept for every
+                % sample.
                 typed = string(obj.UI.Reason.Value);
                 auto = "";
                 previous = zeros(0, 1);

@@ -1731,6 +1731,49 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyNotEqual(string(control(app, 'Reason').Value), "condensation on window");
         end
 
+        function theReasonBoxFollowsTheStatisticsShown(testCase)
+            % The box holds the statistics of the table shown, so a flag
+            % set with it never quotes the other Cook's distance.
+            [d, fitted] = beerPLS();
+            fixed = patworks.diagnostics.sampleDiagnostics(fitted, d, NJobs=1);
+            refit = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            [~, row] = max(abs(log(fixed.CooksDistance ./ refit.CooksDistance)));   % NaN for the test rows
+            fixedText = string(sprintf('Cook''s %.3g (', fixed.CooksDistance(row)));
+            refitText = string(sprintf('Cook''s %.3g (', refit.CooksDistance(row)));
+            testCase.assertNotEqual(fixedText, refitText);
+            app = testCase.launch(fitted, d);
+            box = control(app, 'Reason');
+            app.selectSample(row);
+            testCase.verifySubstring(string(box.Value), fixedText);
+            app.setMethod("refit");
+            testCase.verifySubstring(string(box.Value), refitText);
+            app.setMethod("conditional");
+            testCase.verifySubstring(string(box.Value), fixedText);
+            app.setMethod("refit");
+            button = control(app, 'Flag');
+            button.ButtonPushedFcn(button, []);
+            testCase.verifyEqual(app.result().Flags.Row, row);
+            testCase.verifySubstring(app.result().Flags.Reason, refitText);
+            % The reason of a flag is what it was flagged with.
+            app.setMethod("conditional");
+            testCase.verifySubstring(string(box.Value), refitText);
+
+            % Typed text is kept when only the statistics change.
+            calRows = setdiff(find(fixed.Training), row);
+            app.selectSample(calRows(1));
+            box.Value = 'condensation on window';
+            app.setMethod("refit");
+            testCase.verifyEqual(string(box.Value), "condensation on window");
+            % A flag set or taken back from code shows in the box.
+            app.selectSample(calRows(2));
+            statistics = string(box.Value);
+            testCase.verifySubstring(statistics, "Q/Qlim");
+            app.flag(calRows(2), "bubble");
+            testCase.verifyEqual(string(box.Value), "bubble");
+            app.unflag(calRows(2));
+            testCase.verifyEqual(string(box.Value), statistics);
+        end
+
         function shapleyExplainsTheSelectionUpToItsCap(testCase)
             % Review ui-3: S explains every selected sample (current first),
             % at most 32 rows, and says how many were left out.
