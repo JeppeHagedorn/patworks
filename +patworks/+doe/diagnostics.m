@@ -55,7 +55,7 @@ function result=diagnostics(plan,options)
     %       the candidate grid ("candidate-grid"), the candidates of the plan
     %       ("candidates") or the plan's own runs ("plan-runs").
     %       ConstraintFcn is called on tables of at most 20000 rows, fewer than
-    %       240000 rows in all; PredictionRuns avoids those calls. A plan
+    %       260000 rows in all; PredictionRuns avoids those calls. A plan
     %       without a stored Region is treated as unconstrained.
     %
     %   References:
