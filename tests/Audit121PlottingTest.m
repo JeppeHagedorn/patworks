@@ -285,6 +285,51 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             colors = patworks.plotting.getColorsFromLabels(["A"; "B"; "C"], "viridis");
             testCase.verifyEqual(colors(:, 1:3), viridis([1 86 171], :));
         end
+
+        %% Paired comparison
+        function stemsAreTwoLines(testCase)
+            % 400 splits of one sample each: the change of a split is
+            % |B| - |A| for observed values of zero. One line per colour.
+            count = 400;
+            change = linspace(-0.4, 0.5, count).';
+            change = change(mod(7*(0:count-1).', count) + 1);   % unsorted
+            predictionA = ones(count, 1);
+            predictionB = 1 + change;
+            split = (1:count).';
+            appearances = table(repmat("y", count, 1), true(count, 1), split, "S" + split, ...
+                zeros(count, 1), predictionA, predictionB, ones(count, 1), 'VariableNames', ...
+                {'Response', 'Included', 'Split', 'SampleID', 'Observed', ...
+                'PredictionA', 'PredictionB', 'Weight'});
+            rmseB = sqrt(mean(predictionB.^2));
+            summary = table("y", count, 1, rmseB, rmseB - 1, 'VariableNames', ...
+                {'Response', 'Pairs', 'RMSE_A', 'RMSE_B', 'DeltaRMSE'});
+            result = struct('Appearances', appearances, 'Summary', summary, ...
+                'ByBatch', table(), 'BySpecimen', table(), 'ModelNames', ["one" "two"]);
+
+            [~, view] = patworks.plotting.plotPairedModelComparison(result, ...
+                Level="split", Visible="off");
+
+            stems = findall(view.DifferenceAxes, 'Type', 'line');
+            testCase.assertNumElements(stems, 2);
+            points = zeros(2, 0);
+            for k = 1:2
+                x = reshape(stems(k).XData, 3, []);
+                y = reshape(stems(k).YData, 3, []);
+                testCase.verifyEqual(x(1, :), zeros(1, size(x, 2)));
+                testCase.verifyTrue(all(isnan(x(3, :))));
+                testCase.verifyEqual(y(1, :), y(2, :));
+                testCase.verifyEqual(numel(unique(sign(x(2, :)))), 1);
+                expectedColor = [78 121 167]/255;
+                if x(2, 1) > 0
+                    expectedColor = [242 142 43]/255;
+                end
+                testCase.verifyEqual(stems(k).Color(1:3), expectedColor, AbsTol=1e-12);
+                points = [points, [y(2, :); x(2, :)]]; %#ok<AGROW>
+            end
+            points = sortrows(points.');
+            testCase.verifyEqual(points(:, 1), (1:count).');
+            testCase.verifyEqual(points(:, 2), sort(change), AbsTol=1e-12);
+        end
     end
 end
 
