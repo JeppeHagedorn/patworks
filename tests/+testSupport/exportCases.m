@@ -146,6 +146,15 @@ function cases = adaptiveCorrections(cases)
     for k = 1:size(steps, 1)
         cases = add(cases, steps{k, 1}, fit(steps{k, 2}, x), z, 'ModelID', steps{k, 1});
     end
+    % Spectra in counts: several solves of every row miss the 1e-9 relative
+    % limit and pass at the rounding level of the system. Rounding then
+    % separates the languages by about 1e-5 (up to 2e4 counts), so AbsTol is
+    % 1e-8 times the largest value, as the help of BEADS advises.
+    counts = 1e4;
+    beads = patworks.preprocessing.BEADS(Solver="pcg", FilterOrder=2, Cutoff=.045, ...
+        MaxIterations=10, Padding=5, Output="denoised", Lambdas=counts*[.04 .4 .32]);
+    cases = add(cases, "BEADScounts", fit(beads, counts*x), counts*z, ...
+        'ModelID', "BEADScounts", 'AbsTol', 1e-8*max(abs(counts*z), [], 'all'));
     m = struct("XAxis", 970:-1:900, "XAxisUnits", "nm");
     bands = fit(patworks.Pipeline({patworks.io.FeatureSchema(Alignment="reorder"), ...
         patworks.preprocessing.SpectralBandFeatures(Bands=[913.5 934.1; 939.5 963])}), x, [], Metadata=m);

@@ -55,7 +55,10 @@ function info = exportBundle(model,folder,probes,options)
     %       ModelID             - identifier for the manifest
     %                             (default "unassigned")
     %       AbsTol, RelTol      - agreement tolerances of the verifiers
-    %                             (default 1e-10 each)
+    %                             (default 1e-10 each). A BEADS step on
+    %                             spectra in counts needs a larger AbsTol;
+    %                             see Export in the help of
+    %                             patworks.preprocessing.BEADS
     %       CalibrationX        - raw training rows in fit order, for assess
     %                             (default [], no domain checks)
     %       CalibrationMetadata - metadata of CalibrationX (default struct())

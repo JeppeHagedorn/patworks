@@ -1192,6 +1192,9 @@ function lines = javaRows(ops)
 end
 
 function lines = pythonBeads()
+    % The acceptance rule of preprocessing.internal.beadsPCG: a solve whose
+    % true residual misses 1e-9 relative still passes at the rounding level
+    % of the system, 16*eps*norm(|M|*|x|). mat holds the bands of M.
     lines = [
         "    if op == ""beads"":"
         "        d, pad, iterations, signal, asym, lam, w1, w2 = a[:8]"
@@ -1262,8 +1265,12 @@ function lines = pythonBeads()
         "                r = [s-alpha*t for s,t in zip(r,u)]"
         "                if math.sqrt(dot(r,r))<=5e-14*norm:"
         "                    err = minus(rhs,apply(v))"
-        "                    if not math.sqrt(dot(err,err))<=1e-9*norm:"
-        "                        raise ValueError(""Unresolved BEADS residual"")"
+        "                    miss = math.sqrt(dot(err,err))"
+        "                    if not miss<=1e-9*norm:"
+        "                        size = [math.fsum(abs(mat[3*max(i,j)+abs(i-j)]*v[j])"
+        "                                          for j in range(max(0,i-2),min(n,i+3))) for i in range(n)]"
+        "                        if not miss<=16*2.220446049250313e-16*math.sqrt(dot(size,size)):"
+        "                            raise ValueError(""Unresolved BEADS residual"")"
         "                    break"
         "                prev = rz"
         "            else:"
@@ -1274,6 +1281,7 @@ function lines = pythonBeads()
 end
 
 function lines = javaBeads()
+    % The acceptance rule of pythonBeads and preprocessing.internal.beadsPCG.
     lines = [
         "        case ""beads"": {"
         "            int d=(int)a[0],pad=(int)a[1],n=p+2*pad;"
@@ -1323,7 +1331,8 @@ function lines = javaBeads()
         "                    for(int i=0;i<n;i++) {v[i]+=alpha*direction[i]; r[i]-=alpha*u[i];}"
         "                    if(Math.sqrt(dot(r,0,r,0,n))<=5e-14*norm) {"
         "                        double[] err=minus(rhs,applySignal(v,b,c,d,mat));"
-        "                        done=Math.sqrt(dot(err,0,err,0,n))<=1e-9*norm;"
+        "                        double miss=Math.sqrt(dot(err,0,err,0,n));"
+        "                        done=miss<=1e-9*norm || miss<=16*Math.ulp(1.0)*systemSize(v,mat);"
         "                        break;"
         "                    }"
         "                    prev=rz;"
@@ -1383,5 +1392,13 @@ function lines = javaBandHelpers()
         "            for(int j=Math.max(0,i-2);j<Math.min(x.length,i+3);j++)"
         "                u[i]+=mat[3*Math.max(i,j)+Math.abs(i-j)]*x[j];"
         "        return u;"
+        "    }"
+        ""
+        "    private static double systemSize(double[] x,double[] mat) {"
+        "        double[] u=new double[x.length];"
+        "        for(int i=0;i<x.length;i++)"
+        "            for(int j=Math.max(0,i-2);j<Math.min(x.length,i+3);j++)"
+        "                u[i]+=Math.abs(mat[3*Math.max(i,j)+Math.abs(i-j)]*x[j]);"
+        "        return Math.sqrt(dot(u,0,u,0,u.length));"
         "    }"];
 end

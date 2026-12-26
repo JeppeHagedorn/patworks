@@ -8,7 +8,8 @@ classdef PortableExportRuntimeTest < matlab.unittest.TestCase
     %   and its Verify.java with a JDK (javac, then java) through
     %   tools/verifyExportBundles.py. Every reference row must match the
     %   MATLAB outputs within the bundle's tolerance (1e-10 absolute plus
-    %   1e-10 relative) and every expected header rejection must occur. A
+    %   1e-10 relative; a larger AbsTol only for BEADS on spectra in
+    %   counts) and every expected header rejection must occur. A
     %   corrupted copy of one reference must make both verifiers fail.
     %
     %   The runtimes are feature-tested. Without Python 3 or a JDK the

@@ -16,12 +16,9 @@ classdef BEADS < patworks.Transformer
     %                       coordinates with a banded preconditioner; a
     %                       solve is accepted when its residual is below 1e-9
     %                       relative or at the rounding level of the system.
-    %                       Only pcg supports standalone export, and the
-    %                       exported code accepts only the 1e-9 limit: it
-    %                       stops with an error on spectra in counts (a few
-    %                       thousand and above). For a model to export,
-    %                       divide the spectra (new ones too) and Lambdas by
-    %                       one constant that brings the peak height near 1.
+    %                       Only pcg supports standalone export; the
+    %                       exported code accepts a solve by the same rule.
+    %                       See Export in the Notes for spectra in counts.
     %                       Refit and validate the complete pipeline when
     %                       changing solvers.
     %       Cutoff        - cut-off frequency of the baseline's low-pass
@@ -51,6 +48,17 @@ classdef BEADS < patworks.Transformer
     %       spectrum (no dense p-by-p matrix). Lambdas are in the units of the
     %       data: scale them with the peak height. Ning X, Selesnick IW, Duval
     %       L (2014), Chemom. Intell. Lab. Syst. 139:156-167.
+    %
+    %       Export. Rounding decides how closely the exported code can match
+    %       MATLAB, and the difference grows with the square of the spectral
+    %       values: about 1e-13 for peaks near 1, but up to 5e-9 of the
+    %       largest spectral value for spectra of 1e4 to 4e5 counts. The
+    %       solve itself differs as much from a dense one. The checks of
+    %       patworks.io.exportBundle (AbsTol and RelTol, 1e-10 each) then
+    %       fail although the code is right. For a model to export, divide
+    %       the spectra (new ones too) and Lambdas by one constant that
+    %       brings the peak height near 1, or set AbsTol, for a model that
+    %       ends with BEADS near 1e-8 times the largest spectral value.
     %
     %   Example:
     %       x = 1:800;

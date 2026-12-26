@@ -40,8 +40,9 @@ function x = solveSignal(rhs,apply,L,M)
     % M*x alone has an error of the order eps*norm(|M|*|x|) (Higham 2002,
     % Accuracy and Stability of Numerical Algorithms, Sec. 3.5), which
     % exceeds 1e-9*norm(rhs) for spectra in counts (a few thousand and
-    % above) because M has absolute floors of 1e-6. The factor 16 is a margin; the
-    % largest residual observed was 1.0 times that level.
+    % above) because M has absolute floors of 1e-6. The factor 16 is a margin;
+    % residuals of up to about 3 times that level were observed. The exported
+    % Python and Java code (io.internal.rowRuntime) applies the same rule.
     x = zeros(size(rhs));
     if all(rhs==0)
         return
