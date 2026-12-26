@@ -25,10 +25,63 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(sum(res.PosteriorMean, 2), [1; 1], AbsTol=1e-12);
             testCase.verifyTrue(all(res.CredibleLower(:) >= 0 & res.CredibleUpper(:) <= 1));
+            % All six 95 % intervals cover the truth in only 77 % of data
+            % sets, also with exact intervals; the next test checks the
+            % coverage. An error above five posterior SDs has probability 1e-6
+            % per fraction.
+            testCase.verifyLessThanOrEqual(abs(res.PosteriorMean - trueC), 5*res.PosteriorSD);
             testCase.verifyEqual(res.PosteriorMean, trueC, AbsTol=0.025);
-            testCase.verifyTrue(all(res.CredibleLower <= trueC & trueC <= res.CredibleUpper, 'all'));
             testCase.verifyTrue(all(res.Diagnostics.SplitRHat(:) < 1.10));
             testCase.verifyTrue(all(res.Diagnostics.ESS(:) > 50));
+        end
+
+        function bayesianCLSIntervalsCoverTheTruthInRepeatedData(testCase)
+            % Forty spectra of two known mixtures, each with its own noise.
+            % 1. A 95 % interval misses the truth in about 5 % of the
+            %    spectra. With the 5.2 % found for this design (the
+            %    quantiles of 1800 correlated draws are a little noisy), the
+            %    misses of a component are Binomial(40, 0.052): 11 or more
+            %    have probability 4e-6.
+            % 2. Away from the simplex boundary, and with flat priors, the
+            %    posterior is the Student t of least squares on
+            %    [spectra; 1; grid] with fractions that sum to one
+            %    (p - 4 = 396 degrees of freedom). Its SD and 95 % width are
+            %    known, so the averages over the spectra check the level and
+            %    scale of the intervals without a random truth.
+            % In 450 simulated averages (transcribed sampler) the SD
+            % ratio was 0.98 to 1.02, the width ratio 0.97 to 1.02, and no
+            % posterior mean was 0.3 standard errors from least squares.
+            stream = RandStream('mt19937ar', 'Seed', testSupport.seed(3106));
+            p = 400;
+            grid = linspace(-1, 1, p);
+            S = [exp(-((grid + 0.4)/0.18).^2); ...
+                 exp(-((grid - 0.0)/0.22).^2); ...
+                 exp(-((grid - 0.45)/0.16).^2)];
+            trueC = repmat([0.55 0.30 0.15; 0.10 0.25 0.65], 20, 1);
+            drift = repmat([0.25 + 0.15*grid; -0.10 + 0.20*grid], 20, 1);
+            X = trueC * S + drift + 0.008 * randn(stream, 40, p);
+
+            res = patworks.regression.bayesianCLS(X, S, Constraint="simplex", ...
+                BaselineOrder=1, NumDraws=600, NumWarmup=250, NumChains=3, Seed=43, NJobs=1);
+
+            missed = trueC < res.CredibleLower | trueC > res.CredibleUpper;
+            testCase.verifyLessThanOrEqual(sum(missed, 1), 10);
+
+            % Least squares: c = [0 0 1] + a*[1 0 -1; 0 1 -1], a free
+            contrast = [1 0 -1; 0 1 -1];
+            design = [contrast*S; ones(1, p); grid];
+            coefficients = (X - S(3, :))/design;
+            leastSquares = [0 0 1] + coefficients(:, 1:2)*contrast;
+            residual = X - S(3, :) - coefficients*design;
+            unscaled = inv(design*design.');
+            variance = diag(contrast.'*unscaled(1:2, 1:2)*contrast).';
+            standardError = sqrt(sum(residual.^2, 2)/(p - 4)*variance);
+            t975 = 1.96597;   % Student t, 396 degrees of freedom
+
+            testCase.verifyLessThan(abs(res.PosteriorMean - leastSquares)./standardError, 0.5);
+            testCase.verifyEqual(mean(res.PosteriorSD./standardError, 1), ones(1, 3), AbsTol=0.05);
+            width = res.CredibleUpper - res.CredibleLower;
+            testCase.verifyEqual(mean(width./(2*t975*standardError), 1), ones(1, 3), AbsTol=0.06);
         end
 
         function designSpaceJointProbabilityUsesResidualCovariance(testCase)
@@ -189,7 +242,10 @@ classdef MonteCarloSuiteTest < matlab.unittest.TestCase
             X = randn(stream, 45, 50);
             y = X(:, 1:3) * [1.8; -1.2; 0.9] + 0.05 * randn(stream, 45, 1);
             % Corrupt reference lab value on Sample 2 without corrupting X(2,:)
-            y(2) = y(2) + 6.0;
+            % (a spike of 6 is 2.6 SDs of y and stays below the cut-off in
+            % 3 % of data sets; at 20 the error of sample 2 was at least 1.8
+            % times the cut-off in 400 simulated sets)
+            y(2) = y(2) + 20.0;
 
             mccv = patworks.outliers.mccvOutlierMap(3, X, y, NumResamples=120, Seed=55, NJobs=1);
             testCase.verifyTrue(ismember(2, mccv.FlaggedIndices));
