@@ -49,7 +49,34 @@ signal-independent variance of one acquisition is therefore
    gain is biased high; with 2 % flicker it gave z = 2.0 while the scale
    check gave p = 1.6e-82.)
 
-Run from the repository root:
+4. Level noise: the levels are group means and carry noise, which biases R
+   high and G low when few acquisitions are averaged. For a level with
+   variance mu/m and covariance k3/m with the variance estimate (k3 the third
+   cumulant of one acquisition) the first-order bias of the estimating
+   equation sum w (v - mu) d = 0, d = [1; L], is
+       inv(sum w d d') sum (w/m) (k3 - G mu) (d' - 2 G/mu d).
+   With k3 = G^2 L (Poisson photoelectrons, all other noise symmetric) it is
+   an upper bound; Poisson dark electrons add G^3 DARK_E to k3 and shrink the
+   bias by the factor 1 - share, share = G^2 DARK_E / R. Two studies with
+   three acquisitions at powers 1, 0.3 and 0.02 of one broad band, gain 2.5,
+   read SD 4, not rounded to integers (stored to 0.01 counts, the mean dark
+   subtracted): "NoDark" (2000 channels, no dark current, R = 16) and "Dark"
+   (400 channels, 4 dark electrons, R = 41). The truth is Monte Carlo: the
+   mean error of the fit over 1000 and 4000 simulated studies of each design.
+
+5. Few acquisitions: the detector of 1 and 2 (integer counts, 800 channels,
+   no fixed pattern, the mean dark 510 subtracted) with two acquisitions per
+   group. The unweighted start line then often has a negative intercept. In
+   the released fit of 1.2.0 (rule "clamp") the variance at low levels was
+   clamped to a tiny value, and a point with zero variance there took over
+   the fit: gain 0, or no fit. Now (a) points with a fitted variance that is
+   not positive are left out of the iteration (rule "exclude"), and (b) when
+   that fit fails and the start intercept is negative, the fit restarts once
+   from the line through the origin (rule "restart"). "Collapse" is the first
+   simulated study where the 1.2.0 fit returns gain 0 as converged and (a)
+   fits; "Restart" the first where (a) alone fails and (b) fits.
+
+Run from the repository root (about one minute, most of it Monte Carlo):
     python3 tests/fixtures/make_detector_noise_fixture.py
 """
 import json
@@ -91,6 +118,13 @@ def gamma_upper(a, x):
         q += math.exp(b * math.log(x) - x - math.lgamma(b + 1.0))
         b += 1.0
     return q
+
+
+def gamma_upper_points(nu, x):
+    """gamma_upper(nu/2, x) for vectors of points; closed form for nu = 2."""
+    if np.all(nu == 2.0):
+        return np.exp(-np.maximum(x, 0.0))
+    return np.array([gamma_upper(a, b) for a, b in zip(nu / 2.0, x)])
 
 
 def chi2_median(nu):
@@ -157,8 +191,17 @@ def group_points(Y, groups):
     return np.concatenate(levels), np.concatenate(variances), np.concatenate(dofs)
 
 
-def transfer_fit(L, v, nu, usable, degree, fixed_r, threshold=THRESHOLD):
-    """IRLS fit of E[v] = R + G L (+ Q L^2); R fixed when fixed_r is not None."""
+class FitFailure(Exception):
+    """Too few points or levels remain (patworks:preprocessing:DetectorNoiseLevels)."""
+
+
+def transfer_fit(L, v, nu, usable, degree, fixed_r, threshold=THRESHOLD, rule="restart"):
+    """IRLS fit of E[v] = R + G L (+ Q L^2); R fixed when fixed_r is not None.
+
+    rule: "clamp" (the fit of 1.2.0), "exclude" (points with a fitted variance
+    that is not positive are left out of the iteration) or "restart" (exclude,
+    and one restart through the origin after a start with negative intercept).
+    """
     alpha = 0.5 * math.erfc(threshold / math.sqrt(2.0))
     s = float(np.max(np.abs(L[usable])))
     t = L / s
@@ -167,7 +210,8 @@ def transfer_fit(L, v, nu, usable, degree, fixed_r, threshold=THRESHOLD):
     X = np.column_stack(columns)
     offset = 0.0 if fixed_r is None else fixed_r
     y = v - offset
-    medians = np.array([chi2_median(int(n)) for n in nu])
+    median_of = {n: chi2_median(int(n)) for n in np.unique(nu)}
+    medians = np.array([median_of[n] for n in nu])
     u = v * nu / medians
     # Start: medians of contiguous level bins, unweighted line.
     index = np.flatnonzero(usable)
@@ -185,22 +229,18 @@ def transfer_fit(L, v, nu, usable, degree, fixed_r, threshold=THRESHOLD):
     beta_lin = np.linalg.lstsq(np.column_stack(start_cols), np.array(ub) - offset, rcond=None)[0]
     beta = np.concatenate([beta_lin, np.zeros(X.shape[1] - beta_lin.size)])
     tiny = max(1e-9 * float(np.median(u[usable])), np.finfo(float).tiny)
-    include = None
-    converged = False
-    for iteration in range(1, 201):
-        mu = np.maximum(X @ beta + offset, tiny)
-        tail = np.array([gamma_upper(a, x) for a, x in zip(nu / 2.0, nu * v / (2.0 * mu))])
-        new_include = usable & (tail >= alpha)
-        w = nu / (2.0 * mu ** 2)
-        sw = np.sqrt(w[new_include])
-        beta_new = np.linalg.lstsq(sw[:, None] * X[new_include], sw * y[new_include], rcond=None)[0]
-        done = (include is not None and np.array_equal(include, new_include)
-                and np.max(np.abs(beta_new - beta)) <= 1e-12 * max(1.0, np.max(np.abs(beta))))
-        include = new_include
-        beta = beta_new
-        if done:
-            converged = True
-            break
+    restarted = False
+    try:
+        beta, include, iteration, converged = reweighted(
+            X, y, v, nu, usable, offset, beta, tiny, alpha, rule != "clamp")
+    except FitFailure:
+        if rule != "restart" or fixed_r is not None or beta_lin[0] >= 0:
+            raise
+        restarted = True
+        beta = np.zeros(X.shape[1])
+        beta[1] = float(tb @ np.array(ub)) / float(tb @ tb)
+        beta, include, iteration, converged = reweighted(
+            X, y, v, nu, usable, offset, beta, tiny, alpha, True)
     mu = np.maximum(X @ beta + offset, tiny)
     w = nu / (2.0 * mu ** 2)
     A = np.sqrt(w[include])[:, None] * X[include]
@@ -213,7 +253,57 @@ def transfer_fit(L, v, nu, usable, degree, fixed_r, threshold=THRESHOLD):
     natural = beta / np.array([s ** d for d in powers])
     natural_se = se / np.array([s ** d for d in powers])
     return {"beta": natural, "se": natural_se, "include": include, "mu": mu,
-            "phi": phi, "iterations": iteration, "converged": converged, "powers": powers}
+            "phi": phi, "iterations": iteration, "converged": converged, "powers": powers,
+            "restarted": restarted}
+
+
+def reweighted(X, y, v, nu, usable, offset, beta, tiny, alpha, exclude):
+    """The iteration of transfer_fit from the start beta; FitFailure when it cannot go on."""
+    include = None
+    converged = False
+    for iteration in range(1, 201):
+        fitted = X @ beta + offset
+        mu = np.maximum(fitted, tiny)
+        tail = gamma_upper_points(nu, nu * v / (2.0 * mu))
+        new_include = usable & (tail >= alpha)
+        if exclude:
+            new_include &= fitted > tiny
+        w = nu / (2.0 * mu ** 2)
+        sw = np.sqrt(w[new_include])
+        A = sw[:, None] * X[new_include]
+        if new_include.sum() <= X.shape[1] or np.linalg.cond(A.T @ A, 1) > 1e12:
+            raise FitFailure
+        beta_new = np.linalg.lstsq(A, sw * y[new_include], rcond=None)[0]
+        done = (include is not None and np.array_equal(include, new_include)
+                and np.max(np.abs(beta_new - beta)) <= 1e-12 * max(1.0, np.max(np.abs(beta))))
+        include = new_include
+        beta = beta_new
+        if done:
+            converged = True
+            break
+    return beta, include, iteration, converged
+
+
+def level_noise_bound(L, nu, fit, fixed_r=None):
+    """First-order bias of the linear fit from the noise of the levels, k3 = G^2 L.
+
+    In natural units, by the general expansion (docstring, item 4).
+    """
+    gain = fit["beta"][-1]
+    intercept = fit["beta"][0] if fixed_r is None else fixed_r
+    inc = fit["include"]
+    level, dof = L[inc], nu[inc]
+    mu = intercept + gain * level
+    w = dof / (2.0 * mu ** 2)
+    k3 = gain ** 2 * np.maximum(level, 0.0)
+    if fixed_r is None:
+        d = np.vstack([np.ones_like(level), level])
+        slope = np.vstack([np.zeros_like(level), np.ones_like(level)])
+    else:
+        d = level[None, :]
+        slope = np.ones_like(d)
+    score = (w / (dof + 1.0)) * (k3 - gain * mu) * (slope - 2.0 * gain / mu * d)
+    return np.linalg.solve((w * d) @ d.T, score.sum(axis=1))
 
 
 def transfer_estimate(Y, groups, fixed_r=None):
@@ -228,6 +318,7 @@ def transfer_estimate(Y, groups, fixed_r=None):
         r, r_se = fixed_r, 0.0
         g, g_se = lin["beta"][0], lin["se"][0]
     q, q_se = quad["beta"][-1], quad["se"][-1]
+    bound = level_noise_bound(L, nu, lin, fixed_r)
     t_stat, t_dof, t_p, scales = scale_check(Y, groups, lin["include"], lin["mu"])
     return {"ScaleStatistic": t_stat, "ScaleDegreesOfFreedom": t_dof, "ScalePValue": t_p,
             "Scales": scales.tolist(),"Gain": float(g), "GainSE": float(g_se), "ReadVariance": float(r),
@@ -235,7 +326,8 @@ def transfer_estimate(Y, groups, fixed_r=None):
             "NumUsed": int(lin["include"].sum()), "Used": lin["include"],
             "Iterations": lin["iterations"], "Converged": lin["converged"],
             "Quadratic": float(q), "QuadraticSE": float(q_se),
-            "CurvatureZ": float(q / q_se), "Levels": L, "Variances": v, "Fitted": lin["mu"]}
+            "CurvatureZ": float(q / q_se), "Levels": L, "Variances": v, "Fitted": lin["mu"],
+            "LevelNoiseBiasBound": bound.tolist(), "Restarted": lin["restarted"]}
 
 
 def scale_check(Y, groups, used, mu):
@@ -292,6 +384,100 @@ def raman_electrons():
 def acquire(rng, electrons, pattern):
     return np.round(BIAS + pattern + GAIN * rng.poisson(electrons + DARK_E)
                     + rng.normal(0.0, READ_SD, electrons.shape))
+
+
+def band_electrons(p):
+    """One broad band on a background of 100 electrons, 8000 at its centre."""
+    channel = np.arange(1, p + 1, dtype=float)
+    return 100.0 + 8000.0 / (1.0 + ((channel - p / 2.0) / (5.0 * p / 400.0)) ** 2)
+
+
+def level_noise_study(rng, p, dark_e):
+    """Three acquisitions at each of three powers, the mean dark subtracted."""
+    powers = np.repeat([1.0, 0.3, 0.02], 3)
+    electrons = powers[:, None] * band_electrons(p)
+    counts = (GAIN * (rng.poisson(electrons + dark_e) - dark_e)
+              + rng.normal(0.0, READ_SD, electrons.shape))
+    return np.round(counts, 2), [1, 1, 1, 2, 2, 2, 3, 3, 3]
+
+
+def level_noise_block(p, dark_e, seed, mc_seed, studies):
+    """One study with its estimate and the mean error of the fit over many studies."""
+    truth = np.array([GAIN ** 2 * dark_e + READ_SD ** 2, GAIN])
+    share = GAIN ** 2 * dark_e / truth[0]
+    Y, groups = level_noise_study(np.random.default_rng(seed), p, dark_e)
+    n = transfer_estimate(Y, groups)
+    rng = np.random.default_rng(mc_seed)
+    errors = np.empty((studies, 2))
+    for i in range(studies):
+        L, v, nu = group_points(*level_noise_study(rng, p, dark_e))
+        fit = transfer_fit(L, v, nu, np.ones_like(L, dtype=bool), 1, None)
+        assert fit["converged"]
+        errors[i] = fit["beta"] - truth
+    mean = errors.mean(axis=0)
+    mean_se = errors.std(axis=0, ddof=1) / math.sqrt(studies)
+    bound = np.array(n["LevelNoiseBiasBound"])
+    se = np.array([n["ReadVarianceSE"], n["GainSE"]])
+    ratio = (1.0 - share) * bound / mean
+    print("level noise, %d channels, %g dark electrons: R %.3f +- %.3f, G %.4f +- %.4f, bound %s,"
+          " mean error %s +- %s (%d studies), (1 - share) bound / mean error %s"
+          % (p, dark_e, n["ReadVariance"], se[0], n["Gain"], se[1], bound, mean, mean_se,
+             studies, ratio))
+    # The test allows 30 % (DetectorNoiseTest).
+    assert np.all(np.abs(ratio - 1.0) <= 0.25), ratio
+    assert abs(bound[0]) > 1.2 * se[0], (bound, se)
+    return {"Counts": Y.tolist(), "Groups": groups, "Gain": n["Gain"], "GainSE": n["GainSE"],
+            "ReadVariance": n["ReadVariance"], "ReadVarianceSE": n["ReadVarianceSE"],
+            "LevelNoiseBiasBound": bound.tolist(), "TrueReadVariance": float(truth[0]),
+            "DarkShotShare": share,
+            "MonteCarlo": {"Studies": studies, "MeanError": mean.tolist(),
+                           "MeanErrorSE": mean_se.tolist()}}
+
+
+def few_acquisition_blocks(seed):
+    """The first studies that defeat the 1.2.0 fit and rule (a) alone (docstring, item 5)."""
+    rng = np.random.default_rng(seed)
+    powers = np.repeat([1.0, 0.25, 0.02], 2)
+    groups = [1, 1, 2, 2, 3, 3]
+    electrons = powers[:, None] * raman_electrons()
+    found = {}
+
+    def attempt(points, degree, rule):
+        try:
+            return transfer_fit(*points, np.ones(points[0].size, dtype=bool), degree, None, rule=rule)
+        except FitFailure:
+            return None
+
+    for study in range(1, 5001):
+        Y = acquire(rng, electrons, 0.0) - (BIAS + GAIN * DARK_E)
+        points = group_points(Y, groups)
+        if attempt(points, 1, "exclude") is None:
+            kind = "Restart"
+        else:
+            released = attempt(points, 1, "clamp")
+            if released is None or not released["converged"] or abs(released["beta"][1]) > 1e-6:
+                continue
+            kind = "Collapse"
+        if kind in found:
+            continue
+        # Both fits must succeed under the rules in use.
+        if attempt(points, 1, "restart") is None or attempt(points, 2, "restart") is None:
+            continue
+        n = transfer_estimate(Y, groups)
+        assert n["Converged"] and n["Restarted"] == (kind == "Restart")
+        assert n["NumUsed"] > 0.95 * n["Used"].size, (kind, n["NumUsed"])
+        assert abs(n["ReadVariance"] - READ_VARIANCE) < 3.5 * n["ReadVarianceSE"], (kind, n)
+        assert abs(n["Gain"] - GAIN) < 3.5 * n["GainSE"], (kind, n)
+        print("few acquisitions, %s (study %d): R %.3f +- %.3f, G %.4f +- %.4f, used %d of %d,"
+              " curvature z %.2f, bound %s"
+              % (kind, study, n["ReadVariance"], n["ReadVarianceSE"], n["Gain"], n["GainSE"],
+                 n["NumUsed"], n["Used"].size, n["CurvatureZ"], n["LevelNoiseBiasBound"]))
+        found[kind] = {"Counts": Y.astype(int).tolist(), "Groups": groups} | {
+            k: n[k] for k in ["Gain", "GainSE", "ReadVariance", "ReadVarianceSE", "NumUsed",
+                              "CurvatureZ", "LevelNoiseBiasBound"]}
+        if len(found) == 2:
+            return found
+    raise AssertionError("no such study in 5000 (%s)" % list(found))
 
 
 def main():
@@ -376,6 +562,12 @@ def main():
         "TransferFixed": transfer_json(nf) | {"FixedReadVariance": nd["ReadVariance"]},
         "FlickerRaw": flicker_raw.tolist(),
         "Flicker": transfer_json(nfl),
+        "LevelNoise": {
+            "TransferBound": nt["LevelNoiseBiasBound"],
+            "TransferFixedBound": nf["LevelNoiseBiasBound"],
+            "NoDark": level_noise_block(2000, 0.0, 20261227, 1, 1000),
+            "Dark": level_noise_block(400, DARK_E, 20261228, 2, 4000)},
+        "FewAcquisitions": few_acquisition_blocks(20261229),
     }
     path = Path(__file__).with_name("detector_noise_reference.json")
     path.write_text(json.dumps(reference, indent=0) + "\n", encoding="utf-8")
