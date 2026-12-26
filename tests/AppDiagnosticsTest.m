@@ -78,7 +78,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             pick = randperm(RandStream("mt19937ar", "Seed", 2300), numel(calRows), 8);
             expected = patworks.explain.permutationShapley(fitted, d.X(row, :), d.X(calRows(sort(pick)), :), ...
                 VariableGroups=groups, VariableGroupNames=names, NumPermutations=4, Seed=2300, ...
-                Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
+                Metadata=axisOf(d), MaxEvaluations=200000);
             testCase.verifyTrue(isequaln(r.Shapley{1}, expected));
             testCase.verifyEqual(r.Shapley{1}.BaseValue + sum(r.Shapley{1}.Values), r.Table.Predicted(row), ...
                 AbsTol=1e-8);
@@ -486,6 +486,57 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
         end
 
+        function aSchemaFirstPipelineHasEveryView(testCase)
+            % A leading FeatureSchema fitted on data with axis units
+            % requires them again: every view and explanation gets them. On
+            % the calibration axis the schema changes nothing, so the same
+            % Pipeline without it is the reference.
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            testCase.assertGreaterThan(strlength(d.AxisUnits), 0);
+            pls = patworks.regression.PLS(NumComponents=4);
+            fitted = fit(patworks.Pipeline({patworks.io.FeatureSchema(), patworks.preprocessing.SNV(), pls}), cal);
+            plain = fit(patworks.Pipeline({patworks.preprocessing.SNV(), pls}), cal);
+            testCase.assertTrue(isfield(fitted.Steps{1}.Schema, 'XAxisUnits'));
+            app = testCase.launch(fitted, d);
+            reference = testCase.launch(plain, d);
+            testCase.verifyTrue(isequaln(app.Table, reference.Table));
+            row = find(app.Table.Training, 1) + 4;
+            for each = [app, reference]
+                each.selectSample(row);
+                each.setExplain("Intervals", 4);
+                each.setExplain("Repeats", 2);
+                each.setExplain("Permutations", 2);
+                each.setExplain("Background", 4);
+            end
+            for kind = ["spectrum" "qcontrib" "t2contrib" "lvpath" "inner" "cookspath" "spectra"]
+                app.showDrill(kind);
+                reference.showDrill(kind);
+                prompt = control(app, 'DrillPrompt');
+                testCase.verifyEqual(string(prompt.Visible), "off", kind + ": " + string(prompt.String));
+                testCase.verifyEqual(drawnLines(app), drawnLines(reference), kind);
+            end
+            for kind = ["williams" "t2q" "cooks" "scores"]
+                app.showMap(kind);
+                testCase.verifyEqual(app.Views.Map.Prompt, "", kind);
+            end
+            for each = [app, reference]
+                each.computeImportance();
+                each.computeShapley();
+                each.computeEffects();
+            end
+            r = app.result();
+            expected = reference.result();
+            testCase.verifyEqual(r.Importance.MeanImportance, expected.Importance.MeanImportance, AbsTol=1e-12);
+            testCase.verifyEqual(r.Shapley{1}.Values, expected.Shapley{1}.Values, AbsTol=1e-12);
+            testCase.verifyEqual(r.ALE.Effects, expected.ALE.Effects, AbsTol=1e-12);
+            testCase.verifySubstring(string(app.generateCode()), "rmfield(data.metadata(), ""SampleIDs"")");
+            testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
+            app.setMethod("refit");
+            T = patworks.diagnostics.sampleDiagnostics(fitted, d, Method="refit", NJobs=1);
+            testCase.verifyTrue(isequaln(app.Table, T));
+        end
+
         function kernelAndTreeModelsShowTheirParameters(testCase)
             % Tier 1 and 3 for models without latent variables.
             [d, ~] = beerPLS();
@@ -665,7 +716,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             columns = edges(3):edges(4) - 1;
             column = columns(ceil(numel(columns) / 2));
             cal = d.role("calibration");
-            meta = struct("XAxis", d.Axis);
+            meta = axisOf(d);
             testCase.verifyTrue(isequaln(r.PartialDependence, patworks.explain.partialDependence(fitted, ...
                 cal.X, Feature=column, NumGridPoints=5, Metadata=meta, MaxEvaluations=200000)));
             testCase.verifyTrue(isequaln(r.ALE, patworks.explain.accumulatedLocalEffects(fitted, ...
@@ -707,7 +758,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             [groups, names] = intervals(d, 5);
             expected = patworks.explain.permutationImportance(fitted, d.X(rows, :), r.Table.Reference(rows), ...
                 VariableGroups=groups, VariableGroupNames=names, NumRepeats=3, Seed=2300, ...
-                Metadata=struct("XAxis", d.Axis), MaxEvaluations=200000);
+                Metadata=axisOf(d), MaxEvaluations=200000);
             testCase.verifyTrue(isequaln(r.Importance, expected));
             testCase.verifyEqual(decisions(r), runScript(app.generateCode(), fitted=fitted, data=d));
             % The budget of the whole call is checked before any group.
@@ -2214,6 +2265,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
     end
 end
 
+function meta = axisOf(d)
+    % The metadata the window passes with the raw spectra: the axis and its units.
+    meta = rmfield(d.metadata(), 'SampleIDs');
+end
+
 function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
@@ -2416,6 +2472,19 @@ function box = settledBox(component)
             return
         end
         previous = box;
+    end
+end
+
+function lines = drawnLines(app)
+    % Every data line of the lower plot with something in it: tag, data and name.
+    tags = "Drill" + ["Band" "CalBand" "TestBand" "ValBand" "Mean" "Main" "Second" "CumX" "CumY" ...
+        "Points" "TestPoints" "ValPoints" "Highlight" "Ring" "Limit"];
+    lines = cell(0, 4);
+    for tag = tags
+        h = findall(app.Axes.Drill, 'Tag', tag);
+        if ~all(isnan(h.YData))
+            lines(end+1, :) = {tag, h.XData, h.YData, string(h.DisplayName)}; %#ok<AGROW>
+        end
     end
 end
 

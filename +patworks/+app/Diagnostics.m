@@ -360,7 +360,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         Classes = strings(1, 0)               % Fitted classes (as text)
         ClassesRaw = []                       % Fitted classes, original type
         Truth = []                            % Class labels of the rows (string), classifiers
-        Meta = struct()                       % struct("XAxis", D.Axis)
+        Meta = struct()                       % Axis metadata of Data: XAxis and, with units, XAxisUnits
         Triage = []                           % containers.Map: method|response -> struct(Table, Limits)
         Support = []                          % sampleDiagnosticsSupport of the model
         Generic = []                          % Table of a model without sampleDiagnostics
@@ -384,8 +384,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % Version of the numerics behind the cached tables (part of the
         % Restore's InputStamp): 2 = stable components in every rank-
         % deficient PLS statistic and the effective robust orthogonal
-        % cutoff (after 841d343).
-        NumericsVersion = 2
+        % cutoff (after 841d343); 3 = the explanations get the axis units
+        % with the axis (their Provenance lists both).
+        NumericsVersion = 3
         MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors", ...
             "qresidual", "free"]
         MapLabels = ["Leverage vs studentized residual", "T² vs Q", "Cook's distance", ...
@@ -1905,7 +1906,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.Keys = patworks.app.internal.SampleSelection(string(obj.Original.SampleID), ...
                     Kept=find(obj.CurationIn.keepRows(obj.Original)));
             end
-            obj.Meta = struct('XAxis', data.Axis);
+            % The axis with its units, as sampleDiagnostics passes them (a
+            % leading FeatureSchema fitted with units requires both).
+            obj.Meta = rmfield(data.metadata(), 'SampleIDs');
             if obj.TaskName == "classification"
                 if ~data.hasClassLabels()
                     error('patworks:app:NoClassLabels', ...
@@ -2825,15 +2828,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             T = base.Table;
             L = base.Limits;
             calRows = find(T.Training);
-            D = obj.Data;
-            X = D.X(calRows, :);
+            X = obj.Data.X(calRows, :);
             Y = obj.triageData().Y(calRows, :);
-            % The metadata sampleDiagnostics passes: the axis fields of D.
-            meta = struct();
-            dataMeta = D.metadata();
-            for name = setdiff(fieldnames(dataMeta), {'SampleIDs'}).'
-                meta.(name{1}) = dataMeta.(name{1});
-            end
             response = obj.triageResponse(candidate);
             key = obj.triageKey(candidate);
             count = numel(calRows);
@@ -2856,7 +2852,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 obj.setStatus(sprintf('Cook''s distance (refit): deleted row %d of %d …', k, count));
                 drawnow limitrate;
-                influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=meta, ...
+                influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=obj.Meta, ...
                     Method="refit", NJobs=1, RefitRows=k);
                 cook(k) = influence.CooksDistance(k, response, end);
                 finished(k) = true;
@@ -3311,7 +3307,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             lines = ["% Explanations (patworks.explain) over " + numel(groups) + ...
                 " contiguous axis groups", ...
-                "meta = struct(""XAxis"", " + D + ".Axis);", ...
+                "meta = rmfield(" + D + ".metadata(), ""SampleIDs"");   % the axis and its units", ...
                 "groups = {" + strjoin(parts, ", ") + "};", ...
                 "groupNames = [""" + strjoin(names, """ """) + """];"];
             target = "";
