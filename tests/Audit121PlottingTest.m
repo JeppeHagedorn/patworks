@@ -3,7 +3,7 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
     %   Legends, colours and data tips of spectral stacks, the sweet-spot
     %   count of the screening plot, linked selection with InfluenceExplorer,
     %   percent labels, qualitative colormaps, markers beyond ten categories,
-    %   the stems of the paired comparison and limit lines beyond the data.
+    %   the stems of the paired comparison and limit lines inside the axes.
     %   Expected values are the inputs of each test, closed forms or
     %   enumerations; graphics are read from their properties.
 
@@ -74,6 +74,14 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
                 testCase.verifyGreaterThan(lines(k).Value, limits(1));
                 testCase.verifyLessThan(lines(k).Value, limits(2));
             end
+        end
+
+        function verifyFramed(testCase, limits, values)
+            % The values lie strictly inside the limits and fill more than
+            % 60 % of them (a frame padded by 8 % on each side: 86 %).
+            testCase.verifyGreaterThan(min(values), limits(1));
+            testCase.verifyLessThan(max(values), limits(2));
+            testCase.verifyGreaterThan((max(values) - min(values))/diff(limits), 0.6);
         end
     end
 
@@ -482,10 +490,22 @@ classdef Audit121PlottingTest < matlab.unittest.TestCase
             latent = patworks.plotting.LatentDiagnosticsPlot(model, X, Confidence=0.999);
             testCase.addTeardown(@() delete(latent));
             [~, ax] = latent.show(Visible="off");
+            % These percentile limits never exceed the largest calibration
+            % value, so the lines alone cannot leave the axes. The frame can
+            % go wrong: axes widened for one component count must follow the
+            % values of the next. From 3 to 1 components the largest Q rises
+            % from 10.9 to 18.8 and the largest T2 falls from 7.7 to 3.9.
+            calibration = latent.getData().Calibration;
+            rows = (1:size(X, 1)).';
             for component = [3 1 2]
                 latent.setComponent(component);
+                q = calibration.Q(:, component);
+                t2 = calibration.T2(:, component);
+                shown = {t2, q; rows, q; rows, t2};
                 for panel = 1:3
                     testCase.verifyInView(ax(panel), findall(ax(panel), 'Type', 'constantline'));
+                    testCase.verifyFramed(ax(panel).XLim, shown{panel, 1});
+                    testCase.verifyFramed(ax(panel).YLim, shown{panel, 2});
                 end
             end
 
