@@ -648,6 +648,23 @@ classdef AppWorkflowStateTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScriptOnCal(code, d), random);
         end
 
+        function dataNamedCutIsCopiedBeforeTheCuration(testCase)
+            % An interior range is cut with a mask named cut: a data
+            % variable of that name is copied first, so the script runs.
+            d = patworks.datasets.load("beer");
+            curation = patworks.Curation().excludeRange(1400, 1500);
+            for exclude = [false true]
+                if exclude
+                    curation = curation.excludeSamples(d.SampleID(2), Reason="air spectrum");
+                end
+                ws = setCuration(patworks.app.WorkflowState(d, DataName="cut"), curation);
+                code = generateCode(ws);
+                testCase.verifySubstring(code, "cutData = cut;");
+                testCase.verifySubstring(code, "cut = (cutData", 'The mask of the interior cut.');
+                testCase.verifyEqual(runScriptOnCut(code, d), curation.apply(d));
+            end
+        end
+
         function staleStagesAreWrittenAsComments(testCase)
             [ws, parts] = regressionWorkflow();
             cut = setCuration(ws, ws.Curation.excludeRange(1880, 2250));
@@ -995,5 +1012,11 @@ end
 function splits = runScriptOnCal(code, cal) %#ok<INUSD> read by the code
     % Run a script whose data is named cal; return its splits.
     splits = [];
+    eval(code);
+end
+
+function curated = runScriptOnCut(code, cut) %#ok<INUSD> read by the code
+    % Run a script whose data is named cut; return its curated data.
+    curated = [];
     eval(code);
 end
