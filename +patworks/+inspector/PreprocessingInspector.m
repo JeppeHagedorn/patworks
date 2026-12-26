@@ -16,7 +16,10 @@ classdef PreprocessingInspector < handle
     %   Options:
     %       XTest, YTest - test spectra and their colour values
     %       XValidation, YValidation - validation spectra and their colour values
-    %       Axis         - one coordinate per raw variable ([] = 1..p)
+    %       Axis         - one coordinate or text label per raw variable
+    %                      ([] = 1..p); text labels are kept as a string array
+    %                      for getStepData and getPreprocessedXAxis (inspect
+    %                      and inspectSpectra need numeric coordinates)
     %       Metadata     - metadata for metadata-dependent steps (struct());
     %                      XAxisUnits also names the plot axis ("nm":
     %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹))
@@ -41,8 +44,9 @@ classdef PreprocessingInspector < handle
     %
     %   Notes:
     %       After a step that changes the number of variables in another way
-    %       than selecting them, the axis falls back to 0-based indices. The
-    %       inspector is a handle object; closeFigures closes its figures.
+    %       than selecting them, the axis falls back to the indices
+    %       1..width. The inspector is a handle object; closeFigures closes
+    %       its figures.
     %       Guide: docs/PREPROCESSING.md.
     %       XAxis= is a deprecated alias of Axis= (warns once per session);
     %       the XAxis property reads Axis.
@@ -142,9 +146,20 @@ classdef PreprocessingInspector < handle
             if isempty(options.Axis)
                 obj.Axis = 1:obj.NumFeaturesIn;
             else
+                if ~(isnumeric(options.Axis) || isstring(options.Axis) || ...
+                        iscellstr(options.Axis) || iscategorical(options.Axis))
+                    error('patworks:inspector:AxisType', ...
+                        ['Axis must be numeric or text labels (a string array or a cell array ' ...
+                        'of character vectors), one per raw variable.']);
+                end
                 if ~isvector(options.Axis) || numel(options.Axis) ~= obj.NumFeaturesIn
                     error('patworks:inspector:AxisSize', ...
                         'Axis must contain one coordinate per raw variable.');
+                end
+                if ~isnumeric(options.Axis)
+                    % A string array: a cell array in a struct() call would
+                    % make one struct per label.
+                    options.Axis = string(options.Axis);
                 end
                 obj.FeatureNames = reshape(options.Axis,1,[]);
                 obj.Axis = obj.FeatureNames;
@@ -194,7 +209,7 @@ classdef PreprocessingInspector < handle
             end
             X = ds.X;
             metadata = obj.Metadata;
-            data = struct('Name',"raw",'X',X,'XAxis',obj.Axis, ...
+            data = struct('Name',"raw",'X',X,'XAxis',{obj.Axis}, ...
                 'Metadata',metadata);
             for index = 1:numel(obj.PreprocessingSteps)
                 step = obj.PreprocessingSteps(index).Transformer;
@@ -202,7 +217,7 @@ classdef PreprocessingInspector < handle
                 metadata = step.transformMetadata(metadata);
                 axis = obj.resolveAxis(index,size(X,2),metadata);
                 key = "step_"+index+"_"+obj.PreprocessingSteps(index).Name;
-                data(end+1) = struct('Name',key,'X',X,'XAxis',axis, ...
+                data(end+1) = struct('Name',key,'X',X,'XAxis',{axis}, ...
                     'Metadata',metadata); %#ok<AGROW>
             end
             obj.PreprocessedCache.(name) = data;
@@ -226,9 +241,9 @@ classdef PreprocessingInspector < handle
             %getPreprocessedXAxis - Return the final spectra display axis
             %   A = getPreprocessedXAxis(OBJ) composes fitted selector
             %   masks on an explicit axis. Other changes in width fall back
-            %   to zero-based feature coordinates, matching the source.
+            %   to 1-based feature coordinates (1..width).
             %   Composite steps propagate physical axes and explicit text
-            %   labels; mixed latent blocks use zero-based coordinates.
+            %   labels; mixed latent blocks use 1-based coordinates.
             %
             %   See also getStepData, inspectSpectra
             data = obj.getStepData("train");
