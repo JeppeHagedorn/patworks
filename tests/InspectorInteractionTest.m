@@ -99,7 +99,74 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Test)
+        function axisLabelFollowsTheUnits(testCase)
+            label = @patworks.inspector.internal.spectralAxisLabel;
+            testCase.verifyEqual(label("nm"), "Wavelength (nm)");
+            testCase.verifyEqual(label('um'), "Wavelength (um)");
+            for units = ["cm-1" "cm^-1" "cm⁻¹" "1/cm"]
+                testCase.verifyEqual(label(units), "Wavenumber (cm⁻¹)", units);
+            end
+            testCase.verifyEqual(label("Raman shift (cm-1)"), "Raman shift (cm-1)");
+            testCase.verifyEqual(label("ppm"), "Axis value (ppm)");
+            testCase.verifyEqual(label(""), "");
+            testCase.verifyEqual(label([]), "");
+            testCase.verifyEqual(label(string(missing)), "");
+        end
+
+        function schemaWithUnitsIsInspectedFromSpectralData(testCase)
+            % The fitted schema holds the axis units, so the inspector has
+            % to hand them to the preprocessing as fit and predict do.
+            d = testCase.withUnits();
+            model = fit(patworks.Pipeline({patworks.io.FeatureSchema(), ...
+                patworks.regression.PLS(NumComponents=2)}), d.role("calibration"));
+            inspector = patworks.inspector.PLSInspector(model, d);
+            testCase.verifyEqual(inspector.Metadata.XAxisUnits, "nm");
+            testCase.verifyEqual(inspector.getPredictions("test"), predict(model, d.role("test")), AbsTol=1e-12);
+        end
+    end
+
     methods (Test, TestTags = {'Graphics'})
+        function spectralAxesNameTheirUnit(testCase)
+            d = testCase.withUnits();
+            cal = d.role("calibration");
+            model = fit(patworks.Pipeline({patworks.preprocessing.SNV(), ...
+                patworks.regression.PLS(NumComponents=2)}), cal);
+            inspector = patworks.inspector.PLSInspector(model, d);
+            figures = inspector.inspect(["train" "test"], Visible="off");
+            for view = ["loadings_x" "loadings_weights" "loadings_rotations" ...
+                    "regression_coefficients" "raw_spectra" "preprocessed_spectra"]
+                testCase.verifyEqual(xLabelsOf(figures.(view)), "Wavelength (nm)", view);
+            end
+            % The same inspection: residuals against the prediction, and the
+            % leverage that leaves out the 1/n of the Diagnostics window.
+            testCase.verifyEqual(xLabelsOf(figures.residuals), "Predicted");
+            testCase.verifyEqual(xLabelsOf(figures.distances_leverage_studentized), ...
+                "Score leverage (without 1/n)");
+
+            pca = fit(patworks.decomposition.PCA(NumComponents=2), cal);
+            inspector = patworks.inspector.PCAInspector(pca, d);
+            shown = inspector.createLatentLoadingsFigure(1:2, Visible="off");
+            testCase.verifyEqual(xLabelsOf(shown), "Wavelength (nm)");
+            shown = inspector.createLatentLoadingsFigure(1, XLabel="Channel", Visible="off");
+            testCase.verifyEqual(xLabelsOf(shown), "Channel");
+
+            % An axis of the caller's own does not get the units of the data.
+            inspector = patworks.inspector.PCAInspector(pca, d, Axis=1e7./d.Axis);
+            shown = inspector.createLatentLoadingsFigure(1, Visible="off");
+            testCase.verifyEqual(xLabelsOf(shown), "Spectral Variable");
+
+            % Matrices: the units come from Metadata, and only coordinates
+            % get them, not variable numbers.
+            meta = struct('XAxisUnits', "cm-1");
+            inspector = patworks.inspector.PCAInspector(pca, cal.X, Axis=1e7./d.Axis, Metadata=meta);
+            shown = inspector.createLatentLoadingsFigure(1, Visible="off");
+            testCase.verifyEqual(xLabelsOf(shown), "Wavenumber (cm⁻¹)");
+            inspector = patworks.inspector.PCAInspector(pca, cal.X, Metadata=meta);
+            shown = inspector.createLatentLoadingsFigure(1, Visible="off");
+            testCase.verifyEqual(xLabelsOf(shown), "Spectral Variable");
+        end
+
         function diagnosticViewDrawsTheChosenColumns(testCase)
             inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
             testCase.addTeardown(@() inspector.closeFigures());
@@ -108,7 +175,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             fig = inspector.showDiagnostic(Visible="off", ShowControls=true);
 
             ax = findobj(fig, 'Type', 'axes');
-            testCase.verifyEqual(string(ax.XLabel.String), "Leverage");
+            testCase.verifyEqual(string(ax.XLabel.String), "Score leverage (without 1/n)");
             testCase.verifyEqual(string(ax.YLabel.String), "Cook's distance");
             points = findobj(ax, 'Type', 'scatter');
             testCase.verifyEqual(sort(points.XData(:)), sort(T.Leverage(1:20)), AbsTol=1e-12);
@@ -273,6 +340,15 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
         end
     end
 
+    methods (Access = private)
+        function d = withUnits(testCase)
+            % The synthetic data with a named wavelength axis.
+            d = testCase.Data;
+            d = patworks.SpectralData(d.X, Axis=d.Axis, AxisName="Wavelength", AxisUnits="nm", ...
+                Y=d.Y, Samples=d.Samples);
+        end
+    end
+
     methods (Static)
         function [d, model] = synthetic()
             % Two bands, one of them the response; 20 calibration and 10
@@ -292,4 +368,10 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             model = fit(patworks.regression.PLS(NumComponents=2), d.role("calibration"));
         end
     end
+end
+
+function labels = xLabelsOf(shownFigure)
+    % The different x labels of the axes of a figure.
+    shown = findobj(shownFigure, 'Type', 'axes');
+    labels = unique(arrayfun(@(ax) string(ax.XLabel.String), shown));
 end

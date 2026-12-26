@@ -468,16 +468,12 @@ classdef PreprocessingInspector < handle
                 text = "Feature Index";
                 return
             end
-            units = "";
+            text = "";
             if isfield(obj.Metadata,'XAxisUnits')
-                units = string(obj.Metadata.XAxisUnits);
+                text = patworks.inspector.internal.spectralAxisLabel(obj.Metadata.XAxisUnits);
             end
-            if strlength(units) == 0
+            if text == ""
                 text = "Axis value";
-            elseif contains(units,"cm",IgnoreCase=true) && contains(units,["-1","⁻¹"])
-                text = "Wavenumber (cm⁻¹)";
-            else
-                text = "Wavelength (" + units + ")";
             end
         end
 

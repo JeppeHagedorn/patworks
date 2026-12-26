@@ -39,6 +39,7 @@ classdef ModelInspector < handle
         SelectionMasks = struct()
         DiagnosticsCache = []
         DiagnosticLimits = struct()
+        AxisText = ""   % Plot label of the raw axis ("" = the plot's own default)
     end
     events
         SelectionChanged % The selected samples changed (select, a click)
@@ -64,6 +65,11 @@ classdef ModelInspector < handle
             obj.Confidence = double(options.Confidence);
             obj.Metadata = options.Metadata;
             obj.FeatureNames = options.Axis;
+            if isfield(options,'AxisLabel')
+                obj.AxisText = string(options.AxisLabel);
+            elseif isfield(obj.Metadata,'XAxisUnits')
+                obj.AxisText = patworks.inspector.internal.spectralAxisLabel(obj.Metadata.XAxisUnits);
+            end
             if ~isempty(options.Axis) && ...
                     (~isvector(options.Axis) || numel(options.Axis) ~= size(X,2))
                 error('patworks:inspector:InvalidAxis', ...
@@ -518,6 +524,8 @@ classdef ModelInspector < handle
             [figureHandle,axesHandle] = plotObject.render(Visible=options.Visible);
             if strlength(string(options.XLabel)) > 0
                 xlabel(axesHandle,options.XLabel);
+            else
+                obj.labelSpectralAxis(axesHandle,obj.getPreprocessedXAxis());
             end
             if patworks.outliers.internal.modelKind(obj.Estimator)=="pca"
                 title(axesHandle,'Loadings');
@@ -1054,7 +1062,8 @@ classdef ModelInspector < handle
             if numel(parts) > 1
                 suffix = " ("+strjoin(parts(2:end),"_")+")";
             end
-            known = struct('T2',"Hotelling's T²",'Q',"Q residual",'Leverage',"Leverage", ...
+            known = struct('T2',"Hotelling's T²",'Q',"Q residual", ...
+                'Leverage',"Score leverage (without 1/n)", ...
                 'StudentizedResidual',"Studentized residual",'CooksDistance',"Cook's distance", ...
                 'Measured',"Measured",'Predicted',"Predicted", ...
                 'Residual',"Residual (measured - predicted)", ...
@@ -1825,6 +1834,7 @@ classdef ModelInspector < handle
                 end
                 obj.addSelectable(axesHandle,"lines",names(index),[],axisValues,X);
             end
+            obj.labelSpectralAxis(axesHandle,axisValues);
             if numel(names) > 1
                 patworks.plotting.internal.updateLegend(axesHandle);
             end
@@ -1837,6 +1847,21 @@ classdef ModelInspector < handle
                 title(axesHandle,'Raw Spectra');
             end
             obj.sizeFigure(figureHandle,options.FigSize);
+        end
+
+        function labelSpectralAxis(obj, axesHandle, values)
+            %labelSpectralAxis - Name the spectral axis and its unit
+            %   VALUES are the drawn coordinates. The label of the plot
+            %   class stays when no unit is known, or when VALUES are
+            %   variable indices because there are no coordinates, or none
+            %   that fit the preprocessed width.
+            if obj.AxisText == "" || ~isnumeric(values)
+                return
+            end
+            if isIndexAxis(values) && ~isIndexAxis(obj.FeatureNames)
+                return
+            end
+            xlabel(axesHandle,obj.AxisText,'Interpreter','none');
         end
 
         function show = controlsShown(~, value, visible)
@@ -1947,6 +1972,12 @@ function masks = clearedMasks(masks)
     for index = 1:numel(names)
         masks.(names{index})(:) = false;
     end
+end
+
+function tf = isIndexAxis(values)
+    %isIndexAxis - Whether the coordinates are the variable indices 1..p
+    tf = isnumeric(values) && ~isempty(values) && ...
+        isequal(double(values(:)),(1:numel(values)).');
 end
 
 function title = cohortTitle(name)

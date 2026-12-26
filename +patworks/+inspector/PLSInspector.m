@@ -28,7 +28,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T², Q, leverage and studentized
     %                      residual limits (0.95)
-    %       Metadata     - metadata for the fitted preprocessing (struct())
+    %       Metadata     - metadata for the fitted preprocessing (struct());
+    %                      XAxisUnits also names the spectral axis of the
+    %                      plots ("nm": Wavelength (nm)); a SpectralData
+    %                      brings its own axis name and units
     %       StepNames    - names of the preprocessing steps in summaries
     %   Options of inspect:
     %       Response    - response to plot (1); ComponentsScores - score views,
@@ -1043,7 +1046,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             patworks.plotting.internal.includeInLimits(axesHandle, ...
                 [findall(axesHandle,'Tag','PATworksDistanceXLimit'); ...
                 findall(axesHandle,'Tag','PATworksDistanceYLimit')]);
-            xlabel(axesHandle,'Leverage');
+            % Leverages is the score leverage alone; the Diagnostics window
+            % and sampleDiagnostics add the 1/n of the intercept.
+            xlabel(axesHandle,'Score leverage (without 1/n)');
             ylabel(axesHandle,'Studentized Residuals');
             title(axesHandle,'Studentized Residuals vs Leverage');
             obj.sizeFigure(figures.distances_leverage_studentized,config.DistancesFigSize);
@@ -1345,6 +1350,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     plotObject.render(axesHandle,Color=cohortColor,Marker=cohortMarker);
                 elseif any(strcmp(kind,{'residuals','qq'}))
                     plotObject.render(axesHandle,Marker=cohortMarker);
+                    if strcmp(kind,'residuals')
+                        xlabel(axesHandle,'Predicted');
+                    end
                 else
                     plotObject.render(axesHandle);
                 end
@@ -1388,6 +1396,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 ComponentLabel=columnLabel,ValueLabel=valueLabel);
             [figureHandle,axesHandle] = plotObject.render(Visible=visibility);
             title(axesHandle,caption);
+            obj.labelSpectralAxis(axesHandle,obj.getPreprocessedXAxis());
             obj.sizeFigure(figureHandle,config.LoadingsFigSize);
         end
 
