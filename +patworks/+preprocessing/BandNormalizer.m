@@ -20,7 +20,8 @@ classdef BandNormalizer < patworks.Transformer
     %       Axis               - axis values, one per variable (default none: the
     %                            axis of the data at fit, from SpectralData or a
     %                            Pipeline's metadata); Aggregation="area" needs
-    %                            an axis
+    %                            an axis, and integrates over it also when
+    %                            Start and End are indices
     %       Aggregation        - "mean" (default) or "area" (trapezoidal integral)
     %       BaselineCorrection - subtract the straight line between the band
     %                            ends before aggregating (default false)
@@ -28,7 +29,8 @@ classdef BandNormalizer < patworks.Transformer
     %   Properties:
     %       Indices    - variables of the fitted band
     %       FittedAxis - axis used at fit: Axis, else the data's axis when the
-    %                    limits were axis values; empty otherwise
+    %                    limits were axis values or Aggregation="area"; empty
+    %                    otherwise
     %
     %   Notes:
     %       On SpectralData, Start and End are axis values; pass PositionUnits="index"
@@ -99,11 +101,17 @@ classdef BandNormalizer < patworks.Transformer
             [coordinates, useAxis] = patworks.preprocessing.internal.resolvePositionAxis( ...
                 obj.PositionUnits, obj.Axis, metadata, nFeatures, "patworks:preprocessing:AxisSize", ...
                 [obj.Start(:); obj.End(:)]);
-            obj.FittedAxis = coordinates;
             if obj.Aggregation == "area" && isempty(coordinates)
-                error('patworks:preprocessing:AreaRequiresAxis', ...
-                    'Area aggregation needs an axis: give Axis or fit on SpectralData.');
+                % Index limits: the axis of the data is still the
+                % integration variable. useAxis stays false.
+                coordinates = dataAxis(metadata, nFeatures);
+                if isempty(coordinates)
+                    error('patworks:preprocessing:AreaRequiresAxis', ...
+                        ['Area aggregation needs an axis: give Axis, or fit on ' ...
+                        'data that carries one.']);
+                end
             end
+            obj.FittedAxis = coordinates;
             if useAxis
                 % Inclusive value interval, either order, either axis direction.
                 obj.Indices = patworks.preprocessing.internal.axisInterval( ...
@@ -197,6 +205,19 @@ classdef BandNormalizer < patworks.Transformer
         function obj = set.XAxis(obj, value)
             % Lets objects saved before the rename load their value.
             obj.Axis = value;
+        end
+    end
+end
+
+function coordinates = dataAxis(metadata, nFeatures)
+    % The axis in the metadata, as a row; empty unless it holds one finite
+    % real value per variable.
+    coordinates = zeros(1, 0);
+    if isfield(metadata, 'XAxis')
+        value = metadata.XAxis;
+        if isnumeric(value) && isreal(value) && isvector(value) && ...
+                numel(value) == nFeatures && all(isfinite(value))
+            coordinates = reshape(double(value), 1, []);
         end
     end
 end
