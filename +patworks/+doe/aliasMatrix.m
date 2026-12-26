@@ -58,15 +58,8 @@ function A=aliasMatrix(plan,options)
     end
     % Effect coding gives nicer numbers but may only replace the coding of the
     % fit when both describe the same model.
-    coding="treatment";
-    effect=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
-        Model=plan.Model,Terms=plan.Terms,CategoryCoding="effect");
-    [u,~]=qr(stated,"econ");
-    outside=effect-u*(u.'*effect);
-    if hasFullColumnRank(effect) && norm(outside,"fro")<=1e-8*norm(effect,"fro")
-        coding="effect";
-        stated=effect;
-    end
+    [stated,coding]=patworks.doe.internal.effectCoding(plan.Schema, ...
+        plan.PhysicalRuns,plan.Model,plan.Terms,stated);
     [wider,widerInfo]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
         Model=options.Omitted,CategoryCoding=coding);
     omitted=~ismember(widerInfo.Terms,info.Terms,'rows');
