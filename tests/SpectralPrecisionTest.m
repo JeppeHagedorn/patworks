@@ -580,7 +580,8 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             % Preparation labels reused across materials are common and
             % accepted: they denote one preparation per material (counts and
             % intervals: reusedPreparationLabelsAreSeparatePreparations).
-            % The days and labs are the same ones for both materials.
+            % The days and labs are the same ones for both materials (other
+            % days: preparationLabelsMayRepeatOnTheDaysOfOtherMaterials).
             twice = [study;study];
             twice.Material(17:32) = 60;
             rr = assess([X;X+10],twice,NumSimulations=0);
@@ -640,6 +641,51 @@ classdef SpectralPrecisionTest < matlab.unittest.TestCase
             t.verifyEqual(s.Components.Groups,[30;15]);
             t.verifyEqual(a.Response.Components.Lower,s.Components.Lower,AbsTol=1e-8);
             t.verifyEqual(a.Response.Components.Upper,s.Components.Upper,AbsTol=1e-8);
+        end
+
+        function preparationLabelsMayRepeatOnTheDaysOfOtherMaterials(t)
+            % The balanced nested study at two materials, the second one on
+            % its own days (5..8) and in its own labs (3, 4), with the same
+            % preparation labels 1..8. Pairs stay within a material, so
+            % each material and both together have the ANOVA components
+            % 2, 7, 28 and 112 (MethodPerformanceTest).
+            [X,study] = nestedStudy();
+            other = study;
+            other.Material(:) = 60;
+            other.Day = study.Day+4;
+            other.Lab = study.Lab+2;
+            both = [study;other];
+            rr = assess([X;X+10],both,NumSimulations=0);
+            t.verifyEqual(rr.Components.Source',["Scan","Preparation","Day","Lab"]);
+            t.verifyEqual(rr.Components.Variance(:,1),[2;7;28;112],AbsTol=1e-9);
+            t.verifyEqual(rr.Design.Counts.Preparations,16);
+            t.verifyEqual(rr.Design.Counts.Days,8);
+            t.verifyEqual(rr.Design.Counts.Labs,4);
+            % The same study with a unique label for each preparation, in
+            % the same label order, has the same numbers and intervals.
+            unique16 = both;
+            unique16.Preparation = "P"+both.Preparation+"-M"+both.Material;
+            args = {'Model',[1;0],'NumSimulations',40,'Seed',4};
+            a = assess([X;X+10],both,args{:});
+            b = assess([X;X+10],unique16,args{:});
+            t.verifyEqual(a.Design.Counts,b.Design.Counts);
+            t.verifyEqual(a.Components,b.Components);
+            t.verifyEqual(a.Precision,b.Precision);
+            t.verifyEqual(a.Response.Components,b.Response.Components);
+            t.verifyEqual(a.Response.Precision,b.Response.Precision);
+            % Within one material a label on two days, or in two labs, is
+            % still an error, also when the other material is in order.
+            merged = both;
+            merged.Preparation(17:32) = mod(study.Preparation-1,2)+1;
+            t.verifyError(@() assess([X;X+10],merged,NumSimulations=0), ...
+                'patworks:validation:NestedIdentity');
+            t.verifyError(@() assess([X;X+10],removevars(merged,"Day"),NumSimulations=0), ...
+                'patworks:validation:NestedIdentity');
+            % A day belongs to one lab in the whole study.
+            sharedDays = both;
+            sharedDays.Day(17:32) = study.Day;
+            t.verifyError(@() assess([X;X+10],sharedDays,NumSimulations=0), ...
+                'patworks:validation:NestedIdentity');
         end
     end
 end

@@ -78,6 +78,35 @@ classdef MethodPerformanceTest < matlab.unittest.TestCase
             t.verifyEqual(a.PrecisionByLevel,b.PrecisionByLevel);
             t.verifyTrue(isfinite(a.Components.Upper(a.Components.Source=="Preparation")));
         end
+        function preparationLabelsMayRepeatOnTheDaysOfOtherLevels(t)
+            % Preparation labels 1..3 at each of two levels, each level
+            % measured on two days of its own (preparations 1 and 2 on the
+            % first, 3 on the second): six preparations and no warning.
+            % Unique labels in the same order give the same numbers.
+            [~,prep,level] = ndgrid(1:2,1:3,1:2);
+            k = (1:12)';
+            result = 10*level(:)+2*sin(2.1*ceil(k/2))+0.5*cos(1.3*k);
+            day = "D"+(2*level(:)-1+(prep(:)==3));
+            reused = table(10*level(:),result,prep(:),day,VariableNames=["Reference","Result","Preparation","Day"]);
+            compound = reused;
+            compound.Preparation = "P"+prep(:)+"-L"+level(:);
+            a = t.verifyWarningFree(@() assess(reused,NumSimulations=60,Seed=4,PrecisionByLevel=true));
+            b = assess(compound,NumSimulations=60,Seed=4,PrecisionByLevel=true);
+            t.verifyEqual(a.Components.Groups,[12;6;4]);
+            t.verifyEqual(a.Components,b.Components);
+            t.verifyEqual(a.Precision,b.Precision);
+            t.verifyEqual(a.PrecisionByLevel,b.PrecisionByLevel);
+            % Label 1 on both days of one level still warns; the same
+            % label in a row without a level does not take part.
+            merged = reused;
+            merged.Preparation(prep(:)==3 & level(:)==2) = 1;
+            t.verifyWarning(@() assess(merged,NumSimulations=0),'patworks:validation:NestedIdentity');
+            blank = reused([1:12 12],:);
+            blank.Reference(13) = NaN;
+            blank.Preparation(13) = 1;
+            blank.Role = [repmat("validation",12,1);"blank"];
+            t.verifyWarningFree(@() assess(blank,NumSimulations=0));
+        end
         function unequalScanCountsGiveEqualWeightToReports(t)
             d = table([10;10;10;10],[12;12;12;8],["a";"a";"a";"b"], ...
                 VariableNames=["Reference","Result","ReportID"]);

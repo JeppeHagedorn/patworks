@@ -19,18 +19,18 @@ function result = assessSpectralPrecision(X,study,options)
     %       ScanID          - unique scan identity (default: row number). With
     %                         a SpectralData, a STUDY that has ScanID is joined
     %                         one-to-one on the SampleID of X
-    %       Preparation, Day, Analyst, Instrument, Lab - precision factors
-    %                         with globally unique labels ("LabA-Day1"). A
-    %                         Preparation ID under more than one Day or Lab,
-    %                         or a Day ID under more than one Lab, is an
-    %                         error (NestedIdentity), also when its rows
-    %                         are of different materials. A Preparation label
-    %                         reused in several materials on the same Day
-    %                         and in the same Lab denotes separate
-    %                         preparations, one per material (otherwise use
-    %                         labels such as "MaterialA-P1"); an equal Day,
-    %                         Analyst, Instrument or Lab label is the same
-    %                         day, analyst, instrument or lab in all of them
+    %       Preparation, Day, Analyst, Instrument, Lab - precision factors.
+    %                         An equal Day, Analyst, Instrument or Lab label
+    %                         is the same day, analyst, instrument or lab in
+    %                         the whole study ("LabA-Day1" if days differ
+    %                         between labs). A Preparation label is counted
+    %                         within its material: a label reused in several
+    %                         materials denotes separate preparations, one
+    %                         per material. Within one material a Preparation
+    %                         label under more than one Day or Lab, and in
+    %                         the whole study a Day label under more than one
+    %                         Lab, is an error (NestedIdentity): use labels
+    %                         such as "Day1-P1"
     %       Condition       - separate assessments, e.g. "static", "moving"
     %       AcquisitionOrder - numeric, datetime or duration scan order used
     %                         by the averaging check (default: row order)
@@ -254,9 +254,10 @@ function result = assessSpectralPrecision(X,study,options)
     factors = info.Factors;
     sources = ["Scan",factors];
     used = data(keep,:);
-    % Reused labels of nested factors would merge distinct effects.
+    % Reused labels of nested factors would merge distinct effects. A
+    % Preparation is numbered within its material, so it is checked there.
     nested = patworks.validation.internal.nestedIdentity(used, ...
-        ["Preparation","Day";"Preparation","Lab";"Day","Lab"]);
+        ["Preparation","Day","Material";"Preparation","Lab","Material";"Day","Lab",""]);
     if nested~=""
         error('patworks:validation:NestedIdentity','%s',nested);
     end

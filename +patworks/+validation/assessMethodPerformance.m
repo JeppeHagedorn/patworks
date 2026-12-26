@@ -14,8 +14,15 @@ function assessment = assessMethodPerformance(study,options)
     %       Result       - reported value (required)
     %       Reference    - reference value; equal values form a level
     %       ReportID     - scans with the same ReportID are averaged into one report
-    %       Preparation, Day, Analyst, Instrument, Lab - precision factors, with
-    %                      globally unique labels
+    %       Preparation, Day, Analyst, Instrument, Lab - precision factors. A
+    %                      Preparation label is counted within its level (the
+    %                      same label at two levels is two preparations); any
+    %                      other label is one effect in the whole study, so
+    %                      write "LabA-Day1" when days differ between labs. A
+    %                      Preparation label under more than one Day or Lab
+    %                      within a level, or a Day label under more than one
+    %                      Lab, gives the warning
+    %                      patworks:validation:NestedIdentity
     %       Role         - "validation" (default), "blank", "low-level" or
     %                      "system-check"
     %       Signal, Condition, ScanID, Level - instrument signal, separate
@@ -25,7 +32,9 @@ function assessment = assessMethodPerformance(study,options)
     %       Units               - result units for reports (default "result units")
     %       IndependentUnit     - column whose values are independent units (e.g.
     %                             "Batch", "ReportID"); needed for bias intervals,
-    %                             prediction intervals and blank SD (default none)
+    %                             prediction intervals and blank SD (default
+    %                             none). Its labels must be unique in the whole
+    %                             study, Preparation labels too
     %       Scope               - precision used for projected errors and
     %                             PrecisionLimit: "scan", "repeatability" (default),
     %                             "intermediate" or "reproducibility"

@@ -62,9 +62,11 @@ function [data,reports,design] = prepareStudy(input,options)
     end
     % Reused labels of nested factors merge distinct effects in the
     % precision estimate. Warn only, so existing scalar results stay as
-    % they were; assessSpectralPrecision raises the same identifier.
+    % they were; assessSpectralPrecision raises the same identifier. A
+    % Preparation is numbered within its level, so it is checked there;
+    % rows without a level take no part in the precision estimate.
     nested = patworks.validation.internal.nestedIdentity(data, ...
-        ["Preparation","Day";"Preparation","Lab";"Day","Lab"]);
+        ["Preparation","Day","Level";"Preparation","Lab","Level";"Day","Lab",""]);
     if nested~=""
         warning('patworks:validation:NestedIdentity','%s',nested);
     end
