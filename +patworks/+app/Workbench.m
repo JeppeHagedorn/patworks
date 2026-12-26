@@ -187,7 +187,7 @@ classdef Workbench < patworks.app.internal.AppWindow
         UI = struct()
         Current (1,1) double = 1  % Stage row the keyboard acts on
         WindowCloseFcn = []       % The base close request (asks about own changes)
-        SummaryKey = []           % What the Summary plots show (summaryPlotKey)
+        SummaryKey = []           % What the Summary plots show (summaryPlotKey and the curve)
         Opening (1,1) logical = false       % The first frame is being drawn
         PlotsPending (1,1) logical = false  % Summary plots left out of the first frame
         PlotTimer = []            % Draws them just after the window shows
@@ -960,8 +960,10 @@ classdef Workbench < patworks.app.internal.AppWindow
         end
 
         function tf = sameResult(~, a, b)
-            % The workflow is the result; the proposal kept for review is not.
-            tf = isequal(a.Workflow, b.Workflow);
+            % The workflow is the result; the proposal kept for review is
+            % not. A stage can hold NaN (a statistic that is not defined):
+            % isequaln, so a workflow with NaN equals itself.
+            tf = isequaln(a.Workflow, b.Workflow);
         end
     end
 
@@ -1513,8 +1515,10 @@ classdef Workbench < patworks.app.internal.AppWindow
         function drawSummary(obj)
             % The Summary tab: one HTML label (cheap) and, when a model
             % with stored CV results is in the workflow, two small plots
-            % made on first need and redrawn only when the model or
-            % validation stage changes.
+            % made on first need and redrawn only when what they show
+            % changes: the model or validation stage, the task, or the
+            % stored curve (a window can hand back the same model with
+            % another curve; the model stage then keeps its stamp).
             if ~isfield(obj.UI, 'Tabs') || obj.UI.Tabs.SelectedTab ~= obj.UI.SummaryTab
                 return
             end
@@ -1529,17 +1533,21 @@ classdef Workbench < patworks.app.internal.AppWindow
                 obj.UI.KeyFigures.Text = figures;
             end
             key = summaryPlotKey(ws);
-            if isequal(key, obj.SummaryKey)
+            show = strlength(key) > 0;
+            drawn = {key};
+            if show
+                drawn = {key, ws.ModelCurve};
+            end
+            if isequaln(drawn, obj.SummaryKey)
                 return
             end
-            show = strlength(key) > 0;
             if show && obj.Opening
                 % The plots are drawn just after the window shows (the
                 % first frame stays as quick as without them).
                 obj.PlotsPending = true;
                 return
             end
-            obj.SummaryKey = key;
+            obj.SummaryKey = drawn;
             if show && isempty(obj.UI.SummaryPlots)
                 obj.UI.SummaryPlots = buildSummaryPlots(obj.UI.SummaryPage);
             end
@@ -2610,7 +2618,8 @@ end
 
 function key = summaryPlotKey(ws)
     % What the Summary plots show ("" for no plots): the model and
-    % validation stages, their status and the stored curve or CV.
+    % validation stages with their status, and the task and response the
+    % plots are read by. The curve has no stamp: drawSummary compares it.
     key = "";
     if isempty(ws) || ws.status("model") == "empty"
         return
@@ -2622,7 +2631,7 @@ function key = summaryPlotKey(ws)
         return
     end
     key = strjoin(string([ws.Stamps.model, ws.Stamps.validation])) + " " + ws.status("model") + ...
-        " " + ws.status("validation");
+        " " + ws.status("validation") + " " + ws.Task + " " + ws.Response;
 end
 
 function tf = isCurve(curve)

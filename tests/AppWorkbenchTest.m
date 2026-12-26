@@ -783,6 +783,66 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(wb2.Workflow, stale, 'Nothing is refitted.');
         end
 
+        function summaryCurveFollowsASecondHandOff(testCase)
+            % Model hands back the same model with a longer curve: the model
+            % stage keeps its stamp (nothing downstream goes stale), and the
+            % Summary draws the new curve; undo brings the short one back.
+            d = patworks.datasets.load("beer");
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            showView(wb, "summary");
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 3);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 3);
+            stamp = wb.Workflow.Stamps.model;
+            setGrid(app, 1, 8);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            testCase.assertEqual(wb.Workflow.Stamps.model, stamp, 'The same model, fit and CV.');
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 8);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 8);
+            undo(wb);
+            testCase.assertEqual(height(wb.Workflow.ModelCurve), 3);
+            testCase.verifyEqual(longestLine(wb, 'SummaryCurve'), 3);
+        end
+
+        function summaryPlotsFollowTheTaskOfAnOpenedWorkflow(testCase)
+            % A stale model stage keeps its stamp and status when only the
+            % task is changed (setTask) and the saved workflow is opened:
+            % the regression plot of the CV predictions is not kept.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=2)});
+            cal = ws.Calibration;
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, cal, y, Splits=ws.Splits, Scoring="rmse", NJobs=1);
+            curve = table([1; 2; 3], [0.9; cv.Score; 0.7], 'VariableNames', {'NumComponents', 'RMSECV'});
+            ws = accept(ws, "Model", struct('Model', model, 'Fitted', fit(model, cal, y), 'CV', cv, ...
+                'Splits', ws.Splits, 'Curve', curve));
+            ws = setRecipe(ws, patworks.Pipeline({patworks.preprocessing.SNV()}));
+            other = setTask(ws, "classification");
+            testCase.assertEqual(other.Stamps.model, ws.Stamps.model);
+            testCase.assertEqual(status(other, "model"), "stale");
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            file = fullfile(folder, "classification.mat");
+            save(other, file);
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            showView(wb, "script");
+            showView(wb, "summary");
+            parity = findall(wb.Figure, 'Tag', 'SummaryParity');
+            testCase.assertNotEmpty(findall(parity, 'Type', 'scatter'));
+            load(wb, file);
+            testCase.assertEqual(wb.Workflow.Task, "classification");
+            testCase.verifyEmpty(findall(parity, 'Type', 'scatter'));
+            undo(wb);
+            testCase.verifyNotEmpty(findall(parity, 'Type', 'scatter'));
+        end
+
         function summaryShowsTheRatiosOfTheValidationStage(testCase)
             % The Validation statistics give RPDC, RPDCV and RPDP with the
             % reference SD; statistics stored before RPD existed show none.
@@ -1236,6 +1296,35 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyTrue(isequaln(rmfield(result(named), 'Restore'), rmfield(result(plain), 'Restore')));
             testCase.verifyEqual(generateCode(named), generateCode(plain));
         end
+
+        function undoToTheOpeningStateIsClean(testCase)
+            % The Diagnostics stage holds NaN (Cook's distance of the rows
+            % the model was not fitted on): undo back to the workflow that
+            % was handed back still leaves nothing to hand back.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, responses(ws)));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            app = open(wb, "diagnostics");
+            commit(app);
+            close(app);
+            held = wb.Workflow;
+            testCase.assertTrue(any(isnan(held.Diagnostics.Table.CooksDistance)));
+            testCase.assertFalse(isequal(held, wb.Workflow), 'NaN: only isequaln finds it equal to itself.');
+            testCase.verifyTrue(wb.IsDirty, 'Diagnostics was stored since the workbench opened.');
+            commit(wb);
+            testCase.verifyFalse(wb.IsDirty);
+            pre = open(wb, "recipe");
+            testCase.addTeardown(@() deleteIfValid(pre));
+            addStep(pre, "SNV");
+            commit(pre);
+            testCase.verifyTrue(wb.IsDirty);
+            undo(wb);
+            testCase.verifyTrue(isequaln(wb.Workflow, held));
+            testCase.verifyFalse(wb.IsDirty, 'Back at the workflow that was handed back.');
+        end
     end
 
     methods (Access = private)
@@ -1258,6 +1347,12 @@ function rows = testedRows(splits)
     % The validation rows of all splits, sorted.
     tested = cellfun(@(v) reshape(double(v), [], 1), {splits.TestIndices}, 'UniformOutput', false);
     rows = sort(vertcat(tested{:}));
+end
+
+function count = longestLine(wb, tag)
+    % Points of the longest line in the Summary plot TAG.
+    lines = findall(findall(wb.Figure, 'Tag', tag), 'Type', 'line');
+    count = max([0; arrayfun(@(h) numel(h.XData), lines(:))]);
 end
 
 function writeSpectra(file, n, axisValues, seed, responseName)
