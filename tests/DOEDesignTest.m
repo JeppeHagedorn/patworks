@@ -79,6 +79,16 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             testCase.verifyEqual(sum(diff(sheet.Temperature(5:8))~=0),1);
             testCase.verifyEqual(sort(sheet.StandardOrder),(1:8).');
         end
+        function cellTextBlocksGiveOnePlanAndKeepTheirType(testCase)
+            labels={'day 1';'day 1';'day 2';'day 2'};
+            plan=patworks.doe.design(doetest.processSchema(), ...
+                Family="full-factorial",Blocks=labels.',Seed=8);
+            testCase.assertSize(plan,[1 1]);
+            testCase.verifyEqual(plan.Blocks,labels);
+            sheet=patworks.doe.planRunSheet(plan);
+            testCase.verifyEqual(sheet.Block,labels);
+            testCase.verifyEqual(sort(sheet.StandardOrder(1:2)),[1;2]);
+        end
         function constrainedMixtureLatticeStaysOnSimplex(testCase)
             schema=patworks.doe.FactorSchema(["A","B","C"], ...
                 Types=["mixture","mixture","mixture"], ...
