@@ -453,6 +453,22 @@ classdef AppCompareTest < matlab.unittest.TestCase
             close(app);
             testCase.verifyError(@() app.setRule("lowest"), 'patworks:app:Closed');
         end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a view of the rows it was made on: taken
+            % back on the same inputs, dropped on others (row 5 is then
+            % another sample).
+            [data, ~] = beer();
+            app = testCase.launch(data);
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            same = testCase.launch(data, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+            other = testCase.launch(data.rows([1, 3:data.NumSamples]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Highlighted, 0);
+        end
     end
 
     methods (Access = private)

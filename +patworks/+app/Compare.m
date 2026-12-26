@@ -899,8 +899,10 @@ classdef Compare < patworks.app.internal.AppWindow
         end
 
         function state = restoreState(obj, restore, sameInput)
+            % The marked row (a row of those inputs) and the runs of
+            % RESTORE only when the inputs have the stamp they had.
             fields = restore.Fields;
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted <= numel(obj.IsCal)
                 obj.Highlighted = fields.Highlighted;
             end
