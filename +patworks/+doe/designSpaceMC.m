@@ -54,6 +54,11 @@ function ds = designSpaceMC(models, specs, options)
     %       is false there and their probabilities are 0.
     %       The parameter uncertainty uses the fitted model's QR factor
     %       (exact inv(X'X)); it is never approximated.
+    %       Memory: a logical array of grid points by NumSimulations, plus a
+    %       few 32 MB blocks for a model with one response. The q responses
+    %       of one model are drawn together and need about q + 1 double
+    %       arrays of that size (1.2 GB for two responses, GridSize=101 and
+    %       5000 simulations).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -216,6 +221,10 @@ function ds = designSpaceMC(models, specs, options)
 
     cqaCursor = 0;
     includeNoise = (options.Mode == "predictive");
+    % Draws are formed in blocks of simulations (columns) of about 32 MiB.
+    % randn fills its columns in order, so blocks give the same draws as one
+    % grid-by-NumSimulations call.
+    blockColumns = max(1, floor(32 * 2^20 / (8 * nGrid)));
 
     for mIdx = 1:numel(modelList)
         mdl = modelList{mIdx};
@@ -252,13 +261,28 @@ function ds = designSpaceMC(models, specs, options)
                 sigmaDraws = sqrt((dof * s2) ./ max(chi2Draws, realmin)); % 1 x B
                 % Parameter uncertainty draws: (projGrid * Z_beta) .* sigmaDraws
                 Zbeta = randn(stream, pTerms, B);
-                drawsGrid = yHatBase(:, r) + (projGrid * Zbeta) .* sigmaDraws; % nGrid x B
-                if includeNoise
-                    drawsGrid = drawsGrid + randn(stream, nGrid, B) .* sigmaDraws;
+                inCount = zeros(nGrid, 1);
+                deviationSum = zeros(nGrid, 1);
+                squareSum = zeros(nGrid, 1);
+                for start = 1:blockColumns:B
+                    block = start:min(start + blockColumns - 1, B);
+                    drawsBlock = yHatBase(:, r) + (projGrid * Zbeta(:, block)) .* sigmaDraws(block);
+                    if includeNoise
+                        drawsBlock = drawsBlock + randn(stream, nGrid, numel(block)) .* sigmaDraws(block);
+                    end
+                    inSpec = drawsBlock >= specs(cqaCursor, 1) & drawsBlock <= specs(cqaCursor, 2);
+                    jointMask(:, block) = jointMask(:, block) & inSpec;
+                    inCount = inCount + sum(inSpec, 2);
+                    % Mean and SD from sums of deviations from the fitted value:
+                    % sums of the draws themselves would lose digits.
+                    deviation = drawsBlock - yHatBase(:, r);
+                    deviationSum = deviationSum + sum(deviation, 2);
+                    squareSum = squareSum + sum(deviation.^2, 2);
                 end
-                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor), inSpec] = ...
-                    summarizeDraws(drawsGrid, specs(cqaCursor, :));
-                jointMask = jointMask & inSpec;
+                marginalProb(:, cqaCursor) = inCount / B;
+                meanPred(:, cqaCursor) = yHatBase(:, r) + deviationSum / B;
+                sdPred(:, cqaCursor) = ...
+                    sqrt(max(squareSum - deviationSum.^2 / B, 0, 'includenan') / (B - 1));
             end
         else
             % Responses of one model share its runs: draw them jointly
@@ -273,18 +297,24 @@ function ds = designSpaceMC(models, specs, options)
             end
             for k = 1:q
                 common = projGrid * randn(stream, pTerms, B);
-                if includeNoise
-                    common = common + randn(stream, nGrid, B);
+                for start = 1:blockColumns:B
+                    block = start:min(start + blockColumns - 1, B);
+                    if includeNoise
+                        common(:, block) = common(:, block) + randn(stream, nGrid, numel(block));
+                    end
+                    for r = 1:q
+                        draws{r}(:, block) = draws{r}(:, block) + ...
+                            common(:, block) .* reshape(factors(r, k, block), 1, []);
+                    end
                 end
-                for r = 1:q
-                    draws{r} = draws{r} + common .* reshape(factors(r, k, :), 1, B);
-                end
+                clear common   % released before the next one and the summaries
             end
             for r = 1:q
                 cqaCursor = cqaCursor + 1;
                 [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor), inSpec] = ...
                     summarizeDraws(draws{r}, specs(cqaCursor, :));
                 jointMask = jointMask & inSpec;
+                draws{r} = [];
             end
         end
     end
