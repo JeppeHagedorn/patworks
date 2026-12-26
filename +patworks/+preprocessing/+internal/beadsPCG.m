@@ -25,7 +25,7 @@ function [baseline,signal] = beadsPCG(spectra,model)
             diagonal = lambda(1)*(1+model.Asymmetry)/2./max(abs(x),1e-6);
             M = spdiags(diagonal,0,n,n)+D.'*spdiags(weights,0,numel(weights),numel(weights))*D;
             lower = chol(M+speye(n),'lower');
-            x = solveSignal(rhs,@(u) M*u+normal(u),lower);
+            x = solveSignal(rhs,@(u) M*u+normal(u),lower,M);
         end
         low = C*solve(y-x);
         baseline(row,:) = low(keep).';
@@ -33,9 +33,15 @@ function [baseline,signal] = beadsPCG(spectra,model)
     end
 end
 
-function x = solveSignal(rhs,apply,L)
+function x = solveSignal(rhs,apply,L,M)
     % Solve (M+H'*H)x=rhs with preconditioner M+I. Recheck the true
-    % residual to catch stagnation or recurrence drift.
+    % residual to catch stagnation or recurrence drift. It is accepted
+    % below 1e-9 relative, or at the rounding level of the system: forming
+    % M*x alone has an error of the order eps*norm(|M|*|x|) (Higham 2002,
+    % Accuracy and Stability of Numerical Algorithms, Sec. 3.5), which
+    % exceeds 1e-9*norm(rhs) for spectra in counts (about 1e4 and above)
+    % because M has absolute floors of 1e-6. The factor 16 is a margin; the
+    % largest residual observed was 1.0 times that level.
     x = zeros(size(rhs));
     if all(rhs==0)
         return
@@ -60,7 +66,9 @@ function x = solveSignal(rhs,apply,L)
         x = x+alpha*direction;
         r = r-alpha*u;
         if norm(r)<=5e-14*normRhs
-            if norm(rhs-apply(x))<=1e-9*normRhs
+            trueResidual = norm(rhs-apply(x));
+            if trueResidual<=1e-9*normRhs || ...
+                    trueResidual<=16*eps*norm(abs(M)*abs(x))
                 return
             end
             break

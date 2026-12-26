@@ -13,9 +13,12 @@ classdef BEADS < patworks.Transformer
     %   Options:
     %       Solver        - "original" (default) retains the original
     %                       iteration. "pcg" solves each iteration in signal
-    %                       coordinates with a banded preconditioner. Only
-    %                       pcg supports standalone export. Refit and validate
-    %                       the complete pipeline when changing solvers.
+    %                       coordinates with a banded preconditioner; a
+    %                       solve is accepted when its residual is below 1e-9
+    %                       relative or at the rounding level of the system.
+    %                       Only pcg supports standalone export. Refit and
+    %                       validate the complete pipeline when changing
+    %                       solvers.
     %       Cutoff        - cut-off frequency of the baseline's low-pass
     %                       filter, cycles per variable (default 0.006); lower
     %                       = smoother baseline
