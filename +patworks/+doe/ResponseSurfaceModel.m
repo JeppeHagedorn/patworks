@@ -78,12 +78,12 @@ classdef ResponseSurfaceModel
             end
             [matrix,info]=patworks.doe.modelMatrix(schema,runs, ...
                 Model=options.Model,Terms=options.Terms);
-            [u,r]=qr(matrix,0); singular=svd(matrix);
-            modelRank=sum(singular>max(size(matrix))*eps(max([singular;1])));
-            if modelRank~=size(matrix,2)
+            [termRank,~,singular]=patworks.doe.internal.modelRank(matrix,schema);
+            if termRank~=size(matrix,2)
                 error('patworks:doe:RankDeficient', ...
                     'Response surface terms are aliased; inspect design diagnostics.');
             end
+            [u,r]=qr(matrix,0);
             coefficients=r\(u.'*double(y));
             fitted=matrix*coefficients; residuals=double(y)-fitted;
             dof=size(matrix,1)-size(matrix,2);
@@ -92,7 +92,7 @@ classdef ResponseSurfaceModel
             obj.Schema=schema; obj.Terms=info.Terms; obj.TermNames=info.TermNames;
             obj.Coefficients=coefficients; obj.DFE=dof;
             obj.ResidualVariance=variance; obj.Residuals=residuals;
-            obj.FittedResponse=fitted; obj.Rank=modelRank;
+            obj.FittedResponse=fitted; obj.Rank=termRank;
             obj.ConditionNumber=singular(1)/singular(end);
             obj.RFactor=r; obj.Model=string(options.Model); obj.ModelInfo=info;
         end

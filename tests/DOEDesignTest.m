@@ -248,13 +248,13 @@ classdef DOEDesignTest < matlab.unittest.TestCase
                     'patworks:doe:UnsupportedFamily',family);
             end
         end
-        function classicFamiliesDoNotCallTheStatisticsToolbox(testCase)
+        function noFamilyCallsTheStatisticsToolbox(testCase)
             folder=fullfile(fileparts(fileparts(mfilename('fullpath'))),'+patworks','+doe');
             listing=[dir(fullfile(folder,'design.m'));dir(fullfile(folder,'+internal','*.m'))];
             testCase.assertGreaterThan(numel(listing),1);
             for k=1:numel(listing)
                 calls=regexp(fileread(fullfile(listing(k).folder,listing(k).name)), ...
-                    '\<(fracfact|ccdesign|bbdesign)\s*\(','match');
+                    '\<(fracfact|ccdesign|bbdesign|candexch|rowexch|cordexch|statset)\s*\(','match');
                 testCase.verifyEmpty(calls,listing(k).name);
             end
         end
@@ -272,8 +272,6 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             end
         end
         function dOptimalRetainsForcedRowsAndFitsTheRunBudget(testCase)
-            testCase.assumeTrue(~isempty(which('candexch')) && ...
-                license('test','Statistics_Toolbox'));
             candidates=table([20;20;50;50;80;80],[4;8;4;8;4;8], ...
                 VariableNames={'Temperature','pH'});
             forced=table(35,5,VariableNames={'Temperature','pH'});
@@ -285,7 +283,70 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             testCase.verifyEqual(plan.Diagnostics.Rank,3);
             testCase.verifyFalse(plan.Provenance.GlobalOptimumCertified);
         end
+        function nativeSearchMatchesCandexch(testCase)
+            % Both searches get the same candidates, fixed rows and number of
+            % starts. The limit 0.95 is provisional: it rests on the native
+            % search never falling below 0.97 of the best plan known. The log
+            % lines marked DOE-CANDEXCH hold the ratios to set it from.
+            testCase.assumeTrue(license('test','Statistics_Toolbox') && ...
+                ~isempty(which('candexch')), ...
+                "Statistics and Machine Learning Toolbox is not installed and licensed: candexch is not compared.");
+            problems=searchProblems();
+            for k=1:numel(problems)
+                problem=problems(k); q=size(problem.C,2); ratio=zeros(1,5);
+                for seed=1:5
+                    native=patworks.doe.internal.exchangeDesign(problem.C,problem.NumRuns, ...
+                        FixedRows=problem.F,AvoidDuplicates=problem.AvoidDuplicates, ...
+                        NumStarts=10,Stream=RandStream('mt19937ar','Seed',seed));
+                    settings=statset('Streams',RandStream('mt19937ar','Seed',seed),'UseParallel',false);
+                    toolbox=candexch(problem.C,problem.NumRuns,'FixedRows',problem.F, ...
+                        'NumTries',10,'AvoidDuplicates',problem.AvoidDuplicates, ...
+                        'Display','off','Options',settings);
+                    ratio(seed)=exp((logDeterminant([problem.C(native,:);problem.F])- ...
+                        logDeterminant([problem.C(toolbox,:);problem.F]))/q);
+                end
+                testCase.log(1,"DOE-CANDEXCH "+problem.Name+": D-efficiency relative to candexch "+ ...
+                    join(compose("%.6f",ratio)," "));
+                limit=.95;
+                if problem.UniqueOptimum, limit=1-1e-9; end
+                testCase.verifyGreaterThanOrEqual(ratio,limit,problem.Name);
+            end
+        end
     end
+end
+
+function problems=searchProblems()
+    % The enumerated cases with one optimal design, and larger problems.
+    problems=struct('Name',{},'C',{},'F',{},'NumRuns',{},'AvoidDuplicates',{},'UniqueOptimum',{});
+    reference=doetest.exchangeReference();
+    for item=reshape(reference.Optima,1,[])
+        if size(item.OptimalD,1)==1
+            problems(end+1)=struct('Name',item.Name,'C',item.C,'F',item.F,'NumRuns',item.NumRuns, ...
+                'AvoidDuplicates',item.AvoidDuplicates,'UniqueOptimum',true); %#ok<AGROW>
+        end
+    end
+    sizes={4,"quadratic",20;6,"quadratic",34;7,"linear",12};
+    for k=1:size(sizes,1)
+        [p,model,numRuns]=sizes{k,:};
+        schema=patworks.doe.FactorSchema("X"+(1:p));
+        problems(end+1)=gridProblem(p+" factors, "+model,schema,3,model,numRuns); %#ok<AGROW>
+    end
+    schema=patworks.doe.FactorSchema(["Temperature","pH","Water","Ethanol","Acetone"], ...
+        Types=["continuous","continuous","mixture","mixture","mixture"], ...
+        Bounds=[20 80;4 8;.2 .8;0 .8;0 .8]);
+    problems(end+1)=gridProblem("mixture and process factors",schema,5,"quadratic",20);
+end
+
+function problem=gridProblem(name,schema,degree,model,numRuns)
+    runs=patworks.doe.internal.candidateGrid(schema,degree,true,50000);
+    C=patworks.doe.modelMatrix(schema,runs,Model=model);
+    problem=struct('Name',name,'C',C,'F',zeros(0,size(C,2)),'NumRuns',numRuns, ...
+        'AvoidDuplicates',true,'UniqueOptimum',false);
+end
+
+function value=logDeterminant(rows)
+    [~,r]=qr(rows,0);
+    value=2*sum(log(abs(diag(r))));
 end
 
 function verifyStandardOrder(testCase,expected,family,generators)

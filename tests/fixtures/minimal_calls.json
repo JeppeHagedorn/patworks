@@ -139,6 +139,14 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.design",
+      "args": [
+        "patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.designSpaceMC",
       "args": [
         "[]",
@@ -2056,6 +2064,10 @@
     {
       "case": "patworks.modelSelection.intervalSteps/Width/matrix",
       "reason": "Width is a list of window widths; a matrix is read as that list"
+    },
+    {
+      "case": "patworks.doe.design/NumRuns/empty",
+      "reason": "[] is the documented default (the size the family gives); an empty value is legitimately accepted"
     },
     {
       "case": "patworks.preprocessing.BEADS/Padding/empty",
