@@ -14,7 +14,7 @@ classdef Audit121ClassifierApiTest < matlab.unittest.TestCase
     methods (Test)
         function diagnosticsKeepCellLabelsInOneStruct(testCase)
             % A cell array of labels made struct() build one struct per
-            % class (or fail), which also broke predict of SIMCA and SVMDA.
+            % class (or fail), which also broke predict of SIMCA.
             [X, labels] = classData();
             n = size(X, 1);
             names = ["alpha"; "beta"; "gamma"];
