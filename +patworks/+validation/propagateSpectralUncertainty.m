@@ -19,8 +19,9 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     %       ShiftSD           - SD of a horizontal axis shift, in Axis units
     %                           (default 0)
     %       BaselineOffsetSD  - SD of a constant added baseline (default 0)
-    %       BaselineSlopeSD   - SD of a linear baseline tilt over the axis scaled to
-    %                           [-1, 1] (default 0)
+    %       BaselineSlopeSD   - SD of a random baseline tilt, linear over the axis
+    %                           from -1 at the first to +1 at the last variable
+    %                           (default 0)
     %       MultiplicativeSD  - relative SD of a multiplicative gain, e.g. path
     %                           length (default 0)
     %       Axis              - axis values, 1-by-p (default Metadata.XAxis or 1:p)
@@ -48,6 +49,10 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
     %       applied with a second-order Taylor expansion along the axis, which
     %       assumes shifts small relative to band widths. The result describes
     %       instrument effects only, not reference or calibration error.
+    %       The tilt is linear in variable number when the axis is evenly
+    %       spaced, which is the same thing. On an axis that does not run in
+    %       one direction (joined ranges) it is scaled to [-1, 1] between the
+    %       smallest and the largest axis value.
     %       XAxis= is a deprecated alias of Axis= (warns once per session).
     %
     %   Example:
@@ -129,7 +134,7 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
         dX = gradientAlongAxis(X, xAxis);
         d2X = gradientAlongAxis(dX, xAxis);
     end
-    normGrid = linspace(-1, 1, P);
+    normGrid = tiltGrid(xAxis);
 
     specAll = struct('NoiseSD', noiseSD, 'ShiftSD', options.ShiftSD, ...
         'OffsetSD', options.BaselineOffsetSD, 'SlopeSD', options.BaselineSlopeSD, ...
@@ -200,6 +205,30 @@ function report = propagateSpectralUncertainty(fittedModel, X, options)
         'SummaryTable', summaryTbl, ...
         'NumSimulations', B, ...
         'Seed', options.Seed);
+end
+
+function normGrid = tiltGrid(xAxis)
+    % Unit tilt: linear over the axis, -1 at the first and +1 at the last
+    % variable. Evenly spaced axes, ascending or descending, use linspace.
+    % An axis with missing values (from Metadata.XAxis) has no positions to
+    % follow and also falls back to the variable number.
+    P = numel(xAxis);
+    normGrid = linspace(-1, 1, P);
+    if P < 3 || ~all(isfinite(xAxis))
+        return
+    end
+    steps = diff(xAxis);
+    meanStep = mean(steps);
+    if all(abs(steps - meanStep) <= 1e-9 * abs(meanStep))
+        return
+    end
+    low = min(xAxis);
+    high = max(xAxis);
+    if xAxis(P) < xAxis(1)
+        normGrid = 2 * (high - xAxis) / (high - low) - 1;
+    else
+        normGrid = 2 * (xAxis - low) / (high - low) - 1;
+    end
 end
 
 function out = runModelPredict(model, Xbatch, wholeMeta, rowMeta, N)
