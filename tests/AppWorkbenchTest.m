@@ -261,6 +261,62 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(overview(wb).Status(4), "done");
         end
 
+        function splitsOfOtherRowsAreNotAdopted(testCase)
+            % No CV scheme was chosen, and the calibration rows change
+            % while Model is open: its result is stored stale, and its
+            % splits (over the rows of before) do not become the splits
+            % stage. The reopened window makes its design on the rows of now.
+            d = patworks.datasets.load("beer");   % calibration rows 1:40, one scan each
+            wb = testCase.openWorkbench(d);
+            data = open(wb, "data");
+            data.selectSpectra(2);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            app = open(wb, "model", Window="Model");
+            data.includeSamples(d.SampleID(2));
+            commit(data);
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            testCase.assertEqual(testedRows(result(app).Splits), (1:39).', 'Opened on 39 rows.');
+            commit(app);
+            ws = wb.Workflow;
+            testCase.verifyEmpty(ws.Splits, 'A design of 39 rows is no design of the 40 rows.');
+            testCase.verifyEqual(status(ws, "splits"), "empty");
+            testCase.verifyEqual(ws.Model, result(app).Model, 'The result is stored as it is.');
+            testCase.verifyTrue(isStale(ws, "model"));
+            testCase.verifySubstring(wb.Status, "stale");
+            testCase.verifyFalse(app.IsDirty, 'It was handed back.');
+            close(app);
+            again = open(wb, "model", Window="Model");
+            testCase.verifyEqual(testedRows(result(again).Splits), (1:40).');
+            runCrossValidation(again);
+            setValue(again, 2);
+            commit(again);
+            ws = wb.Workflow;
+            testCase.verifyFalse(isStale(ws, "model"));
+            testCase.verifyEqual(ws.Splits, result(again).Splits);
+            testCase.verifyEqual(testedRows(ws.Splits), (1:40).');
+
+            % Fewer rows now: stored stale too, not refused.
+            wb = testCase.openWorkbench(d);
+            app = open(wb, "model", Window="Model");
+            data = open(wb, "data");
+            data.selectSpectra(2);
+            data.excludeSelected("air spectrum");
+            commit(data);
+            setGrid(app, 1, 3);
+            runCrossValidation(app);
+            setValue(app, 2);
+            commit(app);
+            testCase.verifyFalse(contains(app.Status, "Not handed back"));
+            testCase.verifyFalse(app.IsDirty);
+            ws = wb.Workflow;
+            testCase.verifyEqual(ws.Model, result(app).Model);
+            testCase.verifyTrue(isStale(ws, "model"));
+            testCase.verifyEqual(status(ws, "splits"), "empty");
+        end
+
         function handOffsAndClearsAreUndoable(testCase)
             d = patworks.datasets.load("beer");
             wb = testCase.openWorkbench(d);
@@ -1196,6 +1252,12 @@ function d = replicateBeer()
     n = beer.NumSamples;
     ids = "S" + string(ceil((1:n).' / 2));
     d = patworks.SpectralData(beer.X, Axis=beer.Axis, Y=beer.Y, Samples=beer.Samples, SampleIDs=ids);
+end
+
+function rows = testedRows(splits)
+    % The validation rows of all splits, sorted.
+    tested = cellfun(@(v) reshape(double(v), [], 1), {splits.TestIndices}, 'UniformOutput', false);
+    rows = sort(vertcat(tested{:}));
 end
 
 function writeSpectra(file, n, axisValues, seed, responseName)

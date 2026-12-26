@@ -1777,10 +1777,13 @@ end
 function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
     % Variable selection, Model and Classification cross-validate. With no
     % splits stage yet, the splits the window showed and used become the
-    % splits stage (as the default design when they are that design), so
-    % the script can make them; the window's stamps then take the new
-    % splits when nothing else changed while it was open, and STAMPS (the
-    % window's ticket from then on) keeps them.
+    % splits stage when the window was opened on the calibration rows of
+    % now (as the default design when they are that design), so the
+    % script can make them; the window's stamps then take the new splits
+    % when nothing else changed while it was open, and STAMPS (the
+    % window's ticket from then on) keeps them. On other rows no splits
+    % stage is set: the result is stored stale, and the reopened window
+    % makes its design on the rows of now.
     undecided = windowName == "VariableSelection" && isstruct(result) && isfield(result, 'Decision') && ...
         string(result.Decision) == "none";   % no stage is set: nothing to adopt
     if ~undecided && isempty(ws.Splits) && isstruct(result) && isfield(result, 'Splits') && ~isempty(result.Splits)
@@ -1788,29 +1791,33 @@ function [ws, stamps] = acceptWithSplits(ws, windowName, result, stamps)
         if windowName ~= "VariableSelection"
             stage = "model";
         end
-        % The splits become the ones the window used, so only its other
-        % inputs need to be those it was opened on (a splits stage set,
-        % cleared or undone meanwhile does not matter).
-        unchanged = isequal(withoutSplits(stamps), withoutSplits(ws.inputStamps(stage)));
-        task = ws.Task;
-        if windowName == "Classification"
-            task = "classification";
-        elseif windowName == "Model"
-            task = "regression";
-        end
-        design = [];
-        try
-            design = useDefaultSplits(ws.setTask(task));
-        catch
-            % No default design here (too few rows or classes): as given.
-        end
-        if ~isempty(design) && isequaln(design.Splits, result.Splits)
-            ws = ws.setSplits(result.Splits, Scheme=design.SplitsScheme);
-        else
-            ws = ws.setSplits(result.Splits);
-        end
-        if unchanged
-            stamps = ws.inputStamps(stage);
+        current = ws.inputStamps(stage);
+        sameRows = ~(isstruct(stamps) && isfield(stamps, 'rows')) || isequal(stamps.rows, current.rows);
+        if sameRows
+            % The splits become the ones the window used, so only its other
+            % inputs need to be those it was opened on (a splits stage set,
+            % cleared or undone meanwhile does not matter).
+            unchanged = isequal(withoutSplits(stamps), withoutSplits(current));
+            task = ws.Task;
+            if windowName == "Classification"
+                task = "classification";
+            elseif windowName == "Model"
+                task = "regression";
+            end
+            design = [];
+            try
+                design = useDefaultSplits(ws.setTask(task));
+            catch
+                % No default design here (too few rows or classes): as given.
+            end
+            if ~isempty(design) && isequaln(design.Splits, result.Splits)
+                ws = ws.setSplits(result.Splits, Scheme=design.SplitsScheme);
+            else
+                ws = ws.setSplits(result.Splits);
+            end
+            if unchanged
+                stamps = ws.inputStamps(stage);
+            end
         end
     end
     ws = ws.accept(windowName, result, InputStamps=stamps);
