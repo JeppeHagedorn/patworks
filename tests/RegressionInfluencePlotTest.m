@@ -77,6 +77,26 @@ classdef RegressionInfluencePlotTest < matlab.unittest.TestCase
         end
     end
     methods (Test,TestTags={'Graphics'})
+        function floatSampleIDsStayOneVector(testCase)
+            % Floating-point IDs become one string vector, whether they are
+            % given as SampleIDs or in the per-sample metadata.
+            [model,X,Y]=fixture(); n=size(X,1);
+            expected=string((101:100+n).')+".5";
+            viewer=patworks.plotting.RegressionInfluencePlot(model,X,Y,SampleIDs=100.5+(1:n).');
+            testCase.addTeardown(@() delete(viewer));
+            [~,ax]=viewer.show(Visible="off");
+            testCase.verifyEqual(viewer.getSampleMap().SampleID,expected);
+            point=findobj(ax(2),'Tag','RegressionInfluenceCalibrationPanel2');
+            testCase.verifySize(point.UserData,[1 1]);
+            testCase.verifyEqual(point.UserData.SampleIDs,expected);
+            viewer.selectSamples(103.5);
+            testCase.verifyEqual(viewer.exportSelected().OriginalRow,3);
+            fromMetadata=patworks.plotting.RegressionInfluencePlot(model,X,Y, ...
+                SampleMetadata=struct('SampleIDs',100.5+(1:n).'));
+            testCase.addTeardown(@() delete(fromMetadata));
+            testCase.verifyEqual(fromMetadata.getSampleMap().SampleID,expected);
+        end
+
         function perfectFitDisplaysExplicitUndefinedInfluence(testCase)
             [~,X,~]=fixture(); Y=2+X*[1.2;-.4;.7];
             model=patworks.regression.MLR(NJobs=1).fit(X,Y);

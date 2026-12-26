@@ -39,9 +39,8 @@ function result = imputedCrossValidate(template, X, y, options)
     %       OutOfFoldPredictions, ...) plus FittedImputers with ReturnModels.
     %
     %   Notes:
-    %       Unlike crossValidate, ReturnIndices is true by default. A variable
-    %       that is entirely NaN in a training fold is an error with the
-    %       default imputer.
+    %       A variable that is entirely NaN in a training fold is an error
+    %       with the default imputer.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");

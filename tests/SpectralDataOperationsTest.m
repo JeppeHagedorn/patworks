@@ -269,6 +269,12 @@ classdef SpectralDataOperationsTest < matlab.unittest.TestCase
             testCase.verifyEqual(subset.classLabels(), d.Samples.Role(1:2));
             stacked = [byRole; d];
             testCase.verifyEqual(stacked.ClassColumn, "Role");
+            % The first input that names a class column decides, wherever it is.
+            later = [d; byRole];
+            testCase.verifyEqual(later.ClassColumn, "Role");
+            byBatch = d.withClassColumn("Batch");
+            firstNamed = [d; byBatch; byRole];
+            testCase.verifyEqual(firstNamed.ClassColumn, "Batch");
             testCase.verifyError(@() d.withClassColumn("Nope"), 'patworks:data:NoColumn');
             testCase.verifyError(@() patworks.SpectralData(d.X, ClassColumn="Nope"), 'patworks:data:NoColumn');
 

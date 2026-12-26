@@ -125,6 +125,24 @@ classdef LatentDiagnosticsPlotTest < matlab.unittest.TestCase
         end
     end
     methods (Test,TestTags={'Graphics'})
+        function floatSampleIDsStayOneVector(testCase)
+            % Floating-point IDs become one string vector per cohort, in the
+            % sample map and in the data of the drawn points.
+            [model,X,T]=fixture(); n=size(X,1);
+            viewer=patworks.plotting.LatentDiagnosticsPlot(model,X, ...
+                SampleIDs=100.5+(1:n).',XTest=T,TestSampleIDs=[0.25;7;8.75;1000000.5]);
+            testCase.addTeardown(@() delete(viewer));
+            [~,ax]=viewer.show(Visible="off");
+            calibration=string((101:100+n).')+".5";
+            heldout=["0.25";"7";"8.75";"1000000.5"];
+            testCase.verifyEqual(viewer.getSampleMap().SampleID,[calibration;heldout]);
+            point=findobj(ax(1),'Tag','LatentDiagnosticsTestPanel1');
+            testCase.verifySize(point.UserData,[1 1]);
+            testCase.verifyEqual(point.UserData.SampleIDs,heldout);
+            viewer.selectSamples(103.5);
+            testCase.verifyEqual(viewer.exportSelected().OriginalRow,3);
+        end
+
         function drawsAllCohortsAndCalibratedLimitsAtSelectedCount(testCase)
             [model,X,T]=fixture();
             viewer=patworks.plotting.LatentDiagnosticsPlot(model,X,XTest=T,XValidation=T+.1);

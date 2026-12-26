@@ -34,9 +34,10 @@ classdef PCA < patworks.Transformer
     %   Properties (after fit):
     %       XScores                - n-by-A calibration scores (never whitened)
     %       XLoadings              - p-by-A loadings (Components is A-by-p)
-    %       ExplainedVarianceRatio - 1-by-A share of total variance
-    %       ExplainedVariance      - 1-by-A score variances (n-1 divisor)
-    %       SingularValues, Mean, NoiseVariance (mean discarded variance),
+    %       ExplainedVarianceRatio - A-by-1 share of total variance
+    %       ExplainedVariance      - A-by-1 score variances (n-1 divisor)
+    %       SingularValues         - A-by-1 singular values of the centred X
+    %       Mean, NoiseVariance (mean discarded variance),
     %       NumComponentsFitted, SolverFitted
     %       CovarianceFactor       - p-by-r F with F*F' the covariance of the
     %                                centred calibration X (StoreCovariance=true

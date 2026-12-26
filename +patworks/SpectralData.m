@@ -732,8 +732,9 @@ classdef SpectralData < matlab.mixin.indexing.RedefinesParen
             %   the same axis. Responses are matched by name (missing ones are
             %   NaN); Samples columns are matched by name (missing values are
             %   filled with missing: NaN, <missing>, <undefined>, NaT, '').
-            %   Name is kept when equal; Info and ClassColumn come from the
-            %   first input. Different axes raise patworks:data:AxisMismatch.
+            %   Name is kept when equal; Info and Provenance come from the
+            %   first input, ClassColumn from the first input that sets one.
+            %   Different axes raise patworks:data:AxisMismatch.
             parts = varargin(~cellfun(@(part) isnumeric(part) && isempty(part), varargin));
             if isempty(parts)
                 error('patworks:data:Concatenation', 'Nothing to concatenate.');
