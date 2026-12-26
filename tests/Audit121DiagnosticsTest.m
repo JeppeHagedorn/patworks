@@ -1,7 +1,8 @@
 classdef Audit121DiagnosticsTest < matlab.unittest.TestCase
-    %Audit121DiagnosticsTest - Fixes to CooksDistance after 1.2.0
+    %Audit121DiagnosticsTest - Fixes to CooksDistance and summarizeWorkflow after 1.2.0
     %   CooksDistance(Method="refit") accepts SpectralData and gives every
-    %   deleted fit the sample IDs of its own rows.
+    %   deleted fit the sample IDs of its own rows; summarizeWorkflow passes
+    %   on the error the model raises and accepts a function-handle scorer.
     %   Expected values are closed forms, deletion loops written out here,
     %   or the numeric call form, which NativeCooksDistanceTest pins.
 
@@ -90,6 +91,65 @@ classdef Audit121DiagnosticsTest < matlab.unittest.TestCase
                 'patworks:diagnostics:InfluenceMetadata');
             testCase.verifyError(@() fit(template, X, y, Metadata=rows), ...
                 'patworks:diagnostics:InfluenceMetadata');
+        end
+
+        function summarizeWorkflowReportsThePredictError(testCase)
+            % A wrong axis was hidden: predict was tried again without
+            % metadata and the caller read "Prediction metadata must contain
+            % XAxis" (MissingFeatureMetadata) although the axis was given.
+            [X, y] = calibrationData();
+            wavelengths = 1100 + 10*(1:size(X, 2));
+            meta = struct('XAxis', wavelengths, 'XAxisUnits', "nm");
+            model = fit(patworks.Pipeline({patworks.io.FeatureSchema(), ...
+                patworks.regression.PLS(NumComponents=2)}), X, y, Metadata=meta);
+
+            testCase.verifyError(@() patworks.diagnostics.summarizeWorkflow( ...
+                model, X, y, Axis=wavelengths + 2, AxisUnits="nm"), 'patworks:io:FeatureAxis');
+            testCase.verifyError(@() patworks.diagnostics.summarizeWorkflow( ...
+                model, X, y, Axis=wavelengths, AxisUnits="cm^-1"), 'patworks:io:FeatureUnits');
+
+            summary = patworks.diagnostics.summarizeWorkflow(model, X, y, Axis=wavelengths, AxisUnits="nm");
+            residual = y - predict(model, X, Metadata=meta);
+            testCase.verifyEqual(summary.Performance.Calibration.RMSE, ...
+                sqrt(mean(residual.^2)), RelTol=1e-10);
+        end
+
+        function summarizeWorkflowRetriesAPredictWithoutOptions(testCase)
+            % predict(model, X) of this model takes no Metadata option, so
+            % the axis cannot be passed on; the error is 0.5 in every row.
+            [X, y] = calibrationData();
+            b = [1; -2; 0.5; 0; 1];
+            model = testSupport.FunctionPredictor(@(Z) Z*b + 0.5);
+            summary = patworks.diagnostics.summarizeWorkflow(model, X, X*b, ...
+                XTest=X(1:6, :), YTest=X(1:6, :)*b, Axis=1:size(X, 2));
+            testCase.verifyEqual(summary.Performance.Calibration.RMSE, 0.5, AbsTol=1e-12);
+            testCase.verifyEqual(summary.Performance.ExternalTest.RMSE, 0.5, AbsTol=1e-12);
+            testCase.verifyEqual(summary.Data.CalibrationSamples, numel(y));
+        end
+
+        function summarizeWorkflowAcceptsAHandleScorer(testCase)
+            % string() of a function handle is an error; the metric is the
+            % text of the handle, in the struct and in the JSON.
+            [X, y] = calibrationData();
+            template = patworks.regression.PLS(NumComponents=2);
+            splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=4);
+            scorer = @(a, b) max(abs(a - b), [], 'all');
+            cv = patworks.modelSelection.crossValidate(template, X, y, ...
+                Splits=splits, Scoring=scorer, NJobs=1);
+            testCase.assertClass(cv.Scoring, 'function_handle');
+
+            [summary, json] = patworks.diagnostics.summarizeWorkflow( ...
+                fit(template, X, y), X, y, CrossValidation=cv);
+            decoded = jsondecode(char(json));
+            expected = string(func2str(scorer));
+            testCase.verifyEqual(summary.Performance.CrossValidation.Metric, expected);
+            testCase.verifyEqual(string(decoded.Performance.CrossValidation.Metric), expected);
+
+            named = patworks.modelSelection.crossValidate(template, X, y, ...
+                Splits=splits, Scoring="rmse", NJobs=1);
+            summary = patworks.diagnostics.summarizeWorkflow( ...
+                fit(template, X, y), X, y, CrossValidation=named);
+            testCase.verifyEqual(summary.Performance.CrossValidation.Metric, "rmse");
         end
     end
 end
