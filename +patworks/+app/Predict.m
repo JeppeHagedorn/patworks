@@ -51,11 +51,14 @@ classdef Predict < patworks.app.internal.AppWindow
     %                       (SpectralData, or a matrix with CalibrationY=):
     %                       the T² and Q limits and the range check come
     %                       from it (default none: those checks are
-    %                       skipped)
+    %                       skipped). It may hold more responses than the
+    %                       model was fitted on: a model with one output is
+    %                       checked against the response Response= names
     %       CalibrationY  - responses of a matrix Calibration (one row per
     %                       calibration row)
-    %       Response      - the response, by number (or, with a
-    %                       SpectralData Calibration, by name) (default 1)
+    %       Response      - the response of the calibration the model
+    %                       predicts, by number (or, with a SpectralData
+    %                       Calibration, by name) (default 1)
     %       Reference     - reference values of the new rows (NaN = none):
     %                       adds Reference and Residual to the table, the
     %                       statistics and the chart (default none)
@@ -152,6 +155,8 @@ classdef Predict < patworks.app.internal.AppWindow
         CV = []
         ResponseIndex (1,1) double = 1   % Column of the calibration responses
         PredColumn (1,1) double = 1      % Column of predict(FITTED, ...)
+        NumOutputs (1,1) double = 1      % Columns of predict(FITTED, ...)
+        ModelColumns (1,:) double = zeros(1, 0)   % Columns of CalY the model was fitted on (empty = not known)
         ResponseLabel (1,1) string = "y"
         Units (1,1) string = ""
         Predicted (:,1) double = zeros(0, 1)
@@ -469,10 +474,19 @@ classdef Predict < patworks.app.internal.AppWindow
             % T² and Q.
             lines(end+1) = "";
             if obj.LatentNote == ""
-                lines = [lines, "% Hotelling T² and Q of the new rows against the calibration rows (sampleDiagnostics)", ...
+                note = "% Hotelling T² and Q of the new rows against the calibration rows (sampleDiagnostics)";
+                modelY = "[" + calY + "; nan(n, size(" + calY + ", 2))]";
+                response = obj.ResponseIndex;
+                if numel(obj.ModelColumns) < size(obj.CalY, 2)
+                    % A model of one response of several: calY of the script is that column.
+                    note = note + "; the model was fitted on this response only";
+                    modelY = "[calY; nan(n, 1)]";
+                    response = 1;
+                end
+                lines = [lines, note, ...
                     "[sampleTable, modelLimits] = patworks.diagnostics.sampleDiagnostics(" + n.Fitted + ", [" + calX + "; " + newX + "], ...", ...
-                    "    Y=[" + calY + "; nan(n, size(" + calY + ", 2))], TrainingRows=1:size(" + calX + ", 1), " + ...
-                        "Response=" + obj.ResponseIndex + ", Confidence=" + numberText(state.Confidence) + metaArg + ");", ...
+                    "    Y=" + modelY + ", TrainingRows=1:size(" + calX + ", 1), " + ...
+                        "Response=" + response + ", Confidence=" + numberText(state.Confidence) + metaArg + ");", ...
                     "newRows = size(" + calX + ", 1) + (1:n);", ...
                     "t2 = sampleTable.T2(newRows);", ...
                     "q = sampleTable.Q(newRows);", ...
@@ -896,7 +910,16 @@ classdef Predict < patworks.app.internal.AppWindow
                     columns, obj.ResponseIndex);
             end
             obj.Predicted = double(predicted(:, obj.PredColumn));
+            obj.NumOutputs = columns;
             if ~isempty(obj.CalY)
+                % The responses the model was fitted on, by the rule of
+                % Diagnostics: the selected one for a single-output model,
+                % every one when it predicts as many as the calibration has.
+                if columns == 1
+                    obj.ModelColumns = obj.ResponseIndex;
+                elseif columns == size(obj.CalY, 2)
+                    obj.ModelColumns = 1:columns;
+                end
                 y = obj.CalY(:, obj.ResponseIndex);
                 y = y(isfinite(y));
                 if ~isempty(y)
@@ -1005,7 +1028,11 @@ classdef Predict < patworks.app.internal.AppWindow
                 obj.LatentNote = "the model defines no T² and Q (" + string(support.ModelKind) + ")";
             elseif any(~isfinite(obj.NewX), 'all') || any(~isfinite(obj.CalX), 'all')
                 obj.LatentNote = "the spectra have NaN or Inf values";
-            elseif any(~isfinite(obj.CalY(:, obj.ResponseIndex)))
+            elseif isempty(obj.ModelColumns)
+                obj.LatentNote = sprintf(['the model predicts %d responses and the calibration has %d: give the ' ...
+                    'calibration with the model''s responses only (cal.response(...))'], ...
+                    obj.NumOutputs, size(obj.CalY, 2));
+            elseif any(~isfinite(obj.CalY(:, obj.ModelColumns)), 'all')
                 obj.LatentNote = "a calibration row has no finite reference value";
             end
         end
@@ -1046,8 +1073,10 @@ classdef Predict < patworks.app.internal.AppWindow
             calT2 = [];
             calQ = [];
             if obj.LatentNote == ""
-                args = {'Y', [obj.CalY; nan(n, size(obj.CalY, 2))], 'TrainingRows', 1:size(obj.CalX, 1), ...
-                    'Response', obj.ResponseIndex, 'Confidence', state.Confidence};
+                % The responses the model was fitted on, and which of them this is.
+                columns = obj.ModelColumns;
+                args = {'Y', [obj.CalY(:, columns); nan(n, numel(columns))], 'TrainingRows', 1:size(obj.CalX, 1), ...
+                    'Response', find(columns == obj.ResponseIndex, 1), 'Confidence', state.Confidence};
                 if ~isempty(obj.Meta)
                     args = [args, {'Metadata', obj.Meta}];
                 end

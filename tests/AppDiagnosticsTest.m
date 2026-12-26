@@ -145,6 +145,162 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 curation=curation));
         end
 
+        function flagsOfARestoreFollowTheirScans(testCase)
+            % Flags of a Restore reopened on other rows (flag, review in
+            % Data, refit, reopen) name the scans that were flagged, never
+            % the scans that have their row numbers now.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.flag([3 5], "check the cuvette");
+            r = app.result();
+            same = testCase.launch(fitted, d, Restore=r.Restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Flags, r.Flags);
+
+            % Another scan (row 1) went out meanwhile: rows 3 and 5 are 2 and 4 now.
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            moved = testCase.launch(plsOn(d, curation), d, Curation=curation, Restore=r.Restore);
+            testCase.verifyEqual(moved.Restored, "state");
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+            testCase.verifyEqual(moved.Flags.SampleID, r.Flags.SampleID);
+            testCase.verifyEqual(moved.Flags.Occurrence, r.Flags.Occurrence);
+            testCase.verifyEqual(moved.Flags.Reason, r.Flags.Reason);
+            testCase.verifyFalse(contains(string(moved.Status), "dropped"));
+            again = moved.result();
+            testCase.verifyEqual(again.Curation, curation.excludeRows(d, [3 5], Reason=r.Flags.Reason));
+            testCase.verifyEqual(decisions(again), runScript(moved.generateCode(), ...
+                fitted=plsOn(d, curation), data=d, curation=curation));
+
+            % The flagged scans went out: no flag is left, and the bar says so.
+            gone = testCase.launch(plsOn(d, r.Curation), d, Curation=r.Curation, Restore=r.Restore);
+            testCase.verifyEqual(gone.Restored, "state");
+            testCase.verifyEqual(height(gone.Flags), 0);
+            testCase.verifyEqual(gone.result().Curation, r.Curation);
+            testCase.verifySubstring(string(gone.Status), "2 flag(s) dropped");
+
+            % Two scans per SampleID: the scan is counted over the original data.
+            twice = twoScansEach(d);
+            app = testCase.launch(plsOn(twice, patworks.Curation()), twice);
+            app.flag([2 3], "odd");
+            curation = patworks.Curation().excludeRows(twice, 1, Reason="failed scan");
+            moved = testCase.launch(plsOn(twice, curation), twice, Curation=curation, ...
+                Restore=app.result().Restore);
+            testCase.verifyEqual(moved.Flags.Row, [1; 2]);
+            testCase.verifyEqual(moved.Flags.SampleID, ["S1"; "S2"]);
+            testCase.verifyEqual(moved.Flags.Occurrence, [2; 1]);
+        end
+
+        function flagsOfAnOlderRestoreNeverMoveToAnotherScan(testCase)
+            % A Restore of 1.2.0 holds its flags by row number only. The
+            % SampleIDs of its sample table find them again when every
+            % SampleID has one scan; with replicate scans they are kept on
+            % the same rows only, and otherwise dropped.
+            [d, fitted] = beerPLS();
+            cal = d.role("calibration");
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            app = testCase.launch(fitted, d);
+            app.flag([3 5], "check the cuvette");
+            flags = app.Flags;
+            older = withoutFlagKeys(app.result().Restore);
+            other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), cal, cal.Y(:, 1)), d, ...
+                Restore=older);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Flags.Row, [3; 5]);
+            moved = testCase.launch(plsOn(d, curation), d, Curation=curation, Restore=older);
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+            testCase.verifyEqual(moved.Flags.SampleID, flags.SampleID);
+            testCase.verifyEqual(moved.Flags.Reason, flags.Reason);
+
+            % Replicate scans: the same rows keep their flags, other rows lose them.
+            twice = twoScansEach(d);
+            curation = patworks.Curation().excludeRows(twice, 1, Reason="failed scan");
+            app = testCase.launch(plsOn(twice, patworks.Curation()), twice);
+            app.flag([2 3], "odd");
+            older = withoutFlagKeys(app.result().Restore);
+            calTwice = twice.role("calibration");
+            other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), calTwice, calTwice.Y(:, 1)), ...
+                twice, Restore=older);
+            testCase.verifyEqual(other.Flags.Row, [2; 3]);
+            moved = testCase.launch(plsOn(twice, curation), twice, Curation=curation, Restore=older);
+            testCase.verifyEqual(height(moved.Flags), 0);
+            testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+
+            % A curation that left one scan per SampleID, reopened on every
+            % scan: which scan was meant is not known.
+            oneEach = patworks.Curation().excludeRows(twice, 1:2:twice.NumSamples);
+            app = testCase.launch(plsOn(twice, oneEach), twice, Curation=oneEach);
+            app.flag([2 4], "odd");
+            every = testCase.launch(plsOn(twice, patworks.Curation()), twice, ...
+                Restore=withoutFlagKeys(app.result().Restore));
+            testCase.verifyEqual(height(every.Flags), 0);
+            testCase.verifySubstring(string(every.Status), "2 flag(s) dropped");
+
+            % A model without a sample table kept no SampleIDs: its older
+            % Restore loses the flags, a Restore with the keys does not.
+            curation = patworks.Curation().excludeRows(d, 1, Reason="air bubble");
+            curated = apply(curation, d).role("calibration");
+            app = testCase.launch(fit(patworks.regression.LSSVM(Gamma=10), cal, cal.Y(:, 1)), d);
+            app.flag([3 5], "odd");
+            restore = app.result().Restore;
+            refitted = fit(patworks.regression.LSSVM(Gamma=10), curated, curated.Y(:, 1));
+            moved = testCase.launch(refitted, d, Curation=curation, Restore=withoutFlagKeys(restore));
+            testCase.verifyEqual(height(moved.Flags), 0);
+            testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+            moved = testCase.launch(refitted, d, Curation=curation, Restore=restore);
+            testCase.verifyEqual(moved.Flags.Row, [2; 4]);
+        end
+
+        function flagsOfAMatrixAreDroppedWhenItsRowsChange(testCase)
+            % The SampleIDs of a matrix are its row numbers: with a row
+            % removed they name other scans, so no flag is taken over. The
+            % same matrix with a Curation keeps its numbers.
+            d = patworks.datasets.load("beer");
+            X = d.X;
+            y = d.Y(:, 1);
+            model = patworks.regression.PLS(NumComponents=4);
+            app = testCase.launch(fit(model, X, y), X, y);
+            app.flag([3 5], "check the cuvette");
+            restore = app.result().Restore;
+            curation = patworks.Curation().excludeRows(patworks.SpectralData(X, Y=y), 1, Reason="air bubble");
+            fewer = fit(model, X(2:end, :), y(2:end));
+            for saved = {restore, withoutFlagKeys(restore)}   % as now, and as 1.2.0 wrote it
+                other = testCase.launch(fit(patworks.regression.PLS(NumComponents=2), X, y), X, y, ...
+                    Restore=saved{1});
+                testCase.verifyEqual(other.Restored, "state");
+                testCase.verifyEqual(other.Flags.Row, [3; 5]);
+                testCase.verifyFalse(contains(string(other.Status), "dropped"));
+
+                moved = testCase.launch(fewer, X(2:end, :), y(2:end), Restore=saved{1});
+                testCase.verifyEqual(moved.Restored, "state");
+                testCase.verifyEqual(height(moved.Flags), 0);
+                testCase.verifySubstring(string(moved.Status), "2 flag(s) dropped");
+
+                curated = testCase.launch(fewer, X, y, Curation=curation, Restore=saved{1});
+                testCase.verifyEqual(curated.Flags.Row, [2; 4]);
+                testCase.verifyEqual(curated.Flags.SampleID, ["3"; "5"]);
+                testCase.verifyEqual(curated.Flags.Reason, repmat("check the cuvette", 2, 1));
+            end
+        end
+
+        function aRestoreThatIsNotUsedSaysOnlyWhy(testCase)
+            % A Restore the window cannot apply (a selected row above the
+            % rows of now) opens as usual: the status bar gives that
+            % reason, not a count of flags that were never taken.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            app.flag(1, "odd");
+            restore = app.result().Restore;
+            restore.Fields = rmfield(restore.Fields, {'SelectedIDs', 'SelectedScans', 'FlagIDs', 'FlagScans'});
+            restore.State.Selected = d.NumSamples;
+            restore.State.Selection = d.NumSamples;
+            fewer = d.rows(2:d.NumSamples);
+            opened = testCase.launch(plsOn(fewer, patworks.Curation()), fewer, Restore=restore);
+            testCase.verifyEqual(opened.Restored, "no");
+            testCase.verifySubstring(string(opened.Status), "Not reopened as it was");
+            testCase.verifyFalse(contains(string(opened.Status), "dropped"));
+            testCase.verifyEqual(height(opened.Flags), 0);
+        end
+
         function pcrHasTheTriageOfItsPCAPart(testCase)
             % Tier 2 for PCR: the sampleDiagnostics triage (T² and Q of its
             % PCA part), labelled with the model; contributions and inner
@@ -2062,6 +2218,24 @@ function [d, fitted] = beerPLS()
     d = patworks.datasets.load("beer");
     cal = d.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function fitted = plsOn(d, curation)
+    % PLS with 4 LV on the calibration rows the curation keeps.
+    cal = apply(curation, d).role("calibration");
+    fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
+end
+
+function d = twoScansEach(d)
+    % The same spectra named S1, S1, S2, S2, ...: two scans per SampleID.
+    samples = d.Samples;
+    samples.SampleID = "S" + ceil((1:d.NumSamples).' / 2);
+    d = patworks.SpectralData(d.X, Axis=d.Axis, AxisUnits=d.AxisUnits, Y=d.Y, Samples=samples);
+end
+
+function restore = withoutFlagKeys(restore)
+    % The Restore as 1.2.0 wrote it: flags by row number only.
+    restore.Fields = rmfield(restore.Fields, {'FlagIDs', 'FlagScans', 'OriginalRows'});
 end
 
 function row = sideRow(component)

@@ -248,8 +248,20 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       a sample already flagged keeps its reason; a reason typed
     %       before the selection grew is kept for all. Selecting excludes
     %       nothing: flags stay a proposal for the Data window. The
-    %       selection is part of the Restore (reopened by SampleID and
-    %       scan), not of the result.
+    %       selection is not part of the result.
+    %
+    %       Restore: the selection and the flags are both kept. Reopened
+    %       on other inputs they are found again by SampleID and scan; a
+    %       flag whose scan is gone is dropped and the status bar says how
+    %       many were. The scans of a SampleID are counted over the data
+    %       given: pass the original data with Curation= when scans were
+    %       excluded (as the Workbench does), so that a scan keeps its
+    %       number. In data curated beforehand a replicate scan can take
+    %       the number of one that was removed. In a matrix, and in a
+    %       SpectralData made without SampleIDs, the SampleIDs are the row
+    %       numbers, so any row can take the number of another: the flags
+    %       are dropped when a matrix has another number of rows than
+    %       before; check them after any other change of the rows.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -470,9 +482,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.OpenSeconds.Controls = toc(started) - obj.OpenSeconds.Inputs - obj.OpenSeconds.Table;
             obj.showWindow(visible, started);
-            if obj.RefitDropped
-                obj.setStatus("Reopened with Cook's distance ""conditional"": the refit is not computed " + ...
-                    "on opening; choose Refit (slow, Esc stops) to compute it.");
+            notes = strings(1, 0);
+            if obj.Restored ~= "no"   % a Restore that was not used has its own note (showWindow)
+                if obj.RefitDropped
+                    notes(end+1) = "Reopened with Cook's distance ""conditional"": the refit is not computed " + ...
+                        "on opening; choose Refit (slow, Esc stops) to compute it.";
+                end
+                if obj.FlagsDropped > 0
+                    notes(end+1) = "Reopened on other inputs: " + obj.FlagsDropped + " flag(s) dropped (their " + ...
+                        "scans are not in the data now, or only their row numbers were known).";
+                end
+            end
+            if ~isempty(notes)
+                obj.setStatus(strjoin(notes, " "));
             end
         end
 
@@ -1385,9 +1407,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function fields = restoreFields(obj)
             % The view settings, and what was computed (reused on the same inputs).
-            % The selection also by SampleID and scan: reopened on other
-            % inputs, it selects the same scans (those gone are dropped).
+            % The selection and the flags also by SampleID and scan:
+            % reopened on other inputs, they name the same scans (those
+            % gone are dropped).
             selected = obj.Keys.keys(obj.State.Selection);
+            flagged = obj.Keys.keys(obj.State.FlagRows);
             current = obj.Keys.keys(reshape(obj.State.Selected(obj.State.Selected > 0), [], 1));
             fields = struct('MapKind', obj.MapKind, 'PredictionKind', obj.PredictionKind, ...
                 'ResidualAxis', obj.ResidualAxis, 'UseCV', obj.UseCV, 'DrillKind', obj.DrillKind, ...
@@ -1396,6 +1420,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 'ExplainSettings', obj.ExplainSettings, ...
                 'SelectedIDs', selected.SampleID, 'SelectedScans', selected.Occurrence, ...
                 'CurrentID', current.SampleID, 'CurrentScan', current.Occurrence, ...
+                'FlagIDs', flagged.SampleID, 'FlagScans', flagged.Occurrence, ...
+                'OriginalRows', obj.Original.NumSamples, ...
                 'TriageKeys', {keys(obj.Triage)}, ...
                 'TriageValues', {values(obj.Triage)}, 'CVResult', {obj.CVResult}, ...
                 'ExplainKeys', {keys(obj.ExplainCache)}, 'ExplainValues', {values(obj.ExplainCache)});
@@ -1485,6 +1511,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 if state.Selected == 0 && ~isempty(state.Selection)
                     state.Selected = state.Selection(1);
                 end
+            end
+            if ~sameInput && isstruct(state) && all(isfield(state, {'FlagRows', 'FlagReasons'}))
+                % Other inputs: the flagged scans by SampleID and scan.
+                [state.FlagRows, state.FlagReasons, obj.FlagsDropped] = obj.flagsOnOtherInputs(fields, state);
             end
             if isstruct(state) && isfield(state, 'Explain')
                 defaults = obj.startState().Explain;
@@ -1700,9 +1730,96 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     properties (Access = private)
         restoredViews (1,1) logical = false
         RefitDropped (1,1) logical = false   % a Restore asked for refit Cook's, not computed on opening
+        FlagsDropped (1,1) double = 0        % flags of a Restore whose scans were not found on other inputs
     end
 
     methods (Access = private)
+        % ---- flags of a Restore --------------------------------------------
+
+        function [rows, reasons, dropped] = flagsOnOtherInputs(obj, fields, state)
+            % The flags of a Restore opened on other inputs: every flagged
+            % scan is found again by SampleID and scan (Occurrence over the
+            % original data); a scan that is gone loses its flag. Row
+            % numbers are used only for a Restore without keys whose rows
+            % have the SampleIDs of the rows of now. The SampleIDs of a
+            % matrix are its row numbers: with another number of rows they
+            % name other scans, so no flag is kept.
+            saved = reshape(double(state.FlagRows), [], 1);
+            reasons = reshape(string(state.FlagReasons), [], 1);
+            found = zeros(numel(saved), 1);
+            if numel(reasons) ~= numel(saved)
+                reasons = strings(numel(saved), 1);   % not a state this window wrote: no flag is kept
+            elseif obj.InputKind == "matrix" && ~isequal(obj.savedRowCount(fields), obj.Original.NumSamples)
+                found(:) = 0;   % row numbers of another matrix: no flag is kept
+            elseif all(isfield(fields, {'FlagIDs', 'FlagScans'})) && numel(fields.FlagIDs) == numel(saved) && ...
+                    numel(fields.FlagScans) == numel(saved)
+                ids = reshape(string(fields.FlagIDs), [], 1);
+                scans = reshape(double(fields.FlagScans), [], 1);
+                for k = 1:numel(saved)
+                    match = obj.Keys.rowsOf(ids(k), scans(k));
+                    if ~isempty(match)
+                        found(k) = match(1);
+                    end
+                end
+            else
+                % A Restore of 1.2.0 or earlier has no keys, only the
+                % sample table of its rows (SampleID in row order).
+                was = obj.savedSampleIDs(fields);   % empty: no table was kept, so no flag is
+                original = reshape(string(obj.Original.SampleID), [], 1);
+                valid = saved >= 1 & saved <= numel(was) & saved == fix(saved);
+                if ~isempty(was) && numel(unique(was)) == numel(was) && numel(unique(original)) == numel(original)
+                    % One scan per SampleID then, and in the original data
+                    % now: the SampleID names the scan (scan 1).
+                    for k = reshape(find(valid), 1, [])
+                        match = obj.Keys.rowsOf(was(saved(k)), 1);
+                        if ~isempty(match)
+                            found(k) = match(1);
+                        end
+                    end
+                elseif ~isempty(was) && isequal(was, reshape(string(obj.Data.SampleID), [], 1))
+                    % Replicate scans: the row numbers, only when the rows
+                    % have the same SampleIDs. The Occurrence of the saved
+                    % table counts over the curated rows, so it is no key.
+                    found(valid) = saved(valid);
+                end
+            end
+            keep = found > 0;
+            kept = reasons(keep);
+            [rows, first] = unique(found(keep));   % sorted; a row is flagged once
+            rows = reshape(rows, [], 1);
+            reasons = reshape(kept(first), [], 1);
+            dropped = nnz(~keep);
+        end
+
+        function count = savedRowCount(obj, fields)
+            % Rows of the original data of the window that wrote FIELDS. An
+            % older Restore of a matrix shows only its last row in use, the
+            % largest SampleID of the table it kept ([] or NaN: not known).
+            if isfield(fields, 'OriginalRows')
+                count = double(fields.OriginalRows);
+            else
+                count = max(double(obj.savedSampleIDs(fields)));
+            end
+        end
+
+        function ids = savedSampleIDs(~, fields)
+            % SampleID of every row of the window that wrote FIELDS, in row
+            % order, from a sample table it kept (the only record of its
+            % rows an older Restore has); strings(0, 1) when it kept none.
+            ids = strings(0, 1);
+            if ~(isfield(fields, 'TriageValues') && iscell(fields.TriageValues))
+                return
+            end
+            for k = 1:numel(fields.TriageValues)
+                value = fields.TriageValues{k};
+                if isstruct(value) && isfield(value, 'Table') && istable(value.Table) && ...
+                        ismember('SampleID', value.Table.Properties.VariableNames)
+                    ids = reshape(string(value.Table.SampleID), [], 1);
+                    return
+                end
+            end
+        end
+
         % ---- inputs -------------------------------------------------------
 
         function readInputs(obj, fitted, data, y, options)
