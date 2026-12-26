@@ -1,5 +1,5 @@
 function plan=design(schema,options)
-    %design - Plan experiments (factorial, Latin hypercube, mixture, D-optimal)
+    %design - Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D-optimal)
     %   PLAN = patworks.doe.design(SCHEMA, Family=F) generates the runs of a
     %   designed experiment for the factors in the FactorSchema SCHEMA and
     %   returns them with stable run IDs and a randomized execution order. Use
@@ -14,11 +14,12 @@ function plan=design(schema,options)
     %                       two bounds, crossed with all category labels),
     %                       "latin-hypercube" (continuous factors, needs
     %                       NumRuns), "mixture" (simplex lattice per mixture
-    %                       group), and, with the Statistics toolbox:
-    %                       "fractional-factorial" (needs Generators),
-    %                       "central-composite" (face centered, inside the
-    %                       bounds), "box-behnken" (3 or more factors),
-    %                       "d-optimal" (needs NumRuns)
+    %                       group), "fractional-factorial" (two levels,
+    %                       needs Generators), "central-composite" (face
+    %                       centered, inside the bounds; 2 or more factors),
+    %                       "box-behnken" (3 or more factors; add
+    %                       CenterPoints for a quadratic model), and, with the
+    %                       Statistics toolbox: "d-optimal" (needs NumRuns)
     %       NumRuns       - total number of runs, including ForcedRuns,
     %                       replicates and CenterPoints (default [] = the size
     %                       the family gives; a fixed-size family must match)
@@ -46,7 +47,10 @@ function plan=design(schema,options)
     %                       forced or center runs (default true)
     %       NumStarts     - D-optimal exchange restarts (default 10)
     %       MixtureDegree - simplex-lattice resolution (default 3)
-    %       Generators    - fractional-factorial generators, e.g. "a b ab"
+    %       Generators    - fractional-factorial generators, one word per
+    %                       factor, e.g. "a b ab": letters name the base
+    %                       factors (a-z, then A-Z), a word is the product of
+    %                       its letters, a leading "-" changes its sign
     %       MaxCandidates - cap on generated or supplied candidates
     %                       (default 50000)
     %
@@ -58,13 +62,24 @@ function plan=design(schema,options)
     %       ReplicateGroup, ReplicateIndex
     %       Model, Terms, ModelInfo - the stated model (see modelMatrix)
     %       Diagnostics   - patworks.doe.diagnostics of the plan
-    %       Provenance    - family, engine, seed, rejected candidate count, ...
+    %       Provenance    - family, engine, seed, rejected candidate count, ...;
+    %                       for a fractional factorial also Confounding
+    %                       (table: alias chain of every main effect and
+    %                       two-factor interaction), DefiningRelation and
+    %                       Resolution
     %
     %   Notes:
     %       ConstraintFcn can remove factorial corners and destroy balance;
     %       check Provenance.RejectedCandidateCount and Diagnostics. D-optimal
     %       selection is an exchange search, not a certified optimum. Blocks
     %       are not fitted as model effects.
+    %
+    %       Fractional-factorial, central-composite and Box-Behnken rows are in
+    %       standard order with the first factor changing slowest. A
+    %       Box-Behnken plan needs at least one center point to fit a quadratic
+    %       model. Confounding, DefiningRelation and Resolution describe the
+    %       generated fraction, before constraints and forced runs (see
+    %       RejectedCandidateCount and ForcedRunCount).
     %
     %   References:
     %       McKay, M.D., Beckman, R.J. and Conover, W.J. (1979). A comparison of
@@ -73,6 +88,10 @@ function plan=design(schema,options)
     %         (Latin hypercube).
     %       Scheffe, H. (1958). Experiments with mixtures. J. R. Stat. Soc. B
     %         20, 344-360 (simplex lattice).
+    %       Finney, D.J. (1945). The fractional replication of factorial
+    %         arrangements. Annals of Eugenics 12, 291-301.
+    %       Box, G.E.P. and Hunter, J.S. (1961). The 2^(k-p) fractional
+    %         factorial designs. Technometrics 3, 311-351 and 449-458.
     %       Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment
     %         of optimum conditions. J. R. Stat. Soc. B 13, 1-45 (central
     %         composite).
@@ -128,6 +147,7 @@ function plan=design(schema,options)
     center=centerRuns(schema,double(options.CenterPoints));
     checkFixed(options.ConstraintFcn,[forced;center]);
     replicates=double(options.Replicates);
+    details=struct();                    % provenance only this family has
     if family=="d-optimal"
         if isempty(budget)
             error('patworks:doe:RunBudget','D-optimal planning requires a total NumRuns.');
@@ -220,30 +240,45 @@ function plan=design(schema,options)
                 end
                 base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
             case "fractional-factorial"
-                continuousOnly(schema); requireEngine('fracfact');
-                if strlength(string(options.Generators))==0
-                    error('patworks:doe:Generators','Fractional factorial planning requires explicit generators.');
+                continuousOnly(schema);
+                generators=patworks.doe.internal.parseGenerators(options.Generators);
+                checkCount(generators.NumRuns,double(options.MaxCandidates));
+                if numel(generators.Signs)~=p
+                    error('patworks:doe:Generators', ...
+                        'Generators has %d words but the schema has %d factors; give one word per factor.', ...
+                        numel(generators.Signs),p);
                 end
-                letters=char(options.Generators); letters=letters(isletter(letters));
-                checkCount(2^numel(unique(letters)),double(options.MaxCandidates));
-                [values,aliases]=fracfact(char(options.Generators));
-                if size(values,2)~=p
-                    error('patworks:doe:Generators','The generator must supply one column per factor.');
-                end
+                values=patworks.doe.internal.fractionalFactorial(generators);
                 base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
-                engine="Statistics:fracfact";
+                engine="native:fractional-factorial";
+                details=fractionDetails(generators,schema.Names);
             case "central-composite"
-                continuousOnly(schema); requireEngine('ccdesign');
+                continuousOnly(schema);
+                if p<2
+                    error('patworks:doe:UnsupportedFamily', ...
+                        'A central composite design needs two or more continuous factors.');
+                end
                 checkCount(2^p+2*p,double(options.MaxCandidates));
-                values=ccdesign(p,'Type','faced','Fraction',0,'Center',0);
+                values=patworks.doe.internal.centralComposite(p);
                 base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
-                engine="Statistics:ccdesign:faced";
+                engine="native:central-composite:faced";
+                details.Construction=sprintf("2^%d factorial and %d axial points, face centered",p,2*p);
             case "box-behnken"
-                continuousOnly(schema); requireEngine('bbdesign');
-                checkCount(boxBehnkenCount(p),double(options.MaxCandidates));
-                values=bbdesign(p,'Center',0);
+                continuousOnly(schema);
+                if p<3
+                    error('patworks:doe:UnsupportedFamily', ...
+                        'A Box-Behnken design needs three or more continuous factors.');
+                end
+                if p>16      % no table above 16 factors: count the pairs before listing them
+                    checkCount(2*p*(p-1),double(options.MaxCandidates));
+                end
+                [pattern,halfFraction,construction]=patworks.doe.internal.boxBehnkenBlocks(p);
+                checkCount(size(pattern,1)*2^(size(pattern,2)-double(halfFraction)), ...
+                    double(options.MaxCandidates));
+                values=patworks.doe.internal.boxBehnken(p);
                 base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
-                engine="Statistics:bbdesign";
+                engine="native:box-behnken";
+                details.Construction=construction;
         end
         candidateCount=height(base); mask=feasible(options.ConstraintFcn,base);
         removed=sum(~mask); base=base(mask,:);
@@ -298,7 +333,9 @@ function plan=design(schema,options)
     if ~isempty(options.ConstraintFcn)
         provenance.ConstraintFunction=string(func2str(options.ConstraintFcn));
     end
-    if family=="fractional-factorial", provenance.Confounding=aliases; end
+    for name=reshape(string(fieldnames(details)),1,[])
+        provenance.(name)=details.(name);
+    end
     plan=struct('Schema',schema,'PhysicalRuns',physical,'CodedRuns',codes, ...
         'RunIDs',"RUN-"+compose('%06d',(1:n).'),'RunOrder',order, ...
         'Blocks',{blocks},'RunTypes',runTypes,'ReplicateGroup',replicateGroup, ...
@@ -422,20 +459,27 @@ end
 
 function checkCount(count,limit)
     if count>limit
-        error('patworks:doe:CandidateBudget','The requested design exceeds MaxCandidates before engine execution.');
+        error('patworks:doe:CandidateBudget', ...
+            'The requested design has %d runs, more than MaxCandidates (%d).',count,limit);
     end
 end
 
-function count=boxBehnkenCount(factors)
-    %boxBehnkenCount - Count Statistics Toolbox Box-Behnken noncenter rows
-    special=[6 7 9 10 11 12 16];
-    rows=[48 56 120 160 176 192 384];
-    [found,index]=ismember(factors,special);
-    if found
-        count=rows(index);
+function details=fractionDetails(generators,names)
+    % Alias structure and construction of a two-level fraction for Provenance.
+    aliases=patworks.doe.internal.aliasStructure(generators,names);
+    p=numel(names);
+    if aliases.Rank==p
+        construction=sprintf("2^%d two-level full factorial",p);
     else
-        count=2*factors*(factors-1);
+        construction=sprintf("2^(%d-%d) two-level fractional factorial",p,p-aliases.Rank);
     end
+    details=struct('Construction',construction,'Confounding',aliases.Confounding, ...
+        'DefiningRelation',aliases.DefiningRelation,'Resolution',aliases.Resolution);
+    details.FractionInfo=struct('NumBaseFactors',generators.NumBaseFactors, ...
+        'Rank',aliases.Rank,'Replication',aliases.Replication, ...
+        'DefiningRelationComplete',aliases.DefiningRelationComplete, ...
+        'ResolutionIsLowerBound',aliases.ResolutionIsLowerBound, ...
+        'WordLengthPattern',aliases.WordLengthPattern);
 end
 
 function order=randomizedOrder(codes,blocks,hard,stream)

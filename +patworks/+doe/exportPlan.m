@@ -14,7 +14,7 @@ function destination=exportPlan(plan,filename)
     %       Existing files are never overwritten (error), and the parent folder
     %       must exist. JSON is a record, not a saved MATLAB model; save
     %       fitted models in a MAT file. Nonfinite diagnostics are written as
-    %       null.
+    %       null, and so is the infinite resolution of a full factorial.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -42,9 +42,14 @@ function destination=exportPlan(plan,filename)
         case ".csv"
             writetable(sheet,destination,'Encoding','UTF-8');
         case ".json"
+            provenance=plan.Provenance;
+            if isfield(provenance,'Confounding') && istable(provenance.Confounding)
+                provenance.Confounding=num2cell(table2struct(provenance.Confounding));
+                provenance.DefiningRelation=cellstr(provenance.DefiningRelation);  % a list also for one word
+            end
             value=struct('FormatVersion',"1.0",'Factors',plan.Schema.toStruct(), ...
                 'Model',plan.Model,'Terms',plan.Terms,'ModelInfo',plan.ModelInfo, ...
-                'Provenance',plan.Provenance,'Diagnostics',plan.Diagnostics);
+                'Provenance',provenance,'Diagnostics',plan.Diagnostics);
             value.Runs=num2cell(table2struct(sheet));
             value.CodedRuns=num2cell(table2struct(plan.CodedRuns));
             value.CodedRunOrder="StandardOrder";

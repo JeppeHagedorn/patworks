@@ -88,6 +88,10 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             sheet=patworks.doe.planRunSheet(plan);
             testCase.verifyEqual(sheet.Block,labels);
             testCase.verifyEqual(sort(sheet.StandardOrder(1:2)),[1;2]);
+            text=patworks.doe.design(doetest.processSchema(), ...
+                Family="full-factorial",Blocks=string(labels),Seed=8);
+            testCase.verifyEqual(plan.RunOrder,text.RunOrder);
+            testCase.verifyEqual(plan.CodedRuns,text.CodedRuns);
         end
         function constrainedMixtureLatticeStaysOnSimplex(testCase)
             schema=patworks.doe.FactorSchema(["A","B","C"], ...
@@ -115,8 +119,6 @@ classdef DOEDesignTest < matlab.unittest.TestCase
                 'patworks:doe:RankDeficient');
         end
         function fractionalFactorialUsesAnExplicitGenerator(testCase)
-            testCase.assumeTrue(~isempty(which('fracfact')) && ...
-                license('test','Statistics_Toolbox'));
             schema=patworks.doe.FactorSchema(["A","B","C"], ...
                 Bounds=repmat([-1 1],3,1));
             plan=patworks.doe.design(schema,Family="fractional-factorial", ...
@@ -124,26 +126,120 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             coded=plan.CodedRuns{:,:};
             testCase.verifySize(coded,[4 3]);
             testCase.verifyEqual(coded(:,3),coded(:,1).*coded(:,2),AbsTol=1e-14);
+            testCase.verifyEqual(plan.Provenance.Engine,"native:fractional-factorial");
+        end
+        function fractionalFactorialReportsConfoundingWithFactorNames(testCase)
+            schema=patworks.doe.FactorSchema(["Temperature","pH","Flow"], ...
+                Bounds=[20 80;4 8;1 5]);
+            plan=patworks.doe.design(schema,Family="fractional-factorial", ...
+                Generators="a b ab",Randomize=false);
+            provenance=plan.Provenance;
+            testCase.verifyEqual(plan.PhysicalRuns{:,:}, ...
+                [20 4 5;20 8 1;80 4 1;80 8 5],AbsTol=1e-12);
+            testCase.verifyEqual(provenance.Resolution,3);
+            testCase.verifyEqual(provenance.DefiningRelation,"Temperature:pH:Flow");
+            testCase.verifyClass(provenance.Confounding,'table');
+            testCase.verifySize(provenance.Confounding,[6 3]);
+            testCase.verifyEqual(string(provenance.Confounding.Properties.VariableNames), ...
+                ["Term","Generator","Confounding"]);
+            testCase.verifyEqual(provenance.Confounding.Term(4),"Temperature:pH");
+            testCase.verifyEqual(provenance.Confounding.Generator,["a";"b";"ab";"ab";"b";"a"]);
+            testCase.verifyEqual(provenance.Confounding.Confounding(3),"Flow + Temperature:pH");
+            testCase.verifyEqual(provenance.Construction,"2^(3-1) two-level fractional factorial");
+            testCase.verifyEqual(provenance.FractionInfo,struct('NumBaseFactors',2,'Rank',2, ...
+                'Replication',1,'DefiningRelationComplete',true, ...
+                'ResolutionIsLowerBound',false,'WordLengthPattern',[0 0 1]));
+        end
+        function generatorsOfAllFactorsGiveAFullFactorial(testCase)
+            plan=patworks.doe.design(doetest.processSchema(), ...
+                Family="fractional-factorial",Generators='a b',Randomize=false);
+            testCase.verifyEqual(plan.CodedRuns{:,:},[-1 -1;-1 1;1 -1;1 1],AbsTol=1e-14);
+            testCase.verifyEqual(plan.Provenance.Construction,"2^2 two-level full factorial");
+            testCase.verifyEqual(plan.Provenance.Resolution,Inf);
+            testCase.verifyEqual(plan.Provenance.DefiningRelation,strings(0,1));
         end
         function centralCompositeUsesBoundedFaceCenteredAxialPoints(testCase)
-            testCase.assumeTrue(~isempty(which('ccdesign')) && ...
-                license('test','Statistics_Toolbox'));
             plan=patworks.doe.design(doetest.processSchema(), ...
                 Family="central-composite",CenterPoints=2,Randomize=false);
             coded=plan.CodedRuns{:,:};
             testCase.verifyEqual(height(plan.PhysicalRuns),10);
             testCase.verifyLessThanOrEqual(abs(coded),1+1e-14);
             testCase.verifyEqual(sum(all(coded==0,2)),2);
+            testCase.verifyEqual(plan.Provenance.Engine,"native:central-composite:faced");
+            testCase.verifyEqual(plan.Provenance.Construction, ...
+                "2^2 factorial and 4 axial points, face centered");
         end
-        function boxBehnkenUsesTheInstalledStatisticsEngine(testCase)
-            testCase.assumeTrue(~isempty(which('bbdesign')) && ...
-                license('test','Statistics_Toolbox'));
+        function physicalCompositePointsSitOnTheDeclaredBounds(testCase)
+            plan=patworks.doe.design(doetest.processSchema(), ...
+                Family="central-composite",Randomize=false);
+            testCase.verifyEqual(plan.PhysicalRuns{:,:}, ...
+                [20 4;20 8;80 4;80 8;20 6;80 6;50 4;50 8],AbsTol=1e-12);
+        end
+        function boxBehnkenAddsCenterPointsToTheNativeDesign(testCase)
             schema=patworks.doe.FactorSchema(["A","B","C"], ...
                 Bounds=repmat([-1 1],3,1));
             plan=patworks.doe.design(schema,Family="box-behnken", ...
                 CenterPoints=1,Randomize=false);
             testCase.verifyEqual(height(plan.PhysicalRuns),13);
             testCase.verifyEqual(sum(all(plan.CodedRuns{:,:}==0,2)),1);
+            testCase.verifyEqual(plan.Provenance.Engine,"native:box-behnken");
+            testCase.verifyEqual(plan.Provenance.Construction, ...
+                "Box and Behnken (1960), Table 4, design 1: 3 blocks of 2 factors");
+        end
+        function classicFamiliesEqualTheReferenceThroughThePublicCall(testCase)
+            reference=doetest.classicReference();
+            for entry=reshape(reference.FractionalFactorial,1,[])
+                verifyStandardOrder(testCase,entry.Values,"fractional-factorial",entry.Generators);
+            end
+            for entry=reshape(reference.CentralComposite,1,[])
+                verifyStandardOrder(testCase,entry.Values,"central-composite");
+            end
+            for entry=reshape(reference.BoxBehnken,1,[])
+                verifyStandardOrder(testCase,entry.Values,"box-behnken");
+            end
+        end
+        function classicFamilyErrors(testCase)
+            two=doetest.processSchema();
+            testCase.verifyError(@() patworks.doe.design(two, ...
+                Family="fractional-factorial",Generators="a b ab"), ...
+                'patworks:doe:Generators');
+            testCase.verifyError(@() patworks.doe.design(two, ...
+                Family="fractional-factorial"),'patworks:doe:Generators');
+            testCase.verifyError(@() patworks.doe.design(two, ...
+                Family="box-behnken"),'patworks:doe:UnsupportedFamily');
+            testCase.verifyError(@() patworks.doe.design(patworks.doe.FactorSchema("A"), ...
+                Family="central-composite"),'patworks:doe:UnsupportedFamily');
+            mixed=patworks.doe.FactorSchema(["A","B","Catalyst"], ...
+                Types=["continuous","continuous","categorical"], ...
+                Bounds=[-1 1;-1 1;NaN NaN],Levels={[],[],["X","Y"]});
+            for family=["fractional-factorial","central-composite","box-behnken"]
+                testCase.verifyError(@() patworks.doe.design(mixed, ...
+                    Family=family,Generators="a b ab"), ...
+                    'patworks:doe:UnsupportedFamily',family);
+            end
+        end
+        function classicFamiliesDoNotCallTheStatisticsToolbox(testCase)
+            folder=fullfile(fileparts(fileparts(mfilename('fullpath'))),'+patworks','+doe');
+            listing=[dir(fullfile(folder,'design.m'));dir(fullfile(folder,'+internal','*.m'))];
+            testCase.assertGreaterThan(numel(listing),1);
+            for k=1:numel(listing)
+                calls=regexp(fileread(fullfile(listing(k).folder,listing(k).name)), ...
+                    '\<(fracfact|ccdesign|bbdesign)\s*\(','match');
+                testCase.verifyEmpty(calls,listing(k).name);
+            end
+        end
+        function classicFamiliesEqualTheInstalledToolbox(testCase)
+            testCase.assumeTrue(license('test','Statistics_Toolbox') && ...
+                ~isempty(which('fracfact')) && ~isempty(which('ccdesign')) && ...
+                ~isempty(which('bbdesign')), ...
+                "Statistics and Machine Learning Toolbox is not installed and licensed: parity is not checked.");
+            verifyStandardOrder(testCase,fracfact('a b c d abc bcd'), ...
+                "fractional-factorial","a b c d abc bcd");
+            verifyStandardOrder(testCase,ccdesign(3,'Type','faced','Fraction',0,'Center',0), ...
+                "central-composite");
+            for k=[3 6]
+                verifyStandardOrder(testCase,bbdesign(k,'Center',0),"box-behnken");
+            end
         end
         function dOptimalRetainsForcedRowsAndFitsTheRunBudget(testCase)
             testCase.assumeTrue(~isempty(which('candexch')) && ...
@@ -160,4 +256,16 @@ classdef DOEDesignTest < matlab.unittest.TestCase
             testCase.verifyFalse(plan.Provenance.GlobalOptimumCertified);
         end
     end
+end
+
+function verifyStandardOrder(testCase,expected,family,generators)
+    % The plan on -1..1 bounds holds the EXPECTED coded rows in their order.
+    if nargin<4, generators=""; end
+    [n,p]=size(expected);
+    schema=patworks.doe.FactorSchema("X"+(1:p),Bounds=repmat([-1 1],p,1));
+    plan=patworks.doe.design(schema,Family=family,Generators=generators,Randomize=false);
+    label=family+" "+generators+", "+p+" factors";
+    testCase.verifyEqual(plan.CodedRuns{:,:},expected,label,AbsTol=1e-14);
+    testCase.verifyEqual(plan.RunIDs,"RUN-"+compose("%06d",(1:n).'),label);
+    testCase.verifyEqual(plan.RunOrder,(1:n).',label);
 end
