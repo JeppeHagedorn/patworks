@@ -129,15 +129,11 @@ classdef Pipeline < patworks.Transformer
             end
             [X, ~, metadataIn] = patworks.internal.unwrapData(X, [], options.Metadata);
             [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
-            metaArgs = {};
-            if ~isempty(fieldnames(metadata))
-                metaArgs = {'Metadata', metadata};
+            modelInputs = {X};
+            if ~isempty(y)
+                modelInputs{end+1} = y;
             end
-            if isempty(y)
-                Y = finalStep.predict(X, metaArgs{:});
-            else
-                Y = finalStep.predict(X, y, metaArgs{:});
-            end
+            Y = patworks.internal.callWithMetadata(finalStep, 'predict', modelInputs, metadata);
         end
 
         function probabilities = predictProba(obj, X, options)
@@ -180,7 +176,8 @@ classdef Pipeline < patworks.Transformer
             %   DATA = DIAGNOSTICS(OBJ, X, Y, Metadata=M) transforms X through all
             %   intermediate steps and delegates to the final model's diagnostics.
             %   A final classifier ignores the labels Y: Residuals and Metrics
-            %   describe numeric responses only.
+            %   describe numeric responses only. A final model whose
+            %   diagnostics takes no responses (PCA, MCR) ignores Y too.
             %
             %   See also predict, score
             arguments
@@ -201,19 +198,23 @@ classdef Pipeline < patworks.Transformer
                 y = [];   % numeric responses are not class labels (as for the classifiers)
             end
             [Xt, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
-            metaArgs = {};
-            if ~isempty(fieldnames(metadata))
-                metaArgs = {'Metadata', metadata};
-            end
             if ismethod(finalStep, 'diagnostics')
-                if isempty(y)
-                    data = finalStep.diagnostics(Xt, metaArgs{:});
-                else
-                    data = patworks.internal.callWithMetadata( ...
-                        finalStep, 'diagnostics', {Xt, y}, metadata);
+                % Hand on what the model's diagnostics declares: models of
+                % the X block alone (PCA, MCR) take no responses, and
+                % linear regression, RobustPLS and others take no Metadata.
+                declared = patworks.internal.methodInputs(finalStep, 'diagnostics');
+                modelInputs = {Xt};
+                if ~isempty(y) && (declared.IsOpen || declared.NumPositional > 2)
+                    modelInputs{end+1} = y;
                 end
+                if ~declared.IsOpen && ~any(declared.Options == "Metadata")
+                    metadata = struct();
+                end
+                data = patworks.internal.callWithMetadata( ...
+                    finalStep, 'diagnostics', modelInputs, metadata);
             else
-                prediction = finalStep.predict(Xt, metaArgs{:});
+                prediction = patworks.internal.callWithMetadata( ...
+                    finalStep, 'predict', {Xt}, metadata);
                 data = struct('Predictions', {prediction}, 'Residuals', [], 'Metrics', []);
                 if ~isClassifier && ~isempty(y) && isnumeric(y) && isnumeric(prediction)
                     yMat = patworks.regression.internal.responseMatrix(y, size(prediction, 1), size(prediction, 2));
@@ -448,11 +449,7 @@ classdef Pipeline < patworks.Transformer
             end
             [X, ~, metadataIn] = patworks.internal.unwrapData(X, [], metadataIn);
             [X, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
-            metaArgs = {};
-            if ~isempty(fieldnames(metadata))
-                metaArgs = {'Metadata', metadata};
-            end
-            output = finalStep.(methodName)(X, metaArgs{:});
+            output = patworks.internal.callWithMetadata(finalStep, methodName, {X}, metadata);
         end
     end
 
@@ -522,6 +519,8 @@ function width = responseWidth(step)
         width = double(step.NumTargets);
     elseif isa(step, 'patworks.regression.CLS') || isa(step, 'patworks.regression.PACLS')
         width = double(step.NumComponents);
+    elseif isa(step, 'patworks.regression.SBC') || isa(step, 'patworks.regression.DomainInvariantPLS')
+        width = 1;
     end
     if ~(isscalar(width) && isnumeric(width))
         width = NaN;
