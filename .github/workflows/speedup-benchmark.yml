@@ -24,7 +24,7 @@ name: PATworks speed-up benchmark
 #     base64 -d | gunzip > speedup_reference.json
 # and compare its sha256sum with the one printed above it.
 #
-# A push to these branches also starts the ordinary test run (matlab.yml).
+# matlab.yml ignores these branches, so the ordinary tests do not run there.
 
 on:
   push:

@@ -1417,7 +1417,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:regression:IllConditionedSpectra` | error | *(built at run time)* | `patworks.regression.PACLS` |
 | `patworks:regression:InactiveConstraint` | error | Component masks require a concentration-constrained algorithm. | `patworks.regression.CLS` |
 | `patworks:regression:IndistinguishableMixtures` | error | The spectral contrasts cannot distinguish all closed mixture fractions. *(+1 other message)* | `patworks.regression.CLS` |
-| `patworks:regression:InfeasibleConstraints` | error | Fixed values violate nonnegativity. *(+3 other messages)* | `patworks.regression.internal.mixtureBlock` |
+| `patworks:regression:InfeasibleConstraints` | error | Fixed values violate closure. *(+3 other messages)* | `patworks.regression.internal.mixtureActiveSet`, `patworks.regression.internal.mixtureBlock` |
 | `patworks:regression:InsufficientChannels` | error | Effective spectral channels after baseline projection (%d) must exceed component count (%d). | `patworks.regression.bayesianCLS` |
 | `patworks:regression:InvalidAlgorithm` | error | Algorithm must be 1 ("ikpls1"), 2 ("ikpls2"), "simpls", or "dspls". | `patworks.regression.PLS` |
 | `patworks:regression:InvalidBlocks` | error | Supply a scalar structure of named spectral blocks. *(+1 other message)* | `patworks.regression.MultiBlockRegressor` |
@@ -1439,7 +1439,7 @@ build: 1386 identifiers (1350 errors, 38 warnings).
 | `patworks:regression:MixtureFractions` | error | Indirect IOT needs nonnegative component fractions summing to one on every row. *(+1 other message)* | `patworks.regression.CLS` |
 | `patworks:regression:MultipleResponses` | error | GradientBoosting fits one response; fit one model per response column. *(+1 other message)* | `patworks.regression.GradientBoosting`, `patworks.regression.RandomForest` |
 | `patworks:regression:NegativeFixedSpectra` | error | Fixed pure spectra violate requested spectrum nonnegativity. | `patworks.regression.CLS` |
-| `patworks:regression:NNLSConvergence` | error | The constrained least-squares inner active set exceeded MaxIterations. *(+1 other message)* | `patworks.regression.internal.mixtureBlock` |
+| `patworks:regression:NNLSConvergence` | error | The constrained least-squares inner active set exceeded MaxIterations. *(+1 other message)* | `patworks.regression.internal.mixtureActiveSet` |
 | `patworks:regression:NoiseCalibrationOnly` | error | Supply noise spectra without analyte-varying concentration targets. | `patworks.regression.SBC` |
 | `patworks:regression:NoiseRank` | error | Noise covariance must contain finite nonzero variation. *(+1 other message)* | `patworks.regression.SBC` |
 | `patworks:regression:NoiseSamples` | error | At least two noise spectra are required. | `patworks.regression.SBC` |

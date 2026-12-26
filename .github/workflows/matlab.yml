@@ -2,6 +2,13 @@ name: PATworks MATLAB
 
 on:
   push:
+    # These branches run speedup-benchmark.yml only. The tags filter keeps tag
+    # pushes: with a branch filter alone GitHub would ignore them.
+    branches-ignore:
+      - 'claude/speedup-fixture*'
+      - 'claude/speedup-benchmark*'
+    tags:
+      - '**'
   pull_request:
   workflow_dispatch:
     inputs:
