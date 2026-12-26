@@ -23,9 +23,12 @@ function result = assessSpectralPrecision(X,study,options)
     %                         with globally unique labels ("LabA-Day1"). A
     %                         Preparation ID under more than one Day or Lab,
     %                         or a Day ID under more than one Lab, is an
-    %                         error (NestedIdentity). A Preparation label
-    %                         reused in several materials denotes separate
-    %                         preparations, one per material; an equal Day,
+    %                         error (NestedIdentity), also when its rows
+    %                         are of different materials. A Preparation label
+    %                         reused in several materials on the same Day
+    %                         and in the same Lab denotes separate
+    %                         preparations, one per material (otherwise use
+    %                         labels such as "MaterialA-P1"); an equal Day,
     %                         Analyst, Instrument or Lab label is the same
     %                         day, analyst, instrument or lab in all of them
     %       Condition       - separate assessments, e.g. "static", "moving"
