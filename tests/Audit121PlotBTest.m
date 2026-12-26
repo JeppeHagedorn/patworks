@@ -96,6 +96,57 @@ classdef Audit121PlotBTest < matlab.unittest.TestCase
             testCase.verifyEqual(nnz(both.Data.Series == "Second search"), 6);
         end
 
+        function compareMatchesObjectsByValue(testCase)
+            % The label number of a filter is its order within one search.
+            lambdas = [1e2 1e4 1e6];
+            offsets = [0.2; 0; 0.1];
+            [main, scores] = filterSearch(lambdas, offsets);
+            [reordered, moved] = filterSearch(lambdas([3 1 2]), offsets([3 1 2]));
+            h = patworks.plot.candidates(main, Compare=reordered, Visible="off");
+            testCase.verifyEqual(h.Info.Labels, ...
+                ["WhittakerFilter"; "WhittakerFilter (2)"; "WhittakerFilter (3)"]);
+            testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
+            crosses = h.Data(h.Data.Series == "Second search", :);
+            testCase.verifyEqual(height(crosses), 9);
+            for c = 1:3
+                testCase.verifyEqual(crosses.Score(crosses.Candidate == c), scores(3*c-2:3*c));
+            end
+            testCase.verifyEqual(sort(moved), sort(scores));
+
+            % A filter that the second search lacks gets no crosses, also
+            % when its label occurs there for another filter.
+            subset = filterSearch(lambdas([2 3]), offsets([2 3]));
+            h = patworks.plot.candidates(main, Compare=subset, Visible="off");
+            testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
+            testCase.verifyEqual(unique(h.Data.Candidate(h.Data.Series == "Second search")), [2; 3]);
+            single = filterSearch(lambdas(3), offsets(3));
+            h = patworks.plot.candidates(main, Compare=single, Visible="off");
+            testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
+            testCase.verifyEqual(unique(h.Data.Candidate(h.Data.Series == "Second search")), 3);
+            other = filterSearch([1e8 1e4], [0.7; 0]);
+            h = patworks.plot.candidates(main, Compare=other, Visible="off");
+            testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
+            testCase.verifyEqual(unique(h.Data.Candidate(h.Data.Series == "Second search")), 2);
+            testCase.verifyError(@() patworks.plot.candidates(main, ...
+                Compare=filterSearch([1e8 1e9], [0; 0]), Visible="off"), 'patworks:plot:Compare');
+        end
+
+        function compareFallsBackToTheLabel(testCase)
+            % The second search names the setting differently: "5" and "9"
+            % match by their label.
+            main = cell(4, 1);
+            second = cell(4, 1);
+            for k = 1:4
+                window = 5 + 4*(k > 2);
+                main{k} = struct('Window', window, 'NumComponents', 2 - mod(k, 2));
+                second{5-k} = struct('Width', window, 'NumComponents', 2 - mod(k, 2));
+            end
+            h = patworks.plot.candidates(handMade(main, [0.4; 0.3; 0.6; 0.5], 2), ...
+                Compare=handMade(second, [0.5; 0.6; 0.3; 0.4], 3), Visible="off");
+            testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
+            testCase.verifyEqual(nnz(h.Data.Series == "Second search"), 4);
+        end
+
         %% The chosen setting of a tolerance search
         function toleranceChoiceIsMarkedOnItsSetting(testCase)
             % SNV has its best score 0.30 with 7 LV; the search chose 4 LV
@@ -269,6 +320,22 @@ function result = handMade(parameters, scores, best)
     results = table(scores, repmat("passed", numel(scores), 1), parameters(:), ...
         'VariableNames', {'MeanScore', 'Status', 'Parameters'});
     result = struct('Results', results, 'BestIndex', best, 'Scoring', "rmse");
+end
+
+function [result, scores] = filterSearch(lambdas, offsets)
+    % Whittaker filters with these LAMBDAS and 1 to 3 LV; the scores of each
+    % filter are 0.5, 0.4 and 0.3 plus its offset.
+    settings = cell(3*numel(lambdas), 1);
+    scores = zeros(3*numel(lambdas), 1);
+    for k = 1:numel(settings)
+        f = ceil(k/3);
+        a = mod(k - 1, 3) + 1;
+        settings{k} = struct('Preprocessing', ...
+            patworks.preprocessing.WhittakerFilter(Lambda=lambdas(f)), 'NumComponents', a);
+        scores(k) = 0.6 - 0.1*a + offsets(f);
+    end
+    [~, best] = min(scores);
+    result = handMade(settings, scores, best);
 end
 
 function result = toleranceSearch()
