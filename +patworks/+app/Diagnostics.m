@@ -74,7 +74,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %       StepNames    - one name per step of FITTED, used by summary
     %                      (default: the class names)
     %       Recipe       - the unfitted preprocessing Pipeline of FITTED
-    %                      (needed to cross-validate a Pipeline with steps)
+    %                      (needed to cross-validate a Pipeline with steps;
+    %                      with other settings than the fitted steps the
+    %                      window says so and does not cross-validate)
     %       Splits       - makeSplits struct over the calibration rows
     %                      (default: the shared default design)
     %       Model        - the unfitted model to cross-validate (default:
@@ -2067,22 +2069,26 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     "model as Model= to cross-validate it.";
                 return
             end
-            prefix = 0;
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                prefix = numel(obj.Fitted.Steps) - 1;
-            end
+            fittedSteps = patworks.diagnostics.internal.modelSteps(obj.Fitted);   % nested Pipelines too
+            fittedSteps = fittedSteps(1:end-1);
+            prefix = numel(fittedSteps);
             if prefix > 0 && isempty(obj.Recipe)
                 obj.TemplateReason = "The fitted Pipeline has preprocessing steps: pass its unfitted " + ...
                     "recipe as Recipe= (or the unfitted model as Model=) to cross-validate it.";
                 return
             end
             if ~isempty(obj.Recipe)
-                steps = obj.Recipe.Steps;
-                fittedSteps = obj.Fitted.Steps(1:prefix);
+                steps = patworks.diagnostics.internal.modelSteps(obj.Recipe);
                 if numel(steps) ~= prefix || ~isequal(cellfun(@class, steps, 'UniformOutput', false), ...
                         cellfun(@class, fittedSteps, 'UniformOutput', false))
                     error('patworks:app:RecipeMismatch', ...
                         'Recipe must hold the unfitted steps of the fitted Pipeline (%d steps).', prefix);
+                end
+                other = obj.otherRecipeSetting(steps, fittedSteps);
+                if other ~= ""
+                    obj.TemplateReason = "The Recipe is not the one the model was fitted with (" + other + ...
+                        "): pass that recipe (or the unfitted model as Model=) to cross-validate it.";
+                    return
                 end
             end
             % Every constructor option of the fitted model, not only those the
@@ -2106,6 +2112,41 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 text = "patworks.Pipeline([recipe.Steps, {" + text + "}])";
             end
             obj.TemplateText = text;
+        end
+
+        function text = otherRecipeSetting(obj, steps, fittedSteps)
+            % The first setting of the recipe that is not the one of the
+            % fitted step ("step 1, SavGol: another Window"), "" when every
+            % one is. Some steps store what they learn in the property of an
+            % option (PQN.Reference): such a property changes when the recipe
+            % is fitted on the calibration rows, and is not a setting. The
+            % recipe is only fitted when a property differs. How a step is
+            % computed (NJobs, MaxMemoryMB) does not change the model.
+            text = "";
+            learned = {};
+            for k = 1:numel(steps)
+                [~, ~, ~, names] = patworks.plot.internal.stepSettings(steps{k});
+                for name = names(~ismember(names, ["NJobs", "MaxMemoryMB"]))
+                    given = steps{k}.(name);
+                    if sameSetting(given, fittedSteps{k}.(name))
+                        continue
+                    end
+                    if isempty(learned)
+                        try
+                            [cal, y] = obj.calibration();
+                            refitted = fit(obj.Recipe, cal, y);
+                        catch
+                            return   % the cross-validation stops on the same problem and names it
+                        end
+                        learned = patworks.diagnostics.internal.modelSteps(refitted);
+                    end
+                    if sameSetting(given, learned{k}.(name))
+                        text = "step " + k + ", " + regexprep(string(class(steps{k})), '^.*\.', '') + ...
+                            ": another " + name;
+                        return
+                    end
+                end
+            end
         end
 
         function state = startState(obj)
@@ -5529,6 +5570,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 end
 
 % ---- local functions -----------------------------------------------------
+
+function tf = sameSetting(a, b)
+    % isequaln, with function handles compared by their text.
+    if isa(a, 'function_handle') && isa(b, 'function_handle')
+        tf = strcmp(func2str(a), func2str(b));
+    else
+        tf = isequaln(a, b);
+    end
+end
 
 function tip = whyOff(reason, tip)
     % The tooltip of a control: what it does, or why it is off.

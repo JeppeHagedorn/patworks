@@ -623,6 +623,46 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             end
         end
 
+        function anotherRecipeThanTheFittedOneIsNotCrossValidated(testCase)
+            % The recipe is refitted in every fold, so its settings must be
+            % those of the fitted steps; the window says which one is not.
+            d = beerPLS();
+            cal = d.role("calibration");
+            y = cal.Y(:, 1);
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=5);
+            recipeOf = @(window) patworks.Pipeline({patworks.preprocessing.PQN(), ...
+                patworks.preprocessing.SavGol(Window=window, PolyOrder=2)});
+            pls = patworks.regression.PLS(NumComponents=3);
+            given = patworks.Pipeline([recipeOf(11).Steps, {pls}]);
+            fitted = fit(given, cal, y);
+            app = testCase.launch(fitted, d, Recipe=recipeOf(15), Splits=splits);
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:NoCV');
+            button = control(app, 'RunCV');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(button.Tooltip), "step 2, SavGol: another Window");
+            testCase.verifyEmpty(app.result().CV);
+            % The fitted recipe is taken, although PQN has learned its Reference.
+            testCase.assertNotEmpty(fitted.Steps{1}.Reference);
+            app = testCase.launch(fitted, d, Recipe=recipeOf(11), Splits=splits);
+            app.runCrossValidation();
+            expected = patworks.modelSelection.crossValidate(given, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyTrue(isequaln(app.result().CV, expected));
+            % The steps of a nested Pipeline are steps of the model as well.
+            snv = patworks.Pipeline({patworks.preprocessing.SNV()});
+            nested = patworks.Pipeline({patworks.Pipeline([snv.Steps, {pls}])});
+            fitted = fit(nested, cal, y);
+            app = testCase.launch(fitted, d, Splits=splits);
+            testCase.verifyError(@() app.runCrossValidation(), 'patworks:app:NoCV');
+            app = testCase.launch(fitted, d, Recipe=snv, Splits=splits);
+            app.runCrossValidation();
+            expected = patworks.modelSelection.crossValidate(nested, cal, y, Splits=splits, Scoring="rmse", NJobs=1);
+            testCase.verifyEqual(app.result().CV.OutOfFoldPredictions, expected.OutOfFoldPredictions, RelTol=1e-12);
+            % A model without steps has no recipe.
+            bare = fit(pls, cal, y);
+            testCase.verifyError(@() patworks.app.Diagnostics(bare, d, Recipe=snv, Visible="off"), ...
+                'patworks:app:RecipeMismatch');
+        end
+
         function aSchemaFirstPipelineHasEveryView(testCase)
             % A leading FeatureSchema fitted on data with axis units
             % requires them again: every view and explanation gets them. On
