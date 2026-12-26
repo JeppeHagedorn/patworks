@@ -128,16 +128,22 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
 
     % ---- Nested traversal helpers (clean lexical access to leaf accumulators) ----
     function traverseStatelessSubtree(u, uX, uMeta, uSupport)
-        if ismember(u, uniqueLeafNodes)
-            uFolds = sliceStatelessFolds(uX, uMeta, splits, cfg);
-            evalLeafNode(u, uX, u, uMeta, uSupport, uFolds);
-        end
         ch = setdiff(plan.Children{u}, excluded, 'stable');
-        if isempty(ch)
-            return
+        statelessCh = zeros(1, 0);
+        depCh = zeros(1, 0);
+        if ~isempty(ch)
+            hoisted = plan.NodePrefixStateless(ch);
+            statelessCh = ch(hoisted);
+            depCh = ch(~hoisted);
         end
-        statelessCh = ch(plan.NodePrefixStateless(ch));
-        depCh = ch(~plan.NodePrefixStateless(ch));
+
+        % The leaf and the sample-dependent children read the same fold
+        % rows: they are cut once, and released before the row-wise
+        % children (which cut their own) are visited.
+        isLeaf = ismember(u, uniqueLeafNodes);
+        if isLeaf || ~isempty(depCh)
+            evaluateOnFolds(u, uX, uMeta, uSupport, isLeaf, depCh);
+        end
 
         for c = statelessCh
             step = getStepPrototype(c, plan);
@@ -148,12 +154,15 @@ function unitOut = evaluateScreeningUnit(unitIdx, plan, X, y, splits, components
                 recordSubtreeFailure(c, problem);
             end
         end
+    end
 
-        if ~isempty(depCh)
-            uFolds = sliceStatelessFolds(uX, uMeta, splits, cfg);
-            for c = depCh
-                traverseDependentSubtree(c, uX, uMeta, uSupport, uFolds);
-            end
+    function evaluateOnFolds(u, uX, uMeta, uSupport, isLeaf, depCh)
+        uFolds = sliceStatelessFolds(uX, uMeta, splits, cfg);
+        if isLeaf
+            evalLeafNode(u, uX, u, uMeta, uSupport, uFolds);
+        end
+        for c = depCh
+            traverseDependentSubtree(c, uX, uMeta, uSupport, uFolds);
         end
     end
 
