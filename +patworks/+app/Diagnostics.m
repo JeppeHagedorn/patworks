@@ -79,7 +79,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                      (default: the shared default design)
     %       Model        - the unfitted model to cross-validate (default:
     %                      Recipe + the catalogue estimator with the fitted
-    %                      settings)
+    %                      settings, its KernelScale included when it was
+    %                      given as a number)
     %       Axis         - with a matrix X only: one coordinate per variable
     %       VariableName, FittedName, YName - names in the generated code
     %                      (default: the names of the variables you passed,
@@ -324,6 +325,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % computing the sample table, and building the controls (the first
         % draw is the "opened" row of Timings). Diagnostic only.
         OpenSeconds = struct('Inputs', NaN, 'Table', NaN, 'Controls', NaN)
+        BandDraws (1,1) double = 0            % Times the model-input spectra of every row were drawn (tests)
     end
 
     properties (Access = private)
@@ -360,7 +362,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         Classes = strings(1, 0)               % Fitted classes (as text)
         ClassesRaw = []                       % Fitted classes, original type
         Truth = []                            % Class labels of the rows (string), classifiers
-        Meta = struct()                       % struct("XAxis", D.Axis)
+        Meta = struct()                       % Axis metadata of Data: XAxis and, with units, XAxisUnits
         Triage = []                           % containers.Map: method|response -> struct(Table, Limits)
         Support = []                          % sampleDiagnosticsSupport of the model
         Generic = []                          % Table of a model without sampleDiagnostics
@@ -375,7 +377,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         UI = struct()
         Form = []
         Side = struct('Handle', {}, 'Height', {}, 'Shown', {})   % Sidebar rows in order (layoutSidebar)
-        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'Table', "")
+        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'DrillBase', "", 'Table', "")
         Bundled (1,1) logical = false
         StepNames = strings(1, 0)             % StepNames= (one per Pipeline step), or none
     end
@@ -384,8 +386,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         % Version of the numerics behind the cached tables (part of the
         % Restore's InputStamp): 2 = stable components in every rank-
         % deficient PLS statistic and the effective robust orthogonal
-        % cutoff (after 841d343).
-        NumericsVersion = 2
+        % cutoff (after 841d343); 3 = the explanations get the axis units
+        % with the axis (their Provenance lists both), and the refit
+        % Cook's distance is that of the stable components.
+        NumericsVersion = 3
         MapKinds = ["williams", "t2q", "cooks", "scores", "simca", "alphas", "weights", "neighbors", ...
             "qresidual", "free"]
         MapLabels = ["Leverage vs studentized residual", "T² vs Q", "Cook's distance", ...
@@ -1905,7 +1909,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 obj.Keys = patworks.app.internal.SampleSelection(string(obj.Original.SampleID), ...
                     Kept=find(obj.CurationIn.keepRows(obj.Original)));
             end
-            obj.Meta = struct('XAxis', data.Axis);
+            % The axis with its units, as sampleDiagnostics passes them (a
+            % leading FeatureSchema fitted with units requires both).
+            obj.Meta = rmfield(data.metadata(), 'SampleIDs');
             if obj.TaskName == "classification"
                 if ~data.hasClassLabels()
                     error('patworks:app:NoClassLabels', ...
@@ -2096,8 +2102,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     "unfitted model as Model=.";
                 return
             end
-            estimator = C.build(entry, tuning, settings);
-            text = C.constructorText(entry, C.literal(tuning), settings);
+            % A second tuning parameter given as a number (KernelScale) is
+            % part of the fitted model; "auto" is chosen again in each fold.
+            second = {};
+            secondText = {};
+            if C.hasTuning2(entry, settings) && isprop(obj.Final, entry.Tuning2.Name)
+                value = obj.Final.(entry.Tuning2.Name);
+                if isnumeric(value) && isscalar(value) && isfinite(value)
+                    second = {double(value)};
+                    secondText = {C.literal(double(value))};
+                end
+            end
+            estimator = C.build(entry, tuning, settings, second{:});
+            text = C.constructorText(entry, C.literal(tuning), settings, secondText{:});
             if isempty(obj.Recipe)
                 if isa(obj.Fitted, 'patworks.Pipeline')
                     obj.Template = patworks.Pipeline({estimator});
@@ -2825,15 +2842,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             T = base.Table;
             L = base.Limits;
             calRows = find(T.Training);
-            D = obj.Data;
-            X = D.X(calRows, :);
+            X = obj.Data.X(calRows, :);
             Y = obj.triageData().Y(calRows, :);
-            % The metadata sampleDiagnostics passes: the axis fields of D.
-            meta = struct();
-            dataMeta = D.metadata();
-            for name = setdiff(fieldnames(dataMeta), {'SampleIDs'}).'
-                meta.(name{1}) = dataMeta.(name{1});
-            end
             response = obj.triageResponse(candidate);
             key = obj.triageKey(candidate);
             count = numel(calRows);
@@ -2856,9 +2866,18 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 obj.setStatus(sprintf('Cook''s distance (refit): deleted row %d of %d …', k, count));
                 drawnow limitrate;
-                influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=meta, ...
+                influence = patworks.diagnostics.regressionInfluence(obj.Fitted, X, Y, Metadata=obj.Meta, ...
                     Method="refit", NJobs=1, RefitRows=k);
-                cook(k) = influence.CooksDistance(k, response, end);
+                % A PLS with fewer stable components than asked: the count
+                % sampleDiagnostics reads (the longer path is NaN).
+                page = numel(influence.ComponentCounts);
+                if ~influence.ValidComponents(end)
+                    match = find(double(influence.ComponentCounts) == L.StableComponents, 1);
+                    if ~isempty(match)
+                        page = match;
+                    end
+                end
+                cook(k) = influence.CooksDistance(k, response, page);
                 finished(k) = true;
                 obj.Cache.Refit = struct('Key', key, 'Cook', cook, 'Finished', finished);
                 if ~isempty(obj.ProgressFcn)
@@ -3311,7 +3330,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             lines = ["% Explanations (patworks.explain) over " + numel(groups) + ...
                 " contiguous axis groups", ...
-                "meta = struct(""XAxis"", " + D + ".Axis);", ...
+                "meta = rmfield(" + D + ".metadata(), ""SampleIDs"");   % the axis and its units", ...
                 "groups = {" + strjoin(parts, ", ") + "};", ...
                 "groupNames = [""" + strjoin(names, """ """) + """];"];
             target = "";
@@ -4077,7 +4096,14 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             row = obj.State.Selected;
             selection = obj.State.Selection;
-            reasonKey = strjoin(string(selection.'), ",");
+            % What the reason box is filled from: the selection, the table
+            % (Cook's method; the class of a PLS-DA) and the flag reason.
+            flaggedAs = "";
+            if row > 0
+                flaggedAs = strjoin(obj.State.FlagReasons(obj.State.FlagRows == row).', "");
+            end
+            reasonKey = strjoin(string(selection.'), ",") + "|" + obj.State.Method + "|" + ...
+                obj.State.ClassIndex + "|" + flaggedAs;
             if numel(selection) > 1
                 % Several: the reason box is empty (each flag gets its own
                 % statistics) unless something is typed in it.
@@ -4101,8 +4127,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             if ~isfield(obj.Drawn, 'ReasonKey') || obj.Drawn.ReasonKey ~= reasonKey
                 % The box is filled anew, except when the selection only
-                % grew and the box holds text the user typed (not the text
-                % filled in here): that reason is kept for every sample.
+                % grew or stayed and the box holds text the user typed (not
+                % the text filled in here): that reason is kept for every
+                % sample.
                 typed = string(obj.UI.Reason.Value);
                 auto = "";
                 previous = zeros(0, 1);
@@ -4707,37 +4734,50 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             kind = obj.DrillKind;
             row = obj.State.Selected;
             reason = obj.Available.(kind);
-            key = kind + "|" + row + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
+            % What the plot shows besides the selection, then the selection.
+            base = kind + "|" + obj.Component + "|" + obj.State.ClassIndex + "|" + ...
                 string(obj.importanceKey(obj.State)) + "|" + obj.State.Importance + "|" + ...
                 string(obj.effectsKey(obj.State)) + "|" + obj.State.Effects + "|" + ...
+                string(obj.shapleyKey(obj.State, 0)) + "|" + ...   % every setting of the Shapley values
                 strjoin(string(obj.State.ShapleyRows.'), ",");
             if kind == "qq"
-                key = key + "|" + strjoin(string(obj.State.Selection.'), ",") + "|" + obj.State.Method;
-            elseif kind == "spectra"
-                key = key + "|" + strjoin(string(obj.State.Selection.'), ",");
+                base = base + "|" + obj.State.Method;
             elseif kind == "inner"
-                key = key + "|" + obj.YScoreMode;
+                base = base + "|" + obj.YScoreMode;
+            end
+            key = base + "|" + row;
+            if ismember(kind, ["qq", "spectra"])
+                key = key + "|" + strjoin(string(obj.State.Selection.'), ",");
             end
             if key == obj.Drawn.Drill
                 return
             end
+            % The model-input views draw every spectrum once; another
+            % selection then changes the selected spectra only.
+            selectionOnly = reason == "" && ismember(kind, ["spectrum", "spectra"]) && ...
+                base == obj.Drawn.DrillBase && string(g.Prompt.Visible) == "off";
             obj.Drawn.Drill = key;
-            clearDrill(g);
+            obj.Drawn.DrillBase = base;
             ax = g.Axes;
-            g.Header.setTitle(obj.DrillLabels(obj.DrillKinds == kind));
-            g.Header.setInfo(" ");
-            if reason == ""
-                try
-                    reason = obj.fillDrill(kind, row);
-                catch problem
-                    reason = "Not available: " + string(problem.message);
-                end
-            end
-            if reason ~= ""
+            if selectionOnly
+                obj.fillDrillSelection(kind, row);
+            else
                 clearDrill(g);
-                g.Prompt.String = reason;
-                g.Prompt.Visible = 'on';
-                g.Header.setInfo(' ');
+                g.Header.setTitle(obj.DrillLabels(obj.DrillKinds == kind));
+                g.Header.setInfo(" ");
+                if reason == ""
+                    try
+                        reason = obj.fillDrill(kind, row);
+                    catch problem
+                        reason = "Not available: " + string(problem.message);
+                    end
+                end
+                if reason ~= ""
+                    clearDrill(g);
+                    g.Prompt.String = reason;
+                    g.Prompt.Visible = 'on';
+                    g.Header.setInfo(' ');
+                end
             end
             visible = drillLines(g);
             shown = visible(arrayfun(@(h) ~all(isnan(h.YData)), visible) & ...
@@ -4759,6 +4799,37 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 g.Legend.Visible = 'on';
                 placeDrillLegend(g.Legend, ax);
             end
+        end
+
+        function fillDrillSelection(obj, kind, row)
+            % The selected spectra of the model-input views, or nothing.
+            g = obj.Graphics;
+            input = obj.modelInput();
+            if kind == "spectrum"
+                target = g.Main;
+                rows = row(row > 0);
+                name = "";
+                if ~isempty(rows)
+                    name = obj.Keys.label(rows);
+                end
+            else
+                target = g.Highlight;
+                rows = obj.State.Selection;
+                name = "Selected · " + numel(rows);
+                if isscalar(rows)
+                    name = "Selected · " + obj.Keys.label(rows);
+                end
+            end
+            if isempty(rows)
+                set(target, 'XData', NaN, 'YData', NaN, 'DisplayName', '');
+                return
+            end
+            xs = input.Axis;
+            ys = input.X(rows, :);
+            if kind == "spectra"
+                [xs, ys] = stack(xs, ys);
+            end
+            set(target, 'XData', xs, 'YData', ys, 'DisplayName', char(name));
         end
 
         function reason = fillDrill(obj, kind, row)
@@ -4935,10 +5006,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     set(g.Band, 'XData', xs, 'YData', ys, 'DisplayName', ...
                         sprintf('Calibration rows (%d, every one)', size(calX, 1)));
                     set(g.Mean, 'XData', input.Axis, 'YData', mean(calX, 1), 'DisplayName', 'Calibration mean');
-                    if row > 0
-                        set(g.Main, 'XData', input.Axis, 'YData', X(row, :), ...
-                            'DisplayName', char(obj.Keys.label(row)));
-                    end
+                    obj.fillDrillSelection(kind, row);
+                    obj.BandDraws = obj.BandDraws + 1;
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Model input";
                     g.Header.setInfo("The spectra as the model sees them (after its preprocessing)");
@@ -5065,15 +5134,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                             set(bands(k), 'XData', xs, 'YData', ys, 'DisplayName', char(obj.cohortText(rows)));
                         end
                     end
-                    selection = obj.State.Selection;
-                    if ~isempty(selection)
-                        [xs, ys] = stack(input.Axis, input.X(selection, :));
-                        name = "Selected · " + numel(selection);
-                        if isscalar(selection)
-                            name = "Selected · " + obj.Keys.label(selection);
-                        end
-                        set(g.Highlight, 'XData', xs, 'YData', ys, 'DisplayName', char(name));
-                    end
+                    obj.fillDrillSelection(kind, row);
+                    obj.BandDraws = obj.BandDraws + 1;
                     ax.XLabel.String = obj.axisLabel(true);
                     ax.YLabel.String = "Model input";
                     g.Header.setInfo("Every row as the model sees it (after its preprocessing): calibration " + ...
