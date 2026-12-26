@@ -3,20 +3,12 @@ function [coefficients, numericalRank] = linearSolve(A, B)
     %   Z = linearSolve(A,B) returns minimum-norm least squares solutions.
     %   [Z,R] also returns the retained numerical rank.
     %
-    %   See also svd, pinv
-    [U, S, V] = svd(A, 'econ');
-    singular = diag(S);
-    if isempty(singular)
-        numericalRank = 0;
-        coefficients = zeros(size(A, 2), size(B, 2));
-        return
-    end
-    tolerance = max(size(A)) * eps(max(singular));
-    numericalRank = nnz(singular > tolerance);
+    %   See also linearFactors, svd, pinv
+    factors = patworks.regression.internal.linearFactors(A);
+    numericalRank = factors.Rank;
     if numericalRank == 0
         coefficients = zeros(size(A, 2), size(B, 2));
         return
     end
-    retained = 1:numericalRank;
-    coefficients = V(:, retained) * ((U(:, retained).' * B) ./ singular(retained));
+    coefficients = factors.V * ((factors.U.' * B) ./ factors.Singular);
 end
