@@ -114,6 +114,37 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(after.predictResiduals(probe),before.predictResiduals(probe),AbsTol=1e-10);
             testCase.verifyFalse(ismethod(model,'predictAllComponents'));
         end
+        function rotatedDiagnosticsInAPipelineIgnoreLabelsAndMetadata(testCase)
+            % A pipeline passes responses, labels and metadata on. Q and T2
+            % of the rotated model are those of the unrotated scores,
+            % computed here from the scores and their covariance.
+            X=pcaFixture();y=X(:,1)-.3*X(:,3);
+            labels=repmat("low",numel(y),1);labels(y>median(y))="high";
+            snv=patworks.preprocessing.SNV().fit(X);
+            Z=snv.transform(X);
+            bases={patworks.regression.PLS(NumComponents=2).fit(Z,y), ...
+                patworks.regression.PCR(NumComponents=2).fit(Z,y), ...
+                patworks.classification.PLSDA(NumComponents=2).fit(Z,labels)};
+            given={y,y,labels};
+            R=[cos(.6) -sin(.6);sin(.6) cos(.6)];
+            metadata=struct('XAxis',1100:10:1150);
+            for k=1:numel(bases)
+                name=string(class(bases{k}));
+                rotated=patworks.decomposition.RotatedPredictor(bases{k},R);
+                model=patworks.Pipeline.fromFittedSteps({snv,rotated});
+                expected=diagnostics(model,X);
+                T=bases{k}.XScores;
+                testCase.verifyEqual(expected.HotellingT2,sum((T/cov(T)).*T,2),name,AbsTol=1e-9);
+                residual=Z-rotated.inverseTransform(T*R);
+                testCase.verifyEqual(expected.QResiduals,sum(residual.^2,2),name,AbsTol=1e-12);
+                testCase.verifyTrue(isequaln(diagnostics(model,X,given{k}),expected),name);
+                testCase.verifyTrue(isequaln(diagnostics(model,X,Metadata=metadata),expected),name);
+                testCase.verifyTrue(isequaln( ...
+                    diagnostics(model,X,given{k},Metadata=metadata),expected),name);
+                testCase.verifyTrue(isequaln( ...
+                    diagnostics(rotated,Z,given{k},Metadata=metadata),expected),name);
+            end
+        end
         function rotatedPcrPreservesCalibrationRegressionAndReconstruction(testCase)
             X=pcaFixture();y=X(:,1)-.3*X(:,3);
             base=patworks.regression.PCR(NumComponents=2).fit(X,y);

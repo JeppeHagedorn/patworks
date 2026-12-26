@@ -25,8 +25,8 @@ classdef RotatedPredictor
     %
     %   Methods: predict (BaseModel predictions; Metadata=M passed on),
     %   score(X,Y,SampleWeights=W), transform (rotated scores), inverseTransform,
-    %   diagnostics(X) (QResiduals, HotellingT2). fit errors: refit BASE and
-    %   rotate again.
+    %   diagnostics(X) (QResiduals, HotellingT2; Y and Metadata=M are accepted
+    %   and ignored). fit errors: refit BASE and rotate again.
     %
     %   References:
     %       Kaiser, H.F. (1958). The varimax criterion for analytic rotation in
@@ -240,8 +240,16 @@ classdef RotatedPredictor
             end
         end
 
-        function data = diagnostics(obj, X)
+        function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return unchanged Q and covariance-correct score T2
+            %   Responses or labels Y and Metadata=M are accepted (as from a
+            %   Pipeline) and ignored: Q and T2 describe the X block only.
+            arguments
+                obj
+                X
+                y = [] %#ok<INUSA>
+                options.Metadata (1,1) {mustBeA(options.Metadata, 'struct')} = struct() %#ok<INUSA>
+            end
             X = patworks.internal.unwrapData(X);
             data = patworks.decomposition.internal.latentDiagnostics(obj, X);
         end
