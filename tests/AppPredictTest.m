@@ -250,6 +250,21 @@ classdef AppPredictTest < matlab.unittest.TestCase
                 'State', struct(), 'Fields', struct()), Visible="off"), 'patworks:app:RestoreWindow');
         end
 
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a row number: on other new rows it would
+            % ring another sample, so only the same inputs take it back.
+            [cal, newData, fitted] = beerNew();
+            first = testCase.launch(fitted, newData, Calibration=cal);
+            first.setConfidence(0.99);
+            first.highlightSample(5);
+            restore = first.result().Restore;
+            other = testCase.launch(fitted, newData.rows([1, 3:newData.NumSamples]), Calibration=cal, ...
+                Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.Confidence, 0.99);
+            testCase.verifyEqual(other.Highlighted, 0);
+        end
+
         function infoLinesStayClearOfTheAxesToolbar(testCase)
             % Each plot's info line is TileHeader text broken at its " · "
             % separators into lines of at most 30 characters (about half a

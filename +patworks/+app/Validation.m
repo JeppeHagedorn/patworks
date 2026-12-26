@@ -155,7 +155,8 @@ classdef Validation < patworks.app.internal.AppWindow
     %       showEvidence(APP, NAME)         - the assessment table shown
     %                                         ("TestedLevels", "Criteria", ...)
     %       writeReport(APP, KIND, FOLDER)  - write a report: "validation"
-    %                                         (CV), "model" (PLS only),
+    %                                         (CV), "model" (PLS with one
+    %                                         response only),
     %                                         "comparison" or
     %                                         "methodPerformance" into the
     %                                         new or empty FOLDER
@@ -766,7 +767,8 @@ classdef Validation < patworks.app.internal.AppWindow
             %       "validation"        - writeValidationReport of CV
             %       "model"             - writeModelReport of the fitted model
             %                             with the calibration rows and the
-            %                             cohort as its test set (PLS only)
+            %                             cohort as its test set (a PLS with
+            %                             one response only)
             %       "comparison"        - writePairedModelReport of the
             %                             comparison with Baseline
             %       "methodPerformance" - writeMethodPerformanceReport of the
@@ -867,8 +869,8 @@ classdef Validation < patworks.app.internal.AppWindow
             assessed = obj.assessmentFor(state, false);
             value = struct('Statistics', obj.StatisticsTable, 'ClassReports', [], ...
                 'Predictions', obj.predictionTable(), ...
-                'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], ...
-                'Reports', obj.Reports);
+                'TestPredicted', {testPredicted}, 'Comparison', [], 'Assessment', [], ...
+                'Reports', obj.Reports);   % wrapped: a classifier fitted on a cellstr predicts a cell array
             value.ClassReports = obj.ClassReportTable;
             value.Comparison = compared.Value;
             value.Assessment = assessed.Value;
@@ -1076,7 +1078,8 @@ classdef Validation < patworks.app.internal.AppWindow
             if isfield(fields, 'ResidualAxis') && ismember(string(fields.ResidualAxis), ["reference", "sample"])
                 obj.ResidualAxis = string(fields.ResidualAxis);
             end
-            if isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
+            % The marked row is a row number: it names the same sample only on the same inputs.
+            if sameInput && isfield(fields, 'Highlighted') && isnumeric(fields.Highlighted) && ...
                     isscalar(fields.Highlighted) && fields.Highlighted >= 0 && ...
                     fields.Highlighted <= numel(obj.IsCal) && fields.Highlighted == fix(fields.Highlighted)
                 obj.Highlighted = fields.Highlighted;
@@ -1549,13 +1552,19 @@ classdef Validation < patworks.app.internal.AppWindow
             % The model Compare pairs with this one: the held model, else
             % Baseline= (Model [] when there is none). Key names its
             % predictions and comparisons in the caches ("" = Baseline=, so
-            % the caches of a Restore made before holding stay valid).
+            % the caches of a Restore made before holding stay valid); with
+            % the held CV a comparison tests, so that this model held with
+            % another CV is another baseline.
             if isfield(state, 'Held') && ~isempty(state.Held)
                 cv = [];
+                key = "held:" + state.Held.Stamp;
                 if obj.Task == "classification" && ~isempty(obj.CV)
                     cv = state.Held.CV;
+                    if ~isempty(cv) && isfield(state.Held, 'CVStamp')
+                        key = key + "|" + state.Held.CVStamp;
+                    end
                 end
-                base = struct('Model', state.Held.Model, 'CV', cv, 'Key', "held:" + state.Held.Stamp, ...
+                base = struct('Model', state.Held.Model, 'CV', cv, 'Key', key, ...
                     'IsHeld', true, 'Word', "held model");
             else
                 base = struct('Model', obj.Baseline, 'CV', obj.BaselineCV, 'Key', "", ...
@@ -1611,14 +1620,16 @@ classdef Validation < patworks.app.internal.AppWindow
             W = patworks.app.internal.WindowInput;
             cv = [];
             cvName = "";
+            cvStamp = "";
             if obj.Task == "classification" && ~isempty(obj.CV)
                 cv = obj.CV;
+                cvStamp = patworks.app.internal.AppWindow.fingerprint(cv);
                 cvName = W.codeName(obj.Names.CV, "cv");
             end
             held = struct('Model', obj.Fitted, 'Name', W.codeName(obj.Names.Fitted, "fitted"), ...
                 'CV', cv, 'CVName', cvName, 'Label', obj.modelLabel(), 'Task', obj.Task, ...
                 'Data', obj.dataStamp(), ...
-                'Stamp', obj.fittedStamp());
+                'Stamp', obj.fittedStamp(), 'CVStamp', cvStamp);
         end
 
         function checkRestoredHeld(obj, restore)
@@ -2125,6 +2136,11 @@ classdef Validation < patworks.app.internal.AppWindow
                     if ~obj.IsPLS
                         [available, why] = deal(false, ...
                             "writeModelReport documents a PLS regression model (or a Pipeline ending in PLS) only.");
+                    elseif size(obj.Predicted, 2) > 1
+                        [available, why] = deal(false, sprintf(['the model predicts %d responses and the window ' ...
+                            'validates one (Response=%d); writeModelReport documents all of them: call ' ...
+                            'patworks.validation.writeModelReport(fitted, X, Y, ...) with every response.'], ...
+                            size(obj.Predicted, 2), obj.ResponseIndex));
                     end
                 case "comparison"
                     if classifier
@@ -2167,7 +2183,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 case "model"
                     y = obj.YRef;
                     if obj.InputKind == "data"
-                        args = {'Metadata', struct("XAxis", obj.Data.Axis)};
+                        % The axis and its units: a leading FeatureSchema asks for both.
+                        args = {'Metadata', rmfield(obj.Data.metadata(), 'SampleIDs')};
                         reportRows = find(obj.CohortLabel == state.Cohort & isfinite(y));
                         if ~isempty(reportRows)
                             args = [{'XTest', obj.Data.X(reportRows, :), 'YTest', y(reportRows)}, args];
@@ -2235,8 +2252,8 @@ classdef Validation < patworks.app.internal.AppWindow
                             lines = strings(1, 0);
                         end
                         lines(end+1) = "patworks.validation.writeModelReport(" + n.Fitted + ", " + n.Data + ...
-                            ".X(isCal, :), y(isCal), " + test + "Metadata=struct(""XAxis"", " + n.Data + ...
-                            ".Axis), OutputFolder=folder);";
+                            ".X(isCal, :), y(isCal), " + test + "Metadata=rmfield(" + n.Data + ...
+                            ".metadata(), ""SampleIDs""), OutputFolder=folder);";
                     else
                         test = "";
                         if obj.TestYGiven
@@ -3146,6 +3163,9 @@ classdef Validation < patworks.app.internal.AppWindow
                     text = "CV: open with CV=";
                 case "model"
                     text = "Model: PLS regression only";
+                    if obj.IsPLS
+                        text = "Model: one response only";
+                    end
                 case "comparison"
                     if classifier
                         text = "Comparison: regression only";
@@ -3796,7 +3816,7 @@ function drawConfusion(ax, header, report, heading, subtitle)
             if share(i, j) > 0.6
                 color = T.Text;
             end
-            text(ax, j, i, sprintf('%d\n%.0f %%', counts(i, j), 100 * share(i, j)), ...
+            text(ax, j, i, sprintf('%d\n%s', counts(i, j), shareText(share(i, j))), ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                 'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
                 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
@@ -3814,6 +3834,19 @@ function drawConfusion(ax, header, report, heading, subtitle)
     ax.YLabel.String = "True class";
     header.setTitle(heading);
     header.setInfo(subtitle);
+end
+
+function text = shareText(share)
+    % "97 %"; a share that is not exactly 0 or 1 never reads 0 % or 100 %.
+    percent = 100 * share;
+    whole = round(percent);   % halves away from zero; '%.0f' leaves a tie to the C library
+    if percent > 0 && whole == 0
+        text = "<1 %";
+    elseif percent < 100 && whole == 100
+        text = ">99 %";
+    else
+        text = string(sprintf('%d %%', whole));
+    end
 end
 
 function text = mccTooltip()

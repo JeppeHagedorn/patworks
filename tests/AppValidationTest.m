@@ -278,6 +278,65 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(pls.Status, "Not applied");
         end
 
+        function modelReportIsOffForSeveralResponses(testCase)
+            % The window validates one response and writeModelReport
+            % documents every response of the model: off, with the reason.
+            d2 = twoResponses();
+            pls2 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=3)}), d2.role("calibration"));
+            app = testCase.launch(pls2, d2, Response=2);
+            button = control(app, 'ReportModel');
+            testCase.verifyEqual(string(button.Enable), "off");
+            testCase.verifySubstring(string(button.Tooltip), "predicts 2 responses");
+            testCase.verifySubstring(string(button.Tooltip), "Response=2");
+            testCase.verifySubstring(string(control(app, 'ReportHint').Text), "Model: one response only");
+            refused = fullfile(testCase.Folder, "refused");
+            testCase.verifyError(@() app.writeReport("model", refused), 'patworks:app:ReportUnavailable');
+            testCase.verifyFalse(isfolder(refused));
+            testCase.verifyEqual(height(app.Reports), 0);
+
+            % A model of one of the two responses, on the same data: written.
+            one = d2.response(2);
+            pls1 = fit(patworks.Pipeline({patworks.regression.PLS(NumComponents=3)}), one.role("calibration"));
+            app = testCase.launch(pls1, d2, Response=2);
+            testCase.verifyEqual(string(control(app, 'ReportModel').Enable), "on");
+            testCase.verifyFalse(contains(string(control(app, 'ReportHint').Text), "Model:"));
+            folder = app.writeReport("model", fullfile(testCase.Folder, "one"));
+            splits = reportSplits(folder);
+            for name = ["train", "test"]
+                role = replace(name, "train", "calibration");
+                rows = d2.role(role);
+                testCase.verifyEqual(splits.(name).RMSE, ...
+                    patworks.metrics.rmse(rows.Y(:, 2), predict(pls1, rows)), name, RelTol=1e-10);
+            end
+        end
+
+        function modelReportOfASchemaFirstPipeline(testCase)
+            % A FeatureSchema fitted on data with axis units asks for the
+            % units too: the report gets the metadata predict gets. The
+            % schema changes no value, so the numbers are those without it.
+            [d, cal] = beer();
+            steps = {patworks.preprocessing.SNV(), patworks.regression.PLS(NumComponents=4)};
+            fitted = fit(patworks.Pipeline([{patworks.io.FeatureSchema()}, steps]), cal);
+            testCase.assertTrue(isfield(fitted.Steps{1}.Schema, 'XAxisUnits'));
+            app = testCase.launch(fitted, d);
+            first = fullfile(testCase.Folder, "first");
+            written = app.writeReport("model", fullfile(first, "model"));
+            testCase.verifyTrue(isfile(fullfile(written, "report.html")));
+            plain = testCase.launch(fit(patworks.Pipeline(steps), cal), d);
+            expected = reportSplits(plain.writeReport("model", fullfile(testCase.Folder, "plain")));
+            splits = reportSplits(written);
+            for name = ["train", "test"]
+                testCase.verifyEqual(splits.(name).RMSE, expected.(name).RMSE, name, RelTol=1e-12);
+            end
+            r = app.result();
+            code = app.generateCode();
+            testCase.verifySubstring(code, "Metadata=rmfield(data.metadata(), ""SampleIDs"")");
+            second = fullfile(testCase.Folder, "second");
+            out = runScript(rebase(code, second), data=d, fitted=fitted);
+            testCase.verifyEqual(rmfield(out, 'Reports'), rmfield(decisions(r), 'Reports'));
+            testCase.verifyEqual(reportSplits(fullfile(second, "model")), splits);
+        end
+
         function theSidebarShowsTheSettingsOfTheViewShown(testCase)
             % The method performance settings are in the sidebar only with
             % their view (built when first shown, with values set from
@@ -347,6 +406,23 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(other.Study.ErrorLimit, 0.4);
             testCase.verifyError(@() patworks.app.Model(Restore=loaded.restore, Visible="off"), ...
                 'patworks:app:RestoreWindow');
+        end
+
+        function theMarkStaysOnItsOwnRows(testCase)
+            % The marked row is a row number: on other rows it would ring
+            % another sample, so only the same inputs take it back.
+            [d, ~, ~, fitted] = beer();
+            app = testCase.launch(fitted, d);
+            app.residualsAgainst("sample");
+            app.highlightSample(5);
+            restore = app.result().Restore;
+            same = testCase.launch(fitted, d, Restore=restore);
+            testCase.verifyEqual(same.Restored, "state+cache");
+            testCase.verifyEqual(same.Highlighted, 5);
+            other = testCase.launch(fitted, d.rows([1, 3:d.NumSamples]), Restore=restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifyEqual(other.ResidualAxis, "sample");
+            testCase.verifyEqual(other.Highlighted, 0);
         end
 
         function keysClicksAndClosing(testCase)
@@ -606,6 +682,24 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(report.Data(:, perClass)), shown(:));
         end
 
+        function confusionCellsNeverRoundToAllOrNothing(testCase)
+            % Two classes far apart, with one sample of A among the B
+            % samples: the counts are known, and a share that is not
+            % exactly 0 or 1 never reads 0 % or 100 %. 199 and 1 of 200
+            % are ties of the rounding (99.5 % and 0.5 %).
+            expected = {250, ["249|>99 %", "1|<1 %"; "0|0 %", "250|100 %"]; ...
+                200, ["199|>99 %", "1|1 %"; "0|0 %", "200|100 %"]};
+            for k = 1:size(expected, 1)
+                n = expected{k, 1};
+                [X, labels] = oneAmongTheOthers(n);
+                fitted = fit(patworks.classification.PLSDA(NumComponents=1), X, labels);
+                app = testCase.launch(fitted, X, labels);
+                report = app.result().ClassReports.Report{1};
+                testCase.assertEqual(report.Counts(:, 1:2), [n - 1, 1; 0, n]);
+                testCase.verifyEqual(confusionTexts(app.Axes.Confusion), expected{k, 2}, "n = " + n);
+            end
+        end
+
         function classifierCompareRunsMcNemar(testCase)
             % McNemar's test of the test rows equals a direct
             % pairedClassifierComparison call; replicate scans make the
@@ -760,6 +854,29 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(code, "pairedClassifierComparison(baselineCV, cv, ModelNames=");
             testCase.verifyEqual(runScript(code, data=cal, fitted=fitted, cv=cv, baseline=baseline, ...
                 baselineCV=baselineCV), decisions(app.result()));
+        end
+
+        function resultKeepsCellPredictionsInOneStruct(testCase)
+            % A classifier fitted on a cellstr predicts a cell array:
+            % result() is still one struct, with the predictions as
+            % predict returns them.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            test = d.role("test");
+            labels = cellstr(string(cal.classLabels()));
+            testLabels = cellstr(string(test.classLabels()));
+            fitted = fit(patworks.classification.PLSDA(NumComponents=2), cal.X, labels);
+            expected = predict(fitted, test.X);
+            testCase.assertClass(expected, 'cell');
+            testCase.assertGreaterThan(numel(expected), 1);
+            app = testCase.launch(fitted, cal.X, labels, Test=test.X, TestY=testLabels);
+            r = app.result();
+            testCase.verifySize(r, [1 1]);
+            testCase.verifyEqual(r.TestPredicted, expected);
+            testCase.verifyEqual(r.Predictions.Predicted(cal.NumSamples + 1:end), string(expected));
+            testCase.verifyEqual(r.Statistics.Accuracy(2), mean(strcmp(expected, testLabels)), AbsTol=1e-12);
+            testCase.verifyEqual(runScript(app.generateCode(), fitted=fitted, Xcal=cal.X, ycal=labels, ...
+                Xtest=test.X, ytest=testLabels), decisions(r));
         end
 
         function simcaIsJudgedPerClassModel(testCase)
@@ -1137,6 +1254,46 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(runScript(code, data=d, fitted=fitted, cv=cv), decisions(first.result()));
         end
 
+        function holdingThisModelAgainComparesItsOwnCV(testCase)
+            % This model held with a CV on other splits, then held here
+            % with CV=: the held model is the same, its CV is not. Compare
+            % tests the CV held now, not the one compared before, and the
+            % code reproduces it.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            model = patworks.Pipeline({patworks.classification.PLSDA(NumComponents=2)});
+            fitted = fit(model, cal);
+            cvs = cell(1, 2);
+            for k = 1:2
+                splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=3 + k);
+                cvs{k} = patworks.modelSelection.crossValidate(model, cal, cal.classLabels(), ...
+                    Splits=splits, NJobs=1);
+            end
+            first = testCase.launch(fitted, d, CV=cvs{1});
+            first.holdModel();
+            app = testCase.launch(fitted, d, CV=cvs{2}, Restore=first.result().Restore);
+            app.showView("compare");
+            refusal = "McNemar's test of the cross-validations was not run: ";
+            testCase.verifySubstring(app.result().Comparison.CVMessage, "same splits");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), refusal);
+
+            app.holdModel();
+            c = app.result().Comparison;
+            expected = patworks.metrics.pairedClassifierComparison(cvs{2}, cvs{2}, ...
+                ModelNames=["Baseline" "This model"]);
+            testCase.verifyEqual(c.CVMessage, "");
+            testCase.assertNotEmpty(c.CVPaired);
+            testCase.verifyEqual(c.CVPaired.Summary, expected.Summary);
+            testCase.verifyFalse(contains(string(control(app, 'CompareNote').Text), refusal));
+            testCase.verifyEqual(runScript(app.generateCode(), data=d, fitted=fitted, cv=cvs{2}), ...
+                decisions(app.result()));
+
+            % Undo: the CV held before, and its refusal.
+            app.undo();
+            testCase.verifySubstring(app.result().Comparison.CVMessage, "same splits");
+            testCase.verifySubstring(string(control(app, 'CompareNote').Text), refusal);
+        end
+
         function escStopsAnAssessmentAndKeepsNothing(testCase)
             % Post-v1.0 backlog: Esc, Ctrl+. and Stop interrupt a running
             % assessMethodPerformance between bootstrap draws; nothing of
@@ -1256,6 +1413,21 @@ function [d, cal, test, fitted, cv] = beer()
     cv = patworks.modelSelection.crossValidate(model, cal, cal.Y(:, 1), Splits=splits, Scoring="rmse", NJobs=1);
 end
 
+function d2 = twoResponses()
+    % Beer with two responses: a smooth function of the extract, and the extract.
+    d = patworks.datasets.load("beer");
+    y = d.Y(:, 1);
+    other = sqrt(abs(y)) + 0.01 * (1:d.NumSamples).';
+    d2 = patworks.SpectralData(d.X, Axis=d.Axis, AxisName=d.AxisName, AxisUnits=d.AxisUnits, ...
+        Y=[other, y], Samples=d.Samples, Name=d.Name);
+end
+
+function splits = reportSplits(folder)
+    % The error statistics of a written model report (train and test).
+    summary = jsondecode(fileread(fullfile(folder, "report.json")));
+    splits = summary.Splits;
+end
+
 function [data, fitted, baseline, cv] = studyWithValidation()
     % The study data with its last four test scans as validation rows.
     [original, fitted, baseline, cv] = study();
@@ -1273,6 +1445,27 @@ function data = irisWithTest()
     samples.Role = repmat("calibration", data.NumSamples, 1);
     samples.Role(5:5:end) = "test";
     data = patworks.SpectralData(data.X, Axis=data.Axis, Samples=samples, Name="iris");
+end
+
+function [X, labels] = oneAmongTheOthers(n)
+    % Two clusters of N samples in two variables; sample 1 of A lies in the cluster of B.
+    k = (1:n).';
+    A = 0.5 * [sin(k), cos(1.7 * k)];
+    A(1, :) = [6, 6];
+    B = 6 + 0.5 * [sin(2.1 * k), cos(k)];
+    X = [A; B];
+    labels = [repmat("A", n, 1); repmat("B", n, 1)];
+end
+
+function values = confusionTexts(ax)
+    % The text of every cell, by row (true class) and column: "count|share".
+    texts = findall(ax, 'Tag', 'ConfusionText');
+    position = round(vertcat(texts.Position));
+    values = strings(max(position(:, 2)), max(position(:, 1)));
+    for k = 1:numel(texts)
+        lines = strip(splitlines(string(texts(k).String)));
+        values(position(k, 2), position(k, 1)) = strjoin(lines, "|");
+    end
 end
 
 function [X, axisValues, y] = spectra(count)
@@ -1357,7 +1550,7 @@ function out = runScript(code, inputs)
     classReports = [];
     eval(code);
     out = struct('Statistics', statistics, 'ClassReports', [], 'Predictions', predictions, ...
-        'TestPredicted', testPredicted, 'Comparison', [], 'Assessment', [], 'Reports', reports);
+        'TestPredicted', {testPredicted}, 'Comparison', [], 'Assessment', [], 'Reports', reports);
     out.ClassReports = classReports;
     out.Comparison = comparison;
     out.Assessment = assessment;
