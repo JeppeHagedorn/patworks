@@ -7,12 +7,12 @@ classdef DOEToolboxParityTest < matlab.unittest.TestCase
     %   IDs of a plan. It calls no PATworks code. Without the toolbox every
     %   test is skipped.
     %
-    %   Everything the toolbox does is written to the test log in lines that
-    %   start with DOE-PARITY, also when a test passes. A design that differs
-    %   from the reference is logged completely (one text of "-", "0" and "+"
-    %   per run, as in the fixture), so the log is enough to align the row
-    %   order. An input that the toolbox refuses is logged and does not fail
-    %   the test: it never produced a plan.
+    %   Everything the toolbox does is written to the test log in messages
+    %   marked DOE-PARITY (search the log for that word), also when a test
+    %   passes. A design that differs from the reference is logged completely
+    %   (one text of "-", "0" and "+" per run, as in the fixture), so the log
+    %   is enough to align the row order. An input that the toolbox refuses is
+    %   logged and does not fail the test: it never produced a plan.
     properties (TestParameter)
         % Words without a sign, single letters in order.
         Fraction = struct('half3','a b ab','full3','a b c','half4','a b c abc', ...
