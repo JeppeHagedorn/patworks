@@ -283,18 +283,19 @@ classdef PLSDA < patworks.regression.PLS
 
         function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return latent scores, predictions and Q residuals
-            %   Class labels stored in a patworks.SpectralData are not used
-            %   as regression targets; pass Y explicitly.
+            %   Labels Y are accepted (as from a Pipeline) and ignored:
+            %   Residuals and Metrics, which PLS fills from numeric
+            %   responses, are empty. Use score for the accuracy.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.classification.PLSDA')}
                 X {patworks.internal.mustBeDataInput}
-                y = []
+                y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct()
                 options.MissingX {mustBeTextScalar, ...
                     mustBeMember(options.MissingX,["error","tsr","pmp"])}
             end
             X = patworks.internal.unwrapData(X);
-            data = diagnostics@patworks.regression.PLS(obj, X, y, Metadata=options.Metadata, ...
+            data = diagnostics@patworks.regression.PLS(obj, X, [], Metadata=options.Metadata, ...
                 MissingX=obj.missingMethod(options, X));
         end
 

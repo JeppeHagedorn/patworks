@@ -165,13 +165,14 @@ classdef SIMCA
             end
         end
 
-        function data = diagnostics(obj, X, options)
+        function data = diagnostics(obj, X, y, options)
             %DIAGNOSTICS - Return Q, T2 and open-set class membership
-            %   Metadata=M (from a Pipeline or SpectralData) is accepted and
-            %   ignored, as in fit and predict.
+            %   Labels Y and Metadata=M are accepted (as from a Pipeline)
+            %   and ignored.
             arguments
                 obj
                 X
+                y = [] %#ok<INUSA>
                 options.Metadata (1,1) {mustBeA(options.Metadata,'struct')} = struct() %#ok<INUSA>
             end
             X = patworks.internal.unwrapData(X);
@@ -220,7 +221,7 @@ classdef SIMCA
             data = struct('Membership', membership, 'IsRejected', ~any(membership, 2), ...
                 'IsAmbiguous', sum(membership, 2) > 1, 'QResiduals', q, 'HotellingT2', t2, ...
                 'ReducedQ', rq, 'ReducedT2', rt, 'QLimits', qLimits, 'T2Limits', t2Limits, ...
-                'Classes', obj.Classes, 'NearestClass', obj.Classes(nearest), ...
+                'Classes', {obj.Classes}, 'NearestClass', {obj.Classes(nearest)}, ...
                 'DecisionRule', obj.Rule, 'Confidence', obj.Confidence);
         end
 

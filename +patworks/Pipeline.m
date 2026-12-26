@@ -179,6 +179,8 @@ classdef Pipeline < patworks.Transformer
             %DIAGNOSTICS - Evaluate diagnostics and regression metrics on the final model
             %   DATA = DIAGNOSTICS(OBJ, X, Y, Metadata=M) transforms X through all
             %   intermediate steps and delegates to the final model's diagnostics.
+            %   A final classifier ignores the labels Y: Residuals and Metrics
+            %   describe numeric responses only.
             %
             %   See also predict, score
             arguments
@@ -194,7 +196,8 @@ classdef Pipeline < patworks.Transformer
             explicitResponses = ~isempty(y);
             [X, y, metadataIn] = patworks.internal.unwrapData(X, y, options.Metadata, ...
                 responseWidth(finalStep));
-            if ~explicitResponses && patworks.internal.isClassifier(finalStep)
+            isClassifier = patworks.internal.isClassifier(finalStep);
+            if ~explicitResponses && isClassifier
                 y = [];   % numeric responses are not class labels (as for the classifiers)
             end
             [Xt, metadata] = obj.transformThrough(X, numel(obj.Steps) - 1, Metadata=metadataIn);
@@ -219,8 +222,8 @@ classdef Pipeline < patworks.Transformer
                 end
             else
                 prediction = finalStep.predict(Xt, metaArgs{:});
-                data = struct('Predictions', prediction, 'Residuals', [], 'Metrics', []);
-                if ~isempty(y) && isnumeric(y) && isnumeric(prediction)
+                data = struct('Predictions', {prediction}, 'Residuals', [], 'Metrics', []);
+                if ~isClassifier && ~isempty(y) && isnumeric(y) && isnumeric(prediction)
                     yMat = patworks.regression.internal.responseMatrix(y, size(prediction, 1), size(prediction, 2));
                     data.Residuals = yMat - prediction;
                     data.Metrics = patworks.regression.internal.predictionMetrics(yMat, prediction);

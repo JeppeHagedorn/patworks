@@ -295,7 +295,7 @@ function ids = sampleIDs(ids)
         error('patworks:regression:InvalidSampleIDs', 'Numeric sample identifiers must be finite and real.');
     end
     if isfloat(ids)
-        ids = compose('%.17g', double(ids(:)));
+        ids = compose("%.17g", double(ids(:)));
     else
         ids = string(ids(:));
     end

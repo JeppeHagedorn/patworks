@@ -206,8 +206,8 @@ classdef DiscriminantAnalysis < patworks.classification.internal.NativeClassifie
             [scores, distances] = obj.discriminants(X);
             posteriors = softmaxRows(scores);
             [~, index] = max(posteriors, [], 2);
-            data = struct('Posteriors', posteriors, 'Labels', obj.Classes(index), ...
-                'SquaredMahalanobis', distances, 'Scores', scores, 'Classes', obj.Classes);
+            data = struct('Posteriors', posteriors, 'Labels', {obj.Classes(index)}, ...
+                'SquaredMahalanobis', distances, 'Scores', scores, 'Classes', {obj.Classes});
         end
     end
 

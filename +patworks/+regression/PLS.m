@@ -478,7 +478,7 @@ classdef PLS < patworks.Transformer
                 residualQ(incomplete) = sum( ...
                     (X(incomplete, :) - rebuilt(incomplete, :)).^2, 2, 'omitnan');
             end
-            data = struct('Scores', T, 'Predictions', prediction, ...
+            data = struct('Scores', T, 'Predictions', {prediction}, ...
                 'Reconstruction', rebuilt, 'QResiduals', residualQ, ...
                 'Residuals', [], 'Metrics', []);
             if ~isempty(y)
@@ -490,6 +490,8 @@ classdef PLS < patworks.Transformer
 
         function value = score(obj, X, y, options)
             %SCORE - Calculate uniformly averaged response R squared
+            %   With fewer than two samples of positive weight R squared is
+            %   undefined: the result is NaN, with a warning.
             arguments
                 obj (1,1) {mustBeA(obj,'patworks.regression.PLS')}
                 X {patworks.internal.mustBeDataInput}
@@ -507,18 +509,14 @@ classdef PLS < patworks.Transformer
             prediction = obj.predict(X);
             y = patworks.regression.internal.responseMatrix(y, size(prediction, 1), obj.NumResponses);
             weights = patworks.regression.internal.sampleWeights(options.SampleWeights, size(y, 1));
-            if size(y, 1) < 2
+            if nnz(weights) < 2
                 warning('patworks:regression:UndefinedR2', ...
-                    'R squared is undefined with fewer than two samples.');
+                    'R squared is undefined with fewer than two samples of positive weight.');
                 value = NaN;
                 return
             end
-            if nnz(weights) == 1
-                value = mean(y(weights > 0, :) == double(prediction(weights > 0, :)));
-            else
-                value = patworks.metrics.r2(y, prediction, ...
-                    SampleWeights=weights, VectorAsSamples=false);
-            end
+            value = patworks.metrics.r2(y, prediction, ...
+                SampleWeights=weights, VectorAsSamples=false);
         end
 
         function names = getFeatureNamesOut(obj, inputFeatures)
