@@ -56,9 +56,9 @@ function ds = designSpaceMC(models, specs, options)
     %       (exact inv(X'X)); it is never approximated.
     %       Memory: a logical array of grid points by NumSimulations, plus a
     %       few 32 MB blocks for a model with one response. The q responses
-    %       of one model are drawn together and need about q + 1 double
-    %       arrays of that size (1.2 GB for two responses, GridSize=101 and
-    %       5000 simulations).
+    %       of one model are drawn together and need q double arrays of
+    %       that size (0.8 GB for two responses, GridSize=101 and 5000
+    %       simulations).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -261,28 +261,18 @@ function ds = designSpaceMC(models, specs, options)
                 sigmaDraws = sqrt((dof * s2) ./ max(chi2Draws, realmin)); % 1 x B
                 % Parameter uncertainty draws: (projGrid * Z_beta) .* sigmaDraws
                 Zbeta = randn(stream, pTerms, B);
-                inCount = zeros(nGrid, 1);
-                deviationSum = zeros(nGrid, 1);
-                squareSum = zeros(nGrid, 1);
+                tally = zeros(nGrid, 3);
                 for start = 1:blockColumns:B
                     block = start:min(start + blockColumns - 1, B);
                     drawsBlock = yHatBase(:, r) + (projGrid * Zbeta(:, block)) .* sigmaDraws(block);
                     if includeNoise
                         drawsBlock = drawsBlock + randn(stream, nGrid, numel(block)) .* sigmaDraws(block);
                     end
-                    inSpec = drawsBlock >= specs(cqaCursor, 1) & drawsBlock <= specs(cqaCursor, 2);
+                    [tally, inSpec] = addDraws(tally, drawsBlock, yHatBase(:, r), specs(cqaCursor, :));
                     jointMask(:, block) = jointMask(:, block) & inSpec;
-                    inCount = inCount + sum(inSpec, 2);
-                    % Mean and SD from sums of deviations from the fitted value:
-                    % sums of the draws themselves would lose digits.
-                    deviation = drawsBlock - yHatBase(:, r);
-                    deviationSum = deviationSum + sum(deviation, 2);
-                    squareSum = squareSum + sum(deviation.^2, 2);
                 end
-                marginalProb(:, cqaCursor) = inCount / B;
-                meanPred(:, cqaCursor) = yHatBase(:, r) + deviationSum / B;
-                sdPred(:, cqaCursor) = ...
-                    sqrt(max(squareSum - deviationSum.^2 / B, 0, 'includenan') / (B - 1));
+                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor)] = ...
+                    summarizeTally(tally, yHatBase(:, r), B);
             end
         else
             % Responses of one model share its runs: draw them jointly
@@ -291,30 +281,39 @@ function ds = designSpaceMC(models, specs, options)
             % and, in predictive mode, a new run's error ~ N(0, Sigma). With
             % one response this is the scaled inverse chi-square draw above.
             factors = inverseWishartFactors(stream, Ls, dof, B); % q x q x B
-            draws = cell(1, q);
-            for r = 1:q
-                draws{r} = repmat(yHatBase(:, r), 1, B);
-            end
+            % One cell per response and block: a block is updated as a whole,
+            % without copying columns out of and into a larger array.
+            starts = 1:blockColumns:B;
+            draws = cell(q, numel(starts));
             for k = 1:q
-                common = projGrid * randn(stream, pTerms, B);
-                for start = 1:blockColumns:B
-                    block = start:min(start + blockColumns - 1, B);
+                Zbeta = randn(stream, pTerms, B);
+                for j = 1:numel(starts)
+                    block = starts(j):min(starts(j) + blockColumns - 1, B);
+                    common = projGrid * Zbeta(:, block);
                     if includeNoise
-                        common(:, block) = common(:, block) + randn(stream, nGrid, numel(block));
+                        common = common + randn(stream, nGrid, numel(block));
                     end
                     for r = 1:q
-                        draws{r}(:, block) = draws{r}(:, block) + ...
-                            common(:, block) .* reshape(factors(r, k, block), 1, []);
+                        share = common .* reshape(factors(r, k, block), 1, []);
+                        if k == 1
+                            draws{r, j} = yHatBase(:, r) + share;
+                        else
+                            draws{r, j} = draws{r, j} + share;
+                        end
                     end
                 end
-                clear common   % released before the next one and the summaries
             end
             for r = 1:q
                 cqaCursor = cqaCursor + 1;
-                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor), inSpec] = ...
-                    summarizeDraws(draws{r}, specs(cqaCursor, :));
-                jointMask = jointMask & inSpec;
-                draws{r} = [];
+                tally = zeros(nGrid, 3);
+                for j = 1:numel(starts)
+                    block = starts(j):min(starts(j) + blockColumns - 1, B);
+                    [tally, inSpec] = addDraws(tally, draws{r, j}, yHatBase(:, r), specs(cqaCursor, :));
+                    jointMask(:, block) = jointMask(:, block) & inSpec;
+                    draws{r, j} = [];
+                end
+                [marginalProb(:, cqaCursor), meanPred(:, cqaCursor), sdPred(:, cqaCursor)] = ...
+                    summarizeTally(tally, yHatBase(:, r), B);
             end
         end
     end
@@ -370,11 +369,19 @@ function ds = designSpaceMC(models, specs, options)
         'Seed', options.Seed);
 end
 
-function [probability, center, spread, inSpec] = summarizeDraws(drawsGrid, spec)
-    inSpec = (drawsGrid >= spec(1)) & (drawsGrid <= spec(2));
-    probability = mean(inSpec, 2);
-    center = mean(drawsGrid, 2);
-    spread = std(drawsGrid, 0, 2);
+function [tally, inSpec] = addDraws(tally, draws, center, spec)
+    % Add a block of draws to the sums per grid point: draws inside the
+    % specification, deviations from the fitted value and their squares.
+    % Sums of the draws themselves would lose digits.
+    inSpec = draws >= spec(1) & draws <= spec(2);
+    deviation = draws - center;
+    tally = tally + [sum(inSpec, 2), sum(deviation, 2), sum(deviation.^2, 2)];
+end
+
+function [probability, average, spread] = summarizeTally(tally, center, B)
+    probability = tally(:, 1) / B;
+    average = center + tally(:, 2) / B;
+    spread = sqrt(max(tally(:, 3) - tally(:, 2).^2 / B, 0, 'includenan') / (B - 1));
 end
 
 function Ls = residualFactor(mdl, dof)
