@@ -3,6 +3,10 @@
 Use --refresh to download public pages into the ignored audit cache. Offline
 runs use that explicit cache and never silently substitute browser snapshots.
 Inventory checks do not establish exhaustive numerical or backend parity.
+
+Historical: the audit of the original method port (docs/history). It needs the
+cached upstream snapshots under artifacts/ and release/0.3.0/, which are not in
+a checkout. The current method inventory is docs/methods (tools/buildDocs.py).
 """
 from __future__ import annotations
 
@@ -224,13 +228,13 @@ def write_markdown(report):
               "| Native addition | Interface types | Demonstrations with literal constructor calls |",
               "|---|---|---|"]
     for entry in report["NativeCompanions"]:
-        demos = ", ".join(f"[{name}](../examples/{name}.m)" for name in entry["LiteralConstructorDemos"])
-        lines.append(f"| [{entry['name']}](../{entry['ImplementationFile']}) | "
+        demos = ", ".join(f"[{name}](../../examples/{name}.m)" for name in entry["LiteralConstructorDemos"])
+        lines.append(f"| [{entry['name']}](../../{entry['ImplementationFile']}) | "
                      f"{', '.join(entry['types'])} | {demos or 'No literal demo constructor recorded'} |")
     lines += ["", "NPLS keeps separate tensor-mode covariance factors and a fitted interaction "
               "core; MLPCA uses explicit entrywise measurement uncertainties. RobustPCA and "
-              "RobustPLS implement ROBPCA/RSIMPLS natively from the published papers. See [Models](MODELS.md) "
-              "and [Preprocessing](PREPROCESSING.md) for algorithm scope, author credits and limitations.", "",
+              "RobustPLS implement ROBPCA/RSIMPLS natively from the published papers. See [Models](../MODELS.md) "
+              "and [Preprocessing](../PREPROCESSING.md) for algorithm scope, author credits and limitations.", "",
               "## Evidence boundaries", "",
               f"Linked demo report: `{report['DemoRuntimeEvidence']['Path']}`. Its exact SHA256 "
               "is recorded in JSON. Existing runtime evidence can predate the scanned source; "
@@ -250,7 +254,7 @@ def write_markdown(report):
               "Offline checks verify cached HTTP status, exact bytes and SHA256 against the manifest. "
               "They fail on missing mappings, malformed inventory, unreviewed source supplements, "
               "category disagreement, missing declared evidence or snapshot drift.", ""]
-    (ROOT / "docs/METHODS_COVERAGE.md").write_text("\n".join(lines), encoding="utf-8")
+    (ROOT / "docs/history/METHODS_COVERAGE.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
@@ -295,7 +299,7 @@ def main():
         manifest.append(head)
         manifest_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     fetched = {entry["URL"]: entry for entry in manifest}
-    inventory = json.loads((ROOT / "docs/API_STATUS.json").read_text(encoding="utf-8-sig"))
+    inventory = json.loads((ROOT / "docs/history/API_STATUS.json").read_text(encoding="utf-8-sig"))
     mappings = {entry["python"]: entry for entry in inventory["symbols"]
                 if not entry["deprecatedPythonAlias"]}
     classes = native_class_files()
@@ -401,7 +405,7 @@ def main():
                                "Constructor calls and passing demo functions are not per-option execution instrumentation.",
                                "Linked release tests were executed on 2 November 2026; this inventory does not rerun MATLAB.",
                                "One-based indices, value fitting, explicit metadata and native graphics are documented MATLAB adaptations."])
-    output = ROOT / "docs/METHODS_COVERAGE.json"
+    output = ROOT / "docs/history/METHODS_COVERAGE.json"
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     write_markdown(report)
     print(f"Website: {len(results)} categories, {report['WebsiteClasses']} classes, {report['WebsiteHelpers']} helpers")
@@ -414,7 +418,7 @@ def main():
                        or unreviewed_supplements or disagreements or missing_class_references or missing_class_demos
                        or report["SnapshotIntegrityErrors"] or unexpected_categories or report["DetailFetchFailures"]
                        or not report["UpstreamMatchesPinned"]):
-        raise SystemExit("Methods audit needs review; see docs/METHODS_COVERAGE.json")
+        raise SystemExit("Methods audit needs review; see docs/history/METHODS_COVERAGE.json")
 
 
 if __name__ == "__main__":
