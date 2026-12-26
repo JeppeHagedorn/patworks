@@ -1,10 +1,11 @@
 classdef Audit121ReportTest < matlab.unittest.TestCase
-    %Audit121ReportTest - Findings of the 1.2.0 audit in patworks.report
+    %Audit121ReportTest - Findings of the 1.2.0 audit in patworks.report and the validation plots
     %   Pooled cross-validation in the calibration report, an unused
-    %   cross-validation result in the classification report, output targets
-    %   and the wording of a probability just under its rule. Expected texts
-    %   and numbers follow from hand-made folds, the file system and the
-    %   binomial distribution.
+    %   cross-validation result in the classification report, output targets,
+    %   the wording of a probability just under its rule, and limit lines of
+    %   the validation plots that lie beyond the data. Expected texts and
+    %   numbers follow from hand-made folds, the file system and the binomial
+    %   distribution.
 
     methods (TestClassSetup)
         function addRepository(testCase)
@@ -212,6 +213,66 @@ classdef Audit121ReportTest < matlab.unittest.TestCase
             testCase.verifySubstring(text, "6 or more has probability just under 0.01 (binomial; flag below 0.01)");
             testCase.verifyFalse(contains(text, "probability 0.01"));
         end
+
+        % --------------------------------------------------- validation plots
+        function performanceLimitsAreInView(testCase)
+            % Errors within ±15 and SDs of about 1 to 16, limits far beyond.
+            study = precisionStudy();
+            settings = {'ErrorLimit', 40, 'ProjectedErrorLimit', 60, 'PrecisionLimit', 100, 'NumSimulations', 0};
+            assessment = patworks.validation.assessMethodPerformance(study, settings{:});
+            fig = patworks.validation.plotMethodPerformance(assessment, Visible="off");
+            testCase.verifyLinesInView(fig, [-60 -40 0 40 60 100]);
+            app = patworks.validation.methodPerformanceApp(study, 'Visible', "off", settings{:});
+            testCase.addTeardown(@delete, app.Figure);
+            testCase.verifyLinesInView(app.Figure, [-60 -40 0 40 60 100]);
+
+            % Without limits the error axis stays automatic.
+            assessment = patworks.validation.assessMethodPerformance(study, NumSimulations=0);
+            fig = patworks.validation.plotMethodPerformance(assessment, Visible="off");
+            zero = testCase.verifyLinesInView(fig, 0);
+            testCase.verifyEqual(string(zero.Parent.YLimMode), "auto");
+        end
+
+        function challengeLimitIsInView(testCase)
+            model = fit(patworks.regression.PLS(NumComponents=2), ...
+                [1 2 3; 2 1 4; 3 3 2; 4 2 5], [1; 2; 3; 4]);
+            for limit = [100 1e-3]   % above and below every response
+                result = patworks.validation.challengeModel(model, [2 2 3; 3 2 4], "gain", ...
+                    [-0.2 -0.1 0.1 0.2], Limit=limit);
+                fig = patworks.validation.plotChallenge(result, Visible="off");
+                line = testCase.verifyLinesInView(fig, limit);
+                frame = line.Parent.YLim;
+                testCase.verifyEqual(frame(1), 0);
+                testCase.verifyGreaterThanOrEqual(frame(2), max(result.Summary.CriterionValue));
+            end
+        end
+
+        function spectralPrecisionTargetIsInView(testCase)
+            % The scan plan of the first channel: SD 3, floor sqrt(7).
+            study = precisionStudy();
+            X = [study.Result, 2 * study.Result + 7];
+            design = table(study.Reference, study.Preparation, study.Day, study.Lab, ...
+                'VariableNames', {'Material', 'Preparation', 'Day', 'Lab'});
+            result = patworks.validation.assessSpectralPrecision(X, design, Model=[1; 0], ...
+                TargetSD=100, NumSimulations=0);
+            fig = patworks.validation.plotSpectralPrecision(result, Visible="off");
+            testCase.verifyLinesInView(fig, [sqrt(7) 100]);
+        end
+    end
+
+    methods (Access = private)
+        function lines = verifyLinesInView(testCase, fig, expected)
+            % The constant lines of FIG are at EXPECTED and inside their axes.
+            drawnow
+            lines = findall(fig, 'Type', 'constantline');
+            values = arrayfun(@(line) double(line.Value), lines);
+            testCase.verifyEqual(sort(reshape(values, 1, [])), expected, AbsTol=1e-9);
+            for k = 1:numel(lines)
+                frame = lines(k).Parent.YLim;
+                testCase.verifyTrue(values(k) > frame(1) && values(k) < frame(2), ...
+                    sprintf('The line at %g is outside the axis from %g to %g.', values(k), frame));
+            end
+        end
     end
 end
 
@@ -241,6 +302,16 @@ function result = pooledResult(cal, testRows)
     index = vertcat(testRows{:});
     result = struct('OutOfFoldPredictions', [], 'PooledTruth', cal.Y(index, :), ...
         'PooledPredictions', cal.Y(index, :) + 0.1, 'PooledSampleIndices', index, 'Splits', splits);
+end
+
+function study = precisionStudy()
+    % 2 scans x 2 preparations x 2 days x 2 laboratories at reference 50,
+    % with effects of ±1, ±2, ±4 and ±8.
+    [scan, preparation, day, lab] = ndgrid([-1; 1], [-1; 1], [-1; 1], [-1; 1]);
+    result = 50 + scan(:) + 2 * preparation(:) + 4 * day(:) + 8 * lab(:);
+    study = table(repmat(50, 16, 1), result, findgroups(lab(:), day(:), preparation(:)), ...
+        findgroups(lab(:), day(:)), findgroups(lab(:)), ...
+        'VariableNames', {'Reference', 'Result', 'Preparation', 'Day', 'Lab'});
 end
 
 function content = sectionText(r, sectionTitle)
