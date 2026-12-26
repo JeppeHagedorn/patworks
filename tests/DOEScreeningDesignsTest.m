@@ -3,7 +3,9 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
     %   Definitive screening designs are checked against exact matrix
     %   identities, the closed forms of their correlations and runs from an
     %   independent Python implementation
-    %   (tests/fixtures/make_doe_screening_fixture.py).
+    %   (tests/fixtures/make_doe_screening_fixture.py). Plackett-Burman
+    %   designs are checked against their orthogonality, printed first rows
+    %   and alias coefficients that were counted in integer arithmetic.
     properties (Constant)
         ConferenceOrders = [6 8 10 12 14 16 18 20 24 26 28 30 32 38 40 42 44 48 50]
     end
@@ -133,5 +135,48 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
             squares = corrcoef(runs(:, 1:6).^2);
             testCase.verifyEqual(squares(~eye(6)), repmat(7/18, 30, 1), 'AbsTol', 1e-12);
         end
+        function plackettBurmanIsOrthogonal(testCase)
+            for N = 8:4:48
+                runs = patworks.doe.internal.plackettBurman(N);
+                testCase.verifyEqual(abs(runs), ones(N, N-1), sprintf('%d runs', N));
+                X = [ones(N, 1), runs];
+                testCase.verifyEqual(X.'*X, N*eye(N), sprintf('%d runs', N));
+            end
+        end
+        function printedFirstRows(testCase)
+            % Plackett and Burman (1946).
+            for printed = ["+++-+--", "++-+++---+-", "++--++++-+-+----++-", ...
+                    "+++++-+-++--++--+-+----", "-+-+++---+++++-+++--+----+-+-++--+-"]
+                N = strlength(printed) + 1;
+                runs = patworks.doe.internal.plackettBurman(N);
+                testCase.verifyEqual(runs(1, :), 2*(char(printed) == '+') - 1, printed);
+                % Cyclic: each next row is shifted one place to the right.
+                testCase.verifyEqual(runs(2:N-1, [2:N-1, 1]), runs(1:N-2, :), printed);
+                testCase.verifyEqual(runs(N, :), -ones(1, N-1), printed);
+            end
+        end
+        function largestAliasCoefficients(testCase)
+            % N times the largest coefficient of a two-factor interaction in
+            % the expectation of a main effect, all N-1 columns in use.
+            sizes = 8:4:48;
+            expected = [8 4 16 12 8 12 8 12 40 12 16];
+            for k = 1:numel(sizes)
+                runs = patworks.doe.internal.plackettBurman(sizes(k));
+                testCase.verifyEqual(largestAlias(runs), expected(k), ...
+                    sprintf('%d runs', sizes(k)));
+            end
+            % 40 runs: full aliasing needs the last column.
+            runs = patworks.doe.internal.plackettBurman(40);
+            testCase.verifyEqual(largestAlias(runs(:, 1:38)), 24);
+        end
+    end
+end
+function largest = largestAlias(runs)
+    % Largest |x_j'*(x_k.*x_l)| over factors j and pairs k < l. For j = k the
+    % product is x_l, whose sum is 0.
+    largest = 0;
+    for k = 1:size(runs, 2) - 1
+        products = runs.'*(runs(:, k).*runs(:, k+1:end));
+        largest = max(largest, max(abs(products), [], 'all'));
     end
 end
