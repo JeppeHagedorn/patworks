@@ -863,6 +863,57 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(machines, 'ModelText').Text), "binary machines");
         end
 
+        function nestedPipelineShowsTheFlatModel(testCase)
+            % Pipeline({SNV, Pipeline({SavGol, PLS})}) is the model
+            % Pipeline({SNV, SavGol, PLS}): the same views, tables and code.
+            d = denseSpectra(40, 60);
+            cal = d.role("calibration");
+            snv = patworks.preprocessing.SNV();
+            savgol = patworks.preprocessing.SavGol(Window=7, PolyOrder=2, Derivative=1);
+            pls = patworks.regression.PLS(NumComponents=3);
+            recipe = patworks.Pipeline({snv, savgol});
+            splits = patworks.modelSelection.makeSplits(cal.NumSamples, Method="venetian", NumFolds=4);
+            flat = fit(patworks.Pipeline({snv, savgol, pls}), cal);
+            nested = fit(patworks.Pipeline({snv, patworks.Pipeline({savgol, pls})}), cal);
+            reference = testCase.launch(flat, d, Recipe=recipe, Splits=splits);
+            app = testCase.launch(nested, d, Recipe=recipe, Splits=splits);
+            testCase.verifyEqual(app.Available, reference.Available);
+            for window = [reference app]
+                window.selectSample(7);
+            end
+            for map = ["williams" "t2q" "cooks" "scores"]
+                reference.showMap(map);
+                app.showMap(map);
+                testCase.verifyEqual(app.Views.Map.X, reference.Views.Map.X, 'AbsTol', 1e-12, map);
+                testCase.verifyEqual(app.Views.Map.Y, reference.Views.Map.Y, 'AbsTol', 1e-12, map);
+            end
+            for drill = ["spectrum" "spectra" "qcontrib" "t2contrib" "inner" "loadings" "variance" ...
+                    "coefficients" "xweights" "rotations"]
+                reference.showDrill(drill);
+                app.showDrill(drill);
+                testCase.verifyTrue(isequaln(drawnLines(app), drawnLines(reference)), drill);
+            end
+            testCase.verifyEqual(app.summary().Steps, reference.summary().Steps);
+            testCase.verifyEqual(height(app.summary().Steps), 3);
+
+            reference.runCrossValidation();
+            app.runCrossValidation();
+            r = app.result();
+            testCase.verifyTrue(isequaln(r.Table, reference.result().Table));
+            testCase.verifyTrue(isequaln(r.Limits, reference.result().Limits));
+            testCase.verifyEqual(r.CV.OutOfFoldPredictions, reference.result().CV.OutOfFoldPredictions, AbsTol=1e-12);
+            code = app.generateCode();
+            testCase.verifyEqual(code, reference.generateCode());
+            testCase.verifyTrue(isequaln(decisions(r), ...
+                runScript(code, fitted=nested, data=d, recipe=recipe, splits=splits)));
+
+            % StepNames= names the steps as they are counted.
+            named = testCase.launch(nested, d, StepNames=["scatter" "derivative" "model"]);
+            testCase.verifyEqual(named.summary().Steps.Name, ["scatter"; "derivative"; "model"]);
+            testCase.verifyError(@() patworks.app.Diagnostics(nested, d, StepNames=["scatter" "rest"], ...
+                Visible="off"), 'patworks:app:StepNames');
+        end
+
         function simcaShowsTheContributionsOfOneClassModel(testCase)
             % Item: SIMCA per-class contributions and its class score.
             d = irisWithTest();

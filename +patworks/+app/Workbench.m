@@ -1707,8 +1707,9 @@ function app = launchDiagnostics(ws, ~, restore, common)
     fitted = requireFitted(ws, "Diagnostics");
     model = ws.Model;
     recipe = [];
-    if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
-        recipe = patworks.Pipeline(model.Steps(1:end-1));
+    steps = patworks.diagnostics.internal.modelSteps(model);   % Recipe= takes no nested Pipeline
+    if numel(steps) > 1
+        recipe = patworks.Pipeline(steps(1:end-1));
     end
     args = [{'Recipe', recipe, 'Splits', currentSplits(ws), 'Model', model}, responseArgs(ws)];
     app = patworks.app.Diagnostics(fitted, ws.Original, args{:}, common{:}, Curation=ws.Curation, ...
@@ -2073,10 +2074,7 @@ function text = exploreSummary(ws)
     explored = ws.Explore;
     text = "PCA";
     if isstruct(explored) && isfield(explored, 'PCA') && ~isempty(explored.PCA)
-        pca = explored.PCA;
-        if isa(pca, 'patworks.Pipeline')
-            pca = pca.Steps{end};
-        end
+        [~, pca] = patworks.internal.unnestModel(explored.PCA);
         % The latent model Explore handed back: PCA, RotatedPCA or SparsePCA.
         [name, prefix] = deal("PCA", "PC");
         if isa(pca, 'patworks.decomposition.RotatedPCA')
@@ -2132,11 +2130,7 @@ function text = selectionSummary(ws)
 end
 
 function text = modelSummary(ws)
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     text = shortName(last);
     if isprop(last, 'NumComponents') && isnumeric(last.NumComponents) && isscalar(last.NumComponents)
         text = text + " " + last.NumComponents + " LV";
@@ -2300,11 +2294,7 @@ function lines = dataDetails(ws)
 end
 
 function lines = modelDetails(ws)
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     [name, value] = tuningOf(ws, last);
     text = shortName(last);
     if strlength(name) > 0
@@ -2368,10 +2358,7 @@ function metrics = modelMetrics(ws)
     rmsecv = NaN;
     curve = ws.ModelCurve;
     if istable(curve) && width(curve) > 1
-        last = ws.Model;
-        if isa(last, 'patworks.Pipeline') && ~isempty(last.Steps)
-            last = last.Steps{end};
-        end
+        [~, last] = patworks.internal.unnestModel(ws.Model);
         [name, value] = tuningOf(ws, last);
         names = string(curve.Properties.VariableNames);
         if strlength(name) > 0 && names(1) == name
@@ -2533,11 +2520,7 @@ function html = keyFiguresHtml(ws)
         end
         return
     end
-    model = ws.Model;
-    last = model;
-    if isa(model, 'patworks.Pipeline') && ~isempty(model.Steps)
-        last = model.Steps{end};
-    end
+    [~, last] = patworks.internal.unnestModel(ws.Model);
     parts = "<b>" + escapeHtml(shortName(last));
     [name, value] = tuningOf(ws, last);
     if name == "NumComponents" && isfinite(value)
@@ -2683,10 +2666,7 @@ function drawSummaryPlots(plots, ws)
                 'MarkerFaceColor', style{2}, 'MarkerSize', 4, 'LineWidth', S.LineWidth);
             labels(end+1) = names(j); %#ok<AGROW>
         end
-        last = ws.Model;
-        if isa(last, 'patworks.Pipeline') && ~isempty(last.Steps)
-            last = last.Steps{end};
-        end
+        [~, last] = patworks.internal.unnestModel(ws.Model);
         [name, value] = tuningOf(ws, last);
         if strlength(name) > 0 && isfinite(value)
             handles(end+1) = xline(ax, value, ':', 'Color', S.ReferenceColor, 'LineWidth', 1.2);

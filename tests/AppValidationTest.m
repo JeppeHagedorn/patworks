@@ -1389,6 +1389,25 @@ classdef AppValidationTest < matlab.unittest.TestCase
     end
 
     methods (Access = private)
+        function nestedClassifierIsJudgedAsTheFlatOne(testCase)
+            % The generated code reads the classes through both Pipelines.
+            d = irisWithTest();
+            cal = d.role("calibration");
+            center = patworks.preprocessing.MeanCenter();
+            simca = patworks.classification.SIMCA(NumComponents=2, NJobs=1);
+            flat = fit(patworks.Pipeline({center, simca}), cal);
+            nested = fit(patworks.Pipeline({center, patworks.Pipeline({simca})}), cal);
+            reference = testCase.launch(flat, d);
+            app = testCase.launch(nested, d);
+            r = app.result();
+            testCase.verifyTrue(isequaln(decisions(r), decisions(reference.result())));
+            testCase.verifyEqual(app.Views.ModelView.TitleString, reference.Views.ModelView.TitleString);
+            code = app.generateCode();
+            testCase.verifySubstring(code, "classes = fitted.Steps{end}.Steps{end}.Classes;");
+            testCase.verifySubstring(reference.generateCode(), "classes = fitted.Steps{end}.Classes;");
+            testCase.verifyTrue(isequaln(runScript(code, data=d, fitted=nested), decisions(r)));
+        end
+
         function app = launch(testCase, varargin)
             app = patworks.app.Validation(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));

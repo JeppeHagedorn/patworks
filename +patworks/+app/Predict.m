@@ -1568,7 +1568,8 @@ classdef Predict < patworks.app.internal.AppWindow
         function text = modelText(obj)
             text = class(obj.Fitted);
             if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), obj.Fitted.Steps);
+                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
+                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
                 text = strjoin(names, " → ");
             end
         end

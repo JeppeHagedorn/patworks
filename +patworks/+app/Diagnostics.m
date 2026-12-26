@@ -72,7 +72,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
     %                      the views the catalogue lists for the model and
     %                      the model the cross-validation refits
     %       StepNames    - one name per step of FITTED, used by summary
-    %                      (default: the class names)
+    %                      (default: the class names); a last step that
+    %                      is a Pipeline counts by its own steps
     %       Recipe       - the unfitted preprocessing Pipeline of FITTED
     %                      (needed to cross-validate a Pipeline with steps;
     %                      with other settings than the fitted steps the
@@ -830,10 +831,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             arguments
                 obj (1,1) patworks.app.Diagnostics
             end
-            steps = {obj.Fitted};
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                steps = obj.Fitted.Steps;
-            end
+            [~, final, prefix] = patworks.internal.unnestModel(obj.Fitted);
+            steps = [prefix, {final}];
             classes = reshape(string(cellfun(@class, steps, 'UniformOutput', false)), [], 1);
             names = classes;
             if ~isempty(obj.StepNames)
@@ -3006,15 +3005,16 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function input = modelInput(obj)
-            % The spectra as the last step sees them, and their axis (lazy, once).
+            % The spectra as the final estimator sees them, and their axis (lazy, once).
             if isfield(obj.Cache, 'Input')
                 input = obj.Cache.Input;
                 return
             end
             X = obj.Data.X;
             axisValues = obj.Data.Axis;
-            if isa(obj.Fitted, 'patworks.Pipeline') && numel(obj.Fitted.Steps) > 1
-                [X, meta] = transformThrough(obj.Fitted, X, numel(obj.Fitted.Steps) - 1, Metadata=obj.Meta);
+            fitted = patworks.internal.unnestModel(obj.Fitted);
+            if isa(fitted, 'patworks.Pipeline') && numel(fitted.Steps) > 1
+                [X, meta] = transformThrough(fitted, X, numel(fitted.Steps) - 1, Metadata=obj.Meta);
                 if isfield(meta, 'XAxis') && numel(meta.XAxis) == size(X, 2)
                     axisValues = reshape(meta.XAxis, 1, []);
                 else
@@ -3027,7 +3027,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         function width = inputWidth(obj)
             width = obj.Data.NumVariables;
-            if isa(obj.Fitted, 'patworks.Pipeline') && numel(obj.Fitted.Steps) > 1
+            [~, ~, prefix] = patworks.internal.unnestModel(obj.Fitted);
+            if ~isempty(prefix)
                 if isprop(obj.Final, 'NumFeaturesIn') && obj.Final.NumFeaturesIn > 0
                     width = obj.Final.NumFeaturesIn;
                 elseif isprop(obj.Final, 'XMean') && ~isempty(obj.Final.XMean)
@@ -3133,10 +3134,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if isempty(names)
                 return
             end
-            count = 1;
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                count = numel(obj.Fitted.Steps);
-            end
+            [~, ~, prefix] = patworks.internal.unnestModel(obj.Fitted);
+            count = numel(prefix) + 1;
             if numel(names) ~= count
                 error('patworks:app:StepNames', ...
                     'StepNames must give one name per step of the fitted model (%d).', count);
@@ -3212,7 +3211,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % result's Recipe ends in a RangeSelector of its ranges).
             steps = {};
             if isa(obj.Fitted, 'patworks.Pipeline')
-                steps = obj.Fitted.Steps;
+                steps = patworks.diagnostics.internal.modelSteps(obj.Fitted);   % nested Pipelines too
             end
             if ~isempty(obj.Recipe)
                 steps = [steps, obj.Recipe.Steps];

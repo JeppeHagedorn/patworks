@@ -1239,6 +1239,39 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(prompt.String), "nested");
         end
 
+        function aNestedPipelineIsShownAsTheFlatOne(testCase)
+            d = patworks.datasets.load("beer");
+            cal = d.role("calibration");
+            snv = patworks.preprocessing.SNV();
+            savgol = patworks.preprocessing.SavGol(Window=15, PolyOrder=2, Derivative=1);
+            pca = patworks.decomposition.PCA(NumComponents=3);
+            flat = fit(patworks.Pipeline({snv, savgol, pca}), cal);
+            nested = fit(patworks.Pipeline({snv, patworks.Pipeline({savgol, pca})}), cal);
+            reference = testCase.launch(d, Model=flat);
+            app = testCase.launch(d, Model=nested);
+            testCase.verifyEqual(app.Method, "pca");
+            testCase.verifyEqual(app.NumComponents, 3);
+            for name = ["Map" "Diagnostics"]
+                expected = reference.Plots.(name);
+                shown = app.Plots.(name);
+                testCase.verifyEqual(shown.X, expected.X, 'AbsTol', 1e-12, name);
+                testCase.verifyEqual(shown.Y, expected.Y, 'AbsTol', 1e-12, name);
+            end
+            for lower = ["loadings" "qcontrib" "lvpath"]
+                for window = [reference app]
+                    window.selectSamples(5);
+                    window.showLower(lower);
+                end
+                testCase.verifyEqual(lowerLines(app), lowerLines(reference), lower);
+            end
+            r = app.result();
+            testCase.verifyEqual(r.T2.PredictionLimit, reference.result().T2.PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(r.Q.Limit, reference.result().Q.Limit, RelTol=1e-12);
+            code = app.generateCode();
+            testCase.verifyEqual(code, reference.generateCode());
+            testCase.verifyTrue(isequaln(withoutRestore(r), runScript(code, d, Model=nested)));
+        end
+
         function aFittedModelItCannotShowIsRefused(testCase)
             d = patworks.datasets.load("beer");
             cal = d.role("calibration");
@@ -1656,6 +1689,15 @@ function out = runScript(code, data, inputs)
     eval(code);
     out = struct('PCA', pca, 'Fitted', pcaFitted, 'T2', t2, 'Q', q, 'Map', map, ...
         'Samples', selectedSamples);
+end
+
+function values = lowerLines(app)
+    % The data of every line of the lower plot, in drawing order.
+    lines = findall(app.Plots.Lower.Axes, 'Type', 'line');
+    values = cell(numel(lines), 2);
+    for k = 1:numel(lines)
+        values(k, :) = {lines(k).XData, lines(k).YData};
+    end
 end
 
 function value = withoutRestore(r)

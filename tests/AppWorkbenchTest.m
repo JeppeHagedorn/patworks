@@ -1270,6 +1270,34 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifyEqual(cv.Score, expected.Score, 'AbsTol', 1e-12);
         end
 
+        function nestedModelIsSummarizedAndDiagnosedAsTheFlatOne(testCase)
+            % A model of nested Pipelines: the Summary names its PLS, and
+            % Diagnostics opens with the steps before it as its recipe.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            cal = ws.Calibration;
+            y = responses(ws);
+            snv = patworks.preprocessing.SNV();
+            center = patworks.preprocessing.MeanCenter();
+            pls = patworks.regression.PLS(NumComponents=3);
+            flat = patworks.Pipeline({snv, center, pls});
+            for model = {patworks.Pipeline({snv, patworks.Pipeline({center, pls})}), ...
+                    patworks.Pipeline({patworks.Pipeline({snv, center}), pls})}
+                wb = patworks.app.Workbench(Workflow=setModel(ws, model{1}, Fitted=fit(model{1}, cal, y)), ...
+                    Visible="off");
+                testCase.addTeardown(@() deleteIfValid(wb));
+                stages = summary(wb);
+                testCase.verifySubstring(strjoin(stages.Details{stages.Stage == "model"}, " | "), ...
+                    "PLS · NumComponents = 3");
+                testCase.verifySubstring(string(findall(wb.Figure, 'Tag', 'SummaryKeyFigures').Text), "PLS · 3 LV");
+                app = open(wb, "diagnostics");
+                T = patworks.diagnostics.sampleDiagnostics(fit(flat, cal, y), d, NJobs=1);
+                shown = result(app).Table;
+                testCase.verifyEqual(shown.T2, T.T2, AbsTol=1e-9);
+                testCase.verifyEqual(shown.Q, T.Q, AbsTol=1e-9);
+            end
+        end
+
         function validationNamesScansAsTheCurationDoes(testCase)
             % S1 has two scans; Data excludes the first. Validation names
             % the second "scan 2", as Model and patworks.Curation do.

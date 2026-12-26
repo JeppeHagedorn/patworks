@@ -1260,16 +1260,12 @@ classdef Validation < patworks.app.internal.AppWindow
             % class for SIMCA) and the class-score plot of its catalogue entry.
             obj.Task = "classification";
             obj.IsPLS = false;   % PLS-DA is a PLS, but writeModelReport is for regression
-            holder = fitted;
-            if isa(fitted, 'patworks.Pipeline')
-                holder = fitted.Steps{end};
-            end
-            if ~(isobject(holder) && isprop(holder, 'Classes'))
+            if ~(isobject(final) && isprop(final, 'Classes'))
                 error('patworks:app:Task', ...
                     'The classifier must end in a model with Classes (PLSDA, SIMCA, SVMDA, KNN, ...).');
             end
-            obj.ClassesRaw = holder.Classes;
-            obj.Classes = reshape(string(holder.Classes), [], 1);
+            obj.ClassesRaw = final.Classes;
+            obj.Classes = reshape(string(final.Classes), [], 1);
             obj.IsMembership = isa(final, 'patworks.classification.SIMCA');
             obj.EstimatorName = string(regexprep(class(final), '^.*\.', ''));
             list = patworks.app.internal.EstimatorCatalogue.entries("classification");
@@ -1681,7 +1677,8 @@ classdef Validation < patworks.app.internal.AppWindow
             % "SNV → PLS" (the steps of a Pipeline), else the class name.
             text = string(regexprep(class(obj.Fitted), '^.*\.', ''));
             if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), obj.Fitted.Steps);
+                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
+                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
                 text = strjoin(names, " → ");
             end
         end
@@ -2499,11 +2496,13 @@ classdef Validation < patworks.app.internal.AppWindow
                 return
             end
             if obj.IsMembership
-                if isa(obj.Fitted, 'patworks.Pipeline')
-                    lines(end+1) = "classes = " + n.Fitted + ".Steps{end}.Classes;";
-                else
-                    lines(end+1) = "classes = " + n.Fitted + ".Classes;";
+                final = obj.Fitted;
+                access = "";   % one ".Steps{end}" per nested Pipeline
+                while isa(final, 'patworks.Pipeline')
+                    access = access + ".Steps{end}";
+                    final = final.Steps{end};
                 end
+                lines(end+1) = "classes = " + n.Fitted + access + ".Classes;";
             end
             lines(end+1) = "known = ~ismissing(truth) & strlength(truth) > 0;";
         end
@@ -3718,7 +3717,8 @@ classdef Validation < patworks.app.internal.AppWindow
         function text = inputSummary(obj)
             model = class(obj.Fitted);
             if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), obj.Fitted.Steps);
+                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
+                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
                 model = strjoin(names, " → ");
             end
             cv = "CV: none (no RMSECV row)";

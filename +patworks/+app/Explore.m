@@ -1209,10 +1209,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 error('patworks:app:GivenModel', ...
                     'A model given as Model= carries its own preprocessing (a Pipeline): leave out Recipe=.');
             end
-            final = model;
-            if isa(model, 'patworks.Pipeline')
-                final = model.Steps{end};
-            end
+            [~, final] = patworks.internal.unnestModel(model);
             if isa(final, 'patworks.decomposition.RotatedPCA')
                 key = "rotatedpca";
             elseif isa(final, 'patworks.decomposition.SparsePCA')
@@ -1441,10 +1438,10 @@ classdef Explore < patworks.app.internal.AppWindow
             axisLabel = obj.Data.axisLabel();
             prefix = [];
             if isa(model, 'patworks.Pipeline')
-                estimator = model.Steps{end};
+                [~, estimator, steps] = patworks.internal.unnestModel(model);
                 meta = cal.metadata();
-                if numel(model.Steps) > 1   % a given Pipeline may hold the model alone
-                    prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
+                if ~isempty(steps)   % a given Pipeline may hold the model alone
+                    prefix = patworks.Pipeline.fromFittedSteps(steps);
                     meta = prefix.transformMetadata(meta);
                 end
                 width = estimator.NumFeaturesIn;
@@ -2140,9 +2137,9 @@ classdef Explore < patworks.app.internal.AppWindow
             estimator = model;
             prepared = cal.X;
             if isa(model, 'patworks.Pipeline')
-                estimator = model.Steps{end};
-                if numel(model.Steps) > 1
-                    prefix = patworks.Pipeline.fromFittedSteps(model.Steps(1:end-1));
+                [~, estimator, steps] = patworks.internal.unnestModel(model);
+                if ~isempty(steps)
+                    prefix = patworks.Pipeline.fromFittedSteps(steps);
                     prepared = double(transform(prefix, cal));
                 end
             end
