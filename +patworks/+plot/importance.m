@@ -59,8 +59,9 @@ function h = importance(model, data, options)
                 'The selectivity ratio needs the calibration data: importance(model, D, Method="sr").');
         end
         X = d.X;
-        if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
-            X = model.transformThrough(d, numel(model.Steps) - 1);
+        flat = patworks.internal.unnestModel(model);
+        if isa(flat, 'patworks.Pipeline') && numel(flat.Steps) > 1
+            X = flat.transformThrough(d, numel(flat.Steps) - 1);
         end
         selector = patworks.featureSelection.SRSelector(estimator).fit(X);
         name = "Selectivity ratio";

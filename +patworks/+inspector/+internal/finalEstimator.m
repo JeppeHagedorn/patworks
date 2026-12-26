@@ -1,7 +1,4 @@
 function estimator = finalEstimator(model)
-    %finalEstimator - The last step of a Pipeline, or the model itself
-    estimator = model;
-    if isa(model,'patworks.Pipeline') && ~isempty(model.Steps)
-        estimator = model.Steps{end};
-    end
+    %finalEstimator - The last step of a (nested) Pipeline, or the model itself
+    [~,estimator] = patworks.internal.unnestModel(model);
 end

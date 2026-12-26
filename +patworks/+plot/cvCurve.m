@@ -198,11 +198,10 @@ end
 function rmsec = calibrationError(fitted, d, components)
     % Calibration RMSE per component count of the chosen model on D.
     rmsec = NaN(size(components));
+    [fitted, estimator] = patworks.internal.unnestModel(fitted);
     if isa(fitted, 'patworks.Pipeline')
-        estimator = fitted.Steps{end};
         X = fitted.transformThrough(d, numel(fitted.Steps) - 1);
     else
-        estimator = fitted;
         X = d.X;
     end
     if ~isa(estimator, 'patworks.regression.PLS') || isa(estimator, 'patworks.classification.PLSDA')

@@ -439,6 +439,15 @@ classdef Pipeline < patworks.Transformer
             first = obj.Steps{1};
             tf = isa(first, 'patworks.Transformer') && first.acceptsAnyInputWidth();
         end
+
+        function obj = unnested(obj)
+            %unnested - A last step that is a Pipeline replaced by its steps
+            %   Every other property stays as it is, so a fitted pipeline
+            %   stays fitted (see patworks.internal.unnestModel).
+            while isa(obj.Steps{end}, 'patworks.Pipeline')
+                obj.Steps = [obj.Steps(1:end-1), obj.Steps{end}.Steps];
+            end
+        end
     end
 
     methods (Access = private)

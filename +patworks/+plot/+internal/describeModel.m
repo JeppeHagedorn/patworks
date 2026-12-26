@@ -1,7 +1,8 @@
 function [text, estimator, prep] = describeModel(model)
     %describeModel - Subtitle text such as "PLS · 5 LV · SG15 d1 + SNV + MC"
     %   Also returns the final estimator and a Pipeline of the preceding
-    %   steps (empty when MODEL is not a pipeline).
+    %   steps (empty when MODEL is not a pipeline). A last step that is
+    %   itself a Pipeline counts by its own steps.
     prep = [];
     estimator = model;
     if isnumeric(model) || istable(model)   % precomputed predictions: no model to describe
@@ -10,12 +11,10 @@ function [text, estimator, prep] = describeModel(model)
     end
     steps = {};
     if isa(model, 'patworks.Pipeline')
-        steps = model.Steps;
-        estimator = steps{end};
-        if numel(steps) > 1
-            prep = patworks.Pipeline.fromFittedSteps(steps(1:end-1));
+        [~, estimator, steps] = patworks.internal.unnestModel(model);
+        if ~isempty(steps)
+            prep = patworks.Pipeline.fromFittedSteps(steps);
         end
-        steps = steps(1:end-1);
     end
     parts = patworks.plot.internal.stepName(estimator);
     k = [];

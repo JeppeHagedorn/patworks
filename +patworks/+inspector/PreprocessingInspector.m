@@ -23,7 +23,9 @@ classdef PreprocessingInspector < handle
     %       Metadata     - metadata for metadata-dependent steps (struct());
     %                      XAxisUnits also names the plot axis ("nm":
     %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹))
-    %       StepNames    - one name per pipeline step ([] = class names)
+    %       StepNames    - one name per pipeline step ([] = class names); a
+    %                      last step that is a Pipeline ending in the model
+    %                      counts by its own steps
     %   Options of inspect and inspectSpectra:
     %       ColorBy   - "y" (default), "sample_index", [] or a struct of
     %                   values per dataset
@@ -65,7 +67,7 @@ classdef PreprocessingInspector < handle
     %   patworks.inspector.PLSInspector, patworks.Pipeline
 
     properties (SetAccess = private)
-        Pipeline % Original fitted pipeline value
+        Pipeline % Fitted pipeline value (a nested final model by its own steps)
         PreprocessingSteps % Struct array with Name and Transformer fields
         Datasets % Datasets keyed by train, test, and val
         NumFeaturesIn = 0 % Number of raw variables
@@ -107,6 +109,12 @@ classdef PreprocessingInspector < handle
             if ~pipeline.IsFitted
                 error('patworks:inspector:PipelineNotFitted', ...
                     'Fit the pipeline before constructing an inspector.');
+            end
+            [flat,final] = patworks.internal.unnestModel(pipeline);
+            if patworks.inspector.PreprocessingInspector.isModelStep(final)
+                % A last step that is a Pipeline ending in the model: the
+                % steps before that model are preprocessing.
+                pipeline = flat;
             end
             obj.Pipeline = pipeline;
             obj.StepNames = patworks.inspector.PreprocessingInspector.resolveStepNames( ...

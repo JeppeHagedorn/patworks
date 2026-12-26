@@ -324,8 +324,9 @@ function [report, files] = calibration(model, cal, test, options)
         report.addText("How to read: the raw " + words.Many + " and the " + words.Many + ...
             " after the preprocessing " + ...
             "steps; differences that remain after preprocessing are what the model sees.", Style="note");
-        if isa(model, 'patworks.Pipeline') && numel(model.Steps) > 1
-            numPrep = numel(model.Steps) - 1;
+        [~, ~, prepSteps] = patworks.internal.unnestModel(model);
+        if ~isempty(prepSteps)
+            numPrep = numel(prepSteps);
             stages = 0:numPrep;
             if numel(stages) > 3
                 stages = unique([0, ceil(numPrep / 2), numPrep]);   % at most three figures
