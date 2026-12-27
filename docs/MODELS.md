@@ -663,7 +663,9 @@ range finder for large data (`Seed`, `Oversamples`, `PowerIterations`);
 
 UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
 from `fitTransform`; layouts can differ by rotation, reflection and stochastic
-optimization, and visual separation does not prove classes exist.
+optimization, and visual separation does not prove classes exist. The same
+`Seed` gives the same map on the same computer and MATLAB release; elsewhere
+round-off can move or turn the groups.
 
 <!-- not run: template for your own data -->
 ```matlab

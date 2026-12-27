@@ -556,7 +556,7 @@ Study table columns:
 | --- | --- |
 | `Result`, `Reference` | One PAT result and accepted reference per row, same units; NaN if missing. Precision-only studies supply `Level` instead of references |
 | `ScanID`, `ReportID` | ScanID unique; scans sharing a ReportID are averaged with equal weight into one reported result |
-| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | The factors that were varied. An ID means the same physical entity throughout; encode nesting explicitly ("LabA-Day1") |
+| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | The factors that were varied. An equal Day, Analyst, Instrument or Lab label is the same one in the whole study: write `"LabA-Day1"` when days differ between labs. A Preparation label is counted within its level: the same label at two levels is two preparations. Within one level a Preparation label under more than one Day or Lab, and in the whole study a Day label under more than one Lab, gives the warning `patworks:validation:NestedIdentity` |
 | `Level`, `Condition` | Common material for precision contrasts (default: matching references); `Condition` separates whole assessments (e.g. static vs moving) |
 | `Role`, `Signal` | `validation` (default), `low-level`, `blank`, `system-check`; optional instrument signal in signal units |
 
@@ -725,7 +725,7 @@ Study table columns, one row per scan (rename with `ColumnMap`):
 | --- | --- |
 | `Material` | Common material (required). Only scans of one material are contrasted; equal nominal concentrations are not assumed to be the same material |
 | `ScanID` | Unique scan identity. With a `SpectralData`, a study that has `ScanID` is joined one-to-one on `SampleID`; otherwise rows align by order |
-| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | Precision factors with globally unique IDs, as in `assessMethodPerformance`. A Preparation ID under more than one Day or Lab, or a Day ID under more than one Lab, raises `patworks:validation:NestedIdentity` (labels 1, 2, 3 reused on every day would merge different preparations): use compound IDs such as `"Day1-P1"`. Reusing labels across materials is harmless (pairs never cross materials) |
+| `Preparation`, `Day`, `Analyst`, `Instrument`, `Lab` | Precision factors, read as in `assessMethodPerformance`. An equal Day, Analyst, Instrument or Lab label is the same one in the whole study: write `"LabA-Day1"` when days differ between labs. A Preparation label is counted within its material: the same label in two materials is two preparations. Within one material a Preparation label under more than one Day or Lab, and in the whole study a Day label under more than one Lab, raises `patworks:validation:NestedIdentity` (`assessMethodPerformance` counts Preparation within the level and gives a warning with the same identifier): use labels such as `"Day1-P1"` |
 | `Condition` | Separate assessments, e.g. `static` and `moving` presentation |
 | `AcquisitionOrder`, `ExclusionReason` | Scan order for the averaging check; a nonempty reason excludes the scan (listed in `Exclusions` with non-finite spectra and missing IDs) |
 

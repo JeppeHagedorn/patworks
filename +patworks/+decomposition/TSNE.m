@@ -13,7 +13,9 @@ classdef TSNE < patworks.Transformer
     %       NumComponents   - map dimensions (2)
     %       Standardize     - autoscale variables first (false: centre only)
     %       Initialization  - "pca" (default) or "random" start
-    %       Seed            - seed (0); the same seed gives the same map
+    %       Seed            - seed (0); the same seed gives the same map on
+    %                         the same computer and MATLAB release;
+    %                         elsewhere round-off can move or turn the groups
     %       MaxIterations   - gradient steps (1000)
     %       LearningRate    - step size (200)
     %       EarlyExaggeration, ExaggerationIterations - attraction boost in

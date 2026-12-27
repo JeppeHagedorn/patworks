@@ -555,7 +555,9 @@ range finder for large data (<code>Seed</code>, <code>Oversamples</code>, <code>
 <code>Solver=&quot;covariance_eigh&quot;</code> diagonalizes the covariance matrix explicitly.</p>
 <p>UMAP and t-SNE are for looking at data. Both return <code>[coordinates, fitted]</code>
 from <code>fitTransform</code>; layouts can differ by rotation, reflection and stochastic
-optimization, and visual separation does not prove classes exist.</p>
+optimization, and visual separation does not prove classes exist. The same
+<code>Seed</code> gives the same map on the same computer and MATLAB release; elsewhere
+round-off can move or turn the groups.</p>
 <pre><code class="language-matlab">[coords, umap] = fitTransform(patworks.decomposition.UMAP(NumNeighbors=15, MinDist=0.1, ...
     Seed=17), Xtrain);
 newCoords = transform(umap, Xtest);              % training coordinates stay fixed

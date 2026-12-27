@@ -18,6 +18,9 @@ classdef UMAP < patworks.Transformer
     %       Standardize        - autoscale variables first (false: centre only)
     %       Initialization     - "spectral" (default) or "random" start
     %       Seed               - seed (0); the same seed gives the same map
+    %                            on the same computer and MATLAB release;
+    %                            elsewhere round-off can move or turn the
+    %                            groups
     %       MaxIterations      - optimisation epochs for the training map (300)
     %       TransformEpochs    - epochs to place new samples (100)
     %       LearningRate       - step size (1)
