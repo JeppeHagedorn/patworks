@@ -2299,7 +2299,7 @@ classdef Model < patworks.app.internal.AppWindow
                     ratioLabel + " " + shortNumber(stats.RPD(k)) + " (" + note + ", " + ...
                     stats.N(k) + ")"; %#ok<AGROW>
                 lines(end+1) = "  R² " + shortNumber(stats.R2(k)) + " · bias " + ...
-                    shortNumber(patworks.app.internal.shownBias(stats.Bias(k), obj.View.Reference)); %#ok<AGROW>
+                    shortNumber(stats.Bias(k)); %#ok<AGROW>
             end
             if isempty(point.CV)
                 lines(end+1) = "RMSECV  run cross-validation";

@@ -426,6 +426,10 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % tooltip (it does not fit in the tile).
             testCase.verifySubstring(string(app.Views.Map.InfoString), ...
                 sprintf('distance %.3g', limits.ScoreCutoff));
+            % Each cutoff stays on one line with its name.
+            info = findall(app.Axes.Map, 'Tag', app.Axes.Map.Tag + "Info");
+            testCase.verifyTrue(any(contains(string(info.String), ...
+                sprintf('|residual| %.3g', limits.StandardizedResidualCutoff))));
             testCase.verifySubstring(string(control(app, 'MapKind').Tooltip), "bad leverage");
             testCase.verifyTrue(infoFits(app.Views.Map));
             app.showMap("t2q");
