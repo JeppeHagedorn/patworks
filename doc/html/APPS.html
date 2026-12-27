@@ -1020,7 +1020,7 @@ embedding and the other views show the PCA.</p>
 <tr><td>Map</td><td>scores, <em>PC1 (52.3 %)</em></td><td>rotated scores, <em>RC1 (30.1 %)</em>; the ellipse is tilted (the rotated scores correlate)</td><td>least-squares scores on the sparse loadings, <em>SPC1 (adj. 40.2 %)</em></td></tr>
 <tr><td>Loadings</td><td><code>Components</code></td><td>rotated <code>XLoadings</code> (orthonormal)</td><td>sparse <code>XLoadings</code>, with the nonzero count of each</td></tr>
 <tr><td>T² vs Q</td><td>T² over the eigenvalues, Jackson-Mudholkar Q limit</td><td>T² on the full covariance of the rotated scores and Q: both the PCA's, since a rotation spans the same subspace</td><td>T² on the full score covariance (Mahalanobis); Q of the projection on the span of the loadings</td></tr>
-<tr><td>Explained variance</td><td>eigenvalue shares</td><td>variance of each rotated score over the total (not necessarily decreasing); the cumulative sum is the PCA's</td><td>adjusted variance: what each component adds to the projection on the earlier loadings (Shen &amp; Huang 2008); sparse loadings are not orthogonal, so plain score variances would count shared variance twice</td></tr>
+<tr><td>Explained variance</td><td>eigenvalue shares</td><td>variance of each rotated score over the total (largest first; a model made by <code>RotatedPCA.fromPCA</code> or saved by an earlier version keeps its own order); the cumulative sum is the PCA's</td><td>adjusted variance: what each component adds to the projection on the earlier loadings (Shen &amp; Huang 2008); sparse loadings are not orthogonal, so plain score variances would count shared variance twice</td></tr>
 </tbody>
 </table>
 <p>Every number is the class's own: <code>XScores</code>, <code>XLoadings</code>,
@@ -1416,7 +1416,10 @@ Esc or Ctrl+. (<code>cancelRun(app)</code>) interrupt them between bootstrap dra
 (<code>InterruptFcn=</code> of <code>assessMethodPerformance</code>): nothing of a stopped
 assessment is kept, the status bar says <em>Stopped</em>, and Assess runs it
 again from the start. While it runs, a change (an edit, undo, hold) is
-refused. Every assessment is kept, so
+refused. The precision plot shows the SD of four scopes: <em>Scan</em>,
+<em>Repeat.</em> (repeatability), <em>Interm.</em> (intermediate precision) and
+<em>Reprod.</em> (reproducibility); <em>N/E</em> marks a scope without
+enough evidence. Every assessment is kept, so
 going back (undo) to settings that were assessed is instant; <code>result</code> and
 the code hold the assessment of the settings shown once it was made
 (<code>[]</code> before). For PATworks models, use this view;
