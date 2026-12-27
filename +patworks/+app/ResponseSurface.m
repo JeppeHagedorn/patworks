@@ -88,6 +88,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       the map by the chance, to see how safe a setting is, and confirm it
     %       with new runs. Guide: docs/APPS.md.
     %
+    %       With fewer than five factors the map goes through the best setting
+    %       when the window opens, and follows it when you change a goal, a
+    %       limit or a model. Region in result(APP) and the script use that slice.
+    %       After setSlice the map stays where you put it, and showBest brings
+    %       it back. With five factors or more it stays until you move it.
+    %
     %   Example:
     %       app = patworks.app.ResponseSurface(Visible="off");
     %       setGoal(app, "Impurity", Limits=[-Inf 1.2]);
@@ -415,6 +421,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %                    "target" (default NaN, as it is)
             %       Importance - positive weight against the other goals
             %                    (default NaN, as it is)
+            %
+            %   A map that goes through the best setting moves to the new one
+            %   (see the notes of the class).
             arguments
                 obj (1,1) patworks.app.ResponseSurface
                 response
@@ -1589,6 +1598,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             entry = struct();
             entry.Model = model;
             entry.Analysis = model.analyze(ResponseNames=D.Names(r));
+            % Predictions at the runs for an average block, as on the map: with
+            % fixed blocks FittedResponse has the effect of each block in it.
+            entry.AtRuns = model.predict(D.Runs(use, :));
             entry.Use = use;
             entry.Key = string(key);
             values = D.Y(use, r);
@@ -2924,7 +2936,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if all(judged)
                 text = "Confirmed: every mean lies inside its range.";
                 if missed ~= ""
-                    text = "The model holds here: every mean lies inside its range.";
+                    text = "The new runs agree with the model: every mean lies inside its range.";
                 end
             else
                 text = "Inside so far: " + strjoin(result.Response(judged).', ", ") + ".";
@@ -3394,7 +3406,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if isTiled
                 [X, Y, values, feasible, met] = obj.mapValues(region, state, r, isChance);
                 [colors, limits] = mapColors(values, feasible, met, isChance, ...
-                    obj.View.Entries{r}.Model.FittedResponse);
+                    obj.View.Entries{r}.AtRuns);
                 Z = zeros(size(X));
                 Z(~feasible) = NaN;                  % not drawn: white
                 set(g.Surface, 'XData', X, 'YData', Y, 'ZData', Z, 'CData', colors, 'Visible', 'on');
@@ -3454,10 +3466,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 labels(end) = words.(obj.View.Source) + ": at " + away;
                 set(g.Setting, 'LineWidth', 1, 'Color', T.MutedText);
             end
-            % Two columns, unless the limits have long names: decided by the
-            % limits alone, so that the height is the same on every slice.
-            obj.Graphics.Map.Legend = placedLegend(g.Legend, ax, handles, labels, ...
-                2 - any(strlength(limitLabels) > 22), 30);
+            % Two columns, unless the limits or the factors off the map have long
+            % names: neither changes while a slider moves, so the height stays.
+            isLong = any(strlength(limitLabels) > 22) || hasLongValue(D.Schema, state.Axes);
+            obj.Graphics.Map.Legend = placedLegend(g.Legend, ax, handles, labels, 2 - isLong, 30);
 
             set([g.Corners, g.Shares], 'Visible', matlab.lang.OnOffSwitchState(kind == "triangle"));
             g.Bar.Visible = matlab.lang.OnOffSwitchState(isTiled);
@@ -3758,7 +3770,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if isnan(region.SliceShare)
                     parts(end+1) = "No setting on this map can be run";
                 else
-                    parts(end+1) = "In full colour: " + percentText(region.SliceShare) + " of this map";
+                    words = "In full colour: ";
+                    if kind == "line"                % a curve has no colours
+                        words = "Prediction inside: ";
+                        if isInterval
+                            words = "Range inside: ";
+                        end
+                    end
+                    parts(end+1) = words + percentText(region.SliceShare) + " of this map";
                 end
                 share = obj.View.Region.RegionShare;
                 if ~isnan(share)
@@ -3867,15 +3886,23 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if isBlend
                 words = "Prediction or bend";
                 parts = ["Pure part: its prediction" + unit, "Pair: bend at half and half"];
+                % With other factors in the experiment there are rows for them
+                % and for their products with the parts.
+                if any(schema.Types ~= "mixture")
+                    words = "Prediction, bend or change";
+                end
+                if any(schema.Types ~= "mixture" & schema.Types ~= "categorical")
+                    parts(end+1) = "Others: from centre to high";
+                end
             else
                 words = "Difference";
                 if any(schema.Types ~= "categorical")
                     words = "Change from centre to high";
                     parts = "Low to high: double, not for squares";
                 end
-                for f = find(schema.Types == "categorical")
-                    parts(end+1) = schema.Names(f) + " compared with " + schema.Levels{f}(1); %#ok<AGROW>
-                end
+            end
+            for f = find(schema.Types == "categorical")
+                parts(end+1) = schema.Names(f) + " compared with " + schema.Levels{f}(1); %#ok<AGROW>
             end
             if total > count
                 parts(end+1) = count + " of " + total + " terms";
@@ -4616,6 +4643,21 @@ function free = freeFactors(schema, axesNames)
     free = find(free);
 end
 
+function tf = hasLongValue(schema, axesNames)
+    % Is "Temperature 56.6 degC" long for one of the factors off the map? In a
+    % window of 1024 px "Best: at " and 20 characters fit beside a limit. A
+    % number is taken as four digits and a point, with a space after it.
+    tf = false;
+    for f = freeFactors(schema, axesNames)
+        if schema.Types(f) == "categorical"
+            width = max(strlength(schema.Levels{f}));
+        else
+            width = 6 + max(strlength(schema.Units(f)), 0);     % a missing unit: NaN
+        end
+        tf = tf || strlength(schema.Names(f)) + width > 20;
+    end
+end
+
 function range = sliceRange(schema, axesNames, slice, f)
     % From where to where factor F can go: its bounds, and for a part of a
     % mixture what leaves room for the parts without a value in SLICE.
@@ -4697,15 +4739,15 @@ function kind = mapKind(region)
     end
 end
 
-function [colors, limits] = mapColors(values, feasible, met, isChance, fitted)
+function [colors, limits] = mapColors(values, feasible, met, isChance, atRuns)
     % True colours of the map: viridis, mixed 62 % with white where a limit is
-    % not met. The scale holds the predictions at the runs (FITTED) as well, so
+    % not met. The scale holds the predictions at the runs (ATRUNS) as well, so
     % that it stays nearly the same while a slider moves.
     map = patworks.plotting.internal.colorMap('viridis');
     number = size(map, 1);
     limits = [0 100];
     if ~isChance
-        shown = [reshape(values(feasible), [], 1); fitted(:)];
+        shown = [reshape(values(feasible), [], 1); atRuns(:)];
         limits = [0 1];
         if ~isempty(shown)
             limits = [min(shown), max(shown)];

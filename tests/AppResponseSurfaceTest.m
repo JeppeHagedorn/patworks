@@ -111,6 +111,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             direct = patworks.doe.designSpaceMC(joint, example.Limits, PlotFactors=["Temperature" "pH"], ...
                 FixedValues=struct('Time', 35), NumSimulations=2000, ResponseNames=["Yield" "Impurity"], Seed=2300);
             testCase.verifyEqual(r.Chance.JointProbability, direct.JointProbability);
+            testCase.verifyEqual(control(app, 'MapColorbar').Ticks, 0:10:100);
             surface = control(app, 'MapSurface');
             allowed = surface.XData + 5*surface.YData <= 104.9;
             testCase.verifyEqual(isnan(surface.ZData), ~allowed, 'Settings that cannot be run have no colour.');
@@ -128,6 +129,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app.setGoal("Impurity", Goal="none");
             testCase.verifyEqual(app.ColorBy, "Yield");
             testCase.verifyEmpty(app.result().Chance);
+            testCase.verifyEqual(string(control(app, 'MapColorbar').TicksMode), "auto");
             testCase.verifyError(@() app.colorBy("chance"), 'patworks:app:NotAvailable');
         end
 
@@ -196,7 +198,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEmpty(app.Proposal, 'Also by an edit that changes nothing.');
 
             % Another factor on the map, and one factor only.
+            testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 2);
             app.setMap(["Time" "pH"]);
+            testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 1, 'Best: at Temperature 56.6 degC is long.');
             testCase.verifyEqual(string(fieldnames(app.Slice)), "Temperature");
             testCase.change(app, 'MapAcross', 'pH');   % the two change places
             testCase.verifyEqual(app.MapFactors, ["pH" "Time"]);
@@ -220,6 +224,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Best.Predicted(1), 87.767, AbsTol=0.05);
             testCase.verifyLessThanOrEqual(r.SettingPrediction.Upper(2), 1.3 + 1e-9);
             testCase.verifyFalse(contains(string(note.Text), "crosses"), string(note.Text));
+            testCase.verifySubstring(string(note.Text), "of the way from 85 to " + ...
+                sprintf('%.4g', r.Best.BestAlone(1)) + ", the highest value the model predicts anywhere.");
             testCase.verifyEqual(string(button.Text), "Keep only the prediction inside");
             testCase.verifyEqual(app.Headers.Map.Title, "Where the range of a new run stays inside");
             testCase.verifySubstring(app.Headers.Map.Info, "In full colour: ");
@@ -431,6 +437,11 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app = testCase.launch(plan, results, Goals=["maximize" "limit"], Limits=[58 Inf; -Inf 1.3]);
             testCase.verifyTrue(app.Grouped);
             testCase.verifySubstring(string(control(app, 'BestTitle').Text), "for an average block");
+            % The colours go from the lowest to the highest value of the map,
+            % without the difference between the blocks.
+            predicted = app.result().Region.Predicted(:, :, 1);
+            testCase.verifyEqual(app.Axes.Map.CLim, [min(predicted, [], 'all'), max(predicted, [], 'all')], ...
+                AbsTol=1e-9);
             app.colorBy("chance");
             r = app.result();
             testCase.verifyFalse(r.Chance.Joint, 'One response misses a run.');
@@ -586,6 +597,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(min(shares), zeros(1, 24), AbsTol=1e-12);
             testCase.verifyEqual(5*shares, round(5*shares), AbsTol=1e-12);
             testCase.verifyEqual(string(app.Axes.Map.XGrid), "off");
+            testCase.verifyEqual(string(app.Axes.Effects.XLabel.String), "Prediction or bend");
             % A pair is drawn as its bend at half and half.
             blending = app.result().Analysis{1}.Blending;
             pair = blending.Estimate(blending.Term == "Water:Ethanol");
@@ -625,12 +637,28 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifySubstring(app.Status, "cannot add up to 1");
         end
 
+        function mixtureWithProcessFactor(testCase)
+            % Next to the parts there are terms that are a change, not a bend.
+            schema = patworks.doe.FactorSchema(["Water" "Ethanol" "Temperature"], ...
+                Types=["mixture" "mixture" "continuous"], Bounds=[0 1; 0 1; 20 60], Units=["" "" "degC"]);
+            water = repmat([1; 0.5; 0], 3, 1);
+            temperature = repelem([20; 40; 60], 3, 1);
+            runs = table(water, 1 - water, temperature, VariableNames=["Water" "Ethanol" "Temperature"]);
+            y = 5*water + 9*(1 - water) + 0.04*(temperature - 40) + 0.1*sin(2.3*(1:9).');
+            app = testCase.launch(schema, runs, y, Model="linear", ResponseNames="Solubility", Goals="maximize");
+            testCase.verifyEqual(string(app.Axes.Effects.XLabel.String), "Prediction, bend or change");
+            testCase.verifySubstring(app.Headers.Effects.Info, "Others: from centre to high");
+            testCase.verifyFalse(app.Headers.Effects.Shortened, app.Headers.Effects.Info);
+            testCase.verifyTrue(ismember("Temperature", string(app.Axes.Effects.YTickLabel)));
+        end
+
         function oneFactorLine(testCase)
             schema = patworks.doe.FactorSchema("Time", Bounds=[10 60], Units="min");
             runs = table([10; 22.5; 35; 47.5; 60; 35; 35], VariableNames="Time");
             y = [61.2; 72.9; 78.8; 80.1; 75.7; 79.3; 78.5];
             app = testCase.launch(schema, runs, y, ResponseNames="Yield", ResponseUnits="%", ...
                 Goals="maximize", Limits=[70 Inf]);
+            testCase.verifySubstring(app.Headers.Map.Info, "Prediction inside: ", 'A curve has no colours.');
             curve = control(app, 'MapMean');
             region = app.result().Region;
             testCase.verifyEqual(curve.XData, region.X.');
@@ -726,6 +754,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             % Inside its range and still not good enough.
             app.setConfirmation([88.1 1.36; 89.2 1.34; 88.7 1.35]);
             testCase.verifyTrue(all(app.result().Confirmation.Inside));
+            testCase.verifyTrue(startsWith(string(verdict.Text), "The new runs agree with the model: "), ...
+                string(verdict.Text));
             testCase.verifySubstring(string(verdict.Text), "misses its limit (at most 1.3 %)");
             testCase.verifyFalse(contains(string(verdict.Text), "Confirmed"), string(verdict.Text));
             testCase.verifyEqual(verdict.FontColor, patworks.app.internal.AppTheme.Error);
@@ -752,8 +782,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             % The scale holds the predictions at all runs, so it hardly moves.
             fitted = app.result().Models{1}.FittedResponse;
             for limits = {scale, app.Axes.Map.CLim}
-                testCase.verifyLessThanOrEqual(limits{1}(1), min(fitted));
-                testCase.verifyGreaterThanOrEqual(limits{1}(2), max(fitted));
+                testCase.verifyLessThanOrEqual(limits{1}(1), min(fitted) + 1e-9);
+                testCase.verifyGreaterThanOrEqual(limits{1}(2), max(fitted) - 1e-9);
             end
             testCase.verifyNumElements(app.Axes.Map.Legend.String, entries, 'The map keeps its size.');
             testCase.verifyEqual(control(app, 'Slice:Time').Value, 50);
@@ -784,6 +814,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
 
             key(app, 'downarrow');
             testCase.verifyEqual(app.Response, 2);
+            styles = control(app, 'GoalTable').StyleConfigurations;
+            testCase.assertEqual(height(styles), 1, 'One row of the goals is marked.');
+            testCase.verifyEqual(styles.TargetIndex{1}, 2);
             testCase.verifyEqual(app.ColorBy, "Impurity");
             key(app, '2');
             testCase.verifyEqual(app.Page, "model");
@@ -888,6 +921,28 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.Headers.Map.Shortened, app.Headers.Map.Info);
         end
 
+        function laterPagesGetMatlabsNavigation(testCase)
+            % Model and Confirm are built when first shown: their plots get
+            % MATLAB's toolbar and interactions as those of the first frame.
+            app = testCase.launch();
+            phases = app.Phases;
+            testCase.verifyTrue(all(ismember(["read input" "first state" "compute" "window" "plots"], ...
+                phases.Phase(phases.Action == "opened"))));
+            idle(app);
+            testCase.verifyFalse(isfield(app.Axes, 'Residuals'), 'Not built before it is shown.');
+            app.showPage("model");
+            idle(app);
+            testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
+            app.setConfirmation([88.1 1.25; 89.2 1.18]);
+            app.showPage("confirm");
+            idle(app);
+            testCase.verifyFalse(app.NavigationPending);
+            testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
+            for ax = [app.Axes.Residuals, app.Axes.Order, app.Axes.Confirm, app.Axes.Map]
+                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
+            end
+        end
+
         function invalidInputsHaveIdentifiers(testCase)
             example = patworks.app.internal.exampleExperiment();
             plan = example.Plan;
@@ -974,6 +1029,15 @@ end
 
 function text = notes(app)
     text = strjoin(reshape(string(control(app, 'Notes').Value), 1, []), " ");
+end
+
+function idle(app)
+    % Wait until MATLAB's own navigation is on the plots.
+    waited = tic;
+    while app.NavigationPending && toc(waited) < 20
+        drawnow;
+        pause(0.02);
+    end
 end
 
 function press(button)
