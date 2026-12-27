@@ -262,11 +262,11 @@ classdef DOEPotentialTermsTest < matlab.unittest.TestCase
             runs = table([-1; 1; -1; 1; -1; 1], ["a"; "a"; "b"; "b"; "c"; "c"], ...
                 VariableNames={'Dose', 'Column'});
             call = @(rows) patworks.doe.design(schema, Family="d-optimal", NumRuns=numel(rows), ...
-                ForcedRuns=runs(rows, :), PotentialTerms="interactions").Diagnostics.PotentialTerms;
-            report = call(1:6);
+                ForcedRuns=runs(rows, :), PotentialTerms="interactions");
+            plan = call(1:6); report = plan.Diagnostics.PotentialTerms;
             testCase.verifyEqual(report.Term, ["Dose:Column=b"; "Dose:Column=c"]);
             testCase.verifyEqual(report.EstimableAlone, true(2, 1));
-            report = call(1:5);
+            plan = call(1:5); report = plan.Diagnostics.PotentialTerms;
             testCase.verifyEqual(report.EstimableAlone, [true; false]);
             testCase.verifyEqual(report.EstimableTogether, [true; false]);
         end
