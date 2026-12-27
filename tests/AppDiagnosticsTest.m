@@ -1804,6 +1804,28 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(other.Views.Map.InfoString), "no T² ellipse");
         end
 
+        function lengthScalesHaveReadableTicks(testCase)
+            % The log axis of the ARD length scales has at least two
+            % labelled ticks; the next plot has MATLAB's again.
+            d = patworks.datasets.load("beer");
+            columns = 100:200:700;
+            d = patworks.SpectralData(d.X(:, columns), Axis=d.Axis(columns), Y=d.Y, Samples=d.Samples);
+            cal = d.role("calibration");
+            fitted = fit(patworks.regression.GaussianProcess(ARD=true, Optimize=false, ...
+                LengthScale=[2 3 4 6]), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            app.showDrill("lengthscales");
+            ax = app.Axes.Drill;
+            testCase.verifyEqual(string(ax.YScale), "log");
+            testCase.verifyEqual(ax.YTick, patworks.app.internal.logTicks(ax.YLim), RelTol=1e-12);
+            testCase.verifyGreaterThanOrEqual(numel(ax.YTick), 2);
+            ax.YLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.YTick, [4 6 8], RelTol=1e-12);
+            app.showDrill("spectra");
+            testCase.verifyEqual(string({ax.YScale, ax.YTickMode, ax.YTickLabelMode}), ["linear" "auto" "auto"]);
+        end
+
         function rotatedModelsHaveNoVariancePerComponent(testCase)
             % Review num-2: a RotatedPredictor's ratios are R²-weighted
             % unrotated ratios, not the share a rotated component removes.

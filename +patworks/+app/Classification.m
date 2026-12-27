@@ -1999,6 +1999,8 @@ classdef Classification < patworks.app.internal.AppWindow
             % CV curve: fold range, CV error, fit error, the chosen and suggested values.
             ax = nexttile(layout, 1, [1 2]);
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
+            % A zoom or pan gives a log axis the ticks of the view.
+            ax.XAxis.LimitsChangedFcn = @(~, ~) patworks.app.internal.placeLogTicks(ax);
             obj.Headers.Curve = patworks.app.internal.TileHeader(ax, Title="Cross-validation", Tag="CurvePlot");
             obj.own(obj.Headers.Curve);
             g.FoldRange = line(ax, NaN, NaN, 'Color', [blue 0.35], 'LineWidth', 4, ...
@@ -2763,14 +2765,10 @@ function drawCurveAxis(ax, tuning, grid)
     if tuning.Scale == "log"
         ax.XScale = 'log';
         ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
-        powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
-        if numel(powers) >= 2
-            ax.XTick = 10 .^ powers;
-        else
-            ax.XTickMode = 'auto';
-        end
+        patworks.app.internal.placeLogTicks(ax);
     else
         ax.XScale = 'linear';
+        ax.XTickLabelMode = 'auto';
         ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
         ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
     end

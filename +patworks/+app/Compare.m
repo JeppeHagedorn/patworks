@@ -1732,6 +1732,8 @@ classdef Compare < patworks.app.internal.AppWindow
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
             ax.Tag = 'CurvesPlot';
+            % A zoom or pan gives a log axis the ticks of the view.
+            ax.XAxis.LimitsChangedFcn = @(~, ~) patworks.app.internal.placeLogTicks(ax);
             set(ax.Title, 'String', ' ');
             set(ax.Subtitle, 'String', ' ');
             obj.Headers.Curves = patworks.app.internal.TileHeader(ax, Title="CV curves", Tag="CurvesPlot", ...
@@ -2002,17 +2004,13 @@ classdef Compare < patworks.app.internal.AppWindow
                 g.Legend.Visible = 'on';
             end
             delete(previous(isgraphics(previous)));
-            ax.XTickLabelMode = 'auto';
             if entry.Tuning.Scale == "log"
                 ax.XScale = 'log';
                 ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
-                [ticks, tickLabels] = patworks.app.internal.logTicks(ax.XLim);
-                ax.XTick = ticks;
-                if ~isempty(tickLabels)
-                    ax.XTickLabel = tickLabels;
-                end
+                patworks.app.internal.placeLogTicks(ax);
             else
                 ax.XScale = 'linear';
+                ax.XTickLabelMode = 'auto';
                 ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
                 ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 12)))));
             end

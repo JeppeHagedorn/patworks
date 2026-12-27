@@ -374,6 +374,11 @@ classdef AppCompareTest < matlab.unittest.TestCase
             if isempty(labels)
                 testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
             end
+            % A zoom within one decade: the ticks of the view.
+            ax.XLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.XTick, [4 6 8], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["4" "6" "8"]);
             app.setEstimators("PLS");
             testCase.verifyEqual(ax.XTick, 1:5);
             testCase.verifyEqual(string(ax.XTickLabelMode), "auto");

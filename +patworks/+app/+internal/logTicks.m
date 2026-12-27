@@ -19,7 +19,7 @@ function [ticks, labels] = logTicks(limits)
     %   Example:
     %       ticks = patworks.app.internal.logTicks([0.03 0.6]);   % 0.05 0.1 0.2 0.5
     %
-    %   See also patworks.app.internal.ScatterView, patworks.app.Compare
+    %   See also patworks.app.internal.placeLogTicks, patworks.app.internal.ScatterView
 
     arguments
         limits (1,2) double

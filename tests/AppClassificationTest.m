@@ -656,6 +656,21 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.resetView();
         end
 
+        function aNarrowLogGridHasReadableTicks(testCase)
+            % A grid within one decade had one labelled tick; a component
+            % grid after it has its own numbers.
+            app = testCase.launch(irisSubset());
+            app.setModel("SVMDA");
+            app.setGrid(0.3, 1.2, 4);
+            ax = app.Axes.Curve;
+            testCase.verifyEqual(ax.XTick, [2 5 10 20], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["2" "5" "10" "20"]);
+            app.setModel("PLSDA");
+            app.setGrid(1, 3);
+            testCase.verifyEqual(ax.XTick, 1:3);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+        end
+
         function controlsAndKeysCallTheMethods(testCase)
             d = irisSubset();
             roles = repmat("calibration", d.NumSamples, 1);
@@ -699,6 +714,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             key(app, 'r');
             testCase.verifyNotEmpty(app.Curve);
             testCase.verifyEqual(string(app.Axes.Curve.XScale), "log");
+            testCase.verifyEqual(app.Axes.Curve.XTick, 10 .^ (-2:3), RelTol=1e-12);
             press(control(app, 'Run'));
             testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
             press(control(app, 'UseLowest'));

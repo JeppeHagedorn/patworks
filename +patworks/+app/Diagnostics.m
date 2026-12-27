@@ -4862,6 +4862,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % token size, font and placement, a legend the browser laid
             % out anew each time.
             set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto');
+            patworks.app.internal.placeLogTicks(ax);
             if isempty(shown)
                 g.Legend.Visible = 'off';
             else
@@ -5767,10 +5768,16 @@ function g = buildDrill(ax, resetFcn)
         'Interpreter', 'none', 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Visible', 'off');
     g.Legend.ItemTokenSize = [20 10];
     patworks.plotting.internal.enableInteractiveLegend(g.Legend);
-    % A zoom or pan moves it to the corner the view leaves clearest.
+    % A zoom or pan moves it to the corner the view leaves clearest, and
+    % gives a log axis (length scales) the ticks of the view.
     lgd = g.Legend;
-    ax.XAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
-    ax.YAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+    ax.XAxis.LimitsChangedFcn = @(~, ~) onDrillLimits(lgd, ax);
+    ax.YAxis.LimitsChangedFcn = @(~, ~) onDrillLimits(lgd, ax);
+end
+
+function onDrillLimits(lgd, ax)
+    patworks.app.internal.placeLogTicks(ax);
+    placeDrillLegend(lgd, ax);
 end
 
 function placeDrillLegend(lgd, ax)
@@ -5792,7 +5799,7 @@ end
 
 function clearDrill(g)
     set(drillLines(g), 'XData', NaN, 'YData', NaN, 'DisplayName', '');
-    g.Axes.XTickMode = 'auto';
+    set(g.Axes, 'XTickMode', 'auto', 'YTickMode', 'auto', 'YTickLabelMode', 'auto');
     set([g.Main, g.Second], 'Marker', 'none', 'LineStyle', '-');
     set(g.Main, 'LineWidth', patworks.plotting.Style.LineWidth);
     set(g.Mean, 'LineWidth', 1);

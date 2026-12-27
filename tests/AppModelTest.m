@@ -507,6 +507,27 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.resetView();
         end
 
+        function aNarrowLogGridHasReadableTicks(testCase)
+            % A grid within one decade had one labelled tick; now 1, 2 and
+            % 5 times the powers, also after a zoom; a component grid has
+            % its own numbers again.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            app.setModel("LSSVM");
+            app.setGrid(0.3, 1.2, 4);
+            ax = app.Axes.Curve;
+            testCase.verifyEqual(string(ax.XScale), "log");
+            testCase.verifyEqual(ax.XTick, [2 5 10 20], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["2" "5" "10" "20"]);
+            ax.XLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.XTick, [4 6 8], RelTol=1e-12);
+            app.setModel("PLS");
+            app.setGrid(1, 4);
+            testCase.verifyEqual(ax.XTick, 1:4);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+        end
+
         function controlsAndKeysCallTheMethods(testCase)
             [data, ~] = beer();
             app = testCase.launch(data);

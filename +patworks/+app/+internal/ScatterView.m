@@ -858,30 +858,16 @@ classdef ScatterView < handle
         end
 
         function placeTicks(obj)
-            % A log axis: the ticks of logTicks for its limits, set only on
-            % a change; a linear axis that had them: automatic again.
+            % A log axis: the ticks of its limits (placeLogTicks); an axis
+            % that has turned linear: automatic again.
             ax = obj.Axes;
+            isLog = [strcmp(ax.XScale, 'log'), strcmp(ax.YScale, 'log')];
             names = {'X', 'Y'};
-            for k = 1:2
-                name = names{k};
-                ticks = zeros(1, 0);
-                labels = strings(1, 0);
-                if strcmp(ax.([name 'Scale']), 'log')
-                    [ticks, labels] = patworks.app.internal.logTicks(double(ax.([name 'Lim'])));
-                end
-                if isempty(ticks)
-                    if obj.LogTicks(k)
-                        set(ax, [name 'TickMode'], 'auto', [name 'TickLabelMode'], 'auto');
-                        obj.LogTicks(k) = false;
-                    end
-                elseif ~obj.LogTicks(k) || ~isequal(ax.([name 'Tick']), ticks)
-                    set(ax, [name 'Tick'], ticks, [name 'TickLabelMode'], 'auto');
-                    if ~isempty(labels)
-                        set(ax, [name 'TickLabel'], labels);
-                    end
-                    obj.LogTicks(k) = true;
-                end
+            for k = find(obj.LogTicks & ~isLog)
+                set(ax, [names{k} 'TickMode'], 'auto', [names{k} 'TickLabelMode'], 'auto');
             end
+            obj.LogTicks = isLog;
+            patworks.app.internal.placeLogTicks(ax);
         end
 
         function drawLegend(obj)
