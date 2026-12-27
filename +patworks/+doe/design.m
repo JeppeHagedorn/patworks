@@ -453,7 +453,7 @@ function plan=design(schema,options)
     % should predict well in. The region is stored in the plan as the name-value
     % arguments of predictionRegion, so that diagnostics repeats it.
     forced=physicalRuns(schema,options.ForcedRuns);
-    center=centerRuns(schema,double(options.CenterPoints));
+    center=patworks.doe.internal.centerRuns(schema,double(options.CenterPoints));
     checkFixed(options.ConstraintFcn,[forced;center]);
     predictionRuns=physicalRuns(schema,options.PredictionRuns);
     checkPrediction(options.ConstraintFcn,predictionRuns,limit);
@@ -623,22 +623,6 @@ end
 
 function runs=emptyRuns(schema)
     runs=schema.decode(array2table(zeros(0,numel(schema.Names)), ...
-        VariableNames=cellstr(schema.Names)));
-end
-
-function runs=centerRuns(schema,count)
-    if count==0, runs=emptyRuns(schema); return; end
-    if any(schema.Types=="categorical")
-        error('patworks:doe:CenterPoints','Categorical factors have no unique center; supply explicit ForcedRuns.');
-    end
-    values=zeros(1,numel(schema.Names));
-    groups=reshape(unique(schema.MixtureGroups(schema.Types=="mixture"),'stable'),1,[]);
-    for group=groups
-        mask=schema.MixtureGroups==group;
-        lower=schema.Bounds(mask,1).'; capacity=diff(schema.Bounds(mask,:),1,2).';
-        values(mask)=lower+(1-sum(lower))*capacity/sum(capacity);
-    end
-    runs=schema.decode(array2table(repmat(values,count,1), ...
         VariableNames=cellstr(schema.Names)));
 end
 
