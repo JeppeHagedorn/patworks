@@ -137,6 +137,14 @@ classdef DOEGoalRegionTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(region.AllMet, 'all'));
         end
 
+        function narrowBlendHasNoRegionShare(testCase)
+            % Five parts of at most 0.21: 6 of a million blends fit.
+            [~, model] = blendModel(repmat([0 0.21], 5, 1));
+            region = patworks.doe.goalRegion(model, Limits=[0 Inf; -Inf Inf], GridSize=11);
+            testCase.verifyEqual(region.RegionShare, NaN);
+            testCase.verifyEqual(region.NumRegionPoints, 0);
+        end
+
         % --- Mixtures and categories ----------------------------------------
         function triangleOfThreeParts(testCase)
             [schema, model] = blendModel([0 1; 0 1; 0 1]);
@@ -189,6 +197,31 @@ classdef DOEGoalRegionTest < matlab.unittest.TestCase
             testCase.verifyEqual(region.Feasible, ...
                 region.X + region.Y >= 0.6 - 1e-9 & region.X + region.Y <= 0.8 + 1e-9);
             testCase.verifyEqual(region.Fixed, struct());
+        end
+        function sliceThroughABestSetting(testCase)
+            % A blend and a temperature: the table names all four factors, and
+            % the part outside the slice takes the remainder.
+            schema = patworks.doe.FactorSchema(["A", "B", "C", "Temperature"], ...
+                Types=["mixture", "mixture", "mixture", "continuous"], ...
+                Bounds=[0 1; 0 1; 0 1; 20 80]);
+            runs = patworks.doe.internal.candidateGrid(schema, 4, true, 20000, "auto");
+            model = patworks.doe.fitResponseSurface(schema, runs, ...
+                2*runs.A + runs.B + runs.Temperature/100);
+            best = patworks.doe.findBestSetting(model, Goals="maximize");
+            testCase.assertEqual(best.Setting{:, :}, [1 0 0 80], AbsTol=1e-12);
+            region = patworks.doe.goalRegion(model, Fixed=best.Setting, GridSize=5);
+            testCase.verifyEqual(region.Factors, ["A", "B"]);
+            testCase.verifyEqual(region.Fixed, struct('Temperature', best.Setting.Temperature));
+            testCase.verifyEqual(region.Settings.C, 1 - region.X(:) - region.Y(:), AbsTol=1e-14);
+            testCase.verifyEqual(region.Feasible, region.X + region.Y <= 1 + 1e-9);
+            testCase.verifyEqual(region.Predicted(1, end), best.Predicted, AbsTol=1e-9);
+            % Two parts outside: say which one takes the remainder.
+            testCase.verifyError(@() patworks.doe.goalRegion(model, Factors="A", ...
+                Fixed=best.Setting), 'patworks:doe:GoalFactors');
+            region = patworks.doe.goalRegion(model, Factors="A", GridSize=5, ...
+                Fixed=removevars(best.Setting, "C"));
+            testCase.verifyEqual(region.Settings.C, 1 - region.X, AbsTol=1e-14);
+            testCase.verifyEqual(region.Fixed.B, 0, AbsTol=1e-14);
         end
         function otherFactorsHaveSensibleValues(testCase)
             schema = patworks.doe.FactorSchema(["Time", "Catalyst", "A", "B", "C"], ...

@@ -23,9 +23,11 @@ function region = goalRegion(models, options)
     %                       three)
     %       Fixed         - values of the other factors, as a struct or a table
     %                       with one row such as the Setting of findBestSetting;
-    %                       values of factors in the slice are not used (default
-    %                       struct(): the middle of the bounds, a blend in the
-    %                       middle of its region, the first label)
+    %                       values of factors in the slice are not used, nor is
+    %                       that of the one part of a mixture that is left to
+    %                       take the remainder; see Notes (default struct(): the
+    %                       middle of the bounds, a blend in the middle of its
+    %                       region, the first label)
     %       GridSize      - points per direction, 5 to 251 (default 61)
     %       Require       - what has to stay inside the limits: "prediction"
     %                       (default) or "interval", the whole range of one new
@@ -79,14 +81,20 @@ function region = goalRegion(models, options)
     %       SliceShare weights the grid points by the area around them; with 61
     %       points per direction it is good to about 0.01. RegionShare counts up
     %       to 20000 settings that are spread evenly over the region and the same
-    %       on every call; it is good to about 0.01, and a share of 0 does not
-    %       prove that no setting meets the limits. The labels of a category
-    %       count equally. RegionShare is NaN when ConstraintFcn leaves too
-    %       little of the region to sample.
+    %       on every call. It is good to about 0.01 with 20000 settings and to
+    %       about 0.02 with 2000, the fewest it accepts; see NumRegionPoints. A
+    %       share of 0 does not prove that no setting meets the limits. The
+    %       labels of a category count equally. RegionShare is NaN when
+    %       ConstraintFcn or the bounds of a mixture leave too little of the
+    %       region to sample.
     %
     %       When one or two parts of a mixture are in the slice, the parts that
     %       are neither there nor in Fixed share the remainder in proportion to
-    %       the middle of their bounds, as in designSpaceMC.
+    %       the middle of their bounds, as in designSpaceMC. If only one part is
+    %       outside the slice it always takes the remainder, also when Fixed has
+    %       a value for it. If several are outside and Fixed has values for all
+    %       of them, as the Setting of findBestSetting does, take out the part
+    %       that shall take the remainder: Fixed=removevars(best.Setting,"C").
     %
     %       With whole plots or random blocks a new run lies in a new whole plot
     %       and block; with fixed blocks predictions are for an average block.
@@ -300,6 +308,11 @@ end
 function fixed = fixedBlend(schema, members, factors, fixed)
     % Give the parts of one mixture that do not change in the slice a value.
     inSlice = ismember(members, factors);
+    if any(inSlice) && nnz(inSlice) < 3 && nnz(~inSlice) == 1
+        % The only part outside takes the remainder, whatever Fixed says.
+        name = schema.Names(members(~inSlice));
+        if isfield(fixed, name), fixed = rmfield(fixed, name); end
+    end
     given = isfield(fixed, cellstr(schema.Names(members)));
     open = members(~inSlice & ~given);
     total = 0;

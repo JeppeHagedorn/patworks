@@ -6,11 +6,12 @@ function region = regionPoints(schema, constraint)
     %       Grid      - three levels per continuous factor, every label, and the
     %                   corners or the lattice of a mixture (see candidateGrid);
     %                   no rows when that would be more than 20000 settings
-    %       Sample    - settings of predictionRegion: up to 20000 that are
+    %       Sample    - settings of predictionRegion: 2000 to 20000 that are
     %                   spread evenly over the region
     %       IsUniform - true when Sample is such an even spread. False when the
-    %                   constraint leaves too little of the region to sample;
-    %                   Sample then repeats a grid, or has no rows
+    %                   constraint or the bounds of a mixture leave too little
+    %                   of the region to sample; Sample then repeats a grid, or
+    %                   has no rows
     %   The settings are the same on every call. They serve to start a search
     %   (directSearch) and to measure the share of the region with some property.
     %
