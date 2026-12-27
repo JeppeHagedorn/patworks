@@ -55,7 +55,8 @@ function result = predictionError(plan, options)
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
-    %       plan = patworks.doe.design(factors, Family="i-optimal", Model="quadratic", NumRuns=12);
+    %       plan = patworks.doe.design(factors, Family="i-optimal", Model="quadratic", ...
+    %           NumRuns=12, AvoidDuplicates=false);
     %       precision = patworks.doe.predictionError(plan, ResidualSD=0.4);
     %       plot(100*precision.Share, precision.StandardError)
     %       xlabel("Share of the region (%)")
