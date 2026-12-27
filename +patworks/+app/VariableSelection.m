@@ -1644,6 +1644,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'Location', 'north', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'NumColumns', 2, ...
                 'Box', 'off', 'Color', 'none');
+            obj.Plots.FrequencyLegend.ItemTokenSize = [20 10];
             obj.Plots.Prompt = text(frequency, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
                 'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'FrequencyPrompt');
@@ -1928,6 +1929,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             if selected > 0
                 stability = obj.stabilityOf(runs(selected), threshold);
                 [x, y] = stepOutline(double(stability.XAxis), stability.SelectionFrequency);
+                % The legend stays on from the first frame: shown in the
+                % step that changed its text, the browser drew its entries
+                % over each other.
                 set(obj.Plots.Area, 'XData', x, 'YData', y, ...
                     'DisplayName', "Selection frequency · " + runs(selected).Name);
                 subtitle = sprintf('%s · %d LVs · selected in ≥ %s of %d folds: %d variables', ...
@@ -1938,7 +1942,6 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 set(obj.Plots.Area, 'XData', NaN, 'YData', NaN, 'DisplayName', 'Selection frequency');
                 setInfo(obj.Plots.FrequencyHeader, "");
             end
-            obj.Plots.FrequencyLegend.Visible = matlab.lang.OnOffSwitchState(selected > 0);
 
             % Proposed regions: bands behind the spectrum and the frequency
             % (half a variable wider on each side, so one variable shows).
@@ -2072,7 +2075,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             set(obj.Plots.FoldDots, 'XData', dotsX, 'YData', dotsY);
             set(obj.Plots.Pooled, 'XData', pooled, 'YData', 1:numel(results));
             set(ax, 'YTick', 1:numel(results), 'YTickLabel', cellstr(labels), ...
-                'YLim', [0.5, numel(results) + 0.5]);
+                'YLim', [min(0.5, 0.6 - 0.12 * numel(results)), numel(results) + 0.5]);   % room for the first value
             ax.TickLabelInterpreter = 'tex';
             T = patworks.app.internal.AppTheme;
             labelsDrawn = gobjects(1, numel(results));

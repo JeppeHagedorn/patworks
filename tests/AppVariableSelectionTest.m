@@ -39,6 +39,8 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             d = patworks.datasets.load("beer");
             testCase.verifyEqual(line.YData, mean(d.role("calibration").X, 1), AbsTol=1e-12);
             testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Press Run");
+            testCase.verifyEqual(string(app.Plots.Frequency.Legend.Visible), "on", ...
+                'Laid out from the first frame: a run changes its text only.');
             testCase.verifyEqual(string(app.Plots.Spectrum.XLabel.String), "");
             testCase.verifyEqual(string(app.Plots.StripAxes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(control(app, 'CVPrompt').Visible), "on");
@@ -109,7 +111,10 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(dots.XData), 2 * numel(splits));
             pooled = control(app, 'PooledRMSECV');
             testCase.verifyEqual(pooled.XData, [baseline.Score, cv.Score]);
-            testCase.verifyEqual(numel(findall(app.Plots.CV, 'Tag', 'PooledLabel')), 2);
+            pooledLabels = findall(app.Plots.CV, 'Tag', 'PooledLabel');
+            testCase.verifyEqual(numel(pooledLabels), 2);
+            % Room for the value above the first row (the axis is reversed).
+            testCase.verifyLessThan(app.Plots.CV.YLim(1), 0.4);
 
             % The code reproduces it exactly (isequal): the support model is a value.
             code = app.generateCode();

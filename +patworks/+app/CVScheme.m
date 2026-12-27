@@ -1447,6 +1447,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             prepareAxes(map, "MapAxes", "Splits");
             map.YDir = 'reverse';
             map.TickDir = 'out';   % no tick over the share strip
+            map.XAxis.TickLength = [0 0];   % none through the info line above (the box mirrors them)
             map.Layer = 'top';
             map.XGrid = 'off';
             map.YGrid = 'off';
