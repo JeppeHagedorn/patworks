@@ -836,7 +836,8 @@ classdef (Abstract) AppWindow < handle
             updated = 0;
             obj.PendingPhases = cell(0, 2);
             if obj.hasWindow()
-                views = viewKeys(obj.PlotAxes);   % the limits before the redraw
+                plots = obj.PlotAxes;             % draw may add plots (plotsAdded)
+                views = viewKeys(plots);          % the limits before the redraw
                 obj.PhaseStart = tic;
                 obj.draw();
                 obj.Chrome.Undo.Enable = matlab.lang.OnOffSwitchState(obj.CanUndo);
@@ -862,9 +863,9 @@ classdef (Abstract) AppWindow < handle
                 % user's first zoom: Restore View and double-click then
                 % return to the limits of the data drawn now. A zoom by the
                 % user happens outside this redraw and is kept.
-                changed = viewKeys(obj.PlotAxes) ~= views;
+                changed = viewKeys(plots) ~= views;
                 if any(changed)
-                    patworks.app.internal.rememberView(obj.PlotAxes(changed));
+                    patworks.app.internal.rememberView(plots(changed));
                 end
             end
             drawn = toc(stopwatch);
@@ -879,6 +880,23 @@ classdef (Abstract) AppWindow < handle
             obj.setTiming(sprintf('%.0f ms  (compute %.0f · draw %.0f)', ...
                 total, 1000 * compute, 1000 * drawn), total, budget);
             % The idle timer is armed when BUSY is cleared, after this row.
+        end
+
+        function openingPhase(obj, name, started)
+            %openingPhase - Log a step before the first draw (Phases, Action "opened")
+            obj.PhaseRows(end+1, :) = {"opened", string(name), 1000 * toc(started)};
+        end
+
+        function plotsAdded(obj)
+            %plotsAdded - Call after plots were made later than the opening
+            %   They get MATLAB's own toolbar and default interactions at the
+            %   next idle moment, as the plots of the first frame do. While
+            %   the window still opens this does nothing: showWindow does it.
+            if isempty(obj.PlotAxes)
+                return
+            end
+            obj.PlotAxes = reshape(findall(obj.Layout.Plots, 'Type', 'axes'), 1, []);
+            obj.deferNavigation();
         end
 
         function phase(obj, name, milliseconds)
