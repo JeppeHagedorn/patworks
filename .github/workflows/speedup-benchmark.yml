@@ -1,4 +1,4 @@
-# Temporary: every window as Windows draws it, and the room above the map. Never merged.
+# Temporary: does a window look the same opened and resized? Never merged.
 name: Header probe
 on:
   push:
@@ -6,35 +6,53 @@ on:
 permissions:
   contents: read
 jobs:
-  windows-pictures:
-    runs-on: ${{ matrix.os }}
+  layout:
+    name: layout ${{ matrix.name }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022]
-        part: [design, inspect, a-m, n-z]
+        include:
+          - {name: old-experiment, ref: 47f2395, states: '["experiment-open"]', count: 40}
+          - {name: new-experiment, ref: '', states: '["experiment-open"]', count: 40}
+          - {name: new-surface, ref: '', states: '["surface-model" "surface-goals" "experiment-held"]', count: 15}
+          - {name: others-1, ref: '', states: '["model-pls-cv" "class-plsda-cv" "compare-open"]', count: 15}
+          - {name: others-2, ref: '', states: '["explore-pca-scores" "diagnostics-pls-triage" "validation-prediction"]', count: 15}
+          - {name: others-3, ref: '', states: '["predict-chart-time" "cv-kfold" "vs-vip-stability"]', count: 15}
+          - {name: others-4, ref: '', states: '["data-curated" "preprocessing-recipe" "preprocessing-dense-settled"]', count: 15}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - name: A screen as large as a desktop
-        if: runner.os == 'Windows'
-        shell: powershell
-        continue-on-error: true
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          Add-Type -AssemblyName System.Windows.Forms
-          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        with: {persist-credentials: false, fetch-depth: 0}
+      - if: matrix.ref != ''
+        run: git checkout -q ${{ matrix.ref }} -- +patworks tools
       - uses: matlab-actions/setup-matlab@v2
         with: {release: R2026b}
       - uses: matlab-actions/run-command@v2
         with:
           command: >-
-            addpath('tools'); patworks.setup; disp(get(groot,'ScreenSize'));
-            q=appGalleryStates(); n=string({q.Name}); d=startsWith(n,["experiment-" "surface-"]);
-            p="${{ matrix.part }}"; f=startsWith(n,"inspect-"); e=extractBefore(n,2)<="m"; if p=="inspect", d=f; elseif p=="a-m", d=~d & ~f & e; elseif p=="n-z", d=~d & ~f & ~e; end;
-            r=renderAppGallery(States=n(d),OutputFolder=fullfile(pwd,"shots"),ResizeCheck=false,ThrowOnFailure=false);
-            disp(r(:,["Name" "Status" "Message"]));
+            addpath('tools'); patworks.setup;
+            for s=${{ matrix.states }}, r=probeAppLayout(s,Count=${{ matrix.count }},Save=fullfile(pwd,"shots"));
+            fprintf("TOTAL %s: %d of %d opens differ by more than 2 %%, largest %.2f %%\n",s,sum(r.Changed>0.02),height(r),100*max(r.Changed)); end
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: '${{ matrix.os }}-${{ matrix.part }}', path: shots}
+        with: {name: 'layout-${{ matrix.name }}', path: shots, if-no-files-found: ignore}
+  tests:
+    name: tests ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: matlab-actions/setup-matlab@v2
+        with: {release: R2026b, products: Parallel_Computing_Toolbox}
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools'); patworks.setup;
+            r=runtests(["StepwiseCLSCacheTest" "AppExperimentTest" "AppResponseSurfaceTest" "AppScatterViewTest"]+".m",BaseFolder="tests");
+            disp(table(r)); assert(~any([r.Failed]) && ~any([r.Incomplete]));
