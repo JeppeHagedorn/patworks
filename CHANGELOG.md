@@ -16,15 +16,17 @@ All notable changes to **PATworks** are documented in this file.
   holds the results. `patworks.app.ResponseSurface` shows where your limits are
   met, how well the model fits, and whether new runs agree with it. Both write
   the script of what you did.
-- **New types of plan:** definitive screening, Plackett-Burman, I-optimal,
-  mixtures with bounds, and plans with a factor that is hard to change or with
-  runs in blocks. The analysis allows for whole plots and blocks.
+- **New types of plan:** definitive screening, Plackett-Burman and I-optimal.
+  Mixtures with bounds can use the corners, edges and faces of the allowed
+  region. For factors that are hard to change and for blocks, a D- or
+  I-optimal plan can now choose its runs for that structure, and the analysis
+  allows for it.
 - **Experiments in base MATLAB.** No type of plan needs the Statistics and
   Machine Learning Toolbox any more.
 - **Faster.** `RobustPLS` on 2000 channels takes 0.2 s instead of 16 s.
-  `bayesianCLS`, stepwise `CLS`, `VSN`, `OPLEC`, `alignMeasurements` and
-  `screenPLS` with baseline steps are between 4 and more than 30 times faster
-  in the cases we timed.
+  `bayesianCLS`, stepwise `CLS` with a small library, `VSN` with automatic
+  tolerance, `OPLEC`, `alignMeasurements(Causal=true)` and `screenPLS` with
+  `BEADS` are about 4 to more than 30 times faster in the cases we timed.
 - **Corrected numbers.** `OPLSFilter` with several responses, `SavGol` with
   long windows and high orders, and the order of rotated components. See
   "Upgrading from 1.2.0" and "Numbers that change".
@@ -44,17 +46,20 @@ the sections below.
   points or more.
 - Experiments planned with `HardToChange` or `Blocks` and analysed with
   `fitResponseSurface`. The fit took all runs as independent, and the intervals
-  of a hard-to-change factor are usually far too narrow. Pass
-  `Blocks=plan.Blocks`, or in `WholePlots` one label for every time you set the
-  hard-to-change factors. If each of their settings was made only once, no
+  of a hard-to-change factor are usually far too narrow. For a plan with blocks
+  pass `Blocks=plan.Blocks`. For hard-to-change factors pass `WholePlots` with
+  one label per run: runs share a label only when these factors were not set
+  again between them. If each of their settings was made only once, no
   analysis can give valid intervals for these factors, and the fit with
   `WholePlots` stops and says so. Add runs in which the settings are set again,
   and analyse old and new runs together.
 - Response surface models saved by 1.2.0 still predict. Fit them again before
   you call `analyze`.
 
-**Check your recipes.** A Range step saved by the 1.2.0 Preprocessing window
-for data with the axis 1:p leaves out the last variable. Set its `End` to p+1.
+**Check your recipes.** This concerns data with the axis 1:p. A Range step that
+was meant to run to the end was saved by the 1.2.0 Preprocessing window with
+`End` = p and leaves out the last variable. Set `End` to p+1 in such a step.
+Leave a step with a smaller `End` as it is.
 
 **Keep the stored plan** of a D-optimal experiment that is under way. The same
 call now returns other runs.
@@ -64,10 +69,16 @@ call now returns other runs.
 - The run sheet of a plan with `HardToChange` has a new column `WholePlot`
   after `Block`. Read the sheet by column name.
 - `CreatedUTC` in `report.json` has another format.
+- `Generators` of a fractional factorial must use the first small letters:
+  write `"a b ab"`, not `"A B AB"` or `"a c ac"`.
+- `OutputFile=` of `patworks.report.calibration` and `classification` needs a
+  name that ends in .html, .json, .md or .pdf. For a folder use
+  `OutputFolder=`.
 - Plots have other legend texts in some cases ("Batch 1" instead of "1").
 
 **Cases that were silent now stop:** `SpectralSpaceTransform` and
-`OSC(Method="fearn")` with more components than the data support, and
+`OSC(Method="fearn")` with more components than the data support, `SavGol` with
+an order that double precision cannot fit (some above 22), and
 `fitResponseSurface` for a narrow factor range on a plan that cannot estimate
 the model.
 
@@ -108,10 +119,11 @@ the model.
   that matter to you instead of the region. Take it to find a good setting;
   `"d-optimal"` estimates the coefficients best.
 - **Factors that are hard to change (split-plot).** Name them in `HardToChange`
-  and give `NumWholePlots`, the number of times you will set them. The runs are
-  then chosen for that structure. `BlockEffects="fixed"` or `"random"` does the
-  same for the days or lots in `Blocks`. The plan warns when it leaves nothing
-  to estimate one of the variances from.
+  and give `NumWholePlots`, the number of times you will set them. A D- or
+  I-optimal plan then chooses its runs for that structure.
+  `BlockEffects="fixed"` or `"random"` does the same for the days or lots in
+  `Blocks`. The plan warns when it leaves nothing to estimate one of the
+  variances from.
 - **Analysis with whole plots and blocks.** `patworks.doe.fitResponseSurface`
   takes `WholePlots`, `Blocks` and `BlockEffects`, so that its standard errors
   and intervals hold for such experiments: least squares for fixed blocks, REML
@@ -122,9 +134,11 @@ the model.
 - **`model.analyze()`** gives the analysis of a fitted response surface: the
   coefficients with standard errors, p-values and VIF, the analysis of variance
   with a test for lack of fit, and R², adjusted and predicted R² and PRESS. For
-  mixtures it also lists one blending coefficient per part. It allows for
-  blocks and whole plots; settings repeated in different blocks count as
-  repeats. Notes say what to mind in the tables.
+  mixtures it also lists one blending coefficient per part and, for models with
+  products, per pair of parts. It allows for blocks and whole plots. With fixed
+  blocks, settings repeated in different blocks count as repeats. With whole
+  plots or random blocks it tests the terms, but gives no lack of fit, R²,
+  PRESS or VIF. Notes say what to mind in the tables.
 - **`patworks.doe.designPower`** gives, before the experiment, the chance that
   a plan detects an effect of a given size, and the smallest effect it finds
   with 80 % probability, for every term of the model. It works for mixtures,
@@ -152,6 +166,8 @@ the model.
   - `Model="purequadratic"` has linear terms and squares without products;
     `fitResponseSurface` and `modelMatrix` take it too.
   - `ProgressFcn` follows or stops a long search.
+- **`patworks.doe.modelMatrix`** takes `CategoryCoding="effect"`, so that the
+  effects of all labels of a category add up to zero. The default is unchanged.
 - **From the run sheet to the results.** `patworks.doe.exportPlan` can add
   empty columns for the results to the CSV run sheet (`ResponseNames`).
   `patworks.doe.joinResults` reads the filled sheet (CSV, Excel or a table)
@@ -176,9 +192,10 @@ the model.
   `experiments`.
 
 #### Other additions
-- **Precision by level without reference values.** `assessMethodPerformance`
-  also estimates precision for each `Level` label of rows that have no
-  reference value, and `PrecisionByLevel` has a column `Level`.
+- **Precision by level without reference values.** With
+  `PrecisionByLevel=true`, `assessMethodPerformance` also estimates precision
+  for each `Level` label of rows that have no reference value. The table
+  `PrecisionByLevel` has a new column `Level`.
 - **`estimateDetectorNoise`** says in `Fit.LevelNoiseBiasBound` how much the
   noise of the group means can bias the gain and the read variance. It warns
   when this exceeds one standard error.
@@ -231,8 +248,7 @@ the model.
   "Sample index".
 - **Shorter texts.** The precision plot uses the names Scan, Repeat., Interm.
   and Reprod. The metrics card writes RPD without "(SD/RMSE)" and the unit
-  once. The Range step of a pipeline that is not fitted reads "Range 1100:end"
-  or "Range all".
+  once.
 - **Many samples or folds.** `plot.cvSchemes` with more than 350 samples draws
   one lane per fold (`H.Info.SamplesPerColumn`). With ten or more folds the
   subtitle says that colours repeat. `plot.splits` asks you to zoom in when the
@@ -283,8 +299,9 @@ the model.
 - **D-optimal plans.** The same call with the same `Seed` returns other runs
   than 1.2.0. On 12 test problems the new search reached 99.9 % to 101.5 % of
   the D-efficiency of the earlier one.
-- **D-optimal plans for mixtures with bounds** now choose from the corners,
-  edge centers and face centers of the allowed region. In 1.2.0 they chose from
+- **D-optimal plans for mixtures with bounds** now choose from the corners of
+  the allowed region, the centers of its edges and faces, and the center of the
+  whole region. In 1.2.0 they chose from
   blends in steps of one third that lie inside the bounds.
   `MixturePoints="lattice"` or an explicit `MixtureDegree` brings the earlier
   candidates back. Mixtures without bounds, and `Family="mixture"`, keep their
@@ -306,8 +323,10 @@ the model.
   at the start of every whole plot.
 - **`plan.Provenance`.** `Confounding` of a fractional factorial is now a table
   with your factor names, not a cell array. `Engine` has new names, such as
-  `native:box-behnken` instead of `Statistics:bbdesign`. This matters only to
-  scripts that read these fields.
+  `native:box-behnken` instead of `Statistics:bbdesign`. The JSON file of
+  `exportPlan` changes in the same way, and it also holds the prediction runs,
+  the assumed variances and the new diagnostics. This matters only to scripts
+  that read these fields or this file.
 - **`patworks.doe.designSpaceMC`:** `MeanPredictions` and `PredictionSD` agree
   with 1.2.0 to rounding. The probabilities are identical for the same `Seed`.
 
@@ -344,8 +363,9 @@ the model.
 - **A Range step to the end keeps the last variable.** When the axis of the
   data is 1:p, a new Range step in the Preprocessing window, or a
   `RangeSelector` without End given as `Recipe=`, keeps every variable; 1.2.0
-  dropped the last one. A recipe saved by the 1.2.0 window holds End = p and
-  still keeps p-1 variables: set End to p+1.
+  dropped the last one. Such a step saved by the 1.2.0 window holds End = p and
+  still keeps p-1 variables: set End to p+1. A step with a smaller End is
+  unchanged.
 - **A one-sided range on a descending axis.** A `RangeSelector` with only Start
   or only End keeps the same variables in the Preprocessing window as in the
   Pipeline. In 1.2.0 the window kept the other part of the spectrum.
@@ -370,9 +390,12 @@ the model.
 
 #### Plots
 - **Count of models in the box of `plot.screening` and `ScreeningRatioPlot`.**
-  It counts the models inside the limits that are drawn. The count differs from
-  1.2.0 when you set `MaxRatio` or `RMSECVLimit` in the plot. `InSweetSpot` of
-  the screen keeps its meaning; `getData` adds the column `SweetSpot`.
+  It counts the models inside the limits that are drawn. In
+  `ScreeningRatioPlot` the count differs from 1.2.0 when you set `MaxRatio` or
+  `RMSECVLimit` in the plot; its `getData` adds the column `SweetSpot`. In
+  `plot.screening` it differs when no model is inside both limits: the box then
+  reads "none within both limits", where 1.2.0 showed the number of Pareto
+  models within the RMSECV limit. `InSweetSpot` of the screen keeps its meaning.
 - **`IsBest` of `plot.tuning`** marks the drawn setting that holds the chosen
   candidate, also after a search with `ScoreTolerance`. `H.Info.ChosenIsDrawn`
   says whether the chosen candidate is in the plot. A parameter that spans
@@ -399,7 +422,12 @@ the model.
   take `Metadata`.
 - **A Pipeline inside a Pipeline.** A model whose last step is itself a
   Pipeline gives the same diagnostics, plots, inspectors, reports and windows
-  as the same steps in one Pipeline.
+  as the same steps in one Pipeline. `StepNames=` of the Diagnostics window and
+  of `PreprocessingInspector` then needs a name for each step of the inner
+  Pipeline, instead of one name for the inner Pipeline.
+- **`summary` of a pipeline that is not fitted** works when a `RangeSelector`
+  has only Start, only End or neither. The step reads "Range 1100:end", "Range
+  start:1700" or "Range all".
 - **Text labels in cell arrays** work in the diagnostics of SIMCA, SVM-DA,
   discriminant analysis and PLS-DA, in `predict` and `score` of SIMCA, as
   `Groups` in `screenPLS` and `screenPLSDA`, as `FoldIDs` in
@@ -414,10 +442,12 @@ the model.
   `summarizeWorkflow` also accepts a result that was scored with a function
   handle.
 - **`BEADS(Solver="pcg")` on spectra in counts** no longer stops, and neither
-  does its exported Python and Java code. Before `exportBundle`, set `AbsTol`
-  to 1e-8 times the largest spectral value (up to 2e4 counts) or 1e-7 times it
-  (up to 1e6 counts), or scale the spectra and `Lambdas` so that peaks are
-  about 1 high.
+  does its exported Python and Java code. The checks of `exportBundle` need a
+  larger tolerance for such spectra. For a model that ends with `BEADS`, give
+  `exportBundle` the option `AbsTol`: 1e-8 times the largest spectral value up
+  to 2e4 counts, 1e-7 times it from there to 1e6 counts. For any model you can
+  instead divide the spectra (new ones too) and `Lambdas` by one constant
+  before the fit, so that peaks are about 1 high.
 - **`BandNormalizer` with `Aggregation="area"` and limits given as indices**
   uses the axis of the data; it stopped with
   `patworks:preprocessing:AreaRequiresAxis`.
@@ -467,8 +497,7 @@ the model.
   is refused. A marked sample is not carried over to other data. An edit that
   changes nothing is not recorded. **Copy as code** works when your variables
   are called, for example, `cut`, `excluded` or `ids`. Missing values draw no
-  line in the density view, and the y axis follows new points after Restore
-  View.
+  line in the density view.
 - **Data and Explore.** The order by atypical spectra is ranked again after an
   exclusion. The lower legend of Explore is off the data.
 - **Model and Classification.** The pooled RMSECV is shown for splits that do
@@ -536,10 +565,11 @@ Measured against 1.2.0 on one machine with one thread; your times will differ.
   It also judges a plan before the runs, shows the analysis of variance,
   compares a D-optimal with an I-optimal plan of 12 runs, finds and confirms
   the best setting, and repeats the work in the two windows.
-- **Corrected lessons.** A calibration sample lies beyond the 95 % T² limit by
-  chance about 1 time in 100, not 1 in 20. The coffee lessons state the
-  positions 10 to 1350, and the tablets lesson explains the two names of a
-  range step.
+- **Corrected lessons.** In the lessons on influence and on robust calibration,
+  a calibration sample lies beyond the 95 % T² limit by chance about 1 time in
+  100, not 1 in 20. The chance depends on the numbers of samples and
+  components. The coffee lessons state the positions 10 to 1350, and the tablets
+  lesson explains the two names of a range step.
 - **Guides on plots, models and windows** describe the metrics card, when a
   legend is shown, the order of rotated components, and the opposite signs of
   the residual columns in Diagnostics and Predict. The guide on uncertainty
