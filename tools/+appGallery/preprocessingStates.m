@@ -99,7 +99,12 @@ function app = denseSettledState(data, position)
     % The delay is that of a window: its timer also measures a legend again
     % that was laid out before its text had a size.
     app = denseEditingState(data, position, 0.7);
-    settle(app);
+    % Probe: nobody settles, the window's own timer does.
+    since = tic; own = timerfindall('Tag', 'PATworksAppIdle');
+    while toc(since) < 20 && (any(strcmp(get(own, {'Running'}), 'on')) || toc(since) < 1)
+        pause(0.05);
+    end
+    fprintf("  waited %.1f s, views %s %s\n", toc(since), app.Views.Raw.Mode, app.Views.Processed.Mode);
 end
 
 function app = helpState(data, position)

@@ -1469,11 +1469,12 @@ classdef (Abstract) AppWindow < handle
         end
 
         function armIdle(obj, delay)
-            % One single-shot timer for the window: every edit starts the wait again.
-            if nargin < 2
+            % One single-shot timer for the window: every edit starts the
+            % wait again. With a DELAY it is armed in any case.
+            needed = nargin > 1;
+            if ~needed
                 delay = obj.IdleDelay;
             end
-            needed = false;
             for k = 1:numel(obj.Views)
                 needed = needed || (isvalid(obj.Views{k}) && ...
                     (obj.Views{k}.Mode == "density" || obj.Views{k}.needsLegendFit()));
@@ -1562,16 +1563,19 @@ classdef (Abstract) AppWindow < handle
                     1000 * drawn, 1000 * updated});
             end
             if isvalid(obj) && obj.hasWindow() && ~isinf(obj.IdleDelay)
-                % A legend measured before its text had a size: one step now,
-                % the next when the timer fires again.
-                more = false;
+                % A legend measured before its text had a size: one step each
+                % time the timer fires, and never before MATLAB has drawn
+                % the legend, so new lines only make the timer fire again.
+                again = changed;
                 for k = 1:numel(obj.Views)
                     if isvalid(obj.Views{k})
-                        obj.Views{k}.fitLegend();
-                        more = more || obj.Views{k}.needsLegendFit();
+                        if ~changed && ~render
+                            obj.Views{k}.fitLegend();
+                        end
+                        again = again || obj.Views{k}.needsLegendFit();
                     end
                 end
-                if more
+                if again
                     obj.armIdle(min(obj.IdleDelay, 0.2));
                 end
             end
