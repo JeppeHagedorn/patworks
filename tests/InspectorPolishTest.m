@@ -431,7 +431,10 @@ classdef InspectorPolishTest < matlab.unittest.TestCase
             testCase.verifyEqual(testPoints.XData(:), xExternal(:, 1), AbsTol=1e-12);
             testCase.verifyEqual(testPoints.YData(:), yExternal(:, 1), AbsTol=1e-12);
             testCase.verifyNumElements(findobj(shown, 'Tag', 'InnerRelationsCalibrationFit'), 1);
-            testCase.verifyNotEmpty(findall(shown, 'Tag', 'InnerRelationsStatistics'));
+            card = findall(shown, 'Tag', 'InnerRelationsStatistics');
+            testCase.assertNumElements(card, 1);
+            testCase.verifyTrue(contains(strjoin(string(card.String), newline), "Train:"), ...
+                'The card names the cohort as the legend does.');
             testCase.verifyTrue(all(ismember(["Train" "Test" "Train fit"], ...
                 string(shown.Legend.String))));
             % One window; the component is stepped, not opened anew.

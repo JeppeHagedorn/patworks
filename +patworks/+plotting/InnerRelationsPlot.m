@@ -495,7 +495,7 @@ classdef InnerRelationsPlot < patworks.plotting.Display & handle
                 end
             end
             patworks.plotting.internal.metricsBox(ax,statLines, ...
-                Location="northwest",Tag="InnerRelationsStatistics");
+                Location="auto",Tag="InnerRelationsStatistics");
         end
     end
 end

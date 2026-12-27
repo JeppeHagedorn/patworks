@@ -1041,7 +1041,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 statistics.Leverages,statistics.Studentized);
             % Lines out of the legend carry their name themselves.
             for handle = reshape(findall(axesHandle,'Tag','PATworksDistanceXLimit'),1,[])
-                set(handle,'Label',sprintf('%g %% limit',100*obj.Confidence), ...
+                set(handle,'Label',sprintf('%g %% limit (percentile)',100*obj.Confidence), ...
                     'LabelVerticalAlignment','top','FontSize',10);
             end
             % The lower limit mirrors the upper one and stays out of the
@@ -1059,6 +1059,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             patworks.plotting.internal.includeInLimits(axesHandle, ...
                 [findall(axesHandle,'Tag','PATworksDistanceXLimit'); ...
                 findall(axesHandle,'Tag','PATworksDistanceYLimit')]);
+            patworks.plotting.internal.updateLegend(axesHandle,Location="clearest");
             % Leverages is the score leverage alone; the Diagnostics window
             % and sampleDiagnostics add the 1/n of the intercept.
             xlabel(axesHandle,'Score leverage (without 1/n)');
@@ -1137,7 +1138,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             T.Leverage = leverage;
             if calibration
                 obj.DiagnosticLimits.Leverage = struct( ...
-                    'Values',obj.leverageLimit(),'Label',level);
+                    'Values',obj.leverageLimit(),'Label',level+" (percentile)");
             end
         end
 
@@ -1350,6 +1351,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                             NumComponents=nLVs,ColorMode=options.ColorMode, ...
                             Units=obj.ResponseUnits(target));
                     case 'residuals'
+                        % The axis states the sign: the bias has the other one.
                         plotObject = patworks.plotting.YResidualsPlot(residual, ...
                             XValues=ypred,ColorBy=colors,Annotations=annotations, ...
                             AddConfidenceBand=2,ColorMode=options.ColorMode, ...
@@ -1365,12 +1367,12 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                     plotObject.render(axesHandle,Color=cohortColor,Marker=cohortMarker);
                 elseif strcmp(kind,'residuals')
                     plotObject.render(axesHandle,Marker=cohortMarker, ...
-                        XLabel="Predicted"+unit,YLabel="Residuals"+unit);
+                        XLabel="Predicted"+unit,YLabel="Reference − predicted"+unit);
                 elseif strcmp(kind,'qq')
                     plotObject.render(axesHandle,Marker=cohortMarker, ...
                         YLabel="Ordered Residuals"+unit);
                 elseif strcmp(kind,'distribution')
-                    plotObject.render(axesHandle,XLabel="Residuals"+unit);
+                    plotObject.render(axesHandle,XLabel="Reference − predicted"+unit);
                 else
                     plotObject.render(axesHandle);
                 end
@@ -1499,6 +1501,9 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 if startsWith(label,"Calibration")
                     handle.DisplayName = "Train"+extractAfter(label,strlength("Calibration"));
                 end
+            end
+            for card = reshape(findall(axesHandle,'Tag','InnerRelationsStatistics'),1,[])
+                card.String = replace(string(card.String),"Calibration:","Train:");
             end
             patworks.plotting.internal.updateLegend(axesHandle);
             obj.addSelectable(axesHandle,"points","train",[],xScores(:,component),yScores(:,component));
