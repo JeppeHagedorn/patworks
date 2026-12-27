@@ -364,6 +364,23 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(join(linesOf(h.Axes.Subtitle), " "), "zoom in"));
         end
 
+        function longRowLabelsLeaveLessRoomForTheSubtitle(testCase)
+            % The labels push the axes to the right; the subtitle was
+            % measured from the default left edge and its end, the number
+            % of samples, was cut at the edge of the figure.
+            n = 728;
+            plan = patworks.modelSelection.makeSplits(n, Method="venetian", NumFolds=4);
+            names = "Venetian blinds, four folds, long name " + (1:4);
+            h = patworks.plot.cvSchemes(n, {plan, plan, plan, plan}, Names=names, Visible="off");
+            shown = linesOf(h.Axes.Subtitle);
+            testCase.verifyEqual(numel(shown), 2);
+            testCase.verifyEqual(strjoin(shown, "  ·  "), ...
+                "4 designs  ·  one lane per fold, columns of 3 samples  ·  n = 728");
+            % Short labels leave the room the text needs.
+            h = patworks.plot.cvSchemes(n, {plan, plan, plan, plan}, Names=["A" "B" "C" "D"], Visible="off");
+            testCase.verifyEqual(numel(linesOf(h.Axes.Subtitle)), 1);
+        end
+
         function splitsSayWhenColumnsAreTooNarrow(testCase)
             % Folds that alternate from sample to sample need the note above
             % 350 samples; whole blocks are drawn as they are.
