@@ -5,11 +5,11 @@ Kenward-Roger (1997) covariance and degrees of freedom. Inside this script: the 
 differences, and the estimates against published values:
   stroup   Stroup (1989) split plot, SAS/STAT 9.3 User's Guide, MIXED, Example 58.1 (components 62.3958, 15.3819,
            9.3611; F 4.07, 19.39, 4.02 with 6, 9, 9 denominator degrees of freedom).
-  sixty    Gilmour, Goos and Grossmann (2025), arXiv 2504.16531, Tables 2 and 3 (components 3.1085, 6.3957; standard
-           errors with and without the Kenward-Roger correction).
-  nested   same paper, Tables 4 and 5 (two random factors; components 0.799, 0.296, 1.159). The published
-           Kenward-Roger standard errors of this table are NOT reproduced: their correction is about twice the
-           one here, which agrees with the finite differences.
+  sixty    Gilmour, Goos and Grossmann (2025), arXiv 2504.16531, Section 4.2 and Tables 2 and 3 (components
+           3.1085, 6.3957; standard errors with and without the Kenward-Roger correction).
+  nested   same paper, Section 4.3 and Tables 4 and 5 (two random factors; components 0.799, 0.296, 1.159).
+           The published Kenward-Roger standard errors of this table are NOT reproduced: their correction is
+           about twice the one here, which agrees with the finite differences.
 The data of "sixty" and "nested" are from arXiv 2504.16531, licence CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/); the 24 values of "stroup" are as printed in the SAS guide.
 Every other case is made up here.

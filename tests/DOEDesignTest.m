@@ -364,9 +364,9 @@ classdef DOEDesignTest < matlab.unittest.TestCase
         end
         function nativeSearchMatchesCandexch(testCase)
             % Both searches get the same candidates, fixed rows and number of
-            % starts. The limit 0.95 is provisional: it rests on the native
-            % search never falling below 0.97 of the best plan known. The log
-            % lines marked DOE-CANDEXCH hold the ratios to set it from.
+            % starts. The ratios lie between 0.9987 and 1.0148 (R2026b, these
+            % problems and seeds), so the limit 0.98 leaves room for another
+            % random stream. The log lines marked DOE-CANDEXCH give them.
             testCase.assumeTrue(license('test','Statistics_Toolbox') && ...
                 ~isempty(which('candexch')), ...
                 "Statistics and Machine Learning Toolbox is not installed and licensed: candexch is not compared.");
@@ -386,7 +386,7 @@ classdef DOEDesignTest < matlab.unittest.TestCase
                 end
                 testCase.log(1,"DOE-CANDEXCH "+problem.Name+": D-efficiency relative to candexch "+ ...
                     join(compose("%.6f",ratio)," "));
-                limit=.95;
+                limit=.98;
                 if problem.UniqueOptimum, limit=1-1e-9; end
                 testCase.verifyGreaterThanOrEqual(ratio,limit,problem.Name);
             end

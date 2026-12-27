@@ -32,7 +32,8 @@ classdef DOEMixedModelTest < matlab.unittest.TestCase
         end
 
         function reproducesPublishedSplitPlot(testCase)
-            % Gilmour, Goos and Grossmann, arXiv 2504.16531, tables 2 and 3.
+            % Gilmour, Goos and Grossmann (2025), arXiv 2504.16531,
+            % Section 4.2 and Tables 2 and 3.
             model = fitCase(testCase, named(testCase.Reference, "sixty"));
             testCase.verifyEqual(model.VarianceComponents.Variance, [3.1085; 6.3957], AbsTol=6e-5);
             published = [.8551; .8551; .4215; .4215; 1.0473; .5655; .5655; .5655; .5655; ...
