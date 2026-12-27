@@ -12,7 +12,11 @@ classdef AppTheme
     %   points, and a point is 1 pixel on Linux and 1.33 pixels on Windows.
     %   In an app window every size is meant in pixels, for a plot as for a
     %   control: give each text of a plot T.points(PIXELS), its axes
-    %   T.styleAxes and its legend T.styleLegend.
+    %   T.styleAxes and its legend T.styleLegend. The exception is an axes
+    %   made with uiaxes: its own FontUnits is 'pixels' (that of axes and
+    %   nexttile is 'points'), so its tick labels, names and title are right
+    %   as they are; its texts and its legend take points like all others.
+    %   T.styleAxes and T.plotInPixels look at the unit of the axes.
     %
     %   Properties (constant):
     %       Spacing       - the 8 px grid unit
@@ -213,15 +217,17 @@ classdef AppTheme
         function styleAxes(ax, mode)
             %styleAxes - The PATworks style of a plot in an app window
             %   patworks.plotting.internal.styleAxes(AX, Mode=MODE,
-            %   Compact=true) with the tick labels (12) in pixels; labels
+            %   Compact=true) with the tick labels (12) in pixels, for
+            %   axes in points as for uiaxes, which are in pixels; labels
             %   and titles without a size of their own follow them.
             arguments
                 ax
                 mode (1,1) string
             end
             patworks.plotting.internal.styleAxes(ax, Mode=mode, Compact=true);
-            set(ax, 'FontSize', patworks.app.internal.AppTheme.points( ...
-                patworks.plotting.Style.TiledAxesFontSize));
+            for a = reshape(ax, 1, [])
+                a.FontSize = inOwnUnit(a, patworks.plotting.Style.TiledAxesFontSize);
+            end
         end
 
         function styleLegend(lgd, fontSize, lineSample)
@@ -246,8 +252,9 @@ classdef AppTheme
             %   for new or reset axes: the tick labels, texts, labels of
             %   constant lines and the legend keep the number of their size,
             %   in pixels instead of points. Titles and axis labels follow
-            %   the axes. Call it once after each draw or reset; a second
-            %   call would make the text smaller again.
+            %   the axes; what is in pixels already (the tick labels of
+            %   uiaxes) keeps its size. Call it once after each draw or
+            %   reset; a second call would make the text smaller again.
             arguments
                 ax
             end
@@ -269,15 +276,25 @@ classdef AppTheme
                     legendSize = lgd.FontSize;
                 end
                 % Read first: a size may follow that of the axes.
-                a.FontSize = T.points(a.FontSize);
+                a.FontSize = inOwnUnit(a, a.FontSize);
                 for k = reshape(find(keep), 1, [])
-                    parts(k).FontSize = T.points(sizes(k));
+                    parts(k).FontSize = inOwnUnit(parts(k), sizes(k));
                 end
                 if ~isempty(lgd)
                     T.styleLegend(lgd, legendSize);
                 end
             end
         end
+    end
+end
+
+function value = inOwnUnit(handle, pixels)
+    % The FontSize that makes the text of HANDLE PIXELS high: points, unless
+    % its unit is pixels (uiaxes). Rulers and constant lines have no
+    % FontUnits; theirs is the point.
+    value = pixels;
+    if ~isprop(handle, 'FontUnits') || ~strcmp(handle.FontUnits, 'pixels')
+        value = patworks.app.internal.AppTheme.points(pixels);
     end
 end
 

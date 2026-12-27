@@ -5,8 +5,9 @@ classdef AppPlotTextTest < matlab.unittest.TestCase
     %   pixels per inch) and the same on Linux (72). Every window converts
     %   its sizes (patworks.app.internal.AppTheme.points). One or two app
     %   gallery states of each window are opened hidden, and no text of a
-    %   plot may be larger than it is meant to be. A size that was not
-    %   converted fails this test on Windows.
+    %   plot may be larger or smaller than it is meant to be. On Windows a
+    %   size that was not converted is too large, and one that was converted
+    %   twice, or that was in pixels already (uiaxes), is too small.
 
     properties (TestParameter)
         State = {"data-curated", "preprocessing-default", "cv-kfold", "vs-runs-heatmap", ...
@@ -34,7 +35,31 @@ classdef AppPlotTextTest < matlab.unittest.TestCase
     end
 
     methods (Test, TestTags = {'Graphics'})
-        function noTextIsLargerThanItsPixelSize(testCase, State)
+        function bothKindsOfAxesGetPixels(testCase)
+            % uiaxes have their size in pixels, axes in points.
+            T = patworks.app.internal.AppTheme;
+            fig = uifigure('Visible', 'off');
+            testCase.addTeardown(@() delete(fig));
+            plots = {uiaxes(fig), axes(fig)};
+            for k = 1:numel(plots)
+                ax = plots{k};
+                heading = title(ax, 'Title');
+                T.styleAxes(ax, "scatter");
+                testCase.verifyEqual(pixelsOf(ax), 12, AbsTol=0.05);
+                testCase.verifyEqual(pixelsOf(heading, ax, ax.TitleFontSizeMultiplier), 13.2, AbsTol=0.05);
+                T.styleAxes(ax, "scatter");   % a second call changes nothing
+                testCase.verifyEqual(pixelsOf(ax), 12, AbsTol=0.05);
+
+                % As drawing code shared with the figures leaves them.
+                patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+                note = text(ax, 0.5, 0.5, 'Note', 'FontSize', 10);
+                T.plotInPixels(ax);
+                testCase.verifyEqual(pixelsOf(ax), 12, AbsTol=0.05);
+                testCase.verifyEqual(pixelsOf(note), 10, AbsTol=0.05);
+            end
+        end
+
+        function everyTextHasItsPixelSize(testCase, State)
             states = appGalleryStates();
             state = states([states.Name] == State);
             testCase.assertNumElements(state, 1);
@@ -42,17 +67,20 @@ classdef AppPlotTextTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(app));
             fig = app.Figure;
             testCase.assertNotEmpty(findall(fig, 'Type', 'axes'));
-            large = tooLarge(fig);
-            testCase.verifyEmpty(large, State + ": text larger than its size in pixels:" + newline + ...
-                strjoin(large, newline));
+            wrong = wrongSizes(fig);
+            testCase.verifyEmpty(wrong, State + ": text without its size in pixels:" + newline + ...
+                strjoin(wrong, newline));
         end
     end
 end
 
-function large = tooLarge(fig)
-    % One line for every text of a plot in FIG that is larger than it is
-    % meant to be, on this system.
-    large = strings(1, 0);
+function wrong = wrongSizes(fig)
+    % One line for every text of a plot in FIG that is larger or smaller
+    % than it is meant to be, on this system. The lower limits are the
+    % smallest sizes the windows use: tick labels 11 (the terms of the
+    % effects plot), titles, info lines, texts, legends and colour bars 10,
+    % the shares in the CV map 9.
+    wrong = strings(1, 0);
     plots = findall(fig, 'Type', 'axes');
     for k = 1:numel(plots)
         ax = plots(k);
@@ -61,59 +89,78 @@ function large = tooLarge(fig)
         if isempty(ax.Children)
             base = 14;   % nothing drawn yet (Validation before Assess): the figure's default
         end
-        large = [large, compared(ax, base, where), compared(ax.XAxis, base, where + " x ticks"), ...
-            compared(ax.YAxis, base, where + " y ticks")]; %#ok<AGROW>
+        wrong = [wrong, compared(pixelsOf(ax), [11 base], where), ...
+            compared(pixelsOf(ax.XAxis, ax), [11 base], where + " x ticks"), ...
+            compared(pixelsOf(ax.YAxis, ax), [11 base], where + " y ticks")]; %#ok<AGROW>
         titles = [ax.Title, ax.Subtitle];
         names = [ax.XLabel, ax.YLabel, ax.ZLabel];
+        factor = ax.TitleFontSizeMultiplier;
         for t = titles
-            large = [large, compared(t, base * ax.TitleFontSizeMultiplier, where + " title")]; %#ok<AGROW>
+            wrong = [wrong, compared(pixelsOf(t, ax, factor), [10 base * factor], where + " title")]; %#ok<AGROW>
         end
+        factor = ax.LabelFontSizeMultiplier;
         for t = names
-            large = [large, compared(t, base * ax.LabelFontSizeMultiplier, where + " axis label")]; %#ok<AGROW>
+            wrong = [wrong, compared(pixelsOf(t, ax, factor), [11 base * factor], where + " axis label")]; %#ok<AGROW>
         end
         texts = findall(ax, 'Type', 'text');
         for j = 1:numel(texts)
             if any(texts(j) == titles) || any(texts(j) == names)
                 continue
             end
-            limit = 12;
+            limits = [10 12];
             if strcmp(texts(j).Tag, 'ShareLabel')
-                limit = 9;
+                limits = [9 9];
             end
-            large = [large, compared(texts(j), limit, where + " text " + string(texts(j).Tag))]; %#ok<AGROW>
+            wrong = [wrong, compared(pixelsOf(texts(j)), limits, where + " text " + string(texts(j).Tag))]; %#ok<AGROW>
         end
         lines = findall(ax, 'Type', 'constantline');
         for j = 1:numel(lines)
             if any(strlength(string(lines(j).Label)) > 0)
-                large = [large, compared(lines(j), 12, where + " line label")]; %#ok<AGROW>
+                wrong = [wrong, compared(pixelsOf(lines(j)), [9 12], where + " line label")]; %#ok<AGROW>
             end
         end
     end
     legends = findall(fig, 'Type', 'legend');
     for k = 1:numel(legends)
-        large = [large, compared(legends(k), 11, "legend")]; %#ok<AGROW>
+        wrong = [wrong, compared(pixelsOf(legends(k)), [10 11], "legend")]; %#ok<AGROW>
     end
     bars = findall(fig, 'Type', 'colorbar');
     for k = 1:numel(bars)
-        large = [large, compared(bars(k), 12, "colour bar " + string(bars(k).Tag)), ...
-            compared(bars(k).Label, 13.2, "label of colour bar " + string(bars(k).Tag))]; %#ok<AGROW>
+        wrong = [wrong, compared(pixelsOf(bars(k)), [10 12], "colour bar " + string(bars(k).Tag)), ...
+            compared(pixelsOf(bars(k).Label), [10 13.2], "label of colour bar " + string(bars(k).Tag))]; %#ok<AGROW>
     end
     layouts = findall(fig, 'Type', 'tiledlayout');
     for k = 1:numel(layouts)
         if any(strlength(string(layouts(k).Title.String)) > 0)
-            large = [large, compared(layouts(k).Title, 12, "title of a tiled layout")]; %#ok<AGROW>
+            wrong = [wrong, compared(pixelsOf(layouts(k).Title), [10 12], "title of a tiled layout")]; %#ok<AGROW>
         end
     end
 end
 
-function note = compared(handle, limit, what)
-    % What is wrong with the text of HANDLE; empty when it has at most LIMIT pixels.
-    pixels = handle.FontSize * get(groot, 'ScreenPixelsPerInch') / 72;
-    if isprop(handle, 'FontUnits') && strcmp(handle.FontUnits, 'pixels')
-        pixels = handle.FontSize;
+function pixels = pixelsOf(handle, ax, factor)
+    % Height in pixels of the text of HANDLE on this system. A ruler, title
+    % or axis name of AX whose size is FACTOR (1) times that of the axes
+    % follows the axes, so it has the unit of the axes (pixels for uiaxes).
+    if nargin < 3
+        factor = 1;
     end
+    unit = "points";   % legends, colour bars, rulers and constant lines have no FontUnits
+    if isprop(handle, 'FontUnits')
+        unit = string(handle.FontUnits);
+    end
+    if nargin > 1 && abs(handle.FontSize - factor * ax.FontSize) < 1e-6
+        unit = string(ax.FontUnits);
+    end
+    pixels = handle.FontSize;
+    if unit ~= "pixels"
+        pixels = pixels * get(groot, 'ScreenPixelsPerInch') / 72;
+    end
+end
+
+function note = compared(pixels, limits, what)
+    % What is wrong with a text PIXELS high; empty within LIMITS [smallest largest].
     note = strings(1, 0);
-    if pixels > limit + 0.05
-        note = sprintf("%s: %.1f px instead of %.1f", what, pixels, limit);
+    if pixels > limits(2) + 0.05 || pixels < limits(1) - 0.05
+        note = sprintf("%s: %.1f px, not within %.1f to %.1f", what, pixels, limits);
     end
 end

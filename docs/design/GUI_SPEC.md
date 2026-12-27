@@ -210,8 +210,11 @@ in `+app/+internal/AppTheme`:
   (1.33 px on Windows). Never give such a text a plain size: use
   `AppTheme.points(PIXELS)`, `AppTheme.styleAxes` for the axes and
   `AppTheme.styleLegend` for a legend; `AppTheme.plotInPixels` converts axes
-  that drawing code of the figures has filled. `AppPlotTextTest` checks every
-  window.
+  that drawing code of the figures has filled. The exception is `uiaxes` (the
+  summary plots of the Workbench): the size of the axes itself is in pixels
+  there, but its texts and legend are in points; `styleAxes` and
+  `plotInPixels` look at the `FontUnits` of the axes. `AppPlotTextTest` checks
+  every window, for text that is too large and too small.
 - One accent colour for primary buttons and selection (`#4E79A7`); errors in
   coral (`#E15759`); no other chrome colours.
 - Layout: sidebar (inputs and settings) left, plots right, status bar bottom.
