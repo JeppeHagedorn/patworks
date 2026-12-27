@@ -2,7 +2,8 @@ classdef DOEDirectSearchTest < matlab.unittest.TestCase
     %DOEDirectSearchTest - Check the search for the best setting and its round step
     %   Expected values are closed forms, exact optima of random second-order
     %   surfaces (every face of the region solved, nothing searched) and
-    %   refined dense grids. The last two come from
+    %   refined dense grids; for limits on responses with categories, local
+    %   optima of every combination of labels. All but the closed forms come from
     %   tests/fixtures/make_doe_direct_search_fixture.py, which also counts how
     %   often the search misses the optimum (option --study).
     properties (TestParameter)
@@ -16,6 +17,9 @@ classdef DOEDirectSearchTest < matlab.unittest.TestCase
             'categories5_condition', 'mixture_category_process5_condition'}
         goalCase = {'highest_yield', 'lowest_impurity', 'yield_with_limit', ...
             'impossible_limits', 'new_run_within_limits'}
+        % One response up, two below a limit, with categories. A search from
+        % 20 starts ends 27 % and 22 % of the range below the best setting.
+        limitCase = {'limits_three_categories', 'limits_mixture_category_process'}
     end
     properties
         Reference
@@ -35,6 +39,8 @@ classdef DOEDirectSearchTest < matlab.unittest.TestCase
                 sort(string(testCase.surfaceCase)));
             testCase.verifyEqual(sort(string({testCase.Reference.Example.Best.Name})), ...
                 sort(string(testCase.goalCase)));
+            testCase.verifyEqual(sort(string({testCase.Reference.LimitCases.Name})), ...
+                sort(string(testCase.limitCase)));
         end
         function reachesTheExactOptimum(testCase, surfaceCase)
             item = named(testCase.Reference.Cases, surfaceCase);
@@ -96,6 +102,17 @@ classdef DOEDirectSearchTest < matlab.unittest.TestCase
             % The setting may differ where a limit runs along a flat ridge.
             testCase.verifyEqual(model.predict(result.Setting), expected.Predicted.', ...
                 'AbsTol', 1e-3*range);
+            testCase.verifyTrue(result.Converged);
+        end
+        function limitsWithCategories(testCase, limitCase)
+            item = named(testCase.Reference.LimitCases, limitCase);
+            schema = schemaOf(item);
+            score = @(x) limitedScore(item, x);
+            testCase.assertEqual(score(item.Coded.'), item.Score, 'AbsTol', 1e-8, ...
+                'The test evaluates another score than the reference.');
+            result = search(schema, score, regionPoints(schema, 20000));
+            testCase.verifyEqual(result.Score, item.Score, 'AbsTol', 1e-5);
+            testCase.verifyEqual(result.Coded, item.Coded.', 'AbsTol', 1e-2);
             testCase.verifyTrue(result.Converged);
         end
         function closedForms(testCase)
@@ -198,9 +215,19 @@ classdef DOEDirectSearchTest < matlab.unittest.TestCase
             testCase.verifyFalse(result.Converged);
             testCase.verifyEqual(tally('Calls'), 4);
             testCase.verifyEqual(tally('Rows'), result.NumEvaluated);
-            % 2*(100+3+3) trials from each of the 20 starts.
-            testCase.verifyEqual(numel(result.StartScores), 20);
-            testCase.verifyEqual(result.NumEvaluated, 1027 + 3*20*212);
+            % 2*(25+3+3) trials from each start.
+            numStarts = numel(result.StartScores);
+            testCase.verifyGreaterThan(numStarts, 80);
+            testCase.verifyLessThanOrEqual(numStarts, 480);
+            testCase.verifyEqual(result.NumEvaluated, 1027 + 3*numStarts*62);
+            % After round 10 the best 80 go on, with 2*(100+3+3) trials.
+            result = search(schema, score, points, MaxRounds=12);
+            testCase.verifyEqual(result.NumEvaluated, 1027 + 10*numStarts*62 + 2*80*212);
+            % One start is never given up.
+            result = search(schema, score, points, NumStarts=1);
+            testCase.verifyTrue(result.Converged);
+            testCase.verifyEqual(result.NumEvaluated, ...
+                1027 + 10*62 + (result.NumRounds - 10)*212);
             result = search(schema, score, points);
             testCase.verifyTrue(result.Converged);
             testCase.verifyLessThan(result.NumRounds, 150);
@@ -353,6 +380,19 @@ function value = surfaceValue(item, x)
         chosen = x(:, item.LabelFactor(k)) == item.LabelCode(k);
         value = value + chosen.*(item.LabelConstant(k) + x*item.LabelSlopes(k, :).');
     end
+end
+
+function score = limitedScore(item, x)
+    % The first response as a share of its range; minus the largest violation
+    % when a limit on the second or third is broken.
+    values = zeros(size(x, 1), 3);
+    for k = 1:3
+        values(:, k) = surfaceValue(item.Responses(k), x);
+    end
+    range = item.ResponseRange.';
+    broken = max(max((values(:, 2:3) - item.Limits.')./range(2:3), [], 2), 0);
+    score = (values(:, 1) - item.Lowest)/range(1);
+    score(broken > 0) = -broken(broken > 0);
 end
 
 function constraint = conditionOf(schema, item)

@@ -1,6 +1,6 @@
 """Reference values for patworks.doe.internal.directSearch.
 
-Self-contained and independent of MATLAB (numpy only).
+Self-contained and independent of MATLAB (numpy; scipy for limits on responses).
 
 Cases: random second-order surfaces in coded units with their exact largest and
 smallest value. A quadratic function on a region with flat faces has its largest
@@ -16,6 +16,11 @@ noise, rounded; 17 runs of a face-centred central composite plan) fitted by
 least squares, and the best settings for five goals. They come from a dense grid
 that is refined around its 40 best separate points.
 
+LimitCases: one response as high as possible while two others stay below a
+limit, with categories. The reference is the best local optimum that sequential
+quadratic programming (scipy, SLSQP) reaches from several starts in every
+combination of labels. Twenty starts that run to the end miss both cases.
+
 Run:
     python3 tests/fixtures/make_doe_direct_search_fixture.py
         writes doe_direct_search_reference.json beside this file
@@ -23,13 +28,19 @@ Run:
         counts how often the search misses the largest value. It runs the
         algorithm of directSearch.m, written again in Python, on random
         surfaces with an exact optimum, on such surfaces with two tops of nearly
-        the same height, and on limits, margins and desirability of three
-        responses against a refined dense grid.
+        the same height, on limits, margins and desirability of three responses
+        against a refined dense grid, and on limits on two responses with 4 to 7
+        factors, a mixture and categories against sequential quadratic
+        programming in every combination of labels. Runs on all processors.
 """
 import argparse
 import itertools
 import json
+import os
+from multiprocessing import Pool
 from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")       # the study runs in processes
 
 import numpy as np
 
@@ -209,17 +220,13 @@ def every_face(constant, linear, quadratic, low, high, sums, condition):
 
 
 # ---------------------------------------------------------------- the search, written again
-def search(region, score, points, starts=20, rounds=400):
-    """The steps of directSearch.m. Returns score, setting, rounds."""
-    p = region.p
-    s = score(points)
-    usable = s > -np.inf
-    points, s = points[usable], s[usable]
-    span = s.max() - s.min()
-    order = np.argsort(np.round((s.max() - s)/max(span, np.finfo(float).tiny)*1e9), kind="stable")
-    points, s = points[order], s[order]
-    rows = []
-    for wanted, smallest in ((-(-starts//2), 1.), (starts, .25)):
+def starting_rows(region, points, starts):
+    """Rows of POINTS (best first) where the search starts."""
+    combination = np.unique(points[:, region.categorical], axis=0, return_inverse=True)[1].ravel() \
+        if len(region.categorical) else np.zeros(len(points), int)
+    used = np.zeros(combination.max() + 1, int)
+    rows, half = [], -(-starts//2)
+    for wanted, smallest, quota in ((half, 1., max(half//len(used), 1)), (starts, .25, np.inf)):
         smallest = np.where(region.kind == "categorical", .5, smallest)
         apart = lambda row: np.any(np.abs(points - points[row])/region.divisor > smallest, 1)
         left = np.ones(len(points), bool)
@@ -228,15 +235,38 @@ def search(region, score, points, starts=20, rounds=400):
         while len(rows) < wanted and left.any():
             rows.append(int(np.argmax(left)))
             left &= apart(rows[-1])
+            used[combination[rows[-1]]] += 1
+            if used[combination[rows[-1]]] >= quota:
+                left &= combination != combination[rows[-1]]
+    return rows
+
+
+STAGES = ((10, 25, 80, False), (30, 100, 20, True), (np.inf, 100, 0, True))
+FULL_LENGTH = ((np.inf, 100, 0, True),)                  # every start runs to the end
+
+
+def search(region, score, points, starts=480, rounds=400, stages=STAGES):
+    """The steps of directSearch.m. Returns score, setting, rounds. STAGES: last
+    round, random directions per round, starts that go on after it, labels tried."""
+    p = region.p
+    s = score(points)
+    usable = s > -np.inf
+    points, s = points[usable], s[usable]
+    span = s.max() - s.min()
+    place = lambda s: np.argsort(np.round((s.max() - s)/max(span, np.finfo(float).tiny)*1e9), kind="stable")
+    order = place(s)
+    points, s = points[order], s[order]
+    rows = starting_rows(region, points, starts)
     x, s = points[rows].copy(), s[rows].copy()
     step, misses, last = np.full(len(x), .2), np.zeros(len(x), int), np.zeros_like(x)
-    stream, count = np.random.RandomState(5489), 0
-    active = np.arange(len(x))
+    stream, count, stage = np.random.RandomState(5489), 0, 0
+    kept, active = np.arange(len(x)), np.arange(len(x))
     unit = np.eye(p)[region.continuous]
     while len(active) and count < rounds:
         count += 1
-        directions = 2*stream.random_sample(100*p).reshape(p, 100).T - 1
-        trials = [trial_settings(region, x[i], directions.copy(), last[i], step[i], unit) for i in active]
+        number, labels = stages[stage][1], stages[stage][3]
+        directions = 2*stream.random_sample(number*p).reshape(p, number).T - 1
+        trials = [trial_settings(region, x[i], directions.copy(), last[i], step[i], unit, labels) for i in active]
         values = score(np.vstack(trials)).reshape(len(active), -1)
         for k, i in enumerate(active):
             j = int(np.argmax(values[k]))
@@ -250,17 +280,21 @@ def search(region, score, points, starts=20, rounds=400):
                 last[i], misses[i] = 0, misses[i] + 1
                 if misses[i] == 2:
                     step[i], misses[i] = step[i]/2, 0
-        active = np.flatnonzero(step >= 1e-4)
-    best = 0
-    for i in range(1, len(x)):
+        if count == stages[stage][0]:
+            kept = np.sort(kept[place(s[kept])[:stages[stage][2]]])
+            stage += 1
+        active = kept[step[kept] >= 1e-4]
+    best = kept[0]
+    for i in kept[1:]:
         if s[i] > s[best] + 1e-9*span + 8*np.spacing(abs(s[best])):
             best = i
     return s[best], x[best], count
 
 
-def trial_settings(region, x, d, last, step, unit):
+def trial_settings(region, x, d, last, step, unit, change_labels):
     if np.any(last):
-        d[:50] = last + .3*d[:50]
+        near = len(d)//2
+        d[:near] = last + .3*d[:near]
         d[0] = last
     d[:, region.categorical] = 0
     for m in region.groups:
@@ -275,7 +309,7 @@ def trial_settings(region, x, d, last, step, unit):
             amount = max(min(size*region.scale[up], region.high[up] - x[up], x[down] - region.low[down]), 0)
             y[up], y[down] = x[up] + amount, x[down] - amount
             more.append(y)
-    for k in region.categorical:
+    for k in region.categorical if change_labels else ():
         for label in range(1, region.labels[k] + 1):
             y = x.copy()
             y[k] = label
@@ -351,6 +385,8 @@ def factors_of(family, p, stream):
         return box*(p - 2) + [("categorical", int(stream.randint(2, 5))) for _ in range(2)]
     if family == "mixture, category, process":
         return mixture(stream, 3, True) + [("categorical", 3)] + box*(p - 4)
+    if family == "three 4-label categories":
+        return box*(p - 3) + [("categorical", 4)]*3
     raise ValueError(family)
 
 
@@ -378,58 +414,163 @@ def summary(label, gaps, counts):
     return g
 
 
+def surface_problem(family, p, constrained, repeat):
+    """Shortfall and rounds of the search on a surface with an exact optimum."""
+    stream = np.random.RandomState([1, 1000*p + 7*len(family) + constrained, repeat])
+    region, surface = problem(family, p, constrained, stream, peak=repeat % 2 == 1)
+    return against_exact(region, surface, surface.largest()[0])
+
+
+def against_exact(region, surface, best):
+    worst, _ = surface.largest(-1)
+    score = lambda x: np.where(region.allowed(x), surface(x), -np.inf)
+    got, _, rounds = search(region, score, np.vstack([region.grid(), region.sample(20000)]))
+    assert got <= best + 1e-9*(best - worst)
+    return (best - got)/(best - worst), rounds
+
+
+def two_tops(p, repeat):
+    """Two tops within 1 % of the range, one on each side of the first factor."""
+    stream = np.random.RandomState([2, p, repeat])
+    while True:
+        region, surface = problem("box", p, True, stream, peak=repeat % 2 == 1)
+        tops = []
+        for region.low[0], region.high[0] in ((-1, 0), (0, 1)):
+            tops.append(surface.largest())
+        region.low[0], region.high[0] = -1, 1
+        if any(x is None or abs(x[0]) < .2 for _, x in tops):
+            continue
+        best = max(tops[0][0], tops[1][0])
+        if abs(tops[0][0] - tops[1][0]) <= .01*(best - surface.largest(-1)[0]):
+            return against_exact(region, surface, best)
+
+
+def kinks(p, levels, goal, repeat):
+    """Three responses in one score. No exact optimum; a refined dense grid instead."""
+    stream = np.random.RandomState([3, p, len(goal), repeat])
+    region = Region([("continuous",)]*p)
+    surfaces = [Surface(region, stream, peak) for peak in (True, False, False)]
+    points = np.vstack([region.grid(), region.sample(20000)])
+    score = goal_score(goal, surfaces, points, stream)
+    got, _, rounds = search(region, score, points)
+    return max(refined_grid(score, p, levels)[0] - got, 0), rounds
+
+
+def limited_problem(family, p, tight, stream, peak):
+    """One response up, two others below a limit (moderate or tight)."""
+    region = Region(factors_of(family, p, stream))
+    surfaces = [Surface(region, stream, k) for k in (peak, False, False)]
+    points = np.vstack([region.grid(), region.sample(20000)])
+    y = np.stack([f(points) for f in surfaces], 1)
+    share = stream.uniform(.05, .2, 2) if tight else stream.uniform(.1, .6, 2)
+    limits = np.array([np.quantile(y[:, k + 1], share[k]) for k in range(2)])
+    return region, surfaces, points, limits, y[:, 0].min(), np.ptp(y, 0)
+
+
+def limited_score(surfaces, limits, lowest, span):
+    def score(x):
+        v = np.stack([f(x) for f in surfaces], 1)
+        broken = np.maximum((v[:, 1:] - limits)/span[1:], 0).max(1)
+        return np.where(broken > 0, -broken, (v[:, 0] - lowest)/span[0])
+    return score
+
+
+def limits_and_labels(family, p, tight, repeat):
+    stream = np.random.RandomState([4, p, len(family), tight, repeat])
+    region, surfaces, points, limits, lowest, span = limited_problem(family, p, tight, stream, repeat % 2 == 1)
+    score = limited_score(surfaces, limits, lowest, span)
+    got, _, rounds = search(region, score, points)
+    best, _ = programming(region, surfaces, limits, lowest, span)
+    return best - got, rounds
+
+
+def programming(region, surfaces, limits, lowest, span):
+    """Best score by SLSQP from at least ten separate points in every combination
+    of labels, 120 in all: first the smallest largest violation, then the first response
+    subject to the limits."""
+    from scipy.optimize import minimize
+    score = limited_score(surfaces, limits, lowest, span)
+    z, base = region.numeric, region.sample(4000, seed=77)
+    box = [(region.low[k], region.high[k]) for k in z]
+    sums = np.array([[float(k in m) for k in z] for m in region.groups]).reshape(-1, len(z))
+    best, where = -np.inf, None
+    combinations = list(itertools.product(*[range(1, region.labels[k] + 1) for k in region.categorical]))
+    starts = max(10, 120//len(combinations))
+    for labels in combinations:
+        x = base.copy()
+        x[:, region.categorical] = labels
+        parts = []
+        for f in surfaces:
+            constant, slope = f.constant, f.linear.copy()
+            for k, label, c, s in f.effects:
+                if labels[list(region.categorical).index(k)] == label:
+                    constant, slope = constant + c, slope + s
+            parts.append((constant, slope[z], f.quadratic[np.ix_(z, z)]))
+        value = lambda k, v: parts[k][0] + v @ parts[k][1] + v @ parts[k][2] @ v
+        slope = lambda k, v: parts[k][1] + 2*parts[k][2] @ v
+        s = score(x)
+        order, chosen = np.argsort(-s, kind="stable"), []
+        for i in order:
+            if all(np.max(np.abs(x[i] - x[j])/region.divisor) > .5 for j in chosen):
+                chosen.append(i)
+            if len(chosen) == starts:
+                break
+        equal = [{"type": "eq", "fun": lambda v: sums @ v - 1, "jac": lambda v: sums}] if len(sums) else []
+        padded = [{"type": "eq", "fun": lambda v: sums @ v[:-1] - 1,
+                   "jac": lambda v: np.c_[sums, np.zeros(len(sums))]}] if len(sums) else []
+        options = {"ftol": 1e-13, "maxiter": 300}
+        for i in chosen:
+            v = x[i, z]
+            if s[i] < 0:                                                 # reach the limits first
+                room = [{"type": "ineq",
+                         "fun": lambda v, k=k: v[-1] - (value(k, v[:-1]) - limits[k - 1])/span[k],
+                         "jac": lambda v, k=k: np.r_[-slope(k, v[:-1])/span[k], 1]} for k in (1, 2)]
+                v = minimize(lambda v: v[-1], np.r_[v, -s[i]], jac=lambda v: np.r_[np.zeros(len(z)), 1.],
+                             bounds=box + [(-1e-6, None)], constraints=room + padded, method="SLSQP",
+                             options=options).x[:-1]
+            ends = [v]
+            room = [{"type": "ineq", "fun": lambda v, k=k: (limits[k - 1] - value(k, v))/span[k] - 1e-9,
+                     "jac": lambda v, k=k: -slope(k, v)/span[k]} for k in (1, 2)]
+            ends.append(minimize(lambda v: -value(0, v)/span[0], v, jac=lambda v: -slope(0, v)/span[0],
+                                 bounds=box, constraints=room + equal, method="SLSQP", options=options).x)
+            y = np.repeat(x[i][None], 2, 0)
+            y[:, z] = ends
+            y = inside(region, y)
+            t = score(y)
+            if t.max() > best:
+                best, where = t.max(), y[t.argmax()]
+    return best, where
+
+
+LIMITED = [("box", p) for p in (4, 5, 6, 7)] + [("mixture, category, process", 6)] + \
+    [("three 4-label categories", p) for p in (4, 5, 6)]
+
+
 def study(number):
     print(f"{'shortfall as a share of the range':44s} cases >1e-2 >1e-3 >1e-4 >1e-5   largest    rounds (median, most)")
-    total = []
-    for family, p in STUDY:
-        for constrained in (False, True):
-            stream = np.random.RandomState(1000*p + 7*len(family) + constrained)
-            gaps, counts = [], []
-            for repeat in range(number if p < 8 else max(number//5, 1)):
-                region, surface = problem(family, p, constrained, stream, peak=repeat % 2 == 1)
-                best, _ = surface.largest()
-                worst, _ = surface.largest(-1)
-                score = lambda x: np.where(region.allowed(x), surface(x), -np.inf)
-                got, _, rounds = search(region, score, np.vstack([region.grid(), region.sample(20000)]))
-                assert got <= best + 1e-9*(best - worst)
-                gaps.append((best - got)/(best - worst))
-                counts.append(rounds)
-            total.append(summary(f"{family}, {p} factors{', condition' if constrained else ''}", gaps, counts))
-    # Two tops within 1 % of the range, one on each side of the first factor.
-    for p in (3, 4, 5, 6):
-        stream, gaps, counts, repeat = np.random.RandomState(99 + p), [], [], 0
-        while len(gaps) < max(number//2, 1):
-            repeat += 1
-            region, surface = problem("box", p, True, stream, peak=repeat % 2 == 1)
-            tops = []
-            for region.low[0], region.high[0] in ((-1, 0), (0, 1)):
-                tops.append(surface.largest())
-            region.low[0], region.high[0] = -1, 1
-            if any(x is None or abs(x[0]) < .2 for _, x in tops):
-                continue
-            best, worst = max(tops[0][0], tops[1][0]), surface.largest(-1)[0]
-            if abs(tops[0][0] - tops[1][0]) > .01*(best - worst):
-                continue
-            score = lambda x: np.where(region.allowed(x), surface(x), -np.inf)
-            got, _, rounds = search(region, score, np.vstack([region.grid(), region.sample(20000)]))
-            gaps.append((best - got)/(best - worst))
-            counts.append(rounds)
-        total.append(summary(f"two tops, {p} factors, condition", gaps, counts))
-    # Scores with kinks: three responses. No exact optimum; a refined dense grid instead.
-    for p, levels in ((2, 401), (3, 81)):
-        for goal in ("limits on two responses", "deepest inside three limits", "desirability"):
-            stream, gaps, counts = np.random.RandomState(50 + p), [], []
-            for _ in range(max(number//2, 1)):
-                region = Region([("continuous",)]*p)
-                surfaces = [Surface(region, stream, peak) for peak in (True, False, False)]
-                points = np.vstack([region.grid(), region.sample(20000)])
-                score = goal_score(goal, surfaces, points, stream)
-                got, _, rounds = search(region, score, points)
-                best, _ = refined_grid(score, p, levels)
-                gaps.append(max(best - got, 0))
-                counts.append(rounds)
-            total.append(summary(f"{goal}, {p} factors", gaps, counts))
-    summary("all", np.concatenate(total), [0])
+    half, total = max(number//2, 1), []
+    with Pool() as pool:
+        def line(label, task, settings, count):
+            results = pool.starmap(task, [(*settings, repeat) for repeat in range(count)], 1)
+            total.append(summary(label, [gap for gap, _ in results], [rounds for _, rounds in results]))
+        for family, p in STUDY:
+            for constrained in (False, True):
+                line(f"{family}, {p} factors{', condition' if constrained else ''}", surface_problem,
+                     (family, p, constrained), number if p < 8 else max(number//5, 1))
+        for p in (3, 4, 5, 6):
+            line(f"two tops, {p} factors, condition", two_tops, (p,), half)
+        for p, levels in ((2, 401), (3, 81)):
+            for goal in ("limits on two responses", "deepest inside three limits", "desirability"):
+                line(f"{goal}, {p} factors", kinks, (p, levels, goal), half)
+        summary("all of these", np.concatenate(total), [0])
+        # The reference is a search itself here: a negative shortfall is its miss.
+        total.clear()
+        for family, p in LIMITED:
+            for tight in (False, True):
+                line(f"{'tight' if tight else 'moderate'} limits: {family}, {p}", limits_and_labels,
+                     (family, p, tight), number)
+        summary("all with limits and 4 to 7 factors", np.concatenate(total), [0])
+        print("reference below the search by more than 1e-5:", int((np.concatenate(total) < -1e-5).sum()))
 
 
 def goal_score(goal, surfaces, points, stream):
@@ -461,6 +602,45 @@ CASES = [("box2", "box", 2, False, 3), ("box2_condition", "box", 2, True, 5),
          ("mixture_category_process5_condition", "mixture, category, process", 5, True, 31)]
 
 
+# Name, family, factors, seed, numbers of full starts that end more than 1 % of the range too low.
+LIMIT_CASES = [("limits_three_categories", "three 4-label categories", 6, 75, (20, 80)),
+               ("limits_mixture_category_process", "mixture, category, process", 6, 55, (20,))]
+
+
+def surface_fields(surface):
+    return {
+        "Constant": surface.constant, "Linear": surface.linear.tolist(), "Quadratic": surface.quadratic.tolist(),
+        "LabelFactor": [int(k) + 1 for k, _, _, _ in surface.effects],
+        "LabelCode": [label for _, label, _, _ in surface.effects],
+        "LabelConstant": [c for _, _, c, _ in surface.effects],
+        "LabelSlopes": [s.tolist() for _, _, _, s in surface.effects]}
+
+
+def region_fields(region):
+    return {
+        "Types": list(region.kind),
+        "Bounds": [[f[2], f[3]] if f[0] == "mixture" else [-1., 1.] if f[0] == "continuous" else [1, f[1]]
+                   for f in region.factors],
+        "NumLabels": [int(v) for v in region.labels],
+        "Groups": [f[1] if f[0] == "mixture" else "" for f in region.factors]}
+
+
+def limit_case(name, family, p, seed, too_few):
+    region, surfaces, points, limits, _, _ = limited_problem(family, p, True, np.random.RandomState(seed), False)
+    for surface in surfaces:
+        surface.round(3)
+    limits = limits.round(3)
+    y = np.stack([f(points) for f in surfaces], 1)
+    lowest, span = y[:, 0].min(), np.ptp(y, 0)
+    score = limited_score(surfaces, limits, lowest, span)
+    best, where = programming(region, surfaces, limits, lowest, span)
+    assert score(region.sample(200000)).max() <= best, name
+    assert all(search(region, score, points, starts, stages=FULL_LENGTH)[0] < best - .01 for starts in too_few), name
+    return {"Name": name, **region_fields(region), "Responses": [surface_fields(f) for f in surfaces],
+            "Limits": limits.tolist(), "Lowest": lowest, "ResponseRange": span.tolist(),
+            "Score": best, "Coded": where.tolist()}
+
+
 def fixture_case(name, family, p, constrained, seed):
     stream = np.random.RandomState(seed)
     region, surface = problem(family, p, constrained, stream, peak=seed % 4 == 1)
@@ -474,16 +654,7 @@ def fixture_case(name, family, p, constrained, seed):
         assert best - dense.max() < .02*(best - worst), name
     condition = region.condition or (np.zeros(p), 0.)
     return {
-        "Name": name, "Types": list(region.kind),
-        "Bounds": [[f[2], f[3]] if f[0] == "mixture" else [-1., 1.] if f[0] == "continuous" else [1, f[1]]
-                   for f in region.factors],
-        "NumLabels": [int(v) for v in region.labels],
-        "Groups": [f[1] if f[0] == "mixture" else "" for f in region.factors],
-        "Constant": surface.constant, "Linear": surface.linear.tolist(), "Quadratic": surface.quadratic.tolist(),
-        "LabelFactor": [int(k) + 1 for k, _, _, _ in surface.effects],
-        "LabelCode": [label for _, label, _, _ in surface.effects],
-        "LabelConstant": [c for _, _, c, _ in surface.effects],
-        "LabelSlopes": [s.tolist() for _, _, _, s in surface.effects],
+        "Name": name, **region_fields(region), **surface_fields(surface),
         "Constrained": constrained, "ConditionCoefficients": condition[0].tolist(), "ConditionLimit": condition[1],
         "Largest": best, "Smallest": worst, "LargestAt": where.tolist()}
 
@@ -541,7 +712,8 @@ def main():
         study(options.study)
         return
     content = {"_comment": "Generated by tests/fixtures/make_doe_direct_search_fixture.py; see its docstring.",
-               "Cases": [fixture_case(*case) for case in CASES], "Example": example()}
+               "Cases": [fixture_case(*case) for case in CASES],
+               "LimitCases": [limit_case(*case) for case in LIMIT_CASES], "Example": example()}
     target = Path(__file__).with_name("doe_direct_search_reference.json")
     target.write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {target.name} ({target.stat().st_size} bytes)")
