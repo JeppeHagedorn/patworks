@@ -605,7 +605,7 @@ build: 1426 identifiers (1384 errors, 44 warnings).
 | `patworks:doe:ResponseSize` | error | Supply one finite response row per design run. *(+2 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.confirmRuns` |
 | `patworks:doe:ResultColumns` | error | ResponseNames adds columns to a .csv run sheet; a .json record has none. *(+19 other messages)* | `patworks.doe.exportPlan`, `patworks.doe.joinResults` |
 | `patworks:doe:ResultsFile` | error | Supply a file name or a table with the results. *(+3 other messages)* | `patworks.doe.joinResults` |
-| `patworks:doe:RunBudget` | error | %d distinct runs cannot be chosen from %d candidates. *(+12 other messages)* | `patworks.doe.design`, `patworks.doe.internal.exchangeDesign`, `patworks.doe.internal.optimalRuns`, `patworks.doe.internal.tableRuns`, `patworks.doe.suggestDesign` |
+| `patworks:doe:RunBudget` | error | %d distinct runs cannot be chosen from %d candidates. *(+11 other messages)* | `patworks.doe.design`, `patworks.doe.internal.exchangeDesign`, `patworks.doe.internal.optimalRuns`, `patworks.doe.internal.tableRuns`, `patworks.doe.suggestDesign` |
 | `patworks:doe:RunIdentity` | error | Planned run IDs must be unique. *(+4 other messages)* | `patworks.doe.joinResults`, `patworks.doe.joinSpectra`, `patworks.doe.planRunSheet` |
 | `patworks:doe:SchemaMismatch` | error | All ResponseSurfaceModel objects must share identical FactorSchema names. *(+1 other message)* | `patworks.doe.designSpaceMC`, `patworks.doe.internal.responseModels` |
 | `patworks:doe:SearchInput` | error | The starting points need %d columns, one per factor. *(+1 other message)* | `patworks.doe.internal.directSearch` |
