@@ -152,7 +152,7 @@ classdef SettingsForm < handle
             end
         end
 
-        function showError(obj, text)
+        function showError(obj, text, name, value)
             %showError - Show TEXT in coral under the controls, after the refused VALUE of the setting NAME
             arguments
                 obj

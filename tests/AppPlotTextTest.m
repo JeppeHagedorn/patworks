@@ -93,7 +93,7 @@ function wrong = wrongSizes(fig)
             compared(pixelsOf(ax.XAxis, ax), [11 base], where + " x ticks"), ...
             compared(pixelsOf(ax.YAxis, ax), [11 base], where + " y ticks")]; %#ok<AGROW>
         titles = [ax.Title, ax.Subtitle];
-        names = [ax.XLabel, ax.YLabel, ax.ZLabel];
+        names = [ax.XLabel, ax.YLabel];   % a flat plot never draws the z label, which keeps MATLAB's 10 points
         factor = ax.TitleFontSizeMultiplier;
         for t = titles
             wrong = [wrong, compared(pixelsOf(t, ax, factor), [10 base * factor], where + " title")]; %#ok<AGROW>
@@ -104,7 +104,7 @@ function wrong = wrongSizes(fig)
         end
         texts = findall(ax, 'Type', 'text');
         for j = 1:numel(texts)
-            if any(texts(j) == titles) || any(texts(j) == names)
+            if any(texts(j) == titles) || any(texts(j) == [names, ax.ZLabel])
                 continue
             end
             limits = [10 12];
@@ -159,9 +159,8 @@ end
 
 function note = compared(pixels, limits, what)
     % What is wrong with a text PIXELS high; empty within LIMITS [smallest largest].
-    % MATLAB rounds a size that follows the axes to half a point or so.
     note = strings(1, 0);
-    if pixels > limits(2) + 0.7 || pixels < limits(1) - 0.7
+    if pixels > limits(2) + 0.05 || pixels < limits(1) - 0.05
         note = sprintf("%s: %.1f px, not within %.1f to %.1f", what, pixels, limits);
     end
 end
