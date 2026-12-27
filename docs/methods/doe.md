@@ -10,7 +10,7 @@ Each name links to its source, whose help text has the full description, the opt
 | --- | --- | --- | --- |
 | [`aliasMatrix`](../../+patworks/+doe/aliasMatrix.m) | function | Show how omitted terms bias the estimated model terms | `Omitted` |
 | [`asca`](../../+patworks/+doe/asca.m) | function | Show which variables respond to each factor of a balanced experiment | `NumComponents`, `Scale` |
-| [`design`](../../+patworks/+doe/design.m) | function | Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D/I-optimal) | `Family`, `NumRuns`, `Replicates`, `CenterPoints`, `ForcedRuns`, `Randomize`, `Seed`, `Blocks`, and 12 more |
+| [`design`](../../+patworks/+doe/design.m) | function | Plan experiments (factorial, screening, response surface, mixture, optimal) | `Family`, `NumRuns`, `Replicates`, `CenterPoints`, `ForcedRuns`, `Randomize`, `Seed`, `Blocks`, and 23 more |
 | [`designPower`](../../+patworks/+doe/designPower.m) | function | Chance that a plan detects an effect of a given size | `ResidualSD`, `EffectSize`, `Coefficients`, `Alpha`, `TargetPower` |
 | [`designSpaceMC`](../../+patworks/+doe/designSpaceMC.m) | function | Map the probability that all responses meet their specifications | `PlotFactors`, `FixedValues`, `GridSize`, `NumSimulations`, `Mode`, `MinProbability`, `ResponseNames`, `Seed` |
 | [`desirability`](../../+patworks/+doe/desirability.m) | function | Combine several responses into one 0-1 desirability score | `Bounds`, `Goals`, `Targets`, `Weights`, `Importance` |

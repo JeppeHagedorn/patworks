@@ -437,7 +437,7 @@ classdef DOEMixedModelTest < matlab.unittest.TestCase
             id = 'patworks:doe:MixedModelNotSupported';
             testCase.verifyError(@() patworks.doe.designSpaceMC(model, [0 Inf]), id);
             testCase.verifyError(@() inverseRFactor(model), id);
-            best = patworks.doe.optimizeCandidates(model, codedTable([-1 -1; 1 1; 0 0]));
+            best = patworks.doe.optimizeCandidates(model, codedTable([-1 -1; 1 1; 0 0]), Bounds=[0 20]);
             testCase.verifyEqual(best.SelectedIndices, 2);
         end
 

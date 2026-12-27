@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1398 identifiers (1358 errors, 42 warnings).
+build: 1402 identifiers (1361 errors, 43 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -536,8 +536,9 @@ build: 1398 identifiers (1358 errors, 42 warnings).
 | `patworks:doe:ASCABalance` | error | Classical ASCA requires all cells with equal replication. | `patworks.doe.asca` |
 | `patworks:doe:ASCADesign` | error | Supply one or two factor columns and one design row per spectrum. | `patworks.doe.asca` |
 | `patworks:doe:ASCAFactor` | error | Each factor must contain one valid discrete level per row. *(+1 other message)* | `patworks.doe.asca` |
-| `patworks:doe:Blocks` | error | Blocks requires one finite/nonmissing label per run. *(+3 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.design`, `patworks.doe.internal.runLabels` |
-| `patworks:doe:CandidateBudget` | error | A maximin hypercube is available for up to 300 runs. *(+6 other messages)* | `patworks.doe.design`, `patworks.doe.internal.maximinLatinHypercube`, `patworks.doe.optimizeCandidates` |
+| `patworks:doe:AvoidDuplicates` | error | *(built at run time)* | `patworks.doe.design` |
+| `patworks:doe:Blocks` | error | Blocks requires one finite/nonmissing label per run. *(+6 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.design`, `patworks.doe.internal.runLabels` |
+| `patworks:doe:CandidateBudget` | error | A maximin hypercube is available for up to 300 runs. *(+7 other messages)* | `patworks.doe.design`, `patworks.doe.internal.maximinLatinHypercube`, `patworks.doe.optimizeCandidates` |
 | `patworks:doe:CandidateCount` | error | TopK exceeds the number of feasible candidate settings. | `patworks.doe.optimizeCandidates` |
 | `patworks:doe:Candidates` | error | Candidates is supported only for d-optimal and i-optimal designs. | `patworks.doe.design` |
 | `patworks:doe:CenterPoints` | error | Categorical factors have no unique center; supply explicit ForcedRuns. | `patworks.doe.design` |
@@ -546,6 +547,7 @@ build: 1398 identifiers (1358 errors, 42 warnings).
 | `patworks:doe:DesirabilitySettings` | error | Predictions must have sample rows and response columns. *(+6 other messages)* | `patworks.doe.desirability` |
 | `patworks:doe:DuplicateRunID` | error | Choose an explicit measurement replicate policy for duplicate IDs. | `patworks.doe.joinSpectra` |
 | `patworks:doe:EffectSize` | error | Supply EffectSize or Coefficients, not both. *(+2 other messages)* | `patworks.doe.designPower` |
+| `patworks:doe:ErrorDegreesOfFreedom` | warning | *(built at run time)* | `patworks.doe.design` |
 | `patworks:doe:ExchangeInput` | error | FixedRows, RegionRows and Moments need one column per model term (%d). *(+11 other messages)* | `patworks.doe.internal.exchangeDesign`, `patworks.doe.internal.exchangeStructured` |
 | `patworks:doe:ExportFolder` | error | The export parent folder must exist. | `patworks.doe.exportPlan` |
 | `patworks:doe:ExportFormat` | error | Use a .csv or .json destination. | `patworks.doe.exportPlan` |
@@ -553,9 +555,10 @@ build: 1398 identifiers (1358 errors, 42 warnings).
 | `patworks:doe:ExtraRunID` | error | Measured run IDs contain unplanned experiments. | `patworks.doe.joinSpectra` |
 | `patworks:doe:FactorBounds` | error | Bounds must be a real P-by-2 numeric matrix. *(+2 other messages)* | `patworks.doe.FactorSchema` |
 | `patworks:doe:FactorLevel` | error | Levels must be a cell with one entry per factor. *(+6 other messages)* | `patworks.doe.FactorSchema` |
-| `patworks:doe:FactorNames` | error | Use unique valid factor names without run-sheet names. *(+1 other message)* | `patworks.doe.FactorSchema` |
+| `patworks:doe:FactorNames` | error | Use unique valid factor names without run-sheet names. *(+2 other messages)* | `patworks.doe.FactorSchema`, `patworks.doe.design` |
 | `patworks:doe:FactorTypes` | error | Declare one supported type per factor. | `patworks.doe.FactorSchema` |
 | `patworks:doe:FactorUnits` | error | Supply one unit label per factor. | `patworks.doe.FactorSchema` |
+| `patworks:doe:FamilyOption` | error | FoldOver applies to Family="plackett-burman" only. *(+4 other messages)* | `patworks.doe.design` |
 | `patworks:doe:FileExists` | error | Choose a new nonempty destination; existing paths are never overwritten. | `patworks.doe.exportPlan` |
 | `patworks:doe:Generators` | error | Fractional factorial planning requires explicit generators. *(+4 other messages)* | `patworks.doe.design`, `patworks.doe.internal.parseGenerators` |
 | `patworks:doe:HardToChange` | error | HardToChange must be a list of factor names. *(+1 other message)* | `patworks.doe.design` |
@@ -569,27 +572,28 @@ build: 1398 identifiers (1358 errors, 42 warnings).
 | `patworks:doe:MissingRFactor` | error | The model has no stored R factor; refit it with fitResponseSurface. | `patworks.doe.ResponseSurfaceModel` |
 | `patworks:doe:MissingRunID` | error | Measured spectra are missing planned experiments. | `patworks.doe.joinSpectra` |
 | `patworks:doe:MixedModelNotSupported` | error | *(built at run time)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.designSpaceMC`, `patworks.doe.internal.analysisTables` |
-| `patworks:doe:MixtureBounds` | error | Mixture bounds must lie between zero and one. *(+1 other message)* | `patworks.doe.FactorSchema` |
+| `patworks:doe:MixtureBounds` | error | Mixture bounds must lie between zero and one. *(+2 other messages)* | `patworks.doe.FactorSchema`, `patworks.doe.design` |
 | `patworks:doe:MixtureGroups` | error | Only mixture factors have nonempty group labels. | `patworks.doe.FactorSchema` |
 | `patworks:doe:MixtureSum` | error | Mixture fractions in each group must sum to one. | `patworks.doe.FactorSchema` |
 | `patworks:doe:ModelTerms` | error | Terms must be unique nonnegative integer exponent rows over the reported basis. | `patworks.doe.modelMatrix` |
-| `patworks:doe:NoFeasibleRuns` | error | No feasible candidate settings remain. *(+3 other messages)* | `patworks.doe.design`, `patworks.doe.optimizeCandidates` |
+| `patworks:doe:NoFeasibleRuns` | error | No feasible generated settings remain. *(+3 other messages)* | `patworks.doe.design`, `patworks.doe.optimizeCandidates` |
+| `patworks:doe:PotentialTerms` | error | The intercept (a row of zeros) cannot be a potential term. *(+5 other messages)* | `patworks.doe.aliasMatrix`, `patworks.doe.design`, `patworks.doe.internal.potentialRows`, `patworks.doe.internal.potentialTerms` |
 | `patworks:doe:PowerAssumption` | warning | *(built at run time)* | `patworks.doe.designPower` |
 | `patworks:doe:PredictionRegion` | warning | *(built at run time)* | `patworks.doe.design` |
 | `patworks:doe:PredictionRuns` | error | PredictionRuns has %d rows, more than MaxCandidates (%d). *(+1 other message)* | `patworks.doe.design` |
 | `patworks:doe:RankDeficient` | error | The candidate and fixed runs cannot estimate all %d model terms. *(+7 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.aliasMatrix`, `patworks.doe.design`, `patworks.doe.designPower`, `patworks.doe.internal.exchangeDesign`, `patworks.doe.internal.exchangeStructured` |
 | `patworks:doe:ResponseNames` | error | ResponseNames must have one label per CQA (%d). | `patworks.doe.designSpaceMC` |
 | `patworks:doe:ResponseSize` | error | Supply one finite response row per design run. *(+1 other message)* | `patworks.doe.ResponseSurfaceModel` |
-| `patworks:doe:RunBudget` | error | %d distinct runs cannot be chosen from %d candidates. *(+8 other messages)* | `patworks.doe.design`, `patworks.doe.internal.exchangeDesign` |
+| `patworks:doe:RunBudget` | error | %d distinct runs cannot be chosen from %d candidates. *(+10 other messages)* | `patworks.doe.design`, `patworks.doe.internal.exchangeDesign` |
 | `patworks:doe:RunIdentity` | error | Measured run IDs must be explicit text labels. *(+3 other messages)* | `patworks.doe.joinSpectra`, `patworks.doe.planRunSheet` |
 | `patworks:doe:SchemaMismatch` | error | All ResponseSurfaceModel objects must share identical FactorSchema names. | `patworks.doe.designSpaceMC` |
 | `patworks:doe:SearchNotConverged` | warning | *(built at run time)* | `patworks.doe.internal.exchangeDesign`, `patworks.doe.internal.exchangeStructured` |
 | `patworks:doe:SpecCountMismatch` | error | SPECS has %d rows, but supplied models contain %d total responses. | `patworks.doe.designSpaceMC` |
-| `patworks:doe:StructuredPlan` | error | Power for plans with whole plots or block effects is not available. | `patworks.doe.designPower` |
+| `patworks:doe:StructuredPlan` | error | *(built at run time)* | `patworks.doe.designPower` |
 | `patworks:doe:TargetPower` | error | TargetPower must be larger than Alpha. | `patworks.doe.designPower` |
-| `patworks:doe:UnsupportedFamily` | error | Use mixture, d-optimal or i-optimal for compositional factors. *(+4 other messages)* | `patworks.doe.design` |
+| `patworks:doe:UnsupportedFamily` | error | Use mixture, d-optimal or i-optimal for compositional factors. *(+8 other messages)* | `patworks.doe.design` |
 | `patworks:doe:VarianceComponents` | error | *(built at run time)* | `patworks.doe.internal.fitVarianceComponents` |
-| `patworks:doe:WholePlots` | error | WholePlots requires one finite/nonmissing label per run. *(+2 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.internal.runLabels` |
+| `patworks:doe:WholePlots` | error | WholePlots requires one finite/nonmissing label per run. *(+6 other messages)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.design`, `patworks.doe.internal.assignWholePlots`, `patworks.doe.internal.runLabels`, `patworks.doe.internal.structuredCandidates` |
 | `patworks:doe:ZeroVarianceComponent` | warning | *(built at run time)* | `patworks.doe.ResponseSurfaceModel` |
 
 ## estimator
