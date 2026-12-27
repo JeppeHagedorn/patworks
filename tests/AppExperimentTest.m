@@ -68,7 +68,7 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             menu = control(app, 'Family');
             labels = string(menu.Items);
             testCase.verifyTrue(any(labels == "Definitive screening (suggested)"));
-            testCase.verifyTrue(any(labels == "Regular mixture (not for these factors)"));
+            testCase.verifyTrue(any(labels == "Regular mixture (does not fit)"));
 
             % A choice goes with what it was about, in one undo step.
             app = testCase.launch(exampleFactors(), HardToChange="Temperature");
@@ -311,13 +311,149 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app = testCase.launch(patworks.doe.FactorSchema("X" + (1:8)));
             testCase.verifyEmpty(app.Plan);
             testCase.verifyEqual(app.Suggestion.NumRuns, 52);
-            testCase.verifySubstring(app.Problem, "Press Search (R)");
-            testCase.verifyEqual(string(control(app, 'PowerPrompt').String), "Press Search (R)");
+            testCase.verifySubstring(app.Problem, "Press Search on the page Plan (R)");
+            testCase.verifyEqual(string(control(app, 'PowerPrompt').String), ...
+                "Press Search on the page Plan (R)");
             testCase.verifyError(@() app.commit(), 'patworks:app:NoPlan');
             app.setGoal("optimize");
             testCase.verifyPlan(app, "definitive-screening", "purequadratic", 21);
             testCase.verifySubstring(app.Suggestion.Reason, "Screen first");
             testCase.verifyNotEmpty(control(app, 'PowerDots'));
+            testCase.verifyFalse(contains(app.Headers.Power.Info, "held plan"));
+            app.holdPlan();
+            testCase.verifySubstring(app.Headers.Power.Info, "black: held plan");
+            testCase.verifyFalse(app.Headers.Power.Shortened);
+        end
+
+        function openedPlanNamesWhatIsLost(testCase)
+            % The window has no control for own terms or runs given in advance.
+            factors = exampleFactors();
+            terms = [zeros(1, 3); eye(3); 1 1 0];
+            plan = patworks.doe.design(factors, Family="d-optimal", Terms=terms, NumRuns=12);
+            app = testCase.launch(plan);
+            testCase.verifyEqual(reasonOf(app), ...
+                "This is the plan you opened. A new plan will not keep: its own model terms.");
+            app.setDesign(NumRuns=13);
+            testCase.verifySubstring(app.Status, "without its own model terms");
+            testCase.verifyEqual(size(app.Plan.Terms, 1), 4);
+            testCase.verifyFalse(contains(reasonOf(app), "you opened"));
+
+            done = table([50; 60], [6; 7], [20; 40], VariableNames=["Temperature" "pH" "Time"]);
+            plan = patworks.doe.design(factors, Family="d-optimal", Model="linear", NumRuns=10, ForcedRuns=done);
+            app = testCase.launch(plan);
+            testCase.verifySubstring(reasonOf(app), "2 runs given in advance");
+
+            plan = patworks.doe.design(factors, Family="i-optimal", Model="quadratic", NumRuns=17);
+            app = testCase.launch(plan);
+            testCase.verifyFalse(contains(reasonOf(app), "will not keep"));
+        end
+
+        function openedPlanWithoutErrorStructure(testCase)
+            % Groups that only order the runs state no ratio: the usual 1 holds.
+            plan = patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", ...
+                NumRuns=21, HardToChange="Temperature");
+            testCase.assertFalse(plan.ErrorStructure.Structured);
+            app = testCase.launch(plan);
+            testCase.verifyEqual(app.result().Assumed.WholePlotVarianceRatio, 1);
+            groups = numel(unique(plan.WholePlots));
+            testCase.verifySubstring(reasonOf(app), "its " + groups + " groups");
+            app.setDesign(NumRuns=22);
+            testCase.verifyTrue(app.Plan.ErrorStructure.Structured);
+            testCase.verifyEqual(app.Plan.ErrorStructure.WholePlotVarianceRatio, 1);
+
+            % Blocks that the model leaves out.
+            words = "The blocks are not part of the assumed model";
+            app = testCase.launch(patworks.doe.design(exampleFactors(), Blocks=repelem([1; 2], [4; 4])));
+            testCase.verifySubstring(app.Check, words);
+            testCase.verifySubstring(reasonOf(app), "its blocks");
+            app = testCase.launch(patworks.doe.design(exampleFactors(), Family="i-optimal", ...
+                Model="quadratic", NumRuns=18, Blocks=repelem([1; 2], [9; 9])));
+            testCase.verifySubstring(app.Check, words);
+            app.setDesign(NumRuns=20);
+            testCase.verifyEqual(app.Plan.ErrorStructure.BlockEffects, "fixed");
+            testCase.verifyEqual(numel(unique(app.Plan.Blocks)), 2);
+            testCase.verifyFalse(contains(app.Check, words));
+        end
+
+        function searchThatDidNotSettle(testCase)
+            % Search.Converged has one value per start; the one that gave the plan counts.
+            plan = patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", ...
+                NumRuns=17, NumStarts=3);
+            search = plan.Provenance.Search;
+            testCase.assertNumElements(search.Converged, 3);
+            best = search.BestStart;
+            words = "The search ended before it settled";
+            plan.Provenance.Search.Converged(:) = false;
+            plan.Provenance.Search.Converged(best) = true;
+            testCase.verifyFalse(contains(testCase.launch(plan).Check, words));
+            plan.Provenance.Search.Converged(:) = true;
+            plan.Provenance.Search.Converged(best) = false;
+            testCase.verifySubstring(testCase.launch(plan).Check, words);
+        end
+
+        function tooFewGroups(testCase)
+            % Three groups for the three terms of Temperature alone.
+            app = testCase.launch(exampleFactors(), HardToChange="Temperature");
+            app.setDesign(NumWholePlots=3);
+            testCase.verifyEqual(app.Plan.Diagnostics.WholePlotDegreesOfFreedom, 0);
+            testCase.verifyEqual(strjoin(string(control(app, 'PowerPrompt').String), " "), ...
+                "Too few groups to judge the scatter between them: add groups");
+            testCase.verifySubstring(app.Check, "Too few groups to judge the scatter between them.");
+        end
+
+        function limitTakesRunsOfAFraction(testCase)
+            factors = patworks.doe.FactorSchema("X" + (1:5));
+            fraction = {'Family', "fractional-factorial", 'Generators', "a b c d abcd"};
+            app = testCase.launch(patworks.doe.design(factors, fraction{:}));
+            testCase.verifySubstring(app.Check, "Resolution V or more");
+            app = testCase.launch(patworks.doe.design(factors, fraction{:}, ...
+                ConstraintFcn=@(t) t.X1 + t.X2 <= 1));
+            testCase.verifySubstring(app.Check, "The limits removed 4 runs of this regular plan");
+            testCase.verifySubstring(app.Check, "may now be mixed");
+            testCase.verifyFalse(contains(app.Check, "Resolution"));
+        end
+
+        function runsChangeByWholeRepeats(testCase)
+            app = testCase.launch();
+            app.setDesign(Family="d-optimal", Replicates=2, CenterPoints=0, NumRuns=24);
+            app.showPage("plan");
+            testCase.verifyEqual(control(app, 'NumRuns').Step, 2);
+            key(app, 'rightarrow');
+            testCase.verifyEqual(height(app.Plan.PhysicalRuns), 26);
+            key(app, 'leftarrow');
+            testCase.verifyEqual(height(app.Plan.PhysicalRuns), 24);
+        end
+
+        function exampleCommentOnlyForTheExample(testCase)
+            app = testCase.launch();
+            testCase.verifySubstring(app.generateCode(), "example factors");
+            app.setFactor("Time", Bounds=[5 90]);
+            testCase.verifyFalse(contains(app.generateCode(), "example factors"));
+        end
+
+        function percentagesStayClear(testCase)
+            % 23 % of the axis hold "84 %" also in a narrow window: no number
+            % lies on the line at 80 %, over the edge or on a held tick.
+            app = testCase.launch();
+            app.holdPlan();
+            app.setDesign(NumRuns=24);
+            for effect = [0.6 1 1.4 2 3 5]
+                app.setAssumed(EffectSize=effect);
+                chance = 100 * app.result().Power.Power;
+                held = 100 * app.result().Held.Power.Power;
+                values = control(app, 'PowerValue');
+                testCase.verifyNumElements(values, numel(chance));
+                for k = 1:numel(values)
+                    from = values(k).Position(1);
+                    at = values(k).Position(2);
+                    testCase.verifyTrue(from > 80 || from + 23 < 80, sprintf('Term %d at %g', at, effect));
+                    testCase.verifyLessThanOrEqual(from + 23, 100);
+                    testCase.verifyTrue(held(at) < from || held(at) > from + 23);
+                    if from < chance(at)
+                        testCase.verifyLessThanOrEqual(from + 23, chance(at));
+                    end
+                end
+            end
         end
 
         function ternaryView(testCase)
@@ -394,6 +530,24 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app.releasePlan();
             testCase.verifyEmpty(app.Held);
             testCase.verifyEmpty(control(app, 'HeldRuns'));
+
+            % Only what is judged over the same region is compared.
+            app = testCase.launch();
+            app.holdPlan();
+            app.setFactor("Time", Unit="h");
+            testCase.verifySubstring(app.Check, "the same as with the held plan.");
+            app.setDesign(Model="interactions");
+            testCase.verifySubstring(app.Check, "than with the held plan, each for its own model.");
+            app.setDesign(Model="");
+            app.setFactor("Time", Bounds=[10 90]);
+            testCase.verifySubstring(app.Check, "The held plan has other ranges or settings");
+            testCase.verifyFalse(contains(app.Check, "Expected prediction error"));
+            app.setFactor("Time", Bounds=[10 60]);
+            app.setConstraint("Temperature + 10*pH <= 140");
+            testCase.verifySubstring(app.Check, "The held plan has other limits");
+            testCase.verifyFalse(contains(app.Check, "Expected prediction error"));
+            testCase.verifySubstring(app.Headers.Runs.Info, "rings: held plan · red: your limit");
+            testCase.verifyFalse(app.Headers.Runs.Shortened);
         end
 
         function runSheetRoundTrip(testCase)
@@ -503,14 +657,17 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             runs = again.Plan.PhysicalRuns;
             testCase.verifyTrue(all(runs.Temperature + 10 * runs.pH <= 140 + 1e-6));
 
-            % From a script, with the same plan again.
-            plan = patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", NumRuns=16, ...
-                ConstraintFcn=@(t) t.Temperature + 10 * t.pH <= 135);
-            app = testCase.launch(plan);
+            % From a script, with the same plan again: made by the same code,
+            % so that its constraint is another function with the same text.
+            remake = @() patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", ...
+                NumRuns=16, ConstraintFcn=@(t) t.Temperature + 10 * t.pH <= 135);
+            app = testCase.launch(remake());
             app.setDesign(NumRuns=17);
             r = app.result();
             testCase.verifyFalse(holdsFunction(r.Restore));
-            again = testCase.launch(plan, Restore=r.Restore);
+            again = testCase.launch(remake(), Restore=r.Restore);
+            testCase.verifyEqual(again.Restored, "state+cache");
+            testCase.verifyEqual(height(again.Plan.PhysicalRuns), 17);
             again.setDesign(NumRuns=18);
             runs = again.Plan.PhysicalRuns;
             testCase.verifyTrue(all(runs.Temperature + 10 * runs.pH <= 135 + 1e-6));
@@ -523,6 +680,31 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyError(@() lost.setDesign(NumRuns=18), 'patworks:app:NoConstraint');
             lost.setConstraint(text);
             testCase.verifyEqual(height(lost.Plan.PhysicalRuns), 17);
+        end
+
+        function scriptLimitForOtherFactors(testCase)
+            % The function of a script reads the factors by name.
+            plan = patworks.doe.design(exampleFactors(), Family="i-optimal", Model="quadratic", NumRuns=17, ...
+                ConstraintFcn=@(t) t.Temperature + 10 * t.pH <= 140);
+            app = testCase.launch(plan);
+            app.setFactor("pH", Name="Acidity");
+            testCase.verifySubstring(app.Problem, "The limit set in your script does not work with these factors");
+            testCase.verifySubstring(app.Problem, "or remove it.");
+            testCase.verifyEmpty(app.Plan);
+            button = control(app, 'RemoveLimit');
+            testCase.verifyEqual(string(button.Parent.Visible), "on");
+            app.showPage("plan");                             % the menus still draw
+            app.showPage("factors");
+            press(button);
+            testCase.verifyEqual(app.Problem, "");
+            testCase.verifyNotEmpty(app.Plan);
+            testCase.verifyEqual(string(button.Parent.Visible), "off");
+
+            app = testCase.launch(plan);
+            app.removeFactor("pH");
+            testCase.verifySubstring(app.Problem, "does not work with these factors");
+            app.setConstraint("Temperature <= 70");
+            testCase.verifyLessThanOrEqual(app.Plan.PhysicalRuns.Temperature, 70 + 1e-6);
         end
 
         function handsOverToResponseSurface(testCase)
@@ -545,6 +727,18 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyClass(surface, 'patworks.app.ResponseSurface');
             testCase.verifyEqual(string(surface.Figure.Visible), "off");
             testCase.verifySubstring(app.Status, "Results sent at");
+            testCase.verifyEqual(surface.ResponseNames, "Yield");
+            names = string(control(surface, 'ConfirmTable').ColumnName);
+            testCase.verifyTrue(any(names == "Yield (%)"), strjoin(names, ", "));
+
+            % The two scripts, one after the other, make what both windows show.
+            made = runBothScripts(app.generateCode() + newline + surface.generateCode(), plan);
+            r = surface.result();
+            testCase.verifyTrue(isequaln(made.Plan, app.Plan));
+            testCase.verifyTrue(isequaln(made.Results, app.Results));
+            for name = ["Models" "Analysis" "Best" "Setting"]
+                testCase.verifyTrue(isequaln(made.(name), r.(name)), name + " differs.");
+            end
         end
 
         function pickReturnsThePlan(testCase)
@@ -578,8 +772,11 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app.showPage("plan");
             grid = control(app, 'Reason').Parent;
             heights = grid.RowHeight;
+            count = numel(heights);                           % a row of height 0 takes its spacing too
             heights = [heights{cellfun(@isnumeric, heights)}];
-            testCase.verifyLessThanOrEqual(sum(heights) + grid.RowSpacing * nnz(heights), 566);
+            testCase.verifyLessThanOrEqual(sum(heights) + grid.RowSpacing * (count - 1), 566);
+            testCase.verifyEqual(string(control(app, 'RatioNote').Visible), "on");
+            testCase.verifySubstring(string(control(app, 'RatioNote').Text), "groups or blocks");
         end
     end
 
@@ -627,6 +824,12 @@ function factors = categoryFactors()
     factors = patworks.doe.FactorSchema(["Temperature" "Time" "Catalyst"], ...
         Types=["continuous" "continuous" "categorical"], Bounds=[40 80; 10 60; NaN NaN], ...
         Levels={[], [], ["Pd ""black""" "Pt" "Ni"]});
+end
+
+function text = reasonOf(app)
+    % The sentence under the goals; only the page in front is drawn.
+    app.showPage("plan");
+    text = string(control(app, 'Reason').Text);
 end
 
 function state = stateOf(app)
@@ -699,6 +902,17 @@ function out = runScript(code, earlier)
     out = struct('Factors', factors, 'Plan', plan, 'RunSheet', runSheet, 'Suggestion', suggestion, ...
         'Precision', precision, 'Power', power, 'Held', held, 'Results', results, ...
         'ResponseUnits', responseUnits);
+end
+
+function out = runBothScripts(code, plan)
+    % Run the code of both windows on the plan that was given.
+    [models, analysis, best, setting] = deal([]);
+    results = table();
+    state = warning('off', 'patworks:doe:ZeroVarianceComponent');
+    restore = onCleanup(@() warning(state)); %#ok<NASGU>
+    eval(code);
+    out = struct('Plan', plan, 'Results', results, 'Models', {models}, 'Analysis', {analysis}, ...
+        'Best', best, 'Setting', setting);
 end
 
 function width = boldWidth(text)
