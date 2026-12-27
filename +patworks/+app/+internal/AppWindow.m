@@ -254,6 +254,7 @@ classdef (Abstract) AppWindow < handle
             %   draws all its lines. When a view changed, Timings gets a
             %   row "Settled: every line drawn" (DrawMs: the views and the
             %   drawnow after them).
+            patworks.app.internal.tracePoint("settle");
             obj.stopIdle();
             if ~isvalid(obj) || ~obj.hasWindow()
                 return
@@ -269,7 +270,9 @@ classdef (Abstract) AppWindow < handle
             end
             if changed
                 updated = toc(stopwatch);
+                patworks.app.internal.tracePoint("settle: drawnow");
                 drawnow;
+                patworks.app.internal.tracePoint("settle: drawn");
                 drawn = toc(stopwatch);
                 obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
                     1000 * drawn, 1000 * updated});
@@ -1556,8 +1559,10 @@ classdef (Abstract) AppWindow < handle
                 % During an update: nothing; the update arms the timer
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
+                patworks.app.internal.tracePoint("idle fires");
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
                     obj.settle();
+                    patworks.app.internal.tracePoint("idle done");
                 end
             catch
                 % The window closed while the timer was due: nothing to draw.
@@ -1569,11 +1574,13 @@ classdef (Abstract) AppWindow < handle
             % had a size are measured again (SpectraView.legendTooHigh).
             % AGAIN: one still is too high, so the text has no size yet.
             again = false;
+            if getenv('NOFIT') == "1", return, end
             views = obj.Views(cellfun(@(v) isvalid(v) && v.legendTooHigh(), obj.Views));
             if isempty(views)
                 return
             end
             for step = [1 -1]
+                patworks.app.internal.tracePoint("fit " + step);
                 for k = 1:numel(views)
                     if isvalid(views{k})
                         views{k}.resizeLegend(step);
@@ -1582,6 +1589,7 @@ classdef (Abstract) AppWindow < handle
                 drawnow;
             end
             again = any(cellfun(@(v) isvalid(v) && v.legendTooHigh(), views));
+            patworks.app.internal.tracePoint("fit done, again " + again);
         end
 
         function requestClose(obj)
