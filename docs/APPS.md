@@ -1159,7 +1159,9 @@ First use:
    Choose its factors in the side bar, and set the others with the sliders. **Best
    setting found** gives the setting and, per response, the prediction and the
    95 % range of a new run. The map goes through that setting until you move a
-   slider; **Show best** (B) brings it back.
+   slider; **Show best** (B) brings it back. With five or more factors the map
+   opens in the middle and does not move by itself: a thin ring shows where the
+   best setting lies, and **Show best** moves the map there.
 3. **Is the setting safe?** The best setting often lies on a limit, and about
    every second run there misses it. The table then warns that the range crosses
    the limit. Press **Keep the range inside** to ask that the whole range of a
