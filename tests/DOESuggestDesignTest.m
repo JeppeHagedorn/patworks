@@ -46,6 +46,11 @@ classdef DOESuggestDesignTest < matlab.unittest.TestCase
                 {6}, "optimize", {}, dsd, s, 17, 0, 1
                 {9}, "optimize", {}, dsd, s, 25, 0, 1
                 {6}, "optimize", {'Model', q}, best, q, 35, 3, 1
+                {6}, "optimize", {'NumRuns', 29}, d, s, 29, 3, 1
+                {6}, "optimize", {'NumRuns', 30}, best, q, 30, 3, 1
+                {6}, "optimize", {'NumRuns', 40}, best, q, 40, 3, 1
+                {4}, "predict", {'MaxCandidates', 80}, dsd, s, 13, 0, 1
+                {3}, "optimize", {'MaxCandidates', 20}, full, x, 11, 3, 1
                 {1}, "screen", {}, best, q, 8, 3, 1
                 {2}, "screen", {}, full, x, 7, 3, 1
                 {3}, "screen", {}, full, x, 11, 3, 1
@@ -204,6 +209,23 @@ classdef DOESuggestDesignTest < matlab.unittest.TestCase
                 'patworks:doe:NoSuggestion');
             schema = patworks.doe.FactorSchema(["A", "B"], Levels={0, []});
             testCase.verifyError(@() patworks.doe.suggestDesign(schema), 'patworks:doe:NoSuggestion');
+        end
+        function longListsOfLevelsAreScreenedFirst(testCase)
+            % 11^5 combinations of settings are too many to choose from.
+            schema = patworks.doe.FactorSchema("C" + (1:5), Levels=repmat({(-5:5)/5}, 1, 5));
+            suggestion = patworks.doe.suggestDesign(schema);
+            testCase.verifyEqual(suggestion.Family, "definitive-screening");
+            testCase.verifyEqual(suggestion.NumRuns, 17);
+            testCase.verifySubstring(suggestion.Reason, "more than 50000 combinations");
+            testCase.verifyError(@() patworks.doe.suggestDesign(schema, Model="quadratic"), ...
+                'patworks:doe:NoSuggestion');
+        end
+        function screeningFirstNamesTheRuns(testCase)
+            suggestion = patworks.doe.suggestDesign(factorSet(6), Goal="optimize");
+            testCase.verifySubstring(suggestion.Reason, "needs at least 30 runs");
+            suggestion = patworks.doe.suggestDesign(factorSet(6), Goal="optimize", NumRuns=30);
+            testCase.verifyEqual(suggestion.LeastRuns, 30);
+            testCase.verifyFalse(contains(suggestion.Reason, "Screen first"));
         end
         function centerOutsideTheConstraint(testCase)
             schema = factorSet(2);

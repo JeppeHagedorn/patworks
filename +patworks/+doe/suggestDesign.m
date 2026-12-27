@@ -65,9 +65,12 @@ function [suggestion, families] = suggestDesign(schema, options)
     %       hard-to-change factor, blocks, a constraint, or a category with
     %       three or more labels.
     %         one factor to screen: as for "predict"
-    %         "predict" or "optimize" with more candidate settings than
-    %           MaxCandidates (ten or more continuous factors), and "optimize"
-    %           with six or more factors, not special: screen first
+    %         "predict" or "optimize", two or more factors without mixture
+    %           parts, with more candidate settings than MaxCandidates (ten or
+    %           more continuous factors, or long lists of Levels): screen first
+    %         "optimize", six or more factors, at least one continuous, not
+    %           special, unless NumRuns is enough for a "quadratic" model:
+    %           screen first
     %         "predict" or "optimize": "i-optimal", "quadratic"
     %         "screen", special: "d-optimal", "linear"
     %         "screen", 2 or 3 factors: "full-factorial", "interactions"
@@ -274,16 +277,21 @@ function [family, model, reason] = chooseFamily(task)
     end
 
     before = "";                             % why the question was changed
-    mayScreen = any(model == ["", "linear", "purequadratic"]) && numFactors >= 6;
+    mayScreen = any(model == ["", "linear", "purequadratic"]) && numFactors > 1;
     if goal == "screen" && numFactors == 1
         goal = "predict"; before = "With one factor there is nothing to screen. ";
     elseif goal ~= "screen" && mayScreen && task.TooMany && ~task.HasMixture
-        goal = "screen"; before = "With this many factors, first find the ones that matter. ";
-    elseif goal == "optimize" && mayScreen && ~task.Special && any(task.Continuous)
         goal = "screen";
-        before = sprintf("A model with curvature for %d factors needs at least %d runs. " + ...
-            "Screen first, then optimize the factors that matter. ", ...
-            numFactors, size(modelTerms(task, "quadratic"), 1));
+        before = sprintf("There are more than %d combinations of settings to choose from, " + ...
+            "so first find the factors that matter. ", task.Limit);
+    elseif goal == "optimize" && mayScreen && numFactors >= 6 && ~task.Special && ...
+            any(task.Continuous)
+        needed = leastFree(task, size(modelTerms(task, "quadratic"), 1), centerCount(task));
+        if isempty(task.NumRuns) || task.NumRuns < needed
+            goal = "screen";
+            before = sprintf("A plan for a quadratic model in %d factors needs at least %d runs. " + ...
+                "Screen first, then optimize the factors that matter. ", numFactors, needed);
+        end
     end
 
     if goal ~= "screen"
@@ -439,8 +447,7 @@ function [terms, flat] = modelTerms(task, model)
 end
 
 function choice = sizeOptimal(task, model, terms, settings, numRuns)
-    centers = task.CenterPoints;
-    if isempty(centers), centers = 3*double(task.HasCenter && ~task.Structured); end
+    centers = centerCount(task);
     candidates = usableCandidates(task, model, terms, centers);
     settings.AvoidDuplicates = false;        % repeated runs show the scatter
     settings.NumStarts = 10;
@@ -449,6 +456,19 @@ function choice = sizeOptimal(task, model, terms, settings, numRuns)
     else
         choice = sizeFree(task, model, terms, centers, settings, numRuns);
     end
+end
+
+function centers = centerCount(task)
+    % Center runs of a searched plan.
+    centers = task.CenterPoints;
+    if isempty(centers), centers = 3*double(task.HasCenter && ~task.Structured); end
+end
+
+function [least, replicates] = leastFree(task, numTerms, centers)
+    % Fewest independent runs that estimate NUMTERMS terms. All center runs
+    % together carry one term.
+    replicates = valueOr(task.Replicates, 1);
+    least = replicates*(numTerms - min(centers, 1)) + centers;
 end
 
 function candidates = usableCandidates(task, model, terms, centers)
@@ -479,10 +499,9 @@ function candidates = usableCandidates(task, model, terms, centers)
 end
 
 function choice = sizeFree(task, model, terms, centers, settings, numRuns)
-    % Independent runs whose number can be chosen. All center runs together
-    % carry one term.
-    numTerms = size(terms, 1); replicates = valueOr(task.Replicates, 1);
-    least = replicates*(numTerms - min(centers, 1)) + centers;
+    % Independent runs whose number can be chosen.
+    numTerms = size(terms, 1);
+    [least, replicates] = leastFree(task, numTerms, centers);
     if isempty(numRuns)
         searched = numTerms + spareRuns(task) - centers;
         numRuns = max(least, replicates*ceil(searched/replicates) + centers);
