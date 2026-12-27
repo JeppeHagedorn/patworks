@@ -42,9 +42,12 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             % what to watch stands in amber above the rest.
             testCase.verifySubstring(app.Check, ...
                 "A main effect of 2 × scatter would be missed in about 30 of 100 experiments.");
-            testCase.verifySubstring(app.Check, sprintf(" × %s would be missed in about %d of 100.", ...
-                extractAfter(r.Power.Term(3 + find(r.Power.Power(4:6) == min(r.Power.Power(4:6)), 1)), ":"), ...
-                round(100 * (1 - min(r.Power.Power(4:6))))));
+            % Two products share the lowest chance: the second one is counted.
+            weakest = min(r.Power.Power(4:6));
+            testCase.assertEqual(nnz(r.Power.Power < weakest + 0.005), 2);
+            testCase.verifySubstring(app.Check, sprintf(" × %s and one other term would be missed in about %d of 100.", ...
+                extractAfter(r.Power.Term(find(r.Power.Power < weakest + 0.005, 1)), ":"), ...
+                round(100 * (1 - weakest))));
             warnings = control(app, 'Check');
             testCase.verifySubstring(string(warnings.Text), "would be missed");
             testCase.verifyEqual(warnings.FontColor, patworks.app.internal.AppTheme.Warning, AbsTol=1e-6);
@@ -342,7 +345,8 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifySubstring(app.Check, sprintf( ...
                 "A main effect of 2 × scatter is found in about %d of 100 experiments.", ...
                 round(100 * min(chance(1:8)))));
-            testCase.verifySubstring(app.Check, sprintf("² would be missed in about %d of 100.", ...
+            % The eight squares are equal: none of them is named as the weak one.
+            testCase.verifySubstring(app.Check, sprintf("Each square would be missed in about %d of 100.", ...
                 round(100 * (1 - min(chance)))));
             testCase.verifySubstring(app.Check, "4 runs are left to judge the scatter.");
             testCase.verifySubstring(app.Check, "and can pass for a square.");
@@ -515,6 +519,7 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app = testCase.launch(mixtureFactors());
             testCase.verifyEqual(numel(app.Shown), 3);
             testCase.verifyNotEmpty(control(app, 'Triangle'));
+            testCase.verifyEqual(app.Axes.Runs.DataAspectRatio, [1 1 1], 'Equal sides.');
             runs = app.Plan.PhysicalRuns{:, :};
             points = control(app, 'Runs');
             % Every run lies on one circle: the part A at the lower left corner, C at the top.
@@ -534,6 +539,7 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(app.Check, "mixture"));
             app.showFactors(["C" "A"]);
             testCase.verifyEmpty(control(app, 'Triangle'));
+            testCase.verifyEqual(string(app.Axes.Runs.DataAspectRatioMode), "auto");
             testCase.verifyEqual(string(app.Axes.Runs.XLabel.String), "C");
             testCase.verifyFalse(app.CanUndo);
             % x_A <= 0.3 from the corner of A: a line at the height of the limit.

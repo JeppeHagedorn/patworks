@@ -2146,11 +2146,14 @@ function text = modelSummary(ws)
     end
     cv = ws.CV;
     if isstruct(cv) && isfield(cv, 'Score') && isnumeric(cv.Score) && isscalar(cv.Score)
-        scoring = "score";
+        scoring = "CV score";
         if isfield(cv, 'Scoring') && (isstring(cv.Scoring) || ischar(cv.Scoring))
-            scoring = string(cv.Scoring);
+            scoring = "CV " + string(cv.Scoring);
         end
-        text = text + " · CV " + scoring + " " + string(sprintf('%.3g', cv.Score));
+        if lower(scoring) == "cv rmse"
+            scoring = "RMSECV";   % the name and the digits of the summary
+        end
+        text = text + " · " + scoring + " " + number(cv.Score);
     end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         text = text + " · chosen after the test rows were seen";
@@ -2671,7 +2674,6 @@ end
 
 function drawSummaryPlots(plots, ws)
     S = patworks.plotting.Style;
-    T = patworks.app.internal.AppTheme;
     stale = ws.isStale("model");
     suffix = "";
     if stale
@@ -2714,8 +2716,7 @@ function drawSummaryPlots(plots, ws)
         end
         legendFor(ax, handles, labels, "northeast");
     else
-        text(ax, 0.5, 0.5, 'No CV curve stored', 'Units', 'normalized', ...
-            'HorizontalAlignment', 'center', 'FontSize', T.points(10), 'Color', T.MutedText);
+        emptyNote(ax, 'No CV curve stored');
         ax.XTick = [];
         ax.YTick = [];
     end
@@ -2768,14 +2769,22 @@ function drawSummaryPlots(plots, ws)
         ylabel(ax, "Predicted" + name);
         legendFor(ax, handles, labels, "northwest");
     else
-        text(ax, 0.5, 0.5, 'No regression CV predictions stored', 'Units', 'normalized', ...
-            'HorizontalAlignment', 'center', 'FontSize', T.points(10), 'Color', T.MutedText);
+        emptyNote(ax, 'No regression CV predictions stored');
         ax.XTick = [];
         ax.YTick = [];
     end
     title(ax, "Predicted vs reference" + suffix, 'Color', titleColor(stale), 'FontWeight', 'normal');
     hold(ax, 'off');
     finishAxes(ax);
+end
+
+function emptyNote(ax, words)
+    % A message in an empty plot. The unit is set: a text in uiaxes is in
+    % pixels, not in points as in axes, so a size worked out in points
+    % came out a quarter too small on Windows.
+    T = patworks.app.internal.AppTheme;
+    text(ax, 0.5, 0.5, words, 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
+        'FontUnits', 'pixels', 'FontSize', T.FontSize, 'Color', T.MutedText, 'Tag', 'SummaryNote');
 end
 
 function clearAxes(ax)

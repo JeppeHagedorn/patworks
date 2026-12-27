@@ -8,6 +8,8 @@ function handle = metricsBox(ax,lines,options)
     %   H = metricsBox(...,Transparent=true) draws the text without a box,
     %   slightly smaller and in dark grey, so it never hides data drawn
     %   underneath (combine with Location="auto" to use the emptiest corner).
+    %   With a box, Location="auto" keeps off every single sample where it
+    %   can (PointCost of chooseCorner).
     arguments
         ax (1,1) {mustBeNonempty}
         lines string
@@ -45,7 +47,11 @@ function handle = metricsBox(ax,lines,options)
         if strlength(lgdLoc) > 0
             exclude = lgdLoc;
         end
-        loc = patworks.plotting.internal.chooseCorner(ax, ...
+        pointCost = 0.25;
+        if options.Transparent
+            pointCost = 0;   % a sample behind the text is still seen
+        end
+        loc = patworks.plotting.internal.chooseCorner(ax, PointCost=pointCost, ...
             Prefer=["southeast","northeast","northwest","southwest","north","south"], ...
             Exclude=exclude, BoxSize=[0.44, max(0.16, 0.02 + 0.07 * numel(lines))]);
     end

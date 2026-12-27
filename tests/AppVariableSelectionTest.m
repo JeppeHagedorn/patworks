@@ -42,7 +42,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Plots.Frequency.Legend.Visible), "on", ...
                 'Laid out from the first frame.');
             testCase.verifyEqual(reshape(string(app.Plots.Frequency.Legend.String), 1, []), ...
-                ["Selection frequency", "Threshold"]);
+                ["Selection frequency", "Frequency limit"]);
             testCase.verifyEqual(string(app.Plots.Spectrum.XLabel.String), "");
             testCase.verifyEqual(string(app.Plots.StripAxes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(control(app, 'CVPrompt').Visible), "on");
@@ -111,6 +111,9 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(size(strips.Faces, 1), numel(axisValues));
             dots = control(app, 'FoldDots');
             testCase.verifyEqual(numel(dots.XData), 2 * numel(splits));
+            % One height per fold: folds of one value do not hide each other.
+            testCase.verifyNumElements(unique(dots.YData), numel(dots.YData));
+            testCase.verifyEqual(round(dots.YData), repelem([1 2], numel(splits)));
             pooled = control(app, 'PooledRMSECV');
             testCase.verifyEqual(pooled.XData, [baseline.Score, cv.Score]);
             pooledLabels = findall(app.Plots.CV, 'Tag', 'PooledLabel');
@@ -469,7 +472,7 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             % in a legend already drawn was drawn over the old entries. The
             % info line has both.
             testCase.verifyEqual(reshape(string(app.Plots.Frequency.Legend.String), 1, []), ...
-                ["Selection frequency", "Threshold"]);
+                ["Selection frequency", "Frequency limit"]);
             testCase.verifySubstring(app.Plots.FrequencyHeader.Info, "≥ 100 %");
             app.selectRun(0);
             testCase.verifyEqual(height(app.Regions), 0);

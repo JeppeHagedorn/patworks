@@ -1316,13 +1316,16 @@ classdef AppExploreTest < matlab.unittest.TestCase
             prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
             testCase.verifyEqual(string(prompt.Visible), "on");   % nothing selected yet
             testCase.verifySubstring(string(prompt.String), "Select a sample");
-            testCase.verifyEqual(string(lower.Axes.Visible), "off");   % no empty frame around it
+            testCase.verifyEqual(string(lower.Axes.XAxis.Visible), "off");   % no empty frame around it
+            testCase.verifyEqual(string(lower.Axes.Box), "off");
+            testCase.verifyEqual(string(lower.Axes.Visible), "on", 'It keeps the room for the title.');
             testCase.verifyEqual(lower.Header.Title, "Q contributions");
 
             row = 45;
             app.selectSamples(row);
             testCase.verifyEqual(string(prompt.Visible), "off");
-            testCase.verifyEqual(string(lower.Axes.Visible), "on");
+            testCase.verifyEqual(string(lower.Axes.XAxis.Visible), "on");
+            testCase.verifyEqual(string(lower.Axes.Box), "on");
             testCase.verifyFalse(isappdata(lower.Axes, 'PATworksPromptShown'));
             model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
             centred = d.X - model.Mean;
@@ -1418,6 +1421,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
                 app.showLower(kind);
                 testCase.verifyEqual(string(lower.Legend.Visible), "on", kind);
                 testCase.verifyEqual(string(lower.Legend.Location), clearest(), kind);
+                if kind == "lvpath" && startsWith(string(lower.Legend.Location), "north")
+                    % Under the legend, not behind it: the limit line.
+                    testCase.verifyLessThan((1 - lower.Axes.YLim(1)) / diff(lower.Axes.YLim), 0.98 - 0.3);
+                end
             end
             % Variance: the cumulative line ends at the top right, and the
             % first bar fills the lower left corner.

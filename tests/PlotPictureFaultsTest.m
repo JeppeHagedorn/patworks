@@ -77,6 +77,34 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyEqual(corner(PointCost=0.25), "northwest");
         end
 
+        function legendsAskedForTheClearestCornerCoverNoSample(testCase)
+            ax = axes(figure(Visible="off"));
+            x = [repmat(0.5, 199, 1); 0.1];
+            y = [repmat(0.5, 199, 1); 0.95];
+            scatter(ax, x, y, 'DisplayName', "Train");
+            set(ax, 'XLim', [0 1], 'YLim', [0 1]);
+            patworks.plotting.internal.updateLegend(ax, Location="clearest");
+            testCase.verifyEqual(string(ax.Legend.Location), "northeast");
+            testCase.verifyEqual(string(ax.Legend.String), "Train");
+        end
+
+        function aCardWithABoxCoversNoLoneSample(testCase)
+            % Curves in every region but the southeast, which holds one
+            % sample of 200: the smallest share, but a box would hide it.
+            ax = testCase.unitAxes();
+            hold(ax, 'on');
+            scatter(ax, [repmat(0.5, 199, 1); 0.9], [repmat(0.5, 199, 1); 0.1]);
+            plot(ax, [0 1], [0.9 0.9], '-');
+            plot(ax, [0 0.5], [0.1 0.1], '-');
+            set(ax, 'XLim', [0 1], 'YLim', [0 1]);
+            side = @(card) string({card.HorizontalAlignment, card.VerticalAlignment});
+            card = patworks.plotting.internal.metricsBox(ax, "r = 0.9", Location="auto");
+            testCase.verifyNotEqual(side(card), ["right" "bottom"]);
+            % Text without a box hides nothing: the smallest share.
+            card = patworks.plotting.internal.metricsBox(ax, "r = 0.9", Location="auto", Transparent=true);
+            testCase.verifyEqual(side(card), ["right" "bottom"]);
+        end
+
         function cornerIgnoresTheTitleAndLabels(testCase)
             ax = testCase.unitAxes();
             title(ax, "A title", "A subtitle");

@@ -49,6 +49,11 @@ classdef TileHeader < handle
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
     %                                             when it differs)
+    %       setFrame(H, TF) - hide (false) or show the axis lines, labels
+    %                         and grid of AX around a prompt. Not the
+    %                         Visible of AX: the layout gives hidden axes
+    %                         no room for a title, so the axes grew over it
+    %                         and the title lay on the plot above
     %
     %   Properties (read-only): Title, Info (the text given, unbroken),
     %   Shortened (true when the lines shown end in "…"), InfoLines,
@@ -119,11 +124,12 @@ classdef TileHeader < handle
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
                 'FontName', T.FontName, 'Margin', 1};
-            % The info lines sit on the top edge of the plot; the title is
-            % above them (its other lines are blank). A short info line
-            % takes the first of the InfoLines (the rest blank), under the
-            % title.
-            obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.HeaderFontSize - 1), ...
+            % The info lines sit just above the top edge of the plot (2 px in
+            % a plot 250 px high: on Windows a descender met the frame); the
+            % title is above them (its other lines are blank). A short info
+            % line takes the first of the InfoLines (the rest blank), under
+            % the title.
+            obj.InfoText = text(ax, 0, 1, '', common{:}, 'Position', [0 1.008 0], 'FontSize', T.points(T.HeaderFontSize - 1), ...
                 'FontWeight', 'normal', 'Color', T.MutedText, 'Tag', options.Tag + "Info");
             obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.FontSize), ...
                 'FontWeight', 'bold', 'Color', T.Text, 'Tag', options.Tag + "Title");
@@ -159,6 +165,19 @@ classdef TileHeader < handle
                     obj.InfoText.String = cellstr(lines);
                 end
             end
+        end
+
+        function setFrame(obj, shown)
+            %setFrame - The axis lines, labels and grid of the plot, or nothing around a prompt
+            arguments
+                obj
+                shown (1,1) logical
+            end
+            ax = ancestor(obj.TitleText, 'axes');
+            state = matlab.lang.OnOffSwitchState(shown);
+            ax.XAxis.Visible = state;
+            ax.YAxis.Visible = state;
+            set(ax, 'Box', state, 'XGrid', state, 'YGrid', state);
         end
 
         function delete(obj)

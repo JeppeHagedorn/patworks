@@ -30,8 +30,9 @@ classdef TuningHeatmap < handle
     %
     %   Properties (read-only): Axes, Cells (the image while shown, else
     %   []), Labels (cell
-    %   texts, up to 49 cells), Chosen (the frame, for a legend), ChosenHalo,
-    %   Best (the marker, for a legend), Colorbar, Shown, GridSize ([N1 N2]).
+    %   texts, up to 49 cells), Chosen (the frame), ChosenHalo, ChosenKey (a
+    %   square like the frame, for a legend), Best (the marker, also for a
+    %   legend), Colorbar, Shown, GridSize ([N1 N2]).
     %
     %   Example:
     %       fig = uifigure(Visible="off");
@@ -50,6 +51,7 @@ classdef TuningHeatmap < handle
         Labels = gobjects(0, 1)
         Chosen
         ChosenHalo
+        ChosenKey
         Best
         Colorbar = []
         Shown (1,1) logical = false
@@ -77,6 +79,9 @@ classdef TuningHeatmap < handle
                 'Tag', 'ChosenCellHalo', common{:});
             obj.Chosen = line(ax, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.5, ...
                 'Tag', 'ChosenCell', common{:});
+            % A legend shows a frame drawn as a line as a dash.
+            obj.ChosenKey = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', 10, ...
+                'LineWidth', 1.5, 'Color', T.Selection, 'Tag', 'ChosenKey', common{:});
             obj.Best = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'v', 'MarkerSize', 8, ...
                 'Color', T.Selection, 'MarkerFaceColor', T.Selection, 'MarkerEdgeColor', [1 1 1], ...
                 'Tag', 'LowestCell', common{:});

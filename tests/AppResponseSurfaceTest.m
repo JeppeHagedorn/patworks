@@ -129,7 +129,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app.setGoal("Impurity", Goal="none");
             testCase.verifyEqual(app.ColorBy, "Yield");
             testCase.verifyEmpty(app.result().Chance);
-            testCase.verifyEqual(string(control(app, 'MapColorbar').TicksMode), "auto");
+            % Round ticks set by the window: automatic ones came after the
+            % layout had made room for shorter numbers, which cut the label.
+            testCase.verifyEqual(control(app, 'MapColorbar').Ticks, ...
+                patworks.app.internal.niceTicks(app.Axes.Map.CLim), AbsTol=1e-12);
             testCase.verifyError(@() app.colorBy("chance"), 'patworks:app:NotAvailable');
         end
 
@@ -230,6 +233,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Headers.Map.Title, "Where the range of a new run stays inside");
             testCase.verifySubstring(app.Headers.Map.Info, "In full colour: ");
             testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'The map follows to the new best setting.');
+            entries = string(app.Axes.Map.Legend.String);
+            testCase.verifyTrue(any(startsWith(entries, "Impurity range ≤ 1.3")), strjoin(entries, " | "));
             % The lines bound the full colour: there the range ends at the limit.
             lines = shown(app, 'LimitContour');
             edge = lines([lines.UserData] == 1.3);
@@ -586,6 +591,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEmpty(fieldnames(app.Slice));
             corners = shown(app, 'TriangleCorner');
             testCase.verifyEqual(sort(string({corners.String})), sort(schema.Names));
+            % The menus are named by the corners they set.
+            words = @(tag) sort(string({findall(control(app, tag).Parent, 'Type', 'uilabel').Text}));
+            testCase.verifyEqual(words('MapAcross'), ["Left" "Right"]);
+            testCase.verifyEqual(words('MapThird'), "Top");
             % Lines of equal share; every end lies on a side of the triangle.
             lines = shown(app, 'MapShares');
             testCase.assertNumElements(lines, 1);
@@ -630,6 +639,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.change(app, 'MapThird', 'Acetone');
             testCase.verifyEqual(app.MapFactors, schema.Names);
             app.setMap(["Water" "Ethanol"]);
+            testCase.verifyEqual(words('MapAcross'), ["Across" "Up"]);
             testCase.verifyEmpty(fieldnames(app.Slice));
             app.clickMap(0.25, 0.35);
             testCase.verifyEqual(app.Proposal.Acetone, 0.4, AbsTol=1e-12);
@@ -714,6 +724,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyNumElements(shown(app, 'ConfirmEnd'), 4);
             dots = control(app, 'ConfirmRuns');
             testCase.verifyEqual(dots.XData(1), (88.1 - found.Predicted(1))/expected.HalfWidth(2, 1), AbsTol=1e-6);
+            % Above the bar and the mean, which hid a run on the same value.
+            mean = control(app, 'ConfirmMean');
+            testCase.verifyEqual(unique(dots.YData(~isnan(dots.YData))), ...
+                unique(mean.YData(~isnan(mean.YData))) - 0.18, AbsTol=1e-12);
 
             % A file with the results, a decimal comma and the other order.
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;

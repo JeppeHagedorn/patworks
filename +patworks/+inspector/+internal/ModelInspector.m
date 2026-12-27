@@ -1216,7 +1216,7 @@ classdef ModelInspector < handle
             patworks.plotting.internal.styleAxes(axesHandle,Mode="scatter");
             patworks.plotting.internal.includeInLimits(axesHandle, ...
                 findall(axesHandle,'Tag','PATworksDiagnosticLimit'));
-            patworks.plotting.internal.updateLegend(axesHandle);
+            patworks.plotting.internal.updateLegend(axesHandle,Location="clearest");
         end
 
         function addDiagnosticControls(obj, figureHandle)
@@ -1722,7 +1722,8 @@ classdef ModelInspector < handle
                         'HitTest','off','PickableParts','none');
                 end
                 corner = patworks.plotting.internal.chooseCorner(axesHandle, ...
-                    Prefer=["northwest" "southwest" "northeast" "southeast"],BoxSize=[0.42 0.13]);
+                    Prefer=["northwest" "southwest" "northeast" "southeast"],BoxSize=[0.44 0.16], ...
+                    PointCost=0.25);   % never over an extreme sample
                 patworks.plotting.internal.updateLegend(axesHandle,'Location',char(corner));
             else
                 xlabel(axesHandle,'Sample Index / Color Value');

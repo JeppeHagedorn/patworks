@@ -249,22 +249,79 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
         end
 
         function theNameOfAPointStaysInsideTheFrame(testCase)
-            % Right of its point; left of a point in the right third.
+            % Right of and above its point; left of a point in the right third.
             [view, ax] = testCase.openView();
             view.setPoints([1; 5; 9], [1; 2; 3], repmat("Calibration", 3, 1), ["first"; "second"; "third"]);
             view.setAxisLimits([0 10], [0 4]);
             view.highlight(1);
             label = findall(ax, 'Tag', 'PATworksPointLabel');
             testCase.verifyEqual(string(label.HorizontalAlignment), "left");
-            testCase.verifyEqual(string(label.String), "  first");
+            testCase.verifyEqual(string(label.String), "   first");
             view.highlight(3);
             testCase.verifyEqual(string(label.HorizontalAlignment), "right");
-            testCase.verifyEqual(string(label.String), "third  ");
+            testCase.verifyEqual(string(label.String), "third   ");
             % A zoom that puts the point in the left part turns it back.
             ax.XLim = [8 14];
             drawnow;
             testCase.verifyEqual(string(label.HorizontalAlignment), "left");
-            testCase.verifyEqual(string(label.String), "  third");
+            testCase.verifyEqual(string(label.String), "   third");
+        end
+
+        function theNameOfAPointTakesTheClearestSide(testCase)
+            % Away from other samples, the limit lines and the other names.
+            [view, ax] = testCase.openView();
+            view.setPoints([5; 5.6; 5.8; 3; 3], [2; 2.1; 2.1; 1; 1.02], repmat("Calibration", 5, 1), ...
+                ["one"; "b"; "c"; "four"; "five"]);
+            view.setAxisLimits([0 10], [0 4]);
+            view.highlight(1);
+            label = findall(ax, 'Tag', 'PATworksPointLabel');
+            side = @() string({label.HorizontalAlignment, label.VerticalAlignment});
+            testCase.verifyEqual(side(), ["right" "bottom"], 'Two samples right of it.');
+            view.setLimitLines(4.5, NaN, "limits");
+            testCase.verifyEqual(side(), ["left" "top"], 'And a limit line left of it.');
+            view.setLimitLines(NaN, NaN, "");
+            testCase.verifyEqual(side(), ["right" "bottom"]);
+            view.setLimitCurve([4.5 4.5], [0 4], "limit");
+            testCase.verifyEqual(side(), ["left" "top"], 'A limit curve counts as a limit line does.');
+            view.setLimitCurve();
+            view.setSecondCurve([4.5 4.5], [0 4], "limit");
+            testCase.verifyEqual(side(), ["left" "top"]);
+            % Several changes in one go: placed once the legend is released.
+            view.holdLegend(true);
+            view.setSecondCurve();
+            view.holdLegend(false);
+            testCase.verifyEqual(side(), ["right" "bottom"]);
+            % Two selected samples on one spot: two sides.
+            view.highlight([4 5]);
+            label = flip(findall(ax, 'Tag', 'PATworksPointLabel', 'Visible', 'on'));
+            testCase.assertNumElements(label, 2);
+            testCase.verifyNotEqual(string({label(1).HorizontalAlignment, label(1).VerticalAlignment}), ...
+                string({label(2).HorizontalAlignment, label(2).VerticalAlignment}));
+        end
+
+        function theLegendLeavesTheLimitItNames(testCase)
+            % An ellipse through every corner of its box: room above it.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            t = linspace(0, 2 * pi, 200);
+            view.setPoints([-1; 0; 1], [0.5; 0; -0.5], repmat("Calibration", 3, 1));
+            view.setLimitCurve(3 * cos(t), 2 * sin(t), "T² 95 %");
+            box = view.LegendBox;
+            u = (3 * cos(t) - ax.XLim(1)) / diff(ax.XLim);
+            v = (2 * sin(t) - ax.YLim(1)) / diff(ax.YLim);
+            testCase.verifyTrue(startsWith(string(ax.Legend.Location), "north"));
+            if endsWith(string(ax.Legend.Location), "west")
+                u = 1 - u;
+            end
+            testCase.verifyFalse(any(u > 0.98 - box(1) & v > 0.98 - box(2)));
+            testCase.verifyGreaterThan(ax.YLim(2), 2);
+            testCase.verifyLessThan(ax.YLim(2), 4.5);
+            % Without the curve the limits are automatic again.
+            view.setLimitCurve();
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
         end
 
         function aLayoutLegendRunsUnderEveryTile(testCase)
@@ -392,7 +449,10 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.setPoints([1; 2; 3], [1; 2; 3], ["Test"; "Validation"; "Test"], ["a"; "b"; "sample 12 of batch 3"]);
             testCase.verifyEqual(view.LegendBox, [0.40 0.12], AbsTol=1e-12);
             view.highlight(3);
-            testCase.verifyEqual(view.LegendBox, [0.48 0.17], AbsTol=1e-12);
+            testCase.verifyEqual(view.LegendBox, [0.60 0.17], AbsTol=1e-12);
+            view.highlight(1);
+            view.setCohortLabel("Test", "Calibration (CV)");
+            testCase.verifyEqual(view.LegendBox, [(28 + 4.7 * 20) / 240, 0.17], AbsTol=1e-12);
         end
 
         function limitLinesStayInView(testCase)
@@ -490,6 +550,26 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function roomForALegendComesFromThePointsAlone(testCase)
+            room = @patworks.app.internal.legendRoom;
+            [growth, covered] = room([0.1; 0.9; 0.9], [0.9; 0.9; 0.1], [0.4 0.2]);
+            testCase.verifyEqual(growth, 0);
+            testCase.verifyEqual(covered, [true true true false]);
+            % A point in every corner: the points move down until an upper
+            % corner is free (0.9/1.15 < 0.96 - 0.17 < 0.9/1.10).
+            u = [0.1; 0.9; 0.1; 0.9];
+            v = [0.9; 0.9; 0.1; 0.1];
+            testCase.verifyEqual(room(u, v, [0.4 0.17]), 0.15, AbsTol=1e-12);
+            testCase.verifyEqual(room(u, v, [0.4 0.17], 0.1), NaN);
+            testCase.verifyEqual(room(zeros(0, 1), zeros(0, 1), [0.4 0.2]), 0);
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            [x, y] = patworks.app.internal.linePoints([line(ax, [0 1 NaN 3 5], [2 2 NaN 4 4]), line(ax, NaN, NaN)]);
+            testCase.verifyEqual([min(x(y == 2)), max(x(y == 2)), nnz(y == 2)], [0 1 40]);
+            testCase.verifyEqual([min(x(y == 4)), max(x(y == 4)), nnz(y == 4)], [3 5 40]);
+        end
+
         function logTicksCoverEveryRange(testCase)
             % Powers of ten (MATLAB's labels); within two decades 1, 2 and 5
             % times them; within half a decade round steps.

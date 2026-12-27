@@ -653,7 +653,8 @@ balanced over the folds where <code>makeSplits</code> can (stratified, random,
 holdout, contiguous, venetian).</li>
 <li><strong>The map</strong> has one row per sample and one column per split: training
 blue, test orange, unused light grey, gap purple; white lines separate
-repeats and, sorted by group, the groups. <strong>Sort rows by</strong> row order, y,
+repeats and, sorted by group, the groups (up to 20: more would be hidden
+by their lines). <strong>Sort rows by</strong> row order, y,
 group, time or test fold (a staircase when every row is tested once).
 Click a cell to name the sample and its role in that split.</li>
 <li><strong>How much is held out.</strong> A thin strip above the map has one stacked bar
@@ -729,7 +730,7 @@ variable) and the title (<em>... without centring</em>), the line under it, the
 y label and the legend name it. Without a recipe it is the raw
 calibration mean.</li>
 <li><strong>Frequency:</strong> how often each variable was selected over the training
-folds by the shown run, with the threshold (coral, dashed). It takes the
+folds by the shown run, with the frequency limit (coral, dashed). It takes the
 lower half of the upper stack, under the spectrum on the same axis. With
 K folds frequencies come in steps of 1/K; they describe the procedure and
 are not p-values.</li>
@@ -1769,7 +1770,8 @@ modelling (PCA); Diagnostics is <em>one supervised model</em>, so its latent spa
 is labelled with the model (<em>PLS · 4 LV T²</em>, <em>PCR · 5 PC T²</em>), never as a
 PCA.</p>
 <p>The two upper tiles each keep their legend inside their own plot, where
-the points leave room, with short entries (<em>95 % limits</em>); the values of
+the points leave room, with short entries (<em>95 % limits</em>, and dotted
+<em>T² 95 % (new rows)</em> when there are new rows); the values of
 the limits are in the line under the tile title (<em>T² 8.82 calibration,
 11.7 new rows · Q 0.235 (95 %)</em>; the new rows' limit is the prediction
 limit). What does not fit under a tile title is in the tooltip of its
@@ -2120,8 +2122,8 @@ one saved before (<code>save(wb, file)</code>, <code>load(wb, file)</code>, or <
 Explore, CV scheme, Preprocessing, Variable selection, Model /
 Classification, Diagnostics and Validation. Each shows its status (<em>not
 started</em>, <em>done</em>, <em>stale</em> in coral, <em>skipped</em> when a later stage is set
-without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
-0.41") and <strong>Open</strong> and <strong>Clear</strong> (the Model / Classification row has
+without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · RMSECV
+0.4137") and <strong>Open</strong> and <strong>Clear</strong> (the Model / Classification row has
 <strong>Model</strong>, <strong>Classify</strong> and <strong>Compare</strong>). The main area has two tabs.
 <strong>Summary</strong> (shown first; <code>summary(wb)</code> is the same as a table) starts
 with one line of key figures (the model and its tuning value, RMSEC,

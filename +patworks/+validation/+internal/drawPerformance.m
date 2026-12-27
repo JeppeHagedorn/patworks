@@ -12,9 +12,6 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
     hold(errorAxes,'on');
     yline(errorAxes,0,'-','Color',patworks.plotting.internal.colorRgb(S.ZeroLineColor), ...
         'LineWidth',1.0,'HandleVisibility','off');
-    hRep = scatter(errorAxes,r.Reference,r.Error,28,[.52 .56 .60],'filled', ...
-        'MarkerFaceAlpha',.50,'DisplayName','Reported results');
-    patworks.plotting.internal.attachDataTips(hRep,{},XLabel="Reference ("+unit+")",YLabel="Error ("+unit+")");
     if ~isempty(l)
         observed = isfinite(l.FutureLower) & isfinite(l.FutureUpper);
         if any(observed)
@@ -33,6 +30,10 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
                 'LineWidth',1.4,'HandleVisibility','off');
         end
     end
+    % Over the means and smaller: a level with one result has its mean on it.
+    hRep = scatter(errorAxes,r.Reference,r.Error,14,[.86 .88 .90],'filled', ...
+        'MarkerEdgeColor',[.35 .38 .42],'DisplayName','Reported results');
+    patworks.plotting.internal.attachDataTips(hRep,{},XLabel="Reference ("+unit+")",YLabel="Error ("+unit+")");
     limits = [a.Options.ErrorLimit,a.Options.ProjectedErrorLimit];
     limitLines = gobjects(0,1);
     for limit = unique(limits(isfinite(limits)))

@@ -249,6 +249,14 @@ the model.
 - **Text in the plots of the windows on Windows** now has the size of the
   controls beside it. It was a third larger, so titles, info lines and axis
   names could be cut off in a small window.
+- **Plainer words in the windows.** Predict says "Not checked" instead of
+  "Trusted" for spectra that were not compared with a calibration. A setting
+  that is refused is named with its value. Two models that differ only in the
+  number of components are told apart in Validation. The name of a selected
+  sample stands where it covers no other sample.
+- **`PLSInspector`** says "Reference − predicted" on the axis of the residuals
+  and "(percentile)" at the leverage limit, which is a percentile of the
+  calibration set.
 - **Shorter texts.** The precision plot uses the names Scan, Repeat., Interm.
   and Reprod. The metrics card writes RPD without "(SD/RMSE)" and the unit
   once.

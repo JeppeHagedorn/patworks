@@ -2620,7 +2620,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % The menus that choose the factors of the map.
             schema = obj.Data.Schema;
             numeric = schema.Names(schema.Types ~= "categorical");
-            texts = {'Across', 'Up', 'Third'};
+            texts = {'Across', 'Up', 'Third'};       % 'Left', 'Right', 'Top' in a triangle
             tags = {'MapAcross', 'MapUp', 'MapThird'};
             items = {numeric, ["(none)", numeric], ["(none)", schema.Names(schema.Types == "mixture")]};
             rows = {1, 3};
@@ -2631,6 +2631,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 items{1} = schema.Names;
             end
             obj.UI.MapAxes = gobjects(1, 3);
+            obj.UI.MapAxesLabels = gobjects(1, 3);
             % The third part of a triangle has a row of its own: three menus
             % beside each other are too narrow for the names.
             for row = 1:1 + hasTriangle(schema)
@@ -2638,7 +2639,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 axesRow = uigridlayout(side, [1 2*numel(shown)], ...
                     'ColumnWidth', repmat({'fit', '1x'}, 1, numel(shown)), plain{:});
                 for k = shown
-                    label(axesRow, texts{k});
+                    obj.UI.MapAxesLabels(k) = label(axesRow, texts{k});
                     obj.UI.MapAxes(k) = uidropdown(axesRow, 'Tag', tags{k}, 'Items', cellstr(items{k}), ...
                         'ItemsData', cellstr(items{k}), 'Tooltip', 'A factor of the map', ...
                         'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onAxisChosen(k, string(source.Value))));
@@ -2802,7 +2803,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     "scatter of one response is taken as independent of the others.";
             end
             obj.UI.ColorBy.Tooltip = char(reason);
+            % In a triangle the menus name its corners.
+            words = ["Across", "Up", "Third"];
+            if numel(state.Axes) == 3
+                words = ["Left", "Right", "Top"];
+            end
             for k = find(isgraphics(obj.UI.MapAxes))
+                obj.UI.MapAxesLabels(k).Text = words(k);
                 value = "(none)";
                 if k <= numel(state.Axes)
                     value = state.Axes(k);
@@ -3361,6 +3368,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             g.Runs = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(5), ...
                 'Color', T.Text, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1, 'Tag', 'MapRuns', quiet{:});
+            % The legend entry of a slice without runs: words, no circle.
+            g.NoRuns = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'none', 'Tag', 'MapNoRuns', quiet{:});
             % A white rim: the marks are dark, and so are the low colours.
             g.SettingRim = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(13), ...
                 'Color', [1 1 1], 'LineWidth', 4.6, 'Tag', 'MapSettingRim', quiet{:});
@@ -3414,7 +3423,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     for side = find(isfinite(state.Limits(k, :)))
                         level = state.Limits(k, side);
                         surfaceK = region.Predicted(:, :, k);
-                        if state.Require == "interval" && ~isChance
+                        ofRange = state.Require == "interval" && ~isChance;
+                        if ofRange
                             % Where the end of the range of a new run meets the
                             % limit: these lines bound the full colour.
                             ends = {region.Lower, region.Upper};
@@ -3424,7 +3434,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         [x, y] = contourLine(region.X, region.Y, surfaceK, level);
                         set(g.Limits(k, side), 'XData', x, 'YData', y, 'UserData', level, 'Visible', 'on');
                         handles(end+1) = g.Limits(k, side); %#ok<AGROW>
-                        labels(end+1) = obj.limitLabel(k, side, level); %#ok<AGROW>
+                        labels(end+1) = obj.limitLabel(k, side, level, ofRange); %#ok<AGROW>
                     end
                 end
                 % Named whenever a setting can be excluded, also on a slice where
@@ -3443,12 +3453,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 [handles, labels] = obj.drawMapLines(region, state, r, kind);
             end
 
-            limitLabels = labels(startsWith(labels, obj.ResponseNames + " at "));
+            limitLabels = labels(startsWith(labels, [obj.ResponseNames + " at ", obj.ResponseNames + " range "]));
             [x, y] = obj.runsOnMap(state, r, kind);
             set(g.Runs, 'XData', orNaN(x), 'YData', orNaN(y), 'Visible', 'on');
             handles(end+1) = g.Runs;
             labels(end+1) = "Runs near here";
             if isempty(x)
+                % The entry stays, so that the legend keeps its height.
+                handles(end) = g.NoRuns;
                 labels(end) = "No runs near here";
             end
             [x, y] = obj.onMap(obj.View.Setting, state, r, kind);
@@ -3479,7 +3491,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     barText = "Chance (%)";
                     g.Bar.Ticks = 0:10:100;
                 else
-                    g.Bar.TicksMode = 'auto';
+                    g.Bar.Ticks = patworks.app.internal.niceTicks(limits);
                 end
                 if string(g.Bar.Label.String) ~= barText
                     g.Bar.Label.String = barText;
@@ -3547,7 +3559,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 level = state.Limits(r, side);
                 set(g.Limits(r, side), 'XData', span, 'YData', [level level], 'UserData', level, 'Visible', 'on');
                 handles(end+1) = g.Limits(r, side); %#ok<AGROW>
-                labels(end+1) = obj.limitLabel(r, side, level); %#ok<AGROW>
+                labels(end+1) = obj.limitLabel(r, side, level, false); %#ok<AGROW>
             end
         end
 
@@ -3568,8 +3580,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             [middle, low, high] = obj.View.Models{r}.predict(settings, Interval="prediction");
         end
 
-        function text = limitLabel(obj, r, side, level)
+        function text = limitLabel(obj, r, side, level, ofRange)
+            % OFRANGE: the line is where the end of the range of a new run
+            % meets the limit, not the prediction.
             words = [" at least ", " at most "];
+            if ofRange
+                words = " range " + ["≥ ", "≤ "];
+            end
             text = obj.ResponseNames(r) + words(side) + obj.withUnit(level, r);
         end
 
@@ -4275,7 +4292,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 rangeY = [rangeY, r, r, NaN]; %#ok<AGROW>
                 own = values(~isnan(values(:, r)), r).';
                 runX = [runX, (own - middle)/half]; %#ok<AGROW>
-                runY = [runY, repmat(r, 1, numel(own))]; %#ok<AGROW>
+                runY = [runY, repmat(r - 0.18, 1, numel(own))]; %#ok<AGROW> above the bar and the mean
                 if result.Inside(r)
                     meanX(end+1) = (result.Mean(r) - middle)/half; %#ok<AGROW>
                     meanY(end+1) = r; %#ok<AGROW>
@@ -4841,7 +4858,6 @@ function g = confirmGraphics(ax, count)
         'MarkerFaceColor', T.Text, 'Tag', 'ConfirmMean', quiet{:});
     g.Outside = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'd', 'MarkerSize', T.points(10), 'Color', coral, ...
         'MarkerFaceColor', coral, 'Tag', 'ConfirmOutside', quiet{:});
-    % Over the means: a run equal to the mean stays visible.
     g.Runs = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(6), 'Color', T.Text, ...
         'MarkerFaceColor', [1 1 1], 'LineWidth', 1.2, 'Tag', 'ConfirmRuns', quiet{:});
     g.Ends = gobjects(count, 2);

@@ -3567,7 +3567,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 parts = strings(1, 0);
                 has = @(column) obj.columnReason(column) == "";
                 if obj.triageKind() == "plsda"
-                    parts(end+1) = sprintf('class %s, predicted %s', T.Class(row), T.PredictedClass(row));
+                    parts(end+1) = sprintf('class %s, predicted %s', T.Class(row), classText(T.PredictedClass(row)));
                 end
                 if obj.triageKind() == "robustpls"
                     % The robust names (Hubert & Vanden Branden 2003): T2 and Q
@@ -3597,7 +3597,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 end
                 text = strjoin(parts, "; ");
             elseif obj.TaskName == "classification"
-                text = sprintf('class %s, predicted %s', T.Reference(row), T.Predicted(row));
+                text = sprintf('class %s, predicted %s', T.Reference(row), classText(T.Predicted(row)));
             else
                 text = sprintf('residual %.4g (reference %.4g, predicted %.4g)', T.Residual(row), ...
                     T.Reference(row), T.Predicted(row));
@@ -4359,7 +4359,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     % Each cohort against its own T² limit (as ReducedT2): the
                     % calibration limit for the training rows and the
                     % prediction limit for new rows (Tracy, Young & Mason
-                    % 1992). Both are drawn (the second as the curve) and named.
+                    % 1992). Both are drawn and named, dashed and dotted as
+                    % the two ellipses of the scores.
                     calLimit = L.T2CalibrationLimit;
                     newLimit = NaN;
                     if any(~T.Training)
@@ -4374,9 +4375,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     limitText = string(sprintf('T² %.3g calibration', calLimit));
                     if isfinite(newLimit) && abs(newLimit - calLimit) > 1e-9 * max(abs(calLimit), realmin)
                         top = max([y; L.QCritical; 0]) * 1.05;
-                        aids.CurveX = [newLimit newLimit];
-                        aids.CurveY = [0 top];
-                        aids.CurveName = aids.Name;
+                        aids.Curve2X = [newLimit newLimit];
+                        aids.Curve2Y = [0 top];
+                        aids.Curve2Name = sprintf('T² %g %% (new rows)', 100 * L.Confidence);
                         limitText = limitText + sprintf(', %.3g new rows', newLimit);
                     end
                     % Two lines of a tile of a 1024 px window.
@@ -4853,7 +4854,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     % The message alone, as in the plots above: no empty
                     % frame, grid lines or toolbar around it (undone in
                     % clearDrill).
-                    g.Axes.Visible = 'off';
+                    g.Header.setFrame(false);
                     setappdata(g.Axes, 'PATworksPromptShown', true);
                     patworks.app.internal.nativeNavigation(g.Axes);
                     g.Header.setInfo(' ');
@@ -4961,7 +4962,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     % high was cut off in every window size.
                     ax.YLabel.String = name + " amplitude";
                     g.Header.setInfo(label + " · " + name + " contributions of " + obj.rowLabel(row) + ...
-                        ", their squares sum to its " + name + " (patworks.diagnostics.modelContributions)");
+                        " · their squares sum to its " + name + " (patworks.diagnostics.modelContributions)");
                 case "lvpath"
                     path = obj.cached('LVPath', @() obj.latentPath());
                     [q, t2] = pathOf(path, obj.IsCal, row);
@@ -5492,7 +5493,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     {'Row', 'SampleID', 'Cohort', 'Ref − pred', 'Leverage', 'Studentized', 'T2/lim', ...
                     'Q/lim', 'Cooks/lim', 'Flag'});
                 if obj.triageKind() == "plsda"
-                    V = addvars(V, T.Class, T.PredictedClass, 'After', 'Cohort', ...
+                    V = addvars(V, T.Class, classText(T.PredictedClass), 'After', 'Cohort', ...
                         'NewVariableNames', {'Class', 'Predicted'});
                 elseif obj.triageKind() == "robustpls"
                     % Robust names: score and orthogonal distance over their
@@ -5507,7 +5508,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         'OD/cutoff', 'Flag'});
                 end
             elseif obj.TaskName == "classification"
-                V = table(T.Row, T.SampleID, T.Cohort, T.Reference, T.Predicted, T.Correct, flags, ...
+                V = table(T.Row, T.SampleID, T.Cohort, T.Reference, classText(T.Predicted), T.Correct, flags, ...
                     'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', {'Row', 'SampleID', 'Cohort', 'Class', 'Predicted', 'Correct', 'Flag'});
             else
                 V = table(T.Row, T.SampleID, T.Cohort, T.Reference, round(T.Predicted, 4, 'significant'), ...
@@ -5622,7 +5623,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             try
                 obj.setExplain(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end
@@ -5731,6 +5732,13 @@ function value = spec(name, kind, limits, choices)
         'Choices', string(choices));
 end
 
+function text = classText(label)
+    % A predicted class in words: "None" for a sample no class accepts (SIMCA,
+    % a strict rule), as in the confusion matrix of Classification.
+    text = string(label);
+    text(ismissing(text) | text == "") = "None";
+end
+
 function g = buildDrill(ax, resetFcn)
     % The lower plot: lines reused by every kind, a prompt, a legend.
     T = patworks.app.internal.AppTheme;
@@ -5821,11 +5829,34 @@ function onDrillPress(ax, resetFcn)
 end
 
 function resetDrillLimits(g)
-    % Automatic limits; the explained variance goes to 155 %: the legend of
-    % four rows then lies above the curves, which reach 100 %.
+    % Automatic limits, for lines up to the frame with no tick label in a
+    % corner (openLimits) and with room for the legend above a limit line;
+    % the explained variance goes to 155 %: the legend of four rows then
+    % lies above the curves, which reach 100 %.
     set(g.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
     if ~all(isnan(g.CumX.YData))
         set(g.Axes, 'YLim', [-5 155], 'YTick', 0:25:100);
+    elseif strcmp(g.Axes.XLimitMethod, 'tight') && strcmp(g.Axes.YScale, 'linear')
+        ends = zeros(1, 0);
+        for handle = drillLines(g)
+            values = handle.YData(isfinite(handle.YData));
+            ends = [ends, min(values), max(values)]; %#ok<AGROW> a few lines
+        end
+        if strcmp(g.Zero.Visible, 'on')
+            ends(end+1) = 0;
+        end
+        if max(ends) > min(ends)
+            limits = patworks.app.internal.openLimits(min(ends), max(ends));
+            [x, y] = patworks.app.internal.linePoints([g.Main, g.Second, g.Limit]);
+            if ~all(isnan(g.Limit.YData)) && max(x) > min(x)
+                growth = patworks.app.internal.legendRoom((x - min(x)) / (max(x) - min(x)), ...
+                    (y - limits(1)) / diff(limits), [0.32 0.25], 0.6);
+                if ~isnan(growth)
+                    limits(2) = limits(1) + (1 + growth) * diff(limits);
+                end
+            end
+            g.Axes.YLim = limits;
+        end
     end
 end
 
@@ -5837,9 +5868,9 @@ function clearDrill(g)
     set(g.Mean, 'LineWidth', 1);
     g.Zero.Visible = 'off';
     g.Prompt.Visible = 'off';
-    if isappdata(g.Axes, 'PATworksPromptShown')   % the axes are hidden under a prompt only
+    if isappdata(g.Axes, 'PATworksPromptShown')   % no frame under a prompt only
         rmappdata(g.Axes, 'PATworksPromptShown');
-        g.Axes.Visible = 'on';
+        g.Header.setFrame(true);
         patworks.app.internal.nativeNavigation(g.Axes);   % the toolbar is back
     end
     set(g.Axes, 'YScale', 'linear', 'XLimitMethod', 'tight');

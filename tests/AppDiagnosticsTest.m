@@ -55,22 +55,25 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
 
         function aPromptReplacesTheLowerPlot(testCase)
             % The message stood in an empty frame, with grid lines through
-            % it and the toolbar above it: the axes hide under a prompt
-            % and are back with the plot.
+            % it and the toolbar above it: the frame hides under a prompt
+            % and is back with the plot. The axes themselves stay visible:
+            % hidden ones keep no room for the title, which then lay on the
+            % x label of the plot above.
             [d, fitted] = beerPLS();
             app = testCase.launch(fitted, d);
             ax = app.Axes.Drill;
             app.showDrill("qcontrib");                  % nothing selected yet
             testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Select a sample");
-            testCase.verifyEqual(string(ax.Visible), "off");
+            frame = @() string({ax.XAxis.Visible, ax.YAxis.Visible, ax.Box, ax.XGrid, ax.YGrid, ax.Visible});
+            testCase.verifyEqual(frame(), ["off" "off" "off" "off" "off" "on"]);
             testCase.verifyTrue(isappdata(ax, 'PATworksPromptShown'));
             app.showDrill("shapley");                   % from one message to another
             testCase.verifyEqual(string(control(app, 'DrillPrompt').Visible), "on");
-            testCase.verifyEqual(string(ax.Visible), "off");
+            testCase.verifyEqual(frame(), ["off" "off" "off" "off" "off" "on"]);
             app.showDrill("qcontrib");
             app.selectSample(1);
             testCase.verifyEqual(string(control(app, 'DrillPrompt').Visible), "off");
-            testCase.verifyEqual(string(ax.Visible), "on");
+            testCase.verifyEqual(frame(), repmat("on", 1, 6));
             testCase.verifyFalse(isappdata(ax, 'PATworksPromptShown'));
         end
 
@@ -885,6 +888,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Map.Y, info.ReducedQ(:, 1), AbsTol=1e-12);
             testCase.verifySubstring(app.Available.williams, "SIMCA");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=simca, data=d));
+            % A sample that no class accepts reads "None" in the table, not an empty cell.
+            shown = control(app, 'SampleTable').Data;
+            predicted = string(predict(simca, d));
+            testCase.assertTrue(any(predicted == ""));
+            testCase.verifyEqual(shown.Predicted == "None", predicted(shown.Row) == "");
 
             svm = fit(patworks.classification.SVMDA(Kernel="rbf", NJobs=1), cal, y);
             machines = testCase.launch(svm, d);
@@ -1166,8 +1174,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app.showMap("t2q");
             vertical = findall(app.Axes.Map, 'Tag', 'PATworksLimitX');
             testCase.verifyEqual(vertical.Value, L.T2CalibrationLimit, RelTol=1e-12);
-            curve = findall(app.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            curve = findall(app.Axes.Map, 'Tag', 'PATworksSecondCurve');
             testCase.verifyEqual(curve.XData, [L.T2PredictionLimit L.T2PredictionLimit], RelTol=1e-12);
+            % Dotted, with a legend entry that says which rows it is for.
+            testCase.verifyEqual(string(curve.LineStyle), ":");
+            testCase.verifyTrue(any(string(app.Axes.Map.Legend.String) == "T² 95 % (new rows)"));
             % The legend names the limits briefly; the info line has their values.
             key = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
             testCase.verifyEqual(string(key.DisplayName), "95 % limits");
@@ -1186,7 +1197,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             cal = d.role("calibration");
             only = testCase.launch(fitted, cal);
             only.showMap("t2q");
-            curve = findall(only.Axes.Map, 'Tag', 'PATworksLimitCurve');
+            curve = findall(only.Axes.Map, 'Tag', 'PATworksSecondCurve');
             testCase.verifyTrue(all(isnan(curve.XData)));
             vertical = findall(only.Axes.Map, 'Tag', 'PATworksLimitX');
             testCase.verifyEqual(vertical.Value, only.Limits.T2CalibrationLimit, RelTol=1e-12);
@@ -1577,7 +1588,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             app.resetView();
             testCase.verifyEqual(app.Axes.Drill.YLim, [-5 155]);
             app.showDrill("loadings");
-            testCase.verifyEqual(string(app.Axes.Drill.YLimMode), "auto");
+            loading = findall(app.Axes.Drill, 'Tag', 'DrillMain').YData;
+            testCase.verifyEqual(app.Axes.Drill.YLim, ...
+                patworks.app.internal.openLimits(min([loading, 0]), max([loading, 0])), RelTol=1e-12);
             testCase.verifyEqual(string(app.Axes.Drill.YTickMode), "auto");
             app.showDrill("variance");
             % The result is unchanged: the variance is a view.

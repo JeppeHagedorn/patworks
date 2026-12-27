@@ -172,6 +172,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
         SortLabels = ["Row order", "y", "Group", "Time", "Test fold"]
         SummaryLabels = ["Scheme", "Splits", "Held out per split", "Test rows per split", "Groups", ...
             "Replicate scans", "Test-set y (medians)", "Cohorts in test"]
+        MaxGroupLines = 20   % Most groups named and parted by white lines on the map
     end
 
     properties (Access = private)
@@ -1496,16 +1497,17 @@ classdef CVScheme < patworks.app.internal.AppWindow
             g.Median = line(spread, NaN, NaN, 'LineStyle', '--', 'Color', S.ReferenceColor, ...
                 'LineWidth', 1, 'DisplayName', 'All rows (median)', 'Tag', 'AllRowsMedian', quiet{1:4});
             g.Ranges = line(spread, NaN, NaN, 'Color', [0.45 0.47 0.5], 'LineWidth', 1, ...
-                'Tag', 'TestRanges', quiet{:});
+                'DisplayName', 'Test range', 'Tag', 'TestRanges', quiet{1:4});
+            % Under the test rows: over them it hid the rows near the median.
+            g.Medians = line(spread, NaN, NaN, 'Color', T.Text, 'LineWidth', 2.5, ...
+                'DisplayName', 'Test median', 'Tag', 'TestMedians', quiet{1:4});
             g.Dots = line(spread, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', 4, ...
                 'MarkerFaceColor', tab(2, :), 'MarkerEdgeColor', 'none', ...
                 'DisplayName', 'Test rows', 'Tag', 'TestValues', quiet{1:4});
-            g.Medians = line(spread, NaN, NaN, 'Color', T.Text, 'LineWidth', 2.5, ...
-                'DisplayName', 'Test median', 'Tag', 'TestMedians', quiet{1:4});
             g.Prompt = text(spread, 0.5, 0.5, 'No y: the spread of y per test set needs a response.', ...
                 'Units', 'normalized', 'HorizontalAlignment', 'center', 'FontName', T.FontName, ...
                 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, 'Visible', 'off', quiet{:});
-            g.SpreadLegend = legend(spread, [g.Band, g.Median, g.Dots, g.Medians], ...
+            g.SpreadLegend = legend(spread, [g.Band, g.Median, g.Dots, g.Ranges, g.Medians], ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                 'Box', 'off', 'FontName', S.FontName);
             T.styleLegend(g.SpreadLegend, S.LegendFontSize);
@@ -1623,8 +1625,12 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 edges = (find(diff(sorted) ~= 0) + 0.5).';
                 x = repmat([0.5, K + 0.5, NaN], 1, numel(edges));
                 y = reshape([edges; edges; nan(size(edges))], 1, []);
+                if numel(names) > obj.MaxGroupLines
+                    % Groups a few pixels high: the lines would cover them.
+                    [x, y] = deal(NaN);
+                end
                 yText = "Sample, grouped by " + state.Groups;
-                if numel(names) <= 20
+                if numel(names) <= obj.MaxGroupLines
                     yTicks = accumarray(sorted, (1:count).', [], @mean).';
                     yLabels = cellstr(names);
                 end
@@ -1818,7 +1824,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             try
                 obj.setOption(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end

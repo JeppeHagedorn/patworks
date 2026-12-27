@@ -742,10 +742,10 @@ classdef Explore < patworks.app.internal.AppWindow
             end
             obj.Plots.Map.resetView();
             obj.Plots.Diagnostics.resetView();
-            set(obj.Plots.Lower.Axes, 'YLimMode', 'auto');
             if obj.LowerView == "loadings"
                 set(obj.Plots.Lower.Axes, 'XLimMode', 'auto');
             end
+            fitLower(obj.Plots.Lower);
         end
 
         function value = result(obj)
@@ -1869,9 +1869,9 @@ classdef Explore < patworks.app.internal.AppWindow
             lower = obj.Plots.Lower;
             set([lower.Band, lower.Contribution, lower.PathQ, lower.PathT2, lower.PathLimit], 'Visible', 'off');
             lower.Prompt.Visible = 'off';
-            if isappdata(lower.Axes, 'PATworksPromptShown')   % hidden by lowerPrompt
+            if isappdata(lower.Axes, 'PATworksPromptShown')   % by lowerPrompt
                 rmappdata(lower.Axes, 'PATworksPromptShown');
-                lower.Axes.Visible = 'on';
+                lower.Header.setFrame(true);
                 patworks.app.internal.nativeNavigation(lower.Axes);   % the toolbar is back
             end
             lower.Legend.Visible = 'on';
@@ -1901,7 +1901,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 ax.XDir = direction;
                 xlabel(ax, pca.AxisLabel);
                 ylabel(ax, "Loading");
-                set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XLimitMethod', 'tight');
+                set(ax, 'XLimMode', 'auto', 'XLimitMethod', 'tight');
+                fitLower(lower);
                 info = prefix + components(1) + " and " + prefix + components(2);
                 switch latent.Key
                     case "rotatedpca"
@@ -1988,7 +1989,8 @@ classdef Explore < patworks.app.internal.AppWindow
                 set(lower.PathLimit, 'XData', [a(1) - 0.4, a(end) + 0.4], 'YData', [1 1], 'Visible', 'on', ...
                     'DisplayName', char(confidenceText(state.Confidence) + " limit"));
                 set(ax, 'XDir', 'normal', 'XLimMode', 'manual', 'XLim', [a(1) - 0.4, a(end) + 0.4], ...
-                    'YLimMode', 'auto', 'XTick', a);
+                    'XTick', a);
+                fitLower(lower);
                 xlabel(ax, "Number of components");
                 ylabel(ax, "Value / limit");
                 lower.Legend.PlotChildren = [lower.PathQ, lower.PathT2, lower.PathLimit];
@@ -2021,8 +2023,8 @@ classdef Explore < patworks.app.internal.AppWindow
             if patworks.app.internal.SpectraView.isWavenumber(contributions.AxisLabel)
                 direction = 'reverse';
             end
-            set(ax, 'XDir', direction, 'XLimMode', 'auto', 'YLimMode', 'auto', 'XTickMode', 'auto', ...
-                'XLimitMethod', 'tight');
+            set(ax, 'XDir', direction, 'XLimMode', 'auto', 'XTickMode', 'auto', 'XLimitMethod', 'tight');
+            fitLower(lower);
             xlabel(ax, contributions.AxisLabel);
             ylabel(ax, statistic + " amplitude");
             lower.Legend.PlotChildren = [lower.Contribution, lower.Band];
@@ -2043,7 +2045,7 @@ classdef Explore < patworks.app.internal.AppWindow
             ylabel(lower.Axes, "");
             % The message alone: no empty frame, grid lines or toolbar
             % around it (undone in drawLower).
-            lower.Axes.Visible = 'off';
+            lower.Header.setFrame(false);
             setappdata(lower.Axes, 'PATworksPromptShown', true);
             patworks.app.internal.nativeNavigation(lower.Axes);
         end
@@ -2816,6 +2818,40 @@ function lower = buildLower(ax)
         'Cumulative', cumulative, 'Legend', legendHandle, 'Header', header, 'Band', band, ...
         'Contribution', contribution, 'PathQ', pathQ, 'PathT2', pathT2, 'PathLimit', pathLimit, ...
         'Prompt', prompt);
+end
+
+function fitLower(lower)
+    % The y limits of the lower plot for what it shows. Curves up to the
+    % frame at both sides: no tick label in a corner, where it ran into
+    % one of the other axis. Q and T² by components: room for the legend
+    % above the limit line, which it covered. Else automatic.
+    ax = lower.Axes;
+    curves = [lower.Lines(:); lower.Contribution; lower.Band].';
+    curves = curves(arrayfun(@(handle) strcmp(handle.Visible, 'on'), curves));
+    path = [lower.PathQ, lower.PathT2, lower.PathLimit];
+    if ~isempty(curves)
+        values = [curves.YData, 0];
+    elseif strcmp(lower.PathLimit.Visible, 'on')
+        values = [path.YData, 0];
+    else
+        ax.YLimMode = 'auto';
+        return
+    end
+    values = values(isfinite(values));
+    if max(values) <= min(values)
+        ax.YLimMode = 'auto';
+        return
+    end
+    limits = patworks.app.internal.openLimits(min(values), max(values));
+    if isempty(curves)
+        [x, y] = patworks.app.internal.linePoints(path);
+        growth = patworks.app.internal.legendRoom((x - ax.XLim(1)) / diff(ax.XLim), ...
+            (y - limits(1)) / diff(limits), [0.3 0.3], 0.6);
+        if ~isnan(growth)
+            limits(2) = limits(1) + (1 + growth) * diff(limits);
+        end
+    end
+    ax.YLim = limits;
 end
 
 function placeLowerLegend(lgd, ax, bars)

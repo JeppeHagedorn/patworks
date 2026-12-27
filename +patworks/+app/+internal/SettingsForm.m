@@ -23,8 +23,10 @@ classdef SettingsForm < handle
     %       "position" - numeric field (an axis value)
     %
     %   showError(F, TEXT) shows TEXT in coral, 11 px, under the controls
-    %   (a rejected setting); clearError(F) removes it. Showing another key
-    %   clears it too.
+    %   (a rejected setting); showError(F, TEXT, NAME, VALUE) puts "NAME
+    %   VALUE not applied: " before it, because the control is already back
+    %   at the value in force. clearError(F) removes it. Showing another
+    %   key clears it too.
     %
     %   Options:
     %       Callback  - function called as FCN(NAME, VALUE) after a change
@@ -151,10 +153,17 @@ classdef SettingsForm < handle
         end
 
         function showError(obj, text)
-            %showError - Show TEXT in coral under the controls
+            %showError - Show TEXT in coral under the controls, after the refused VALUE of the setting NAME
             arguments
                 obj
                 text (1,1) string
+                name (1,1) string = ""
+                value = []
+            end
+            if name ~= "" && isscalar(value) && (isnumeric(value) || islogical(value) || isstring(value))
+                text = name + " " + string(value) + " not applied: " + text;
+            elseif name ~= "" && ischar(value) && isrow(value)
+                text = name + " " + value + " not applied: " + text;
             end
             obj.Error = text;
             obj.ErrorLabel.Text = text;

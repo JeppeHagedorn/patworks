@@ -846,6 +846,11 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             load(wb, file);
             testCase.assertEqual(wb.Workflow.Task, "classification");
             testCase.verifyEmpty(findall(parity, 'Type', 'scatter'));
+            % The note in the empty plot has its size in pixels on every system.
+            note = findall(parity, 'Tag', 'SummaryNote');
+            testCase.assertNumElements(note, 1);
+            testCase.verifyEqual(string(note.FontUnits), "pixels");
+            testCase.verifyEqual(note.FontSize, patworks.app.internal.AppTheme.FontSize, AbsTol=0.01);
             undo(wb);
             testCase.verifyNotEmpty(findall(parity, 'Type', 'scatter'));
         end

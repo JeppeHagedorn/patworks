@@ -2116,7 +2116,7 @@ classdef Model < patworks.app.internal.AppWindow
                 end
                 obj.Heatmap.show(grid, grid2, scores, struct('X', entry.Tuning.Label, ...
                     'Y', entry.Tuning2.Label, 'Score', "RMSECV" + unitsText(obj.ResponseUnits)));
-                obj.setCurveLegend([obj.Heatmap.Chosen, obj.Heatmap.Best], {'Chosen', 'Lowest RMSECV'});
+                obj.setCurveLegend([obj.Heatmap.ChosenKey, obj.Heatmap.Best], {'Chosen', 'Lowest RMSECV'});
             end
             best = [];
             if ~isnan(s.Lowest)
@@ -2244,7 +2244,7 @@ classdef Model < patworks.app.internal.AppWindow
             try
                 obj.setSetting(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end

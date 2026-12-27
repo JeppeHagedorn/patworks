@@ -4,8 +4,9 @@ function nativeNavigation(ax, enabled)
 %   navigation MATLAB gives any plot in a uifigure: the default axes
 %   toolbar (zoom in, zoom out, pan, restore view and data tips, as MATLAB
 %   provides them; it floats over the top right corner of the axes when
-%   the pointer is over it, so it takes no room from a tile; off while a
-%   prompt replaces the plot: the appdata PATworksPromptShown, which
+%   the pointer is over it, so it takes no room from a tile; off, like the
+%   interactions, while a prompt replaces the plot: the appdata
+%   PATworksPromptShown, which
 %   ScatterView, SpectraView and the lower plots of Diagnostics and
 %   Explore set on their axes) and the
 %   default interactions (scroll or pinch to zoom, drag to pan,
@@ -52,7 +53,7 @@ function nativeNavigation(ax, enabled)
             continue   % the app window applies it after its first frame
         end
         try
-            if on
+            if on && ~isappdata(target, 'PATworksPromptShown')
                 enableDefaultInteractivity(target);
             else
                 disableDefaultInteractivity(target);

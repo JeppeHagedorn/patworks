@@ -845,6 +845,7 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(control(app, 'TuningColorbar'));
             testCase.verifyNumElements(control(app, 'TuningCellText'), 6);
             testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ["Chosen" "Lowest RMSECV"]);
+            testCase.verifyEqual(string(app.Axes.Curve.Legend.PlotChildren(1).Marker), "square");   % a frame, not a dash
             testCase.verifyEqual(string(app.Axes.Curve.Legend.Location), "northoutside");
             testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "Kernel scale s");
             [~, best] = min(curve.RMSECV);

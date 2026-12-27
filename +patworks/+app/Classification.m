@@ -2318,7 +2318,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 end
                 obj.Heatmap.show(grid, grid2, errors, struct('X', entry.Tuning.Label, ...
                     'Y', entry.Tuning2.Label, 'Score', "1 − " + obj.metricName() + " (CV)"));
-                obj.setCurveLegend([obj.Heatmap.Chosen, obj.Heatmap.Best], {'Chosen', 'Lowest CV error'});
+                obj.setCurveLegend([obj.Heatmap.ChosenKey, obj.Heatmap.Best], {'Chosen', 'Lowest CV error'});
             end
             best = [];
             if ~isnan(s.Lowest)
@@ -2445,7 +2445,8 @@ classdef Classification < patworks.app.internal.AppWindow
             removeStyle(obj.UI.Report);
             addStyle(obj.UI.Report, uistyle('HorizontalAlignment', 'right'), 'column', 2:numel(names));
             if isfield(obj.UI, 'ReportArea') && isgraphics(obj.UI.ReportArea)
-                obj.UI.ReportArea.RowHeight{2} = min(112, 26 + 22 * size(cells, 1));
+                % Header and borders 32 px: at 26 the table had a scroll bar.
+                obj.UI.ReportArea.RowHeight{2} = min(112, 32 + 22 * size(cells, 1));
             end
             kind = "Per class";
             if report.Mode == "membership"
@@ -2671,7 +2672,7 @@ classdef Classification < patworks.app.internal.AppWindow
             try
                 obj.setSetting(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end
