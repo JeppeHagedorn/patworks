@@ -132,7 +132,10 @@ patworks.plot.tuning(result, cal);
 
 `tuning` shows a heatmap of the score for two parameters (a line for one),
 with the chosen cell ringed. A choice on a flat plateau is robust; a choice
-at the edge of the grid means the grid is too small.
+at the edge of the grid means the grid is too small. After a search with
+`ScoreTolerance` the ring marks the setting of the chosen candidate, which need
+not have the best score of the plot. A parameter that spans two decades or more
+is drawn on a log axis.
 
 - `parameterGrid` forms all combinations; pass a struct array directly for
   conditional settings.
@@ -288,7 +291,11 @@ Good models sit low and left. The ratio guards against overfitting: a model
 that predicts its own calibration much better than held-out samples has
 learned noise. The coral lines bound the **sweet spot**: RMSECV within
 `RMSECVTolerance` of the lowest RMSECV and ratio at most `MaxRatio` (default
-1.25). The dark line is the Pareto front.
+1.25). The dark line is the Pareto front. The card counts the models inside both
+lines. When there are none it reads "none within both limits", and `InSweetSpot`
+in the table then marks the Pareto models within the RMSECV limit. To draw other
+limits use `patworks.plotting.ScreeningRatioPlot(screen, MaxRatio=, RMSECVLimit=)`;
+its box counts with the limits it draws.
 
 - `RMSECVTolerance` is a **fraction** (default 0.05: within 5 % of the
   lowest RMSECV), or `"1se"`: within one standard error of the fold RMSEs of
@@ -633,9 +640,10 @@ near a rank or stability limit, the selector is called as usual. See
   [PARALLEL_EXECUTION.md](PARALLEL_EXECUTION.md).
 - **Batched PLS1.** For one response and a plain PLS (`Algorithm=1`,
   double), `plsPathSearch` solves all folds of a recipe at once when the
-  recipe is empty or row-wise stateless (SNV, Savitzky–Golay along the
-  spectrum, baselines, range selection: applied once to all rows; filters
-  with `Dimension=1` are fitted per fold) and `MCUVESelector` batches
+  recipe is empty or row-wise stateless (SNV, smoothing and derivatives along
+  the spectrum, baselines, range selection: applied once to all rows; filters
+  with `Dimension=1` and smoothers that choose their own `Lambda` are fitted
+  per fold) and `MCUVESelector` batches
   its subsets; results agree with the per-fold fits to about 1e-12
   relative. `intervalPLSSearch`, `multiIntervalPLSSearch` and the round
   RMSECV of `CARSSelector` can share per-fold Gram matrices, but do so only

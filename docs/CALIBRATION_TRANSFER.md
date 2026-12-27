@@ -114,6 +114,8 @@ when a transfer seems to do nothing.
   `NumComponents` joint singular components (default 2) and maps through
   them. Each instrument is centred on its own mean (`WithMean=true`);
   `WithStd=true` also scales each by its population SD (zero SD becomes 1).
+  Centred, n standards support at most n−1 components; asking for more raises
+  `patworks:adaptation:TooManyComponents`. Use fewer components or more standards.
 - **CCA** reduces each instrument's centred standards to `NumComponents`
   principal components (default 3, at most n−1 for n standards), correlates
   the two score sets and keeps up to `NumCanonical` canonical pairs (default

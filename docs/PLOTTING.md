@@ -288,6 +288,16 @@ inspectors and HTML reports are in [Visual style](VISUAL_STYLE.md).
 - `blandAltman` limits are bias ± 1.96 SD. `residuals(..., Limits=true)` draws
   bias ± 2 SD (both centred on the mean residual).
 - `trajectory(..., GroupBy=, Chart=)` runs one control chart per group.
+- `designSpace` returns two counts per run: `Data.Replicates`, the runs with the
+  same setting of every factor, and `Data.RunsAtPoint`, the runs drawn as one
+  marker (they can differ in a factor that is not plotted).
+- `confusion` writes "<1 %" or ">99 %" for a share that only rounds to 0 or 100 %.
+- With more than 350 samples a screen may not show one column per sample.
+  `cvSchemes` then draws one lane per fold, and each column stands for a few
+  samples (the subtitle says how many). `splits` keeps one column per sample; when
+  training and test alternate too finely to see, its subtitle asks you to zoom in.
+  `cvSchemes` does the same when there are too many folds for lanes (more than 20
+  per design or 120 in all).
 - Spectra are labelled with `Info.SignalLabel` or `Info.Signal` when the
   data have them, "Intensity" on a Raman axis, else "Signal".
 - `scores` draws a 95 % confidence ellipse of the calibration scores;

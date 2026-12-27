@@ -75,7 +75,7 @@ plain sentence when it is not. The report never invents a name or a unit.</p>
 <tbody>
 <tr><td>Test set</td><td>RMSEP, test-set checks, test plots</td><td>Checks on the cross-validated predictions; the summary says slope and bias need a test set or cross-validation</td></tr>
 <tr><td>Test reference values (or true classes)</td><td>Test metrics and confusion matrix</td><td>The test set is predicted but not scored, and the summary says why</td></tr>
-<tr><td><code>CrossValidation=</code> (or <code>Splits=</code> and <code>Template=</code>)</td><td>RMSECV, the CV plots, the fold statement below</td><td>No RMSECV; with no test set either, the summary says the errors are calibration errors only</td></tr>
+<tr><td><code>CrossValidation=</code> (or <code>Splits=</code> and <code>Template=</code>)</td><td>RMSECV, the CV plots, the fold statement below. In the calibration report, splits that do not test every sample exactly once (repeated or partial) give pooled RMSECV and RPDCV and the fold statement, but no CV plots, and slope and bias are then checked on a test set only. The classification report does not score such a result and says so</td><td>No RMSECV; with no test set either, the summary says the errors are calibration errors only</td></tr>
 <tr><td><code>Search=</code>, <code>Bootstrap=</code></td><td>The Model selection and Uncertainty sections</td><td>One line in the summary naming the option that adds each (or, when the section is asked for by name, the section with that line)</td></tr>
 <tr><td>Response name (<code>ResponseNames</code>)</td><td>Used in titles, axes and tables</td><td>"Response 1", "Response 2", ...</td></tr>
 <tr><td>Response units (<code>ResponseUnits</code> or <code>Units=</code>)</td><td>Shown after every error</td><td>No units anywhere (never "a.u.")</td></tr>
@@ -176,8 +176,15 @@ Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).</p>
 <tr><td><code>&quot;report.pdf&quot;</code></td><td>With MATLAB Report Generator installed and licensed: the full report. Without it: the figures and tables only (via <code>exportgraphics</code>), with a first page saying so. <code>PDFMode=&quot;full&quot;</code> or <code>&quot;figures&quot;</code> forces one.</td></tr>
 </tbody>
 </table>
+<p><code>save</code> decides by the name whether the target is a file or a folder. A folder name
+with a dot needs <code>TargetKind=&quot;folder&quot;</code>: <code>r.save(&quot;beer-1.2.0&quot;, TargetKind=&quot;folder&quot;)</code>.
+<code>TargetKind=&quot;file&quot;</code> accepts only the four extensions above. In
+<code>report.calibration</code> and <code>report.classification</code>, <code>OutputFolder=</code> is always a
+folder, and an <code>OutputFile=</code> without one of these extensions stops with
+<code>patworks:report:Format</code>.</p>
 <p><code>Format=[&quot;html&quot; &quot;json&quot; &quot;md&quot; &quot;pdf&quot;]</code> writes several formats next to a file
-target. Existing files are never replaced (<code>patworks:report:Exists</code>) unless
+target. Existing files are never replaced (<code>patworks:report:Exists</code>, raised
+before the report is computed) unless
 you pass <code>Overwrite=true</code>. With <code>Overwrite=true</code> a folder is replaced as a
 whole (the new report is staged next to it and swapped in, so no figure or
 evidence file of an older report remains), and files are written to a
@@ -205,7 +212,7 @@ files = r.save(fullfile(tempdir, &quot;extract-model.html&quot;));</code></pre>
 <tr><td><code>addMetrics(M, Caption=, Labels=)</code></td><td>A card of tiles from a struct (one per field) or a compact table (one row per set)</td></tr>
 <tr><td><code>addKeyValue(names, values, Caption=)</code></td><td>A two-column list</td></tr>
 <tr><td><code>addNotShown(item, reason, Identifier=, Expected=)</code></td><td>The muted line "Not shown (item): reason", recorded in <code>r.NotShown</code></td></tr>
-<tr><td><code>save(target, Format=, Resolution=, Overwrite=, PDFMode=)</code></td><td>Writes the report (table above)</td></tr>
+<tr><td><code>save(target, Format=, Overwrite=, PDFMode=, TargetKind=)</code></td><td>Writes the report (table above)</td></tr>
 </tbody>
 </table>
 <p>A number that is not finite is written as "–" with the line

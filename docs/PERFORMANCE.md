@@ -31,6 +31,23 @@ separately: they scale differently. The benchmark scripts in `tools/`
 [tools/README.md](https://github.com/JeppeHagedorn/patworks/blob/main/tools/README.md)) produce the table below and the
 benchmark records.
 
+## Faster since version 1.2.0
+
+| Function | Data | Time of 1.2.0 divided by time now |
+| --- | --- | --- |
+| `regression.RobustPLS` | 200 × 2000, 10 components | 75 (16 s to 0.2 s) |
+| `monitoring.alignMeasurements`, causal | 5000 scans, 40 assays | more than 30 |
+| `regression.bayesianCLS`: nonnegative / simplex / unconstrained | 20 × 2000, 4 pure spectra | 21 / 15 / 8 |
+| `preprocessing.OPLEC`, fit | 5000 × 100, 3 components | 15 |
+| `regression.CLS`: stepwise / stepwise nonnegative | 500 × 1500, 6 library spectra | 10 / 4.6 |
+| `modelSelection.screenPLS` with `BEADS` | 60 × 400, 5 folds | 5.8 |
+| `preprocessing.VSN`, automatic tolerance | 60 × 700 | 4.1 |
+
+Median of three alternating rounds of the two versions on one CI machine, MATLAB
+R2026b, one thread (`benchmarkAuditSpeedups`). The gain depends on the size of the
+data: stepwise CLS with a library of 30 spectra gains only 1.2. The results are the
+same, except that `bayesianCLS` draws other random numbers.
+
 ## Batched PLS1 resampling
 
 Several functions fit the same PLS model hundreds of times on different rows
@@ -93,9 +110,11 @@ retuned. They decide which route computes a result, not the result.
 - One numeric response, double precision, and a `patworks.regression.PLS`
   with its default `Algorithm=1` and `MissingX="error"`.
 - No preprocessing that learns from the data ahead of the PLS. Row-wise
-  steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
-  selection) are allowed and are applied once to all rows. Filters across
-  samples (`Dimension=1`) are not row-wise: they keep the per-fold fits.
+  steps without fitted state (SNV and the other row normalizers, smoothing and
+  derivatives, baselines including `BEADS`, range selection) are allowed and are
+  applied once to all rows. `WhittakerFilter` and `PSplineSmoother` count as
+  row-wise with a numeric `Lambda` above 0; with `Lambda="gcv"` or `"cv"` they
+  keep the per-fold fits. So do filters across samples (`Dimension=1`).
 - For `permutationTest` and `selectionStability`: the workflow made by
   `plsCVWorkflow` or `plsSelectionWorkflow`, passed directly and not wrapped
   in another function.

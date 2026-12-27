@@ -85,7 +85,7 @@ plain sentence when it is not. The report never invents a name or a unit.
 | --- | --- | --- |
 | Test set | RMSEP, test-set checks, test plots | Checks on the cross-validated predictions; the summary says slope and bias need a test set or cross-validation |
 | Test reference values (or true classes) | Test metrics and confusion matrix | The test set is predicted but not scored, and the summary says why |
-| `CrossValidation=` (or `Splits=` and `Template=`) | RMSECV, the CV plots, the fold statement below | No RMSECV; with no test set either, the summary says the errors are calibration errors only |
+| `CrossValidation=` (or `Splits=` and `Template=`) | RMSECV, the CV plots, the fold statement below. In the calibration report, splits that do not test every sample exactly once (repeated or partial) give pooled RMSECV and RPDCV and the fold statement, but no CV plots, and slope and bias are then checked on a test set only. The classification report does not score such a result and says so | No RMSECV; with no test set either, the summary says the errors are calibration errors only |
 | `Search=`, `Bootstrap=` | The Model selection and Uncertainty sections | One line in the summary naming the option that adds each (or, when the section is asked for by name, the section with that line) |
 | Response name (`ResponseNames`) | Used in titles, axes and tables | "Response 1", "Response 2", ... |
 | Response units (`ResponseUnits` or `Units=`) | Shown after every error | No units anywhere (never "a.u.") |
@@ -188,8 +188,16 @@ Sensitivity is TP/(TP+FN), specificity TN/(TN+FP), precision TP/(TP+FP).
 | `"report.md"` | Markdown with the PNGs next to it (`report-figure-NN.png`). |
 | `"report.pdf"` | With MATLAB Report Generator installed and licensed: the full report. Without it: the figures and tables only (via `exportgraphics`), with a first page saying so. `PDFMode="full"` or `"figures"` forces one. |
 
+`save` decides by the name whether the target is a file or a folder. A folder name
+with a dot needs `TargetKind="folder"`: `r.save("beer-1.2.0", TargetKind="folder")`.
+`TargetKind="file"` accepts only the four extensions above. In
+`report.calibration` and `report.classification`, `OutputFolder=` is always a
+folder, and an `OutputFile=` without one of these extensions stops with
+`patworks:report:Format`.
+
 `Format=["html" "json" "md" "pdf"]` writes several formats next to a file
-target. Existing files are never replaced (`patworks:report:Exists`) unless
+target. Existing files are never replaced (`patworks:report:Exists`, raised
+before the report is computed) unless
 you pass `Overwrite=true`. With `Overwrite=true` a folder is replaced as a
 whole (the new report is staged next to it and swapped in, so no figure or
 evidence file of an older report remains), and files are written to a
@@ -222,7 +230,7 @@ files = r.save(fullfile(tempdir, "extract-model.html"));
 | `addMetrics(M, Caption=, Labels=)` | A card of tiles from a struct (one per field) or a compact table (one row per set) |
 | `addKeyValue(names, values, Caption=)` | A two-column list |
 | `addNotShown(item, reason, Identifier=, Expected=)` | The muted line "Not shown (item): reason", recorded in `r.NotShown` |
-| `save(target, Format=, Resolution=, Overwrite=, PDFMode=)` | Writes the report (table above) |
+| `save(target, Format=, Overwrite=, PDFMode=, TargetKind=)` | Writes the report (table above) |
 
 A number that is not finite is written as "–" with the line
 "– = not available" under its table or card; the CSV evidence and the JSON

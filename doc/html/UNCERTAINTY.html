@@ -178,10 +178,13 @@ predictions for the calibration samples and their <code>RMSE</code>. Use
 wild bootstraps.</p>
 <h3 id="which-instrument-error-limits-the-model">Which instrument error limits the model?</h3>
 <p>`patworks.validation.propagateSpectralUncertainty(model, X, NoiseSD=...,
-ShiftSD=..., BaselineOffsetSD=..., MultiplicativeSD=...)` perturbs each
+ShiftSD=..., BaselineOffsetSD=..., BaselineSlopeSD=..., MultiplicativeSD=...)`
+perturbs each
 spectrum many times with the instrument errors you specify (detector noise,
 axis shift, baseline offset and tilt, gain), predicts every copy and reports
-the spread of the predictions. With <code>DecomposeVariance=true</code> (default) it also
+the spread of the predictions. The tilt is a straight line over the axis, from −1
+at the first to +1 at the last variable, times a random size with SD
+<code>BaselineSlopeSD</code>. With <code>DecomposeVariance=true</code> (default) it also
 simulates each error alone, which shows the one to improve first. It covers
 the instrument only; <code>bootstrapPLS</code> covers the choice of calibration samples.
 Per-row <code>Metadata</code> (one value per spectrum, such as a temperature or a
@@ -529,7 +532,8 @@ not touched), refitted the same way, and the (1 − <code>Confidence</code>)/2 a
 (1 + <code>Confidence</code>)/2 quantiles of each variance give the SD limits. They
 are approximate and conditional on the layout and on normality.
 <code>PrecisionByLevel=true</code> estimates precision per level instead of assuming
-constant variance.</p>
+constant variance: per reference value, and per <code>Level</code> label for rows without a
+reference value.</p>
 <p>A long assessment can be stopped: <code>InterruptFcn=fcn</code> is called as
 <code>stop = fcn(done, total)</code> before each condition (<code>done</code> 0) and after every
 bootstrap draw (<code>done</code> of <code>total</code> = <code>NumSimulations</code>), and when it returns

@@ -139,6 +139,14 @@ covariance.
 component X*w with w = X'*t* is not orthogonal to y, so it can remove a large
 part of the X–y covariance. Prefer `"wold"` or `"fearn"` when that matters.
 
+`OSC(Method="fearn")` stops with `patworks:preprocessing:ZeroNorm` when you ask
+for more components than the spectra have variation orthogonal to the response.
+
+With several responses `OPLSFilter` removes only variation that is orthogonal to
+every response (Trygg and Wold 2002), so the covariance of the spectra with each
+response is kept. The part predicted first follows the largest covariance: scale
+the responses yourself when their units differ much.
+
 ## Try recipes interactively
 
 <!-- not run -->
@@ -349,7 +357,12 @@ noise, plus the dark-current shot noise and quantization at that exposure).
   estimate, excluding cosmic-ray channels; `ReadVariance=` fixes the
   intercept from darks. Source flicker or drift makes the variance grow
   faster than linearly and biases the gain high; the result then carries
-  `Curvature` or `ScaleVariation` warnings.
+  `Curvature` or `ScaleVariation` warnings. With few acquisitions per group the
+  gain comes out too low and the read variance too high.
+  `Fit.LevelNoiseBiasBound` gives about the largest size of that bias (it is
+  smaller when part of the read variance is dark-current shot noise), and a
+  `LevelNoise` warning appears when it exceeds one standard error. More acquisitions per
+  group, or `ReadVariance` from darks, reduce it; more channels do not.
 
 ```matlab
 rng(7);
@@ -485,6 +498,14 @@ exported with `patworks.io.exportModel` / `exportBundle`; the results of the
 two solvers differ slightly, so refit and validate the whole pipeline when
 you change solver.
 
+Exported BEADS code differs from MATLAB by rounding, and more so for large
+spectral values: below 1e-12 for peaks near 1, but up to 1e-8 of the largest
+value at 4e5 counts. The default tolerances of `exportBundle` (1e-10) then fail
+although the code is right. For spectra in counts, divide the spectra (new ones
+too) and `Lambdas` by one constant that brings the peak height near 1. Or, for a
+model that ends with BEADS, set `AbsTol` to 1e-8 times the largest spectral value
+up to 2e4 counts, and to 1e-7 times it from there to 1e6.
+
 ## Matrix and path-length effects
 
 | Effect | Method | Needs at fit | Call |
@@ -618,6 +639,10 @@ the calibration spectra at fit and keeps it. `selectLambda(fitted, X)` shows
 the choice and the criterion curve. A numeric `Lambda` gives exactly the
 results of earlier versions. GCV tends to undersmooth when the noise is
 correlated (interpolated or already smoothed spectra): fix `Lambda` there.
+
+`SavGol` keeps full accuracy on long windows. A `PolyOrder` too high for double
+precision (some orders above 22) raises
+`patworks:preprocessing:InvalidPolynomialOrder`.
 
 ```matlab
 fitted = fit(patworks.preprocessing.WhittakerFilter(Lambda="gcv"), cal);

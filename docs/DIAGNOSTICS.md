@@ -105,7 +105,8 @@ one).
   predictions over the calibration rows (Cook-style prediction influence,
   normalised by the full model's design rank and residual MSE). It runs in
   parallel when available; `NJobs=1` runs it serially. Row-aligned training
-  data belong in `SampleMetadata` so that each deletion removes them too.
+  data belong in `SampleMetadata` so that each deletion removes them too. With
+  `fit(cooks, d)` on a `SpectralData` the SampleIDs go along by themselves.
 
 Undefined cases (zero residual variance, unit leverage, too few residual
 degrees of freedom) are NaN, not zero.
@@ -456,13 +457,15 @@ diagnostic scatter leaves such rows out and counts them in its subtitle.
 `patworks.inspector.PLSInspector(model, d)` and
 `patworks.inspector.PCAInspector(model, d)` build the inspector without
 opening figures; with matrices they take
-`(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`. The PLS inspector also gives
+`(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`. `PLSInspector` writes the response
+units of a `SpectralData` on its prediction and residual axes; with matrices give
+it `Metadata=struct('ResponseUnits', "% w/w")`. It also gives
 linked views of their own: `createLatentDiagnosticsPlot` (Q/T² by component count),
 `createCooksDistancePlot`, and `createInnerRelationsPlot`.
 `patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)` links a
 Q-versus-T² overview to the selected samples' spectra and contributions.
 `patworks.plotting.linkSelections({view1, view2, ...})` synchronises
-selection across views.
+selection across views, the influence explorer included.
 
 - Click selects a sample; Shift-click adds or removes it. The component
   dropdown or Left/Right keys change the LV count without refitting.

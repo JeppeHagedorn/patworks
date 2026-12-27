@@ -33,6 +33,23 @@ separately: they scale differently. The benchmark scripts in <code>tools/</code>
 <code>benchmarkFastPLS1.m</code>, <code>benchmarkPython.py</code> and others; see
 <a href="https://github.com/JeppeHagedorn/patworks/blob/main/tools/README.md">tools/README.md</a>) produce the table below and the
 benchmark records.</p>
+<h2 id="faster-since-version-120">Faster since version 1.2.0</h2>
+<table>
+<thead><tr><th>Function</th><th>Data</th><th>Time of 1.2.0 divided by time now</th></tr></thead>
+<tbody>
+<tr><td><code>regression.RobustPLS</code></td><td>200 × 2000, 10 components</td><td>75 (16 s to 0.2 s)</td></tr>
+<tr><td><code>monitoring.alignMeasurements</code>, causal</td><td>5000 scans, 40 assays</td><td>more than 30</td></tr>
+<tr><td><code>regression.bayesianCLS</code>: nonnegative / simplex / unconstrained</td><td>20 × 2000, 4 pure spectra</td><td>21 / 15 / 8</td></tr>
+<tr><td><code>preprocessing.OPLEC</code>, fit</td><td>5000 × 100, 3 components</td><td>15</td></tr>
+<tr><td><code>regression.CLS</code>: stepwise / stepwise nonnegative</td><td>500 × 1500, 6 library spectra</td><td>10 / 4.6</td></tr>
+<tr><td><code>modelSelection.screenPLS</code> with <code>BEADS</code></td><td>60 × 400, 5 folds</td><td>5.8</td></tr>
+<tr><td><code>preprocessing.VSN</code>, automatic tolerance</td><td>60 × 700</td><td>4.1</td></tr>
+</tbody>
+</table>
+<p>Median of three alternating rounds of the two versions on one CI machine, MATLAB
+R2026b, one thread (<code>benchmarkAuditSpeedups</code>). The gain depends on the size of the
+data: stepwise CLS with a library of 30 spectra gains only 1.2. The results are the
+same, except that <code>bayesianCLS</code> draws other random numbers.</p>
 <h2 id="batched-pls1-resampling">Batched PLS1 resampling</h2>
 <p>Several functions fit the same PLS model hundreds of times on different rows
 or responses: Monte Carlo subsets, bootstrap replicates, the folds of
@@ -90,9 +107,11 @@ retuned. They decide which route computes a result, not the result.</p>
 <li>One numeric response, double precision, and a <code>patworks.regression.PLS</code>
 with its default <code>Algorithm=1</code> and <code>MissingX=&quot;error&quot;</code>.</li>
 <li>No preprocessing that learns from the data ahead of the PLS. Row-wise
-steps without fitted state (SNV, Savitzky–Golay, fixed baselines, range
-selection) are allowed and are applied once to all rows. Filters across
-samples (<code>Dimension=1</code>) are not row-wise: they keep the per-fold fits.</li>
+steps without fitted state (SNV and the other row normalizers, smoothing and
+derivatives, baselines including <code>BEADS</code>, range selection) are allowed and are
+applied once to all rows. <code>WhittakerFilter</code> and <code>PSplineSmoother</code> count as
+row-wise with a numeric <code>Lambda</code> above 0; with <code>Lambda=&quot;gcv&quot;</code> or <code>&quot;cv&quot;</code> they
+keep the per-fold fits. So do filters across samples (<code>Dimension=1</code>).</li>
 <li>For <code>permutationTest</code> and <code>selectionStability</code>: the workflow made by
 <code>plsCVWorkflow</code> or <code>plsSelectionWorkflow</code>, passed directly and not wrapped
 in another function.</li>

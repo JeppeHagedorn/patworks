@@ -438,7 +438,10 @@ Each reader result has `X` (spectra by variables), `Metadata` (axis in
 `XAxis`, its name in `AxisLabel`, units in `XAxisUnits` such as `"nm"` or
 `"cm^-1"`, `SampleIDs`, header fields, the selected and
 available blocks), `SampleMetadata` (one row per spectrum: file, subfile,
-timestamps), `Rows`, `Columns`, `ExcludedVariables`, `Source` (engine, file,
+timestamps), `Rows`, `Columns`, `ExcludedVariables` (the columns that
+`importSpectra` or `readMRSpectra` removed because of missing values, their default
+`MissingVariables="exclude"`; always empty for `readSPC`, `readOPUS` and
+`readJCAMP`), `Source` (engine, file,
 size and SHA-256) and `Format`.
 
 A tidy table has one row per sample: a `SampleID` column, any sample
