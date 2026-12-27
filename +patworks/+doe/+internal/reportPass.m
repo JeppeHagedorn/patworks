@@ -12,7 +12,9 @@ function reportPass(progressFcn, start, numStarts, pass, phase)
     %   Errors: patworks:doe:SearchStopped when FCN returns true. There is no
     %   partial result: it would depend on the clock and could not be repeated
     %   from the settings of the search. patworks:doe:ProgressFcn when FCN
-    %   returns anything but one logical value.
+    %   returns a value that is not one logical value. A function without an
+    %   output raises MATLAB's own error; it is not caught here because that
+    %   would also hide errors inside FCN.
     %
     %   See also exchangeDesign, exchangeStructured, patworks.doe.design
     if isempty(progressFcn), return, end

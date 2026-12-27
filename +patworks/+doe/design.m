@@ -111,10 +111,13 @@ function plan=design(schema,options)
     %                       Start (number of the random start), NumStarts, Phase
     %                       ("d", or "i" for the second part of an "i-optimal"
     %                       search) and Pass (number of the pass in this phase).
-    %                       Return false to go on. true ends the call with the
-    %                       error patworks:doe:SearchStopped and no plan is made:
-    %                       a stopped search could not be repeated from its
-    %                       options. It does not change the plan. The other
+    %                       Return false to go on. F must return a value: a
+    %                       function without an output, such as
+    %                       @(info) disp(info.Pass), raises MATLAB's own error
+    %                       about too many output arguments. true ends the call
+    %                       with the error patworks:doe:SearchStopped and no plan
+    %                       is made: a stopped search could not be repeated from
+    %                       its options. F does not change the plan. The other
     %                       families ignore it (default none)
     %       MixturePoints - settings of each mixture group for "mixture" and
     %                       the optimal families. "lattice": fractions that are
