@@ -172,8 +172,166 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
             runs = patworks.doe.internal.plackettBurman(40);
             testCase.verifyEqual(largestAlias(runs(:, 1:38)), 24);
         end
+
+        % --- Plans from patworks.doe.design ---------------------------------
+        function definitivePlanDescribesItself(testCase)
+            plan = patworks.doe.design(factors(6), Family="definitive-screening", ...
+                Model="purequadratic", Randomize=false);
+            runs = patworks.doe.internal.definitiveScreening(6, 2, false(1, 6));
+            testCase.verifyEqual(plan.CodedRuns{:, :}, runs, AbsTol=1e-14);
+            testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom, 4);
+            details = plan.Provenance;
+            testCase.verifyEqual(details.Engine, "native:definitive-screening");
+            testCase.verifyEqual(details.Construction, ...
+                "Conference matrix of order 8, folded over, one center run");
+            testCase.verifyEqual(details.Screening, struct('Order', 8, 'SpareColumns', 2, ...
+                'MaxMainEffectCorrelation', 0, 'MaxQuadraticCorrelation', 4/21), AbsTol=1e-12);
+            % Without fake factors the plan has 13 runs for 13 terms.
+            plan = patworks.doe.design(factors(6), Family="definitive-screening", ...
+                Model="purequadratic", FakeFactors=0);
+            testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom, 0);
+            testCase.verifyTrue(plan.Diagnostics.IsFullRank);
+            testCase.verifyEqual(plan.Provenance.Screening.SpareColumns, 0);
+        end
+        function storedCorrelationsUseAllRuns(testCase)
+            % (2(m-2)-4(m-1)^2/N)/(2(m-1)-4(m-1)^2/N) for order m = 8, N runs.
+            centers = [2 4]; freedom = [6 8];
+            for k = 1:2
+                N = 17 + centers(k);
+                plan = patworks.doe.design(factors(6), Family="definitive-screening", ...
+                    Model="purequadratic", CenterPoints=centers(k));
+                testCase.verifyEqual(plan.Provenance.Screening.MaxQuadraticCorrelation, ...
+                    (12 - 196/N)/(14 - 196/N), AbsTol=1e-12);
+                testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom, freedom(k));
+            end
+        end
+        function linearPlanDiagnostics(testCase)
+            plan = patworks.doe.design(factors(6), Family="definitive-screening");
+            testCase.verifyEqual(plan.Diagnostics.LogDetInformation, log(17*14^6), RelTol=1e-12);
+            testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom, 10);
+        end
+        function twoLevelCategoricalFactors(testCase)
+            types = [repmat("continuous", 1, 5), "categorical"];
+            schema = factors(6, types, ["old", "new"]);
+            plan = patworks.doe.design(schema, Family="definitive-screening", ...
+                Model="purequadratic", Randomize=false);
+            testCase.verifyEqual(height(plan.PhysicalRuns), 18);
+            testCase.verifyEqual(string(plan.PhysicalRuns.X6(17:18)), ["new"; "old"]);
+            testCase.verifyEqual(plan.PhysicalRuns{17:18, 1:5}, zeros(2, 5));
+            testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom, 6);
+            testCase.verifyEqual(plan.Provenance.Construction, ...
+                "Conference matrix of order 8, folded over, two center runs with opposite labels");
+            screening = plan.Provenance.Screening;
+            testCase.verifyEqual(screening.MaxQuadraticCorrelation, 5/14, AbsTol=1e-12);
+            testCase.verifyEqual(screening.MaxMainEffectCorrelation, 2/sqrt(14*18), AbsTol=1e-12);
+
+            plan = patworks.doe.design(schema, Family="plackett-burman", Randomize=false);
+            runs = patworks.doe.internal.plackettBurman(8);
+            labels = ["old"; "new"];
+            testCase.verifyEqual(string(plan.PhysicalRuns.X6), labels((runs(:, 6) + 3)/2));
+            testCase.verifyEqual(plan.CodedRuns{:, 1:5}, runs(:, 1:5));
+
+            % One continuous factor: no pair of squares to correlate.
+            types(2:6) = "categorical";
+            plan = patworks.doe.design(factors(6, types, ["old", "new"]), ...
+                Family="definitive-screening");
+            testCase.verifyEqual(plan.Provenance.Screening.MaxQuadraticCorrelation, NaN);
+
+            three = factors(6, types, ["old", "new", "other"]);
+            for family = ["definitive-screening", "plackett-burman"]
+                testCase.verifyError(@() patworks.doe.design(three, Family=family), ...
+                    'patworks:doe:UnsupportedFamily', family);
+            end
+        end
+        function plackettBurmanSizeFollowsNumRuns(testCase)
+            numRuns = @(varargin) height(patworks.doe.design(factors(6), ...
+                Family="plackett-burman", varargin{:}).PhysicalRuns);
+            testCase.verifyEqual(numRuns(), 8);
+            testCase.verifyEqual(numRuns('NumRuns', 12), 12);
+            testCase.verifyEqual(numRuns('FoldOver', true), 16);
+            plan = patworks.doe.design(factors(6), Family="plackett-burman", NumRuns=14, ...
+                CenterPoints=2);
+            testCase.verifyEqual(plan.Provenance.Screening.BaseRuns, 12);
+            plan = patworks.doe.design(factors(6), Family="plackett-burman", NumRuns=24, ...
+                Replicates=2);
+            testCase.verifyEqual(plan.Provenance.Screening.BaseRuns, 12);
+            plan = patworks.doe.design(factors(6), Family="plackett-burman", NumRuns=24, ...
+                FoldOver=true, Randomize=false);
+            testCase.verifyEqual(plan.Provenance.Screening.BaseRuns, 12);
+            coded = plan.CodedRuns{:, :};
+            testCase.verifyEqual(coded(13:24, :), -coded(1:12, :));
+            for wrong = [2 6 10 52]
+                testCase.verifyError(@() numRuns('NumRuns', wrong), 'patworks:doe:RunBudget');
+            end
+            testCase.verifyError(@() numRuns('NumRuns', 20, 'FoldOver', true), ...
+                'patworks:doe:RunBudget');
+            % As many runs as factors leave no run for the mean.
+            testCase.verifyError(@() patworks.doe.design(factors(8), ...
+                Family="plackett-burman", NumRuns=8), 'patworks:doe:RunBudget');
+            plan = patworks.doe.design(factors(8), Family="plackett-burman");
+            testCase.verifyEqual(height(plan.PhysicalRuns), 12);
+            testCase.verifyEqual(plan.Provenance.Screening.SpareColumns, 3);
+        end
+        function aliasStatementNamesTheWorstCase(testCase)
+            clear = "Main effects are clear of two-factor interactions.";
+            full = "At least one main effect is fully aliased with a two-factor interaction.";
+            partly = "Main effects are partly aliased with two-factor interactions; " + ...
+                "the largest alias coefficient is 0.33.";
+            cases = {3, 8, false, 0, clear; 6, 8, false, 1, full; ...
+                6, 12, false, 1/3, partly; 6, 16, true, 0, clear; 1, 8, false, 0, clear};
+            for k = 1:size(cases, 1)
+                plan = patworks.doe.design(factors(cases{k, 1}), Family="plackett-burman", ...
+                    NumRuns=cases{k, 2}, FoldOver=cases{k, 3});
+                screening = plan.Provenance.Screening;
+                testCase.verifyEqual(screening.MaxAliasCoefficient, cases{k, 4}, ...
+                    AbsTol=1e-14);
+                testCase.verifyEqual(screening.AliasStatement, cases{k, 5});
+            end
+            testCase.verifyEqual(plan.Provenance.Construction, ...
+                "Plackett and Burman (1946), 8 runs");
+        end
+        function aliasMatrixAgreesWithTheStatement(testCase)
+            plan = patworks.doe.design(factors(6), Family="plackett-burman", NumRuns=12);
+            aliases = patworks.doe.aliasMatrix(plan);
+            testCase.verifyEqual(max(abs(aliases{:, :}), [], 'all'), ...
+                plan.Provenance.Screening.MaxAliasCoefficient, AbsTol=1e-12);
+            plan = patworks.doe.design(factors(6), Family="plackett-burman", FoldOver=true);
+            aliases = patworks.doe.aliasMatrix(plan);
+            testCase.verifyEqual(aliases{2:end, :}, zeros(6, 15), AbsTol=1e-12);
+        end
+        function unsupportedSizesAreRefused(testCase)
+            definitive = @(schema, varargin) patworks.doe.design(schema, ...
+                Family="definitive-screening", varargin{:});
+            unsupported = 'patworks:doe:UnsupportedFamily';
+            testCase.verifyError(@() definitive(factors(2)), unsupported);
+            testCase.verifyError(@() definitive(factors(49)), unsupported);
+            testCase.verifyError(@() definitive(factors(6), 'FakeFactors', 45), unsupported);
+            testCase.verifyError(@() definitive(factors(4, repmat("categorical", 1, 4), ...
+                ["a", "b"])), unsupported);
+            mixture = patworks.doe.FactorSchema(["A", "B", "C"], ...
+                Types=repmat("mixture", 1, 3));
+            testCase.verifyError(@() definitive(mixture), unsupported);
+            testCase.verifyError(@() patworks.doe.design(factors(48), ...
+                Family="plackett-burman"), unsupported);
+            testCase.verifyError(@() definitive(factors(6), 'NumRuns', 13), ...
+                'patworks:doe:RunBudget');
+            testCase.verifyError(@() definitive(factors(6), 'MaxCandidates', 16), ...
+                'patworks:doe:CandidateBudget');
+        end
     end
 end
+
+function schema = factors(count, types, labels)
+    % X1, X2, ... from -1 to 1; categorical ones have the given labels.
+    if nargin < 2, types = repmat("continuous", 1, count); end
+    bounds = repmat([-1 1], count, 1);
+    bounds(types == "categorical", :) = NaN;
+    levels = cell(1, count);
+    if nargin > 2, levels(types == "categorical") = {labels}; end
+    schema = patworks.doe.FactorSchema("X" + (1:count), Types=types, Bounds=bounds, ...
+        Levels=levels);
+end
+
 function largest = largestAlias(runs)
     % Largest |x_j'*(x_k.*x_l)| over factors j and pairs k < l. For j = k the
     % product is x_l, whose sum is 0.

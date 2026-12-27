@@ -1,5 +1,5 @@
 function plan=design(schema,options)
-    %design - Plan experiments (factorial, composite, Box-Behnken, LHS, mixture, D/I-optimal)
+    %design - Plan experiments (factorial, screening, response surface, mixture, optimal)
     %   PLAN = patworks.doe.design(SCHEMA, Family=F) generates the runs of a
     %   designed experiment for the factors in the FactorSchema SCHEMA and
     %   returns them with stable run IDs and a randomized execution order. Use
@@ -10,22 +10,33 @@ function plan=design(schema,options)
     %       SCHEMA - patworks.doe.FactorSchema
     %
     %   Options:
-    %       Family        - "full-factorial" (default; numeric Levels or the
-    %                       two bounds, crossed with all category labels),
-    %                       "latin-hypercube" (continuous factors, needs
-    %                       NumRuns), "mixture" (simplex lattice per mixture
-    %                       group), "fractional-factorial" (two levels,
-    %                       needs Generators), "central-composite" (inside
-    %                       the bounds, see CompositeType; 2 or more
-    %                       factors), "box-behnken" (3 or more factors; add
-    %                       CenterPoints for a quadratic model), "d-optimal"
-    %                       (the runs that estimate the model terms best) or
-    %                       "i-optimal" (the runs with the lowest prediction
-    %                       variance, averaged over the feasible region); both
-    %                       optimal families need NumRuns
+    %       Family        - how the runs are chosen (default "full-factorial"):
+    %                       "full-factorial": numeric Levels or the two bounds,
+    %                         crossed with all category labels
+    %                       "plackett-burman": two levels in 8, 12, ..., 48
+    %                         runs for up to 47 factors; finds main effects
+    %                       "definitive-screening": three levels in about twice
+    %                         as many runs as factors, 3 to 50 factors; finds
+    %                         main effects and curvature
+    %                       "fractional-factorial": two levels, needs
+    %                         Generators
+    %                       "central-composite": inside the bounds, see
+    %                         CompositeType; 2 or more factors
+    %                       "box-behnken": 3 or more factors; add CenterPoints
+    %                         for a quadratic model
+    %                       "mixture": the settings of each mixture group, see
+    %                         MixturePoints, crossed with the other factors
+    %                       "latin-hypercube": spreads NumRuns runs over the
+    %                         ranges of continuous factors
+    %                       "d-optimal": the NumRuns runs that estimate the
+    %                         model terms best
+    %                       "i-optimal": the NumRuns runs with the lowest
+    %                         prediction variance, averaged over the feasible
+    %                         region
     %       NumRuns       - total number of runs, including ForcedRuns,
     %                       replicates and CenterPoints (default [] = the size
-    %                       the family gives; a fixed-size family must match)
+    %                       the family gives; a fixed-size family must match).
+    %                       "plackett-burman" takes the size that is left
     %       Replicates    - repeat the generated runs K times (default 1);
     %                       forced and center runs are not repeated
     %       CenterPoints  - number of center runs added (default 0)
@@ -46,21 +57,47 @@ function plan=design(schema,options)
     %                       them, and Diagnostics reports it there for every
     %                       family. A repeated row counts as often as it is
     %                       listed; at most MaxCandidates rows
-    %       Model         - "linear" (default), "interactions" or "quadratic":
-    %                       the model used for the optimal families and the
+    %       Model         - "linear" (default), "interactions", "quadratic" or
+    %                       "purequadratic" (linear terms and squares): the
+    %                       model used for the optimal families and the
     %                       diagnostics
     %       Terms         - explicit exponent matrix over the basis (see
     %                       modelMatrix) instead of Model
     %       Candidates    - table of physical candidate runs for the optimal
     %                       families (default: 3 levels per continuous factor
-    %                       crossed with category levels and mixture lattices)
+    %                       crossed with category levels and the settings of
+    %                       MixturePoints)
     %       AvoidDuplicates - optimal families: pick each setting at most once,
     %                       and none that is already in the forced or center
     %                       runs (default true)
-    %       NumStarts     - optimal families: random starts of the search
-    %                       (default 10); more starts can find a better plan
-    %       MixtureDegree - simplex-lattice resolution (default 3)
-    %       Generators    - fractional-factorial generators, one word per
+    %       NumStarts     - optimal families and maximin hypercubes: random
+    %                       starts of the search (default 10); more starts can
+    %                       find a better plan
+    %       MixturePoints - settings of each mixture group for "mixture" and
+    %                       the optimal families. "lattice": fractions that are
+    %                       multiples of 1/MixtureDegree, inside the bounds.
+    %                       "vertices": the corners of the bounded region, the
+    %                       centroids of its edges and two-dimensional faces,
+    %                       and the overall centroid (at most 14 parts).
+    %                       "simplex-centroid": all equal blends of one, two,
+    %                       ... parts, when no upper bound cuts the simplex.
+    %                       "auto" (default): the lattice for "mixture"; for
+    %                       the optimal families the vertices of groups with
+    %                       bounds, and the lattice for free parts or when
+    %                       MixtureDegree is given
+    %       MixtureDegree - resolution of the simplex lattice (default [] = 3)
+    %       FakeFactors   - "definitive-screening": columns left free in the
+    %                       construction (default [] = 2). They give degrees of
+    %                       freedom for the error next to linear terms and
+    %                       squares; 0 gives the smallest plan
+    %       FoldOver      - "plackett-burman": also run every setting with all
+    %                       factors reversed (default false). It doubles the
+    %                       runs and clears main effects of two-factor
+    %                       interactions
+    %       HypercubeCriterion - "latin-hypercube": "random" (default) or
+    %                       "maximin", which spreads the runs so that the
+    %                       closest two are far apart (up to 300 runs)
+    %       Generators    - "fractional-factorial": generators, one word per
     %                       factor, e.g. "a b ab": letters name the base
     %                       factors (a-z, then A-Z), a word is the product of
     %                       its letters, a leading "-" changes its sign
@@ -88,8 +125,10 @@ function plan=design(schema,options)
     %                       for a fractional factorial also Confounding
     %                       (table: alias chain of every main effect and
     %                       two-factor interaction), DefiningRelation and
-    %                       Resolution; for an optimal plan also Search (see
-    %                       Notes)
+    %                       Resolution; for an optimal plan Search, for
+    %                       "plackett-burman" and "definitive-screening"
+    %                       Screening, for mixtures MixturePoints and for a
+    %                       maximin hypercube MinDistance (see Notes)
     %
     %   Notes:
     %       ConstraintFcn can remove factorial corners and destroy balance;
@@ -115,6 +154,36 @@ function plan=design(schema,options)
     %       patworks:doe:PredictionRegion says when the region could only be
     %       described by discrete settings, or spans fewer terms than the model.
     %
+    %       Screening families, fractional factorials included, take continuous
+    %       factors and categorical factors with two labels. A
+    %       definitive-screening plan keeps main effects clear of all squares
+    %       and two-factor interactions. Fit it with Model="purequadratic";
+    %       "quadratic" can be fitted for few factors only. Its
+    %       Provenance.Screening holds the Order of the construction, the
+    %       SpareColumns and the largest correlations between factors and
+    %       between squares, over all runs of the plan. For "plackett-burman"
+    %       it holds BaseRuns, FoldOver, SpareColumns, MaxAliasCoefficient (the
+    %       largest share of a two-factor interaction in a main effect, over
+    %       the generated runs) and AliasStatement, the same in words.
+    %       aliasMatrix gives the full table and designPower the effects a plan
+    %       can detect.
+    %
+    %       The "auto" vertices leave out face centroids, then edge centroids,
+    %       when the candidates would exceed MaxCandidates. When a ConstraintFcn
+    %       or the model rules them out, the lattice is used.
+    %       Provenance.MixturePoints says what each mixture group got:
+    %       "lattice", "simplex-centroid", "vertices", "vertices+edges" or
+    %       "vertices+edges+faces". ConstraintFcn removes settings; it adds none
+    %       on its own boundary.
+    %
+    %       MinDistance is the smallest distance between two generated runs on
+    %       the coded scale. A maximin hypercube of more than 100 runs can take
+    %       a minute.
+    %
+    %       FoldOver, FakeFactors, HypercubeCriterion="maximin" and
+    %       MixturePoints raise patworks:doe:FamilyOption with a family that
+    %       does not use them.
+    %
     %       Fractional-factorial, central-composite and Box-Behnken rows are in
     %       standard order with the first factor changing slowest. A
     %       Box-Behnken plan, and an inscribed composite with 2 or 4 factors,
@@ -129,8 +198,26 @@ function plan=design(schema,options)
     %         three methods for selecting values of input variables in the
     %         analysis of output from a computer code. Technometrics 21, 239-245
     %         (Latin hypercube).
+    %       Johnson, M.E., Moore, L.M. and Ylvisaker, D. (1990). Minimax and
+    %         maximin distance designs. J. Stat. Planning and Inference 26,
+    %         131-148.
+    %       Morris, M.D. and Mitchell, T.J. (1995). Exploratory designs for
+    %         computational experiments. J. Stat. Planning and Inference 43,
+    %         381-402 (maximin search).
     %       Scheffe, H. (1958). Experiments with mixtures. J. R. Stat. Soc. B
     %         20, 344-360 (simplex lattice).
+    %       Scheffe, H. (1963). The simplex-centroid design for experiments with
+    %         mixtures. J. R. Stat. Soc. B 25, 235-263.
+    %       McLean, R.A. and Anderson, V.L. (1966). Extreme vertices design of
+    %         mixture experiments. Technometrics 8, 447-454.
+    %       Plackett, R.L. and Burman, J.P. (1946). The design of optimum
+    %         multifactorial experiments. Biometrika 33, 305-325.
+    %       Jones, B. and Nachtsheim, C.J. (2011). A class of three-level
+    %         designs for definitive screening in the presence of second-order
+    %         effects. J. Quality Technology 43, 1-15.
+    %       Jones, B. and Nachtsheim, C.J. (2013). Definitive screening designs
+    %         with added two-level categorical factors. J. Quality Technology
+    %         45, 121-129.
     %       Finney, D.J. (1945). The fractional replication of factorial
     %         arrangements. Annals of Eugenics 12, 291-301.
     %       Box, G.E.P. and Hunter, J.S. (1961). The 2^(k-p) fractional
@@ -160,12 +247,18 @@ function plan=design(schema,options)
     %       sheet = patworks.doe.planRunSheet(plan)
     %       patworks.plot.designSpace(plan);
     %
-    %   See also FactorSchema, planRunSheet, diagnostics, fitResponseSurface, patworks.plot.designSpace
+    %       % Six factors in 17 runs, main effects and curvature
+    %       factors = patworks.doe.FactorSchema("X" + (1:6));
+    %       plan = patworks.doe.design(factors, Family="definitive-screening", Model="purequadratic");
+    %       plan.Diagnostics.ResidualDegreesOfFreedom
+    %
+    %   See also FactorSchema, planRunSheet, diagnostics, aliasMatrix, designPower, fitResponseSurface, patworks.plot.designSpace
     arguments
         schema (1,1) patworks.doe.FactorSchema
         options.Family {mustBeTextScalar,mustBeMember(options.Family, ...
-            ["full-factorial","fractional-factorial","central-composite", ...
-            "box-behnken","latin-hypercube","d-optimal","i-optimal","mixture"])} = "full-factorial"
+            ["full-factorial","fractional-factorial","plackett-burman", ...
+            "definitive-screening","central-composite","box-behnken", ...
+            "latin-hypercube","d-optimal","i-optimal","mixture"])} = "full-factorial"
         options.NumRuns = []
         options.Replicates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 1
         options.CenterPoints (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative} = 0
@@ -173,11 +266,18 @@ function plan=design(schema,options)
         options.Candidates {mustBeA(options.Candidates,'table')} = table()
         options.ConstraintFcn = []
         options.PredictionRuns {mustBeA(options.PredictionRuns,'table')} = table()
-        options.Model {mustBeTextScalar,mustBeMember(options.Model,["linear","interactions","quadratic"])} = "linear"
+        options.Model {mustBeTextScalar,mustBeMember(options.Model, ...
+            ["linear","interactions","quadratic","purequadratic"])} = "linear"
         options.Terms = []
         options.Generators {mustBeTextScalar} = ""
         options.CompositeType {mustBeTextScalar,mustBeMember(options.CompositeType,["faced","inscribed"])} = "faced"
-        options.MixtureDegree (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 3
+        options.MixturePoints {mustBeTextScalar,mustBeMember(options.MixturePoints, ...
+            ["auto","lattice","simplex-centroid","vertices"])} = "auto"
+        options.MixtureDegree {mustBeWholeOrEmpty(options.MixtureDegree,1)} = []
+        options.FakeFactors {mustBeWholeOrEmpty(options.FakeFactors,0)} = []
+        options.FoldOver (1,1) {mustBeA(options.FoldOver,'logical')} = false
+        options.HypercubeCriterion {mustBeTextScalar,mustBeMember(options.HypercubeCriterion, ...
+            ["random","maximin"])} = "random"
         options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
         options.AvoidDuplicates (1,1) {mustBeA(options.AvoidDuplicates,'logical')} = true
         options.MaxCandidates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 50000
@@ -186,7 +286,7 @@ function plan=design(schema,options)
         options.HardToChange = strings(1,0)
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
     end
-    family=string(options.Family); p=numel(schema.Names);
+    family=string(options.Family);
     optimal=any(family==["d-optimal","i-optimal"]);
     budget=options.NumRuns;
     if ~isempty(budget) && (~isnumeric(budget) || ~isreal(budget) || ...
@@ -199,88 +299,64 @@ function plan=design(schema,options)
     if ~optimal && ~isempty(options.Candidates)
         error('patworks:doe:Candidates','Candidates is supported only for d-optimal and i-optimal designs.');
     end
+    checkFamilyOptions(family,schema,options);
+    points=string(options.MixturePoints);
+    if points=="auto" && (family=="mixture" || ~isempty(options.MixtureDegree))
+        points="lattice";                % an explicit degree asks for the lattice
+    end
+    degree=valueOr(options.MixtureDegree,3); fake=valueOr(options.FakeFactors,2);
+    limit=double(options.MaxCandidates);
     stream=RandStream('mt19937ar','Seed',double(options.Seed));
     forced=physicalRuns(schema,options.ForcedRuns);
     center=centerRuns(schema,double(options.CenterPoints));
     checkFixed(options.ConstraintFcn,[forced;center]);
     predictionRuns=physicalRuns(schema,options.PredictionRuns);
-    checkPrediction(options.ConstraintFcn,predictionRuns,double(options.MaxCandidates));
+    checkPrediction(options.ConstraintFcn,predictionRuns,limit);
     % What defines the prediction region: name-value arguments of
     % predictionRegion, stored in the plan so that diagnostics repeats them.
     definition=struct('ConstraintFcn',{options.ConstraintFcn}, ...
-        'PredictionRuns',predictionRuns,'MixtureDegree',double(options.MixtureDegree), ...
+        'PredictionRuns',predictionRuns,'MixtureDegree',degree, ...
         'FallbackRuns',emptyRuns(schema));
     replicates=double(options.Replicates);
+    requested=[];                        % runs the family may give, before replicates
+    if ~isempty(budget)
+        requested=(double(budget)-height(forced)-height(center))/replicates;
+    end
     details=struct();                    % provenance only this family has
     if optimal
         if isempty(budget)
             error('patworks:doe:RunBudget','Optimal designs require a total NumRuns.');
         end
-        additional=(double(budget)-height(forced)-height(center))/replicates;
-        if additional<0 || additional~=fix(additional)
+        if requested<0 || requested~=fix(requested)
             error('patworks:doe:RunBudget','Budget cannot accommodate forced, replicated and center runs.');
         end
-        candidates=options.Candidates;
-        if isempty(candidates)
-            candidates=gridRuns(schema,double(options.MixtureDegree),true,double(options.MaxCandidates));
-        else
-            candidates=physicalRuns(schema,candidates);
-            if height(candidates)>options.MaxCandidates
-                error('patworks:doe:CandidateBudget','Explicit candidate count exceeds MaxCandidates.');
-            end
-        end
-        original=(1:height(candidates)).';
-        mask=feasible(options.ConstraintFcn,candidates);
-        removed=sum(~mask); candidates=candidates(mask,:); original=original(mask);
-        if isempty(candidates) && additional>0
-            error('patworks:doe:NoFeasibleRuns','No feasible candidate settings remain.');
-        end
-        coded=schema.encode(candidates);
-        [~,uniqueRows]=unique(coded{:,:},'rows','stable');
-        candidates=candidates(uniqueRows,:); original=original(uniqueRows);
-        feasibleCandidates=candidates;
         fixed=[forced;center];
-        [candidateMatrix,modelInfo]=patworks.doe.modelMatrix(schema,candidates, ...
-            Model=options.Model,Terms=options.Terms);
-        fixedMatrix=patworks.doe.modelMatrix(schema,fixed, ...
-            Model=options.Model,Terms=modelInfo.Terms);
-        q=size(candidateMatrix,2);
-        [termRank,tolerance]=patworks.doe.internal.modelRank([candidateMatrix;fixedMatrix],schema);
-        if termRank<q
-            error('patworks:doe:RankDeficient','Feasible candidates cannot identify the stated model terms.');
-        end
+        candidates=optimalCandidates(schema,options,points,degree,fixed,requested);
+        q=size(candidates.Matrix,2);
         if double(budget)<q
             error('patworks:doe:RunBudget','Total runs cannot be fewer than model terms.');
         end
-        if additional>0 && additional+patworks.doe.internal.modelRank(fixedMatrix,schema)<q
+        if requested>0 && requested+patworks.doe.internal.modelRank(candidates.FixedMatrix,schema)<q
             error('patworks:doe:RankDeficient', ...
                 ['%d distinct design settings and %d fixed runs cannot estimate %d model terms; ' ...
-                'lower Replicates or raise NumRuns.'],additional,height(fixed),q);
+                'lower Replicates or raise NumRuns.'],requested,height(fixed),q);
         end
-        if options.AvoidDuplicates && ~isempty(fixed)
-            candidateCodes=schema.encode(candidates); fixedCodes=schema.encode(fixed);
-            keep=~ismember(candidateCodes{:,:},fixedCodes{:,:},'rows');
-            candidates=candidates(keep,:); candidateMatrix=candidateMatrix(keep,:);
-            original=original(keep);
-        end
-        candidateCount=height(candidates);
-        if options.AvoidDuplicates && additional>candidateCount
-            error('patworks:doe:RunBudget','Not enough unique feasible candidates for the requested runs.');
-        end
-        [region,definition]=describeRegion(schema,modelInfo,definition,feasibleCandidates);
+        candidateCount=height(candidates.Runs); removed=candidates.RejectedCount;
+        if ~isempty(candidates.MixturePoints), details.MixturePoints=candidates.MixturePoints; end
+        [region,definition]=describeRegion(schema,candidates.ModelInfo,definition,candidates.Feasible);
         candidateIndices=[];
-        if additional==0
+        if requested==0
             base=emptyRuns(schema);
             engine="native:fixed-runs";
         else
             criterion=extractBefore(family,2);      % "d" or "i"
-            [selected,info]=patworks.doe.internal.exchangeDesign(candidateMatrix,additional, ...
-                FixedRows=fixedMatrix/sqrt(replicates),Criterion=criterion, ...
+            [selected,info]=patworks.doe.internal.exchangeDesign(candidates.Matrix,requested, ...
+                FixedRows=candidates.FixedMatrix/sqrt(replicates),Criterion=criterion, ...
                 RegionRows=region.Rows,Moments=region.Moments, ...
                 AvoidDuplicates=options.AvoidDuplicates,NumStarts=double(options.NumStarts), ...
-                Stream=stream,RankTolerance=tolerance);
+                Stream=stream,RankTolerance=candidates.RankTolerance);
             if criterion=="i", checkRegion(region,q); end
-            base=candidates(selected,:); candidateIndices=original(selected);
+            base=candidates.Runs(selected,:); candidateIndices=candidates.Index(selected);
             engine="native:modified-fedorov";
             details.Search=searchRecord(info);
         end
@@ -291,74 +367,30 @@ function plan=design(schema,options)
                 if any(schema.Types=="mixture")
                     error('patworks:doe:UnsupportedFamily','Use mixture, d-optimal or i-optimal for compositional factors.');
                 end
-                base=gridRuns(schema,double(options.MixtureDegree),false,double(options.MaxCandidates));
+                base=gridRuns(schema,degree,false,limit,"lattice");
             case "mixture"
                 if ~any(schema.Types=="mixture")
                     error('patworks:doe:UnsupportedFamily','A mixture design requires mixture factors.');
                 end
-                base=gridRuns(schema,double(options.MixtureDegree),false,double(options.MaxCandidates));
+                [base,details.MixturePoints]=gridRuns(schema,degree,false,limit,points);
             case "latin-hypercube"
-                continuousOnly(schema);
-                if isempty(budget)
-                    error('patworks:doe:RunBudget','Latin hypercube planning requires a total NumRuns.');
-                end
-                count=(double(budget)-height(forced)-height(center))/replicates;
-                if count<1 || count~=fix(count)
-                    error('patworks:doe:RunBudget','The LHS budget must accommodate the fixed and replicated rows.');
-                end
-                if count>options.MaxCandidates
-                    error('patworks:doe:CandidateBudget','LHS count exceeds MaxCandidates.');
-                end
-                values=zeros(count,p);
-                for k=1:p
-                    values(:,k)=2*((randperm(stream,count).'-1+rand(stream,count,1))/count)-1;
-                end
-                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+                if options.HypercubeCriterion=="maximin", engine="native:maximin-latin-hypercube"; end
+                [base,details]=hypercubeRuns(schema,requested,options,stream);
+            case "plackett-burman"
+                engine="native:plackett-burman";
+                [base,details]=plackettBurmanRuns(schema,requested,options.FoldOver,limit);
+            case "definitive-screening"
+                engine="native:definitive-screening";
+                [base,details]=definitiveRuns(schema,fake,limit);
             case "fractional-factorial"
-                continuousOnly(schema);
-                generators=patworks.doe.internal.parseGenerators(options.Generators);
-                checkCount(generators.NumRuns,double(options.MaxCandidates));
-                if numel(generators.Signs)~=p
-                    error('patworks:doe:Generators', ...
-                        'Generators has %d words but the schema has %d factors; give one word per factor.', ...
-                        numel(generators.Signs),p);
-                end
-                values=patworks.doe.internal.fractionalFactorial(generators);
-                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
                 engine="native:fractional-factorial";
-                details=fractionDetails(generators,schema.Names);
+                [base,details]=fractionRuns(schema,options.Generators,limit);
             case "central-composite"
-                continuousOnly(schema);
-                if p<2
-                    error('patworks:doe:UnsupportedFamily', ...
-                        'A central composite design needs two or more continuous factors.');
-                end
-                checkCount(2^p+2*p,double(options.MaxCandidates));
-                type=string(options.CompositeType);
-                values=patworks.doe.internal.centralComposite(p,type);
-                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
-                engine="native:central-composite:"+type;
-                placement="face centered";
-                if type=="inscribed"
-                    placement=sprintf("inscribed (cube at +-%.4g, rotatable)",2^(-p/4));
-                end
-                details.Construction=sprintf("2^%d factorial and %d axial points, %s",p,2*p,placement);
+                engine="native:central-composite:"+string(options.CompositeType);
+                [base,details]=compositeRuns(schema,string(options.CompositeType),limit);
             case "box-behnken"
-                continuousOnly(schema);
-                if p<3
-                    error('patworks:doe:UnsupportedFamily', ...
-                        'A Box-Behnken design needs three or more continuous factors.');
-                end
-                if p>16      % no table above 16 factors: count the pairs before listing them
-                    checkCount(2*p*(p-1),double(options.MaxCandidates));
-                end
-                [pattern,halfFraction,construction]=patworks.doe.internal.boxBehnkenBlocks(p);
-                checkCount(size(pattern,1)*2^(size(pattern,2)-double(halfFraction)), ...
-                    double(options.MaxCandidates));
-                values=patworks.doe.internal.boxBehnken(p);
-                base=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
                 engine="native:box-behnken";
-                details.Construction=construction;
+                [base,details]=boxBehnkenRuns(schema,limit);
         end
         candidateCount=height(base); mask=feasible(options.ConstraintFcn,base);
         removed=sum(~mask); base=base(mask,:);
@@ -372,6 +404,9 @@ function plan=design(schema,options)
         error('patworks:doe:RunBudget','Feasible design size differs from the explicit total budget.');
     end
     codes=schema.encode(physical);
+    if family=="definitive-screening"
+        details.Screening=addCorrelations(details.Screening,codes{:,:},schema.Types=="continuous");
+    end
     runTypes=[repmat("forced",height(forced),1); ...
         repmat("design",height(base)*replicates,1);repmat("center",height(center),1)];
     [~,~,replicateGroup]=unique(codes{:,:},'rows');
@@ -416,8 +451,11 @@ function plan=design(schema,options)
         'RandomizationScope',"Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted");
     provenance.AlgorithmSettings=struct('Generators',string(options.Generators), ...
         'CompositeType',string(options.CompositeType), ...
-        'MixtureDegree',double(options.MixtureDegree),'NumTries',double(options.NumStarts),'NumStarts',double(options.NumStarts), ...
-        'AvoidDuplicates',options.AvoidDuplicates,'MaxCandidates',double(options.MaxCandidates));
+        'MixturePoints',string(options.MixturePoints),'MixtureDegree',degree, ...
+        'FakeFactors',fake,'FoldOver',options.FoldOver, ...
+        'HypercubeCriterion',string(options.HypercubeCriterion), ...
+        'NumTries',double(options.NumStarts),'NumStarts',double(options.NumStarts), ...
+        'AvoidDuplicates',options.AvoidDuplicates,'MaxCandidates',limit);
     provenance.ConstraintFunction="";
     if ~isempty(options.ConstraintFcn)
         provenance.ConstraintFunction=string(func2str(options.ConstraintFcn));
@@ -463,16 +501,286 @@ function runs=centerRuns(schema,count)
         VariableNames=cellstr(schema.Names)));
 end
 
-function runs=gridRuns(schema,degree,threeLevels,limit)
-    [runs,~,status]=patworks.doe.internal.candidateGrid(schema,degree,threeLevels,limit);
+function runs=decodeRuns(schema,values)
+    % Physical runs of coded settings; -1 and +1 are the labels of a category.
+    category=schema.Types=="categorical";
+    values(:,category)=(values(:,category)+3)/2;
+    runs=schema.decode(array2table(values,VariableNames=cellstr(schema.Names)));
+end
+
+function mustBeWholeOrEmpty(value,lowest)
+    %mustBeWholeOrEmpty - [] or one integer of at least LOWEST
+    if isempty(value), return; end
+    mustBeNumeric(value); mustBeReal(value); mustBeScalarOrEmpty(value);
+    mustBeFinite(value); mustBeInteger(value); mustBeGreaterThanOrEqual(value,lowest);
+end
+
+function value=valueOr(value,default)
+    if isempty(value), value=default; end
+    value=double(value);
+end
+
+function checkFamilyOptions(family,schema,options)
+    % An option that would change nothing is refused, not ignored.
+    if options.FoldOver && family~="plackett-burman"
+        error('patworks:doe:FamilyOption','FoldOver applies to Family="plackett-burman" only.');
+    end
+    if ~isempty(options.FakeFactors) && family~="definitive-screening"
+        error('patworks:doe:FamilyOption','FakeFactors applies to Family="definitive-screening" only.');
+    end
+    if options.HypercubeCriterion=="maximin" && family~="latin-hypercube"
+        error('patworks:doe:FamilyOption', ...
+            'HypercubeCriterion="maximin" applies to Family="latin-hypercube" only.');
+    end
+    if options.MixturePoints~="auto" && (~any(family==["mixture","d-optimal","i-optimal"]) || ...
+            ~any(schema.Types=="mixture") || ~isempty(options.Candidates))
+        error('patworks:doe:FamilyOption', ...
+            ['MixturePoints applies to "mixture", "d-optimal" and "i-optimal" designs with ' ...
+            'mixture factors and without Candidates.']);
+    end
+end
+
+function candidates=optimalCandidates(schema,options,points,degree,fixed,additional)
+    % Candidates of an optimal design. When "auto" chose the vertices of a
+    % bounded mixture and they cannot be used, the lattice is tried, so that
+    % the vertices never make a call fail.
+    mixture=schema.Types=="mixture";
+    bounded=any(schema.Bounds(mixture,:)~=[0 1],'all');
+    if points~="auto" || ~bounded || ~isempty(options.Candidates)
+        candidates=candidateSet(schema,options,points,degree,fixed,additional);
+        return
+    end
+    try
+        candidates=candidateSet(schema,options,"auto",degree,fixed,additional);
+    catch problem
+        try
+            candidates=candidateSet(schema,options,"lattice",degree,fixed,additional);
+        catch
+            rethrow(problem);
+        end
+    end
+end
+
+function candidates=candidateSet(schema,options,points,degree,fixed,additional)
+    % The different feasible candidates and what the search needs to know of
+    % them. An error says why they cannot be used.
+    limit=double(options.MaxCandidates); used=strings(1,0);
+    if isempty(options.Candidates)
+        [runs,used]=gridRuns(schema,degree,true,limit,points);
+    else
+        runs=physicalRuns(schema,options.Candidates);
+        if height(runs)>limit
+            error('patworks:doe:CandidateBudget','Explicit candidate count exceeds MaxCandidates.');
+        end
+    end
+    index=(1:height(runs)).';
+    mask=feasible(options.ConstraintFcn,runs);
+    runs=runs(mask,:); index=index(mask);
+    if isempty(runs) && additional>0
+        error('patworks:doe:NoFeasibleRuns','No feasible candidate settings remain.');
+    end
+    coded=schema.encode(runs);
+    [~,uniqueRows]=unique(coded{:,:},'rows','stable');
+    runs=runs(uniqueRows,:); index=index(uniqueRows);
+    [matrix,modelInfo]=patworks.doe.modelMatrix(schema,runs, ...
+        Model=options.Model,Terms=options.Terms);
+    fixedMatrix=patworks.doe.modelMatrix(schema,fixed, ...
+        Model=options.Model,Terms=modelInfo.Terms);
+    [termRank,tolerance]=patworks.doe.internal.modelRank([matrix;fixedMatrix],schema);
+    if termRank<size(matrix,2)
+        error('patworks:doe:RankDeficient','Feasible candidates cannot identify the stated model terms.');
+    end
+    keep=true(height(runs),1);
+    if options.AvoidDuplicates && ~isempty(fixed)
+        candidateCodes=schema.encode(runs); fixedCodes=schema.encode(fixed);
+        keep=~ismember(candidateCodes{:,:},fixedCodes{:,:},'rows');
+    end
+    if options.AvoidDuplicates && additional>nnz(keep)
+        error('patworks:doe:RunBudget','Not enough unique feasible candidates for the requested runs.');
+    end
+    candidates=struct('Runs',runs(keep,:),'Index',index(keep),'Matrix',matrix(keep,:), ...
+        'FixedMatrix',fixedMatrix,'ModelInfo',modelInfo,'RankTolerance',tolerance, ...
+        'Feasible',runs,'RejectedCount',nnz(~mask),'MixturePoints',used);
+end
+
+function [runs,used]=gridRuns(schema,degree,threeLevels,limit,points)
+    % USED says which settings every mixture group got (see candidateGrid).
+    [runs,count,status,used]=patworks.doe.internal.candidateGrid( ...
+        schema,degree,threeLevels,limit,points);
     switch status
         case "empty"
-            error('patworks:doe:NoFeasibleRuns','The selected mixture lattice has no feasible settings.');
+            error('patworks:doe:NoFeasibleRuns', ...
+                ['The selected mixture lattice has no feasible settings. ' ...
+                'Try MixturePoints="vertices".']);
+        case "not-a-simplex"
+            error('patworks:doe:MixtureBounds', ...
+                'Upper bounds cut this simplex; use MixturePoints="vertices".');
         case "lattice-too-large"
             error('patworks:doe:CandidateBudget','Mixture lattice exceeds MaxCandidates.');
         case "too-large"
+            if isnan(count)
+                error('patworks:doe:CandidateBudget', ...
+                    ['The vertices of a mixture group cannot be listed: it has more than 14 ' ...
+                    'parts, or they exceed MaxCandidates.']);
+            end
             error('patworks:doe:CandidateBudget','Cartesian candidate grid exceeds MaxCandidates.');
     end
+end
+
+function [runs,details]=hypercubeRuns(schema,count,options,stream)
+    continuousOnly(schema);
+    if isempty(count)
+        error('patworks:doe:RunBudget','Latin hypercube planning requires a total NumRuns.');
+    end
+    if count<1 || count~=fix(count)
+        error('patworks:doe:RunBudget','The LHS budget must accommodate the fixed and replicated rows.');
+    end
+    if count>options.MaxCandidates
+        error('patworks:doe:CandidateBudget','LHS count exceeds MaxCandidates.');
+    end
+    p=numel(schema.Names); details=struct();
+    if options.HypercubeCriterion=="maximin"
+        [values,found]=patworks.doe.internal.maximinLatinHypercube( ...
+            count,p,stream,double(options.NumStarts));
+        details.MinDistance=found.MinDistance;
+    else
+        values=zeros(count,p);
+        for k=1:p
+            values(:,k)=2*((randperm(stream,count).'-1+rand(stream,count,1))/count)-1;
+        end
+    end
+    runs=decodeRuns(schema,values);
+end
+
+function [runs,details]=plackettBurmanRuns(schema,count,foldOver,limit)
+    twoLevelFactors(schema);
+    p=numel(schema.Names); sizes=8:4:48; copies=1+double(foldOver);
+    if p>47
+        error('patworks:doe:UnsupportedFamily','A Plackett-Burman design has at most 47 factors.');
+    end
+    if isempty(count), count=copies*sizes(find(sizes>p,1)); end
+    baseRuns=count/copies;
+    if ~any(sizes==baseRuns) || baseRuns<=p
+        error('patworks:doe:RunBudget', ...
+            ['A Plackett-Burman design has 8, 12, ..., 48 runs (twice that with FoldOver) and ' ...
+            'at least one more run than factors.']);
+    end
+    checkCount(count,limit);
+    values=patworks.doe.internal.plackettBurman(baseRuns);
+    values=values(:,1:p);
+    if foldOver, values=[values;-values]; end
+    runs=decodeRuns(schema,values);
+    largest=largestAlias(values);
+    if largest==0
+        statement="Main effects are clear of two-factor interactions.";
+    elseif largest==1
+        statement="At least one main effect is fully aliased with a two-factor interaction.";
+    else
+        statement=sprintf("Main effects are partly aliased with two-factor interactions; " + ...
+            "the largest alias coefficient is %.2f.",largest);
+    end
+    construction=sprintf("Plackett and Burman (1946), %d runs",baseRuns);
+    if foldOver, construction=construction+", folded over"; end
+    details=struct('Construction',construction,'Screening',struct('BaseRuns',baseRuns, ...
+        'FoldOver',foldOver,'SpareColumns',baseRuns-1-p, ...
+        'MaxAliasCoefficient',largest,'AliasStatement',statement));
+end
+
+function largest=largestAlias(values)
+    % Largest |x_j'*(x_k.*x_l)|/N over the factors j and the pairs k < l. For
+    % j = k or j = l it is the sum of a column, which is 0.
+    largest=0;
+    for k=1:size(values,2)-1
+        products=values.'*(values(:,k).*values(:,k+1:end));
+        largest=max(largest,max(abs(products),[],'all'));
+    end
+    largest=largest/size(values,1);
+end
+
+function [runs,details]=definitiveRuns(schema,fake,limit)
+    twoLevelFactors(schema);
+    p=numel(schema.Names); category=schema.Types=="categorical";
+    if p<3 || p+fake>50
+        error('patworks:doe:UnsupportedFamily', ...
+            ['A definitive screening design needs 3 or more factors, at most 50 with the ' ...
+            'fake factors.']);
+    end
+    if all(category)
+        error('patworks:doe:UnsupportedFamily', ...
+            'All factors have two levels; use plackett-burman or fractional-factorial.');
+    end
+    [values,order]=patworks.doe.internal.definitiveScreening(p,fake,category);
+    checkCount(size(values,1),limit);
+    runs=decodeRuns(schema,values);
+    ending="one center run";
+    if any(category), ending="two center runs with opposite labels"; end
+    details=struct('Construction', ...
+        sprintf("Conference matrix of order %d, folded over, %s",order,ending), ...
+        'Screening',struct('Order',order,'SpareColumns',order-p));
+end
+
+function screening=addCorrelations(screening,codes,continuous)
+    % Largest correlations between factors and between squares of a plan.
+    screening.MaxMainEffectCorrelation=largestCorrelation(codes);
+    screening.MaxQuadraticCorrelation=largestCorrelation(codes(:,continuous).^2);
+end
+
+function largest=largestCorrelation(columns)
+    % NaN with fewer than two columns or runs, or when a column is constant.
+    largest=NaN;
+    if min(size(columns))<2, return; end
+    correlation=corrcoef(columns);
+    values=abs(correlation(~eye(size(correlation,1))));
+    if any(isnan(values)), return; end
+    largest=max(values);
+    if largest<1e-12, largest=0; end               % rounding
+end
+
+function [runs,details]=fractionRuns(schema,words,limit)
+    twoLevelFactors(schema);
+    p=numel(schema.Names);
+    generators=patworks.doe.internal.parseGenerators(words);
+    checkCount(generators.NumRuns,limit);
+    if numel(generators.Signs)~=p
+        error('patworks:doe:Generators', ...
+            'Generators has %d words but the schema has %d factors; give one word per factor.', ...
+            numel(generators.Signs),p);
+    end
+    runs=decodeRuns(schema,patworks.doe.internal.fractionalFactorial(generators));
+    details=fractionDetails(generators,schema.Names);
+end
+
+function [runs,details]=compositeRuns(schema,type,limit)
+    continuousOnly(schema);
+    p=numel(schema.Names);
+    if p<2
+        error('patworks:doe:UnsupportedFamily', ...
+            'A central composite design needs two or more continuous factors.');
+    end
+    checkCount(2^p+2*p,limit);
+    runs=decodeRuns(schema,patworks.doe.internal.centralComposite(p,type));
+    placement="face centered";
+    if type=="inscribed"
+        placement=sprintf("inscribed (cube at +-%.4g, rotatable)",2^(-p/4));
+    end
+    details=struct('Construction', ...
+        sprintf("2^%d factorial and %d axial points, %s",p,2*p,placement));
+end
+
+function [runs,details]=boxBehnkenRuns(schema,limit)
+    continuousOnly(schema);
+    p=numel(schema.Names);
+    if p<3
+        error('patworks:doe:UnsupportedFamily', ...
+            'A Box-Behnken design needs three or more continuous factors.');
+    end
+    if p>16      % no table above 16 factors: count the pairs before listing them
+        checkCount(2*p*(p-1),limit);
+    end
+    [pattern,halfFraction,construction]=patworks.doe.internal.boxBehnkenBlocks(p);
+    checkCount(size(pattern,1)*2^(size(pattern,2)-double(halfFraction)),limit);
+    runs=decodeRuns(schema,patworks.doe.internal.boxBehnken(p));
+    details=struct('Construction',construction);
 end
 
 function mask=feasible(callback,runs)
@@ -538,6 +846,14 @@ end
 function continuousOnly(schema)
     if any(schema.Types~="continuous")
         error('patworks:doe:UnsupportedFamily','This family supports continuous process factors only.');
+    end
+end
+
+function twoLevelFactors(schema)
+    category=schema.Types=="categorical";
+    if any(schema.Types=="mixture") || any(cellfun(@numel,schema.Levels(category))~=2)
+        error('patworks:doe:UnsupportedFamily', ...
+            'This family supports continuous factors and categorical factors with two labels.');
     end
 end
 

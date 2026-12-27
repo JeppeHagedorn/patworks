@@ -102,6 +102,27 @@ classdef DOEPowerTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.Power, ...
                 repmat(testCase.Reference.Plans.pb12Linear, 6, 1), AbsTol=1e-10);
         end
+        function plannedDesignsHaveThePublishedPower(testCase)
+            % The same plans as in the other tests, made by design.
+            expected = testCase.Reference.Plans;
+            schema = patworks.doe.FactorSchema("X" + (1:6));
+            result = patworks.doe.designPower(patworks.doe.design(schema, ...
+                Family="definitive-screening"));
+            testCase.verifyEqual(result.Noncentrality, repmat(14, 6, 1), RelTol=1e-12);
+            testCase.verifyEqual(result.Power, repmat(expected.dsd17Linear, 6, 1), AbsTol=1e-10);
+            result = patworks.doe.designPower(patworks.doe.design(schema, ...
+                Family="plackett-burman", NumRuns=12));
+            testCase.verifyEqual(result.Noncentrality, repmat(12, 6, 1), RelTol=1e-12);
+            testCase.verifyEqual(result.Power, repmat(expected.pb12Linear, 6, 1), AbsTol=1e-10);
+            [names, bounds] = flareRegion(testCase);
+            schema = patworks.doe.FactorSchema(names, Types=repmat("mixture", 1, 4), Bounds=bounds);
+            plan = patworks.doe.design(schema, Family="mixture", MixturePoints="vertices", ...
+                Model="quadratic");
+            testCase.assertSize(plan.PhysicalRuns, [27 4]);
+            result = patworks.doe.designPower(plan);
+            testCase.verifyEqual(result.Power, ...
+                [expected.flareMixture; expected.flareMixture2], AbsTol=1e-8);
+        end
         function curvatureHasTheSizeOfTheBend(testCase)
             % Levels -1, 0, 1 twice each. The pattern 2*x^2-1 of an effect of
             % 2 SD has the sum of squares 6*4*(2/3)*(1/3) about its mean.

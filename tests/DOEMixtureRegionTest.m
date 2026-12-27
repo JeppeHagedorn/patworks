@@ -266,6 +266,106 @@ classdef DOEMixtureRegionTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(exp((value(1) - value(2))/6), 2);
         end
 
+        % --- Plans from patworks.doe.design ---------------------------------
+        function mixtureFamilyUsesTheRequestedPoints(testCase)
+            schema = tablet();
+            call = @(varargin) patworks.doe.design(schema, Family="mixture", ...
+                Randomize=false, varargin{:});
+            testCase.verifyError(@() call(), 'patworks:doe:NoFeasibleRuns');
+            testCase.verifyError(@() call('MixturePoints', "simplex-centroid"), ...
+                'patworks:doe:MixtureBounds');
+            plan = call('MixturePoints', "vertices");
+            testCase.verifyEqual(plan.PhysicalRuns{:, :}, ...
+                patworks.doe.internal.mixtureRegion(schema.Bounds(:, 1), ...
+                schema.Bounds(:, 2), 2, 1000), AbsTol=1e-14);
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "vertices+edges+faces");
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 107);
+            % The lattice stays the default of this family, also with bounds.
+            schema = mixtureOf([0.2 0.8; 0 0.8; 0 0.8]);
+            plan = patworks.doe.design(schema, Family="mixture", Randomize=false);
+            asked = patworks.doe.design(schema, Family="mixture", Randomize=false, ...
+                MixturePoints="lattice", MixtureDegree=3);
+            testCase.verifyEqual(plan.PhysicalRuns, asked.PhysicalRuns);
+            testCase.verifyEqual(height(asked.PhysicalRuns), 5);
+            % Seven equal blends of three free parts.
+            plan = patworks.doe.design(mixtureOf(repmat([0 1], 3, 1)), Family="mixture", ...
+                MixturePoints="simplex-centroid");
+            testCase.verifyEqual(height(plan.PhysicalRuns), 7);
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "simplex-centroid");
+            testCase.verifyError(@() patworks.doe.design(fifteenParts(), Family="mixture", ...
+                MixturePoints="vertices"), 'patworks:doe:CandidateBudget');
+        end
+        function explicitDegreeKeepsTheLattice(testCase)
+            schema = patworks.doe.FactorSchema( ...
+                ["Temperature", "pH", "Water", "Ethanol", "Acetone"], ...
+                Types=["continuous", "continuous", "mixture", "mixture", "mixture"], ...
+                Bounds=[20 80; 4 8; .2 .8; 0 .8; 0 .8]);
+            call = @(varargin) patworks.doe.design(schema, Family="d-optimal", NumRuns=16, ...
+                NumStarts=2, ConstraintFcn=@(r) ~(r.Temperature > 70 & r.Acetone > .5), ...
+                varargin{:});
+            plan = call('MixtureDegree', 5);
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "lattice");
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 117);
+            testCase.verifyEqual(plan.Provenance.AlgorithmSettings.MixturePoints, "auto");
+            % Asked for by name, the vertices win over the degree.
+            for options = {{}, {'MixtureDegree', 5, 'MixturePoints', "vertices"}}
+                plan = call(options{1}{:});
+                testCase.verifyEqual(plan.Provenance.MixturePoints, "vertices+edges+faces");
+                testCase.verifyLessThanOrEqual(plan.Provenance.CandidateCount, 81);
+            end
+            % Free parts keep the lattice.
+            plan = patworks.doe.design(mixtureOf(repmat([0 1], 3, 1)), Family="d-optimal", ...
+                NumRuns=6, Model="quadratic");
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "lattice");
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 10);
+        end
+        function optimalUsesVertices(testCase)
+            call = @(varargin) patworks.doe.design(blend(), Family="d-optimal", NumRuns=10, ...
+                Model="quadratic", AvoidDuplicates=false, varargin{:});
+            vertices = call(); lattice = call('MixtureDegree', 10);
+            testCase.verifyEqual(vertices.Provenance.CandidateCount, 13);
+            testCase.verifyGreaterThan(vertices.Diagnostics.DEfficiency, ...
+                2*lattice.Diagnostics.DEfficiency);
+        end
+        function verticesAreCrossedWithTheOtherFactors(testCase)
+            parts = tablet();
+            schema = patworks.doe.FactorSchema(["Temperature", parts.Names], ...
+                Types=["continuous", parts.Types], Bounds=[20 80; parts.Bounds]);
+            plan = patworks.doe.design(schema, Family="mixture", MixturePoints="vertices");
+            testCase.verifyEqual(height(plan.PhysicalRuns), 2*107);
+            plan = patworks.doe.design(schema, Family="d-optimal", NumRuns=8, NumStarts=2);
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 3*107);
+        end
+        function plansDropFacesFirst(testCase)
+            % The grid of autoDropsFacesFirst.
+            names = ["Part" + string(1:5), "Factor" + string(1:6)];
+            schema = patworks.doe.FactorSchema(names, ...
+                Types=[repmat("mixture", 1, 5), repmat("continuous", 1, 6)], ...
+                Bounds=[repmat([0 0.5], 5, 1); repmat([-1 1], 6, 1)]);
+            plan = patworks.doe.design(schema, Family="d-optimal", NumRuns=14, NumStarts=1);
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 29889);
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "vertices+edges");
+            testCase.verifyError(@() patworks.doe.design(schema, Family="d-optimal", ...
+                NumRuns=14, MixturePoints="vertices"), 'patworks:doe:CandidateBudget');
+        end
+        function autoFallsBackToTheLattice(testCase)
+            % Only multiples of 1/3 are allowed: one of the 13 vertices and
+            % centroids, but all seven lattice points inside the bounds.
+            schema = mixtureOf(repmat([0 0.7], 3, 1));
+            thirds = @(runs) all(abs(3*runs{:, :} - round(3*runs{:, :})) < 1e-9, 2);
+            call = @(varargin) patworks.doe.design(schema, Family="d-optimal", NumRuns=4, ...
+                ConstraintFcn=thirds, varargin{:});
+            plan = call();
+            testCase.verifyEqual(plan.Provenance.MixturePoints, "lattice");
+            testCase.verifyEqual(plan.Provenance.CandidateCount, 7);
+            testCase.verifyError(@() call('MixturePoints', "vertices"), ...
+                'patworks:doe:RankDeficient');
+            % When neither works, the error is that of the vertices: too few
+            % for 200 different runs, while the lattice is empty.
+            testCase.verifyError(@() patworks.doe.design(tablet(), Family="d-optimal", ...
+                NumRuns=200), 'patworks:doe:RunBudget');
+        end
+
         % --- Prediction region ----------------------------------------------
         function largestVarianceIsAtAVertex(testCase)
             % For a linear model the variance is convex, so its maximum over

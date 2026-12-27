@@ -169,6 +169,31 @@ classdef DOEMaximinHypercubeTest < matlab.unittest.TestCase
             testCase.verifyError(@() search(301, 2, seeded(1), 1), ...
                 'patworks:doe:CandidateBudget');
         end
+        function planHoldsTheHypercube(testCase)
+            % 22 runs: one center run, one forced run and ten runs twice.
+            forced = table(35, 5, VariableNames={'Temperature', 'pH'});
+            plan = patworks.doe.design(doetest.processSchema(), Family="latin-hypercube", ...
+                HypercubeCriterion="maximin", NumRuns=22, Replicates=2, CenterPoints=1, ...
+                ForcedRuns=forced, NumStarts=4, Seed=9, Randomize=false);
+            [values, info] = search(10, 2, seeded(9), 4);
+            testCase.verifyEqual(plan.CodedRuns{2:11, :}, values, 'AbsTol', 1e-12);
+            testCase.verifyEqual(plan.Provenance.MinDistance, info.MinDistance);
+            testCase.verifyEqual(plan.Provenance.Engine, "native:maximin-latin-hypercube");
+            again = patworks.doe.design(doetest.processSchema(), Family="latin-hypercube", ...
+                HypercubeCriterion="maximin", NumRuns=22, Replicates=2, CenterPoints=1, ...
+                ForcedRuns=forced, NumStarts=4, Seed=9, Randomize=false);
+            testCase.verifyEqual(again.PhysicalRuns, plan.PhysicalRuns);
+        end
+        function maximinPlansHaveAtMost300Runs(testCase)
+            call = @(count, criterion) patworks.doe.design(doetest.processSchema(), ...
+                Family="latin-hypercube", NumRuns=count, HypercubeCriterion=criterion);
+            testCase.verifyError(@() call(301, "maximin"), 'patworks:doe:CandidateBudget');
+            testCase.verifyEqual(height(call(301, "random").PhysicalRuns), 301);
+            % One run: the center when spread, anywhere when random.
+            plan = call(1, "maximin");
+            testCase.verifyEqual(plan.CodedRuns{:, :}, [0 0], 'AbsTol', 1e-15);
+            testCase.verifyEqual(plan.Provenance.MinDistance, NaN);
+        end
         function defaultIsUnchanged(testCase)
             % The random hypercube of patworks.doe.design keeps its numbers.
             schema = doetest.processSchema();
