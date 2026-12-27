@@ -270,6 +270,7 @@ classdef (Abstract) AppWindow < handle
             if changed
                 updated = toc(stopwatch);
                 drawnow;
+                obj.fitLegends();
                 drawn = toc(stopwatch);
                 obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
                     1000 * drawn, 1000 * updated});
@@ -860,6 +861,7 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
+                obj.fitLegends();
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1556,6 +1558,23 @@ classdef (Abstract) AppWindow < handle
                 end
             catch
                 % The window closed while the timer was due: nothing to draw.
+            end
+        end
+
+        function fitLegends(obj)
+            % Legends above spectra that were measured before their text had
+            % a size are made again (SpectraView.fitLegend); two rounds at most.
+            for round_ = 1:2
+                changed = false;
+                for k = 1:numel(obj.Views)
+                    if isvalid(obj.Views{k})
+                        changed = obj.Views{k}.fitLegend() || changed;
+                    end
+                end
+                if ~changed
+                    return
+                end
+                drawnow;
             end
         end
 

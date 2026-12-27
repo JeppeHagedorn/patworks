@@ -158,6 +158,29 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(string(func2str(last.ItemHitFcn)), "defaultItemHitCallback"));
         end
 
+        function aLegendMeasuredTooHighIsMadeAgain(testCase)
+            % At most twice for one set of entries, and never once its
+            % height was right. (The height itself is not tested: hidden
+            % windows on Linux measure text with a stand-in.)
+            [X, axisValues] = exampleSpectra(12, 100);
+            v = testCase.view(LineBudget=1000);
+            v.setData(X, axisValues);
+            for k = 1:2
+                before = v.Axes.Legend;
+                testCase.verifyTrue(v.fitLegend(1));
+                testCase.verifyFalse(isvalid(before));
+                testCase.verifyEqual(legendText(testCase), "Calibration · 12");
+            end
+            last = v.Axes.Legend;
+            testCase.verifyFalse(v.fitLegend(1));
+            testCase.verifySameHandle(v.Axes.Legend, last);
+            v.markExcluded(3);
+            last = v.Axes.Legend;
+            testCase.verifyFalse(v.fitLegend(Inf));
+            testCase.verifyFalse(v.fitLegend(1));
+            testCase.verifySameHandle(v.Axes.Legend, last);
+        end
+
         function aSpikeAtOneVariableIsRankedAtypical(testCase)
             % 2000 variables are binned in groups of 3 (DensityColumns 600).
             % A spike at one variable that is not the first of its group
