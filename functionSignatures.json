@@ -719,7 +719,7 @@
   "patworks.doe.design": {
     "inputs": [
       {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
-      {"name": "Family", "kind": "namevalue", "type": [["choices={'full-factorial','fractional-factorial','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]]},
+      {"name": "Family", "kind": "namevalue", "type": [["choices={'full-factorial','fractional-factorial','plackett-burman','definitive-screening','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]]},
       {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Replicates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "CenterPoints", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
@@ -727,11 +727,15 @@
       {"name": "Candidates", "kind": "namevalue", "type": ["table"]},
       {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
       {"name": "PredictionRuns", "kind": "namevalue", "type": ["table"]},
-      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic'}"]]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
       {"name": "Terms", "kind": "namevalue", "type": ["numeric", "2d"]},
       {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "CompositeType", "kind": "namevalue", "type": [["choices={'faced','inscribed'}"]]},
+      {"name": "MixturePoints", "kind": "namevalue", "type": [["choices={'auto','lattice','simplex-centroid','vertices'}"]]},
       {"name": "MixtureDegree", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "FakeFactors", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "FoldOver", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "HypercubeCriterion", "kind": "namevalue", "type": [["choices={'random','maximin'}"]]},
       {"name": "NumStarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "AvoidDuplicates", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
@@ -739,6 +743,51 @@
       {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
       {"name": "HardToChange", "kind": "namevalue", "type": ["string", "vector"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.doe.aliasMatrix": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "Omitted", "kind": "namevalue", "type": [["choices={'interactions','quadratic','purequadratic'}"]]}
+    ]
+  },
+  "patworks.doe.designPower": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "EffectSize", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "Coefficients", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Alpha", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "TargetPower", "kind": "namevalue", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.doe.modelMatrix": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
+      {"name": "Terms", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "CategoryCoding", "kind": "namevalue", "type": [["choices={'treatment','effect'}"]]}
+    ]
+  },
+  "patworks.doe.fitResponseSurface": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "y", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
+      {"name": "Terms", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "WholePlots", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'fixed','random'}"]]}
+    ]
+  },
+  "patworks.doe.ResponseSurfaceModel.analyze": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.doe.ResponseSurfaceModel", "scalar"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "SumOfSquares", "kind": "namevalue", "type": [["choices={'partial','sequential'}"]]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
     ]
   },
   "patworks.doe.designSpaceMC": {
