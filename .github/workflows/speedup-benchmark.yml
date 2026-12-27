@@ -12,32 +12,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        header: [old, new]
-        state: [surface-goals, surface-ternary, explore-selection]
+        variant: [base, barauto, bothauto, layouttitle, nudge]
+        state: [surface-goals, surface-ternary]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - if: matrix.header == 'old'
-        run: cp tools/TileHeader.old +patworks/+app/+internal/TileHeader.m
       - uses: matlab-actions/setup-matlab@v2
         with: {release: R2026b}
       - uses: matlab-actions/run-command@v2
+        env:
+          PW_VARIANT: ${{ matrix.variant }}
         with:
           command: >-
             addpath('tools'); patworks.setup;
-            r=probeAppLayout("${{ matrix.state }}",Count=25);
-            fprintf('HEADER ${{ matrix.header }} ${{ matrix.state }}: %d of %d opens differ\n',sum(r.Changed>0.02),height(r));
-  tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: matlab-actions/setup-matlab@v2
-        with: {release: R2026b}
-      - uses: matlab-actions/run-command@v2
+            r=probeAppLayout("${{ matrix.state }}",Count=40,Save="probe");
+            fprintf('HEADER ${{ matrix.variant }} ${{ matrix.state }}: %d of %d opens differ\n',sum(r.Changed>0.02),height(r));
+            disp(struct2table(r.Before{1}(1:min(end,3)),'AsArray',true));
+            a=patworks.app.ResponseSurface(Visible="off"); exportapp(a.Figure,"probe-window.png"); delete(a);
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          command: >-
-            patworks.setup;
-            t=["AppScatterViewTest" "AppSpectraViewTest" "AppExploreTest" "AppResponseSurfaceTest" "HelpContractTest"];
-            r=runtests(cellstr("tests/"+t+".m")); disp(table(r(~[r.Passed]))); assertSuccess(r);
+          name: probe-${{ matrix.variant }}-${{ matrix.state }}
+          path: |
+            probe-window.png
+            probe

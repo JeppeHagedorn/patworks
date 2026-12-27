@@ -724,6 +724,15 @@ classdef (Abstract) AppWindow < handle
                 obj.refreshView("opened", 0, obj.OpenBudgetMs);
                 obj.Figure.Visible = char(visible);
                 drawnow;
+                if string(getenv('PW_VARIANT')) == "nudge"
+                    nudged = tic;
+                    layouts = findall(obj.Layout.Plots, 'Type', 'tiledlayout');
+                    set(layouts, 'Padding', 'tight');
+                    drawnow;
+                    set(layouts, 'Padding', 'compact');
+                    drawnow;
+                    fprintf('NUDGE %.0f ms\n', 1000*toc(nudged));
+                end
             catch problem
                 delete(obj);
                 rethrow(problem);
