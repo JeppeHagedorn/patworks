@@ -432,6 +432,7 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
             plots = sprintf("%s_%dx%d_plots.png", name, imageSize(1), imageSize(2));
             imwrite(part, fullfile(folder, plots));
             captures{end+1} = captureRecord(plots, "plots", requested, [NaN NaN], folder, NaN, 0);
+            captures{end}.Stable = stable;   % cut from the window capture
         end
     end
 end
@@ -901,8 +902,14 @@ function html = contactSheet(manifest)
         parts(end+1) = "<div class=""shots"">"; %#ok<AGROW>
         for c = 1:numel(r.Captures)
             p = r.Captures{c};
-            caption = sprintf("%s (%dx%d px image, layout settled in %.0f ms, export %.0f ms)", p.File, ...
-                p.ImageWidth, p.ImageHeight, p.SettleMs, p.ExportMs);
+            settled = "layout not settled";
+            if p.Stable && p.What == "plots"
+                settled = "cut from the settled window";
+            elseif p.Stable
+                settled = sprintf("layout settled in %.0f ms", p.SettleMs);
+            end
+            caption = sprintf("%s (%dx%d px image, %s, export %.0f ms)", p.File, ...
+                p.ImageWidth, p.ImageHeight, settled, p.ExportMs);
             parts(end+1) = "<figure><a href=""" + p.File + """><img src=""" + p.File + ...
                 """ alt=""" + escape(p.File) + """></a><figcaption>" + escape(caption) + ...
                 "</figcaption></figure>"; %#ok<AGROW>
