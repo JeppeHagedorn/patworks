@@ -244,8 +244,8 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
             end
         end
         function plackettBurmanSizeFollowsNumRuns(testCase)
-            numRuns = @(varargin) height(patworks.doe.design(factors(6), ...
-                Family="plackett-burman", varargin{:}).PhysicalRuns);
+            numRuns = @(varargin) height(patworks.doe.design(factors(6), varargin{:}, ...
+                Family="plackett-burman").PhysicalRuns);
             testCase.verifyEqual(numRuns(), 8);
             testCase.verifyEqual(numRuns('NumRuns', 12), 12);
             testCase.verifyEqual(numRuns('FoldOver', true), 16);
@@ -300,8 +300,8 @@ classdef DOEScreeningDesignsTest < matlab.unittest.TestCase
             testCase.verifyEqual(aliases{2:end, :}, zeros(6, 15), AbsTol=1e-12);
         end
         function unsupportedSizesAreRefused(testCase)
-            definitive = @(schema, varargin) patworks.doe.design(schema, ...
-                Family="definitive-screening", varargin{:});
+            definitive = @(schema, varargin) patworks.doe.design(schema, varargin{:}, ...
+                Family="definitive-screening");
             unsupported = 'patworks:doe:UnsupportedFamily';
             testCase.verifyError(@() definitive(factors(2)), unsupported);
             testCase.verifyError(@() definitive(factors(49)), unsupported);
