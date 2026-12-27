@@ -34,8 +34,8 @@ function [report, files] = calibration(model, cal, test, options)
     %                         OutOfFoldPredictions give RMSECV. A repeated
     %                         or partial design gives pooled RMSECV and
     %                         RPDCV and the fold statement, but no
-    %                         cross-validation plots and no check of slope
-    %                         and bias
+    %                         cross-validation plots; slope and bias are
+    %                         then checked on a test set only
     %       Splits, Template - instead of CrossValidation: run
     %                         crossValidate(Template, ...) on these splits
     %                         of CAL (Seed 2300) for out-of-fold predictions;

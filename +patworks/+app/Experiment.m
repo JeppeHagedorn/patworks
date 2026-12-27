@@ -649,7 +649,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                     return                  % the window was closed during the search
                 end
                 if problem.identifier == "patworks:doe:SearchStopped"
-                    obj.setStatus("Search stopped: the plan and the settings are as they were.");
+                    obj.setStatus("Search stopped. Nothing was changed.");
                     return
                 end
                 rethrow(scriptLimitProblem(problem, candidate));
@@ -667,7 +667,7 @@ classdef Experiment < patworks.app.internal.AppWindow
         end
 
         function cancelSearch(obj)
-            %cancelSearch - Stop the search; the plan and the settings stay (Esc)
+            %cancelSearch - Stop the search; nothing is changed (Esc)
             arguments
                 obj (1,1) patworks.app.Experiment
             end

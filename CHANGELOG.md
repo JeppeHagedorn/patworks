@@ -325,7 +325,8 @@ the model.
   with your factor names, not a cell array. `Engine` has new names, such as
   `native:box-behnken` instead of `Statistics:bbdesign`. The JSON file of
   `exportPlan` changes in the same way, and it also holds the prediction runs,
-  the assumed variances and the new diagnostics. This matters only to scripts
+  the assumed variances and the new diagnostics; its `FormatVersion` is now
+  "2.0". This matters only to scripts
   that read these fields or this file.
 - **`patworks.doe.designSpaceMC`:** `MeanPredictions` and `PredictionSD` agree
   with 1.2.0 to rounding. The probabilities are identical for the same `Seed`.
@@ -385,8 +386,10 @@ the model.
   its cross-validated values then differ from 1.2.0.
 - **The mean residual of a fit** shows as 0, not 1e-16. Only the display
   changes.
-- **A `Restore` saved by 1.2.0** opens as before, but the window computes its
-  results again once.
+- **A `Restore` saved by 1.2.0** brings your choices back, but not the computed
+  results: VariableSelection runs again by itself, in the other windows you
+  start cross-validation, maps and intervals once more. Compare opens as usual
+  when a candidate was selected. The Apps guide says what to press.
 
 #### Plots
 - **Count of models in the box of `plot.screening` and `ScreeningRatioPlot`.**

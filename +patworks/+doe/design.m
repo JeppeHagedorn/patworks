@@ -252,7 +252,7 @@ function plan=design(schema,options)
     %
     %       With a ConstraintFcn or bounded mixture parts the feasible region is
     %       described by a sample (see diagnostics): ConstraintFcn is then
-    %       called on tables of at most 20000 rows, fewer than 240000 rows in
+    %       called on tables of at most 20000 rows, fewer than 260000 rows in
     %       all. PredictionRuns avoids those calls. For "i-optimal" the warning
     %       patworks:doe:PredictionRegion says when the region could only be
     %       described by discrete settings, or spans fewer terms than the model.

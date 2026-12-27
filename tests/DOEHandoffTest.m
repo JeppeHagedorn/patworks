@@ -45,7 +45,7 @@ classdef DOEHandoffTest < matlab.unittest.TestCase
             saved=jsondecode(fileread(jsonFile));
             testCase.verifyEqual(height(sheet),4);
             testCase.verifyEqual(sort(sheet.RunID),sort(plan.RunIDs));
-            testCase.verifyEqual(string(saved.FormatVersion),"1.0");
+            testCase.verifyEqual(string(saved.FormatVersion),"2.0");
             testCase.verifyEqual(numel(saved.Runs),4);
             testCase.verifyError(@() patworks.doe.exportPlan(plan,csvFile), ...
                 'patworks:doe:FileExists');
