@@ -1,9 +1,11 @@
 classdef LimitLinesInViewTest < matlab.unittest.TestCase
-    %LimitLinesInViewTest - Limit lines beyond the data stay inside the axes
-    %   MATLAB's automatic limits ignore xline and yline. The helper
-    %   patworks.plotting.internal.includeInLimits widens them. Expected
-    %   limits are closed forms: with span S of data and lines together, an
-    %   outermost line at V moves the end of its axis to V + 0.08*S.
+    %LimitLinesInViewTest - Limit lines beyond the data stay off the frame
+    %   MATLAB's automatic limits end at an xline or yline beyond the data,
+    %   so the line lies on the frame. patworks.plotting.internal.
+    %   includeInLimits widens them. Expected limits are closed forms: with
+    %   span S of data and lines together, an outermost line at V that is
+    %   closer to the frame than 0.04*S moves the end of its axis to
+    %   V + 0.08*S.
 
     methods (TestClassSetup)
         function addRepository(testCase)
@@ -155,16 +157,29 @@ classdef LimitLinesInViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(ax.YLim, [0 2.16], AbsTol=1e-12);
         end
 
-        function paddedAxesAreWidenedFromThePaddedLimits(testCase)
+        function paddedAxesStayAutomatic(testCase)
+            % The padding, 7 % of the span at each end, is room enough.
             fig = figure('Visible', 'off');
             testCase.addTeardown(@close, fig);
             ax = axes(fig);
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter");
             plot(ax, [0 1], [0 1]);
-            padded = ax.YLim;
             testCase.include(ax, yline(ax, 2));
-            testCase.verifyEqual(ax.YLim, [padded(1), 2 + 0.08*(2 - padded(1))], AbsTol=1e-12);
+            testCase.verifyEqual(ax.YLim, [-0.14 2.14], AbsTol=1e-12);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+        end
+
+        function laterDataBeyondBothAxesAreInView(testCase)
+            % Points beyond both frames of the first draw: with one axis
+            % still fixed, MATLAB would leave them out of the other one.
+            ax = testCase.tightAxes([0 1], [0 1]);
+            testCase.include(ax, [xline(ax, 2); yline(ax, 2)]);
+            testCase.assertEqual([ax.XLim ax.YLim], [0 2.16 0 2.16], AbsTol=1e-12);
+            scatter(ax, [0.5 4], [0.5 9]);
+            testCase.include(ax, gobjects(0));
+            testCase.verifyEqual([ax.XLim ax.YLim], [0 4 0 9], AbsTol=1e-12);
+            testCase.verifyEqual(string([ax.XLimMode, "", ax.YLimMode]), ["auto" "" "auto"]);
         end
 
         function uiaxesAreAccepted(testCase)
@@ -172,10 +187,9 @@ classdef LimitLinesInViewTest < matlab.unittest.TestCase
             testCase.addTeardown(@delete, fig);
             ax = uiaxes(fig);
             plot(ax, [0 1], [0 1]);
-            automatic = ax.YLim;
+            ax.YLimitMethod = 'tight';
             testCase.include(ax, yline(ax, 2));
-            testCase.verifyEqual(ax.YLim, ...
-                [automatic(1), 2 + 0.08*(2 - automatic(1))], AbsTol=1e-12);
+            testCase.verifyEqual(ax.YLim, [0 2.16], AbsTol=1e-12);
         end
     end
 end

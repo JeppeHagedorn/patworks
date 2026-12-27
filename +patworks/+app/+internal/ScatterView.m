@@ -164,7 +164,6 @@ classdef ScatterView < handle
         SecondCurve
         LimitX
         LimitY
-        LimitAnchor                        % Unseen points that keep the limit lines inside automatic limits
         LimitKey
         SelectedKey
         ZeroX
@@ -261,8 +260,6 @@ classdef ScatterView < handle
                 'HandleVisibility', 'off', 'Tag', 'PATworksLimitX', quiet{:});
             obj.LimitY = yline(ax, 0, '--', 'Color', coral, 'LineWidth', 1.2, 'Alpha', 1, 'Visible', 'off', ...
                 'HandleVisibility', 'off', 'Tag', 'PATworksLimitY', quiet{:});
-            obj.LimitAnchor = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'none', ...
-                'HandleVisibility', 'off', 'Tag', 'PATworksLimitAnchor', quiet{:});
             obj.LimitKey = line(ax, NaN, NaN, 'LineStyle', '--', 'Color', coral, 'LineWidth', 1.2, ...
                 'Tag', 'PATworksLimitKey', quiet{:});
             obj.SelectionMarks = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', ...
@@ -422,7 +419,7 @@ classdef ScatterView < handle
             end
             placeLine(obj.LimitX, xLimit);
             placeLine(obj.LimitY, yLimit);
-            obj.placeAnchor();
+            obj.showLimitLines();
             obj.placeTicks();
             obj.LimitKey.DisplayName = name;
             obj.drawLegend();
@@ -481,7 +478,7 @@ classdef ScatterView < handle
             if ~strcmp(obj.Axes.YScale, yScale)
                 obj.Axes.YScale = yScale;
             end
-            obj.placeAnchor();
+            obj.showLimitLines();
             obj.placeTicks();
             obj.sideLabels();
             obj.drawLegend();
@@ -575,13 +572,11 @@ classdef ScatterView < handle
             set(handles, 'Visible', shown);
             set(obj.Labels(isgraphics(obj.Labels)), 'Visible', shown);
             if text ~= ""
-                set([obj.LimitX, obj.LimitY, obj.ZeroX, obj.ZeroY], 'Visible', 'off');
+                set([obj.ZeroX, obj.ZeroY], 'Visible', 'off');
             else
-                set(obj.LimitX, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitX.UserData, true)));
-                set(obj.LimitY, 'Visible', matlab.lang.OnOffSwitchState(isequal(obj.LimitY.UserData, true)));
                 obj.setZeroLines(isequal(obj.ZeroX.UserData, true), obj.ZeroWhich);
             end
-            obj.placeAnchor();
+            obj.showLimitLines();
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = shown;
             end
@@ -732,7 +727,6 @@ classdef ScatterView < handle
 
         function setLimits(obj)
             ax = obj.Axes;
-            obj.placeAnchor();
             if ~isempty(obj.FixedXLim)
                 ax.XLim = obj.FixedXLim;
             end
@@ -758,34 +752,17 @@ classdef ScatterView < handle
             set(obj.DiagonalLine, 'XData', limits, 'YData', limits);
         end
 
-        function placeAnchor(obj)
-            % MATLAB's automatic limits ignore constant lines, so a limit
-            % that no point reaches would lie outside the axes. An unseen
-            % line object (no marker, no line) holds one point just beyond
-            % each such limit; the limits stay automatic, as resetView and
-            % the zoom expect. None on an axis with fixed limits, under a
-            % prompt or with the 1:1 line.
-            x = NaN;
-            y = NaN;
-            if obj.Prompt == "" && ~obj.Diagonal
-                xLog = strcmp(obj.Axes.XScale, 'log');
-                yLog = strcmp(obj.Axes.YScale, 'log');
-                drawn = isfinite(obj.X) & isfinite(obj.Y) & (~xLog | obj.X > 0) & (~yLog | obj.Y > 0);
-                px = obj.X(drawn);
-                py = obj.Y(drawn);
-                beyondX = beyondLimit(px, obj.LimitX, xLog);
-                beyondY = beyondLimit(py, obj.LimitY, yLog);
-                if isempty(obj.FixedXLim) && isfinite(beyondX)
-                    x(end+1) = beyondX;
-                    y(end+1) = py(1);
-                end
-                if isempty(obj.FixedYLim) && isfinite(beyondY)
-                    x(end+1) = px(1);
-                    y(end+1) = beyondY;
-                end
-            end
-            if ~isequaln(obj.LimitAnchor.XData, x) || ~isequaln(obj.LimitAnchor.YData, y)
-                set(obj.LimitAnchor, 'XData', x, 'YData', y);
+        function showLimitLines(obj)
+            % The limit lines that are wanted, except under a prompt and at
+            % a value that a log axis does not hold. MATLAB's automatic
+            % limits reach the visible lines, and their padding keeps these
+            % off the frame.
+            lines = [obj.LimitX, obj.LimitY];
+            scales = {obj.Axes.XScale, obj.Axes.YScale};
+            for k = 1:2
+                wanted = obj.Prompt == "" && isequal(lines(k).UserData, true) && ...
+                    (lines(k).Value > 0 || ~strcmp(scales{k}, 'log'));
+                lines(k).Visible = matlab.lang.OnOffSwitchState(wanted);
             end
         end
 
@@ -1112,41 +1089,11 @@ function [points, at, span] = onScale(points, at, limits, scale)
     span = max(diff(limits), eps);
 end
 
-function value = beyondLimit(points, handle, isLog)
-    % A coordinate 4 % beyond the constant line HANDLE, counted on the axis
-    % scale over the span of the POINTS and the line; NaN when the line is
-    % not wanted, not on a log axis, or within the range of the points.
-    value = NaN;
-    if isempty(points) || ~isequal(handle.UserData, true)
-        return
-    end
-    limit = handle.Value;
-    if isLog
-        if limit <= 0
-            return
-        end
-        limit = log10(limit);
-        points = log10(points);
-    end
-    low = min(points);
-    high = max(points);
-    if limit > high
-        value = limit + 0.04 * (limit - low);
-    elseif limit < low
-        value = limit - 0.04 * (high - limit);
-    end
-    if isLog
-        value = 10 ^ value;
-    end
-end
-
 function placeLine(handle, value)
-    % A constant line at VALUE, hidden for NaN; UserData says whether it
-    % is wanted (a prompt hides it for a while).
+    % A constant line at VALUE; UserData says whether it is wanted (not
+    % for NaN). showLimitLines shows or hides it.
     handle.UserData = isfinite(value);
     if isfinite(value)
-        set(handle, 'Value', value, 'Visible', 'on');
-    else
-        handle.Visible = 'off';
+        handle.Value = value;
     end
 end

@@ -219,9 +219,9 @@ Plot partial dependence and accumulated local effect curves. [Source](../../+pat
 ```matlab
 d = patworks.datasets.load("beer"); cal = d.role("calibration");
 model = fit(patworks.regression.PLS(NumComponents=4), cal);
-pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=12);
-ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=12);
-patworks.plot.effects({pdp, ale}, cal.rows(1:20));
+pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=462);
+ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=462);
+patworks.plot.effects({pdp, ale}, cal.rows(1:20), ICE=false);
 ```
 
 ## embedding

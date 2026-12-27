@@ -283,12 +283,11 @@ classdef Audit121PlotBTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(h.Axes.YLim(2), 3);
             testCase.verifyLessThan(h.Axes.YLim(1), min(vip) - 0.1);
 
-            % The zero line of coefficients is no limit: the axes keep the
-            % automatic frame of the data.
+            % The zero line of coefficients is part of the automatic frame.
             h = patworks.plot.bootstrap(result, Quantity="coefficients", Visible="off");
             testCase.verifyEqual(h.Graphics.Reference.Value, 0);
             testCase.verifyEqual(string(h.Axes.YLimMode), "auto");
-            testCase.verifyGreaterThan(h.Axes.YLim(1), 0);
+            testCase.verifyLessThan(h.Axes.YLim(1), 0);
         end
 
         function manyCandidatesSayThatColoursRepeat(testCase)
@@ -299,10 +298,10 @@ classdef Audit121PlotBTest < matlab.unittest.TestCase
             result = handMade(settings, linspace(1, 0.5, 20).', 20);
             ten = patworks.plot.candidates(result, TopK=10, Visible="off");
             testCase.assertEqual(ten.Info.NumShown, 10);
-            testCase.verifyTrue(contains(string(ten.Axes.Subtitle.String), "curve colours repeat"));
+            testCase.verifyTrue(any(contains(string(ten.Axes.Subtitle.String), "curve colours repeat")));
             testCase.verifyEqual(ten.Graphics.Curves(10).Color, ten.Graphics.Curves(1).Color);
             nine = patworks.plot.candidates(result, TopK=9, Visible="off");
-            testCase.verifyFalse(contains(string(nine.Axes.Subtitle.String), "repeat"));
+            testCase.verifyFalse(contains(strjoin(reshape(string(nine.Axes.Subtitle.String), 1, []), " "), "repeat"));
             colours = vertcat(nine.Graphics.Curves.Color);
             testCase.verifyEqual(size(unique(colours, 'rows'), 1), 9);
         end

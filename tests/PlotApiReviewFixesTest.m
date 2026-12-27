@@ -300,7 +300,7 @@ classdef PlotApiReviewFixesTest < matlab.unittest.TestCase
             Y = test.Y; Y(1:3, 1) = NaN;
             partial = patworks.SpectralData(test.X, Axis=test.Axis, Y=Y, Samples=test.Samples);
             r = patworks.plot.residuals(testCase.PLS2, partial, Visible="off");
-            testCase.verifyTrue(contains(string(r.Axes.Subtitle.String), "7 with reference"));
+            testCase.verifyTrue(any(contains(string(r.Axes.Subtitle.String), "7 with reference")));
             testCase.verifyError(@() patworks.plot.predicted(NaN(10, 1), test, Visible="off"), ...
                 'patworks:plot:NoReference');
         end

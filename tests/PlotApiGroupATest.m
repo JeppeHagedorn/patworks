@@ -53,8 +53,8 @@ classdef PlotApiGroupATest < matlab.unittest.TestCase
             testCase.verifyEqual([h(1).Info.Stage h(2).Info.Stage h(4).Info.Stage], [0 1 3]);
             testCase.verifyEqual(string(h(1).Axes.Title.String), "Raw spectra");
             testCase.verifyEqual(string(h(2).Axes.Title.String), "Preprocessed spectra");
-            testCase.verifyTrue(contains(string(h(2).Axes.Subtitle.String), "Step 1 of 3: SNV"));
-            testCase.verifyTrue(contains(string(h(3).Axes.Subtitle.String), "Range"));
+            testCase.verifyTrue(any(contains(string(h(2).Axes.Subtitle.String), "Step 1 of 3: SNV")));
+            testCase.verifyTrue(any(contains(string(h(3).Axes.Subtitle.String), "Range")));
             testCase.verifyEqual(height(h(2).Data), cal.NumSamples);
             % After SNV: each spectrum centred and divided by its population SD.
             snv = (cal.X - mean(cal.X, 2)) ./ std(cal.X, 1, 2);

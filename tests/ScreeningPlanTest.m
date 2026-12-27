@@ -180,7 +180,7 @@ classdef ScreeningPlanTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(s.Data), nnz(res.Models.Status == "passed"));
             % The card (not the subtitle, which must fit the figure) warns about optimism.
             testCase.verifyTrue(contains(strjoin(string(s.Graphics.Metrics.String), " "), "optimistic"));
-            testCase.verifyFalse(contains(string(s.Axes.Subtitle.String), "optimistic"));
+            testCase.verifyFalse(contains(strjoin(reshape(string(s.Axes.Subtitle.String), 1, []), " "), "optimistic"));
         end
 
         function unionOfStepOrdersScreensEachOrderExactly(testCase)

@@ -107,13 +107,13 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
         end
 
         function overlayWithoutLimitsGetsItsFrameBack(testCase)
-            % The first draw widens the axis to its limits. A later draw into
-            % the same axes must not be clipped by that frame.
+            % A later draw into the same axes must not be clipped by the
+            % frame of the first one.
             y = (1:10).';
             spread = linspace(-1, 1, 10).';
             d = testCase.values(y);
             h = patworks.plot.residuals(y + spread, d, Limits=true, Visible="off");
-            testCase.verifyEqual(string(h.Axes.YLimMode), "manual");
+            testCase.verifyLinesInView(h.Axes, h.Graphics.Limits);
 
             second = patworks.plot.residuals(y + 5*spread, d, Parent=h.Axes);
 
@@ -302,13 +302,13 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
         function tenFoldsSayThatColoursRepeat(testCase)
             ten = patworks.plot.cvSchemes(40, "venetian", NumFolds=10, Visible="off");
             testCase.verifyEmpty(ten.Graphics.Keys);
-            testCase.verifySubstring(string(ten.Axes.Subtitle.String), "fold colours repeat");
+            testCase.verifySubstring(strjoin(reshape(string(ten.Axes.Subtitle.String), 1, []), " "), "fold colours repeat");
 
             nine = patworks.plot.cvSchemes(40, "venetian", NumFolds=9, Visible="off");
             testCase.verifyEqual(string({nine.Graphics.Keys.DisplayName}), "Fold " + (1:9));
             colours = vertcat(nine.Graphics.Keys.MarkerFaceColor);
             testCase.verifySize(unique(round(colours, 6), 'rows'), [9 3]);
-            testCase.verifyFalse(contains(string(nine.Axes.Subtitle.String), "repeat"));
+            testCase.verifyFalse(contains(strjoin(reshape(string(nine.Axes.Subtitle.String), 1, []), " "), "repeat"));
         end
 
         function groupColoursSurviveAnEmptiedGroup(testCase)
@@ -385,7 +385,7 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
             y(3:3:24) = NaN;
             h = patworks.plot.intervals(p, testCase.values(y), Lower=p - 1, Upper=p + 1, Visible="off");
             testCase.verifyEqual(h.Info.N, 22);
-            testCase.verifySubstring(string(h.Axes.Subtitle.String), "22 with reference");
+            testCase.verifySubstring(strjoin(reshape(string(h.Axes.Subtitle.String), 1, []), " "), "22 with reference");
         end
 
         function predictedSubtitleCountsReferences(testCase)
@@ -397,9 +397,9 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
             partial = testCase.values(holes);
 
             h = patworks.plot.predicted(p, partial, Visible="off");
-            testCase.verifySubstring(string(h.Axes.Subtitle.String), "22 of 30 with reference");
+            testCase.verifySubstring(strjoin(reshape(string(h.Axes.Subtitle.String), 1, []), " "), "22 of 30 with reference");
             h = patworks.plot.predicted(p, complete, Visible="off");
-            testCase.verifyFalse(contains(string(h.Axes.Subtitle.String), "with reference"));
+            testCase.verifyFalse(contains(strjoin(reshape(string(h.Axes.Subtitle.String), 1, []), " "), "with reference"));
             h = patworks.plot.predicted(p, partial, Subtitle="my own", Visible="off");
             testCase.verifyEqual(string(h.Axes.Subtitle.String), "my own");
 
@@ -407,7 +407,7 @@ classdef Audit121PlotATest < matlab.unittest.TestCase
             short([2 5 7]) = NaN;
             h = patworks.plot.predicted(p, complete, testCase.values(short), ...
                 Predictions={[], p(1:10)}, Names=["cal" "test"], Visible="off");
-            testCase.verifySubstring(string(h.Axes.Subtitle.String), ...
+            testCase.verifySubstring(strjoin(reshape(string(h.Axes.Subtitle.String), 1, []), " "), ...
                 "cal 30 of 30, test 7 of 10 with reference");
         end
     end

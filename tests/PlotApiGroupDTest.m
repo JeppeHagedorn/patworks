@@ -139,7 +139,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
                 Splits=splits, NJobs=1);
             h = patworks.plot.tuning(result, Parameters=["NumComponents" "Scale"], Visible="off");
             testCase.verifyEqual(h.Info.Summarised, "Window");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "best over Window"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "best over Window")));
             testCase.verifyEqual(height(h.Data), 6);
             components = cellfun(@(p) p.NumComponents, result.Results.Parameters);
             scale = cellfun(@(p) p.Scale, result.Results.Parameters);
@@ -169,7 +169,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.Layout == "heatmap", complete);
             testCase.verifyEqual(height(h.Data), 5);
             testCase.verifyEqual(sort(h.Data.Score), sort(result.Results.SelectionScore), AbsTol=1e-12);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "random search"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "random search")));
         end
 
         function tuningRejectsUnknownInput(testCase)
@@ -212,7 +212,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             end
             testCase.verifyEqual(string(h.Graphics.Legend.String), h.Info.Labels(ranking(1:2)).');
             testCase.verifyEqual(h.Graphics.Curves(1).LineWidth, 2.6);   % the chosen one ranks first
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "best 2 of 3 candidates shown"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "best 2 of 3 candidates shown")));
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Number of latent variables (LV)");
             testCase.verifyEqual(string(h.Axes.YLabel.String), "RMSECV (mg), lower is better");
             testCase.verifyEmpty(h.Graphics.Tolerance);

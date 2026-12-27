@@ -226,15 +226,19 @@ its own axes. `close` closes the figure only if the plot created it.
   orange–white–blue map centred on zero.
 - **Lines**: coral dashed for statistical limits, grey dotted for zero and 1:1
   lines. Selected regions are light blue bands (a selection is not a limit).
-- **Metrics card**: transparent dark-grey text of at most four lines, placed
-  in the emptiest corner; errors in response units. `predicted` shows
+- **Metrics card**: transparent dark-grey text of at most four lines (five on
+  the pipeline card with cross-validated predictions), placed in the corner
+  with the fewest points, labels, limit lines and histogram bars; errors in
+  response units. `predicted` shows
   `RMSE · SEP · Bias` and `R² · Slope · Syx` per set, or one line with
   `Metrics="compact"`; `Metrics="none"` hides it (the numbers stay in `Info`).
   A statistic that is not defined for a set reads "n/a" without a unit (SEP,
   R², slope and Syx of one sample, Syx of two, the slope of a constant
   reference; `NaN` in `Info`), and a bias that is zero up to rounding reads 0.
-- **Legends** only with more than one series; colorbars are labelled with
-  name and units; data tips show the `SampleID` and the plotted values.
+- **Legends** with more than one series, or when a limit is drawn; numbered
+  groups carry the name of their column. Colorbars are labelled with name and
+  units; data tips show the `SampleID` and the plotted values. A long subtitle
+  or y label takes a second line.
 - **Sizes**: spectral plots 10.8 × 4.8 in, square plots (scores, predicted)
   6.4 × 6.0 in, other plots 8.6 × 5.0 in. Light theme on every figure,
   whatever the desktop theme; `groot` defaults are never changed.
