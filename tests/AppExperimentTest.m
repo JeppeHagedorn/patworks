@@ -480,6 +480,35 @@ classdef AppExperimentTest < matlab.unittest.TestCase
                     end
                 end
             end
+            % No "100 of 100 or more" for an effect that is hardly ever missed.
+            app.setAssumed(EffectSize=20);
+            testCase.assertGreaterThanOrEqual(min(app.result().Power.Power), 0.995);
+            testCase.verifySubstring(app.Check, "An effect of 20 × scatter is found in nearly every experiment.");
+        end
+
+        function noChanceWithoutRunsToSpare(testCase)
+            % A plan with as many runs as terms: no sentence speaks of chances.
+            factors = patworks.doe.FactorSchema(["Temperature" "pH"], Bounds=[40 80; 5 8]);
+            plan = patworks.doe.design(factors, Family="d-optimal", Model="linear", NumRuns=3);
+            app = testCase.launch(plan);
+            testCase.assertTrue(all(isnan(app.result().Power.Power)));
+            testCase.verifySubstring(app.Check, "No runs are left to judge the scatter.");
+            testCase.verifyFalse(contains(app.Check, "chances"), app.Check);
+        end
+
+        function nearlyEqualSettingsShareACircle(testCase)
+            % The data tip says "about" for the factor that differs only.
+            done = table([50; 50.4], [35; 35], ["Pt"; "Pt"], VariableNames=["Temperature" "Time" "Catalyst"]);
+            plan = patworks.doe.design(categoryFactors(), Family="d-optimal", Model="linear", NumRuns=12, ...
+                ForcedRuns=done);
+            app = testCase.launch(plan);
+            app.showFactors(["Temperature" "Catalyst"]);
+            tips = control(app, 'Runs').DataTipTemplate.DataTipRows;
+            labels = string({tips.Label});
+            shown = string(tips(labels == "Temperature").Value);
+            testCase.verifyEqual(nnz(startsWith(shown, "about 50")), 1);
+            testCase.verifyEqual(nnz(startsWith(shown, "about")), 1);
+            testCase.verifyFalse(any(contains(string(tips(labels == "Catalyst").Value), "about")));
         end
 
         function ternaryView(testCase)
@@ -663,6 +692,48 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(app.Plan.PhysicalRuns), 20);
             testCase.verifyError(@() app.setResponses("pH"), 'patworks:app:Response');
             testCase.verifyError(@() app.setResult("RUN-000099", "Yield", 1), 'patworks:app:RunID');
+        end
+
+        function entryFollowsTheResults(testCase)
+            % A value taken back is typed again for the same run.
+            app = testCase.launch();
+            app.setResponses("Yield", "%");
+            app.showPage("results");
+            order = app.result().RunSheet.RunID;
+            field = control(app, 'EntryValue');
+            menu = control(app, 'EntryRun');
+            field.Value = '784';
+            field.ValueChangedFcn(field, []);
+            testCase.verifyEqual(string(menu.Value), order(2));
+            app.undo();
+            testCase.verifyEqual(string(menu.Value), order(1));
+            app.redo();
+            testCase.verifyEqual(string(menu.Value), order(2));
+            menu.Value = char(order(4));                       % runs 2 and 3 are left out for now
+            menu.ValueChangedFcn(menu, []);
+            field.Value = '80';
+            field.ValueChangedFcn(field, []);
+            testCase.verifyEqual(string(menu.Value), order(5));
+            app.undo();
+            testCase.verifyEqual(string(menu.Value), order(4));
+            app.clearResults();
+            testCase.verifyEqual(string(menu.Value), order(1));
+        end
+
+        function narrowWindowHidesNothing(testCase)
+            % Every column has a width in pixels, so that none can vanish, and
+            % the warnings have the height that they need at 1024 pixels.
+            wide = testCase.launch(HardToChange="Temperature", Position=[20 20 1280 800]);
+            narrow = testCase.launch(HardToChange="Temperature", Position=[20 20 1024 768]);
+            testCase.verifyEqual(control(wide, 'Check').Parent.RowHeight, control(narrow, 'Check').Parent.RowHeight);
+            for page = ["plan" "results"]
+                wide.showPage(page);
+                sheet = control(wide, 'RunSheet');
+                testCase.verifyTrue(all(cellfun(@isnumeric, sheet.ColumnWidth)));
+                testCase.verifyColumnsFit(sheet);
+            end
+            testCase.verifyGreaterThan(sum([sheet.ColumnWidth{:}]), ...
+                wide.Figure.Position(3) - 480, 'The columns use the full width.');
         end
 
         function sheetTakesTheRoomForResults(testCase)

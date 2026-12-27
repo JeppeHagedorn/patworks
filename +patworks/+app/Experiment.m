@@ -183,6 +183,7 @@ classdef Experiment < patworks.app.internal.AppWindow
         Numbers = struct('This', [], 'Held', [])   % Precision and power of the plan and the held plan
         SelectedFactor (1,1) string = ""
         EntryRun (1,1) string = ""
+        EntryFor = {"", []}                 % The runs and results for which EntryRun was offered
         SentAt (1,1) string = ""            % When the results were sent to ResponseSurface
         SentState = []
         Menu = struct('Key', [], 'Families', [])
@@ -894,10 +895,6 @@ classdef Experiment < patworks.app.internal.AppWindow
             measured = nnz(any(~isnan(candidate.Responses.Values), 2));
             obj.transact(sprintf("Read the results of %d of %d runs: %s", measured, ...
                 numel(candidate.Plan.RunIDs), strjoin(names, ", ")), candidate);
-            obj.offerNextRun();
-            if obj.hasWindow()
-                obj.syncEntry();
-            end
         end
 
         function clearResults(obj)
@@ -914,6 +911,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             candidate.Responses.Values(:) = NaN;
             candidate.Responses.File = "";
             candidate.Responses.Note = "";
+            obj.EntryFor = {"", []};                % the field starts again with the first run
             obj.transact("Removed the results", candidate);
         end
 
@@ -2516,7 +2514,16 @@ classdef Experiment < patworks.app.internal.AppWindow
             if isempty(column)
                 column = 1;
             end
-            next = find(isnan(state.Responses.Values(rows, column)), 1);
+            values = state.Responses.Values;
+            open = isnan(values(rows, column));
+            next = find(open, 1);
+            before = obj.EntryFor{2};
+            if isequal(obj.EntryFor{1}, runs) && isequal(size(before), size(values))
+                emptied = find(open & ~isnan(before(rows, column)));
+                if isscalar(emptied)
+                    next = emptied;                 % undone: this result is typed again
+                end
+            end
             if ~isempty(next)
                 obj.EntryRun = runs(next);
             end
@@ -2529,8 +2536,12 @@ classdef Experiment < patworks.app.internal.AppWindow
             if ~isempty(state.Plan)
                 runs = executionOrder(state.Plan);
             end
-            if ~ismember(obj.EntryRun, runs)
+            % Other runs or results, undo too: offer the next run. One picked in
+            % the menu stays until then.
+            shows = {runs, state.Responses.Values};
+            if ~ismember(obj.EntryRun, runs) || ~isequaln(shows, obj.EntryFor)
                 obj.offerNextRun();
+                obj.EntryFor = shows;
             end
             obj.EntryRun = firstOf(obj.EntryRun, runs);
             menu = obj.UI.EntryRun;
@@ -2600,13 +2611,14 @@ classdef Experiment < patworks.app.internal.AppWindow
         function onEntryValue(obj, text)
             % Store the value, then offer the next run without one.
             response = string(obj.UI.EntryResponse.Value);
-            obj.setResult(obj.EntryRun, response, typedNumber(text));
+            run = obj.EntryRun;                     % the draw in setResult moves on already
+            obj.setResult(run, response, typedNumber(text));
             state = obj.State;
             runs = executionOrder(state.Plan);
             column = find(state.Responses.Names == response, 1);
             [~, rows] = ismember(runs, state.Plan.RunIDs);
             open = isnan(state.Responses.Values(rows, column));
-            at = find(runs == obj.EntryRun, 1);
+            at = find(runs == run, 1);
             next = find(open(at+1:end), 1) + at;
             if isempty(next)
                 next = find(open, 1);
@@ -2623,8 +2635,6 @@ classdef Experiment < patworks.app.internal.AppWindow
             columns = numel(obj.SheetNames) - numel(obj.State.Responses.Names);
             response = obj.State.Responses.Names(event.Indices(2) - columns);
             obj.setResult(runs(event.Indices(1)), response, typedNumber(event.NewData));
-            obj.offerNextRun();
-            obj.syncEntry();
         end
 
         function onSearchPressed(obj)
@@ -3076,7 +3086,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             if any(shown)
                 info = info + " · black: held plan";
             elseif any(schema.Types == "mixture")
-                info = info + " · narrow ranges lower the chance";
+                info = info + " · narrow ranges: smaller effects";
             elseif any(contains(power.Term, "^"))
                 info = info + " · squares: size of the bend";
             end
@@ -3219,7 +3229,8 @@ classdef Experiment < patworks.app.internal.AppWindow
 
         function widths = sheetWidths(obj, names, cells, measured, isWide)
             % Column widths that cut no header and no value. Where room is
-            % left the result columns (or the last one) take it.
+            % left the result columns (or the last one) take it. In pixels: a
+            % '1x' column would vanish when the window is made narrower.
             pixels = max(40, cellfun(@headerPixels, names));
             for k = 1:numel(names) * ~isempty(cells)
                 [~, longest] = max(strlength(string(cells(:, k))));
@@ -3230,17 +3241,21 @@ classdef Experiment < patworks.app.internal.AppWindow
             if ~isWide
                 room = (room - patworks.app.internal.AppTheme.Spacing) / 2;
             end
+            count = max(1, measured);
+            free = floor((room - 20 - sum(pixels)) / count);         % 20: scroll bar and frame
+            pixels(end-count+1:end) = pixels(end-count+1:end) + max(free, 0);
             widths = num2cell(pixels);
-            if sum(pixels) + 18 <= room                      % 18: the scroll bar
-                widths(end - max(1, measured) + 1:end) = {'1x'};
-            end
         end
 
-        function width = plotWidth(obj)
-            % Width of the plot area: the window without the side bar, the
-            % padding and the frame. Found without a layout pass.
+        function width = plotWidth(obj, window)
+            % Width of the plot area: the window (or one WINDOW pixels wide)
+            % without the side bar, the padding and the frame. Found without a
+            % layout pass.
             T = patworks.app.internal.AppTheme;
-            width = obj.Figure.Position(3) - T.SidebarWidth - 4 * T.Spacing - 1;
+            if nargin < 2
+                window = obj.Figure.Position(3);
+            end
+            width = window - T.SidebarWidth - 4 * T.Spacing - 1;
         end
 
         % ---- the sentences between the plots ----------------------------------------------------
@@ -3248,7 +3263,9 @@ classdef Experiment < patworks.app.internal.AppWindow
         function syncCheckLine(obj)
             % What to watch in the color of the gravest sentence, the rest in
             % the text color. The height is counted from the text: a row that
-            % MATLAB fits itself can keep the height of a first layout.
+            % MATLAB fits itself can keep the height of a first layout. It is
+            % counted for a window of 1024 pixels, so that no line is cut when
+            % the window is made narrower.
             T = patworks.app.internal.AppTheme;
             [texts, levels] = obj.checkLine();
             colors = [T.Text; T.Warning; T.Error];
@@ -3259,7 +3276,8 @@ classdef Experiment < patworks.app.internal.AppWindow
                 put(obj.UI.Check, 'FontColor', colors(max(levels) + 1, :));
                 % Plain text has 0.92 to 0.94 of the bold width, and a line
                 % ends up to a word early.
-                lines = ceil(0.95 * textPixels(warnings, T.HeaderFontSize) / max(obj.plotWidth() - 30, 100));
+                room = min(obj.plotWidth(), obj.plotWidth(1024)) - 30;
+                lines = ceil(0.95 * textPixels(warnings, T.HeaderFontSize) / max(room, 100));
                 height = min(14 * lines + 2, obj.CheckHeight);
             end
             put(obj.UI.CheckRow, 'RowHeight', {height, '1x'});
@@ -3356,7 +3374,8 @@ classdef Experiment < patworks.app.internal.AppWindow
             else
                 add(apart, 0);
             end
-            if apart == "" && ~isempty(numbers.Power) && ~any(contains(numbers.Power.Term, ":")) && ...
+            if apart == "" && ~isempty(numbers.Power) && any(~isnan(numbers.Power.Power)) && ...
+                    ~any(contains(numbers.Power.Term, ":")) && ...
                     numel(plan.Schema.Names) > 1 && ~all(plan.Schema.Types == "mixture")
                 words = "Products of factors (interactions) are not in the model: a real one lowers these chances";
                 if family == "definitive-screening"
@@ -4161,9 +4180,9 @@ function [xy, count, ids, settings] = settingsOf(plan, shown)
     end
     settings = words(first, :);
     for k = 1:numel(first)
-        if size(unique(words(group == k, :), 'rows'), 1) > 1
-            settings(k, :) = "about " + settings(k, :);
-        end
+        same = words(group == k, :);
+        differs = any(same ~= same(1, :), 1);
+        settings(k, differs) = "about " + settings(k, differs);
     end
     xy = values(first, :);
     if numel(shown) == 3
@@ -4543,8 +4562,11 @@ function [found, missed] = chanceText(power, schema, effect)
     elseif hasWeak
         found = who + sprintf(" is found in about %d of 100 experiments.", round(100 * lowest));
     else
-        found = "An effect of " + effect + sprintf(" is found in about %d of 100 experiments or more.", ...
-            round(100 * min(power.Power)));
+        share = round(100 * min(power.Power));
+        found = "An effect of " + effect + sprintf(" is found in about %d of 100 experiments or more.", share);
+        if share >= 100
+            found = "An effect of " + effect + " is found in nearly every experiment.";
+        end
     end
     if hasWeak && (lowest >= 0.8 || least < lowest - 0.05)
         missed(end+1) = termWords(others.Term(worst), schema) + ...
