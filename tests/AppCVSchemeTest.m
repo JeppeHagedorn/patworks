@@ -496,6 +496,8 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyNumElements(app.result().Splits, 30);
             testCase.verifyNumElements(app.Graphics.Map.XTick, 10);
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Repeat · fold");
+            % 300 rows on fewer pixel rows: the info line says so.
+            testCase.verifySubstring(string(app.Graphics.Map.Subtitle.String), "zoom in for single rows");
             separators = findall(app.Figure, 'Tag', 'RepeatSeparators');
             testCase.verifyEqual(separators.XData(~isnan(separators.XData)), [10.5 10.5 20.5 20.5]);
             testCase.verifySubstring(string(control(app, 'Summary3_2').Text), "every row tested 3×");
@@ -533,7 +535,7 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
 
             app.setMethod("kfold");
             app.setOption("NumFolds", 3);
-            testCase.verifyEqual(held(), "32.5–35 % (13–14 of 40 rows) · training 65–67.5 %");
+            testCase.verifyEqual(held(), "32.5–35 % (13–14 of 40 rows)");
             app.setMethod("holdout");
             testCase.verifyEqual(held(), "20 % (8 of 40 rows) · training 80 % · 32 never tested");
             app.setMethod("loo");

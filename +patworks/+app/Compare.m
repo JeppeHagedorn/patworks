@@ -1732,6 +1732,7 @@ classdef Compare < patworks.app.internal.AppWindow
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
             ax.Tag = 'CurvesPlot';
+            ax.XTickLabelRotation = 0;   % else MATLAB turns the values when the tile is narrow
             % A zoom or pan gives a log axis the ticks of the view.
             ax.XAxis.LimitsChangedFcn = @(~, ~) patworks.app.internal.placeLogTicks(ax);
             set(ax.Title, 'String', ' ');

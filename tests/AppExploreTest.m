@@ -1174,6 +1174,10 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(map.X, scores(:, 1), AbsTol=1e-10 * scale);
             testCase.verifyEqual(map.Y, scores(:, 2), AbsTol=1e-10 * scale);
             testCase.verifySubstring(map.InfoString, "fitted model given (not refitted)");
+            summary = control(app, 'Summary');
+            testCase.verifyTrue(logical(summary.WordWrap));
+            testCase.verifyEqual(summary.Parent.RowHeight{summary.Layout.Row}, ...
+                patworks.app.internal.AppTheme.wrappedHeight(summary.Text));
             t2 = sum(scores .^ 2 ./ fitted.ExplainedVariance(:).', 2);
             residual = centred - scores * fitted.Components;
             q = sum(residual .^ 2, 2);

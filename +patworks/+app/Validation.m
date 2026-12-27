@@ -3720,12 +3720,6 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function text = inputSummary(obj)
-            model = class(obj.Fitted);
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
-                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
-                model = strjoin(names, " → ");
-            end
             cv = "CV: none (no RMSECV row)";
             if ~isempty(obj.CV)
                 cv = "CV: " + size(obj.CV.PooledTruth, 1) + " held-out predictions";
@@ -3737,7 +3731,7 @@ classdef Validation < patworks.app.internal.AppWindow
                     baseline = baseline + " (this model; reopen on another with Restore=)";
                 end
             elseif ~isempty(obj.Baseline)
-                baseline = "Baseline: " + class(obj.Baseline);
+                baseline = "Baseline: " + stepNames(obj.Baseline);
             end
             target = "y: " + obj.ResponseLabel;
             if obj.Task == "classification"
@@ -3748,13 +3742,20 @@ classdef Validation < patworks.app.internal.AppWindow
                     cv = "CV: none (no CV row)";
                 end
             end
-            text = "Model (fitted, not refitted): " + model + newline + target + ...
+            text = "Model (fitted, not refitted): " + stepNames(obj.Fitted) + newline + target + ...
                 newline + cv + newline + baseline;
         end
     end
 end
 
 % ---- local functions -----------------------------------------------------
+
+function text = stepNames(model)
+    % "SNV → PLS" for a pipeline, else the class without its package.
+    names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
+        patworks.diagnostics.internal.modelSteps(model));
+    text = strjoin(names, " → ");
+end
 
 function [statistics, reports] = addClassReport(statistics, reports, name, report)
     % One row of the classifier's statistics and its report, as the code adds them.

@@ -1967,11 +1967,15 @@ classdef Model < patworks.app.internal.AppWindow
             twoD = ~isnan(obj.View.Value2);
             if ~isnan(s.Lowest)
                 lowest = "Lowest RMSECV: " + name + " = " + shortNumber(s.Lowest);
-                if twoD
-                    lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
-                end
             end
-            obj.UI.LowestText.Text = lowest;
+            label = lowest;
+            if twoD && ~isnan(s.Lowest)
+                % Two values only, as in the map's info line: the names of
+                % both parameters do not fit in the sidebar (tooltip).
+                label = "Lowest RMSECV: " + shortNumber(s.Lowest) + " × " + shortNumber(s.Lowest2);
+                lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
+            end
+            obj.UI.LowestText.Text = label;
             obj.UI.LowestText.Tooltip = lowest;
             chosen = ~isnan(s.Lowest) && s.Lowest == obj.View.Value && ...
                 (~twoD || s.Lowest2 == obj.View.Value2);

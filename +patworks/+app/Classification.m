@@ -2107,11 +2107,15 @@ classdef Classification < patworks.app.internal.AppWindow
             lowest = "Lowest CV error: run cross-validation first";
             if ~isnan(s.Lowest)
                 lowest = "Lowest CV error: " + tuning.Name + " = " + shortNumber(s.Lowest);
-                if twoD
-                    lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
-                end
             end
-            obj.UI.LowestText.Text = lowest;
+            label = lowest;
+            if twoD && ~isnan(s.Lowest)
+                % Two values only, as in the map's info line: the names of
+                % both parameters do not fit in the sidebar (tooltip).
+                label = "Lowest CV error: " + shortNumber(s.Lowest) + " × " + shortNumber(s.Lowest2);
+                lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
+            end
+            obj.UI.LowestText.Text = label;
             tip = "The best cross-validated " + obj.metricName() + ...
                 " (the first of ties), as plsdaPathSearch chooses";
             if twoD
@@ -2427,7 +2431,13 @@ classdef Classification < patworks.app.internal.AppWindow
                 cells = [cells, num2cell(perClass.Multiple)];
                 names{end+1} = 'Several';
             end
-            set(obj.UI.Report, 'Data', cells, 'ColumnName', names);
+            % Fixed widths of the numbers: at 1024 px every column shows
+            % without a horizontal scroll bar (it hid the last class).
+            widths = {'1x', 36, 78, 78, 75, 50, 50, 92};
+            if report.Mode == "membership"
+                widths{end+1} = 58;
+            end
+            set(obj.UI.Report, 'Data', cells, 'ColumnName', names, 'ColumnWidth', widths);
             % Numbers right-aligned in every numeric column; the table only as
             % tall as its rows (no empty row under the last class).
             removeStyle(obj.UI.Report);
