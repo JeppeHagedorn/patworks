@@ -28,7 +28,7 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
     switch spec.Kind
         case "categorical"
             extra = 0;
-            names = groupNames(spec);
+            names = patworks.plot.internal.groupNames(spec.Groups, spec.Label);
             for k = 1:numel(spec.Groups)
                 % The palette position counts empty groups too: a group keeps
                 % its colour when the rows of another group are left out.
@@ -81,16 +81,6 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
             h = scatter(ax, x, y, S.MarkerSize, color, marker, common{:});
             tips(h, ids, options, "", []);
             handles = h;
-    end
-end
-
-function names = groupNames(spec)
-    % A bare number says nothing in a legend: put the label before it.
-    names = spec.Groups;
-    [~, missingLabel] = patworks.plot.internal.missingColor();
-    known = names ~= missingLabel;
-    if strlength(spec.Label) > 0 && any(known) && ~any(isnan(str2double(names(known))))
-        names(known) = spec.Label + " " + names(known);
     end
 end
 

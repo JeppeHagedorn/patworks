@@ -80,8 +80,10 @@ function [lines, bands, labels, data] = meanBands(ax, d, spec)
     if spec.Kind == "categorical"
         groups = spec.Groups;
         membership = spec.Values;
+        names = patworks.plot.internal.groupNames(groups, spec.Label);
     else
         groups = "All";
+        names = groups;
         membership = repmat("All", d.NumSamples, 1);
     end
     lines = gobjects(0, 1); bands = gobjects(0, 1); labels = strings(0, 1);
@@ -105,7 +107,7 @@ function [lines, bands, labels, data] = meanBands(ax, d, spec)
         bands(end+1, 1) = fill(ax, [d.Axis, fliplr(d.Axis)], [mu + sd, fliplr(mu - sd)], ...
             color, 'FaceAlpha', 0.18, 'EdgeColor', 'none', 'HandleVisibility', 'off'); %#ok<AGROW>
         lines(end+1, 1) = plot(ax, d.Axis, mu, 'Color', color, 'LineWidth', 1.6, ...
-            'DisplayName', groups(k) + " (n = " + count(k) + ")"); %#ok<AGROW>
+            'DisplayName', names(k) + " (n = " + count(k) + ")"); %#ok<AGROW>
         labels(end+1, 1) = lines(end).DisplayName; %#ok<AGROW>
     end
     data = table(groups(:), count, meanSpectra, sdSpectra, ...

@@ -138,7 +138,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
 
             grouped = patworks.plot.trajectory(testCase.Model, d, GroupBy="Batch", Visible="off");
             testCase.verifyEqual(numel(grouped.Graphics.Lines), 3);
-            testCase.verifyEqual(string(grouped.Graphics.Legend.String), ["1" "2" "3" "Reference"]);
+            testCase.verifyEqual(string(grouped.Graphics.Legend.String), ["Batch " + (1:3), "Reference"]);
             first = grouped.Data(grouped.Data.Group == "1", :);
             testCase.verifyEqual(first.RowNumber, (3:3:30).');
             testCase.verifyEqual(grouped.Graphics.Lines(1).XData(:), first.Time);

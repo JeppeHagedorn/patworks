@@ -174,6 +174,7 @@ function [handles, labels, scale] = drawBars(ax, position, values, spec, ids)
     ids = string(ids);
     if spec.Kind == "categorical"
         extra = 0;
+        names = patworks.plot.internal.groupNames(spec.Groups, spec.Label);
         for k = 1:numel(spec.Groups)
             % The palette position counts empty groups too (as drawPoints).
             index = extra + 1;
@@ -188,10 +189,10 @@ function [handles, labels, scale] = drawBars(ax, position, values, spec, ids)
             shown = values;
             shown(~mask) = NaN;
             b = bar(ax, position, shown, 0.8, 'FaceColor', color, 'EdgeColor', 'none', ...
-                'DisplayName', spec.Groups(k));
+                'DisplayName', names(k));
             patworks.plotting.internal.attachDataTips(b, {"Sample", ids}, XLabel="Row", YLabel="Value");
             handles(end+1, 1) = b; %#ok<AGROW>
-            labels(end+1, 1) = spec.Groups(k); %#ok<AGROW>
+            labels(end+1, 1) = names(k); %#ok<AGROW>
         end
     elseif spec.Kind == "continuous"
         b = bar(ax, position, values, 0.8, 'FaceColor', 'flat', 'EdgeColor', 'none');

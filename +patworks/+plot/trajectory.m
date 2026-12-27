@@ -113,6 +113,7 @@ function h = trajectory(model, data, options)
     if ~grouped
         group = repmat("All", d.NumSamples, 1);
         groups = "All";
+        names = groups;
     else
         if ~ismember(options.GroupBy, d.Samples.Properties.VariableNames)
             error('patworks:plot:GroupBy', 'Samples has no column "%s".', options.GroupBy);
@@ -131,6 +132,7 @@ function h = trajectory(model, data, options)
             end
         end
         groups = reshape(groups, [], 1);
+        names = patworks.plot.internal.groupNames(groups, options.GroupBy);
     end
 
     % Time order (stable for ties) drives the lines and, per group, the charts.
@@ -175,13 +177,13 @@ function h = trajectory(model, data, options)
         end
         line = plot(ax, time(members), prediction(members), '-', 'Color', color, ...
             'LineWidth', S.LineWidth, 'Marker', '.', 'MarkerSize', 10, ...
-            'DisplayName', groups(k));
+            'DisplayName', names(k));
         patworks.plotting.internal.attachDataTips(line, {"Sample", string(d.SampleID(members))}, ...
             XLabel=xText, YLabel="Predicted");
         graphics.Lines(end+1, 1) = line;
         if numel(groups) > 1 || any(isfinite(reference))
             legendHandles(end+1, 1) = line; %#ok<AGROW>
-            legendLabels(end+1, 1) = groups(k); %#ok<AGROW>
+            legendLabels(end+1, 1) = names(k); %#ok<AGROW>
             if ~grouped
                 legendLabels(end) = "Predicted";
             end
