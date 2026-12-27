@@ -2113,6 +2113,14 @@
       "reason": "[] is the documented default (the size the family gives); an empty value is legitimately accepted"
     },
     {
+      "case": "patworks.doe.design/AvoidDuplicates/empty",
+      "reason": "[] is the documented default (true, or false with whole plots or block effects); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.design/NumWholePlots/empty",
+      "reason": "[] is the documented default (no whole plots); an empty value is legitimately accepted"
+    },
+    {
       "case": "patworks.doe.design/MixtureDegree/empty",
       "reason": "[] is the documented default (3); an empty value is legitimately accepted"
     },

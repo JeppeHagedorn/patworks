@@ -2,9 +2,9 @@ function destination=exportPlan(plan,filename)
     %exportPlan - Write a plan to a new CSV run sheet or a JSON record
     %   FILE = patworks.doe.exportPlan(PLAN, FILENAME) writes the run sheet
     %   (planRunSheet) to a .csv file, or the full plan record (factors,
-    %   coding, model terms, run IDs, execution order, prediction runs,
-    %   diagnostics and provenance) to a .json file. Use CSV for the laboratory
-    %   and JSON as a portable record of how the plan was made.
+    %   coding, model terms, run IDs, execution order, prediction runs, error
+    %   structure, diagnostics and provenance) to a .json file. Use CSV for the
+    %   laboratory and JSON as a portable record of how the plan was made.
     %
     %   Inputs:
     %       PLAN     - struct from patworks.doe.design
@@ -59,6 +59,7 @@ function destination=exportPlan(plan,filename)
             if isfield(plan,'Region')
                 value.PredictionRuns=num2cell(table2struct(plan.Region.PredictionRuns));
             end
+            if isfield(plan,'ErrorStructure'), value.ErrorStructure=plan.ErrorStructure; end
             encoded=jsonencode(value,'PrettyPrint',true);
             [file,message]=fopen(destination,'w','n','UTF-8');
             if file<0

@@ -742,6 +742,11 @@
       {"name": "Randomize", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
       {"name": "HardToChange", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "NumWholePlots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "WholePlots", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "WholePlotVarianceRatio", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'none','fixed','random'}"]]},
+      {"name": "BlockVarianceRatio", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
     ]
   },

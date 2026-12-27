@@ -45,9 +45,31 @@ function plan=design(schema,options)
     %       Seed          - seed of the local random stream (default 2300);
     %                       the global RNG is not touched
     %       Blocks        - one block label per run in standard order (default
-    %                       one block); randomization stays inside each block
-    %       HardToChange  - factor names kept contiguous (whole plots) within
-    %                       each block
+    %                       one block); randomization stays inside each block.
+    %                       Blocks are, for example, days or lots of material
+    %       BlockEffects  - how the plan allows for differences between Blocks:
+    %                       "none" (default): not at all, they only restrict the
+    %                         execution order
+    %                       "fixed": conclusions are about these blocks
+    %                       "random": the blocks are a sample (five or more) and
+    %                         a new one has to be predicted
+    %       BlockVarianceRatio - "random" blocks: assumed variance between
+    %                       blocks divided by the run-to-run variance (default 1)
+    %       HardToChange  - names of factors that are costly to change. Runs
+    %                       with the same setting are done together within each
+    %                       block. Alone it changes only the execution order;
+    %                       with NumWholePlots or WholePlots it gives a
+    %                       split-plot design (default none)
+    %       NumWholePlots - optimal families: how many times the HardToChange
+    %                       factors are set (default []). The runs are chosen for
+    %                       that number of whole plots, see Notes
+    %       WholePlots    - instead of NumWholePlots, and for the other families
+    %                       except "latin-hypercube": one whole-plot label per
+    %                       run in standard order (default []). The runs of a
+    %                       whole plot must have one HardToChange setting
+    %       WholePlotVarianceRatio - assumed variance between whole plots divided
+    %                       by the run-to-run variance (default 1). The best plan
+    %                       hardly depends on it
     %       ConstraintFcn - @(runs) logical column; keeps feasible candidates.
     %                       Also called on tables of sampled settings, see
     %                       Notes
@@ -69,7 +91,8 @@ function plan=design(schema,options)
     %                       MixturePoints)
     %       AvoidDuplicates - optimal families: pick each setting at most once,
     %                       and none that is already in the forced or center
-    %                       runs (default true)
+    %                       runs (default [] = true; false for a plan with whole
+    %                       plots or BlockEffects, which needs repeated runs)
     %       NumStarts     - optimal families and maximin hypercubes: random
     %                       starts of the search (default 10); more starts can
     %                       find a better plan
@@ -115,6 +138,12 @@ function plan=design(schema,options)
     %       RunOrder      - execution order (permutation of the rows)
     %       Blocks, RunTypes ("forced", "design", "center"),
     %       ReplicateGroup, ReplicateIndex
+    %       WholePlots    - number of the whole plot of each run, to be given to
+    %                       fitResponseSurface. [] without HardToChange, and
+    %                       with HardToChange alone when Randomize=false
+    %       ErrorStructure - what the criterion and Diagnostics assume:
+    %                       Structured (false: independent runs), BlockEffects
+    %                       and the two variance ratios
     %       Model, Terms, ModelInfo - the stated model (see modelMatrix)
     %       Diagnostics   - patworks.doe.diagnostics of the plan
     %       Region        - what defines the region the plan should predict
@@ -132,8 +161,32 @@ function plan=design(schema,options)
     %
     %   Notes:
     %       ConstraintFcn can remove factorial corners and destroy balance;
-    %       check Provenance.RejectedCandidateCount and Diagnostics. Blocks are
-    %       not fitted as model effects.
+    %       check Provenance.RejectedCandidateCount and Diagnostics.
+    %
+    %       A whole plot is a group of runs made after the HardToChange factors
+    %       were set once. Set these factors anew at the start of every whole
+    %       plot, also when the setting does not change: without that two whole
+    %       plots are one. Every whole plot carries its own error, so a
+    %       hard-to-change factor is judged against the variation between whole
+    %       plots. Aim for a Diagnostics.WholePlotDegreesOfFreedom of 3 or more;
+    %       with 0 the plan warns (patworks:doe:ErrorDegreesOfFreedom) and
+    %       fitResponseSurface refuses the analysis. HardToChange alone makes one
+    %       whole plot per setting and block, which usually leaves 0.
+    %
+    %       With whole plots or BlockEffects the optimal families maximize
+    %       det(X'*inv(V)*X), or minimize the average prediction variance that
+    %       goes with it, where V holds the assumed variances. The search
+    %       exchanges single runs and the settings of whole plots and repeats
+    %       runs where that helps, so Replicates must be 1. NumWholePlots divides
+    %       the runs evenly: more whole plots go to larger blocks, and forced
+    %       and center runs with one setting share a whole plot. That is an
+    %       assumption about forced runs that are still to be made
+    %       (Provenance.AssumedForcedWholePlots). To extend an experiment that
+    %       was done, give WholePlots labels for all runs, the old ones first,
+    %       and put old and new runs in different Blocks. For the other families
+    %       the options do not change the runs, only their order and Diagnostics.
+    %       With Randomize=false such a plan is ordered by block, whole plot and
+    %       standard order; every other plan stays in standard order.
     %
     %       The optimal families use a modified Fedorov exchange: from NumStarts
     %       random starts it swaps runs for better candidates until no swap
@@ -241,6 +294,14 @@ function plan=design(schema,options)
     %         37, 339-369 (I-optimal designs).
     %       Goos, P. and Jones, B. (2011). Optimal Design of Experiments. Wiley
     %         (when to choose D- or I-optimal).
+    %       Goos, P. and Vandebroek, M. (2003). D-optimal split-plot designs
+    %         with given numbers and sizes of whole plots. Technometrics 45,
+    %         235-245.
+    %       Jones, B. and Goos, P. (2012). I-optimal versus D-optimal split-plot
+    %         response surface designs. J. Quality Technology 44, 85-101.
+    %       Atkinson, A.C. and Donev, A.N. (1989). The construction of exact
+    %         D-optimum experimental designs with application to blocking
+    %         response surface designs. Biometrika 76, 515-526 (fixed blocks).
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8], Units=["degC",""]);
@@ -252,6 +313,12 @@ function plan=design(schema,options)
     %       factors = patworks.doe.FactorSchema("X" + (1:6));
     %       plan = patworks.doe.design(factors, Family="definitive-screening", Model="purequadratic");
     %       plan.Diagnostics.ResidualDegreesOfFreedom
+    %
+    %       % Temperature is hard to change: 28 runs, set it seven times
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH","Flow"], Bounds=[20 80; 4 8; 1 5]);
+    %       plan = patworks.doe.design(factors, Family="i-optimal", Model="quadratic", NumRuns=28, ...
+    %           HardToChange="Temperature", NumWholePlots=7, Seed=1);
+    %       plan.Diagnostics.WholePlotDegreesOfFreedom
     %
     %   See also FactorSchema, planRunSheet, diagnostics, aliasMatrix, designPower, fitResponseSurface, patworks.plot.designSpace
     arguments
@@ -280,11 +347,17 @@ function plan=design(schema,options)
         options.HypercubeCriterion {mustBeTextScalar,mustBeMember(options.HypercubeCriterion, ...
             ["random","maximin"])} = "random"
         options.NumStarts (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 10
-        options.AvoidDuplicates (1,1) {mustBeA(options.AvoidDuplicates,'logical')} = true
+        options.AvoidDuplicates {mustBeLogicalOrEmpty(options.AvoidDuplicates)} = []
         options.MaxCandidates (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBePositive} = 50000
         options.Randomize (1,1) {mustBeA(options.Randomize,'logical')} = true
         options.Blocks = []
         options.HardToChange = strings(1,0)
+        options.NumWholePlots {mustBeWholeOrEmpty(options.NumWholePlots,2)} = []
+        options.WholePlots = []
+        options.WholePlotVarianceRatio (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 1
+        options.BlockEffects {mustBeTextScalar,mustBeMember(options.BlockEffects, ...
+            ["none","fixed","random"])} = "none"
+        options.BlockVarianceRatio (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeNonnegative} = 1
         options.Seed (1,1) {mustBeNumeric,mustBeReal,mustBeFinite,mustBeInteger,mustBeNonnegative,mustBeLessThanOrEqual(options.Seed,4294967295)} = 2300
     end
     family=string(options.Family);
@@ -301,6 +374,9 @@ function plan=design(schema,options)
         error('patworks:doe:Candidates','Candidates is supported only for d-optimal and i-optimal designs.');
     end
     checkFamilyOptions(family,schema,options);
+    hard=hardFactors(schema,options.HardToChange);
+    structured=checkStructure(family,optimal,schema,hard,options);
+    if isempty(options.AvoidDuplicates), options.AvoidDuplicates=~structured; end
     points=string(options.MixturePoints);
     if points=="auto" && (family=="mixture" || ~isempty(options.MixtureDegree))
         points="lattice";                % an explicit degree asks for the lattice
@@ -332,9 +408,17 @@ function plan=design(schema,options)
             error('patworks:doe:RunBudget','Budget cannot accommodate forced, replicated and center runs.');
         end
         fixed=[forced;center];
+        if structured
+            % Forced runs lead the standard order and center runs end it.
+            n=double(budget); rows=[1:height(forced),n-height(center)+1:n].';
+            layout=structuredLayout(options,n,rows,hardCodes(schema,fixed,hard),hard);
+        end
         candidates=optimalCandidates(schema,options,points,degree,fixed,requested);
         q=size(candidates.Matrix,2);
-        if double(budget)<q
+        if structured
+            groups=groupedCandidates(schema,candidates,forced,center,layout,hard,options.ConstraintFcn);
+            checkEstimable(n,q,groups.NumHardTerms,layout,options.BlockEffects);
+        elseif double(budget)<q
             error('patworks:doe:RunBudget','Total runs cannot be fewer than model terms.');
         end
         if requested>0 && requested+patworks.doe.internal.modelRank(candidates.FixedMatrix,schema)<q
@@ -351,14 +435,20 @@ function plan=design(schema,options)
             engine="native:fixed-runs";
         else
             criterion=extractBefore(family,2);      % "d" or "i"
-            [selected,info]=patworks.doe.internal.exchangeDesign(candidates.Matrix,requested, ...
-                FixedRows=candidates.FixedMatrix/sqrt(replicates),Criterion=criterion, ...
-                RegionRows=region.Rows,Moments=region.Moments, ...
-                AvoidDuplicates=options.AvoidDuplicates,NumStarts=double(options.NumStarts), ...
-                Stream=stream,RankTolerance=candidates.RankTolerance);
+            if structured
+                [base,candidateIndices,info]=structuredSearch(groups,candidates.FixedMatrix, ...
+                    layout,region,options,criterion,stream);
+                engine="native:structured-exchange";
+            else
+                [selected,info]=patworks.doe.internal.exchangeDesign(candidates.Matrix,requested, ...
+                    FixedRows=candidates.FixedMatrix/sqrt(replicates),Criterion=criterion, ...
+                    RegionRows=region.Rows,Moments=region.Moments, ...
+                    AvoidDuplicates=options.AvoidDuplicates,NumStarts=double(options.NumStarts), ...
+                    Stream=stream,RankTolerance=candidates.RankTolerance);
+                base=candidates.Runs(selected,:); candidateIndices=candidates.Index(selected);
+                engine="native:modified-fedorov";
+            end
             if criterion=="i", checkRegion(region,q); end
-            base=candidates.Runs(selected,:); candidateIndices=candidates.Index(selected);
-            engine="native:modified-fedorov";
             details.Search=searchRecord(info);
         end
     else
@@ -416,26 +506,19 @@ function plan=design(schema,options)
         group=replicateGroup(row); seen(group)=seen(group)+1;
         replicateIndex(row)=seen(group);
     end
-    blocks=options.Blocks;
-    if isempty(blocks), blocks=ones(n,1); end
-    if ~(isnumeric(blocks) || islogical(blocks) || isstring(blocks) || iscellstr(blocks) || iscategorical(blocks)) || ...
-            ~isvector(blocks) || numel(blocks)~=n || any(ismissing(blocks)) || ...
-            isnumeric(blocks) && (~isreal(blocks) || any(~isfinite(blocks)))
-        error('patworks:doe:Blocks','Blocks requires one finite/nonmissing label per standard-order run.');
-    end
-    blocks=reshape(blocks,[],1);
-    hard=options.HardToChange;
-    if ~(isstring(hard) || ischar(hard) || iscellstr(hard) || iscategorical(hard) || ...
-            isnumeric(hard) && isempty(hard))
-        error('patworks:doe:HardToChange','HardToChange must be a list of factor names.');
-    end
-    hard=reshape(string(hard),1,[]);
-    if any(ismissing(hard)) || ~all(ismember(hard,schema.Names)) || numel(unique(hard))~=numel(hard)
-        error('patworks:doe:HardToChange','Declare unique known hard-to-change factor names.');
-    end
-    order=(1:n).';
-    if options.Randomize
-        order=randomizedOrder(codes,blocks,hard,stream);
+    blocks=blockLabels(options.Blocks,n);
+    if structured
+        if ~optimal
+            layout=structuredLayout(options,n,(1:n).',hardCodes(schema,physical,hard),hard);
+        end
+        order=structuredOrder(layout,options.Randomize,stream);
+        wholePlots=layout.WholePlots;
+    else
+        order=(1:n).'; wholePlots=[];
+        if options.Randomize
+            order=randomizedOrder(codes,blocks,hard,stream);
+            wholePlots=settingPlots(codes,blocks,hard);
+        end
     end
     [~,modelInfo]=patworks.doe.modelMatrix(schema,physical, ...
         Model=options.Model,Terms=options.Terms);
@@ -449,7 +532,11 @@ function plan=design(schema,options)
         'RejectedCandidateCount',removed,'ConstraintApplied',~isempty(options.ConstraintFcn), ...
         'SelectedCandidateIndices',candidateIndices, ...
         'GlobalOptimumCertified',false, ...
-        'RandomizationScope',"Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted");
+        'RandomizationScope',randomizationScope(structured,options.Randomize), ...
+        'AssumedForcedWholePlots',[]);
+    if ~isempty(options.NumWholePlots) && ~isempty(forced)
+        provenance.AssumedForcedWholePlots=wholePlots(1:height(forced));
+    end
     provenance.AlgorithmSettings=struct('Generators',string(options.Generators), ...
         'CompositeType',string(options.CompositeType), ...
         'MixturePoints',string(options.MixturePoints),'MixtureDegree',degree, ...
@@ -470,10 +557,13 @@ function plan=design(schema,options)
         'ReplicateIndex',replicateIndex,'Model',string(options.Model), ...
         'Terms',modelInfo.Terms,'ModelInfo',modelInfo,'Provenance',provenance, ...
         'Region',definition);
+    plan.WholePlots=wholePlots;
+    plan.ErrorStructure=statedErrors(structured,~isempty(wholePlots),options);
     plan.Diagnostics=patworks.doe.internal.planDiagnostics(plan,region);
     if optimal && ~plan.Diagnostics.IsFullRank
         error('patworks:doe:RankDeficient','The selected design cannot estimate the stated model.');
     end
+    if structured && plan.Diagnostics.IsFullRank, checkErrorDegrees(plan.Diagnostics); end
 end
 
 function runs=physicalRuns(schema,runs)
@@ -516,6 +606,11 @@ function mustBeWholeOrEmpty(value,lowest)
     mustBeFinite(value); mustBeInteger(value); mustBeGreaterThanOrEqual(value,lowest);
 end
 
+function mustBeLogicalOrEmpty(value)
+    if isempty(value), return; end
+    mustBeA(value,'logical'); mustBeScalarOrEmpty(value);
+end
+
 function value=valueOr(value,default)
     if isempty(value), value=default; end
     value=double(value);
@@ -538,6 +633,233 @@ function checkFamilyOptions(family,schema,options)
         error('patworks:doe:FamilyOption', ...
             ['MixturePoints applies to "mixture", "d-optimal" and "i-optimal" designs with ' ...
             'mixture factors and without Candidates.']);
+    end
+end
+
+function hard=hardFactors(schema,hard)
+    if ~(isstring(hard) || ischar(hard) || iscellstr(hard) || iscategorical(hard) || ...
+            isnumeric(hard) && isempty(hard))
+        error('patworks:doe:HardToChange','HardToChange must be a list of factor names.');
+    end
+    hard=reshape(string(hard),1,[]);
+    if any(ismissing(hard)) || ~all(ismember(hard,schema.Names)) || numel(unique(hard))~=numel(hard)
+        error('patworks:doe:HardToChange','Declare unique known hard-to-change factor names.');
+    end
+end
+
+function structured=checkStructure(family,optimal,schema,hard,options)
+    % Whether whole plots or block effects belong to the plan, and whether the
+    % options that describe them go together.
+    numbered=~isempty(options.NumWholePlots); hasPlots=numbered || ~isempty(options.WholePlots);
+    hasEffects=options.BlockEffects~="none";
+    structured=hasPlots || hasEffects;
+    if numbered && ~isempty(options.WholePlots)
+        error('patworks:doe:WholePlots','Give NumWholePlots or WholePlots, not both.');
+    end
+    if hasPlots && isempty(hard)
+        error('patworks:doe:WholePlots', ...
+            ['Whole plots need HardToChange: the factors that keep one setting in each ' ...
+            'whole plot.']);
+    end
+    if hasPlots && family=="latin-hypercube"
+        error('patworks:doe:WholePlots', ...
+            ['A Latin hypercube gives every run its own setting of every factor, so runs ' ...
+            'cannot share a whole plot. Use a d-optimal or i-optimal design with NumWholePlots.']);
+    end
+    if numbered && ~optimal
+        error('patworks:doe:WholePlots', ...
+            ['NumWholePlots needs a d-optimal or i-optimal design. Give WholePlots labels for ' ...
+            'Family="%s".'],family);
+    end
+    if hasEffects && ~hasPlots && ~isempty(hard)
+        error('patworks:doe:WholePlots', ...
+            ['The plan would be made for blocks only, although %s is hard to change. Give ' ...
+            'NumWholePlots, or WholePlots labels.'],strjoin(hard,", "));
+    end
+    if ~hasPlots && options.WholePlotVarianceRatio~=1
+        error('patworks:doe:WholePlots', ...
+            'WholePlotVarianceRatio needs NumWholePlots or WholePlots.');
+    end
+    if hasEffects && isempty(options.Blocks)
+        error('patworks:doe:Blocks','BlockEffects needs Blocks, one label per run.');
+    end
+    if options.BlockEffects~="random" && options.BlockVarianceRatio~=1
+        error('patworks:doe:Blocks','BlockVarianceRatio needs BlockEffects="random".');
+    end
+    if structured && optimal && options.Replicates>1
+        error('patworks:doe:WholePlots', ...
+            ['With whole plots or block effects the search chooses repeats itself; raise ' ...
+            'NumRuns or NumWholePlots instead of Replicates.']);
+    end
+    if structured && optimal && isequal(options.AvoidDuplicates,true)
+        error('patworks:doe:AvoidDuplicates', ...
+            ['With whole plots or block effects the search needs repeated runs; leave ' ...
+            'AvoidDuplicates out.']);
+    end
+    if hasPlots && any(schema.Names=="WholePlot")
+        error('patworks:doe:FactorNames', ...
+            'A factor of a plan with whole plots cannot be named WholePlot, a run-sheet column.');
+    end
+end
+
+function blocks=blockLabels(blocks,n)
+    if isempty(blocks), blocks=ones(n,1); end
+    if ~(isnumeric(blocks) || islogical(blocks) || isstring(blocks) || iscellstr(blocks) || iscategorical(blocks)) || ...
+            ~isvector(blocks) || numel(blocks)~=n || any(ismissing(blocks)) || ...
+            isnumeric(blocks) && (~isreal(blocks) || any(~isfinite(blocks)))
+        error('patworks:doe:Blocks','Blocks requires one finite/nonmissing label per standard-order run.');
+    end
+    blocks=reshape(blocks,[],1);
+end
+
+function codes=hardCodes(schema,runs,hard)
+    codes=schema.encode(runs); codes=codes{:,:};
+    codes=codes(:,ismember(schema.Names,hard));
+end
+
+function layout=structuredLayout(options,n,rows,codes,hard)
+    % The block and the whole plot of every run as numbers 1, 2, ... ROWS are
+    % the runs with a known setting CODES of the hard-to-change factors HARD.
+    blocks=patworks.doe.internal.runLabels(blockLabels(options.Blocks,n),n,"Blocks");
+    layout=struct('Blocks',blocks,'WholePlots',[],'FixedRows',rows);
+    if options.BlockEffects~="none" && max(blocks)<2
+        error('patworks:doe:Blocks','BlockEffects needs at least two different block labels.');
+    end
+    if ~isempty(options.NumWholePlots)
+        numPlots=double(options.NumWholePlots);
+        if numPlots<max(blocks) || numPlots>n
+            error('patworks:doe:WholePlots', ...
+                ['NumWholePlots is %d, but %d runs in %d blocks need at least one whole plot ' ...
+                'per block and at most one per run.'],numPlots,n,max(blocks));
+        end
+        layout.WholePlots=patworks.doe.internal.assignWholePlots(numPlots,blocks,rows,codes);
+    elseif ~isempty(options.WholePlots)
+        labels=options.WholePlots;
+        if numel(labels)~=n
+            error('patworks:doe:WholePlots', ...
+                'WholePlots has %d labels for %d runs; give one per run in standard order.', ...
+                numel(labels),n);
+        end
+        plots=patworks.doe.internal.runLabels(labels,n,"WholePlots");
+        if max(plots)<2
+            error('patworks:doe:WholePlots','WholePlots needs at least two different labels.');
+        end
+        names=reshape(string(labels),[],1);
+        for plot=1:max(plots)
+            members=plots==plot; name=names(find(members,1));
+            if any(blocks(members)~=blocks(find(members,1)))
+                error('patworks:doe:WholePlots', ...
+                    ['Whole plot %s has runs in more than one block. Give the whole plots of ' ...
+                    'different blocks different labels.'],name);
+            end
+            settings=codes(plots(rows)==plot,:);
+            if any(max(settings,[],1)-min(settings,[],1)>1e-9)
+                error('patworks:doe:WholePlots', ...
+                    ['The runs of whole plot %s have different settings of %s. WholePlots ' ...
+                    'follows the standard order, the row order of PhysicalRuns.'], ...
+                    name,strjoin(hard,", "));
+            end
+        end
+        layout.WholePlots=plots;
+    end
+end
+
+function groups=groupedCandidates(schema,candidates,forced,center,layout,hard,constraint)
+    % Candidates by hard-to-change setting, with the settings of the whole
+    % plots that hold forced or center runs.
+    n=numel(layout.Blocks); plots=layout.WholePlots;
+    if isempty(plots), plots=ones(n,1); end
+    open=ones(n,1); open(layout.FixedRows)=0;
+    names=[repmat("a forced run",height(forced),1);repmat("a center run",height(center),1)];
+    fixed=struct('Runs',{[forced;center]},'WholePlot',plots(layout.FixedRows), ...
+        'NumPlots',max(plots),'Open',accumarray(plots,open)>0,'Names',names);
+    groups=patworks.doe.internal.structuredCandidates(schema,candidates,fixed,hard, ...
+        @(runs) feasible(constraint,runs));
+end
+
+function checkEstimable(n,numTerms,numHardTerms,layout,blockEffects)
+    % Fewer runs or whole plots than these make every plan singular.
+    numContrasts=0;
+    if blockEffects=="fixed", numContrasts=max(layout.Blocks)-1; end
+    if n<numTerms+numContrasts
+        if numContrasts==0
+            error('patworks:doe:RunBudget','Total runs cannot be fewer than model terms.');
+        end
+        error('patworks:doe:RunBudget', ...
+            '%d runs cannot estimate %d model terms and %d block effects.',n,numTerms,numContrasts);
+    end
+    numPlots=max(layout.WholePlots);
+    if numPlots<numHardTerms+numContrasts
+        others="";
+        if numContrasts>0, others=sprintf(" and %d block effects",numContrasts); end
+        error('patworks:doe:WholePlots', ...
+            ['The model has %d terms in the hard-to-change factors alone%s, which %d whole ' ...
+            'plots cannot estimate.'],numHardTerms,others,numPlots);
+    end
+end
+
+function [base,indices,info]=structuredSearch(groups,fixedMatrix,layout,region,options,criterion,stream)
+    n=numel(layout.Blocks); plots=layout.WholePlots;
+    errors=patworks.doe.internal.errorStructure(n,WholePlots=plots,Blocks=layout.Blocks, ...
+        BlockEffects=options.BlockEffects, ...
+        WholePlotVarianceRatio=options.WholePlotVarianceRatio, ...
+        BlockVarianceRatio=options.BlockVarianceRatio);
+    decided=NaN(n,size(groups.Matrix,2)); decided(layout.FixedRows,:)=fixedMatrix;
+    try
+        [selected,info]=patworks.doe.internal.exchangeStructured(groups.Matrix,errors.Precision, ...
+            WholePlot=plots,Block=layout.Blocks,HardGroup=groups.HardGroup, ...
+            SoftSettings=groups.SoftSettings,EligibleGroups=groups.EligibleGroups, ...
+            FixedRows=decided,PinnedGroup=groups.PinnedGroup,Criterion=criterion, ...
+            RegionRows=region.Rows,Moments=region.Moments,NumStarts=double(options.NumStarts), ...
+            Stream=stream,RankTolerance=groups.RankTolerance);
+    catch problem
+        if isempty(plots) || problem.identifier~="patworks:doe:RankDeficient", rethrow(problem); end
+        error('patworks:doe:RankDeficient', ...
+            ['No start of the search reached a plan that can estimate the model. Raise ' ...
+            'NumRuns or NumWholePlots, or give Candidates with more settings of the other ' ...
+            'factors at every hard-to-change setting; the vertices of a mixture have few.']);
+    end
+    selected(layout.FixedRows)=[];
+    base=groups.Runs(selected,:); indices=groups.Index(selected);
+end
+
+function errors=statedErrors(structured,hasPlots,options)
+    % The assumptions of the criterion and of Diagnostics.
+    errors=struct('Structured',structured,'WholePlotVarianceRatio',0, ...
+        'BlockEffects',string(options.BlockEffects),'BlockVarianceRatio',0);
+    if structured && hasPlots
+        errors.WholePlotVarianceRatio=double(options.WholePlotVarianceRatio);
+    end
+    if errors.BlockEffects=="random"
+        errors.BlockVarianceRatio=double(options.BlockVarianceRatio);
+    end
+end
+
+function checkErrorDegrees(info)
+    % A variance without degrees of freedom makes the later analysis fail.
+    if info.ErrorStructure.BlockEffects~="random" && isnan(info.WholePlotDegreesOfFreedom)
+        return                           % fixed blocks: fitted without a variance between them
+    end
+    freedom=[info.BlockDegreesOfFreedom,info.WholePlotDegreesOfFreedom,info.RunDegreesOfFreedom];
+    missing=freedom<1;                   % NaN: the plan has no such part
+    if ~any(missing), return; end
+    parts=["between blocks","between whole plots","between runs"];
+    remedies=["blocks that repeat settings","whole plots that repeat settings","runs"];
+    warning('patworks:doe:ErrorDegreesOfFreedom', ...
+        ['The plan leaves no degrees of freedom %s, so that variance cannot be estimated and ' ...
+        'fitResponseSurface will refuse the analysis. Add %s, or use a smaller model.'], ...
+        strjoin(parts(missing)," or "),strjoin(remedies(missing)," and "));
+end
+
+function text=randomizationScope(structured,randomize)
+    if ~structured
+        text="Within fixed blocks; whole-plot settings contiguous; block effects not automatically fitted";
+    elseif randomize
+        text="Whole plots randomized within blocks, runs randomized within whole plots; " + ...
+            "assumed variances in ErrorStructure";
+    else
+        text="Not randomized; runs ordered by block, whole plot and standard order; " + ...
+            "assumed variances in ErrorStructure";
     end
 end
 
@@ -897,6 +1219,33 @@ function order=randomizedOrder(codes,blocks,hard,stream)
                 members=rows(group==unit);
                 order=[order;members(randperm(stream,numel(members)))]; %#ok<AGROW>
             end
+        end
+    end
+end
+
+function plots=settingPlots(codes,blocks,hard)
+    % The groups of runs that randomizedOrder keeps together, by first
+    % appearance: one whole plot per hard-to-change setting and block.
+    plots=[];
+    if isempty(hard), return; end
+    [~,~,block]=unique(blocks,'stable');
+    [~,~,plots]=unique([double(block),codes{:,cellstr(hard)}],'rows','stable');
+end
+
+function order=structuredOrder(layout,randomize,stream)
+    n=numel(layout.Blocks); plots=layout.WholePlots;
+    if isempty(plots), plots=layout.Blocks; end
+    if ~randomize
+        [~,order]=sortrows([layout.Blocks,plots,(1:n).']);
+        return
+    end
+    order=zeros(0,1);
+    for block=1:max(layout.Blocks)
+        units=unique(plots(layout.Blocks==block));
+        if numel(units)>1, units=units(randperm(stream,numel(units))); end
+        for unit=reshape(units,1,[])
+            rows=find(plots==unit);
+            order=[order;rows(randperm(stream,numel(rows)))]; %#ok<AGROW>
         end
     end
 end
