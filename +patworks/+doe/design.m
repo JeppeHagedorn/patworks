@@ -384,7 +384,8 @@ function plan=design(schema,options)
             ["linear","interactions","quadratic","purequadratic"])} = "linear"
         options.Terms = []
         options.PotentialTerms {mustBePotentialTerms(options.PotentialTerms)} = []
-        options.PriorSD (1,1) {mustBeNumeric,mustBeReal,mustBeInRange(options.PriorSD,0.01,10)} = 1
+        options.PriorSD (1,1) {mustBeNumeric,mustBeReal, ...
+            mustBeGreaterThanOrEqual(options.PriorSD,0.01),mustBeLessThanOrEqual(options.PriorSD,10)} = 1
         options.Generators {mustBeTextScalar} = ""
         options.CompositeType {mustBeTextScalar,mustBeMember(options.CompositeType,["faced","inscribed"])} = "faced"
         options.MixturePoints {mustBeTextScalar,mustBeMember(options.MixturePoints, ...

@@ -362,10 +362,12 @@ classdef DOEPotentialTermsTest < matlab.unittest.TestCase
             for k = 1:size(rules, 1)
                 testCase.verifyError(rules{k, 2}, char("patworks:doe:" + rules{k, 1}), "Rule " + k);
             end
-            for value = [0 -1 11 NaN]
+            for value = [0 -1 NaN]
                 testCase.verifyError(@() optimal(wish{:}, 'PriorSD', value), ...
-                    'MATLAB:validators:mustBeInRange');
+                    'MATLAB:validators:mustBeGreaterThanOrEqual');
             end
+            testCase.verifyError(@() optimal(wish{:}, 'PriorSD', 11), ...
+                'MATLAB:validators:mustBeLessThanOrEqual');
             testCase.verifyError(@() optimal('PotentialTerms', "linear"), ...
                 'MATLAB:validators:mustBeMember');
             testCase.verifyError(@() optimal('PotentialTerms', [1.5 0]), ...
