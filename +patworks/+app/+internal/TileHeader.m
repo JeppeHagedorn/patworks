@@ -28,6 +28,15 @@ classdef TileHeader < handle
     %   the reserved lines and the title's padding use the title's font
     %   size, so the title stays inside the room the layout reserves.
     %
+    %   HalfWidth and FullWidth (constant) are the InfoWidth of a plot that
+    %   shares its row with another and of a plot as wide as the window:
+    %   the longest line that ends before the axes toolbar (the "..."
+    %   button above the top right corner) in a 1024 px window, whose plots
+    %   are about 250 and 570 px wide, with the widest font (Windows, about
+    %   5.9 px a character). A longer line runs under the button, into the
+    %   next plot or out of the window; ScatterView takes HalfWidth unless
+    %   told otherwise.
+    %
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
     %                                             when it differs)
@@ -45,6 +54,11 @@ classdef TileHeader < handle
     %       delete(fig)
     %
     %   See also patworks.app.internal.ScatterView, patworks.app.Model
+
+    properties (Constant)
+        HalfWidth = 36   % InfoWidth of one of two plots side by side
+        FullWidth = 90   % InfoWidth of a plot as wide as the window
+    end
 
     properties (SetAccess = private)
         Title (1,1) string = ""

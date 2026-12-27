@@ -12,7 +12,8 @@ classdef ScatterView < handle
     %   Every point stays drawn; nothing is subsampled.
     %
     %   The selection (highlight) is a dark ring around each selected point
-    %   with its name beside it (at most MaxLabels names). Limits are coral
+    %   with its name beside it (at most MaxLabels names; left of a point
+    %   near the right edge). Limits are coral
     %   and dashed: setLimitCurve draws a curve (a confidence ellipse),
     %   setLimitLines a vertical and a horizontal limit; setSecondCurve a
     %   second limit curve, coral and dotted, with its own legend entry
@@ -54,9 +55,18 @@ classdef ScatterView < handle
     %                   it never changes the layout (default false)
     %       InfoLines, InfoWidth - with FixedHeader: lines reserved for the
     %                   info line and the length (characters) above which
-    %                   it is broken over them (TileHeader; 1 and Inf)
+    %                   it is broken over them (TileHeader). By default 2
+    %                   lines of TileHeader.HalfWidth characters, for one of
+    %                   two plots side by side: the text ends before the
+    %                   axes toolbar and never reaches the next plot. A plot
+    %                   as wide as the window takes InfoLines=1 and
+    %                   InfoWidth=TileHeader.FullWidth
     %       LegendLocation - "northoutside" (default: one row above the
-    %                   plot), a corner inside it ("northwest", ...) or
+    %                   plot), "layout" (one row under all the tiles of the
+    %                   tiled layout, as wide as they are together: for more
+    %                   entries than fit over one tile; two rows when they
+    %                   do not fit in one), a corner inside the plot
+    %                   ("northwest", ...) or
     %                   "corner": inside, in the corner the drawn points
     %                   and curves leave clearest in the current view
     %                   (chooseCorner, worked out in MATLAB when the data
@@ -83,7 +93,9 @@ classdef ScatterView < handle
     %                                line x = 0) or "y" (y = 0)
     %       setDiagonal(V, TF, NAME) - the 1:1 line (legend NAME, "1:1"),
     %                                both axes over one range
-    %       setAxisScale(V, XSCALE, YSCALE) - "linear" or "log"
+    %       setAxisScale(V, XSCALE, YSCALE) - "linear" or "log" (a log
+    %                                axis gets the ticks of logTicks for its
+    %                                current limits, also after a zoom)
     %       setAxisLimits(V, XLIM, YLIM) - fixed limits ([] = automatic)
     %       setCohortLabel(V, COHORT, LABEL) - legend text of a cohort
     %                                ("Calibration (CV)"); the count is
@@ -166,6 +178,7 @@ classdef ScatterView < handle
         Legend = []
         LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
         LegendStale (1,1) logical = false  % A change waits for the release
+        LogTicks (1,2) logical = false     % The ticks of X and Y are those of logTicks
         BrushBox = []
         Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
     end
@@ -180,10 +193,11 @@ classdef ScatterView < handle
                 options.Tag (1,1) string = ""
                 options.MaxLabels (1,1) double {mustBeNonnegative} = 10
                 options.FixedHeader (1,1) logical = false
-                options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 1
-                options.InfoWidth (1,1) double {mustBePositive} = Inf
+                options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 2
+                options.InfoWidth (1,1) double {mustBePositive} = patworks.app.internal.TileHeader.HalfWidth
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
-                    ["northoutside", "northwest", "northeast", "southwest", "southeast", "corner"])} = "northoutside"
+                    ["northoutside", "layout", "northwest", "northeast", "southwest", "southeast", ...
+                    "corner"])} = "northoutside"
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
@@ -224,12 +238,11 @@ classdef ScatterView < handle
                 ylabel(ax, options.YLabel);
             end
             ax.ButtonDownFcn = @(~, ~) obj.onPress();
-            if obj.LegendLocation == "corner"
-                % A zoom or pan moves the legend to the corner the view
-                % leaves clearest (no data are redrawn).
-                ax.XAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
-                ax.YAxis.LimitsChangedFcn = @(~, ~) obj.placeLegend();
-            end
+            % A zoom or pan gives a log axis the ticks of the view, a label
+            % its side of the point and a "corner" legend its corner (no
+            % data are redrawn).
+            ax.XAxis.LimitsChangedFcn = @(~, ~) obj.onLimitsChanged();
+            ax.YAxis.LimitsChangedFcn = @(~, ~) obj.onLimitsChanged();
 
             quiet = {'HitTest', 'off', 'PickableParts', 'none'};
             zeroColor = patworks.plotting.internal.colorRgb(S.ZeroLineColor);
@@ -262,7 +275,7 @@ classdef ScatterView < handle
 
         function delete(obj)
             %DELETE - Remove the drawn objects (the axes stay)
-            if obj.LegendLocation == "corner" && isgraphics(obj.Axes)
+            if isgraphics(obj.Axes)
                 set([obj.Axes.XAxis, obj.Axes.YAxis], 'LimitsChangedFcn', '');
             end
             if ~isempty(obj.Header) && isvalid(obj.Header)
@@ -410,6 +423,7 @@ classdef ScatterView < handle
             placeLine(obj.LimitX, xLimit);
             placeLine(obj.LimitY, yLimit);
             obj.placeAnchor();
+            obj.placeTicks();
             obj.LimitKey.DisplayName = name;
             obj.drawLegend();
         end
@@ -453,6 +467,9 @@ classdef ScatterView < handle
 
         function setAxisScale(obj, xScale, yScale)
             %setAxisScale - "linear" or "log" axes; clicks measure distance on that scale
+            %   A log axis gets ticks with a readable label each for its
+            %   current limits (patworks.app.internal.logTicks), again
+            %   after every change of the limits; a linear one MATLAB's.
             arguments
                 obj
                 xScale (1,1) string {mustBeMember(xScale, ["linear", "log"])}
@@ -465,6 +482,8 @@ classdef ScatterView < handle
                 obj.Axes.YScale = yScale;
             end
             obj.placeAnchor();
+            obj.placeTicks();
+            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -479,6 +498,7 @@ classdef ScatterView < handle
             obj.FixedYLim = yLimits;
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
+            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -587,6 +607,7 @@ classdef ScatterView < handle
             %resetView - Automatic limits again (or the fixed or 1:1 limits)
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
+            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -703,7 +724,13 @@ classdef ScatterView < handle
 
         function applyLimits(obj)
             % Fixed limits, else one range for both axes under the 1:1
-            % line, else automatic (with the limit lines inside).
+            % line, else automatic (with the limit lines inside); then the
+            % ticks of a log axis.
+            obj.setLimits();
+            obj.placeTicks();
+        end
+
+        function setLimits(obj)
             ax = obj.Axes;
             obj.placeAnchor();
             if ~isempty(obj.FixedXLim)
@@ -793,10 +820,68 @@ classdef ScatterView < handle
             end
             for k = 1:numel(named)
                 set(obj.Labels(k), 'Position', [obj.X(named(k)), obj.Y(named(k)), 0], ...
-                    'String', "  " + obj.Names(named(k)), ...
+                    'HorizontalAlignment', 'left', 'String', "  " + obj.Names(named(k)), ...
                     'Visible', matlab.lang.OnOffSwitchState(obj.Prompt == ""));
             end
             set(obj.Labels(numel(named) + 1:end), 'Visible', 'off');
+            obj.sideLabels();
+        end
+
+        function sideLabels(obj)
+            % The name of a selected point right of it, or left of it in
+            % the right third of the view: a name there ran over the frame.
+            named = obj.Highlighted(1:min(numel(obj.Highlighted), numel(obj.Labels)));
+            named = named(1:min(numel(named), obj.MaxLabels));
+            if isempty(named) || max(named) > numel(obj.X)
+                return
+            end
+            limits = obj.Axes.XLim;
+            [x, low, span] = onScale(obj.X(named), limits(1), limits, obj.Axes.XScale);
+            atRight = (x - low) / span > 2 / 3;
+            for k = 1:numel(named)
+                name = obj.Names(named(k));
+                if atRight(k) && ~strcmp(obj.Labels(k).HorizontalAlignment, 'right')
+                    set(obj.Labels(k), 'HorizontalAlignment', 'right', 'String', name + "  ");
+                elseif ~atRight(k) && ~strcmp(obj.Labels(k).HorizontalAlignment, 'left')
+                    set(obj.Labels(k), 'HorizontalAlignment', 'left', 'String', "  " + name);
+                end
+            end
+        end
+
+        function onLimitsChanged(obj)
+            % A zoom, a pan or new automatic limits.
+            if isvalid(obj) && isgraphics(obj.Axes)
+                obj.placeTicks();
+                obj.sideLabels();
+                obj.placeLegend();
+            end
+        end
+
+        function placeTicks(obj)
+            % A log axis: the ticks of logTicks for its limits, set only on
+            % a change; a linear axis that had them: automatic again.
+            ax = obj.Axes;
+            names = {'X', 'Y'};
+            for k = 1:2
+                name = names{k};
+                ticks = zeros(1, 0);
+                labels = strings(1, 0);
+                if strcmp(ax.([name 'Scale']), 'log')
+                    [ticks, labels] = patworks.app.internal.logTicks(double(ax.([name 'Lim'])));
+                end
+                if isempty(ticks)
+                    if obj.LogTicks(k)
+                        set(ax, [name 'TickMode'], 'auto', [name 'TickLabelMode'], 'auto');
+                        obj.LogTicks(k) = false;
+                    end
+                elseif ~obj.LogTicks(k) || ~isequal(ax.([name 'Tick']), ticks)
+                    set(ax, [name 'Tick'], ticks, [name 'TickLabelMode'], 'auto');
+                    if ~isempty(labels)
+                        set(ax, [name 'TickLabel'], labels);
+                    end
+                    obj.LogTicks(k) = true;
+                end
+            end
         end
 
         function drawLegend(obj)
@@ -852,7 +937,7 @@ classdef ScatterView < handle
             end
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
                 S = patworks.plotting.Style;
-                outside = obj.LegendLocation == "northoutside";
+                outside = ismember(obj.LegendLocation, ["northoutside", "layout"]);
                 orientation = "vertical";
                 if outside
                     orientation = "horizontal";
@@ -860,6 +945,8 @@ classdef ScatterView < handle
                 location = obj.LegendLocation;
                 if location == "corner"
                     location = "northeast";   % placeLegend picks the corner
+                elseif location == "layout"
+                    location = "southoutside";   % then the south tile, below
                 end
                 obj.Legend = legend(obj.Axes, keys, 'Location', location, ...
                     'Orientation', orientation, 'AutoUpdate', 'off', 'Interpreter', 'none', ...
@@ -867,24 +954,48 @@ classdef ScatterView < handle
                     'Box', matlab.lang.OnOffSwitchState(~outside));
                 obj.Legend.ItemTokenSize = [14 10];
                 obj.Legend.Visible = matlab.lang.OnOffSwitchState(obj.Prompt == "");
+                if obj.LegendLocation == "layout" && ...
+                        isa(obj.Axes.Parent, 'matlab.graphics.layout.TiledChartLayout')
+                    obj.Legend.Layout.Tile = 'south';
+                end
             elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
                 obj.Legend.PlotChildren = keys;
+            end
+            if obj.LegendLocation == "layout"
+                obj.wrapLegend(keys(keys ~= obj.SelectedKey));
             end
             obj.placeLegend();
         end
 
+        function wrapLegend(obj, keys)
+            % LegendLocation "layout": two rows when the entries KEYS and
+            % the name of a selected sample do not fit in one row of a
+            % 1024 px window (about 650 px). From the text alone, with room
+            % for the selection whether there is one or not, so a click
+            % never changes the height of the legend.
+            count = numel(keys) + 1;
+            characters = 16;
+            for k = 1:numel(keys)
+                characters = characters + strlength(string(keys(k).DisplayName));
+            end
+            if 5.8 * characters + 22 * count > 650
+                columns = ceil(count / 2);
+                if obj.Legend.NumColumns ~= columns
+                    obj.Legend.NumColumns = columns;
+                end
+            elseif strcmp(obj.Legend.NumColumnsMode, 'manual')
+                obj.Legend.NumColumnsMode = 'auto';
+            end
+        end
+
         function placeLegend(obj)
             % LegendLocation "corner": the corner the points and curves
-            % leave clearest, from the data and the limits (chooseCorner;
-            % after every data change and every change of the limits;
-            % a legend of three or four rows takes about half the width
-            % and a third of the height of a tile). Set only on a change.
-            if obj.LegendLocation ~= "corner" || isempty(obj.Legend) || ~isvalid(obj.Legend)
-                return
-            end
-            corner = patworks.plotting.internal.chooseCorner(obj.Axes, BoxSize=[0.48 0.34]);
-            if ~strcmp(obj.Legend.Location, corner)
-                obj.Legend.Location = corner;
+            % leave clearest, from the data and the limits (after every
+            % data change and every change of the limits; a legend of three
+            % or four rows takes about half the width and a third of the
+            % height of a tile).
+            if obj.LegendLocation == "corner"
+                patworks.app.internal.placeLegend(obj.Legend, obj.Axes, [0.48 0.34]);
             end
         end
 
