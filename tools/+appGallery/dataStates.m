@@ -48,8 +48,8 @@ function app = snvState(data, position)
 end
 
 function app = denseDataState(data, position)
-    % IdleDelay=Inf: no timer; settle draws every line, as idle would.
-    app = openData(position, data, IdleDelay=Inf);
+    % settle draws every line now, as the idle timer would a moment later.
+    app = openData(position, data);
     settle(app);
     sortSamples(app, "atypical");
 end

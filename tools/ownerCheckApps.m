@@ -238,8 +238,11 @@ function app = testCohortWindow(data, position)
 end
 
 
-function app = denseWindow(data, position)
-    app = patworks.app.Preprocessing(data, Steps=["MSC", "SavGol"], IdleDelay=Inf, ...
+function app = denseWindow(data, position, delay)
+    if nargin < 3
+        delay = Inf;        % no timer: the density image stays
+    end
+    app = patworks.app.Preprocessing(data, Steps=["MSC", "SavGol"], IdleDelay=delay, ...
         Position=position, Visible="on");
     settle(app);
     setOption(app, 2, "Window", 17);
@@ -250,7 +253,7 @@ function app = denseSettledWindow(data, position)
     % The edit drawn as a density image, then every spectrum as a line
     % again (what the idle timer does): the legend and the info line of the
     % lower plot change after they were drawn.
-    app = denseWindow(data, position);
+    app = denseWindow(data, position, 0.7);
     drawnow;
     settle(app);
 end

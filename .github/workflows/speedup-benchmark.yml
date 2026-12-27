@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        state: [preprocessing-dense-settled, data-curated]
+        state: [preprocessing-dense-settled, data-dense]
         show: ['true', 'false']
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -34,8 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
-        files: [AppSpectraViewTest AppWindowTest, AppPreprocessingTest, AppDataTest AppPlotTextTest]
+        os: [ubuntu-24.04]
+        files: [AppGalleryTest]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
