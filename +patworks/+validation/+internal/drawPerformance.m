@@ -69,7 +69,8 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
     end
     xlim(precisionAxes,[.5 4.5]); xticks(precisionAxes,tick);
     % Full names do not fit side by side in the app window: MATLAB would turn
-    % them and the panel edge would cut them. The data tips give them in full.
+    % them and the panel edge would cut them. The data tips of the plotted SDs
+    % and the help of plotMethodPerformance give them in full.
     xticklabels(precisionAxes,["Scan","Repeat.","Interm.","Reprod."]);
     precisionAxes.XTickLabelRotation = 0;
     xlabel(precisionAxes,"Precision scope",'FontName',S.FontName,'Interpreter','none');
