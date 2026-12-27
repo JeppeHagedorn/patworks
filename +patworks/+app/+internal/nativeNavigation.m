@@ -6,7 +6,8 @@ function nativeNavigation(ax, enabled)
 %   provides them; it floats over the top right corner of the axes when
 %   the pointer is over it, so it takes no room from a tile; off while a
 %   prompt replaces the plot: the appdata PATworksPromptShown, which
-%   ScatterView and SpectraView set on their axes) and the
+%   ScatterView, SpectraView and the lower plots of Diagnostics and
+%   Explore set on their axes) and the
 %   default interactions (scroll or pinch to zoom, drag to pan,
 %   double-click to restore the view). The view is never part of a
 %   window's state: zooming changes neither result() nor generateCode().

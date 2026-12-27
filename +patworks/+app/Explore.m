@@ -1871,6 +1871,11 @@ classdef Explore < patworks.app.internal.AppWindow
             lower = obj.Plots.Lower;
             set([lower.Band, lower.Contribution, lower.PathQ, lower.PathT2, lower.PathLimit], 'Visible', 'off');
             lower.Prompt.Visible = 'off';
+            if isappdata(lower.Axes, 'PATworksPromptShown')   % hidden by lowerPrompt
+                rmappdata(lower.Axes, 'PATworksPromptShown');
+                lower.Axes.Visible = 'on';
+                patworks.app.internal.nativeNavigation(lower.Axes);   % the toolbar is back
+            end
             lower.Legend.Visible = 'on';
             if sampleView
                 set([lower.Lines, lower.Zero, lower.Bars, lower.Cumulative], 'Visible', 'off');
@@ -2038,6 +2043,11 @@ classdef Explore < patworks.app.internal.AppWindow
                 'XDir', 'normal', 'XTickMode', 'auto');
             xlabel(lower.Axes, "");
             ylabel(lower.Axes, "");
+            % The message alone: no empty frame, grid lines or toolbar
+            % around it (undone in drawLower).
+            lower.Axes.Visible = 'off';
+            setappdata(lower.Axes, 'PATworksPromptShown', true);
+            patworks.app.internal.nativeNavigation(lower.Axes);
         end
 
         function value = contributionsOf(obj, state)

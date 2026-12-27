@@ -53,6 +53,27 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Press Shapley");
         end
 
+        function aPromptReplacesTheLowerPlot(testCase)
+            % The message stood in an empty frame, with grid lines through
+            % it and the toolbar above it: the axes hide under a prompt
+            % and are back with the plot.
+            [d, fitted] = beerPLS();
+            app = testCase.launch(fitted, d);
+            ax = app.Axes.Drill;
+            app.showDrill("qcontrib");                  % nothing selected yet
+            testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Select a sample");
+            testCase.verifyEqual(string(ax.Visible), "off");
+            testCase.verifyTrue(isappdata(ax, 'PATworksPromptShown'));
+            app.showDrill("shapley");                   % from one message to another
+            testCase.verifyEqual(string(control(app, 'DrillPrompt').Visible), "on");
+            testCase.verifyEqual(string(ax.Visible), "off");
+            app.showDrill("qcontrib");
+            app.selectSample(1);
+            testCase.verifyEqual(string(control(app, 'DrillPrompt').Visible), "off");
+            testCase.verifyEqual(string(ax.Visible), "on");
+            testCase.verifyFalse(isappdata(ax, 'PATworksPromptShown'));
+        end
+
         function plsResultIsIdenticalToTheGeneratedCode(testCase)
             [d, fitted] = beerPLS();
             app = testCase.launch(fitted, d);
