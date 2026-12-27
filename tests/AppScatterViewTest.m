@@ -114,7 +114,7 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             header = patworks.app.internal.TileHeader(ax, Title="Map", Tag="L", InfoLines=2, Layout=layout);
             testCase.addTeardown(@() delete(header));
             header.setInfo("Yield");
-            testCase.verifyEqual(reshape(string(layout.Title.String), 1, []), [" " " " " "]);
+            testCase.verifyEqual(reshape(string(layout.Title.String), 1, []), [" " " "]);
             testCase.verifyEmpty(char(ax.Title.String));
             testCase.verifyEmpty(char(ax.Subtitle.String));
             testCase.verifyEqual(string(header.TitleText.String{1}), "Map");
