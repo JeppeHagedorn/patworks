@@ -1721,7 +1721,9 @@ classdef ModelInspector < handle
                         'UserData',geometry,'Tag','PATworksScoreEllipse', ...
                         'HitTest','off','PickableParts','none');
                 end
-                patworks.plotting.internal.updateLegend(axesHandle);
+                corner = patworks.plotting.internal.chooseCorner(axesHandle, ...
+                    Prefer=["northwest" "southwest" "northeast" "southeast"],BoxSize=[0.42 0.13]);
+                patworks.plotting.internal.updateLegend(axesHandle,'Location',char(corner));
             else
                 xlabel(axesHandle,'Sample Index / Color Value');
                 ylabel(axesHandle,obj.ComponentLabel+string(spec));

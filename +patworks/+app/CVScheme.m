@@ -1485,7 +1485,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'DisplayName', 'Leaking rows', quiet{1:4});
             g.MapLegend = legend(map, g.Keys(2:3), 'Location', 'northoutside', ...
                 'Orientation', 'horizontal', 'AutoUpdate', 'off', 'Box', 'off', ...
-                'FontName', S.FontName, 'FontSize', S.LegendFontSize);
+                'FontName', S.FontName);
+            T.styleLegend(g.MapLegend, S.LegendFontSize);
 
             spread = nexttile(stack);
             prepareAxes(spread, "SpreadAxes", "y in each test set");
@@ -1503,10 +1504,11 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'DisplayName', 'Test median', 'Tag', 'TestMedians', quiet{1:4});
             g.Prompt = text(spread, 0.5, 0.5, 'No y: the spread of y per test set needs a response.', ...
                 'Units', 'normalized', 'HorizontalAlignment', 'center', 'FontName', T.FontName, ...
-                'FontSize', T.FontSize, 'Color', T.MutedText, 'Visible', 'off', quiet{:});
+                'FontSize', T.points(T.FontSize), 'Color', T.MutedText, 'Visible', 'off', quiet{:});
             g.SpreadLegend = legend(spread, [g.Band, g.Median, g.Dots, g.Medians], ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                'Box', 'off', 'FontName', S.FontName, 'FontSize', S.LegendFontSize);
+                'Box', 'off', 'FontName', S.FontName);
+            T.styleLegend(g.SpreadLegend, S.LegendFontSize);
             ylabel(spread, obj.ResponseLabel);
             g.Drawn = struct('Order', [], 'Key', "");
             obj.Graphics = g;
@@ -1853,7 +1855,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
             need = K * showLabels;
             for k = numel(g.ShareLabels) + 1:need
                 g.ShareLabels(k) = text(g.Map, k, 0, '', 'HorizontalAlignment', 'center', ...
-                    'VerticalAlignment', 'middle', 'FontName', T.FontName, 'FontSize', 9, ...
+                    'VerticalAlignment', 'middle', 'FontName', T.FontName, 'FontSize', T.points(9), ...
                     'Color', T.Text, 'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', ...
                     'HandleVisibility', 'off', 'Tag', 'ShareLabel');
             end
@@ -2255,12 +2257,12 @@ end
 function prepareAxes(ax, tag, titleText)
     T = patworks.app.internal.AppTheme;
     hold(ax, 'on');
-    patworks.plotting.internal.styleAxes(ax, Mode="image", Compact=true);
+    T.styleAxes(ax, "image");
     ax.Tag = tag;
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     ax.TitleHorizontalAlignment = 'left';
-    set(ax.Title, 'String', titleText, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    set(ax.Subtitle, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+    set(ax.Title, 'String', titleText, 'FontSize', T.points(T.FontSize), 'FontWeight', 'bold', 'Color', T.Text);
+    set(ax.Subtitle, 'String', '', 'FontSize', T.points(T.HeaderFontSize - 1), 'FontWeight', 'normal', ...
         'Color', T.MutedText);
 end
 

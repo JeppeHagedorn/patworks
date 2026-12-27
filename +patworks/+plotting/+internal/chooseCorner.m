@@ -21,6 +21,9 @@ function location = chooseCorner(ax, options)
     %   single outlier. The default is 0; the app windows use it
     %   (patworks.app.internal.placeLegend).
     %
+    %   PlotSize is the size of the plot area in points that the text sizes
+    %   are compared with ([360 260] by default).
+    %
     %   Supply Exclude to avoid regions already taken by another annotation.
 
     arguments
@@ -29,6 +32,7 @@ function location = chooseCorner(ax, options)
         options.Exclude (1,:) string = strings(1, 0)
         options.BoxSize (1,2) double {mustBePositive, mustBeFinite} = [0.36, 0.24]
         options.PointCost (1,1) double {mustBeNonnegative, mustBeFinite} = 0
+        options.PlotSize (1,2) double {mustBePositive, mustBeFinite} = [360, 260]
     end
 
     candidates = options.Prefer(~ismember(options.Prefer, options.Exclude));
@@ -46,7 +50,7 @@ function location = chooseCorner(ax, options)
         return
     end
     [u, v, isSample] = collectNormalizedPoints(ax, frame);
-    obstacles = [textObstacles(ax, frame); lineObstacles(ax, frame)];
+    obstacles = [textObstacles(ax, frame, options.PlotSize); lineObstacles(ax, frame)];
 
     w = min(0.48, options.BoxSize(1));
     h = min(0.45, options.BoxSize(2));
@@ -125,9 +129,9 @@ function frame = axesFrame(ax)
         'YReverse', strcmpi(string(ax.YDir), "reverse"));
 end
 
-function boxes = textObstacles(ax, frame)
+function boxes = textObstacles(ax, frame, plotSize)
     % One row [uMin uMax vMin vMax penalty] per visible text inside the axes.
-    % The size is nominal (a 360 x 260 point plot area, 0.5 em per
+    % The size is nominal (a plot area of PLOTSIZE points, 0.5 em per
     % character), as the region sizes are.
     boxes = zeros(0, 5);
     handles = findall(ax, 'Type', 'text');
@@ -158,8 +162,8 @@ function boxes = textObstacles(ax, frame)
         across = fromAnchor(item.VerticalAlignment, 1.25 * item.FontSize * numel(lines));
         a = along([1 2 1 2]);
         b = across([1 1 2 2]);
-        u = at(1) + (cosd(item.Rotation) * a - sind(item.Rotation) * b) / 360;
-        v = at(2) + (sind(item.Rotation) * a + cosd(item.Rotation) * b) / 260;
+        u = at(1) + (cosd(item.Rotation) * a - sind(item.Rotation) * b) / plotSize(1);
+        v = at(2) + (sind(item.Rotation) * a + cosd(item.Rotation) * b) / plotSize(2);
         boxes(end+1, :) = [min(u), max(u), min(v), max(v), 0.10]; %#ok<AGROW>
     end
 end

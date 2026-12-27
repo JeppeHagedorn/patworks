@@ -204,7 +204,17 @@ naming the cohort on every axes). Additions for app chrome, implemented once
 in `+app/+internal/AppTheme`:
 
 - 8 px spacing grid; control row height 24 px; sidebar 320–360 px.
-- Chrome text 12 pt, section headers 12 pt bold, status bar 11 pt grey.
+- Chrome text 12 px, section headers 11 px bold, status bar 11 px grey.
+- Text sizes are in pixels, in the plots too. A control takes pixels, but
+  axes, texts, legends, colour bars and labels of constant lines take points
+  (1.33 px on Windows). Never give such a text a plain size: use
+  `AppTheme.points(PIXELS)`, `AppTheme.styleAxes` for the axes and
+  `AppTheme.styleLegend` for a legend; `AppTheme.plotInPixels` converts axes
+  that drawing code of the figures has filled. The exception is `uiaxes` (the
+  summary plots of the Workbench): the size of the axes itself is in pixels
+  there, but its texts and legend are in points; `styleAxes` and
+  `plotInPixels` look at the `FontUnits` of the axes. `AppPlotTextTest` checks
+  every window, for text that is too large and too small.
 - One accent colour for primary buttons and selection (`#4E79A7`); errors in
   coral (`#E15759`); no other chrome colours.
 - Layout: sidebar (inputs and settings) left, plots right, status bar bottom.

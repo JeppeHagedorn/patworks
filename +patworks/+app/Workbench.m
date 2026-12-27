@@ -2715,7 +2715,7 @@ function drawSummaryPlots(plots, ws)
         legendFor(ax, handles, labels, "northeast");
     else
         text(ax, 0.5, 0.5, 'No CV curve stored', 'Units', 'normalized', ...
-            'HorizontalAlignment', 'center', 'Color', T.MutedText);
+            'HorizontalAlignment', 'center', 'FontSize', T.points(10), 'Color', T.MutedText);
         ax.XTick = [];
         ax.YTick = [];
     end
@@ -2769,7 +2769,7 @@ function drawSummaryPlots(plots, ws)
         legendFor(ax, handles, labels, "northwest");
     else
         text(ax, 0.5, 0.5, 'No regression CV predictions stored', 'Units', 'normalized', ...
-            'HorizontalAlignment', 'center', 'Color', T.MutedText);
+            'HorizontalAlignment', 'center', 'FontSize', T.points(10), 'Color', T.MutedText);
         ax.XTick = [];
         ax.YTick = [];
     end
@@ -2790,10 +2790,10 @@ end
 
 function finishAxes(ax)
     % The PATworks style, with the small legend of a summary plot.
-    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
     T = patworks.app.internal.AppTheme;
+    T.styleAxes(ax, "scatter");
     if ~isempty(ax.Legend)
-        ax.Legend.FontSize = T.StatusFontSize;
+        T.styleLegend(ax.Legend, T.StatusFontSize);
     end
 end
 

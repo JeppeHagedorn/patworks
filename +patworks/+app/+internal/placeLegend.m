@@ -31,7 +31,10 @@ function placeLegend(lgd, ax, boxSize, exclude)
     if isempty(lgd) || ~isgraphics(lgd) || ~isgraphics(ax)
         return
     end
-    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize, Exclude=exclude, PointCost=0.25);
+    % The texts in the plot have the same pixel size on every system: so has
+    % the plot area they are compared with, and the corner is the same too.
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize, Exclude=exclude, PointCost=0.25, ...
+        PlotSize=patworks.app.internal.AppTheme.points([360 260]));
     if ~strcmp(lgd.Location, corner)
         lgd.Location = corner;
     end

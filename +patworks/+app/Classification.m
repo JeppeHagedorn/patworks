@@ -2013,7 +2013,7 @@ classdef Classification < patworks.app.internal.AppWindow
             g.Lowest = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'v', 'MarkerSize', 8, ...
                 'Color', T.Selection, 'MarkerFaceColor', T.Selection, 'Tag', 'Lowest', common{:});
             g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
-                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+                'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, ...
                 'BackgroundColor', T.Background, 'Margin', 3, 'Visible', 'off', ...   % no grid lines through it
                 'Tag', 'CurvePrompt', 'HandleVisibility', 'off', common{:});
             g.CurveLegend = legend(ax, [g.ErrorCV, g.ErrorFit, g.FoldRange, g.Chosen, g.Lowest], ...
@@ -2021,6 +2021,7 @@ classdef Classification < patworks.app.internal.AppWindow
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'Box', 'off', ...
                 'AutoUpdate', 'off');
             patworks.plotting.internal.enableInteractiveLegend(g.CurveLegend);
+            T.styleLegend(g.CurveLegend, g.CurveLegend.FontSize);
             g.CurveHandles = [g.ErrorCV, g.ErrorFit, g.FoldRange, g.Chosen, g.Lowest];
             % 2-D tuning: the CV error of every pair as cells in the same tile.
             obj.Heatmap = patworks.app.internal.TuningHeatmap(ax);
@@ -2392,7 +2393,7 @@ classdef Classification < patworks.app.internal.AppWindow
                     end
                     g.CellText(k) = text(ax, j, i, sprintf('%d\n%s', counts(i, j), shareText(share(i, j))), ...
                         'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
-                        'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
+                        'FontName', T.FontName, 'FontSize', T.points(T.HeaderFontSize), 'Color', color, ...
                         'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
                 end
             end
@@ -2757,16 +2758,16 @@ end
 function ax = styledAxes(ax, tag, heading)
     T = patworks.app.internal.AppTheme;
     hold(ax, 'on');
-    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+    T.styleAxes(ax, "scatter");
     ax.Tag = tag;
     ax.TitleHorizontalAlignment = 'left';
-    set(ax.Title, 'String', heading, 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
+    set(ax.Title, 'String', heading, 'FontSize', T.points(T.FontSize), 'FontWeight', 'bold', 'Color', T.Text);
     % A blank subtitle from the start, not '', and outside legends without
     % a fixed NumColumns: a window opened directly at 1024x768 sometimes
     % kept a title area a line too tall (a gap between the title and the
     % subtitle of the CV curve) that a resize removed; the other windows,
     % whose outside legends have neither, never did.
-    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
+    set(ax.Subtitle, 'String', ' ', 'FontSize', T.points(T.HeaderFontSize - 1), 'FontWeight', 'normal', ...
         'Color', T.MutedText);
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
 end

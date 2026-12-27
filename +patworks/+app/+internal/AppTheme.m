@@ -4,7 +4,19 @@ classdef AppTheme
     %   and colours of app chrome (sidebar, buttons, labels, status bar), so
     %   that every window looks the same and a change is made once. Plots
     %   follow docs/VISUAL_STYLE.md and patworks.plotting.Style; this class
-    %   only covers what is around them (docs/design/GUI_SPEC.md, section 5).
+    %   covers what is around them (docs/design/GUI_SPEC.md, section 5) and
+    %   the size of the text in them.
+    %
+    %   Text sizes: a control takes its FontSize in pixels, but axes, texts,
+    %   legends, colour bars and the labels of constant lines take it in
+    %   points, and a point is 1 pixel on Linux and 1.33 pixels on Windows.
+    %   In an app window every size is meant in pixels, for a plot as for a
+    %   control: give each text of a plot T.points(PIXELS), its axes
+    %   T.styleAxes and its legend T.styleLegend. The exception is an axes
+    %   made with uiaxes: its own FontUnits is 'pixels' (that of axes and
+    %   nexttile is 'points'), so its tick labels, names and title are right
+    %   as they are; its texts and its legend take points like all others.
+    %   T.styleAxes and T.plotInPixels look at the unit of the axes.
     %
     %   Properties (constant):
     %       Spacing       - the 8 px grid unit
@@ -40,6 +52,13 @@ classdef AppTheme
     %       wrappedHeight(TEXT, WIDTH) - pixel height of a row for TEXT
     %                              wrapped at WIDTH px (default: the
     %                              sidebar's inner width)
+    %       points(PIXELS)        - the points a text of a plot needs to be
+    %                              PIXELS high on this system
+    %       styleAxes(AX, MODE)   - the PATworks style of an app plot
+    %       styleLegend(LGD, SIZE, SAMPLE) - text size and size of the
+    %                              line samples of a legend, in pixels
+    %       plotInPixels(AX)      - point sizes that shared drawing code
+    %                              gave the text in AX, as pixels
     %
     %   Example:
     %       T = patworks.app.internal.AppTheme;
@@ -127,7 +146,7 @@ classdef AppTheme
         end
 
         function label = heading(parent, text)
-            %heading - A section header: 11 pt bold, #6B7280, at the bottom of its row
+            %heading - A section header: 11 px bold, #6B7280, at the bottom of its row
             %   Give its row HeadingHeight: with RowSpacing 4 that leaves
             %   16 px above the text and 4 px below it.
             T = patworks.app.internal.AppTheme;
@@ -180,6 +199,102 @@ classdef AppTheme
             count = sum(max(1, ceil(strlength(parts) / perLine)));
             height = max(T.RowHeight, count * lineHeight + 4);
         end
+
+        function value = points(pixels, perInch)
+            %points - The points a text of a plot needs to be PIXELS high
+            %   P = points(PIXELS) converts text sizes from pixels, the unit
+            %   of the controls, to points, the unit of axes, texts, legends
+            %   and colour bars: the same number at 72 pixels per inch
+            %   (Linux), three quarters of it at 96 (Windows). PERINCH is
+            %   the ScreenPixelsPerInch of this system by default.
+            arguments
+                pixels double {mustBePositive}
+                perInch (1,1) double {mustBePositive} = get(groot, 'ScreenPixelsPerInch')
+            end
+            value = pixels * 72 / perInch;
+        end
+
+        function styleAxes(ax, mode)
+            %styleAxes - The PATworks style of a plot in an app window
+            %   patworks.plotting.internal.styleAxes(AX, Mode=MODE,
+            %   Compact=true) with the tick labels (12) in pixels, for
+            %   axes in points as for uiaxes, which are in pixels; labels
+            %   and titles without a size of their own follow them.
+            arguments
+                ax
+                mode (1,1) string
+            end
+            patworks.plotting.internal.styleAxes(ax, Mode=mode, Compact=true);
+            for a = reshape(ax, 1, [])
+                a.FontSize = inOwnUnit(a, patworks.plotting.Style.TiledAxesFontSize);
+            end
+        end
+
+        function styleLegend(lgd, fontSize, lineSample)
+            %styleLegend - Text size and line samples of a legend, in pixels
+            %   styleLegend(LGD, FONTSIZE, [WIDTH HEIGHT]): the sample of a
+            %   line or marker has MATLAB's size (30 x 18) by default. Call
+            %   it after enableInteractiveLegend, which sets a size in
+            %   points: styleLegend(LGD, LGD.FontSize) makes that pixels.
+            arguments
+                lgd (1,1)
+                fontSize (1,1) double {mustBePositive}
+                lineSample (1,2) double {mustBePositive} = [30 18]
+            end
+            lgd.FontSize = patworks.app.internal.AppTheme.points(fontSize);
+            lgd.ItemTokenSize = patworks.app.internal.AppTheme.points(lineSample);
+        end
+
+        function plotInPixels(ax)
+            %plotInPixels - Take the point sizes of the text in AX as pixels
+            %   plotInPixels(AX) is for axes that drawing code shared with
+            %   the figures has filled (patworks.validation.internal), and
+            %   for new or reset axes: the tick labels, texts, labels of
+            %   constant lines and the legend keep the number of their size,
+            %   in pixels instead of points. Titles and axis labels follow
+            %   the axes; what is in pixels already (the tick labels of
+            %   uiaxes) keeps its size. Call it once after each draw or
+            %   reset; a second call would make the text smaller again.
+            arguments
+                ax
+            end
+            T = patworks.app.internal.AppTheme;
+            if T.points(1) == 1
+                return
+            end
+            for a = reshape(ax, 1, [])
+                followers = [a.Title; a.Subtitle; a.XLabel; a.YLabel; a.ZLabel];
+                parts = [findall(a, 'Type', 'text'); findall(a, 'Type', 'constantline')];
+                keep = true(size(parts));
+                sizes = zeros(size(parts));
+                for k = 1:numel(parts)
+                    keep(k) = ~any(parts(k) == followers);
+                    sizes(k) = parts(k).FontSize;
+                end
+                lgd = a.Legend;
+                if ~isempty(lgd)
+                    legendSize = lgd.FontSize;
+                end
+                % Read first: a size may follow that of the axes.
+                a.FontSize = inOwnUnit(a, a.FontSize);
+                for k = reshape(find(keep), 1, [])
+                    parts(k).FontSize = inOwnUnit(parts(k), sizes(k));
+                end
+                if ~isempty(lgd)
+                    T.styleLegend(lgd, legendSize);
+                end
+            end
+        end
+    end
+end
+
+function value = inOwnUnit(handle, pixels)
+    % The FontSize that makes the text of HANDLE PIXELS high: points, unless
+    % its unit is pixels (uiaxes). Rulers and constant lines have no
+    % FontUnits; theirs is the point.
+    value = pixels;
+    if ~isprop(handle, 'FontUnits') || ~strcmp(handle.FontUnits, 'pixels')
+        value = patworks.app.internal.AppTheme.points(pixels);
     end
 end
 

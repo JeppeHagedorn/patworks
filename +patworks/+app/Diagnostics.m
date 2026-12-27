@@ -5736,7 +5736,7 @@ function g = buildDrill(ax, resetFcn)
     T = patworks.app.internal.AppTheme;
     S = patworks.plotting.Style;
     hold(ax, 'on');
-    patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
+    T.styleAxes(ax, "spectral");
     ax.Tag = 'DrillPlot';
     % Title and info line as text the tiled layout does not measure
     % (TileHeader), so changing them never changes the layout.
@@ -5781,14 +5781,14 @@ function g = buildDrill(ax, resetFcn)
     g.Zero = yline(ax, 0, ':', 'Color', validatecolor(S.ZeroLineColor), 'HandleVisibility', 'off', ...
         'Visible', 'off', 'Tag', 'DrillZero', quiet{:});
     g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
-        'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, 'Tag', 'DrillPrompt', ...
+        'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, 'Tag', 'DrillPrompt', ...
         'HandleVisibility', 'off', 'Visible', 'off', quiet{:});
     % Made once with every property it keeps (as ScatterView's); each
     % draw sets its entries and corner (drawDrill).
     g.Legend = legend(ax, g.Main, {' '}, 'Location', 'northeast', 'Box', 'on', 'AutoUpdate', 'off', ...
-        'Interpreter', 'none', 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Visible', 'off');
-    g.Legend.ItemTokenSize = [20 10];
+        'Interpreter', 'none', 'FontName', S.FontName, 'Visible', 'off');
     patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+    T.styleLegend(g.Legend, g.Legend.FontSize, [20 10]);
     % A zoom or pan moves it to the corner the view leaves clearest, and
     % gives a log axis (length scales) the ticks of the view.
     lgd = g.Legend;

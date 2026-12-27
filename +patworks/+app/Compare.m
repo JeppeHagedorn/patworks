@@ -1730,7 +1730,7 @@ classdef Compare < patworks.app.internal.AppWindow
 
             ax = nexttile(layout, 1);
             hold(ax, 'on');
-            patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+            T.styleAxes(ax, "scatter");
             ax.Tag = 'CurvesPlot';
             ax.XTickLabelRotation = 0;   % else MATLAB turns the values when the tile is narrow
             % A zoom or pan gives a log axis the ticks of the view.
@@ -1744,7 +1744,7 @@ classdef Compare < patworks.app.internal.AppWindow
             ax.ButtonDownFcn = @(~, ~) obj.onCurvesPress(ax);
             ylabel(ax, "RMSECV" + unitsText(obj.ResponseUnits));
             g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
-                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, 'Tag', 'CurvesPrompt', ...
+                'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, 'Tag', 'CurvesPrompt', ...
                 'BackgroundColor', T.Background, 'Margin', 3, 'Visible', 'off', ...   % no grid lines through it
                 'HandleVisibility', 'off', 'HitTest', 'off', 'PickableParts', 'none');
             g.Lines = gobjects(1, 0);
@@ -1902,7 +1902,6 @@ classdef Compare < patworks.app.internal.AppWindow
             % The RMSECV curves of every recipe for the shown model; the
             % selected candidate thick with its RMSEC dashed.
             T = patworks.app.internal.AppTheme;
-            S = patworks.plotting.Style;
             C = patworks.app.internal.EstimatorCatalogue;
             g = obj.Graphics;
             ax = obj.Axes.Curves;
@@ -1996,9 +1995,9 @@ classdef Compare < patworks.app.internal.AppWindow
             % predictions beside it (as in the Model window).
             if isempty(g.Legend) || ~isvalid(g.Legend)
                 g.Legend = legend(ax, handles, cellstr(labels), 'Location', 'northeast', 'Box', 'off', ...
-                    'AutoUpdate', 'off', 'FontSize', S.LegendFontSize - 2, ...
-                    'NumColumns', min(numel(handles), 2));
+                    'AutoUpdate', 'off', 'NumColumns', min(numel(handles), 2));
                 patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+                T.styleLegend(g.Legend, g.Legend.FontSize);
             else
                 g.Legend.PlotChildren = handles;
                 g.Legend.String = cellstr(labels);

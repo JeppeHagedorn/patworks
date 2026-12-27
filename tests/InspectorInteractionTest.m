@@ -191,7 +191,7 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             view = "distances_leverage_studentized";
             testCase.verifyEqual(labelsOf(view, 'PATworksDistanceXLimit'), "95 % limit");
             testCase.verifyEqual(labelsOf(view, 'PATworksDistanceYLimit'), ...
-                [""; "95 % percentile of |residuals|"]);
+                [""; "95 % limit (percentile of |residuals|)"]);
 
             % Matrices: the unit comes from Metadata; a wrong number is no unit.
             cal = d.role("calibration");

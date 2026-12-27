@@ -2881,6 +2881,7 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Axes.Precision = nexttile(layout, 2);
             set(obj.Axes.Error, 'Tag', 'ErrorPlot');
             set(obj.Axes.Precision, 'Tag', 'PrecisionPlot');
+            T.plotInPixels([obj.Axes.Error, obj.Axes.Precision]);
             bottom = uigridlayout(panel, [2 2], 'RowHeight', {T.RowHeight, '1x'}, ...
                 'ColumnWidth', {250, '1x'}, common{:});
             uilabel(bottom, 'Text', 'Criteria (blank = none)', 'FontName', T.FontName, ...
@@ -3567,6 +3568,7 @@ classdef Validation < patworks.app.internal.AppWindow
                 if obj.Drawn.Performance ~= ""
                     cla(obj.Axes.Error, 'reset');
                     cla(obj.Axes.Precision, 'reset');
+                    patworks.app.internal.AppTheme.plotInPixels([obj.Axes.Error, obj.Axes.Precision]);
                     obj.Drawn.Performance = "";
                 end
                 set(obj.UI.EvidenceTable, 'Data', table());
@@ -3588,9 +3590,11 @@ classdef Validation < patworks.app.internal.AppWindow
             key = string(patworks.app.internal.AppWindow.fingerprint(state.Cohort, state.Study)) + "|" + condition;
             if key ~= obj.Drawn.Performance
                 obj.Drawn.Performance = key;
-                % cla reset inside resets the axes; MATLAB's toolbar and
-                % default interactions are set again after it.
+                % cla reset inside resets the axes; the text sizes in pixels
+                % and MATLAB's toolbar and default interactions are set
+                % again after it.
                 patworks.validation.internal.drawPerformance(a, condition, obj.Axes.Error, obj.Axes.Precision);
+                patworks.app.internal.AppTheme.plotInPixels([obj.Axes.Error, obj.Axes.Precision]);
                 patworks.app.internal.nativeNavigation([obj.Axes.Error, obj.Axes.Precision]);
             end
             evidence = a.(obj.EvidenceName);
@@ -3782,12 +3786,12 @@ end
 
 function ax = confusionAxes(ax, tag)
     T = patworks.app.internal.AppTheme;
-    patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+    T.styleAxes(ax, "scatter");
     set(ax, 'Tag', char(tag), 'YDir', 'reverse', 'XGrid', 'off', 'YGrid', 'off', 'Box', 'on', ...
         'NextPlot', 'add');
     ax.TitleHorizontalAlignment = 'left';
-    set(ax.Title, 'String', '', 'FontSize', T.FontSize, 'FontWeight', 'bold', 'Color', T.Text);
-    set(ax.Subtitle, 'String', ' ', 'FontSize', T.HeaderFontSize - 1, 'Color', T.MutedText);
+    set(ax.Title, 'String', '', 'FontSize', T.points(T.FontSize), 'FontWeight', 'bold', 'Color', T.Text);
+    set(ax.Subtitle, 'String', ' ', 'FontSize', T.points(T.HeaderFontSize - 1), 'Color', T.MutedText);
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
 end
 
@@ -3824,7 +3828,7 @@ function drawConfusion(ax, header, report, heading, subtitle)
             end
             text(ax, j, i, sprintf('%d\n%s', counts(i, j), shareText(share(i, j))), ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
-                'FontName', T.FontName, 'FontSize', T.HeaderFontSize, 'Color', color, ...
+                'FontName', T.FontName, 'FontSize', T.points(T.HeaderFontSize), 'Color', color, ...
                 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'ConfusionText');
         end
     end

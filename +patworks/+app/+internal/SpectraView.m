@@ -276,7 +276,7 @@ classdef SpectraView < handle
             ax.Tag = options.Tag;
             obj.Axes = ax;
             hold(ax, 'on');
-            patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
+            T.styleAxes(ax, "spectral");
             % MATLAB's own toolbar and default interactions (zoom, pan);
             % the toolbar floats, so it takes no room from the tile.
             patworks.app.internal.nativeNavigation(ax);
@@ -289,7 +289,7 @@ classdef SpectraView < handle
             obj.InfoLabel = obj.Header.InfoText;
             obj.PromptLabel = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
-                'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+                'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, ...
                 'Visible', 'off', 'HitTest', 'off', 'PickableParts', 'none', ...
                 'HandleVisibility', 'off', 'Tag', options.Tag + "Prompt");
             ax.XAxis.LimitsChangedFcn = @(~, event) obj.onXLimits(event);
@@ -1379,11 +1379,10 @@ classdef SpectraView < handle
                 return   % no spectra: nothing to name
             end
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
-                S = patworks.plotting.Style;
                 obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', 'Box', 'off', ...
-                    'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                    'FontName', S.FontName, 'FontSize', S.LegendFontSize);
+                    'Orientation', 'horizontal', 'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
+                patworks.app.internal.AppTheme.styleLegend(obj.Legend, obj.Legend.FontSize);
                 obj.LegendKeys = keys;
                 obj.LegendNames = names;
                 if obj.Prompt ~= ""

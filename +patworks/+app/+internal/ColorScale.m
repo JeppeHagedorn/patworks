@@ -42,6 +42,7 @@ classdef ColorScale < handle
                 options.Tile (1,1) string {mustBeMember(options.Tile, ["east" "south" "north"])} = "east"
             end
             S = patworks.plotting.Style;
+            T = patworks.app.internal.AppTheme;
             if limits(2) <= limits(1)
                 limits = limits(1) + [-0.5 0.5];
             end
@@ -53,7 +54,7 @@ classdef ColorScale < handle
                 ax.CLim = limits;
             end
             owner = axesList(end);
-            bar = colorbar(owner, 'FontName', S.FontName, 'FontSize', S.TiledAxesFontSize, ...
+            bar = colorbar(owner, 'FontName', S.FontName, 'FontSize', T.points(S.TiledAxesFontSize), ...
                 'Tag', options.Tag);
             if isa(owner.Parent, 'matlab.graphics.layout.TiledChartLayout')
                 bar.Layout.Tile = char(options.Tile);

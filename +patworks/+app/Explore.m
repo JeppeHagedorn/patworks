@@ -247,11 +247,9 @@ classdef Explore < patworks.app.internal.AppWindow
         % which is broken over up to InfoLines lines (TileHeader.breakInfo;
         % a longer text ends in "…", in practice only a long recipe, which
         % the Apply-the-recipe label and tooltip give whole): 36
-        % characters take about 160 px on Linux and 215 px on Windows
-        % (Arial is wider, about 5.9 px a character), and a 1024 px
-        % window's plots are about 250 and 242 px wide there, 230 px on
-        % Windows when the y ticks are long (scores of a derivative, in
-        % full: no exponent).
+        % characters take about 160 px, and a 1024 px window's plots are
+        % about 250 and 242 px wide, less when the y ticks are long
+        % (scores of a derivative, in full: no exponent).
         InfoWidth = patworks.app.internal.TileHeader.HalfWidth
         InfoLines = 3
     end
@@ -2769,8 +2767,9 @@ function lower = buildLower(ax)
     % The lower plot: two loading lines over the axis, or the explained
     % variance bars with the cumulative line; both built once.
     S = patworks.plotting.Style;
+    T = patworks.app.internal.AppTheme;
     hold(ax, 'on');
-    patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
+    T.styleAxes(ax, "spectral");
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     % Title and info line as TileHeader text (tags LowerViewTitle and
     % LowerViewInfo): they change with the view and the method.
@@ -2805,10 +2804,11 @@ function lower = buildLower(ax)
         'LineStyle', '--', 'LineWidth', 1.2, ...
         'Visible', 'off', 'Tag', 'PATworksPathLimit', quiet{:});
     prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
-        'VerticalAlignment', 'middle', 'Color', patworks.app.internal.AppTheme.MutedText, ...
+        'VerticalAlignment', 'middle', 'Color', T.MutedText, 'FontSize', T.points(10), ...
         'FontName', S.FontName, 'Visible', 'off', 'Tag', 'PATworksLowerPrompt', quiet{:});
     legendHandle = legend(ax, lines, 'Location', 'northeast', 'AutoUpdate', 'off', ...
-        'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Interpreter', 'none');
+        'FontName', S.FontName, 'Interpreter', 'none');
+    T.styleLegend(legendHandle, S.LegendFontSize - 1);
     % A zoom or pan moves it to the corner the view leaves clearest.
     ax.XAxis.LimitsChangedFcn = @(~, ~) placeLowerLegend(legendHandle, ax, bars);
     ax.YAxis.LimitsChangedFcn = @(~, ~) placeLowerLegend(legendHandle, ax, bars);
