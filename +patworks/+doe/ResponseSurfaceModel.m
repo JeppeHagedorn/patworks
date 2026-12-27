@@ -287,13 +287,18 @@ classdef ResponseSurfaceModel
             %   saturated model, or one that fits a response exactly, has no
             %   estimate of the error and so no standard errors or tests.
             %
-            %   With fixed blocks all terms are adjusted for the blocks, R2
-            %   refers to the variation inside the blocks, and only runs
-            %   repeated in one block give pure error. With whole plots or
-            %   random blocks Anova has the F tests of the terms by the method
-            %   of Kenward and Roger, each with its own DenominatorDF, but no
-            %   sums of squares; R2, PRESS, lack of fit and VIF are NaN, and
-            %   "sequential" is not available.
+            %   With fixed blocks all terms are adjusted for the blocks and R2
+            %   refers to the variation inside the blocks. Block effects are
+            %   taken to add to those of the factors, as in the fit. Settings
+            %   repeated in different blocks therefore count as repeats for
+            %   the pure error, after the block effects are removed (Gilmour
+            %   and Trinca, 2000).
+            %
+            %   With whole plots or random blocks Anova has the F tests of the
+            %   terms by the method of Kenward and Roger, each with its own
+            %   DenominatorDF: few for a factor that is hard to change, more
+            %   for the others. There are no sums of squares; R2, PRESS, lack
+            %   of fit and VIF are NaN, and "sequential" is not available.
             %
             %   References:
             %       Allen, D.M. (1974). The relationship between variable
@@ -301,6 +306,10 @@ classdef ResponseSurfaceModel
             %         prediction. Technometrics 16, 125-127.
             %       Draper, N.R. and Smith, H. (1998). Applied Regression
             %         Analysis, 3rd ed. Wiley.
+            %       Gilmour, S.G. and Trinca, L.A. (2000). Some practical
+            %         advice on polynomial regression analysis from blocked
+            %         response surface designs. Commun. Stat. Theory Methods
+            %         29, 2157-2180.
             %       Marquardt, D.W. (1970). Generalized inverses, ridge
             %         regression, biased linear estimation, and nonlinear
             %         estimation. Technometrics 12, 591-612.

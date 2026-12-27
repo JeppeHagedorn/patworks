@@ -11,12 +11,28 @@ function result = analysisTables(model, alpha, type, responseNames)
     %   from means, never differences of sums, and a sum of squares at or below
     %   1e-24*sum(y.^2) is rounding and set to zero (see termSumsOfSquares).
     %
+    %   Pure error with fixed blocks is the residual of the model "one mean per
+    %   setting plus block effects", as Gilmour and Trinca (2000) recommend. It
+    %   rests on nothing that the fit does not assume already, and it uses
+    %   settings repeated in different blocks, often the only repeats there
+    %   are. Repeats inside one block alone would need no such assumption but
+    %   leave few or no degrees of freedom, and lack of fit would then mix
+    %   terms missing from the model with interactions of blocks and factors.
+    %
     %   Models with whole plots or random blocks have no residual mean square
     %   that fits every term. Their term tests are those of contrastTest for
     %   the contrasts U'*X, with U the basis of the term from termSumsOfSquares
     %   and X the fitted model matrix. In independent runs U'*X*b = 0 is the
     %   hypothesis of the partial F test, so the row means the same in both
     %   tables.
+    %
+    %   References:
+    %       Gilmour, S.G. and Trinca, L.A. (2000). Some practical advice on
+    %         polynomial regression analysis from blocked response surface
+    %         designs. Commun. Stat. Theory Methods 29, 2157-2180.
+    %       Goos, P. and Gilmour, S.G. (2017). Testing for lack of fit in
+    %         blocked, split-plot, and other multi-stratum designs. J. Qual.
+    %         Technol. 49, 320-336.
     %
     %   See also patworks.doe.ResponseSurfaceModel, termGroups, blendingMap
     structure = model.ErrorStructure;
@@ -124,19 +140,26 @@ function [anova, statistics] = leastSquaresTables(model, X, effects, groups, blo
     total = sum((y - hasMean*mean(y, 1)).^2, 1);
     total(total <= rounding) = 0;
 
-    % Runs with equal settings, and in the same fixed block, are replicates.
+    % Pure error is what a model with one mean per setting leaves over. With
+    % fixed blocks that model has the block effects as well: as in the fit
+    % they add to the means, so repeats in different blocks count too.
     settings = model.Schema.encode(model.Runs);
     [~, ~, setting] = uniquetol(settings{:, :}, 1e-9, 'ByRows', true, 'DataScale', 1);
-    if ~isempty(blocks)
-        [~, ~, setting] = unique([setting, model.ErrorStructure.Blocks], 'rows');
-    end
     member = double(setting == (1:max(setting)));
-    cellMean = member*((member.'*y)./sum(member, 1).');
+    settingMean = @(values) member*((member.'*values)./sum(member, 1).');
+    anyResponse = settingMean(y);          % fitted values without a polynomial
     dfPure = numRuns - size(member, 2);
-    pure = sum((y - cellMean).^2, 1);
-    pure(pure <= rounding) = 0;
+    if ~isempty(blocks)
+        inside = blocks - settingMean(blocks);
+        [basis, values, ~] = svd(inside, 'econ');
+        basis = basis(:, diag(values) > 1e-8*norm(blocks));
+        anyResponse = anyResponse + basis*(basis.'*(y - anyResponse));
+        dfPure = dfPure - size(basis, 2);
+    end
+    pure = sum((y - anyResponse).^2, 1);
+    pure(pure <= rounding | dfPure == 0) = 0;
     dfLack = max(dfe - dfPure, 0);
-    lack = sum((cellMean - model.FittedResponse).^2, 1);
+    lack = sum((anyResponse - model.FittedResponse).^2, 1);
     lack(lack <= rounding | dfLack == 0) = 0;
 
     numRows = nnz(isTerm);
@@ -179,7 +202,7 @@ function [anova, statistics] = leastSquaresTables(model, X, effects, groups, blo
     adjusted(~known) = NaN;
     statistics = struct('R2', 1 - sse./explainable, 'AdjustedR2', adjusted, ...
         'PredictedR2', 1 - press./explainable, 'PRESS', press, ...
-        'LackOfFitP', anova.p(isLack, :));
+        'LackOfFitP', anova.p(isLack, :), 'NumSettings', size(member, 2));
 end
 
 function [anova, statistics] = mixedTables(model, X, effects, groups, blocks)
@@ -252,7 +275,8 @@ function notes = errorNotes(model, anova, statistics, known, responseNames)
     if structure.Type == "fixed-blocks"
         notes = "Fixed block effects; assumes independent runs with equal variance inside the " + ...
             "blocks. Blocks have no F test. R2, adjusted and predicted R2 refer to the " + ...
-            "variation inside blocks, and only repeated runs in one block give pure error.";
+            "variation inside blocks. Settings repeated in different blocks count as pure " + ...
+            "error after the block effects are removed.";
     end
     if model.DFE == 0
         notes(end+1, 1) = "The model has no residual degrees of freedom (saturated), so " + ...
@@ -265,20 +289,24 @@ function notes = errorNotes(model, anova, statistics, known, responseNames)
     dfPure = anova.DF(anova.RowType == "pure-error");
     dfLack = anova.DF(anova.RowType == "lack-of-fit");
     pure = anova.SumSq(anova.RowType == "pure-error", :);
-    inBlock = "";                          % replicates count inside one block only
-    if structure.Type == "fixed-blocks", inBlock = " inside one block"; end
-    if dfPure == 0
-        notes(end+1, 1) = "No runs were repeated at the same settings" + inBlock + ...
-            ", so lack of fit cannot be tested.";
-    elseif dfLack == 0 && inBlock == ""
+    repeated = statistics.NumSettings < size(model.Residuals, 1);
+    if dfPure == 0 && ~repeated
+        notes(end+1, 1) = "No runs were repeated at the same settings, so lack of fit " + ...
+            "cannot be tested.";
+    elseif dfPure == 0                     % only possible with fixed blocks
+        notes(end+1, 1) = "Settings were repeated in different blocks only, and these repeats " + ...
+            "are all needed to estimate the block effects, so lack of fit cannot be tested.";
+    elseif dfLack == 0 && numel(model.TermNames) >= statistics.NumSettings
         notes(end+1, 1) = "The model has a term for every different setting, so lack of fit " + ...
             "cannot be tested.";
     elseif dfLack == 0
-        notes(end+1, 1) = "The model and the blocks together follow every different setting " + ...
-            "inside a block, so lack of fit cannot be tested.";
+        notes(end+1, 1) = "The model and the block effects together describe every different " + ...
+            "setting, so lack of fit cannot be tested.";
     elseif any(pure == 0 & known)
+        apart = "";
+        if structure.Type == "fixed-blocks", apart = " after the block effects are removed"; end
         notes(end+1, 1) = "Repeated runs have identical values of " + ...
-            strjoin(responseNames(pure == 0 & known), ", ") + ...
+            strjoin(responseNames(pure == 0 & known), ", ") + apart + ...
             ", so there is no pure error to test lack of fit against.";
     end
     if any(known & isnan(statistics.PRESS))

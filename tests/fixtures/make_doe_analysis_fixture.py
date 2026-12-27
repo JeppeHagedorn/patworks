@@ -52,13 +52,14 @@ out.append(dict(Name='flare1966',Runs=P.tolist(),Response=yf.tolist(),MixtureSS=
 # 4 no intercept, 5 saturated
 R=np.array([[-1,-1],[1,-1],[-1,1],[1,1],[0,0],[0,0.]]);y=np.array([1,2.5,4,6,3,3.4]);r=case('noIntercept',R,{'A':R[:,[0]],'B':R[:,[1]]},y,R,constant=False);r.update(Runs=R.tolist(),Response=y.tolist());out.append(r)
 R=R[:4];y=y[:4];ab=R[:,[0]]*R[:,[1]];r=case('saturated',np.c_[np.ones(4),R,ab],{'A':R[:,[0]],'B':R[:,[1]],'A:B':ab},y,R);r.update(Runs=R.tolist(),Response=y.tolist());out.append(r)
-# 6 two fixed blocks (first six runs, other seven): sums of squares from nested fits that all contain the block column
+# 6 two fixed blocks (first six runs, other seven): sums of squares from nested fits that all contain the block column;
+# pure error is the residual of settings + blocks (Gilmour and Trinca 2000), so repeats in different blocks count
 R=np.array(list(itertools.product((-1,1),repeat=2))+[[0,0],[0,0],[-1,0],[1,0],[0,-1],[0,1],[0,0],[0,0],[1,1]],float);bl=np.array([1]*6+[2]*7)
 y=np.array([8.18, 5.31, 11.51, 9.66, 9.68, 10.0, 7.7, 11.0, 12.61, 10.44, 10.95, 11.13, 10.9]);w=np.where(bl==1,1.,-1.)[:,None];one=np.ones((13,1))
 G={'X1':R[:,[0]],'X2':R[:,[1]],'X1:X2':R[:,[0]]*R[:,[1]],'X1^2':R[:,[0]]**2,'X2^2':R[:,[1]]**2};A=np.c_[one,np.hstack(list(G.values()))];m=sm.OLS(y,np.c_[A,w]).fit();sst=float(((y-y.mean())**2).sum());sb=sst-ssr(np.c_[one,w],y);press=float((OLSInfluence(m).resid_press**2).sum())
-key=[str((*v,b)) for v,b in zip(R.tolist(),bl)];pe=sum(((y[[i for i,k in enumerate(key) if k==u]]-y[[i for i,k in enumerate(key) if k==u]].mean())**2).sum() for u in set(key))
+key=[str(v) for v in R.tolist()];cells=np.array([[k==u for u in sorted(set(key))] for k in key],float);free=sm.OLS(y,np.c_[cells,w]).fit();pe=free.ssr
 out.append(dict(Name='fixedBlocks',Runs=R.tolist(),Blocks=bl.tolist(),Response=y.tolist(),DFE=int(m.df_resid),BlockSS=sb,ModelSS=sst-sb-m.ssr,SSE=float(m.ssr),SST=sst,Coefficients=m.params[:6].tolist(),StandardError=m.bse[:6].tolist(),
- Terms=[dict(Source=g,DF=1,Partial=ssr(np.c_[one,w,np.hstack([v for k,v in G.items() if k!=g])],y)-m.ssr) for g in G],R2=float(1-m.ssr/(sst-sb)),PRESS=press,PredictedR2=1-press/(sst-sb),PureErrorSS=float(pe),PureErrorDF=13-len(set(key)),LackOfFitDF=int(m.df_resid)-13+len(set(key))))
+ Terms=[dict(Source=g,DF=1,Partial=ssr(np.c_[one,w,np.hstack([v for k,v in G.items() if k!=g])],y)-m.ssr) for g in G],R2=float(1-m.ssr/(sst-sb)),PRESS=press,PredictedR2=1-press/(sst-sb),PureErrorSS=float(pe),PureErrorDF=int(free.df_resid),LackOfFitDF=int(m.df_resid-free.df_resid)))
 # power
 pw=[]
 for d1 in (1,2,3,7):

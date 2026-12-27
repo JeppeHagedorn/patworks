@@ -374,6 +374,8 @@ classdef DOEAnalysisTest < matlab.unittest.TestCase
                 [item.Terms.Partial].';item.SSE;item.PureErrorSS;item.SST],RelTol=1e-8);
             testCase.verifyTrue(isnan(anova.F(1)) && isnan(anova.pValue(1)));
             testCase.verifyEqual(anova.F(2:7),anova.MeanSq(2:7)/(item.SSE/6),RelTol=1e-8);
+            testCase.verifyEqual(anova.F(9),(item.SSE-item.PureErrorSS)/item.LackOfFitDF/ ...
+                (item.PureErrorSS/item.PureErrorDF),RelTol=1e-7);
             testCase.verifyEqual(result.Coefficients.StandardError,item.StandardError,RelTol=1e-8);
             testCase.verifyEqual(result.Coefficients.Estimate,item.Coefficients,RelTol=1e-8);
             statistics=result.Statistics;
@@ -385,23 +387,26 @@ classdef DOEAnalysisTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(result.Notes(1),"Fixed block effects"));
         end
 
-        function replicatesInOtherBlocksGiveNoPureError(testCase)
-            % A 2^2 factorial, once in each of two blocks.
+        function repeatsInOtherBlocksGivePureError(testCase)
+            % A 2^2 factorial, once in each of two blocks: what is left after
+            % four settings and the block difference is pure error.
             schema=patworks.doe.FactorSchema(["A","B"]);
             runs=table(repmat([-1;1;-1;1],2,1),repmat([-1;-1;1;1],2,1), ...
                 VariableNames=["A","B"]);
             result=patworks.doe.fitResponseSurface(schema,runs,[1;2;3;5;2;3;4;7], ...
                 Model="linear",Blocks=[1;1;1;1;2;2;2;2]).analyze();
             anova=result.Anova;
-            testCase.verifyEqual(anova.DF,[1;2;1;1;4;4;0;7]);
-            % Contrast sums 5 (blocks), 7 and 11 over eight runs.
-            testCase.verifyEqual(anova.SumSq,[3.125;21.25;6.125;15.125;1.5;1.5;0;25.875], ...
+            testCase.verifyEqual(anova.DF,[1;2;1;1;4;1;3;7]);
+            % Contrast sums 5 (blocks), 7, 11 and 3 (A:B) over eight runs.
+            testCase.verifyEqual(anova.SumSq, ...
+                [3.125;21.25;6.125;15.125;1.5;1.125;.375;25.875], ...
                 AbsTol=1e-12);
             lack=anova(anova.RowType=="lack-of-fit",:);
-            testCase.verifyTrue(isnan(lack.F) && isnan(lack.pValue));
-            note=result.Notes(contains(result.Notes,"No runs were repeated"));
-            testCase.verifyNumElements(note,1);
-            testCase.verifyTrue(contains(note,"inside one block"));
+            % F on 1 and 3 degrees of freedom is the square of a t statistic of
+            % 3, with the tail 1-2/pi*(atan(sqrt(3))+sqrt(3)/4).
+            testCase.verifyEqual([lack.F lack.DenominatorDF],[9 3],RelTol=1e-10);
+            testCase.verifyEqual(lack.pValue,1-2/pi*(atan(sqrt(3))+sqrt(3)/4),RelTol=1e-10);
+            testCase.verifyNumElements(result.Notes,1);
 
             % Three settings, two terms: the blocks take up the third.
             result=patworks.doe.fitResponseSurface(patworks.doe.FactorSchema("A"), ...
@@ -410,7 +415,7 @@ classdef DOEAnalysisTest < matlab.unittest.TestCase
             anova=result.Anova;
             testCase.verifyEqual(anova.DF(ismember(anova.RowType, ...
                 ["lack-of-fit","pure-error"])),[0;3]);
-            testCase.verifyTrue(any(contains(result.Notes,"model and the blocks together")));
+            testCase.verifyTrue(any(contains(result.Notes,"block effects together describe")));
             testCase.verifyFalse(any(contains(result.Notes,"a term for every")));
         end
 
