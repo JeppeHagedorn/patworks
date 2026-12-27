@@ -59,6 +59,10 @@ they were actually made.</strong></p>
 <tr><td>Which wavelengths respond to a factor?</td><td><code>patworks.doe.asca</code></td></tr>
 </tbody>
 </table>
+<p>Two windows do the same without code: <a href="APPS.html#experiment">Experiment</a> plans the
+runs and shows what a plan can detect, and <a href="APPS.html#response-surface">Response
+surface</a> finds and checks the best setting. Both write
+the script of what you did.</p>
 <p>A usual path is to screen many factors, to fit a response surface in the two to
 four that matter, and to confirm the chosen setting with new runs.</p>
 <h3 id="let-patworks-suggest-the-design">Let PATworks suggest the design</h3>
@@ -78,6 +82,8 @@ does not suit. With six or more factors <code>Goal=&quot;optimize&quot;</code> s
 plan first, unless the <code>NumRuns</code> you give is enough for a quadratic model (30 runs
 for six factors). Give <code>NumRuns</code>, <code>Model</code>, <code>NumBlocks</code>, <code>HardToChange</code> or
 <code>ConstraintFcn</code> to state what is already fixed.</p>
+<p>To see such a plan and compare it with one of more or fewer runs, open
+<code>patworks.app.Experiment(process)</code> (<a href="APPS.html#experiment">guide</a>).</p>
 <h2 id="worked-example">Worked example</h2>
 <p>Three factors, a yield, and the question where the yield is highest. The
 response is invented: it depends on Temperature and pH but not on Time, so you
@@ -146,7 +152,8 @@ make the run a few times and see whether it does. A best setting at the edge of
 the region, here pH 4, also says that a wider pH range may be worth a second
 experiment.</p>
 <p>The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/experimentalDesignPlanning.m">experimental design lesson</a>
-and <code>demoExperimentalDesign</code> go through the same steps with more pictures.</p>
+and <code>demoExperimentalDesign</code> go through the same steps with more pictures;
+<code>demoExperimentWindows</code> does them in the two windows.</p>
 <h2 id="words-used-in-this-guide">Words used in this guide</h2>
 <table>
 <thead><tr><th>Word</th><th>Meaning</th></tr></thead>
@@ -623,7 +630,8 @@ you asked for.</p>
 prediction in response units before any run is made: <code>StandardError</code> against
 <code>Share</code>, the share of the region in which it is not exceeded. Compare two plans by
 this curve; the lower and flatter one is better. A single new run scatters by
-<code>ResidualSD</code> on top of it.</p>
+<code>ResidualSD</code> on top of it. <code>patworks.app.Experiment(plan)</code> draws this curve and,
+after <strong>Hold this plan</strong>, that of a second plan beside it.</p>
 <h3 id="would-the-plan-detect-the-effect">Would the plan detect the effect?</h3>
 <p>You need two numbers before the experiment: the standard deviation of repeated
 runs, and the smallest effect that would matter to you. <code>designPower</code> returns the
@@ -813,6 +821,9 @@ not a probability; <a href="#where-are-all-specifications-met"><code>designSpace
 it. Inside means that the runs do not contradict the model at this setting. It is
 no proof, and it says nothing about other settings.</li>
 </ul>
+<p><code>patworks.app.ResponseSurface(plan, results)</code> does these three steps in a
+<a href="APPS.html#response-surface">window</a>, where you change a goal or a limit and see at
+once what it costs.</p>
 <h3 id="compare-settings-from-your-own-list">Compare settings from your own list</h3>
 <p><code>desirability</code> turns each response into a score from 0 (unacceptable) to 1
 (ideal) and combines the scores into one by a weighted geometric mean, so that one
