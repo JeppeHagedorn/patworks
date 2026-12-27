@@ -80,7 +80,9 @@ function result=diagnostics(plan,options)
     %       be estimated from these runs at all, and one that is only estimable
     %       alone can be another potential term in disguise. When the stated
     %       model is rank deficient nothing is estimable and LargestAlias is
-    %       NaN. All other fields treat the potential terms as zero.
+    %       NaN. A potential term that you add to plan.Terms is part of the
+    %       stated model and has no row. All other fields treat the potential
+    %       terms as zero.
     %
     %       The feasible region is the declared bounds, cut by the ConstraintFcn
     %       of the plan, with every setting equally likely. Candidate Levels of

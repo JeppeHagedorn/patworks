@@ -237,6 +237,24 @@ classdef DOEPotentialTermsTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(info.PotentialTerms.EstimableAlone));
             testCase.verifyEqual(info.PotentialTerms.LargestAlias, NaN(3, 1));
         end
+        function termsMovedIntoTheModelHaveNoRow(testCase)
+            % The diagnostics of the extended model, once a term is confirmed.
+            schema = patworks.doe.FactorSchema("X" + (1:3));
+            plan = patworks.doe.design(schema, Family="d-optimal", NumRuns=8, ...
+                PotentialTerms="interactions", Seed=1);
+            original = plan.Terms;
+            plan.Terms = [original; 1 1 0];
+            info = patworks.doe.diagnostics(plan);
+            testCase.verifyEqual(info.NumTerms, 5);
+            testCase.verifyTrue(info.IsFullRank);
+            testCase.verifyEqual(info.PotentialTerms.Term, ["X1:X3"; "X2:X3"]);
+            testCase.verifyEqual(info.PotentialTerms.EstimableTogether, true(2, 1));
+            plan.Terms = [original; plan.PotentialTerms.Terms];
+            report = patworks.doe.diagnostics(plan).PotentialTerms;
+            testCase.verifyEqual(size(report), [0 5]);
+            testCase.verifyEqual(report.Properties.VariableNames, ...
+                info.PotentialTerms.Properties.VariableNames);
+        end
         function squaresShiftTheInterceptOnly(testCase)
             % Corners only: a square is the intercept and no other term.
             schema = doetest.processSchema();

@@ -100,9 +100,17 @@ end
 
 function report = potentialReport(plan, matrix, terms, fullRank)
     % What the runs say about each term that is only possible. Nothing can be
-    % added to a model that is not estimable itself.
-    [columns, info] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, ...
-        Terms=plan.PotentialTerms.Terms);
+    % added to a model that is not estimable itself. A term that has since been
+    % added to plan.Terms belongs to the stated model and gets no row.
+    requested = plan.PotentialTerms.Terms;
+    requested = requested(~ismember(requested, terms.Terms, 'rows'), :);
+    variables = {'Term', 'EstimableAlone', 'EstimableTogether', 'LargestAlias', 'ShiftedTerm'};
+    if isempty(requested)                    % modelMatrix would read this as Model
+        report = table(strings(0, 1), false(0, 1), false(0, 1), NaN(0, 1), strings(0, 1), ...
+            VariableNames=variables);
+        return
+    end
+    [columns, info] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, Terms=requested);
     count = size(columns, 2);
     alone = false(count, 1); together = false(count, 1);
     largest = NaN(count, 1); shifted = strings(count, 1);
@@ -122,7 +130,7 @@ function report = potentialReport(plan, matrix, terms, fullRank)
         shifted(largest > 0) = names(largest > 0);
     end
     report = table(reshape(info.TermNames, [], 1), alone, together, largest, shifted, ...
-        VariableNames={'Term', 'EstimableAlone', 'EstimableTogether', 'LargestAlias', 'ShiftedTerm'});
+        VariableNames=variables);
 end
 
 function possible = estimable(stated, columns, schema)
