@@ -120,6 +120,10 @@ classdef AppPredictTest < matlab.unittest.TestCase
             testCase.verifyEmpty(r.Statistics);
             testCase.verifyFalse(any(r.Flags.Flagged));
             testCase.verifyEqual(numel(r.Limits.Skipped), 3);
+            % Nothing was checked, so no row is called trusted.
+            testCase.verifyEqual(string(bare.Axes.Order.Legend.String(1)), "Not checked · " + newData.NumSamples);
+            testCase.verifyEqual(string(control(bare, 'NextFlagged').Enable), "off");
+            testCase.verifyEqual(string(control(app, 'NextFlagged').Enable), "on");
             out = runScript(bare.generateCode(), fitted=fitted, Xnew=newData.X);
             testCase.verifyTrue(isequaln(out, decisions(r)));
 

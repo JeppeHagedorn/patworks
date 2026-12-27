@@ -670,6 +670,9 @@ classdef Predict < patworks.app.internal.AppWindow
             end
             if ~isequal(reshape(obj.UI.Table.Selection, 1, []), selected)
                 obj.UI.Table.Selection = selected;
+                if ~isempty(selected)
+                    scroll(obj.UI.Table, 'row', selected);
+                end
             end
             obj.phase("selection");
         end
@@ -1263,7 +1266,7 @@ classdef Predict < patworks.app.internal.AppWindow
             obj.UI.Sample = uilabel(side, 'Text', 'Click a point or a table row.', 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'SampleText', 'VerticalAlignment', 'top');
             buttons = uigridlayout(side, [1 2], 'ColumnWidth', {'1x', '1x'}, plain{:});
-            uibutton(buttons, 'Text', 'Next flagged', 'Tag', 'NextFlagged', ...
+            obj.UI.NextFlagged = uibutton(buttons, 'Text', 'Next flagged', 'Tag', 'NextFlagged', ...
                 'Tooltip', 'Mark the next flagged sample (F)', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.nextFlagged()));
             uibutton(buttons, 'Text', 'Reset view', 'Tag', 'ResetView', ...
@@ -1329,6 +1332,7 @@ classdef Predict < patworks.app.internal.AppWindow
             end
             set(obj.UI.Summary, 'Text', summary, 'Tooltip', summary, ...
                 'FontColor', ifElse(any(flags.Flagged), T.Error, T.MutedText));
+            obj.UI.NextFlagged.Enable = matlab.lang.OnOffSwitchState(any(flags.Flagged));
             if obj.UI.Confidence.Value ~= state.Confidence
                 obj.UI.Confidence.Value = state.Confidence;
             end
@@ -1368,6 +1372,9 @@ classdef Predict < patworks.app.internal.AppWindow
                     color = T.Error;
                 else
                     sample = sample + newline + "No check failed.";
+                    if ~obj.isChecked(state)
+                        sample = obj.sampleText(obj.Highlighted) + newline + "Not checked.";
+                    end
                     color = T.Text;
                 end
             end
@@ -1401,7 +1408,11 @@ classdef Predict < patworks.app.internal.AppWindow
             colors = repmat(newColor(), count, 1);
             colors(flagged, :) = repmat(coral(), nnz(flagged), 1);
             view.setColors(colors);
-            view.setKeys(["Trusted · " + nnz(~flagged); "Flagged · " + nnz(flagged)], [newColor(); coral()]);
+            passed = "Trusted · ";
+            if ~obj.isChecked(obj.State)
+                passed = "Not checked · ";
+            end
+            view.setKeys([passed + nnz(~flagged); "Flagged · " + nnz(flagged)], [newColor(); coral()]);
             info = sprintf('%d flagged', nnz(flagged));
             if all(isfinite(obj.YRange))
                 info = sprintf('Range %.3g to %.3g · %s', obj.YRange, info);
@@ -1411,6 +1422,11 @@ classdef Predict < patworks.app.internal.AppWindow
             view.setInfo(info);
             view.holdLegend(false);
             obj.drawRange();
+        end
+
+        function tf = isChecked(obj, state)
+            % Did any check run? Without one no row can be called trusted.
+            tf = obj.LatentNote == "" || all(isfinite(obj.YRange)) || state.Chart ~= "none";
         end
 
         function drawRange(obj)

@@ -49,6 +49,11 @@ classdef TileHeader < handle
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
     %                                             when it differs)
+    %       setFrame(H, TF) - hide (false) or show the axis lines, labels
+    %                         and grid of AX around a prompt. Not the
+    %                         Visible of AX: the layout gives hidden axes
+    %                         no room for a title, so the axes grew over it
+    %                         and the title lay on the plot above
     %
     %   Properties (read-only): Title, Info (the text given, unbroken),
     %   Shortened (true when the lines shown end in "…"), InfoLines,
@@ -159,6 +164,19 @@ classdef TileHeader < handle
                     obj.InfoText.String = cellstr(lines);
                 end
             end
+        end
+
+        function setFrame(obj, shown)
+            %setFrame - The axis lines, labels and grid of the plot, or nothing around a prompt
+            arguments
+                obj
+                shown (1,1) logical
+            end
+            ax = ancestor(obj.TitleText, 'axes');
+            state = matlab.lang.OnOffSwitchState(shown);
+            ax.XAxis.Visible = state;
+            ax.YAxis.Visible = state;
+            set(ax, 'Box', state, 'XGrid', state, 'YGrid', state);
         end
 
         function delete(obj)

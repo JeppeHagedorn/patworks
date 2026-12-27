@@ -2902,9 +2902,13 @@ classdef Experiment < patworks.app.internal.AppWindow
             [~, at] = ismember(shown, schema.Names);
             triangle = numel(shown) == 3;
             rulers(ax, ~triangle);
+            ax.DataAspectRatioMode = 'auto';
             if triangle
-                ax.XLim = [-0.12 1.12];
-                ax.YLim = [-0.14 1.0];
+                % Equal sides: a step means the same for every part. The room
+                % beside the triangle keeps the title near the left edge.
+                ax.XLim = [-0.22 1.22];
+                ax.YLim = [-0.1 0.97];
+                ax.DataAspectRatio = [1 1 1];
                 levels = 0.2:0.2:0.8;
                 [gx, gy] = partLines(repmat(levels.', 1, 3));
                 [ex, ey] = triangleXY([1 0 0; 0 1 0; 0 0 1; 1 0 0]);
@@ -4559,7 +4563,7 @@ function [found, missed] = chanceText(power, schema, effect)
     elseif max(main.Power) - lowest > 0.05
         who = who + " in " + replace(termWords(main.Term(at), schema), "One part", "one part of the mixture");
     end
-    [least, worst] = min(others.Power);
+    least = min(others.Power);
     hasWeak = ~isempty(least) && least < 0.8;                 % a NaN is no chance
     if lowest < 0.8
         missed = who + sprintf(" would be missed in about %d of 100 experiments.", round(100 * (1 - lowest)));
@@ -4573,8 +4577,29 @@ function [found, missed] = chanceText(power, schema, effect)
         end
     end
     if hasWeak && (lowest >= 0.8 || least < lowest - 0.05)
-        missed(end+1) = termWords(others.Term(worst), schema) + ...
+        missed(end+1) = weakestWords(others, schema) + ...
             sprintf(" would be missed in about %d of 100.", round(100 * (1 - least)));
+    end
+end
+
+function text = weakestWords(power, schema)
+    % The terms with the lowest chance: all of a kind, one, or one and how
+    % many more. Chances that differ by less than 0.5 % count as equal, as
+    % in the info line of the plot: rounding must not choose a term.
+    ties = find(power.Power < min(power.Power) + 0.005);
+    text = termWords(power.Term(ties(1)), schema);
+    if isscalar(ties)
+        return
+    end
+    isProduct = contains(power.Term, ":");
+    if all(isProduct(ties)) && numel(ties) == nnz(isProduct)
+        text = "Each product of two factors";
+    elseif ~any(isProduct(ties)) && numel(ties) == nnz(~isProduct)
+        text = "Each square";
+    elseif numel(ties) == 2
+        text = text + " and one other term";
+    else
+        text = text + " and " + (numel(ties) - 1) + " other terms";
     end
 end
 

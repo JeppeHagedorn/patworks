@@ -688,11 +688,11 @@ classdef SpectraView < handle
             if ~(isfinite(low) && isfinite(high))
                 return
             end
-            margin = 0.04 * (high - low);
-            if margin == 0
-                margin = 0.05 * max(abs(high), 1);
+            if high > low
+                target = patworks.app.internal.openLimits(low, high);
+            else
+                target = high + 0.05 * max(abs(high), 1) * [-1 1];
             end
-            target = [low - margin, high + margin];
             % Set only a change: new limits make the tiled layout measure
             % the tick labels again.
             if ax.YLimMode ~= "manual" || ~isequal(ax.YLim, target)

@@ -839,11 +839,47 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             xlim(v.Axes, [1400 1600]);
             v.Axes.XAxis.LimitsChangedFcn(v.Axes.XAxis, []);
             visible = X(:, axisValues >= 1400 & axisValues <= 1600);
-            span = max(visible, [], 'all') - min(visible, [], 'all');
-            testCase.verifyEqual(v.Axes.YLim, ...
-                [min(visible, [], 'all') - 0.04 * span, max(visible, [], 'all') + 0.04 * span], AbsTol=1e-12);
+            testCase.verifyEqual(v.Axes.YLim, paddedRange(visible), AbsTol=1e-12);
             v.resetView();
             testCase.verifyEqual(string(v.Axes.XLimMode), "auto");
+        end
+
+        function verticalEndsAreFreeOfTicks(testCase)
+            % A tick label at the lower end ran into the first label of a
+            % tight x axis, one at the upper end into the info line. Every
+            % tick that 2 to 12 steps can give is 3 % off both ends, and
+            % the data keep 4 to 10 % of room.
+            stream = RandStream('mt19937ar', 'Seed', 3);
+            for k = 1:200
+                low = 10 ^ (6 * rand(stream) - 3) * (rand(stream) - 0.5);
+                high = low + 10 ^ (6 * rand(stream) - 3);
+                limits = patworks.app.internal.openLimits(low, high);
+                room = [low - limits(1), limits(2) - high] / (high - low);
+                testCase.verifyGreaterThanOrEqual(room, 0.04 - 1e-6);
+                testCase.verifyLessThanOrEqual(room, 0.10 + 1e-6);
+                for step = reshape([1; 2; 5] .* 10 .^ (-5:5), 1, [])
+                    if (high - low) / step >= 2 && (high - low) / step <= 12
+                        ticks = ceil(limits(1) / step):floor(limits(2) / step);
+                        testCase.verifyGreaterThan(ticks(1) * step - limits(1), 0.0299 * (high - low));
+                        testCase.verifyGreaterThan(limits(2) - ticks(end) * step, 0.0299 * (high - low));
+                    end
+                end
+            end
+            % Equal room on both sides keeps zero in the middle.
+            limits = patworks.app.internal.openLimits(-0.14, 0.14);
+            testCase.verifyEqual(limits(1), -limits(2));
+            % Ticks of a colour bar: round, few, and set before the layout measures them.
+            testCase.verifyEqual(patworks.app.internal.niceTicks([7.6 13.4]), 8:13);
+            testCase.verifyEqual(patworks.app.internal.niceTicks([65.6 89.7]), 70:5:85);
+            testCase.verifyEqual(patworks.app.internal.niceTicks([0.011 0.049]), 0.02:0.01:0.04, AbsTol=1e-12);
+            testCase.verifyEmpty(patworks.app.internal.niceTicks([1 1]));
+            for k = 1:200
+                low = 1000 * (rand(stream) - 0.5);
+                limits = low + [0, 10 ^ (6 * rand(stream) - 3)];
+                ticks = patworks.app.internal.niceTicks(limits);
+                testCase.verifyGreaterThanOrEqual(numel(ticks), 2);
+                testCase.verifyLessThanOrEqual(numel(ticks), 6);
+            end
         end
 
         function verticalFitUsesTheVisibleFiniteValues(testCase)
@@ -916,11 +952,9 @@ function [X, axisValues] = exampleSpectra(count, width)
 end
 
 function limits = paddedRange(X)
-    % The finite range of X with a margin of 4 % on both sides.
+    % The finite range of X with a margin of 4 % or a little more on both sides.
     values = X(isfinite(X));
-    low = min(values);
-    high = max(values);
-    limits = [low - 0.04 * (high - low), high + 0.04 * (high - low)];
+    limits = patworks.app.internal.openLimits(min(values), max(values));
 end
 
 function values = drawnLines(v)

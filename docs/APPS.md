@@ -712,7 +712,8 @@ scans are in no split: the splits index the rows of `apply(curation, d)`.
   holdout, contiguous, venetian).
 - **The map** has one row per sample and one column per split: training
   blue, test orange, unused light grey, gap purple; white lines separate
-  repeats and, sorted by group, the groups. **Sort rows by** row order, y,
+  repeats and, sorted by group, the groups (up to 20: more would be hidden
+  by their lines). **Sort rows by** row order, y,
   group, time or test fold (a staircase when every row is tested once).
   Click a cell to name the sample and its role in that split.
 - **How much is held out.** A thin strip above the map has one stacked bar
@@ -1914,7 +1915,8 @@ is labelled with the model (*PLS · 4 LV T²*, *PCR · 5 PC T²*), never as a
 PCA.
 
 The two upper tiles each keep their legend inside their own plot, where
-the points leave room, with short entries (*95 % limits*); the values of
+the points leave room, with short entries (*95 % limits*, and dotted
+*T² 95 % (new rows)* when there are new rows); the values of
 the limits are in the line under the tile title (*T² 8.82 calibration,
 11.7 new rows · Q 0.235 (95 %)*; the new rows' limit is the prediction
 limit). What does not fit under a tile title is in the tooltip of its

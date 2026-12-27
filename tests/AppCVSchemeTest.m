@@ -510,6 +510,25 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Graphics.Spread.XLabel.String), "Split (one left out)");
         end
 
+        function linesBetweenGroupsNeverCoverTheMap(testCase)
+            % 21 groups on a map of about 200 px: white lines hid the rows.
+            app = patworks.app.CVScheme((1:84).', Groups=repelem((1:21).', 4), KeepGroupsTogether=false, ...
+                Method="kfold", SortBy="group", Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            testCase.verifyEqual(app.SortBy, "group");
+            lines = findall(app.Figure, 'Tag', 'GroupSeparators');
+            testCase.verifyFalse(any(isfinite(lines.YData)));
+            app = patworks.app.CVScheme((1:80).', Groups=repelem((1:20).', 4), KeepGroupsTogether=false, ...
+                Method="kfold", SortBy="group", Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            lines = findall(app.Figure, 'Tag', 'GroupSeparators');
+            testCase.verifyEqual(nnz(isfinite(lines.YData)), 2 * 19);
+            % The median lies under the test rows, and the range is named.
+            order = string(get(allchild(app.Graphics.Spread), 'Tag'));   % the topmost first
+            testCase.verifyLessThan(find(order == "TestValues"), find(order == "TestMedians"));
+            testCase.verifyTrue(ismember("Test range", string(app.Graphics.SpreadLegend.String)));
+        end
+
         function theShareHeldOutIsShownPerSplit(testCase)
             y = (1:40).';
             groups = repelem((1:8).', 5);
