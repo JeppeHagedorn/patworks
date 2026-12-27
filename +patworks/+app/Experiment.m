@@ -3008,9 +3008,11 @@ classdef Experiment < patworks.app.internal.AppWindow
             ax.XLim = [0 100];
             ax.YLim = [0, 1.08 * highest + (highest == 0)];
             if isempty(g.Legend)
-                g.Legend = legend(ax, lines, cellstr(names), 'Location', 'northwest', 'Box', 'off', ...
+                g.Legend = legend(ax, lines, cellstr(names), 'Location', 'northwest', 'Box', 'on', ...
                     'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+                % White without a frame: no grid line runs through the names.
+                set(g.Legend, 'Color', [1 1 1], 'EdgeColor', 'none');
                 patworks.app.internal.AppTheme.styleLegend(g.Legend, g.Legend.FontSize);
                 obj.Graphics.Legend = g.Legend;
             end

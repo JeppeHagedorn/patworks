@@ -145,6 +145,7 @@ function app = methodPerformanceApp(study,varargin)
     function refresh(varargin)
         a = fig.UserData.Assessment;
         patworks.validation.internal.drawPerformance(a,string(cohort.Value),errors,precision);
+        patworks.app.internal.AppTheme.plotInPixels([errors precision]);
         headline.Text = "Method assessment | "+a.Conclusion;
         info.Value = ["Observations: "+a.Design.Rows+"     Reportable units: "+a.Design.Reports; ...
             "Missing results: "+a.Design.MissingResults+"     Missing references: "+a.Design.MissingReferences; ...
