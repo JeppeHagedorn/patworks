@@ -72,7 +72,9 @@ patworks.plot.cvSchemes(g, ["venetian" "contiguous" "random" "group"], ...
 ```
 
 `cvSchemes` draws one row per design, coloured by the fold in which each
-sample is tested. With `GroupBy`, each row label counts the batches that
+sample is tested. Above 350 samples, as here, each fold gets its own lane
+within the row and each column stands for a few neighbouring samples. With
+`GroupBy`, each row label counts the batches that
 appear in both training and test of some split; for a grouped design that
 count must be zero. Here only `"group"` keeps the batches intact. The label must
 also name the independent material: this study has a `Set` column as well, and

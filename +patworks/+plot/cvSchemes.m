@@ -32,9 +32,10 @@ function h = cvSchemes(data, schemes, options)
     %
     %   Options:
     %       GroupBy  - a Samples column of D (e.g. "Batch"): samples are
-    %                  ordered by group, groups separated by white lines,
-    %                  and each row label counts the groups that appear in
-    %                  both training and test of a split (leakage)
+    %                  ordered by group, groups separated by lines (white;
+    %                  grey between fold lanes), and each row label counts
+    %                  the groups that appear in both training and test of
+    %                  a split (leakage)
     %       Names    - row labels (default field names or methods)
     %       NumFolds - folds for generated schemes (default 5)
     %       Seed     - seed for generated schemes (default 2300)
@@ -242,7 +243,7 @@ function h = cvSchemes(data, schemes, options)
             subtitleText = subtitleText + sprintf("  ·  one lane per fold, columns of %d samples", ...
                 samplesPerColumn);
         elseif crowded
-            subtitleText = subtitleText + "  ·  more samples than pixels: zoom in";
+            subtitleText = subtitleText + "  ·  narrow columns: zoom in to see each sample";
         end
         if ~isempty(d)
             subtitleText = subtitleText + "  ·  " + patworks.plot.internal.describeData(d);

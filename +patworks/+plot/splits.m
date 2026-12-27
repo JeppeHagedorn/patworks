@@ -9,7 +9,9 @@ function h = splits(plan, data, options)
     %
     %   The plot is a grid with one row per split and one column per
     %   sample: training blue, test orange, unused light grey (gap purple
-    %   for time plans).
+    %   for time plans). With more than 350 samples a screen may have too
+    %   few pixels for each column; when samples then change role within
+    %   fewer columns than the screen can show, the subtitle asks to zoom in.
     %
     %   Options:
     %       GroupBy - a Samples column (e.g. "Batch"): samples are ordered
@@ -146,6 +148,9 @@ function h = splits(plan, data, options)
         if ~isempty(groupCode)
             subtitleText = subtitleText + sprintf("  ·  %d %s groups", numel(groups), options.GroupBy);
         end
+        if hasNarrowRuns(grid)
+            subtitleText = subtitleText + "  ·  narrow columns: zoom in to see each sample";
+        end
         if ~isempty(d)
             subtitleText = subtitleText + "  ·  " + patworks.plot.internal.describeData(d);
         else
@@ -169,6 +174,22 @@ function h = splits(plan, data, options)
         'RoleCodes', grid, 'Order', order, 'TestCounts', coverage, ...
         'SplitSummary', summary, 'SharedGroups', sharedGroups);
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function narrow = hasNarrowRuns(grid)
+    % True when a row of GRID changes role within fewer columns than a screen
+    % shows: narrower than one of 350 parts of the width (as in cvSchemes).
+    % MATLAB then draws only some of the columns, and folds that alternate
+    % can show a pattern that is not the design.
+    [K, n] = size(grid);
+    narrow = false;
+    if n <= 350
+        return
+    end
+    for k = 1:K
+        lengths = diff([0, find(diff(grid(k, :)) ~= 0), n]);
+        narrow = narrow || min(lengths) < n / 350;
+    end
 end
 
 function list = readPlan(plan)

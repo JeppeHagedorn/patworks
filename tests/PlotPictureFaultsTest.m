@@ -342,6 +342,20 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(join(linesOf(h.Axes.Subtitle), " "), "zoom in"));
         end
 
+        function splitsSayWhenColumnsAreTooNarrow(testCase)
+            % Folds that alternate from sample to sample need the note above
+            % 350 samples; whole blocks are drawn as they are.
+            cases = {730, "venetian", true; 730, "contiguous", false; 350, "venetian", false};
+            for k = 1:size(cases, 1)
+                n = cases{k, 1};
+                plan = patworks.modelSelection.makeSplits(n, Method=cases{k, 2}, NumFolds=4);
+                h = patworks.plot.splits(plan, n, Visible="off");
+                shown = join(linesOf(h.Axes.Subtitle), "  ·  ");
+                testCase.verifyEqual(contains(shown, "zoom in"), cases{k, 3});
+                testCase.verifyEqual(h.Graphics.Image.CData, h.Info.RoleCodes);
+            end
+        end
+
         %% Drawing classes of the inspectors
         function cohortCardsAreShortAndHideNothing(testCase)
             ax = axes(figure(Visible="off"));
