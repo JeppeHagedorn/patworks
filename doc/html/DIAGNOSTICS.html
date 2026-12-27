@@ -102,7 +102,8 @@ sample.</li>
 predictions over the calibration rows (Cook-style prediction influence,
 normalised by the full model's design rank and residual MSE). It runs in
 parallel when available; <code>NJobs=1</code> runs it serially. Row-aligned training
-data belong in <code>SampleMetadata</code> so that each deletion removes them too.</li>
+data belong in <code>SampleMetadata</code> so that each deletion removes them too. With
+<code>fit(cooks, d)</code> on a <code>SpectralData</code> the SampleIDs go along by themselves.</li>
 </ul>
 <p>Undefined cases (zero residual variance, unit leverage, too few residual
 degrees of freedom) are NaN, not zero.</p>
@@ -412,7 +413,9 @@ linked views of their own: <code>createLatentDiagnosticsPlot</code> (Q/T² by co
 <code>patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)</code> links a
 Q-versus-T² overview to the selected samples' spectra and contributions.
 <code>patworks.plotting.linkSelections({view1, view2, ...})</code> synchronises
-selection across views.</p>
+selection across views, the influence explorer included. A <code>SpectralData</code> brings
+its response units to the prediction and residual axes; with matrices give
+<code>Metadata=struct(&#x27;ResponseUnits&#x27;, &quot;% w/w&quot;)</code>.</p>
 <ul>
 <li>Click selects a sample; Shift-click adds or removes it. The component
 dropdown or Left/Right keys change the LV count without refitting.</li>

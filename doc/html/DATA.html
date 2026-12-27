@@ -385,7 +385,8 @@ opus.Metadata.AvailableBlocks                                 % what each file h
 <code>XAxis</code>, its name in <code>AxisLabel</code>, units in <code>XAxisUnits</code> such as <code>&quot;nm&quot;</code> or
 <code>&quot;cm^-1&quot;</code>, <code>SampleIDs</code>, header fields, the selected and
 available blocks), <code>SampleMetadata</code> (one row per spectrum: file, subfile,
-timestamps), <code>Rows</code>, <code>Columns</code>, <code>ExcludedVariables</code>, <code>Source</code> (engine, file,
+timestamps), <code>Rows</code>, <code>Columns</code>, <code>ExcludedVariables</code> (the columns removed with
+<code>MissingVariables=&quot;exclude&quot;</code>, otherwise empty), <code>Source</code> (engine, file,
 size and SHA-256) and <code>Format</code>.</p>
 <p>A tidy table has one row per sample: a <code>SampleID</code> column, any sample
 columns (batch, day, instrument), the reference responses, and one column per

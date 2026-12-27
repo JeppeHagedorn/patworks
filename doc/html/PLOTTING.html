@@ -283,6 +283,12 @@ preprocessed space, on the axis the preprocessing leaves.</li>
 <li><code>blandAltman</code> limits are bias ± 1.96 SD. <code>residuals(..., Limits=true)</code> draws
 bias ± 2 SD (both centred on the mean residual).</li>
 <li><code>trajectory(..., GroupBy=, Chart=)</code> runs one control chart per group.</li>
+<li><code>designSpace</code> returns two counts per run: <code>Data.Replicates</code>, the runs with the
+same setting of every factor, and <code>Data.RunsAtPoint</code>, the runs drawn as one
+marker (they can differ in a factor that is not plotted).</li>
+<li><code>confusion</code> writes "&lt;1 %" or "&gt;99 %" for a share that only rounds to 0 or 100 %.</li>
+<li>With many samples the columns of <code>splits</code> and <code>cvSchemes</code> can be narrower than a
+pixel. The subtitle then asks you to zoom in to see each sample.</li>
 <li>Spectra are labelled with <code>Info.SignalLabel</code> or <code>Info.Signal</code> when the
 data have them, "Intensity" on a Raman axis, else "Signal".</li>
 <li><code>scores</code> draws a 95 % confidence ellipse of the calibration scores;

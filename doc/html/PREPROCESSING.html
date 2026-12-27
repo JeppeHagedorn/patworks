@@ -130,6 +130,12 @@ covariance.</p>
 <p><code>OSC(Method=&quot;sjoblom&quot;)</code> is kept as published (Sjöblom et al. 1998): its
 component X*w with w = X'<em>t</em> is not orthogonal to y, so it can remove a large
 part of the X–y covariance. Prefer <code>&quot;wold&quot;</code> or <code>&quot;fearn&quot;</code> when that matters.</p>
+<p><code>OSC(Method=&quot;fearn&quot;)</code> stops with <code>patworks:preprocessing:ZeroNorm</code> when you ask
+for more components than the spectra have variation orthogonal to the response.</p>
+<p>With several responses <code>OPLSFilter</code> removes only variation that is orthogonal to
+every response (Trygg and Wold 2002), so the covariance of the spectra with each
+response is kept. The part predicted first follows the largest covariance: scale
+the responses yourself when their units differ much.</p>
 <h2 id="try-recipes-interactively">Try recipes interactively</h2>
 <pre><code class="language-matlab">app = patworks.app.Preprocessing(cal);   % opens the window</code></pre>
 <p><code>patworks.app.Preprocessing</code> opens calibration spectra (a <code>SpectralData</code> or a
@@ -299,7 +305,11 @@ intercept <code>ReadVariance</code>) with weights for the scatter of a variance
 estimate, excluding cosmic-ray channels; <code>ReadVariance=</code> fixes the
 intercept from darks. Source flicker or drift makes the variance grow
 faster than linearly and biases the gain high; the result then carries
-<code>Curvature</code> or <code>ScaleVariation</code> warnings.</li>
+<code>Curvature</code> or <code>ScaleVariation</code> warnings. With few acquisitions per group the
+gain comes out too low and the read variance too high.
+<code>Fit.LevelNoiseBiasBound</code> gives the size of that bias, and a <code>LevelNoise</code>
+warning appears when it exceeds one standard error. More acquisitions per
+group, or <code>ReadVariance</code> from darks, reduce it; more channels do not.</li>
 </ul>
 <pre><code class="language-matlab">rng(7);
 pDet = 400; gainTrue = 2.5; readSD = 4;          % counts/electron, counts
@@ -408,6 +418,13 @@ signal coordinates with a banded preconditioner. Only <code>Solver=&quot;pcg&quo
 exported with <code>patworks.io.exportModel</code> / <code>exportBundle</code>; the results of the
 two solvers differ slightly, so refit and validate the whole pipeline when
 you change solver.</p>
+<p>Exported BEADS code differs from MATLAB by rounding, and more so for large
+spectral values: below 1e-12 for peaks near 1, but up to 1e-8 of the largest
+value at 4e5 counts. The default tolerances of <code>exportBundle</code> (1e-10) then fail
+although the code is right. For spectra in counts, divide the spectra (new ones
+too) and <code>Lambdas</code> by one constant that brings the peak height near 1. Or, for a
+model that ends with BEADS, set <code>AbsTol</code> to 1e-8 times the largest spectral value
+up to 2e4 counts, and to 1e-7 times it from there to 1e6.</p>
 <h2 id="matrix-and-path-length-effects">Matrix and path-length effects</h2>
 <table>
 <thead><tr><th>Effect</th><th>Method</th><th>Needs at fit</th><th>Call</th></tr></thead>
@@ -538,6 +555,9 @@ the calibration spectra at fit and keeps it. <code>selectLambda(fitted, X)</code
 the choice and the criterion curve. A numeric <code>Lambda</code> gives exactly the
 results of earlier versions. GCV tends to undersmooth when the noise is
 correlated (interpolated or already smoothed spectra): fix <code>Lambda</code> there.</p>
+<p><code>SavGol</code> keeps full accuracy on long windows. A <code>PolyOrder</code> too high for double
+precision (some orders above 22) raises
+<code>patworks:preprocessing:InvalidPolynomialOrder</code>.</p>
 <pre><code class="language-matlab">fitted = fit(patworks.preprocessing.WhittakerFilter(Lambda=&quot;gcv&quot;), cal);
 [lambdas, criterion] = selectLambda(fitted, cal.X);
 semilogx(fitted.LambdaGrid, criterion(1, :))</code></pre>

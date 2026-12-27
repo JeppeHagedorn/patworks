@@ -109,7 +109,9 @@ unlike the full-width <code>Window</code> of the smoothing filters; default
 <li><strong>SST</strong> concatenates the centred standards of both instruments, keeps
 <code>NumComponents</code> joint singular components (default 2) and maps through
 them. Each instrument is centred on its own mean (<code>WithMean=true</code>);
-<code>WithStd=true</code> also scales each by its population SD (zero SD becomes 1).</li>
+<code>WithStd=true</code> also scales each by its population SD (zero SD becomes 1).
+Centred, n standards support at most n−1 components; asking for more raises
+<code>patworks:adaptation:TooManyComponents</code>. Use fewer components or more standards.</li>
 <li><strong>CCA</strong> reduces each instrument's centred standards to <code>NumComponents</code>
 principal components (default 3, at most n−1 for n standards), correlates
 the two score sets and keeps up to <code>NumCanonical</code> canonical pairs (default
