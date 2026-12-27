@@ -405,6 +405,10 @@ classdef DOEPotentialTermsTest < matlab.unittest.TestCase
             message = messageOf(testCase, @() patworks.doe.design(doetest.mixtureSchema(), ...
                 Family="d-optimal", NumRuns=5, PotentialTerms="interactions"));
             testCase.verifyTrue(contains(message, "1 of the 3 terms") && contains(message, "quadratic"));
+            % The product of two parts is in the model, their squares are not.
+            message = messageOf(testCase, @() patworks.doe.design(doetest.mixtureSchema(), ...
+                Family="d-optimal", NumRuns=8, Model="interactions", PotentialTerms="quadratic"));
+            testCase.verifyTrue(contains(message, "model holds 1 and PotentialTerms 2 of the 3 terms"));
             message = messageOf(testCase, @() patworks.doe.design(two, Family="d-optimal", ...
                 NumRuns=5, PotentialTerms=[1 1; 0 1]));
             testCase.verifyTrue(contains(message, "already holds pH;"));
