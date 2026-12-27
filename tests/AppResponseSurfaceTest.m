@@ -52,6 +52,18 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                 sprintf('%.0f %% of all allowed settings', 100*r.Region.RegionShare));
         end
 
+        function layoutTitlesReserveTheRoomAbovePlots(testCase)
+            % A title of the axes itself was sometimes measured before the
+            % window had its size: empty room above the plot.
+            app = testCase.launch();
+            for name = string(fieldnames(app.Axes)).'
+                ax = app.Axes.(name);
+                testCase.verifyEmpty(char(ax.Title.String), name);
+                testCase.verifyEmpty(char(ax.Subtitle.String), name);
+                testCase.verifyNotEmpty(char(ax.Parent.Title.String), name);
+            end
+        end
+
         function opensWithoutGoals(testCase)
             example = patworks.app.internal.exampleExperiment();
             app = testCase.launch(example.Plan, example.Results);

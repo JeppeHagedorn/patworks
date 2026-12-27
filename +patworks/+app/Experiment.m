@@ -2758,10 +2758,8 @@ classdef Experiment < patworks.app.internal.AppWindow
             ax.Layer = 'bottom';        % the grid must not cross the numbers in bars and circles
             tag = name + "Plot";
             ax.Tag = char(tag);
-            set(ax.Title, 'String', ' ');
-            set(ax.Subtitle, 'String', ' ');
             header = patworks.app.internal.TileHeader(ax, Title=title_, Tag=tag, InfoLines=2, ...
-                InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
+                InfoWidth=patworks.app.internal.TileHeader.HalfWidth, Layout=layout);
             obj.own(header);
             patworks.app.internal.nativeNavigation(ax);
             obj.Axes.(name) = ax;
