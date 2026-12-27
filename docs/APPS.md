@@ -255,7 +255,8 @@ close(app)
   `generateCode(app)` and the read-only properties give the state at closing
   (`app.IsClosed` is true), and a change (an edit, undo, commit) raises
   `patworks:app:Closed`. Closing it with its close button does the same and
-  asks first when changes were not handed back with the primary button.
+  asks first when changes were not handed back with the primary button. When the
+  hand-off is refused, the window stays open and says why.
   `delete(app)` also deletes the object.
 
 ## Reopening a window as it was
@@ -271,13 +272,15 @@ UMAP or t-SNE map (Explore), every scheme (CVScheme), the fitted steps
 (Preprocessing, while their spectra are below a million numbers) and the
 atypical order (Data). So `result` is identical and nothing runs again. On
 other inputs (another recipe, other rows or folds) only the decisions are
-taken back (Explore finds its selected scans again by SampleID and scan,
-dropping those that are gone); a Restore that no longer fits opens the
+taken back (Explore finds its selected scans, and Diagnostics its flags, again
+by SampleID and scan, dropping those that are gone; without SampleIDs check the
+flags after a change of the rows); a Restore that no longer fits opens the
 window as usual and the status bar says why. In Data a `Curation=` given
 with the Restore (an empty `patworks.Curation()` too) replaces its curation
 (the view stays, the atypical order is ranked again), so proposed exclusions
 can be reviewed in the window as it was. `Restore` is a plain struct (no
-graphics), so it can be saved in a MAT file. It is the one field of `result(app)` that the generated code does not
+graphics), so it can be saved in a MAT file. One saved by an earlier version opens
+with the same decisions, and its results are computed again once. It is the one field of `result(app)` that the generated code does not
 make: compare the other fields with `rmfield(r, "Restore")`.
 
 ```matlab
@@ -641,7 +644,10 @@ close(app)
   code still gives `result(app)`. With a bypassed step selected the button
   reads **Restore**; undo also switches it back.
 - A `RangeSelector` step shades the variables it cuts away in the raw plot
-  (coral bands, as in the Data window). Very small or large preprocessed
+  (coral bands, as in the Data window). A new Range step keeps every variable. On
+  data whose axis is 1 to p (or that have no axis) **End** is the first variable
+  *not* kept, so p + 1 keeps the last one. A recipe saved by version 1.2.0 can hold
+  p there and then leaves the last variable out. Very small or large preprocessed
   values put their scale in the lower y label (*Preprocessed (×10⁻³, a.u.)*).
   The Code box has one step per line and does not wrap.
 - **Show the selected step** with **Before | After** (or the B key,
@@ -903,7 +909,9 @@ validation rows are predicted by that calibration model.
   calibration rows (the fitted ones before a run, labelled so) and the test
   rows predicted by the calibration model, with a 1:1 line; the residuals
   are drawn against the reference value or the sample row. Statistics
-  (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`. Click a
+  (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`; when the
+  splits do not test every row exactly once, the RMSECV is that of all held-out
+  predictions pooled. Click a
   point to name the sample and ring it in both plots (Esc, or a click on
   empty space, clears it); drag pans, scroll zooms, double-click resets.
 
@@ -1484,7 +1492,10 @@ close(app)
   many were assigned to no class. The title adds the overall accuracy,
   balanced accuracy, macro F1 and Matthews correlation coefficient (MCC;
   "–" when it is undefined because every sample was assigned to one class).
-  Click a cell to list its samples.
+  Click a cell to list its samples. When the splits do not test every row exactly
+  once (repeated or partial), the matrix counts held-out predictions, so a sample
+  can count several times. A cell reads "<1 %" or ">99 %" when its share only
+  rounds to 0 or 100 %.
 - **SIMCA** accepts or rejects every sample for every class model, so a
   sample may be accepted by several classes or by none; the window never
   forces it into one. The report judges each class model on its own (its
@@ -1771,8 +1782,8 @@ close(app)
   tables from any method.
 - **Reports** are written only when you ask: **CV report**
   (`writeValidationReport` of `CV=`), **Model report** (`writeModelReport`
-  with the cohort as test set; PLS only, so the button is off with a
-  tooltip for other models), **Comparison report**
+  with the cohort as test set; for a PLS with one response, so the button is
+  off with a tooltip for other models), **Comparison report**
   (`writePairedModelReport`) and **Method report**
   (`writeMethodPerformanceReport`). A button asks for a parent folder and
   writes into a new folder in it; `writeReport(app, kind, folder)` writes
@@ -1931,8 +1942,10 @@ nothing is hidden:
   `PredictionGateway` score: the PLS-DA margin or centroid distance, the
   k-NN vote share, the negative SIMCA reduced distance
   −√((Q/Q_lim)² + (T²/T²_lim)²)). **CV** (R, `runCrossValidation(app)`) cross-validates the
-  unfitted model on the calibration rows: `Model=`, or `Recipe=` plus the
-  catalogue estimator with the fitted settings, on `Splits=` (default: the
+  unfitted model on the calibration rows: `Model=`, or `Recipe=` plus an
+  unfitted estimator with every setting of the fitted one (when `Recipe=` does not
+  give the fitted steps, **CV** is off and the window names the step and the
+  setting that differ), on `Splits=` (default: the
   [shared design](#default-cross-validation)), refitted on every response
   the model was fitted on (a PLS2 as a PLS2); its predictions can then be
   shown for a regression model (a classifier's out-of-fold labels are no
@@ -2405,7 +2418,9 @@ close(wb)                                % closes Predict too
 The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage
 (reopen it). When Variable selection or Model hands back before a CV scheme
-was chosen, the splits that window showed and used become the splits stage.
+was chosen, the splits that window showed and used become the splits stage,
+unless the calibration rows changed while it was open: its result is then stored
+stale, and the reopened window makes splits on the current rows.
 **Review flags in Data** (`reviewFlags(wb, c)`) opens Data with the current
 curation merged with a proposal `c`, a `patworks.Curation` of scans with
 their reasons, keyed like every `Curation` by SampleID and Occurrence
@@ -2454,8 +2469,9 @@ close(wb)                          % closes the Preprocessing window too
 `examples/ipadCheck.m` is a manual check of every window with a trackpad
 and keyboard, for example in MATLAB Online on an iPad. It opens Data,
 Preprocessing, CV scheme, Variable selection, Model, Compare, Explore,
-Classification, Diagnostics, Validation, Predict and the Workbench in turn on the
-bundled beer data (iris for Classification), times the call to the first
+Classification, Diagnostics, Validation, Predict, Experiment, Response surface
+and the Workbench in turn on the bundled beer data (iris for Classification, and
+the built-in examples of the two windows for experiments), times the call to the first
 drawn window with `tic`/`toc` against the 3 s open budget, and prints a
 checklist of the keys and gestures above for that window. Work through
 it, type a note if something is off and press Return for the next window.

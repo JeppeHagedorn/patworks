@@ -192,10 +192,13 @@ wild bootstraps.
 ### Which instrument error limits the model?
 
 `patworks.validation.propagateSpectralUncertainty(model, X, NoiseSD=...,
-ShiftSD=..., BaselineOffsetSD=..., MultiplicativeSD=...)` perturbs each
+ShiftSD=..., BaselineOffsetSD=..., BaselineSlopeSD=..., MultiplicativeSD=...)`
+perturbs each
 spectrum many times with the instrument errors you specify (detector noise,
 axis shift, baseline offset and tilt, gain), predicts every copy and reports
-the spread of the predictions. With `DecomposeVariance=true` (default) it also
+the spread of the predictions. The tilt is a straight line over the axis, from −1
+at the first to +1 at the last variable, times a random size with SD
+`BaselineSlopeSD`. With `DecomposeVariance=true` (default) it also
 simulates each error alone, which shows the one to improve first. It covers
 the instrument only; `bootstrapPLS` covers the choice of calibration samples.
 Per-row `Metadata` (one value per spectrum, such as a temperature or a
@@ -605,7 +608,8 @@ not touched), refitted the same way, and the (1 − `Confidence`)/2 and
 (1 + `Confidence`)/2 quantiles of each variance give the SD limits. They
 are approximate and conditional on the layout and on normality.
 `PrecisionByLevel=true` estimates precision per level instead of assuming
-constant variance.
+constant variance: per reference value, and per `Level` label for rows without a
+reference value.
 
 A long assessment can be stopped: `InterruptFcn=fcn` is called as
 `stop = fcn(done, total)` before each condition (`done` 0) and after every

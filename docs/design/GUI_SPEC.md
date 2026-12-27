@@ -37,6 +37,8 @@ Model**, with the CV-scheme viewer usable from any step that validates.
 | `patworks.app.Classification` | Choose a classifier (PLS-DA, SIMCA, SVM-DA, k-NN) and its tuning value by cross-validation; confusion matrix, per-class report, Coomans and score plots | data with a class column + recipe + splits | unfitted and fitted `Pipeline` with classifier, CV result, per-class reports | 2 |
 | `patworks.app.Diagnostics` | Scores, loadings, T²/Q, influence; select and flag samples | fitted model + data | selection (table of rows and reasons) | 3 (successor of the PCA/PLS inspectors' window set) |
 | `patworks.app.Validation` | Statistics per cohort (calibration fit, CV, test, validation), predicted vs reference, paired comparison with a baseline, method performance of a PATworks model (`validation.methodPerformanceApp` stays for study tables from any method), reports on request; fits nothing | fitted model + data with roles (+ CV, baseline, study columns) | statistics table, predictions, comparison, assessment, reports written | 3 |
+| `patworks.app.Experiment` | Plan an experiment: factors, goal, runs, what the plan can show; enter results | a `FactorSchema` or a plan (+ results) | plan, run sheet and results | 1.3 |
+| `patworks.app.ResponseSurface` | Models of the results, response surface, best setting and its check with new runs | plan + results | models, goals, setting, prediction and check | 1.3 |
 | `patworks.app.Workbench` | Wrapper: state, workflow navigation, launch windows, export the whole script | anything above | a `WorkflowState` value and a script | 3 |
 
 ### Data window details
@@ -82,7 +84,8 @@ Model**, with the CV-scheme viewer usable from any step that validates.
   recipe as a selector step (refitted per fold) or as fixed ranges (marked in
   the code as chosen from a selection run, with the leakage caveat).
 
-Monitoring, DoE and multiway windows are out of scope until the above ship.
+Monitoring and multiway windows are out of scope. The two DoE windows are not
+stages of the Workbench: they work on factors and results, not on spectra.
 Existing classic-figure inspectors stay as they are and keep working; Phase 3
 decides whether each is restyled or superseded (deprecated, never silently
 removed).
@@ -107,7 +110,7 @@ unreleased, so it moves to `patworks.app.Preprocessing` with no alias.
   rows only, display included)* and kept columns, and drawn on the
   full axis with NaN in the cut columns, so the lines break at a cut under
   its shading; the window colours by cohort (`Role`), not by y.
-- Excluded spectra are muted grey dashed lines drawn behind the others
+- Excluded spectra are muted grey dashed lines drawn on top of the others
   (`AppTheme.Excluded`), for every window using `SpectraView`.
 - A click acts on release, and only when the pointer moved at most 3 px, so
   a pan never selects. Shift+click and Shift+drag add to the selection

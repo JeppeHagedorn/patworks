@@ -661,6 +661,12 @@ with unit sample variance. `Solver="randomized"` is an approximate, seeded
 range finder for large data (`Seed`, `Oversamples`, `PowerIterations`);
 `Solver="covariance_eigh"` diagonalizes the covariance matrix explicitly.
 
+`decomposition.orthomax(model)` rotates the loadings. The rotated components of a
+PCA or PCR are numbered by the variance they explain, largest first. Those of a
+PLS or PLS-DA, or of a loading matrix without its model, are numbered by their sum
+of squared loadings. A rotated component is not the original one with the same
+number, so compare them by their loadings.
+
 UMAP and t-SNE are for looking at data. Both return `[coordinates, fitted]`
 from `fitTransform`; layouts can differ by rotation, reflection and stochastic
 optimization, and visual separation does not prove classes exist. The same
@@ -870,7 +876,9 @@ Distances are measured in the scores of a global PLS model
 `NumComponents`) or on the centred spectra (`"x"`), Euclidean or Mahalanobis
 (`Distance="mahalanobis"`, covariance shrunk when singular).
 `NumNeighbors=k` keeps only the k nearest. `Localization=Inf` gives equal
-weights, so with all neighbours LW-PLS is the global PLS model; smaller values
+weights, so with all neighbours LW-PLS is the global PLS model, for one response
+or with `Scale=false`. With several responses and `Scale=true` the two differ,
+because LW-PLS scales only the spectra. Smaller values
 make the model more local. Each prediction is a weighted NIPALS PLS, so
 `predict` costs O(m·k·p·A); `NJobs` spreads blocks of new samples over
 workers. Tune `NumComponents`, `NumNeighbors` and `Localization` together.
@@ -894,7 +902,9 @@ calibration spectra: `Kernel="rbf"` (default, `exp(-|x-z|²/(2s²))`),
 `SVMDA`; the RMS row norm for the polynomial kernel). The kernel is evaluated
 on the centred (with `Scale=true` autoscaled) spectra and centred in feature
 space; new samples are centred with the calibration means. With
-`Kernel="linear"` the predictions are those of PLS. `transform` returns the
+`Kernel="linear"` the predictions are those of PLS, for one response or with
+`Scale=false` (with several responses kernel PLS scales only the spectra).
+`transform` returns the
 kernel PLS scores. **Kernel PCA** (Schölkopf, Smola and Müller 1998) takes the
 same kernels and returns the leading nonlinear components; with a linear
 kernel its scores equal the PCA scores up to sign. Neither has spectral
