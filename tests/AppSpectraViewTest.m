@@ -41,14 +41,24 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyNumElements(spectra, 1);
             testCase.verifyEqual(spectra.XData(1:numel(axisValues)), axisValues);
             testCase.verifyEqual(string(findall(v.Axes, 'Tag', 'PATworksDensity').Visible), "off");
-            % Title and info are the axes title (bold, left) and subtitle.
-            testCase.verifyEqual(string(v.TitleLabel.String), "Raw");
+            % Title (bold) and info line are text the layout does not
+            % measure; the axes' own title and subtitle stay blank.
+            shown = string(v.TitleLabel.String);
+            testCase.verifyEqual(shown(1), "Raw");
+            testCase.verifyEqual(v.TitleString, "Raw");
             testCase.verifyEqual(string(v.TitleLabel.Tag), "RawTitle");
-            testCase.verifySameHandle(v.TitleLabel, v.Axes.Title);
             testCase.verifyEqual(string(v.TitleLabel.FontWeight), "bold");
-            testCase.verifyEqual(string(v.Axes.TitleHorizontalAlignment), "left");
             testCase.verifyEqual(string(v.InfoLabel.String), "12 spectra");
-            testCase.verifySameHandle(v.InfoLabel, v.Axes.Subtitle);
+            testCase.verifyEqual(v.InfoString, "12 spectra");
+            testCase.verifyEqual(string(v.InfoLabel.Tag), "RawInfo");
+            blank = [string(v.Axes.Title.String), string(v.Axes.Subtitle.String)];
+            testCase.verifyEqual(blank, [" " " "]);
+            v.setTitle("Raw spectra");
+            v.setInfo("changed");
+            testCase.verifyEqual(v.TitleString, "Raw spectra");
+            testCase.verifyEqual(v.InfoString, "changed");
+            testCase.verifyEqual([string(v.Axes.Title.String), string(v.Axes.Subtitle.String)], blank, ...
+                'New text changes nothing the layout measures.');
             testCase.verifyEqual(string(v.Axes.XLimitMethod), "tight");
             testCase.verifyEqual(string(v.Axes.YLabel.String), "Absorbance");
             testCase.verifyEqual(string(v.Axes.XDir), "normal");
@@ -116,6 +126,35 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyNumElements(findall(v.Axes, 'Tag', 'PATworksAtypical', 'Visible', 'on'), v.NumAtypical);
             testCase.verifyEqual(legendText(testCase), ...
                 ["All 40 spectra (density)", "20 most atypical (lines)"]);
+        end
+
+        function aLegendIsMadeAnewWhenItsEntriesChange(testCase)
+            % Other entries, or another text, in a legend already drawn
+            % left its box at the size of the old ones: a new legend then,
+            % the same one when nothing in it differs. Always one row above
+            % the plot, clickable.
+            [X, axisValues] = exampleSpectra(40, 100);
+            v = testCase.view(LineBudget=1000);
+            v.setData(X, axisValues);
+            first = v.Axes.Legend;
+            v.setData(X + 1, axisValues);
+            testCase.verifySameHandle(v.Axes.Legend, first, 'The same entries: the same legend.');
+            v.showAllLines(true);
+            testCase.verifyFalse(isvalid(first));
+            second = v.Axes.Legend;
+            testCase.verifyEqual(legendText(testCase), "Calibration · 40");
+            v.markExcluded(3);
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 39", "Excluded · 1"]);
+            testCase.verifyFalse(isvalid(second));
+            third = v.Axes.Legend;
+            v.markExcluded([3 4]);   % the same entries, other text
+            testCase.verifyEqual(legendText(testCase), ["Calibration · 38", "Excluded · 2"]);
+            testCase.verifyFalse(isvalid(third));
+            last = v.Axes.Legend;
+            testCase.verifyEqual(string(last.Location), "northoutside");
+            testCase.verifyEqual(string(last.Orientation), "horizontal");
+            testCase.verifyEqual(last.FontSize, patworks.plotting.Style.LegendFontSize);
+            testCase.verifyFalse(contains(string(func2str(last.ItemHitFcn)), "defaultItemHitCallback"));
         end
 
         function aSpikeAtOneVariableIsRankedAtypical(testCase)
@@ -702,7 +741,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(v.PromptLabel.Tag), "LowerPrompt");
             testCase.verifyEqual(string(v.PromptLabel.String), "Add a step to see the preprocessed spectra");
             testCase.verifyEqual(string(v.Axes.Visible), "off");
+            testCase.verifyEqual(string(v.Axes.Toolbar.Visible), "off", 'No button above the prompt.');
             v.setData(X, axisValues);
+            testCase.verifyEqual(string(v.Axes.Toolbar.Visible), "on");
             testCase.verifyEqual(v.Prompt, "");
             testCase.verifyEqual(string(v.PromptLabel.Visible), "off");
             testCase.verifyEqual(string(v.Axes.Visible), "on");

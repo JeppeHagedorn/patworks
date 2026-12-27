@@ -325,9 +325,11 @@ classdef AppCompareTest < matlab.unittest.TestCase
             end
             testCase.verifyFalse(app.NavigationPending, 'Navigation applied after the first frame.');
             testCase.verifyFalse(isappdata(app.Figure, 'PATworksNavigationDeferred'));
-            for ax = [app.Axes.Curves, app.Axes.Predicted]
-                testCase.verifyEqual(string(ax.Toolbar.Visible), "on", string(ax.Tag));
-            end
+            testCase.verifyEqual(string(app.Axes.Curves.Toolbar.Visible), "on");
+            % Nothing run: a prompt stands in for the predicted plot, and
+            % no toolbar button floats above it.
+            testCase.verifyEqual(string(app.Axes.Predicted.Visible), "off");
+            testCase.verifyEqual(string(app.Axes.Predicted.Toolbar.Visible), "off");
             app.showHelp(true);
             testCase.verifyNotEmpty(findall(app.Figure, 'Tag', 'HelpPanel'));
             app.showHelp(false);

@@ -565,6 +565,7 @@ classdef ScatterView < handle
             obj.PromptLabel.String = text;
             obj.PromptLabel.Visible = matlab.lang.OnOffSwitchState(text ~= "");
             obj.Axes.Visible = shown;
+            patworks.app.internal.nativeNavigation(obj.Axes);   % no toolbar over a prompt
             handles = [obj.SelectionMarks, obj.LimitCurve, obj.SecondCurve, obj.DiagonalLine];
             for k = 1:numel(obj.Groups)
                 handles = [handles, obj.Groups(k).Handle]; %#ok<AGROW>

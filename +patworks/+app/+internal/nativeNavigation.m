@@ -4,7 +4,8 @@ function nativeNavigation(ax, enabled)
 %   navigation MATLAB gives any plot in a uifigure: the default axes
 %   toolbar (zoom in, zoom out, pan, restore view and data tips, as MATLAB
 %   provides them; it floats over the top right corner of the axes when
-%   the pointer is over it, so it takes no room from a tile) and the
+%   the pointer is over it, so it takes no room from a tile; off while the
+%   axes are hidden, for example under a prompt) and the
 %   default interactions (scroll or pinch to zoom, drag to pan,
 %   double-click to restore the view). The view is never part of a
 %   window's state: zooming changes neither result() nor generateCode().
@@ -61,8 +62,11 @@ function nativeNavigation(ax, enabled)
             if isempty(target.Toolbar) || ~isvalid(target.Toolbar)
                 axtoolbar(target, 'default');
             end
-            if ~strcmp(target.Toolbar.Visible, 'on')
-                target.Toolbar.Visible = 'on';
+            if string(target.Toolbar.Visible) ~= string(target.Visible)
+                % With hidden axes (a prompt instead of the plot) the button
+                % of the toolbar stood alone above an empty area. A view
+                % calls again when it shows its axes.
+                target.Toolbar.Visible = target.Visible;
             end
         catch
             % An axes without a toolbar here: the interactions still work.
