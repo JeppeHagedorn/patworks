@@ -739,6 +739,7 @@
       {"name": "FoldOver", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "HypercubeCriterion", "kind": "namevalue", "type": [["choices={'random','maximin'}"]]},
       {"name": "NumStarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ProgressFcn", "kind": "namevalue", "type": ["function_handle"]},
       {"name": "AvoidDuplicates", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Randomize", "kind": "namevalue", "type": ["logical", "scalar"]},
@@ -768,6 +769,13 @@
       {"name": "TargetPower", "kind": "namevalue", "type": ["numeric", "scalar"]}
     ]
   },
+  "patworks.doe.exportPlan": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
   "patworks.doe.modelMatrix": {
     "inputs": [
       {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
@@ -787,6 +795,15 @@
       {"name": "WholePlots", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
       {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
       {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'fixed','random'}"]]}
+    ]
+  },
+  "patworks.doe.ResponseSurfaceModel.predict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.doe.ResponseSurfaceModel", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Interval", "kind": "namevalue", "type": [["choices={'mean','prediction'}"]]},
+      {"name": "NumNewRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
   "patworks.doe.ResponseSurfaceModel.analyze": {

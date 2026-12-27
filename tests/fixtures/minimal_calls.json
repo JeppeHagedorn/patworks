@@ -163,6 +163,15 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.exportPlan",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)",
+        "string(tempname) + \".csv\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.modelMatrix",
       "args": [
         "patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8])",
@@ -177,6 +186,15 @@
         "patworks.doe.FactorSchema([\"A\", \"B\"])",
         "table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'})",
         "[1;2.5;4;6;3;3.4]"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.ResponseSurfaceModel.predict",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])",
+        "table([0;1], [0;1], 'VariableNames', {'A','B'})"
       ],
       "extra": [],
       "dummy": false
