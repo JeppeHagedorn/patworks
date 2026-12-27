@@ -215,6 +215,8 @@ classdef DOEFindBestSettingTest < matlab.unittest.TestCase
             testCase.verifyEqual(best.Setting{:, :}, [1 1]);
             testCase.verifyEqual(best.ResponseRange, [4 0], AbsTol=1e-9);
             testCase.verifyEqual(best.ScaleEnds(2, :), [NaN NaN]);
+            testCase.verifyEqual(best.Desirability, 1, AbsTol=1e-9);
+            testCase.verifySubstring(char(best.Scope), 'leaves out response 2');
             % Exactly on its limit: kept. Beyond it: nothing helps.
             best = patworks.doe.findBestSetting(model, Goals=["maximize", "limit"], ...
                 Limits=[-Inf Inf; 7 Inf]);
@@ -224,6 +226,72 @@ classdef DOEFindBestSettingTest < matlab.unittest.TestCase
                 Limits=[-Inf Inf; 8 Inf]);
             testCase.verifyEqual(best.LimitsMet, [true false]);
             testCase.verifyEqual(best.Score, -1);
+            testCase.verifyEqual(best.Desirability, 0);
+            testCase.verifyFalse(best.AllLimitsMet);
+            % The goal and the limits of the other response still count.
+            testCase.verifyEqual(best.Setting{:, :}, [1 1]);
+            testCase.verifySubstring(char(best.Scope), 'limits of response 2');
+            best = patworks.doe.findBestSetting(model, Goals="limit", Limits=[1 Inf; 8 Inf]);
+            testCase.verifyEqual(best.LimitsMet, [true false]);
+            testCase.verifyEqual(best.Score, -1);
+            testCase.verifyEqual(best.Setting{:, :}, [1 1]);             % the deepest
+            % x+y reaches 2 of the 5 asked for.
+            best = patworks.doe.findBestSetting(model, Goals="limit", Limits=[5 Inf; 8 Inf]);
+            testCase.verifyEqual(best.LimitsMet, [false false]);
+            testCase.verifyEqual(best.Setting{:, :}, [1 1]);
+            testCase.verifySubstring(char(best.Scope), 'misses them least');
+        end
+        function constantResponsesWithScatterDoNotDecide(testCase)
+            % A second model that is only an average has a range of a new run,
+            % and the same everywhere. It must not move the setting.
+            example = testCase.Reference.Example;
+            [model, runs, schema] = exampleModel(example);
+            average = patworks.doe.fitResponseSurface(schema, runs, example.Responses(:, 1), ...
+                Terms=zeros(1, 3));
+            limits = [85 Inf; -Inf 1.3];
+            for goal = ["limit", "maximize"]
+                for require = ["prediction", "interval"]
+                    alone = patworks.doe.findBestSetting(model, Goals=[goal, "limit"], ...
+                        Limits=limits, Require=require);
+                    both = patworks.doe.findBestSetting({model, average}, ...
+                        Goals=[goal, "limit", "limit"], Limits=[limits; 0 Inf], Require=require);
+                    testCase.verifyEqual(both.Setting, alone.Setting);
+                    testCase.verifyEqual(both.Score, alone.Score, RelTol=1e-12);
+                    both = patworks.doe.findBestSetting({model, average}, ...
+                        Goals=[goal, "limit", "limit"], Limits=[limits; 1000 Inf], Require=require);
+                    testCase.verifyEqual(both.Setting, alone.Setting);
+                    testCase.verifyEqual(both.LimitsMet, [true true false]);
+                    testCase.verifyEqual(both.Score, -1);
+                end
+            end
+        end
+        function goalsThatNoSettingChangesAreNotRated(testCase)
+            % The second response is 7 everywhere: no success, 93 off target.
+            model = exactModel(@(x, y) [x + y, 7 + 0*x]);
+            for limit = [-Inf 1]
+                goals = ["none", "target"];
+                if limit == 1, goals(1) = "limit"; end
+                best = patworks.doe.findBestSetting(model, Goals=goals, Targets=[NaN 100], ...
+                    Limits=[limit Inf; -Inf Inf]);
+                testCase.verifyEqual(best.Predicted(2), 7, AbsTol=1e-9);
+                testCase.verifyTrue(best.AllLimitsMet);
+                testCase.verifyGreaterThanOrEqual(best.Predicted(1), limit - 1e-9);
+                testCase.verifyEqual([best.Desirability, best.Score], [NaN NaN]);
+                testCase.verifySubstring(char(best.Scope), 'does not matter for the goals');
+                testCase.verifySubstring(char(best.ScoreMeaning), 'equally good');
+            end
+            % A broken limit is still a zero.
+            best = patworks.doe.findBestSetting(model, Goals=["limit", "target"], ...
+                Targets=[NaN 100], Limits=[5 Inf; -Inf Inf]);
+            testCase.verifyEqual(best.Desirability, 0);
+            testCase.verifyEqual(best.Score, -3/4, AbsTol=1e-9);
+            testCase.verifyEqual(best.Setting{:, :}, [1 1]);
+            % Only limits, and nothing that changes.
+            best = patworks.doe.findBestSetting(model, Goals=["none", "limit"], ...
+                Limits=[-Inf Inf; 5 Inf]);
+            testCase.verifyEqual(best.Score, NaN);
+            testCase.verifyTrue(best.AllLimitsMet);
+            testCase.verifySubstring(char(best.Scope), 'No response with a limit changes');
         end
         function limitAtZeroIsKept(testCase)
             % The prediction there is a sum that cancels, so it is not exactly 0.
@@ -298,8 +366,8 @@ classdef DOEFindBestSettingTest < matlab.unittest.TestCase
             schema = patworks.doe.FactorSchema("Time", Bounds=[0.3 10.4]);
             setting = round1(schema, 1, 1, @(x) x, []);
             testCase.verifyEqual(setting.Time, 10);
-            % Nor with more than ten factors: 4.58 is nearest to 4.57 but
-            % outside, and so is 1.20 below 1.21.
+            % Nor with more than ten factors: 4.57 is halfway between 4.56 and
+            % 4.58, which is outside, and 1.21 between 1.20 and 1.22.
             schema = patworks.doe.FactorSchema("x" + (1:11), ...
                 Bounds=[1.21 4.57; repmat([-1 1], 10, 1)]);
             steps = patworks.doe.internal.roundingStep(schema, []);

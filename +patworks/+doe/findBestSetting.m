@@ -50,14 +50,19 @@ function best = findBestSetting(models, options)
     %       AllLimitsMet    - all limits are met, in the sense of Require
     %       Desirability    - 0 (a limit is broken, or a goal is not served at
     %                         all) to 1 (every goal is reached); NaN when all
-    %                         goals are "limit" or "none"
+    %                         goals are "limit" or "none", and when the limits
+    %                         are met but no response with a goal changes inside
+    %                         them, so that no setting is better than another.
+    %                         A response with a goal that does not change is left
+    %                         out; Scope names it
     %       BestAlone       - for "maximize" and "minimize" the best prediction
     %                         that this response reaches when it is the only
     %                         goal and there are no limits; NaN for the others
     %       ScaleEnds       - [low high] per response between which the
     %                         desirability runs; NaN for a response without a
     %                         scale
-    %       Score           - what the search made as large as possible
+    %       Score           - what the search made as large as possible; NaN
+    %                         when all settings are equally good for the goals
     %       ScoreMeaning    - in words what Score is; see Notes
     %       ResponseRange   - largest minus smallest prediction in the region
     %       ExactSetting    - the setting before rounding, with one row
@@ -82,9 +87,12 @@ function best = findBestSetting(models, options)
     %
     %       Limits come first. While a limit is broken, the search makes the
     %       largest violation as small as possible, each divided by
-    %       ResponseRange (1 for a response that is the same everywhere), and
-    %       Score is minus that share. If no setting keeps all limits, this
-    %       setting is returned with AllLimitsMet=false; it is not an error.
+    %       ResponseRange, and Score is minus that share. If no setting keeps
+    %       all limits, this setting is returned with AllLimitsMet=false; it is
+    %       not an error. A response that is the same everywhere and outside its
+    %       limits cannot be helped: the other limits and the goals then choose
+    %       the setting, Scope names the response, and it counts as a share of 1
+    %       in Score.
     %
     %       Inside the limits Score is the desirability of Derringer and Suich:
     %       every goal gives a number from 0 to 1 that changes linearly over its
@@ -99,7 +107,8 @@ function best = findBestSetting(models, options)
     %       If all goals are "limit", the result is the setting deepest inside
     %       the limits: Score is the distance from the prediction to the nearest
     %       limit in standard errors of a new run, or as a share of
-    %       ResponseRange when a standard error is not defined.
+    %       ResponseRange when a standard error is not defined. A response that
+    %       is the same everywhere is left out of this distance.
     %
     %       With whole plots or random blocks a new run lies in a new whole plot
     %       and block; with fixed blocks predictions are for an average block.
@@ -111,6 +120,11 @@ function best = findBestSetting(models, options)
     %       (up to seven factors to round), and then returns the exact setting
     %       with Rounded=false. With more than ten factors to round it tries
     %       only the nearest multiples.
+    %
+    %       The search uses the bounds of a continuous factor and not its
+    %       declared Levels, so Setting can lie between them. If only those
+    %       levels can be set, list the possible settings in a table and rank
+    %       them with optimizeCandidates.
     %
     %       The search is a direct search from several starts with random
     %       directions of a fixed seed: the same call gives the same answer, and
@@ -192,11 +206,14 @@ function best = findBestSetting(models, options)
         numEvaluated = numEvaluated + found.NumEvaluated;
     end
     goals = withScales(goals, bestAlone, worst, top);
+    goals.OutOfReach = limitsOutOfReach(fitted, goals, points, predicted);
+    goals.Decide = any(goals.Rated);
     if ~goals.HasGoal
         [~, ~, ~, deviation] = patworks.doe.internal.predictResponses(fitted, points);
-        limited = goals.Limited;
-        goals.InErrors = all(min(deviation(:, limited), [], 1) > 1e-10*fitted.Magnitude(limited)) && ...
-            ~any(isnan(deviation(:, limited)), 'all');
+        varied = goals.Limited & goals.Range > 0;
+        goals.Decide = any(varied);
+        goals.InErrors = all(min(deviation(:, varied), [], 1) > 1e-10*fitted.Magnitude(varied)) && ...
+            ~any(isnan(deviation(:, varied)), 'all');
     end
 
     % The search keeps the limits a little more strictly than the result is
@@ -219,15 +236,20 @@ function best = findBestSetting(models, options)
         end
     end
 
-    [score, ~, desirability] = goalScore(fitted, goals, coded, 4);
+    % The search left out the limits that no setting keeps; the result does not.
+    judged = goals;
+    judged.OutOfReach(:) = false;
+    [score, ~, desirability] = goalScore(fitted, judged, coded, 4);
     [predicted, lower, upper] = publicPrediction(fitted, setting);
     tolerance = 4*fitted.Tolerance;
     limitsMet = patworks.doe.internal.limitViolation( ...
         predicted, predicted, goals.Limits, tolerance) <= 0;
     rangeInside = patworks.doe.internal.limitViolation( ...
         lower, upper, goals.Limits, tolerance) <= 0;
-    allMet = all(limitsMet);
-    if goals.Interval, allMet = all(rangeInside); end
+    kept = limitsMet;
+    if goals.Interval, kept = rangeInside; end
+    allMet = all(kept);
+    if allMet && ~goals.Decide, score = NaN; end
     best = struct('Setting', setting, 'Predicted', predicted, ...
         'Lower', lower, 'Upper', upper, 'LimitsMet', limitsMet, ...
         'RangeInside', rangeInside, 'AllLimitsMet', allMet, ...
@@ -237,7 +259,8 @@ function best = findBestSetting(models, options)
         'Rounded', isRounded, 'Step', step, 'NumEvaluated', numEvaluated, ...
         'Goals', goals.Kind, 'Limits', goals.Limits, 'Require', string(options.Require), ...
         'Confidence', fitted.Confidence, ...
-        'Scope', scopeOf(allMet, all(rangeInside), all(fitted.HasRange(goals.Kind ~= "none"))));
+        'Scope', scopeOf(goals, kept, all(rangeInside), ...
+        all(fitted.HasRange(goals.Kind ~= "none"))));
 end
 
 function goals = checkedGoals(options, fitted)
@@ -291,7 +314,7 @@ function goals = checkedGoals(options, fitted)
         'Importance', importance, 'Interval', interval, ...
         'HasGoal', any(ismember(kind, ["maximize", "minimize", "target"])), ...
         'Range', NaN(1, number), 'Ends', NaN(number, 2), 'Rated', false(1, number), ...
-        'InErrors', false);
+        'InErrors', false, 'OutOfReach', false(1, number), 'Decide', true);
 end
 
 function values = onePerResponse(values, default, name)
@@ -328,9 +351,22 @@ function goals = withScales(goals, bestAlone, worst, top)
     end
 end
 
+function lost = limitsOutOfReach(fitted, goals, points, predicted)
+    % Responses that are the same everywhere and break a limit at every point.
+    % Their violation would hide the other limits and the goals in the search.
+    low = predicted;
+    high = predicted;
+    if goals.Interval
+        [~, low, high] = patworks.doe.internal.predictResponses(fitted, points);
+    end
+    violation = patworks.doe.internal.limitViolation(low, high, goals.Limits, fitted.Tolerance);
+    lost = goals.Range == 0 & all(violation > 0, 1);
+end
+
 function [score, kept, desirability] = goalScore(fitted, goals, coded, strictness)
     % Score of coded settings, which limits each of them keeps, and the
-    % desirability (0 where a limit is broken, NaN without a goal).
+    % desirability (0 where a limit is broken, NaN when no goal can be rated).
+    % The limits in goals.OutOfReach do not count in the score.
     needRange = goals.Interval || ~goals.HasGoal;
     if needRange
         [predicted, low, high, deviation] = ...
@@ -348,27 +384,29 @@ function [score, kept, desirability] = goalScore(fitted, goals, coded, strictnes
     share = violation./goals.Range;
     share(:, goals.Range == 0) = 1;
     share(kept) = 0;
+    share(:, goals.OutOfReach) = 0;
     largest = max(share, [], 2);
 
     if goals.HasGoal
         score = ones(size(coded, 1), 1);
+        desirability = NaN(size(coded, 1), 1);
         rated = goals.Rated;
         if any(rated)
             score = patworks.doe.desirability(predicted(:, rated), Goals=goals.Kind(rated), ...
                 Bounds=goals.Ends(rated, :), Targets=goals.Targets(rated), ...
                 Importance=goals.Importance(rated));
+            desirability = score;
         end
-        desirability = score;
         desirability(largest > 0) = 0;
     else
+        varied = goals.Limited & goals.Range > 0;
         distance = min(predicted - goals.Limits(:, 1).', goals.Limits(:, 2).' - predicted);
         if goals.InErrors
-            distance = distance(:, goals.Limited)./deviation(:, goals.Limited);
+            distance = distance(:, varied)./deviation(:, varied);
         else
-            varied = goals.Limited & goals.Range > 0;
-            distance = [distance(:, varied)./goals.Range(varied), Inf(size(coded, 1), 1)];
+            distance = distance(:, varied)./goals.Range(varied);
         end
-        score = min(distance, [], 2);
+        score = min([distance, Inf(size(coded, 1), 1)], [], 2);
         score(isinf(score)) = 0;                 % no limited response varies
         desirability = NaN(size(coded, 1), 1);
     end
@@ -417,6 +455,10 @@ end
 function text = scoreMeaning(goals, allMet)
     if ~allMet
         text = "minus the largest violation of a limit, as a share of the range of that response";
+    elseif ~goals.Decide
+        text = "none: all settings that keep the limits are equally good for the goals";
+    elseif any(leftOut(goals))
+        text = "desirability of the goals that depend on the setting, from 0 (worst) to 1 (all reached)";
     elseif goals.HasGoal
         text = "desirability, from 0 (worst) to 1 (every goal reached)";
     elseif goals.InErrors
@@ -426,13 +468,46 @@ function text = scoreMeaning(goals, allMet)
     end
 end
 
-function text = scopeOf(allMet, allInside, rangeKnown)
-    if ~allMet
+function left = leftOut(goals)
+    % Responses with a goal that the desirability cannot rate.
+    left = ismember(goals.Kind, ["maximize", "minimize", "target"]) & ~goals.Rated;
+end
+
+function text = scopeOf(goals, kept, allInside, rangeKnown)
+    % KEPT: per response, are its limits kept in the sense of Require?
+    lost = goals.OutOfReach & ~kept;
+    if any(lost)
+        text = "None of the settings tried keeps the limits of response " + ...
+            strjoin(string(find(lost)), " and ") + ", whose prediction is the same everywhere.";
+        if ~all(kept | lost)
+            text = text + " No setting was found that meets the other limits; this one " + ...
+                "misses them least.";
+        elseif goals.Decide
+            text = text + " The other limits and the goals decided the setting.";
+        else
+            text = text + " The setting does not matter for the goals.";
+        end
+        return
+    end
+    if ~all(kept)
         text = "No setting was found that meets every limit; this one misses them least. " + ...
             "The search used the fitted model and does not prove that none exists.";
         return
     end
-    text = "Best setting found by a search of the fitted model; confirm it with new runs.";
+    if goals.Decide
+        text = "Best setting found by a search of the fitted model; confirm it with new runs.";
+        if any(leftOut(goals))
+            text = text + " The desirability leaves out response " + ...
+                strjoin(string(find(leftOut(goals))), " and ") + ...
+                ", which does not change inside its limits.";
+        end
+    elseif goals.HasGoal
+        text = "No response with a goal changes inside its limits, so the setting does not " + ...
+            "matter for the goals. This is one of the settings that keep all limits.";
+    else
+        text = "No response with a limit changes over the region, so every setting tried is " + ...
+            "equally far inside the limits. This is one of them.";
+    end
     if ~rangeKnown
         text = text + " The fit has no runs left to judge its scatter, so how far a " + ...
             "new run may fall from the prediction is not known.";
