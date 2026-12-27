@@ -33,7 +33,7 @@ written in the source (`%s`, `%d` and `%g` are filled in when it is
 raised; a message assembled at run time is marked so) and the functions
 or classes that raise it (`internal` names are helpers called by the
 public ones). They are generated from the source on every documentation
-build: 1413 identifiers (1371 errors, 44 warnings).
+build: 1426 identifiers (1384 errors, 44 warnings).
 
 **Areas:** [adaptation](#adaptation), [app](#app), [arguments](#arguments), [augmentation](#augmentation), [classification](#classification), [compose](#compose), [curation](#curation), [data](#data), [datasets](#datasets), [decomposition](#decomposition), [detection](#detection), [diagnostics](#diagnostics), [doe](#doe), [estimator](#estimator), [explain](#explain), [featureSelection](#featureselection), [inspector](#inspector), [io](#io), [metrics](#metrics), [missing](#missing), [modelSelection](#modelselection), [monitoring](#monitoring), [multiway](#multiway), [outliers](#outliers), [parallel](#parallel), [pipeline](#pipeline), [plot](#plot), [plotting](#plotting), [preprocessing](#preprocessing), [regression](#regression), [report](#report), [robust](#robust), [utils](#utils), [validation](#validation)
 
@@ -94,7 +94,7 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:AxisMismatch` | error | The new data has %d variables; the calibration has %d. Resample the new spectra onto the calibration axis (resample(newData, cal)). *(+2 other messages)* | `patworks.app.Predict` |
 | `patworks:app:AxisSize` | error | The axis must hold one value per column of X. *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.internal.SpectraView` |
 | `patworks:app:AxisWithData` | error | A SpectralData carries its own axis; pass Axis only with a matrix. *(+1 other message)* | `patworks.app.Data`, `patworks.app.Explore`, `patworks.app.Preprocessing`, `patworks.app.VariableSelection` |
-| `patworks:app:Busy` | error | An assessment is running: wait for it, or stop it (Esc, Ctrl+. or Stop). *(+1 other message)* | `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:Busy` | error | A search is running: stop it first (Esc). *(+2 other messages)* | `patworks.app.Experiment`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:Calibration` | error | Calibration= takes the calibration data: a patworks.SpectralData or a numeric matrix with CalibrationY=. | `patworks.app.Predict` |
 | `patworks:app:CalibrationY` | error | CalibrationY= goes with a matrix Calibration=. *(+2 other messages)* | `patworks.app.Predict` |
 | `patworks:app:Cancelled` | error | The run was cancelled. | `patworks.app.VariableSelection` |
@@ -125,16 +125,23 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:CVUnverified` | error | *(built at run time)* | `patworks.app.WorkflowState` |
 | `patworks:app:Data` | error | Y must be real. *(+1 other message)* | `patworks.app.CVScheme` |
 | `patworks:app:DataSize` | error | Give one SpectralData. | `patworks.app.Data` |
-| `patworks:app:DataType` | error | Pass a patworks.SpectralData or a numeric matrix X. *(+8 other messages)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Predict`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:DataType` | error | Pass a patworks.SpectralData or a numeric matrix X. *(+13 other messages)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Predict`, `patworks.app.ResponseSurface`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:Design` | error | %s cannot be "%s"; use one of %s. *(+1 other message)* | `patworks.app.Experiment` |
 | `patworks:app:EmptyRecipe` | error | The recipe has no step that is on: nothing to save. | `patworks.app.Preprocessing` |
 | `patworks:app:EstimatorMismatch` | error | Estimator %s is a %s, but the fitted model is a %s. | `patworks.app.Diagnostics` |
+| `patworks:app:ExperimentInput` | error | *(built at run time)* | `patworks.app.Experiment` |
+| `patworks:app:Factor` | error | Show two different factors of the experiment, or the three parts of a mixture. *(+15 other messages)* | `patworks.app.Experiment` |
+| `patworks:app:Factors` | error | There is no factor yet: add one. *(+4 other messages)* | `patworks.app.Experiment` |
 | `patworks:app:FeatureMismatch` | error | The model takes %d variables; the data has %d (after the Curation). | `patworks.app.Explore` |
+| `patworks:app:File` | error | Give the run sheet a name that ends in .csv. | `patworks.app.Experiment` |
+| `patworks:app:FileExists` | error | %s exists already; choose another name. | `patworks.app.ResponseSurface` |
 | `patworks:app:FittedModel` | error | Pass a fitted model with predict (a fitted patworks.Pipeline, e.g. result(...).Fitted of patworks.app.Model). *(+5 other messages)* | `patworks.app.Predict`, `patworks.app.Validation`, `patworks.app.WorkflowState` |
 | `patworks:app:FittedRecipe` | error | The recipe is fitted. Pass the unfitted Pipeline: %s. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
 | `patworks:app:GivenModel` | error | The model given has %d components: NumComponents=%d would refit it. *(+4 other messages)* | `patworks.app.Explore` |
 | `patworks:app:Grid` | error | A log grid needs 2 to 50 values. *(+3 other messages)* | `patworks.app.Classification`, `patworks.app.Model`, `patworks.app.internal.EstimatorCatalogue` |
 | `patworks:app:Groups` | error | The ranges give %d groups; Shapley takes at most 32. | `patworks.app.Diagnostics` |
 | `patworks:app:GuideLevel` | error | The guide needs a finite level. *(+1 other message)* | `patworks.app.Data` |
+| `patworks:app:HasResults` | error | Results are entered for this plan. Remove them or start a new window. | `patworks.app.Experiment` |
 | `patworks:app:HeatmapSize` | error | SCORES must be %d-by-%d. | `patworks.app.internal.TuningHeatmap` |
 | `patworks:app:HeldData` | error | *(built at run time)* | `patworks.app.Validation` |
 | `patworks:app:HeldModel` | error | The held model must come from holdModel of a Validation window (State.Held of its Restore). *(+1 other message)* | `patworks.app.Validation` |
@@ -157,21 +164,24 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:NoClassLabels` | error | The data has no class column: add a Samples column named "Class", or set ClassColumn. *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Validation` |
 | `patworks:app:NoCode` | error | An anonymous function cannot be written as code: %s. *(+9 other messages)* | `patworks.app.WorkflowState` |
 | `patworks:app:NoColorValues` | error | There are no y values to colour by: pass Y (and TestY). | `patworks.app.Preprocessing` |
+| `patworks:app:NoConstraint` | error | %s | `patworks.app.Experiment` |
 | `patworks:app:NoCV` | error | Run cross-validation first (R). *(+2 other messages)* | `patworks.app.Diagnostics` |
 | `patworks:app:NoData` | error | There is no data yet: import a file (importData, or Import…) first. | `patworks.app.Workbench` |
-| `patworks:app:NoDialog` | error | %s opens a dialog only in a visible window; from code use %s. | `patworks.app.Workbench` |
+| `patworks:app:NoDialog` | error | %s opens a dialog only in a visible window; from code use %s. | `patworks.app.Experiment`, `patworks.app.ResponseSurface`, `patworks.app.Workbench` |
 | `patworks:app:NoEstimator` | error | Compare at least one model. | `patworks.app.Compare` |
 | `patworks:app:NoModel` | error | Pass the fitted model first: patworks.app.Diagnostics(fitted, data). *(+1 other message)* | `patworks.app.Diagnostics`, `patworks.app.Workbench` |
+| `patworks:app:NoPlan` | error | There is nothing to search yet: %s *(+7 other messages)* | `patworks.app.Experiment` |
 | `patworks:app:NoProposal` | error | There is no curation proposal to review. | `patworks.app.Workbench` |
 | `patworks:app:NoRecipe` | error | No Recipe was given: open the window with Recipe=. | `patworks.app.Explore` |
 | `patworks:app:NoRegions` | error | No variable is selected that often: lower the threshold. | `patworks.app.VariableSelection` |
 | `patworks:app:NoResponse` | error | The data has no response (Y) to model. *(+6 other messages)* | `patworks.app.Compare`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Predict`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
+| `patworks:app:NoResults` | error | %d of %d runs have results; the model needs at least %d. *(+3 other messages)* | `patworks.app.Experiment`, `patworks.app.ResponseSurface` |
 | `patworks:app:NoRun` | error | Run a selector first, then accept its selection. | `patworks.app.VariableSelection` |
 | `patworks:app:NoSelection` | error | Select spectra first: click or Shift+drag on the plot, or pick them in the list. *(+1 other message)* | `patworks.app.Data` |
 | `patworks:app:NoSplits` | error | Set the splits first (useDefaultSplits or CVScheme): the model must use them. *(+2 other messages)* | `patworks.app.WorkflowState` |
 | `patworks:app:NoSuggestion` | error | No suggestion: run cross-validation first. *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:NoSuppliedSplits` | error | Open the window with Splits= to inspect supplied splits. | `patworks.app.CVScheme` |
-| `patworks:app:NotAvailable` | error | %s *(+4 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Workbench` |
+| `patworks:app:NotAvailable` | error | %s *(+11 other messages)* | `patworks.app.Diagnostics`, `patworks.app.Experiment`, `patworks.app.ResponseSurface`, `patworks.app.Workbench` |
 | `patworks:app:NotClassifier` | error | setClass is for classifiers. | `patworks.app.Diagnostics` |
 | `patworks:app:NotCompared` | error | %s is not one of the models compared (%s). *(+1 other message)* | `patworks.app.Compare` |
 | `patworks:app:NotComputed` | error | The importance of these settings is not computed. *(+2 other messages)* | `patworks.app.Diagnostics` |
@@ -182,14 +192,14 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:NotRun` | error | %s · %s is not cross-validated: run it first (R). | `patworks.app.Compare` |
 | `patworks:app:NoTuning2D` | error | One parameter is tuned: setValue takes one value (setTuning2D turns on the second). *(+4 other messages)* | `patworks.app.Classification`, `patworks.app.Model` |
 | `patworks:app:NoValues` | error | No row has a value of both %s and %s. | `patworks.app.Diagnostics` |
-| `patworks:app:OptionValue` | error | %s must be one of: %s. *(+15 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
+| `patworks:app:OptionValue` | error | %s must be one of: %s. *(+39 other messages)* | `patworks.app.Classification`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.ResponseSurface`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:OptionWithData` | error | A SpectralData carries its axis and test rows (Role); pass Axis, Test and TestLabels only with a matrix. *(+4 other messages)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Validation` |
 | `patworks:app:OrderColumn` | error | Order= "%s" names no Samples column of the new data (or give "row", or one value per row). | `patworks.app.Predict` |
 | `patworks:app:OrderSize` | error | The order must hold one number or datetime per new row (%d). *(+2 other messages)* | `patworks.app.Predict` |
 | `patworks:app:OtherData` | error | The Data result is for other data: open Data on WS.Original. | `patworks.app.WorkflowState` |
 | `patworks:app:OtherRecipe` | error | *(built at run time)* | `patworks.app.WorkflowState` |
 | `patworks:app:OtherWorkflow` | error | *(built at run time)* | `patworks.app.Workbench` |
-| `patworks:app:PointIndex` | error | Points are 1 to %d. | `patworks.app.internal.ScatterView` |
+| `patworks:app:PointIndex` | error | Points are 1 to %d. *(+1 other message)* | `patworks.app.ResponseSurface`, `patworks.app.internal.ScatterView` |
 | `patworks:app:PointsSize` | error | X, Y, COHORT and NAMES need one value per point. | `patworks.app.internal.ScatterView` |
 | `patworks:app:Position` | error | Position must be [left bottom width height] in pixels, with a positive width and height. | `patworks.app.internal.AppWindow` |
 | `patworks:app:Prediction` | error | The model cannot predict the new data: %s | `patworks.app.Predict` |
@@ -207,13 +217,14 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:RecipeType` | error | Recipe must be an unfitted patworks.Pipeline of preprocessing steps. *(+1 other message)* | `patworks.app.Preprocessing`, `patworks.app.internal.checkRecipe` |
 | `patworks:app:ReferenceSize` | error | Give one reference flag per row of X. *(+1 other message)* | `patworks.app.Predict`, `patworks.app.internal.SpectraView` |
 | `patworks:app:ReportUnavailable` | error | No %s report: %s | `patworks.app.Validation` |
-| `patworks:app:Response` | error | No response named "%s" (the data has %s). *(+11 other messages)* | `patworks.app.Compare`, `patworks.app.Diagnostics`, `patworks.app.Model`, `patworks.app.Predict`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
+| `patworks:app:Response` | error | No response named "%s" (the data has %s). *(+16 other messages)* | `patworks.app.Compare`, `patworks.app.Diagnostics`, `patworks.app.Experiment`, `patworks.app.Model`, `patworks.app.Predict`, `patworks.app.ResponseSurface`, `patworks.app.Validation`, `patworks.app.VariableSelection`, `patworks.app.WorkflowState` |
 | `patworks:app:ResponseMismatch` | error | *(built at run time)* | `patworks.app.Diagnostics` |
-| `patworks:app:ResponseValues` | error | Every calibration row needs a finite reference value. | `patworks.app.Compare`, `patworks.app.Model`, `patworks.app.Validation` |
-| `patworks:app:RestoreFormat` | error | Restore must be the Restore field of a window's result, or []. *(+3 other messages)* | `patworks.app.Predict`, `patworks.app.internal.AppWindow` |
+| `patworks:app:ResponseValues` | error | Every calibration row needs a finite reference value. *(+2 other messages)* | `patworks.app.Compare`, `patworks.app.Model`, `patworks.app.ResponseSurface`, `patworks.app.Validation` |
+| `patworks:app:RestoreFormat` | error | Restore must be the Restore field of a window's result, or []. *(+5 other messages)* | `patworks.app.Predict`, `patworks.app.ResponseSurface`, `patworks.app.internal.AppWindow` |
 | `patworks:app:RestoreWindow` | error | This Restore is from %s, not %s. | `patworks.app.internal.AppWindow` |
 | `patworks:app:ResultShape` | error | This is not result(APP) of patworks.app.%s. *(+1 other message)* | `patworks.app.WorkflowState` |
-| `patworks:app:Rows` | error | Split the "calibration" rows or "all" rows. | `patworks.app.CVScheme` |
+| `patworks:app:Rows` | error | Split the "calibration" rows or "all" rows. *(+2 other messages)* | `patworks.app.CVScheme`, `patworks.app.ResponseSurface` |
+| `patworks:app:RunID` | error | The plan has no run %s. | `patworks.app.Experiment` |
 | `patworks:app:RunIndex` | error | Run must be between 0 and %d. *(+1 other message)* | `patworks.app.VariableSelection` |
 | `patworks:app:Running` | error | Wait for the cross-validation run, or cancel it. *(+1 other message)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Diagnostics`, `patworks.app.Model` |
 | `patworks:app:SampleIDs` | error | Give one sample ID per spectrum. *(+2 other messages)* | `patworks.app.CVScheme`, `patworks.app.internal.SpectraView` |
@@ -251,6 +262,7 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:TargetSize` | error | Y must hold one reference value per row of X (%d). *(+4 other messages)* | `patworks.app.Compare`, `patworks.app.Data`, `patworks.app.Diagnostics`, `patworks.app.Explore`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation`, `patworks.app.VariableSelection` |
 | `patworks:app:TargetWithData` | error | A SpectralData carries its own responses; pass Y only with a matrix. | `patworks.app.Data` |
 | `patworks:app:Task` | error | Predict takes a regression model; for a classifier use patworks.app.Validation. *(+3 other messages)* | `patworks.app.Predict`, `patworks.app.Validation`, `patworks.app.Workbench` |
+| `patworks:app:TermHierarchy` | error | Keep %s first. *(+1 other message)* | `patworks.app.ResponseSurface` |
 | `patworks:app:TestSeen` | error | TestSeen must be true, false or the names of the cohorts whose rows were seen. | `patworks.app.Validation` |
 | `patworks:app:TestSize` | error | TestLabels needs Test, the test spectra they belong to. *(+7 other messages)* | `patworks.app.Classification`, `patworks.app.Compare`, `patworks.app.Model`, `patworks.app.Preprocessing`, `patworks.app.Validation` |
 | `patworks:app:TestWithData` | error | A SpectralData carries its test rows in its Role column; pass Test only with a matrix. | `patworks.app.Preprocessing` |
@@ -268,6 +280,7 @@ build: 1413 identifiers (1371 errors, 44 warnings).
 | `patworks:app:UnknownView` | error | View must be one of: %s. *(+1 other message)* | `patworks.app.Data`, `patworks.app.Diagnostics` |
 | `patworks:app:UnknownWindow` | error | The %s stage opens %s, not "%s". *(+1 other message)* | `patworks.app.Workbench`, `patworks.app.WorkflowState` |
 | `patworks:app:UnsupportedStep` | error | Step %d of the recipe, %s, is not one the app offers (see patworks.app.Preprocessing.catalogue). *(+1 other message)* | `patworks.app.Preprocessing` |
+| `patworks:app:Value` | error | A result must be a finite number. *(+1 other message)* | `patworks.app.Experiment` |
 | `patworks:app:VariableName` | error | "%s" is not a valid MATLAB variable name. | `patworks.app.WorkflowState` |
 | `patworks:app:WindowsOpen` | error | Predict is open: close it before predicting other data. *(+2 other messages)* | `patworks.app.Workbench` |
 | `patworks:app:WorkbenchData` | error | The workbench works on a patworks.SpectralData (wrap a matrix with patworks.SpectralData). | `patworks.app.Workbench` |
