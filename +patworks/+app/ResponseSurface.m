@@ -198,21 +198,36 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             for cache = ["Fits" "Bests" "Shares" "Chances"]
                 obj.(cache) = containers.Map('KeyType', 'char', 'ValueType', 'any');
             end
+            part = tic;
             options = obj.readInputs(plan, results, y, options, passed);
+            obj.openingPhase("read input", part);
+            part = tic;
             candidate = obj.startState(options);
+            obj.openingPhase("first state", part);
+            part = tic;
             if ~obj.useRestore(options.Restore)
                 obj.apply(candidate);
+                if obj.View.Source == "best" && obj.awayText(obj.View.Setting, candidate) ~= ""
+                    % The map goes through the best setting (what is computed is kept).
+                    candidate.Slice = obj.sliceThrough(candidate.Axes, obj.View.Setting);
+                    obj.apply(candidate);
+                end
                 obj.State = candidate;
             end
+            obj.openingPhase("compute", part);
 
+            part = tic;
             obj.buildWindow(string(options.Title), PrimaryText="Use model", HelpTopic="APPS", ...
                 Position=options.Position);
+            obj.openingPhase("window", part);
+            part = tic;
             try
                 obj.buildControls();
             catch problem
                 delete(obj);
                 rethrow(problem);
             end
+            obj.openingPhase("side bar and controls", part);
             obj.showWindow(visible, started);
             if isvalid(obj)
                 obj.HasOpened = true;
@@ -321,8 +336,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if name == obj.ColorChoice
                 return
             end
+            stopwatch = tic;
+            if name == "chance" && obj.Page == "goals"
+                obj.chanceNow();             % kept: the map takes it from there
+            end
+            compute = toc(stopwatch);
             obj.ColorChoice = name;
-            obj.refreshView("Map coloured by " + name, 0, obj.EditBudgetMs);
+            obj.refreshView("Map coloured by " + name, compute, obj.EditBudgetMs);
         end
 
         function setResidualView(obj, name)
@@ -451,7 +471,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
                 state.Importance(r) = double(options.Importance);
             end
-            obj.edit("Goal of " + name + ": " + obj.goalText(state, r), state);
+            [state, compute] = obj.followBest(state);
+            obj.edit("Goal of " + name + ": " + obj.goalText(state, r), state, compute);
         end
 
         function setRequire(obj, what)
@@ -477,7 +498,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if state.Require == "interval"
                 text = "The range of a new run has to keep the limits";
             end
-            obj.edit(text, state);
+            [state, compute] = obj.followBest(state);
+            obj.edit(text, state, compute);
         end
 
         function setMap(obj, factors)
@@ -587,7 +609,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             state = obj.State;
             state.Models{r} = name;
-            obj.edit("Model of " + obj.ResponseNames(r) + ": " + lower(modelTitle(name)), state);
+            [state, compute] = obj.followBest(state);
+            obj.edit("Model of " + obj.ResponseNames(r) + ": " + lower(modelTitle(name)), state, compute);
         end
 
         function setTerm(obj, response, term, kept)
@@ -598,8 +621,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %   one that contains it is kept (patworks:app:TermHierarchy):
             %   leave that out first.
             %
-            %   Terms chosen after seeing the data have p-values that are too
-            %   small; the window says so.
+            %   Terms chosen after seeing the data can have p-values that are too
+            %   small and ranges that are too narrow; the window says so.
             arguments
                 obj (1,1) patworks.app.ResponseSurface
                 response
@@ -654,7 +677,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if kept
                 action = "back in";
             end
-            obj.edit(name + " " + action + " the model of " + obj.ResponseNames(r), state);
+            [state, compute] = obj.followBest(state);
+            obj.edit(name + " " + action + " the model of " + obj.ResponseNames(r), state, compute);
         end
 
         function setGrouped(obj, grouped)
@@ -673,7 +697,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if grouped
                 text = "Groups of runs accounted for";
             end
-            obj.edit(text, state);
+            [state, compute] = obj.followBest(state);
+            obj.edit(text, state, compute);
         end
 
         % ---- confirmation ----------------------------------------------------
@@ -1549,7 +1574,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function entry = fitted(obj, r, spec, grouped)
             % The fit and the analysis of one response, made once.
-            key = char(r + "|" + specKey(spec) + "|" + grouped);
+            key = fitKey(r, spec, grouped);
             if isKey(obj.Fits, key)
                 entry = obj.Fits(key);
                 return
@@ -1803,6 +1828,37 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
         end
 
+        function [state, elapsed] = followBest(obj, state)
+            % A map that goes through the setting in force goes through the new
+            % best one as well. A slice the user chose stays, and with many
+            % factors the search comes after the plots. ELAPSED: the seconds it took.
+            elapsed = 0;
+            if ~ismember(obj.View.Source, ["best" "centre"]) || istable(state.Setting) || ...
+                    numel(obj.Data.Schema.Names) >= obj.SearchLater || ...
+                    obj.awayText(obj.View.Setting, obj.State) ~= ""
+                return
+            end
+            setting = obj.CentreSetting;
+            if any(state.Goals ~= "none")
+                stopwatch = tic;                       % all of it is kept for apply
+                [best, isMissing] = obj.knownBest(state);
+                if isMissing
+                    count = numel(obj.ResponseNames);
+                    entries = cell(1, count);
+                    for r = 1:count
+                        entries{r} = obj.fitted(r, state.Models{r}, state.Grouped);
+                    end
+                    if state.Require == "interval" && ~obj.hasRanges(struct('Entries', {entries}), state)
+                        return                         % apply refuses it and says why
+                    end
+                    best = obj.searchBest(state, cellfun(@(entry) entry.Model, entries, UniformOutput=false));
+                end
+                elapsed = toc(stopwatch);
+                setting = best.Setting;
+            end
+            state.Slice = obj.sliceThrough(state.Axes, setting);
+        end
+
         function slice = slicedAt(obj, state, name, value)
             % STATE.Slice with VALUE for factor NAME, checked.
             schema = obj.Data.Schema;
@@ -1931,14 +1987,18 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
         end
 
-        function edit(obj, action, candidate)
+        function edit(obj, action, candidate, elapsed)
             % One change the user can undo. The clicked point goes with it.
+            % ELAPSED: seconds already spent on computing CANDIDATE.
+            if nargin < 4
+                elapsed = 0;
+            end
             if isequaln(candidate, obj.State)
                 obj.Proposal = [];
                 obj.refreshView(action, 0, obj.SelectBudgetMs);
                 return
             end
-            obj.transact(action, candidate);
+            obj.transact(action, candidate, Elapsed=elapsed);
             obj.finishSearch();              % done already, unless the window is gone
             if ~isempty(obj.Proposal)
                 obj.Proposal = [];
@@ -2233,9 +2293,18 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             parts = strings(1, 0);
+            unjudged = ~cellfun(@(entry) entry.HasRange, view.Entries);
+            if any(unjudged)
+                kind = "warning";
+                text = "No runs are left to judge the scatter";
+                if ~all(unjudged)
+                    text = text + " of " + strjoin(obj.ResponseNames(unjudged), " and ");
+                end
+                parts = text + ": how far a new run can lie from this prediction is not known.";
+            end
             if ~isempty(crossing)
                 kind = "warning";
-                parts = crossText(crossing, near);
+                parts = [parts, crossText(crossing, near)];
             end
             if isOwn
                 words = "Your own setting";
@@ -2249,7 +2318,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     parts = [parts, "At the edge of the range of " + strjoin(edges, ", ") + ...
                         ": better settings may lie outside the region studied."];
                 end
-                if isempty(crossing)     % there is room for four lines: warnings first
+                if kind == "info"        % there is room for four lines: warnings first
                     parts = [parts, scoreText(view.Best, obj.ResponseNames)];
                 end
             end
@@ -2280,44 +2349,54 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
         end
 
-        function [text, amber] = fitNotes(obj, r)
-            % What the Model page says about the model of response R.
+        function text = fitNotes(obj, r)
+            % What the Model page says about the model of response R. What the
+            % user should act on starts with "Caution".
             entry = obj.View.Entries{r};
+            statistics = entry.Analysis.Statistics;
             parts = strings(1, 0);
-            amber = false;
             if ~isequal(obj.State.Models{r}, obj.StartModels{r})
-                parts(end+1) = "Terms were chosen after seeing the data; the p-values are too small.";
-                amber = true;
+                parts(end+1) = "Caution: Terms were chosen after seeing the data; p-values can be too small " + ...
+                    "and ranges too narrow.";
+                key = fitKey(r, obj.StartModels{r}, obj.State.Grouped);
+                if isKey(obj.Fits, key)
+                    before = obj.Fits(key).Analysis.Statistics.PredictedR2;
+                    if statistics.PredictedR2 < before - 0.01
+                        parts(end+1) = "Caution: Predicted R² was " + shortNumber(before) + " with the terms " + ...
+                            "at opening and is " + shortNumber(statistics.PredictedR2) + " now: this model " + ...
+                            "predicts new runs less well.";
+                    end
+                end
             elseif obj.ModelNotes(r) ~= ""
-                parts(end+1) = obj.ModelNotes(r);
-                amber = true;
+                parts(end+1) = "Caution: " + obj.ModelNotes(r);
             end
             if obj.hasGroups() && ~obj.State.Grouped
                 note = "Ranges assume independent runs.";
                 if obj.GroupNote ~= ""
                     note = obj.GroupNote + " " + note;
                 end
-                parts(end+1) = note;
-                amber = true;
+                parts(end+1) = "Caution: " + note;
             end
             [note, misfit] = misfitText(entry);
+            if misfit
+                note = "Caution: " + note;
+            end
             if note ~= ""
                 parts(end+1) = note;
-                amber = amber || misfit;
             end
-            statistics = entry.Analysis.Statistics;
             if statistics.PredictedR2 < statistics.R2 - 0.2
-                parts(end+1) = "The model follows these runs better than it predicts new ones.";
-                amber = true;
+                parts(end+1) = "Caution: The model follows these runs better than it predicts new ones.";
             end
             if ~entry.HasRange
-                parts(end+1) = "No runs are left to judge the scatter: no ranges, no p-values.";
+                parts(end+1) = "Caution: No runs are left to judge the scatter: no ranges, no p-values.";
             elseif ~entry.HasError
-                parts(end+1) = "The model fits these runs exactly: no scatter to judge, no ranges, no p-values.";
+                parts(end+1) = "Caution: The model fits these runs exactly: no scatter to judge, no ranges, " + ...
+                    "no p-values.";
             end
             notes = reshape(entry.Analysis.Notes, 1, []);
             said = ["(saturated)", "exactly, so there is no estimate of the error"];
             notes = notes(~contains(notes, said));               % said above in plain words
+            notes = replace(notes, "fit with WholePlots or Blocks.", "open this window with WholePlots or Blocks.");
             text = strjoin(["", parts, notes], newline);
             text = extractAfter(text, 1);
         end
@@ -2401,6 +2480,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'Multiselect', 'off', 'FontSize', T.StatusFontSize, ...
                 'ColumnName', {'Response', 'Goal', 'Limits'}, 'ColumnWidth', {'5x', '6x', '6x'}, ...
                 'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onGoalPicked(event)));
+            obj.UI.MarkedGoal = [];
             obj.addSide(obj.UI.Goals, 30 + 22*min(max(numel(obj.ResponseNames), 2), 5), "goals");
             goalRow = uigridlayout(side, [1 4], 'ColumnWidth', {'fit', '1x', 'fit', 52}, plain{:});
             label(goalRow, 'Goal');
@@ -2433,7 +2513,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 Target=typedNumber(source.Value, NaN))));
             obj.addSide(targetRow, row, "target");
 
-            obj.addSide(T.heading(side, 'Map'), heading, "goals");
+            obj.addSide(T.heading(side, 'Map (tap it to try a setting)'), heading, "goals");
             colorRow = uigridlayout(side, [1 2], 'ColumnWidth', {'fit', '1x'}, plain{:});
             label(colorRow, 'Colour by');
             obj.UI.ColorBy = uidropdown(colorRow, 'Tag', 'ColorBy', ...
@@ -2518,7 +2598,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'WordWrap', 'on', 'VerticalAlignment', 'top');
             obj.addSide(obj.UI.Verdict, 170, "confirm");
 
+            part = tic;
             obj.buildPlots();
+            obj.openingPhase("plots", part);      % part of "side bar and controls"
             obj.layoutSidebar();
         end
 
@@ -2657,6 +2739,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     area.Visible = visible;
                 end
             end
+            obj.buildShownPage();
             obj.layoutSidebar();
             switch obj.Page
                 case "goals"
@@ -2684,6 +2767,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~isequal(obj.UI.Goals.Selection, r)
                 obj.UI.Goals.Selection = r;
             end
+            if ~isequal(obj.UI.MarkedGoal, r)
+                % A style shows the row also where the selection does not.
+                removeStyle(obj.UI.Goals);
+                addStyle(obj.UI.Goals, uistyle('BackgroundColor', ...
+                    patworks.app.internal.AppTheme.ListSelection), 'row', r);
+                obj.UI.MarkedGoal = r;
+            end
             obj.UI.Goal.Value = char(state.Goals(r));
             obj.UI.Importance.Value = state.Importance(r);
             obj.UI.Importance.Enable = matlab.lang.OnOffSwitchState( ...
@@ -2695,7 +2785,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.UI.ColorBy.Value = char(obj.ColorBy);
             reason = obj.chanceReason();
             if reason == ""
-                reason = "Chance: a new run meets every limit (simulated from the scatter of your runs)";
+                reason = "Chance: a new run meets every limit, simulated from the scatter of your runs. " + ...
+                    "The responses vary together as in your runs where these can show it; otherwise the " + ...
+                    "scatter of one response is taken as independent of the others.";
             end
             obj.UI.ColorBy.Tooltip = char(reason);
             for k = find(isgraphics(obj.UI.MapAxes))
@@ -2708,7 +2800,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
             end
             obj.syncSlices(state);
-            obj.UI.ShowBest.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.View.Best));
+            obj.UI.ShowBest.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.View.Best) && ...
+                (obj.View.Source ~= "best" || obj.awayText(obj.View.Setting, state) ~= ""));
             obj.UI.UseSetting.Enable = matlab.lang.OnOffSwitchState(~isempty(obj.Proposal));
         end
 
@@ -2738,7 +2831,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         end
 
         function syncModel(obj, state, r)
-            T = patworks.app.internal.AppTheme;
             obj.UI.Response.Value = char(obj.ResponseNames(r));
             types = obj.modelTypes();
             titles = modelTitle(types);
@@ -2759,13 +2851,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.UI.Grouped.Value = state.Grouped;
             obj.UI.Residuals.Value = char(obj.ResidualView);
             obj.UI.Statistics.Text = obj.statisticsText(r);
-            [text, amber] = obj.fitNotes(r);
-            obj.UI.Notes.Value = cellstr(splitlines(text));
-            color = T.Text;
-            if amber
-                color = T.Warning;
-            end
-            obj.UI.Notes.FontColor = color;
+            obj.UI.Notes.Value = cellstr(splitlines(obj.fitNotes(r)));
         end
 
         function syncConfirmation(obj, state)
@@ -2810,8 +2896,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             measured = result.NumRuns > 0;
             judged = measured & ~isnan(result.Lower) & obj.judgeable();
+            limits = obj.State.Limits;
+            slack = 1e-9*max(1, abs(result.Mean));
+            missed = "";
+            for r = find(measured & (result.Mean < limits(:, 1) - slack | result.Mean > limits(:, 2) + slack)).'
+                kind = "error";
+                missed = missed + " The mean of " + obj.ResponseNames(r) + ", " + ...
+                    obj.withUnit(result.Mean(r), r) + ", misses its limit (" + obj.limitsText(obj.State, r) + ").";
+            end
             if ~any(judged)
-                text = caution + obj.noRangeText(measured);
+                text = caution + obj.noRangeText(measured) + missed;
                 return
             end
             outside = result.Response(judged & ~result.Inside);
@@ -2821,13 +2915,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if numel(outside) > 1
                     verb = " lie outside their ranges";
                 end
+                byChance = round(100*(1 - obj.Confidence^nnz(judged)));
                 text = caution + strjoin(outside.', ", ") + verb + ": the model is off at this setting, or " + ...
-                    "something changed since the experiment. About one mean in twenty falls outside by " + ...
-                    "chance. Add runs near this setting or refit.";
+                    "something changed since the experiment. By chance alone a mean lies outside in about " + ...
+                    byChance + " of 100 confirmations." + missed + " Add runs near this setting or refit.";
                 return
             end
             if all(judged)
                 text = "Confirmed: every mean lies inside its range.";
+                if missed ~= ""
+                    text = "The model holds here: every mean lies inside its range.";
+                end
             else
                 text = "Inside so far: " + strjoin(result.Response(judged).', ", ") + ".";
                 if ~all(measured)
@@ -2838,7 +2936,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         strjoin(result.Response(measured & ~judged).', ", ") + ".";
                 end
             end
-            text = caution + text + " This holds for this setting only.";
+            text = caution + text + missed + " This holds for this setting only.";
         end
 
         function tf = judgeable(obj)
@@ -3031,7 +3129,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function buildPlots(obj)
             % Three pages on top of each other; only the one shown is visible
-            % and drawn.
+            % and drawn. Model and Confirm are filled when they are first shown.
             T = patworks.app.internal.AppTheme;
             half = patworks.app.internal.TileHeader.HalfWidth;
             parent = obj.Layout.Plots;
@@ -3061,26 +3159,52 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 "Measured", "Predicted");
             obj.Views.Fit.setDiagonal(true);
             obj.buildBestTile(goals);
+            obj.Axes.Fit = obj.Views.Fit.Axes;
+            for name = ["MapLimits" "Effects" "Fit" "Tables" "Residuals" "ConfirmTable"]
+                obj.Drawn.(name) = "";
+            end
+        end
 
+        function buildShownPage(obj)
+            % The plots and tables of Model and Confirm, when the page is first shown.
+            isModel = obj.Page == "model" && ~isfield(obj.Views, 'Residuals');
+            isConfirm = obj.Page == "confirm" && ~isfield(obj.Axes, 'Confirm');
+            if ~isModel && ~isConfirm
+                return
+            end
+            % MATLAB's own navigation goes on the new plots once their
+            % ButtonDownFcn are set, as at the opening (plotsAdded).
+            setappdata(obj.Figure, 'PATworksNavigationDeferred', true);
+            if isModel
+                obj.buildModelPage(obj.Layout.Pages(2));
+            else
+                obj.buildConfirmPage(obj.Layout.Pages(3));
+            end
+            obj.plotsAdded();
+        end
+
+        function buildModelPage(obj, model)
+            % Terms, analysis of variance and the two plots of the residuals.
             obj.UI.Coefficients = obj.tableTile(model, 1, 1, "Terms of the model", 'Coefficients');
             obj.UI.Anova = obj.tableTile(model, 1, 2, "Analysis of variance", 'Anova');
             hasMixture = any(obj.Data.Schema.Types == "mixture");
             % The terms keep a width that holds their names; in a small window
             % the table scrolls sideways, and its last columns matter least.
             terms = obj.termList("quadratic").Names;
-            termWidth = min(max(6*max(strlength(terms)) + 14, 100), 180);
+            termWidth = min(max(6*max(strlength(terms)) + 10, 100), 180);
             if hasMixture
-                set(obj.UI.Coefficients, 'ColumnName', {'Term', 'Estimate', 'p', 'Range'}, ...
-                    'ColumnWidth', {termWidth, 66, 52, 108}, 'Tooltip', ...
-                    ['A part alone: the prediction for the pure part. A pair: the bend away from the ' ...
-                    'straight line between them.']);
+                set(obj.UI.Coefficients, 'ColumnName', {'Term', 'Estimate', '95 % range', 'p'}, ...
+                    'ColumnWidth', {termWidth, 66, 108, 52}, 'Tooltip', ...
+                    ['A part alone: the prediction for the pure part. A pair: four times the bend away ' ...
+                    'from the straight line at half and half.']);
             else
-                set(obj.UI.Coefficients, 'ColumnName', {'Term', 'Keep', 'Estimate', 'p', 'Range', 'VIF'}, ...
-                    'ColumnWidth', {termWidth, 46, 66, 52, 108, 40}, ...
+                set(obj.UI.Coefficients, 'ColumnName', {'Term', 'Keep', 'Estimate', '95 % range', 'p', 'VIF'}, ...
+                    'ColumnWidth', {termWidth, 44, 65, 104, 52, 40}, ...
                     'ColumnEditable', [false true false false false false], ...
                     'CellEditCallback', @(~, event) obj.guarded(@() obj.onTermEdited(event)), 'Tooltip', ...
-                    ['Estimate: change of the response from the centre to the high end of a factor. Keep: ' ...
-                    'clear the box to leave a term out. VIF: 1 when a term does not depend on the others.']);
+                    ['Estimate: change of the response from the centre to the high end of a factor; from low ' ...
+                    'to high it is double, except for squares. Keep: clear the box to leave a term out. ' ...
+                    'VIF: 1 when a term does not depend on the others.']);
             end
             set(obj.UI.Anova, 'ColumnName', {'Source', 'DF', 'Mean sq.', 'F', 'p'}, ...
                 'ColumnWidth', {'1x', 48, 66, 50, 52}, 'Tooltip', ...
@@ -3094,7 +3218,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Graphics.NormalLine = line(obj.Views.Order.Axes, NaN, NaN, 'LineWidth', 1, 'Tag', 'NormalLine', ...
                 'Color', patworks.plotting.internal.colorRgb(patworks.plotting.Style.ReferenceColor), ...
                 'HandleVisibility', 'off', 'HitTest', 'off', 'PickableParts', 'none');
+            obj.Axes.Residuals = obj.Views.Residuals.Axes;
+            obj.Axes.Order = obj.Views.Order.Axes;
+        end
 
+        function buildConfirmPage(obj, confirm)
+            % The new runs against the range for their mean, and their table.
             [ax, obj.Headers.Confirm] = obj.ownPlot(confirm, 1, 1, "Confirm", "scatter", 1, ...
                 patworks.app.internal.TileHeader.FullWidth);
             obj.Axes.Confirm = ax;
@@ -3109,12 +3238,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'ColumnEditable', [false, true(1, count)], ...
                 'CellEditCallback', @(~, event) obj.guarded(@() obj.onConfirmEdited(event)), ...
                 'Tooltip', 'Type the results here, or read them from the filled sheet. Empty: not measured yet.');
-            obj.Axes.Fit = obj.Views.Fit.Axes;
-            obj.Axes.Residuals = obj.Views.Residuals.Axes;
-            obj.Axes.Order = obj.Views.Order.Axes;
-            for name = ["MapLimits" "Effects" "Fit" "Tables" "Residuals" "ConfirmTable"]
-                obj.Drawn.(name) = "";
-            end
         end
 
         function [ax, header] = ownPlot(obj, page, row, column, name, mode, numLines, infoWidth)
@@ -3171,9 +3294,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.UI.BestTitle = uilabel(tile, 'Text', '', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
                 'FontWeight', 'bold', 'FontColor', T.Text, 'Tag', 'BestTitle');
             obj.UI.Best = uitable(tile, 'Tag', 'BestTable', 'RowName', {}, 'FontSize', T.StatusFontSize, ...
-                'ColumnName', {'Name', 'Value', 'New run', 'Range'}, ...
+                'ColumnName', {'Name', 'Value', '95 % range', 'Limits'}, ...
                 'ColumnWidth', {'1x', 70, 90, 54}, 'Tooltip', ...
-                'New run: the 95 % range of one new run, for each response by itself. Range: is it inside the limits?');
+                ['95 % range: where one new run is expected, for each response by itself. ' ...
+                'Limits: is that range inside them?']);
             obj.UI.BestNote = uilabel(tile, 'Text', '', 'Tag', 'BestNote', 'FontName', T.FontName, ...
                 'FontSize', T.StatusFontSize, 'WordWrap', 'on', 'VerticalAlignment', 'top', 'FontColor', T.Text);
             buttons = uigridlayout(tile, [1 2], 'ColumnWidth', {190, '1x'}, 'Padding', [0 0 0 0], ...
@@ -3203,6 +3327,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             g = struct();
             g.Surface = surface(ax, [0 1; 0 1], [0 0; 1 1], zeros(2), ones(2, 2, 3), 'EdgeColor', 'none', ...
                 'FaceColor', 'interp', 'Tag', 'MapSurface', quiet{:});
+            % For a triangle: lines of equal share of each part, every 20 %.
+            share = 0.2:0.2:0.8;
+            gap = NaN(size(share));
+            level = sqrt(3)/2*share;
+            rest = sqrt(3)/2*(1 - share);
+            x = [share/2; 1 - share/2; gap; share; (1 + share)/2; gap; 1 - share; (1 - share)/2; gap];
+            y = [level; level; gap; 0*share; rest; gap; 0*share; rest; gap];
+            g.Shares = line(ax, x(:), y(:), 'Color', [0.13 0.15 0.18 0.18], 'LineWidth', 0.5, 'Visible', 'off', ...
+                'Tag', 'MapShares', quiet{:});
             g.Edge = line(ax, NaN, NaN, 'Color', grey, 'LineWidth', 1, 'Tag', 'MapEdge', quiet{:});
             g.Range = line(ax, NaN, NaN, 'Color', T.Accent, 'LineWidth', 0.8, 'Tag', 'MapRange', quiet{:});
             g.Mean = line(ax, NaN, NaN, 'Color', T.Accent, 'LineWidth', 2, 'Tag', 'MapMean', quiet{:});
@@ -3217,8 +3350,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             g.Runs = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 5, ...
                 'Color', T.Text, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1, 'Tag', 'MapRuns', quiet{:});
+            % A white rim: the marks are dark, and so are the low colours.
+            g.SettingRim = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 13, ...
+                'Color', [1 1 1], 'LineWidth', 4.6, 'Tag', 'MapSettingRim', quiet{:});
             g.Setting = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', 13, ...
                 'Color', T.Selection, 'LineWidth', 2.2, 'Tag', 'MapSetting', quiet{:});
+            g.ProposalRim = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', '+', 'MarkerSize', 15, ...
+                'Color', [1 1 1], 'LineWidth', 4, 'Tag', 'MapProposalRim', quiet{:});
             g.Proposal = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', '+', 'MarkerSize', 13, ...
                 'Color', T.Selection, 'LineWidth', 1.6, 'Tag', 'MapProposal', quiet{:});
             corner = {'FontName', T.FontName, 'FontSize', T.StatusFontSize, 'Color', T.Text, 'Interpreter', 'none', ...
@@ -3237,6 +3375,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % The map of REGION: colours, limits, runs near the slice and the
             % setting in force. Also used while a slider moves (REGION is then
             % not that of the committed state).
+            T = patworks.app.internal.AppTheme;
             g = obj.Graphics.Map;
             ax = obj.Axes.Map;
             D = obj.Data;
@@ -3247,14 +3386,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             label = responseLabels(obj.ResponseNames(r), D.Units(r));
             kind = mapKind(region);
-            set([g.Surface, g.Edge, g.Range, g.Mean, g.Runs, g.Setting, g.Proposal, reshape(g.Limits, 1, [])], ...
-                'Visible', 'off');
+            set([g.Surface, g.Shares, g.Edge, g.Range, g.Mean, g.Runs, g.SettingRim, g.Setting, g.ProposalRim, ...
+                g.Proposal, reshape(g.Limits, 1, [])], 'Visible', 'off');
             handles = gobjects(1, 0);
             labels = strings(1, 0);
             isTiled = kind == "plane" || kind == "triangle";
             if isTiled
                 [X, Y, values, feasible, met] = obj.mapValues(region, state, r, isChance);
-                [colors, limits] = mapColors(values, feasible, met, isChance);
+                [colors, limits] = mapColors(values, feasible, met, isChance, ...
+                    obj.View.Entries{r}.Model.FittedResponse);
                 Z = zeros(size(X));
                 Z(~feasible) = NaN;                  % not drawn: white
                 set(g.Surface, 'XData', X, 'YData', Y, 'ZData', Z, 'CData', colors, 'Visible', 'on');
@@ -3263,6 +3403,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     for side = find(isfinite(state.Limits(k, :)))
                         level = state.Limits(k, side);
                         surfaceK = region.Predicted(:, :, k);
+                        if state.Require == "interval" && ~isChance
+                            % Where the end of the range of a new run meets the
+                            % limit: these lines bound the full colour.
+                            ends = {region.Lower, region.Upper};
+                            surfaceK = ends{side}(:, :, k);
+                        end
                         surfaceK(~region.Feasible) = NaN;
                         [x, y] = contourLine(region.X, region.Y, surfaceK, level);
                         set(g.Limits(k, side), 'XData', x, 'YData', y, 'UserData', level, 'Visible', 'on');
@@ -3278,6 +3424,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     set(g.Edge, 'XData', x, 'YData', y, 'Visible', 'on');
                     handles(end+1) = g.Edge;
                     labels(end+1) = "Edge of allowed area";
+                    if kind == "triangle"
+                        labels(end) = "Edge (grid: 20 % steps)";
+                    end
                 end
             else
                 [handles, labels] = obj.drawMapLines(region, state, r, kind);
@@ -3294,26 +3443,32 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             [x, y] = obj.onMap(obj.View.Setting, state, r, kind);
             words = struct('best', "Best setting", 'own', "Your setting", 'centre', "Middle of the region", ...
                 'searching', "Last setting");
-            set(g.Setting, 'XData', x, 'YData', y, 'Visible', 'on');
+            set([g.SettingRim, g.Setting], 'XData', x, 'YData', y, 'Visible', 'on');
+            set(g.Setting, 'LineWidth', 2.2, 'Color', T.Selection);
             handles(end+1) = g.Setting;
             labels(end+1) = words.(obj.View.Source);
             away = obj.awayText(obj.View.Setting, state);
             if away ~= ""
+                % The setting lies on another slice: a thin ring says where.
                 words = struct('best', "Best", 'own', "Yours", 'centre', "Middle", 'searching', "Last");
-                labels(end) = words.(obj.View.Source) + " (" + away + ")";
+                labels(end) = words.(obj.View.Source) + ": at " + away;
+                set(g.Setting, 'LineWidth', 1, 'Color', T.MutedText);
             end
             % Two columns, unless the limits have long names: decided by the
             % limits alone, so that the height is the same on every slice.
             obj.Graphics.Map.Legend = placedLegend(g.Legend, ax, handles, labels, ...
-                2 - any(strlength(limitLabels) > 25));
+                2 - any(strlength(limitLabels) > 22), 30);
 
-            set(g.Corners, 'Visible', matlab.lang.OnOffSwitchState(kind == "triangle"));
+            set([g.Corners, g.Shares], 'Visible', matlab.lang.OnOffSwitchState(kind == "triangle"));
             g.Bar.Visible = matlab.lang.OnOffSwitchState(isTiled);
             obj.placeMapAxes(ax, state, kind, label);
             if isTiled
                 barText = "Predicted " + label;
                 if isChance
                     barText = "Chance (%)";
+                    g.Bar.Ticks = 0:10:100;
+                else
+                    g.Bar.TicksMode = 'auto';
                 end
                 if string(g.Bar.Label.String) ~= barText
                     g.Bar.Label.String = barText;
@@ -3349,7 +3504,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % Only categories: a dot with its range for each label.
             g = obj.Graphics.Map;
             handles = [g.Mean, g.Range];
-            labels = ["Prediction", "Range of a new run"];
+            labels = ["Prediction", "95 % range of a new run"];
             if kind == "line"
                 x = region.X;
                 middle = region.Predicted(:, 1, r);
@@ -3494,9 +3649,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function drawProposal(obj, state)
             % The point clicked on the map, until it is used or dropped.
-            handle = obj.Graphics.Map.Proposal;
+            handle = [obj.Graphics.Map.ProposalRim, obj.Graphics.Map.Proposal];
             if ~obj.proposalHolds(state)
-                handle.Visible = 'off';
+                set(handle, 'Visible', 'off');
                 return
             end
             kind = mapKind(obj.View.Region);
@@ -3526,6 +3681,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             ax.XAxis.Visible = shown;
             ax.YAxis.Visible = shown;
             ax.Box = shown;
+            set(ax, 'XGrid', shown, 'YGrid', shown);    % a triangle has lines of its own
             ax.XTickMode = 'auto';
             ax.XTickLabelMode = 'auto';
             ax.DataAspectRatioMode = 'auto';
@@ -3548,7 +3704,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 ax.XTick = 1:numel(levels);
                 ax.XTickLabel = cellstr(levels);
             else
-                ax.XLim = schema.Bounds(across, :);
+                % A white band around the region: a ring in a corner stays whole
+                % and clear of the axis numbers and the button.
+                bounds = schema.Bounds(across, :);
+                ax.XLim = bounds + 0.04*diff(bounds)*[-1 1];
             end
             if isLine
                 ax.YLabel.String = "Predicted " + label;
@@ -3563,7 +3722,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             else
                 up = find(schema.Names == state.Axes(2), 1);
                 ax.YLabel.String = factorLabel(schema, up);
-                ax.YLim = schema.Bounds(up, :);
+                bounds = schema.Bounds(up, :);
+                ax.YLim = bounds + 0.04*diff(bounds)*[-1 1];
             end
         end
 
@@ -3576,7 +3736,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if isChance
                 heading = "Chance to meet every limit";
             elseif limited && (kind == "plane" || kind == "triangle")
-                heading = "Where the limits are met";
+                heading = "Where the predictions meet the limits";
                 if isInterval
                     heading = "Where the range of a new run stays inside";
                 end
@@ -3585,24 +3745,20 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % nothing is lost where many of them do not fit.
             parts = strings(1, 0);
             if isChance
-                note = "Assumes the scatter of one response is independent of the others";
+                note = "Assumes independent scatter";
                 if isscalar(obj.ResponseNames)
                     note = "From the scatter of your runs";
                 elseif obj.chanceNow().Result.Joint
-                    note = "Scatter of the responses taken together, as in your runs";
+                    note = "Responses vary together as in runs";
                 end
                 parts(end+1) = note;
             elseif all(state.Goals == "none")
-                parts(end+1) = "Give a goal or a limit to see where it is met.";
+                parts(end+1) = "Set a goal or limit to see its area";
             elseif limited && ~isempty(region)
                 if isnan(region.SliceShare)
                     parts(end+1) = "No setting on this map can be run";
                 else
-                    words = "Prediction inside: ";
-                    if isInterval
-                        words = "Range inside: ";
-                    end
-                    parts(end+1) = words + percentText(region.SliceShare) + " of this map";
+                    parts(end+1) = "In full colour: " + percentText(region.SliceShare) + " of this map";
                 end
                 share = obj.View.Region.RegionShare;
                 if ~isnan(share)
@@ -3650,7 +3806,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             terms = entry.Analysis.Coefficients;
             isBlend = height(entry.Analysis.Blending) > 0;
             if isBlend
-                terms = entry.Analysis.Blending;
+                terms = asBends(entry.Analysis.Blending, obj.Data.Schema);
             else
                 terms = terms(terms.Term ~= "Intercept", :);
             end
@@ -3683,11 +3839,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             labels = strings(1, 0);
             if any(isClear)
                 handles(end+1) = g.Clear;
-                labels(end+1) = "Range excludes 0";
+                labels(end+1) = "95 % range excludes 0";
             end
             if any(isUnclear)
                 handles(end+1) = g.Unclear;
-                labels(end+1) = "Range includes 0";
+                labels(end+1) = "95 % range includes 0";
                 if ~entry.HasError
                     labels(end) = "Estimate, no range";
                 end
@@ -3699,18 +3855,24 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.showOwnPlot(ax, g, true);
             obj.Graphics.Effects.Legend = placedLegend(g.Legend, ax, handles, labels);
             ax.YTick = y;
-            ax.YTickLabel = cellstr(terms.Term);
+            ax.YTickLabel = cellstr(termText(terms.Term));
             ax.YLim = [0.4, count + 0.6];
             ax.XLim = paddedLimits([terms.Estimate; terms.Lower; terms.Upper; 0]);
             unit = "";
             if obj.Data.Units(r) ~= ""
                 unit = " in " + obj.Data.Units(r);
             end
+            schema = obj.Data.Schema;
+            parts = strings(1, 0);
             if isBlend
-                parts = "The pure parts" + unit + " and the bend for each pair";
+                words = "Prediction or bend";
+                parts = ["Pure part: its prediction" + unit, "Pair: bend at half and half"];
             else
-                parts = "Change" + unit + " from the centre to high";
-                schema = obj.Data.Schema;
+                words = "Difference";
+                if any(schema.Types ~= "categorical")
+                    words = "Change from centre to high";
+                    parts = "Low to high: double, not for squares";
+                end
                 for f = find(schema.Types == "categorical")
                     parts(end+1) = schema.Names(f) + " compared with " + schema.Levels{f}(1); %#ok<AGROW>
                 end
@@ -3719,13 +3881,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 parts(end+1) = count + " of " + total + " terms";
             end
             if ~entry.HasRange
-                parts(end+1) = "No runs are left to judge the scatter";
+                parts(end+1) = "No runs left to judge the scatter";
             elseif ~entry.HasError
                 parts(end+1) = "The model fits these runs exactly: no scatter to judge";
             end
             obj.Headers.Effects.setInfo(strjoin(parts, " · "));
             ax.XLabel.Interpreter = 'none';
-            ax.XLabel.String = "Effect" + unitText(obj.Data.Units(r));
+            ax.XLabel.String = words + unitText(obj.Data.Units(r));
             set(ax.YAxis, 'FontSize', T.StatusFontSize);
         end
 
@@ -3775,7 +3937,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     sprintf("%.3g", runs);
             else
                 info = "R² " + shortNumber(statistics.R2) + " · predicted R² " + shortNumber(statistics.PredictedR2);
-                if statistics.PredictedR2 < statistics.R2 - 0.2
+                if ~entry.HasRange
+                    info = "R² 1 says nothing: no runs to spare";
+                    color = T.Warning;
+                elseif statistics.PredictedR2 < statistics.R2 - 0.2
                     info = info + " · new runs are predicted less well";
                     color = T.Warning;
                 end
@@ -3901,8 +4066,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
                 cells = cell(height(terms), 4);
                 for k = 1:height(terms)
-                    cells(k, :) = {char(terms.Term(k)), char(shortNumber(terms.Estimate(k))), ...
-                        char(probabilityText(terms.pValue(k))), rangeText(terms, k)};
+                    cells(k, :) = {tableTerm(terms.Term(k)), char(shortNumber(terms.Estimate(k))), ...
+                        rangeText(terms, k), char(probabilityText(terms.pValue(k)))};
                 end
                 out = zeros(0, 1);
                 right = 2:4;
@@ -3912,10 +4077,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 for k = 1:numel(list.Names)
                     at = find(terms.Term == list.Names(k), 1);
                     if ~list.Kept(k) || isempty(at)
-                        cells(k, :) = {char(list.Names(k)), false, '', '', '', ''};
+                        cells(k, :) = {tableTerm(list.Names(k)), false, '', '', '', ''};
                     else
-                        cells(k, :) = {char(list.Names(k)), true, char(shortNumber(terms.Estimate(at))), ...
-                            char(probabilityText(terms.pValue(at))), rangeText(terms, at), ...
+                        cells(k, :) = {tableTerm(list.Names(k)), true, char(shortNumber(terms.Estimate(at))), ...
+                            rangeText(terms, at), char(probabilityText(terms.pValue(at))), ...
                             char(blankNumber(terms.VIF(at), "%.3g"))};
                     end
                 end
@@ -3940,7 +4105,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if anova.RowType(k) == "lack-of-fit" && isnan(anova.pValue(k))
                     probability = "no check";
                 end
-                cells(k, :) = {char(anova.Source(k)), char(df), char(blankNumber(anova.MeanSq(k), "%.4g")), ...
+                cells(k, :) = {tableTerm(anova.Source(k)), char(df), char(blankNumber(anova.MeanSq(k), "%.4g")), ...
                     char(blankNumber(anova.F(k), "%.4g")), char(probability)};
             end
             uit = obj.UI.Anova;
@@ -3990,6 +4155,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             first.Axes.XLabel.Interpreter = 'none';
             first.Axes.XLabel.String = "Predicted " + responseLabels(obj.ResponseNames(r), obj.Data.Units(r));
+            first.holdLegend(true);                  % each legend is placed once
+            second.holdLegend(true);
             first.setPoints(entry.Model.FittedResponse, residual, cohort, ids);
             first.setInfo("No pattern should be left around 0");
 
@@ -4017,7 +4184,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     second.setTitle("Residual in run order");
                     second.Axes.XLabel.String = "Run order";
                 end
-                second.setInfo("A drift would show as a slope or a wave");
+                second.setInfo("A drift shows as a slope or a wave");
                 second.setZeroLines(true, "y");
             end
             second.setPoints(x, residual, cohort, ids);
@@ -4025,6 +4192,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             second.resetView();
             obj.markRun(first, entry);
             obj.markRun(second, entry);
+            first.holdLegend(false);
+            second.holdLegend(false);
         end
 
         function drawConfirmation(obj)
@@ -4097,7 +4266,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             set(g.Mean, 'XData', orNaN(meanX), 'YData', orNaN(meanY));
             set(g.Outside, 'XData', orNaN(outX), 'YData', orNaN(outY));
             handles = [g.Range, g.Runs];
-            labels = ["Range for the mean of the new runs", "New run"];
+            labels = ["95 % range for the mean of the new runs", "New run"];
             if ~isempty(meanX)
                 handles(end+1) = g.Mean;
                 labels(end+1) = "Their mean, inside";
@@ -4528,14 +4697,15 @@ function kind = mapKind(region)
     end
 end
 
-function [colors, limits] = mapColors(values, feasible, met, isChance)
+function [colors, limits] = mapColors(values, feasible, met, isChance, fitted)
     % True colours of the map: viridis, mixed 62 % with white where a limit is
-    % not met.
+    % not met. The scale holds the predictions at the runs (FITTED) as well, so
+    % that it stays nearly the same while a slider moves.
     map = patworks.plotting.internal.colorMap('viridis');
     number = size(map, 1);
     limits = [0 100];
     if ~isChance
-        shown = values(feasible);
+        shown = [reshape(values(feasible), [], 1); fitted(:)];
         limits = [0 1];
         if ~isempty(shown)
             limits = [min(shown), max(shown)];
@@ -4650,6 +4820,17 @@ function handle = promptText(ax, tag)
         'PickableParts', 'none', 'Tag', tag);
 end
 
+function terms = asBends(terms, schema)
+    % A pair of parts as its bend at half and half: a quarter of its coefficient.
+    parts = schema.Names(schema.Types == "mixture");
+    values = ["Estimate" "Lower" "Upper"];
+    for k = 1:height(terms)
+        if nnz(ismember(split(terms.Term(k), ":"), parts)) == 2
+            terms{k, values} = terms{k, values}/4;
+        end
+    end
+end
+
 function placeTerms(points, ranges, terms, y, rows)
     % Points of the terms ROWS and their ranges, as one line with gaps.
     if ~any(rows)
@@ -4662,13 +4843,17 @@ function placeTerms(points, ranges, terms, y, rows)
     set(ranges, 'XData', x(:), 'YData', y(:));
 end
 
-function lgd = placedLegend(lgd, ax, handles, labels, numColumns)
+function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     % The legend of an own plot, made once and then changed in place. It lies
     % below the plot, because inside it would hide a part of the map; its
     % number of entries and columns must not change while a slider moves.
+    % SAMPLEWIDTH: a dashed line needs more than the 14 pixels of a dot.
     S = patworks.plotting.Style;
     if nargin < 5
         numColumns = 2;
+    end
+    if nargin < 6
+        sampleWidth = 14;
     end
     for k = 1:numel(handles)
         handles(k).DisplayName = labels(k);
@@ -4677,7 +4862,7 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns)
         lgd = legend(ax, handles, cellstr(labels), 'Location', 'southoutside', 'Orientation', 'horizontal', ...
             'NumColumns', numColumns, 'Box', 'off', 'AutoUpdate', 'off', 'Interpreter', 'none', ...
             'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1);
-        lgd.ItemTokenSize = [14 10];
+        lgd.ItemTokenSize = [sampleWidth 10];
         lgd.Layout.Tile = 'south';
         return
     end
@@ -4740,6 +4925,20 @@ function words = modelTitle(names)
     words = texts(at);
 end
 
+function text = termText(term)
+    % A model term in plain signs, as in Experiment: "Temperature × pH", "pH²".
+    text = replace(replace(string(term), ":", " × "), "^2", "²");
+end
+
+function text = tableTerm(term)
+    % The same for a table cell, without the spaces: the column is narrow.
+    text = string(term);
+    if contains(text, [":" "^"])
+        text = erase(termText(text), " ");
+    end
+    text = char(text);
+end
+
 function text = crossText(names, near)
     % The ranges that cross a limit. NEAR: those whose prediction is at the
     % limit, so that about every second run misses it.
@@ -4763,8 +4962,13 @@ function text = scoreText(best, names)
     % What the search reached, in words that hold when Desirability is NaN
     % and when it leaves out a response.
     if ~isnan(best.Desirability)
-        text = "Desirability " + shortNumber(best.Desirability) + " (1 = every goal reached).";
         left = names(ismember(best.Goals, ["maximize" "minimize" "target"]) & all(isnan(best.ScaleEnds), 2).');
+        rated = find(~any(isnan(best.ScaleEnds), 2)).';
+        if isempty(left) && isscalar(rated) && ismember(best.Goals(rated), ["maximize" "minimize"])
+            text = wayText(best, names, rated);
+            return
+        end
+        text = "Desirability " + shortNumber(best.Desirability) + " (1 = every goal reached).";
         if ~isempty(left)
             verb = " does not change inside its limits and is left out.";
             if numel(left) > 1
@@ -4782,10 +4986,27 @@ function text = scoreText(best, names)
     end
 end
 
-function [text, amber] = misfitText(entry)
+function text = wayText(best, names, r)
+    % The desirability of one response R that should be high or low: how far
+    % it is from the poor end of its scale to the good one.
+    ends = best.ScaleEnds(r, :);
+    word = "highest";
+    if best.Goals(r) == "minimize"
+        ends = flip(ends);
+        word = "lowest";
+    end
+    last = "the " + word + " value the model predicts anywhere";
+    if abs(ends(2) - best.BestAlone(r)) > 1e-6*abs(diff(ends))
+        last = "its limit";
+    end
+    text = names(r) + " is " + percentText(best.Desirability) + " of the way from " + ...
+        shortNumber(ends(1)) + " to " + shortNumber(ends(2)) + ", " + last + ".";
+end
+
+function [text, isMisfit] = misfitText(entry)
     % What the repeated runs say about the model.
     text = "";
-    amber = false;
+    isMisfit = false;
     if entry.IsMixed || entry.IsConstant
         return
     end
@@ -4797,12 +5018,13 @@ function [text, amber] = misfitText(entry)
     end
     if p < 0.05
         text = "The model misses something (p " + probabilityWords(p) + ").";
-        amber = true;
+        isMisfit = true;
         return
     end
     text = "No sign of misfit (p " + probabilityWords(p) + ")";
     if numRepeats < 5
-        text = text + ", on only " + plural(numRepeats, "repeated run");
+        text = text + ", but the repeated runs leave only " + plural(numRepeats, "degree") + ...
+            " of freedom to check it";
     end
     if entry.Model.ErrorStructure.Type == "fixed-blocks"
         text = text + ", counted across the blocks";
@@ -4950,6 +5172,11 @@ function text = modelCode(spec)
     else
         text = "Terms=" + numericCode(spec);
     end
+end
+
+function key = fitKey(r, spec, grouped)
+    % The key of a fit in Fits: response, terms, and groups accounted for.
+    key = char(r + "|" + specKey(spec) + "|" + grouped);
 end
 
 function key = specKey(spec)

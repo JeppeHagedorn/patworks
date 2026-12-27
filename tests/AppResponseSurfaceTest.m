@@ -22,6 +22,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'Graphics'})
         function exampleMatchesIndependentReference(testCase)
             app = testCase.launch();
+            testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'The map opens through the best setting.');
+            testCase.verifyEqual(string(control(app, 'ShowBest').Enable), "off", 'It is shown already.');
+            app.setSlice("Time", 35);
+            testCase.verifyEqual(string(control(app, 'ShowBest').Enable), "on");
             expected = testCase.Reference.Example;
             r = app.result();
             testCase.verifyEqual(string(app.Figure.Name), "PATworks | Response surface");
@@ -43,7 +47,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Region.RegionShare, testCase.Reference.Goals.RegionShare, AbsTol=0.01);
             testCase.verifyEqual(r.Region.SliceShare, testCase.Reference.Goals.SliceShare, AbsTol=1e-8);
             testCase.verifySubstring(app.Headers.Map.Info, " · at Time 35 min");
-            testCase.verifySubstring(app.Headers.Map.Info, "Prediction inside: 22 % of this map");
+            testCase.verifySubstring(app.Headers.Map.Info, "In full colour: 22 % of this map");
             testCase.verifySubstring(app.Headers.Map.Info, ...
                 sprintf('%.0f %% of all allowed settings', 100*r.Region.RegionShare));
         end
@@ -55,7 +59,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Goals.Goal, ["none"; "none"]);
             testCase.verifyEmpty(r.Best);
             testCase.verifyEmpty(shown(app, 'LimitContour'), 'No coral line without a limit.');
-            testCase.verifySubstring(app.Headers.Map.Info, "Give a goal or a limit to see where it is met.");
+            testCase.verifySubstring(app.Headers.Map.Info, "Set a goal or limit to see its area");
             testCase.verifySubstring(string(control(app, 'BestNote').Text), "Set a goal for at least one response");
             testCase.verifyEqual(string(control(app, 'ShowBest').Enable), "off");
             testCase.verifyEqual(string(control(app, 'KeepInside').Enable), "off");
@@ -71,11 +75,13 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Goals.Low(1), 85.5);
             testCase.verifyNotEmpty(app.result().Best);
             testCase.verifyNumElements(shown(app, 'LimitContour'), 1);
+            testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'The map follows to the best setting.');
             testCase.change(app, 'LimitLow', 'high');
             testCase.verifyTrue(startsWith(app.Status, "Not applied"), app.Status);
             testCase.verifyEqual(string(control(app, 'LimitLow').Value), "85.5");
             testCase.change(app, 'LimitLow', '');
             testCase.verifyEqual(app.Goals.Goal, ["none"; "none"]);
+            testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'And back to the middle.');
             testCase.change(app, 'Goal', 'maximize');
             testCase.verifyEqual(app.Goals.Goal, ["maximize"; "none"]);
             testCase.verifyEqual(app.result().Best.Predicted(1), ...
@@ -95,6 +101,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             example = patworks.app.internal.exampleExperiment();
             app = testCase.launch(example.Plan, example.Results, Limits=example.Limits, ...
                 ConstraintFcn=@(runs) runs.Temperature + 5*runs.pH <= 104.9);
+            app.setSlice("Time", 35);
             app.colorBy("chance");
             r = app.result();
             testCase.verifyTrue(r.Chance.Joint);
@@ -107,13 +114,13 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             surface = control(app, 'MapSurface');
             allowed = surface.XData + 5*surface.YData <= 104.9;
             testCase.verifyEqual(isnan(surface.ZData), ~allowed, 'Settings that cannot be run have no colour.');
-            testCase.verifySubstring(app.Headers.Map.Info, "Scatter of the responses taken together");
+            testCase.verifySubstring(app.Headers.Map.Info, "Responses vary together as in runs");
             testCase.verifyEqual(runScript(app.generateCode(), plan=example.Plan, results=example.Results), ...
                 decisions(r));
 
             app.setTerm("Yield", "Temperature:pH", false);
             testCase.verifyFalse(app.result().Chance.Joint);
-            testCase.verifySubstring(app.Headers.Map.Info, "independent of the others");
+            testCase.verifySubstring(app.Headers.Map.Info, "Assumes independent scatter");
             testCase.verifyEqual(runScript(app.generateCode(), plan=example.Plan, results=example.Results), ...
                 decisions(app.result()));
             % Without a limit there is no chance: the map shows a response again.
@@ -126,6 +133,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
 
         function goalsAndMap(testCase)
             app = testCase.launch();
+            app.setSlice("Time", 35);
             r = app.result();
             lines = shown(app, 'LimitContour');
             testCase.assertNumElements(lines, 2);
@@ -142,6 +150,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             end
             names = string(lines(1).Parent.Legend.String);
             testCase.verifyTrue(all(ismember(["Yield at least 85 %" "Impurity at most 1.3 %"], names)));
+            testCase.verifyTrue(any(startsWith(names, "Best: at Time ")), 'The ring says where its setting lies.');
+            ring = control(app, 'MapSetting');
+            testCase.verifyEqual(ring.LineWidth, 1);
+            testCase.verifyEqual(control(app, 'MapSettingRim').XData, ring.XData);
 
             app.clickMap(60.4, 6.52);
             testCase.verifyEqual(app.Proposal.Time, 35);
@@ -156,6 +168,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             press(control(app, 'ShowBest'));
             testCase.verifyEqual(app.Setting, r.Best.Setting);
             testCase.verifyEqual(app.Slice.Time, r.Best.Setting.Time);
+            testCase.verifyEqual(ring.LineWidth, 2.2);
             app.clickMap(200, 6);
             testCase.verifySubstring(app.Status, "outside the region");
 
@@ -209,7 +222,18 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(string(note.Text), "crosses"), string(note.Text));
             testCase.verifyEqual(string(button.Text), "Keep only the prediction inside");
             testCase.verifyEqual(app.Headers.Map.Title, "Where the range of a new run stays inside");
-            testCase.verifySubstring(app.Headers.Map.Info, "Range inside: ");
+            testCase.verifySubstring(app.Headers.Map.Info, "In full colour: ");
+            testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'The map follows to the new best setting.');
+            % The lines bound the full colour: there the range ends at the limit.
+            lines = shown(app, 'LimitContour');
+            edge = lines([lines.UserData] == 1.3);
+            testCase.assertNumElements(edge, 1);
+            known = ~isnan(edge.XData);
+            testCase.assertTrue(any(known));
+            settings = table(edge.XData(known).', edge.YData(known).', ...
+                repmat(app.Slice.Time, nnz(known), 1), VariableNames=["Temperature" "pH" "Time"]);
+            [~, ~, upper] = r.Models{2}.predict(settings, Interval="prediction");
+            testCase.verifyEqual(upper, repmat(1.3, nnz(known), 1), AbsTol=0.01);
             % An own setting inside the limits whose range is not.
             app.useSetting(struct('Temperature', 60, 'pH', 6.5, 'Time', 40));
             testCase.verifyTrue(startsWith(string(note.Text), ...
@@ -295,10 +319,12 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             % The boxes of the table do the same; a refused one is drawn back.
             app.showPage("model");
             boxes = control(app, 'Coefficients');
-            row = find(strcmp(boxes.Data(:, 1), 'Temperature:pH'));
+            row = find(strcmp(boxes.Data(:, 1), 'Temperature×pH'));
+            testCase.assertNumElements(row, 1);
             testCase.verifyFalse(boxes.Data{row, 2});
             testCase.verifySubstring(notes(app), ...
                 "Terms were chosen after seeing the data");
+            testCase.verifySubstring(notes(app), "open this window with WholePlots or Blocks.");
             boxes.CellEditCallback(boxes, struct('Indices', [row 2], 'NewData', true));
             testCase.verifyTrue(boxes.Data{row, 2});
             testCase.verifyEqual(string(control(app, 'Model').Value), "quadratic");
@@ -316,7 +342,12 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             y = [52.1; 61.4; 57.9; 60.2; 66.3; 67.0];
             app = testCase.launch(schema, runs, y, Model="quadratic", ResponseNames="Yield", ...
                 Goals="maximize", Limits=[60 Inf]);
-            testCase.verifySubstring(app.Headers.Effects.Info, "No runs are left to judge the scatter");
+            testCase.verifySubstring(app.Headers.Effects.Info, "No runs left to judge the scatter");
+            testCase.verifySubstring(app.Views.Fit.InfoString, "says nothing");
+            note = control(app, 'BestNote');
+            testCase.verifyTrue(startsWith(string(note.Text), "No runs are left to judge the scatter"), ...
+                string(note.Text));
+            testCase.verifyEqual(note.FontColor, patworks.app.internal.AppTheme.Warning);
             testCase.verifyEqual(string(control(app, 'KeepInside').Enable), "off");
             testCase.verifyError(@() app.setRequire("interval"), 'patworks:app:NotAvailable');
             testCase.verifyError(@() app.colorBy("chance"), 'patworks:app:NotAvailable');
@@ -381,7 +412,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyWarningFree(@() app.colorBy("chance"));
             r = app.result();
             testCase.verifyFalse(r.Chance.Joint);
-            testCase.verifySubstring(app.Headers.Map.Info, "independent of the others");
+            testCase.verifySubstring(app.Headers.Map.Info, "Assumes independent scatter");
             testCase.verifyEqual(runScript(app.generateCode(), factors=schema, runs=runs, y=y), decisions(r));
         end
 
@@ -417,7 +448,10 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
 
         function plannedWholePlots(testCase)
             factors = twoFactors([0 0]);
-            plots = repelem((1:8).', 2);
+            % Standard order changes Temperature with every run, so a whole plot
+            % holds two runs that are two rows apart: 1 2 1 2 3 4 3 4 ...
+            plots = reshape(1:8, 2, 4);
+            plots = reshape(plots([1 2 1 2], :), [], 1);
             plan = patworks.doe.design(factors, Replicates=4, Model="interactions", ...
                 HardToChange="Temperature", WholePlots=plots);
             shift = [0.9; -0.8; -1.1; 0.7; 0.4; 0.3; -0.6; 0.2];
@@ -505,6 +539,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.change(app, 'Slice:Catalyst', 'C');
             testCase.verifyEqual(app.Slice.Catalyst, "C");
             testCase.verifyError(@() app.setSlice("Catalyst", "D"), 'patworks:app:OptionValue');
+            testCase.verifySubstring(app.Headers.Effects.Info, "Low to high: double, not for squares");
             testCase.verifySubstring(app.Headers.Effects.Info, "Catalyst compared with A");
             testCase.verifyEqual(runScript(app.generateCode(), factors=schema, runs=runs, y=y), ...
                 decisions(app.result()));
@@ -518,6 +553,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             dots = testCase.launch(schema, runs, y, Model="linear", Goals="maximize");
             testCase.verifyEmpty(dots.result().Region);
             testCase.verifyEqual(control(dots, 'MapMean').XData, 1:3);
+            testCase.verifyEqual(string(dots.Axes.Effects.XLabel.String), "Difference");
             testCase.verifyEqual(dots.Setting.Catalyst, "B");
             testCase.verifyEqual(runScript(dots.generateCode(), factors=schema, runs=runs, y=y), ...
                 decisions(dots.result()));
@@ -539,6 +575,22 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEmpty(fieldnames(app.Slice));
             corners = shown(app, 'TriangleCorner');
             testCase.verifyEqual(sort(string({corners.String})), sort(schema.Names));
+            % Lines of equal share; every end lies on a side of the triangle.
+            lines = shown(app, 'MapShares');
+            testCase.assertNumElements(lines, 1);
+            third = lines.YData/(sqrt(3)/2);
+            second = lines.XData - third/2;
+            shares = [1 - second - third; second; third];
+            shares = shares(:, ~isnan(lines.XData));
+            testCase.assertSize(shares, [3 24]);
+            testCase.verifyEqual(min(shares), zeros(1, 24), AbsTol=1e-12);
+            testCase.verifyEqual(5*shares, round(5*shares), AbsTol=1e-12);
+            testCase.verifyEqual(string(app.Axes.Map.XGrid), "off");
+            % A pair is drawn as its bend at half and half.
+            blending = app.result().Analysis{1}.Blending;
+            pair = blending.Estimate(blending.Term == "Water:Ethanol");
+            dots = [control(app, 'EffectClear').XData, control(app, 'EffectUnclear').XData];
+            testCase.verifyLessThan(min(abs(dots - pair/4)), 1e-12);
             app.clickMap(0.5, sqrt(3)/6);
             testCase.assertNotEmpty(app.Proposal);
             parts = app.Proposal{1, :};
@@ -554,6 +606,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.setModel(1, "interactions"), 'patworks:app:NotAvailable');
             app.showPage("model");
             terms = string(control(app, 'Coefficients').Data(:, 1));
+            testCase.verifyTrue(ismember("Water×Ethanol", terms));
             testCase.verifyTrue(all(ismember(schema.Names, terms)));
 
             % Two parts across and up: the third takes the remainder.
@@ -667,7 +720,15 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(string(verdict.Text), "Impurity lies outside its range"), ...
                 string(verdict.Text));
             testCase.verifyEqual(verdict.FontColor, patworks.app.internal.AppTheme.Error);
+            testCase.verifySubstring(string(verdict.Text), "in about 10 of 100 confirmations");
             testCase.verifyEqual(control(app, 'ConfirmOutside').YData, 2);
+
+            % Inside its range and still not good enough.
+            app.setConfirmation([88.1 1.36; 89.2 1.34; 88.7 1.35]);
+            testCase.verifyTrue(all(app.result().Confirmation.Inside));
+            testCase.verifySubstring(string(verdict.Text), "misses its limit (at most 1.3 %)");
+            testCase.verifyFalse(contains(string(verdict.Text), "Confirmed"), string(verdict.Text));
+            testCase.verifyEqual(verdict.FontColor, patworks.app.internal.AppTheme.Error);
             testCase.verifyError(@() app.setConfirmation([1 2 3]), 'patworks:app:ResponseValues');
             press(control(app, 'SaveSheet'));
             testCase.verifySubstring(app.Status, "saveConfirmationSheet(app, file)");
@@ -675,6 +736,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
 
         function sliceIsFast(testCase)
             app = testCase.launch();
+            app.setSlice("Time", 35);
+            scale = app.Axes.Map.CLim;
             before = app.Counters;
             colors = control(app, 'MapSurface').CData;
             entries = numel(app.Axes.Map.Legend.String);
@@ -686,6 +749,12 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                 testCase.verifyEqual(during.(name), before.(name), name);
             end
             testCase.verifyNotEqual(control(app, 'MapSurface').CData, colors);
+            % The scale holds the predictions at all runs, so it hardly moves.
+            fitted = app.result().Models{1}.FittedResponse;
+            for limits = {scale, app.Axes.Map.CLim}
+                testCase.verifyLessThanOrEqual(limits{1}(1), min(fitted));
+                testCase.verifyGreaterThanOrEqual(limits{1}(2), max(fitted));
+            end
             testCase.verifyNumElements(app.Axes.Map.Legend.String, entries, 'The map keeps its size.');
             testCase.verifyEqual(control(app, 'Slice:Time').Value, 50);
             testCase.verifyEqual(app.Slice.Time, 35, 'Nothing is decided before the slider is let go.');
@@ -786,6 +855,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             % Every fixed column holds its bold header (12 px or less), and no
             % line above a plot is cut on any page.
             app = testCase.launch();
+            for page = ["model" "confirm" "goals"]      % filled when first shown
+                app.showPage(page);
+            end
             for tag = ["BestTable" "Coefficients" "Anova"]
                 shownTable = control(app, tag);
                 for k = find(cellfun(@isnumeric, shownTable.ColumnWidth))
@@ -961,9 +1033,9 @@ end
 function width = boldWidth(text)
     % Width in pixels of TEXT in 12 px Helvetica Bold, from its published
     % character widths.
-    letters = 'DEFIKLMNRSTVaegilmnpqrstuw .';
+    letters = 'DEFIKLMNRSTVaegilmnpqrstuw .95%';
     units = [722 667 611 278 722 611 833 722 722 667 611 667 556 556 611 278 ...
-        278 889 611 611 611 389 556 333 611 778 278 278];
+        278 889 611 611 611 389 556 333 611 778 278 278 556 556 889];
     [known, at] = ismember(char(text), letters);
     assert(all(known), "Add the character widths of " + text);
     width = 12*sum(units(at))/1000;
