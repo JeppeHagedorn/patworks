@@ -1,4 +1,4 @@
-function destination=exportPlan(plan,filename)
+function destination=exportPlan(plan,filename,options)
     %exportPlan - Write a plan to a new CSV run sheet or a JSON record
     %   FILE = patworks.doe.exportPlan(PLAN, FILENAME) writes the run sheet
     %   (planRunSheet) to a .csv file, or the full plan record (factors,
@@ -10,6 +10,12 @@ function destination=exportPlan(plan,filename)
     %   Inputs:
     %       PLAN     - struct from patworks.doe.design
     %       FILENAME - new file ending in .csv or .json
+    %
+    %   Options:
+    %       ResponseNames - names of the results to be measured. The .csv file
+    %                       gets one empty column for each, after the factors,
+    %                       to fill in at the instrument. Not for .json
+    %                       (default none)
     %
     %   Notes:
     %       Existing files are never overwritten (error), and the parent folder
@@ -32,6 +38,7 @@ function destination=exportPlan(plan,filename)
     arguments
         plan (1,1) struct
         filename {mustBeTextScalar}
+        options.ResponseNames {mustBeText} = strings(1,0)
     end
     destination=string(filename);
     if strlength(destination)==0 || isfile(destination) || isfolder(destination)
@@ -42,10 +49,16 @@ function destination=exportPlan(plan,filename)
         error('patworks:doe:ExportFolder','The export parent folder must exist.');
     end
     sheet=patworks.doe.planRunSheet(plan);
+    responses=resultColumns(options.ResponseNames,sheet);
     switch lower(extension)
         case ".csv"
+            for name=responses, sheet.(name)=strings(height(sheet),1); end
             writetable(sheet,destination,'Encoding','UTF-8');
         case ".json"
+            if ~isempty(responses)
+                error('patworks:doe:ResultColumns', ...
+                    'ResponseNames adds columns to a .csv run sheet; a .json record has none.');
+            end
             provenance=plan.Provenance;
             if isfield(provenance,'Confounding') && istable(provenance.Confounding)
                 provenance.Confounding=num2cell(table2struct(provenance.Confounding));
@@ -75,5 +88,31 @@ function destination=exportPlan(plan,filename)
             fprintf(file,'%s\n',encoded);
         otherwise
             error('patworks:doe:ExportFormat','Use a .csv or .json destination.');
+    end
+end
+
+function names=resultColumns(names,sheet)
+    % Names that can be columns of the run sheet, as a row.
+    if ischar(names) && isempty(names), names=strings(1,0); end
+    names=string(names);
+    if ~isempty(names) && ~isvector(names)
+        error('patworks:doe:ResultColumns','ResponseNames must be a list of names.');
+    end
+    names=reshape(names,1,[]);
+    if any(ismissing(names) | strlength(strtrim(names))==0)
+        error('patworks:doe:ResultColumns','Give every result column a name.');
+    end
+    % A table keeps these words for itself.
+    taken=[string(sheet.Properties.VariableNames),"Properties","RowNames", ...
+        "VariableNames","Row","Variables",":"];
+    [~,first]=unique(names);
+    used=names(ismember(names,taken)); repeated=names(setdiff(1:numel(names),first));
+    if ~isempty(used)
+        error('patworks:doe:ResultColumns', ...
+            'The run sheet cannot take a result column with the name "%s".',used(1));
+    elseif ~isempty(repeated)
+        error('patworks:doe:ResultColumns','The result name "%s" is given twice.',repeated(1));
+    elseif any(strlength(names)>namelengthmax)
+        error('patworks:doe:ResultColumns','A result name has at most %d characters.',namelengthmax);
     end
 end
