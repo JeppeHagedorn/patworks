@@ -2073,8 +2073,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 scores = reshape(results{k}.FoldScores, 1, []);
                 dotsX = [dotsX, scores]; %#ok<AGROW>
                 % Each fold a little lower than the one before: two folds of
-                % one value are two dots.
-                dotsY = [dotsY, k + linspace(-0.15, 0.15, numel(scores))]; %#ok<AGROW>
+                % one value are two dots; a single fold is in the middle.
+                step = 0.3 / max(numel(scores) - 1, 1);
+                dotsY = [dotsY, k + step * ((1:numel(scores)) - (numel(scores) + 1) / 2)]; %#ok<AGROW>
                 pooled(k) = results{k}.Score;
             end
             set(obj.Plots.FoldDots, 'XData', dotsX, 'YData', dotsY);

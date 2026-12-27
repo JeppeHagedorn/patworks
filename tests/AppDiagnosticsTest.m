@@ -888,7 +888,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Map.Y, info.ReducedQ(:, 1), AbsTol=1e-12);
             testCase.verifySubstring(app.Available.williams, "SIMCA");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=simca, data=d));
-            % A sample that no class accepts reads "None" in the table, not an empty cell.
+            % A sample that no class, or more than one, accepts reads "None" in the table, not an empty cell.
             shown = control(app, 'SampleTable').Data;
             predicted = string(predict(simca, d));
             testCase.assertTrue(any(predicted == ""));

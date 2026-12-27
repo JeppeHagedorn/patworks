@@ -5733,8 +5733,9 @@ function value = spec(name, kind, limits, choices)
 end
 
 function text = classText(label)
-    % A predicted class in words: "None" for a sample no class accepts (SIMCA,
-    % a strict rule), as in the confusion matrix of Classification.
+    % A predicted class in words: "None" for a sample without one class of its
+    % own (SIMCA, a strict rule: no class accepts it, or more than one does),
+    % as in the confusion matrix of Classification.
     text = string(label);
     text(ismissing(text) | text == "") = "None";
 end

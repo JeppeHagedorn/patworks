@@ -863,6 +863,9 @@ classdef ScatterView < handle
             for k = 1:numel(named)
                 name = obj.Names(named(k));
                 at = [u(named(k)), v(named(k))];
+                if ~all(isfinite(at))
+                    continue   % a point that the axes do not show
+                end
                 width = (8 + 5.5 * strlength(name)) / 250;
                 lowest = Inf;
                 for side = 1:4   % right above, left above, right below, left below
@@ -887,9 +890,6 @@ classdef ScatterView < handle
                         box = [across, up];
                         best = [right, above];
                     end
-                end
-                if ~isfinite(lowest)
-                    continue   % a point that the axes do not show
                 end
                 taken(end+1, :) = box; %#ok<AGROW> at most MaxLabels
                 place = {'left', 'bottom', "   " + name};
