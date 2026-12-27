@@ -189,6 +189,7 @@ classdef ScatterView < handle
         LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
         LegendStale (1,1) logical = false  % A change waits for the release
         Headroom = zeros(1, 0)             % Y limits set to make room for the legend (empty: none)
+        HeadroomStale (1,1) logical = false   % Points redrawn during a zoom: Headroom is older
         LogTicks (1,2) logical = false     % The ticks of X and Y are those of logTicks
         BrushBox = []
         Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
@@ -1001,7 +1002,12 @@ classdef ScatterView < handle
                 return
             end
             box = obj.LegendBox;
+            stale = obj.HeadroomStale;
             obj.makeHeadroom(box, redraw);
+            if stale && ~obj.HeadroomStale
+                % The view MATLAB stored at the zoom is that of older points.
+                patworks.app.internal.rememberView(obj.Axes);
+            end
             names = ["northeast", "northwest", "southeast", "southwest"];
             [u, v] = obj.axesShares(obj.Axes.YLim);
             covered = coveredCorners(u, v, box);   % all four: the one with the fewest samples
@@ -1012,23 +1018,33 @@ classdef ScatterView < handle
             % Room above the data when each corner holds a sample. The y
             % limits are then fixed (Headroom), and automatic again before
             % the next choice after a redraw. Limits that differ from them
-            % are the user's zoom and stay.
+            % are the user's zoom and stay; Headroom is kept meanwhile,
+            % because Restore View brings its limits back as fixed limits.
             ax = obj.Axes;
             if ~isempty(obj.Headroom)
-                if strcmp(ax.YLimMode, 'auto') || ~isequal(ax.YLim, obj.Headroom)
-                    obj.Headroom = zeros(1, 0);   % reset, or zoomed
-                elseif redraw
-                    obj.Headroom = zeros(1, 0);
+                if ~strcmp(ax.YLimMode, 'auto')
+                    if ~isequal(ax.YLim, obj.Headroom)
+                        obj.HeadroomStale = obj.HeadroomStale || redraw;
+                        return
+                    elseif ~redraw && ~obj.HeadroomStale
+                        return
+                    end
                     ax.YLimMode = 'auto';
-                else
-                    return
                 end
+                obj.Headroom = zeros(1, 0);
+                obj.HeadroomStale = false;
             end
             if ~strcmp(ax.YLimMode, 'auto') || ~strcmp(ax.YScale, 'linear') || obj.Diagonal || ...
                     ~isempty(obj.FixedYLim) || obj.Prompt ~= ""
                 return
             end
             limits = ax.YLim;
+            if isequal(limits, [-1 1])
+                % What axes report until the window is laid out. The limits
+                % of points are padded and never exactly these; they call
+                % again when they come.
+                return
+            end
             drawn = [obj.Y; obj.LimitCurve.YData(:); obj.SecondCurve.YData(:)];
             for level = [obj.LimitY, obj.ZeroY]
                 if strcmp(level.Visible, 'on')

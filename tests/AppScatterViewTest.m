@@ -318,6 +318,27 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(ax.YLim, [1 3]);
             view.resetView();
             testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            % Restore View after a zoom sets these limits as fixed limits:
+            % new points still get limits of their own.
+            view.setPoints(x, y, cohort);
+            restored = ax.YLim;
+            ax.YLim = [1 3];
+            drawnow;
+            ax.YLim = restored;
+            view.setPoints(x, 10 * y, cohort);
+            testCase.verifyGreaterThan(ax.YLim(2), 40);
+            verifyClear(testCase, view, "restored, then new points");
+            % New points while zoomed: Restore View brings back the limits
+            % of the old ones, and the view replaces them.
+            restored = ax.YLim;
+            ax.YLim = [1 3];
+            view.setPoints(x, y, cohort);
+            testCase.verifyEqual(ax.YLim, [1 3]);
+            ax.YLim = restored;
+            feval(ax.YAxis.LimitsChangedFcn, ax.YAxis, []);
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            drawnow;
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
             % A free corner: the automatic limits again.
             view.setPoints(x, x, cohort);
             testCase.verifyEqual(string(ax.YLimMode), "auto");
@@ -327,6 +348,26 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.setPoints(x, y, cohort);
             view.setAxisLimits([-1 5], [-0.1 4.1]);
             testCase.verifyEqual(ax.YLim, [-0.1 4.1]);
+        end
+
+        function noRoomIsMadeFromLimitsBeforeTheLayout(testCase)
+            % Axes report the limits [-1 1] until their window is laid out
+            % (here: tight limits of these points). Room made from them
+            % would keep them; the real limits get it.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            ax.YLimitMethod = 'tight';
+            view.setPoints(repelem((0:4).', 5), repmat((-1:0.5:1).', 5, 1), repmat("Calibration", 25, 1));
+            testCase.assertEqual(ax.YLim, [-1 1]);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            ax.YLimitMethod = 'padded';
+            feval(ax.YAxis.LimitsChangedFcn, ax.YAxis, []);
+            testCase.verifyEqual(string(ax.YLimMode), "manual");
+            testCase.verifyLessThan(ax.YLim(1), -1);
+            verifyClear(testCase, view, "after the layout");
         end
 
         function theLegendBoxFollowsItsEntries(testCase)
