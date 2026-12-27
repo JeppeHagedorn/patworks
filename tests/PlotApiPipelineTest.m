@@ -321,11 +321,14 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
                 if h.Data.Stage(r) < 3
                     testCase.verifyEqual(string(label.HorizontalAlignment), "center");
                     testCase.verifyEqual(label.Position(1), h.Data.Stage(r), AbsTol=1e-12);
+                    testCase.verifyEqual(string(label.VerticalAlignment), "bottom");
                 else
                     testCase.verifyEqual(string(label.HorizontalAlignment), "left");
+                    testCase.verifyEqual(string(label.VerticalAlignment), "middle");
                 end
-                box = label.Extent;
-                testCase.verifyLessThan(box(2) + box(4), h.Graphics.Headers(1).Extent(2));
+                % No Extent here: a display without fonts gives every text
+                % the same placeholder size.
+                testCase.verifyLessThan(label.Position(2), h.Graphics.Headers(1).Position(2) - 0.05);
             end
             % Another model can be traced.
             other = patworks.plot.searchPath(result, Chosen=1, TopK=0, Visible="off");
