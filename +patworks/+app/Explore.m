@@ -1845,10 +1845,10 @@ classdef Explore < patworks.app.internal.AppWindow
             info = state.NumComponents + " " + latent.Prefix;
             if latent.Key ~= "pca"
                 % Correlated scores: T² whitens them with their covariance.
-                info = info + " · T² on the full score covariance";
+                info = info + " · T² on the full covariance";   % one line with the count before it
             end
             view.setInfo(info + " · limits from " + nnz(obj.IsCal) + ...
-                char(160) + "calibration · " + nnz(above) + " beyond a limit");   % the number stays with its word
+                " calibration · " + nnz(above) + " beyond a limit");
             view.resetView();
         end
 

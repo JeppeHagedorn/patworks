@@ -945,11 +945,13 @@ classdef ScatterView < handle
                     otherwise
                         words = " " + newline + name;
                 end
+                % Set only when it changes. UserData holds the text that was
+                % set: String comes back in rows when it has two lines.
                 handle = obj.Labels(k);
                 if ~strcmp(handle.HorizontalAlignment, aligned{best}) || ...
-                        ~strcmp(handle.VerticalAlignment, placed{best}) || ~isequal(string(handle.String), words)
+                        ~strcmp(handle.VerticalAlignment, placed{best}) || ~isequal(handle.UserData, words)
                     set(handle, 'HorizontalAlignment', aligned{best}, 'VerticalAlignment', placed{best}, ...
-                        'String', words);
+                        'String', words, 'UserData', words);
                 end
             end
         end

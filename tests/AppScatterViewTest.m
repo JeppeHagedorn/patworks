@@ -187,7 +187,7 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
                 "mean-centred · fitted on 400 calibration · cannot place the 200 others · " + ...
                 "trustworthiness 0.99 · after SNV → SavGol", ...
                 "mean-centred · fitted on 400 calibration · cannot place the 200 others · trustworthiness 0.99", ...
-                "3 SPC · T² on the full score covariance · limits from 400 calibration · 120 beyond a limit"];
+                "3 SPC · T² on the full covariance · limits from 400 calibration · 120 beyond a limit"];
             for text = texts
                 [lines, cut] = breakInfo(text, 3, 40);
                 testCase.verifyLessThanOrEqual(numel(lines), 3, text);
@@ -202,6 +202,13 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyFalse(cut);
             testCase.verifyEqual(lines, ["mean-centred · fitted on 400 calibration", ...
                 "cannot place the 200 others", "trustworthiness 0.99"]);
+            % The influence plot in its own width: no number leaves its
+            % word, and thousands of samples fit.
+            [lines, cut] = breakInfo("3 SPC · T² on the full covariance · limits from 2000 calibration · " + ...
+                "130 beyond a limit", 3, patworks.app.internal.TileHeader.HalfWidth);
+            testCase.verifyFalse(cut);
+            testCase.verifyEqual(lines, ["3 SPC · T² on the full covariance", ...
+                "limits from 2000 calibration", "130 beyond a limit"]);
         end
 
         function logAxesAndFixedLimits(testCase)
@@ -322,7 +329,14 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             shown = labels();
             testCase.assertNumElements(shown, 1);
             testCase.verifyEqual(side(shown), ["center" "bottom"], 'Over the point.');
-            testCase.verifyEqual(strtrim(string(shown.String)), "one");
+            % A text of two lines comes back in rows.
+            words = strjoin(reshape(string(shown.String), 1, []), newline);
+            testCase.verifyEqual(strtrim(words), "one");
+            % A small pan leaves the side and does not set the text again.
+            shown.String = "as it was";
+            ax.XLim = [0 10.01];
+            drawnow;
+            testCase.verifyEqual(string(shown.String), "as it was");
             view.setSecondCurve();
             view.setLimitCurve();
             testCase.verifyEqual(side(labels()), ["left" "bottom"]);
@@ -333,19 +347,20 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
 
         function theNameOfAPointKeepsOffTheLegend(testCase)
             % Left of the point is the legend, right of it another point: the
-            % name over the point is read, the one under the legend is not.
+            % name goes over the point. Without the legend it would be left.
             fig = uifigure(Visible="off");
             testCase.addTeardown(@() delete(fig));
             ax = axes(fig);
             view = patworks.app.internal.ScatterView(ax, LegendLocation="northwest");
             testCase.addTeardown(@() delete(view));
-            view.setPoints([5.6; 6.2], [3.7; 3.7], repmat("Calibration", 2, 1), ["sample"; "b"]);
+            view.setPoints([6; 7], [3; 3], repmat("Calibration", 2, 1), ["sample"; "b"]);
             view.setAxisLimits([0 10], [0 4]);
             box = view.LegendBox;
-            testCase.assertGreaterThan(0.56 - 0.04, box(1));
+            testCase.assertEqual(box, [0.48 0.34], 'The legend reaches to 0.52 of the width, from 0.62 of the height.');
             view.highlight(1);
             label = findall(ax, 'Tag', 'PATworksPointLabel');
-            testCase.verifyNotEqual(string(label.HorizontalAlignment), "right", 'The legend is there.');
+            testCase.assertNumElements(label, 1);
+            testCase.verifyEqual(string({label.HorizontalAlignment, label.VerticalAlignment}), ["center" "bottom"]);
         end
 
         function aVerticalSecondLimitRunsOverTheWholeHeight(testCase)
