@@ -1065,12 +1065,12 @@ classdef AppExploreTest < matlab.unittest.TestCase
                             sprintf("Info line of %s ends at %.0f px, its plot at %.0f px", ...
                             view.Axes.Tag, right, boxes(k, 1) + boxes(k, 3)) + where);
                         testCase.verifyEqual(double(view.Axes.YAxis.Exponent), 0, "No y exponent" + where);
-                        testCase.verifyEqual(reshape(string(view.Axes.Title.String), 1, []), ...
-                            repmat(" ", 1, count + 1), "Blank title lines reserve the room" + where);
+                        testCase.verifyEqual(reshape(string(view.Axes.Subtitle.String), 1, []), ...
+                            repmat(" ", 1, count), "Blank subtitle lines reserve the room" + where);
                         % The bold title as drawn (the window's capture):
                         % its top no higher above the axes than the room
                         % the layout reserves over them (TightInset, which
-                        % the blank title lines make), and its
+                        % the blank title and subtitle lines make), and its
                         % bottom above the info lines. MATLAB's Extent of
                         % the multi-line title text is no guide here: it
                         % put the top 100 px above the axes, while the
