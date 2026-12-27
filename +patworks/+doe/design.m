@@ -163,10 +163,11 @@ function plan=design(schema,options)
     %       SpareColumns and the largest correlations between factors and
     %       between squares, over all runs of the plan. For "plackett-burman"
     %       it holds BaseRuns, FoldOver, SpareColumns, MaxAliasCoefficient (the
-    %       largest share of a two-factor interaction in a main effect, over
-    %       the generated runs) and AliasStatement, the same in words.
-    %       aliasMatrix gives the full table and designPower the effects a plan
-    %       can detect.
+    %       largest share of a two-factor interaction in a main effect) and
+    %       AliasStatement, the same in words. Both describe the generated runs,
+    %       before ConstraintFcn removes any and before forced and center runs
+    %       are added. aliasMatrix gives the full table for the final plan and
+    %       designPower the effects a plan can detect.
     %
     %       The "auto" vertices leave out face centroids, then edge centroids,
     %       when the candidates would exceed MaxCandidates. When a ConstraintFcn
