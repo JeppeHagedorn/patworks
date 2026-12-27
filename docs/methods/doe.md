@@ -2,7 +2,7 @@
 
 `patworks.doe`: Plan runs, fit response surfaces, rank candidates, map the design space, ASCA.
 
-Guides: [Planning experiments and analysing designed spectra](../DOE.md).
+Guides: [Planning and analysing experiments](../DOE.md).
 
 Each name links to its source, whose help text has the full description, the options and an example; in MATLAB, `help patworks.doe.<name>` shows the same.
 

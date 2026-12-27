@@ -209,7 +209,7 @@ they are not numerical-kernel benchmarks. Static PNG exports omit MATLAB UI
 controls, while the live figures retain their selectors and callbacks.
 
 Figures use the light theme, Viridis continuous values and tab10 categories.
-Serial native routes use base MATLAB. Selected MATLAB estimator, DoE and
+Serial native routes use base MATLAB. Selected MATLAB estimator and
 explanation routes use Statistics and Machine Learning Toolbox. Parallel
 examples can use PCT; documented serial/automatic fallbacks remain available.
 Optional missing products produce explicit skips where supported rather

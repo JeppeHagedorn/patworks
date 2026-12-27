@@ -1,6 +1,6 @@
 %[text] # Experimental design: plan the runs before you fit the surface
 %[text] A response surface is only as good as the experiments behind it. This sheet plans a two-factor experiment (temperature and pH), runs it on a *simulated* process, fits a quadratic model, checks whether the quadratic is adequate, and proposes where to run next. Because the process is simulated, its true optimum is known, so you can see how close the fitted surface gets; with real data you cannot.
-%[text] The response is invented for teaching (a known quadratic plus noise); it is not a measurement and implies nothing about any real process. Everything runs in base MATLAB; one optional section uses the Statistics and Machine Learning Toolbox when it is installed.
+%[text] The response is invented for teaching (a known quadratic plus noise); it is not a measurement and implies nothing about any real process. Everything runs in base MATLAB.
 %[text:tableOfContents]{"heading":"Outline"}
 %%
 %[text] ## 1. Declare the factors
@@ -16,6 +16,9 @@ runSheet = patworks.doe.planRunSheet(plan);
 fprintf("%d runs, %d model terms, full rank: %s\n", height(plan.PhysicalRuns), ...
     plan.Diagnostics.NumTerms, string(plan.Diagnostics.IsFullRank));
 head(runSheet(:, ["RunID", "RunOrder", "StandardOrder", "Temperature", "pH"]), 8)
+%[text] Are 20 runs enough? That depends on the scatter between repeated runs, here assumed to be 0.12, and on the smallest effect that matters to you. `designPower` gives the chance of finding an effect of 0.25, and the smallest effect that is found with 80 % probability: between 0.17 and 0.26, depending on the term.
+detection = patworks.doe.designPower(plan, ResidualSD=0.12, EffectSize=0.25);
+detection(:, ["Term", "Power", "DetectableEffect"])
 %%
 %[text] ## 3. Where in the factor space are the runs?
 %[text] The design-space plot shows each distinct setting once, with marker size growing with the number of replicates. The corners, edges and centre together are what make the curvature estimable.
@@ -47,6 +50,9 @@ F = (lackOfFitSS / lackOfFitDF) / (pureErrorSS / pureErrorDF);
 p = betainc(pureErrorDF / (pureErrorDF + lackOfFitDF*F), pureErrorDF/2, lackOfFitDF/2);
 fprintf("Lack of fit: F(%d, %d) = %.2f, p = %.2f\n", lackOfFitDF, pureErrorDF, F, p);
 %[text] A large p-value says the data give no reason to doubt the quadratic. It does not prove the model right: three lack-of-fit degrees of freedom have little power.
+%[text] You do not have to compute this yourself. `analyze` returns the whole analysis of variance: a test for every term, and the same lack-of-fit test.
+analysis = model.analyze(ResponseNames="Simulated response");
+analysis.Anova(:, ["Source", "DF", "SumSq", "F", "pValue"])
 %%
 %[text] ## 7. The fitted surface and its precision
 %[text] The contours show the fitted mean response over the whole design region, with the runs on top. How precise is it? The 95 % confidence interval of the fitted mean is narrowest near the centre, where the design has most information, and widest in the corners.
@@ -73,16 +79,17 @@ optimum = [-4 1.5; 1.5 -2.4] \ [-2; 1];   % where the gradient of the true quadr
 fprintf("True optimum (known only because simulated): %.1f degC, pH %.2f\n", ...
     50 + 20*optimum(1), 6 + optimum(2));
 %%
-%[text] ## 9. Optional: a D-optimal alternative
-%[text] With the Statistics and Machine Learning Toolbox, `design` can instead pick 12 runs from the candidate grid that maximise the information for the same quadratic (a D-optimal exchange search). Fewer runs, but no replicates, so no pure-error estimate, and the result depends on the model you assumed. The section is skipped without the toolbox.
-doptimalStatus = "skipped (needs Statistics and Machine Learning Toolbox)";
-if exist("candexch", "file") == 2 && license("test", "Statistics_Toolbox")
-    doptimal = patworks.doe.design(schema, Family="d-optimal", Candidates=candidates, ...
-        NumRuns=12, Model="quadratic", NumStarts=3, MaxCandidates=500, Seed=7252);
-    doptimalStatus = "passed";
-    fprintf("D-optimal plan: %d runs at %d distinct settings\n", height(doptimal.PhysicalRuns), ...
-        size(unique(doptimal.PhysicalRuns{:, :}, "rows"), 1));
-end
+%[text] ## 9. Fewer runs: D-optimal or I-optimal?
+%[text] With a budget of 12 runs, `design` can choose them for the same quadratic from the nine settings. `"d-optimal"` estimates the coefficients as precisely as possible; `"i-optimal"` predicts as precisely as possible over the whole region. The *average prediction variance* compares them: the squared error of the fitted mean, averaged over the region, in units of the run-to-run variance. The 20 runs above have 0.18. `AvoidDuplicates=false` lets the search repeat a setting, so that both plans keep an estimate of pure error.
+dOptimal = patworks.doe.design(schema, Family="d-optimal", Model="quadratic", NumRuns=12, ...
+    AvoidDuplicates=false, NumStarts=30, Seed=1);
+iOptimal = patworks.doe.design(schema, Family="i-optimal", Model="quadratic", NumRuns=12, ...
+    AvoidDuplicates=false, NumStarts=30, Seed=1);
+averageVariance = [dOptimal.Diagnostics.AveragePredictionVariance, ...
+    iOptimal.Diagnostics.AveragePredictionVariance];
+fprintf("Average prediction variance: D-optimal %.3f, I-optimal %.3f\n", averageVariance);
+groupcounts(iOptimal.PhysicalRuns, ["Temperature", "pH"])
+%[text] The I-optimal plan repeats the centre, the D-optimal plan repeats corners. Take the I-optimal plan when you want to find a good setting, as here. Both depend on the model you assumed, and the search does not prove that no better plan exists.
 study = struct('Plan', plan, 'RunSheet', runSheet, 'Model', model, 'Response', response, ...
     'PureErrorDF', pureErrorDF, 'QueryRuns', queryRuns, 'QueryPrediction', queryPrediction, ...
     'LowerMean', lowerMean, 'UpperMean', upperMean, 'Recommendation', recommendation);
@@ -94,7 +101,8 @@ learnResult = struct('Name', "experimentalDesignPlanning", 'Status', "passed", .
         'ResidualRMSE', sqrt(mean(model.Residuals.^2)), 'MeanIntervalWidth', mean(intervalWidth), ...
         'CandidateCount', height(candidates), ...
         'GlobalOptimumCertified', recommendation.GlobalOptimumCertified, ...
-        'OptionalDOptimalStatus', doptimalStatus), ...
+        'DOptimalAverageVariance', averageVariance(1), ...
+        'IOptimalAverageVariance', averageVariance(2)), ...
     'Figures', [designView.Figure, surfaceView.Figure, proposalView.Figure], ...
     'Provenance', "Native PATworks lesson; simulated responses only.");
 %%
@@ -103,6 +111,7 @@ learnResult = struct('Name', "experimentalDesignPlanning", 'Status', "passed", .
 %[text] - A quadratic model in two factors has six terms; replicated settings give a pure-error estimate, and a randomized run order keeps slow drifts from lining up with a factor.
 %[text] - Lack of fit is tested against pure error; a large p-value gives no reason to doubt the model but does not prove it, especially with few lack-of-fit degrees of freedom.
 %[text] - The fitted surface is most precise near the centre of the design, and proposed optimum settings remain predictions until verification runs confirm them.
+%[text] - With few runs, an I-optimal plan predicts best and a D-optimal plan estimates the coefficients best, both for the model you state.
 %[text] - The simulated process *is* a quadratic, the most favourable case for this model; real processes add drift, failed runs and constraints.
 %%
 %[text] ## Try this
