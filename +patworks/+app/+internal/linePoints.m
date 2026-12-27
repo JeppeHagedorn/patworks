@@ -20,8 +20,8 @@ function [x, y] = linePoints(lines)
         xs = reshape(handle.XData, 1, []);
         ys = reshape(handle.YData, 1, []);
         if numel(xs) < 40
-            xs = xs(1:end-1) + steps .* diff(xs);
-            ys = ys(1:end-1) + steps .* diff(ys);
+            xs = xs(1:end-1) + steps .* diff(xs, 1, 2);
+            ys = ys(1:end-1) + steps .* diff(ys, 1, 2);
         end
         x = [x; xs(:)]; %#ok<AGROW> a few lines
         y = [y; ys(:)]; %#ok<AGROW>
