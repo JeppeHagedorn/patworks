@@ -729,6 +729,8 @@
       {"name": "PredictionRuns", "kind": "namevalue", "type": ["table"]},
       {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
       {"name": "Terms", "kind": "namevalue", "type": ["numeric", "2d"]},
+      {"name": "PotentialTerms", "kind": "namevalue", "type": [["choices={'interactions','quadratic','purequadratic'}"], ["numeric", "2d"]]},
+      {"name": "PriorSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
       {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
       {"name": "CompositeType", "kind": "namevalue", "type": [["choices={'faced','inscribed'}"]]},
       {"name": "MixturePoints", "kind": "namevalue", "type": [["choices={'auto','lattice','simplex-centroid','vertices'}"]]},
@@ -753,7 +755,7 @@
   "patworks.doe.aliasMatrix": {
     "inputs": [
       {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
-      {"name": "Omitted", "kind": "namevalue", "type": [["choices={'interactions','quadratic','purequadratic'}"]]}
+      {"name": "Omitted", "kind": "namevalue", "type": [["choices={'interactions','quadratic','purequadratic','potential'}"]]}
     ]
   },
   "patworks.doe.designPower": {
