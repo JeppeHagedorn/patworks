@@ -1351,17 +1351,21 @@ classdef (Abstract) AppWindow < handle
             patworks.app.internal.nativeNavigation(found);
         end
 
-        function deferNavigation(obj)
+        function deferNavigation(obj, delay)
             % useNativeNavigation at the first idle moment (a one-shot
             % timer: it runs when MATLAB next draws or waits), not inside
             % an update.
+            if nargin < 2
+                delay = 0.01;
+            end
             obj.NavigationPending = true;
             if isempty(obj.NavigationTimer) || ~isvalid(obj.NavigationTimer)
-                obj.NavigationTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', 0.01, ...
+                obj.NavigationTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', delay, ...
                     'Tag', 'PATworksAppNavigation', 'Name', 'PATworksAppNavigation', ...
                     'TimerFcn', @(~, ~) obj.onNavigationTimer());
             end
             stop(obj.NavigationTimer);
+            obj.NavigationTimer.StartDelay = delay;
             start(obj.NavigationTimer);
         end
 
@@ -1372,6 +1376,10 @@ classdef (Abstract) AppWindow < handle
                 end
                 if obj.Busy > 0
                     return   % endBusy does it once the update in progress ends
+                end
+                if patworks.app.internal.isExporting()
+                    obj.deferNavigation(0.2);
+                    return
                 end
                 obj.useNativeNavigation();
             catch
@@ -1536,8 +1544,7 @@ classdef (Abstract) AppWindow < handle
 
         function settleViews(obj, render)
             % settle, with its drawnow (RENDER) or without. The idle timer
-            % goes without: it can fire while MATLAB exports or draws the
-            % window, and a drawnow inside that has frozen MATLAB. MATLAB
+            % goes without, as it can fire while MATLAB draws: MATLAB
             % renders the lines itself once the callback has ended.
             obj.stopIdle();
             if ~isvalid(obj) || ~obj.hasWindow()
@@ -1587,7 +1594,11 @@ classdef (Abstract) AppWindow < handle
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    obj.settleViews(false);
+                    if patworks.app.internal.isExporting()
+                        obj.armIdle(0.2);
+                    else
+                        obj.settleViews(false);
+                    end
                 end
             catch
                 % The window closed while the timer was due: nothing to draw.

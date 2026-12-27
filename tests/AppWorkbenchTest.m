@@ -1248,6 +1248,32 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryKeyFigures').Text), "Compare");
         end
 
+        function summaryPlotsWaitForAnExportToEnd(testCase)
+            % As timersWaitForAnExportToEnd in AppPreprocessingTest: saveas
+            % below is a stand-in that only pauses.
+            timers = @() timerfindall('Tag', 'PATworksWorkbenchPlots');
+            before = numel(timers());
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d));
+            model = patworks.Pipeline({patworks.regression.PLS(NumComponents=3)});
+            y = responses(ws);
+            cv = patworks.modelSelection.crossValidate(model, ws.Calibration, y, Splits=ws.Splits, ...
+                Scoring="rmse", NJobs=1);
+            ws = setModel(ws, model, Fitted=fit(model, ws.Calibration, y), CV=cv);
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            if numel(timers()) > before    % else MATLAB drew them while it opened
+                testCase.verifyGreaterThan(saveas(@() numel(timers())), before, ...
+                    'The plots wait for the export.');
+            end
+            waited = tic;
+            while numel(timers()) > before && toc(waited) < 20
+                pause(0.05);
+            end
+            testCase.verifyEqual(numel(timers()), before, 'They are drawn after it.');
+            close(wb);
+        end
+
         function closingDeletesEveryTimerAndListener(testCase)
             % The workbench's one-shot Summary-plot timer and the
             % navigation and idle timers of every window (the workbench,
@@ -1433,6 +1459,12 @@ function writeSpectra(file, n, axisValues, seed, responseName)
     ids = "s" + seed + "_" + string((1:n).');
     writetable([table(ids, fat, VariableNames=["SampleID" responseName]), ...
         array2table(X, VariableNames=string(axisValues))], file);
+end
+
+function value = saveas(read)
+    % Stands in for an export: long enough for every timer to fire.
+    pause(0.6);
+    value = read();
 end
 
 function deleteIfValid(wb)

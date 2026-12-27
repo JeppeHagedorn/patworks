@@ -1141,8 +1141,7 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             waitForLines(app);
             testCase.verifyEqual(app.Views.Raw.Mode, "lines");
             testCase.verifyEqual(app.Views.Processed.Mode, "lines");
-            % The timer can fire inside an export, where a drawnow has frozen
-            % MATLAB: its row has no rendering.
+            % The timer leaves the rendering to MATLAB: its row has none.
             row = app.Timings(find(app.Timings.Action == "Settled: every line drawn", 1, 'last'), :);
             testCase.verifyEqual(row.DrawMs, row.UpdateMs);
 
@@ -1156,6 +1155,31 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
 
             close(app);
             testCase.verifyEqual(numel(idle()), before, 'Closing deletes the timer.');
+        end
+
+        function timersWaitForAnExportToEnd(testCase)
+            % A timer that draws while MATLAB exports a window can stop
+            % MATLAB for good, so it waits. saveas below is a stand-in that
+            % only pauses: the timers know an export by its name.
+            [X, ~, ~] = exampleSpectra();
+            app = testCase.launch(X, Steps="MeanCenter", LineBudget=100, IdleDelay=0.05);
+            testCase.assertFalse(patworks.app.internal.isExporting());
+            waitForLines(app);
+            app.addStep("SNV");
+            duringExport = saveas(@() app.Views.Processed.Mode);
+            testCase.verifyEqual(duringExport, "density", 'Nothing is drawn during an export.');
+            waitForLines(app);
+            testCase.verifyEqual(app.Views.Processed.Mode, "lines", 'The timer tries again after it.');
+
+            other = testCase.launch(X, Steps="MeanCenter");
+            if other.NavigationPending
+                testCase.verifyTrue(saveas(@() other.NavigationPending));
+            end
+            waited = tic;
+            while other.NavigationPending && toc(waited) < 20
+                pause(0.05);
+            end
+            testCase.verifyFalse(other.NavigationPending);
         end
 
         function plotsFollowTheWindowSize(testCase)
@@ -1506,6 +1530,12 @@ end
 function useAfterAdding(app, name)
     app.addStep(name);
     app.commit();
+end
+
+function value = saveas(read)
+    % Stands in for an export: long enough for every timer to fire.
+    pause(0.6);
+    value = read();
 end
 
 function waitForLines(app)

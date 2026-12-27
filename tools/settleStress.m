@@ -16,5 +16,14 @@ function settleStress(seconds, seed)
         delete(app);
         fprintf("OPENS %d after %.0f s\n", opens, toc(started));
     end
+    % The other timers: a window exported straight after it opened.
+    d = patworks.datasets.load("beer"); since = tic; quick = 0;
+    while toc(since) < 40
+        app = patworks.app.Preprocessing(d, Visible="off");
+        T("quick export"); exportapp(app.Figure, file); T("exported"); delete(app); quick = quick + 1;
+        wb = patworks.app.Workbench(d, Visible="off");
+        T("quick export wb"); exportapp(wb.Figure, file); T("exported"); delete(wb); quick = quick + 1;
+    end
+    fprintf("QUICK %d\n", quick);
     fprintf("TOTAL %d openings, no freeze\n", opens);
 end

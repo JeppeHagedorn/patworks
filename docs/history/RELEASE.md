@@ -16,8 +16,9 @@
     15,008 tests passed, 0 failed, 227 optional skips; on Windows 15,012
     passed, 0 failed, 223 skips, 93.2 % line coverage. The package job built
     `PATworks_MATLAB_1.3.0.mltbx` and smoke-tested the extracted copy.
-  - The release differs from that candidate in one correction (the room above
-    the spectra in the Data and Preprocessing windows), its test, two gallery
+  - The release differs from that candidate in two corrections of the windows
+    (the room above the spectra in Data and Preprocessing; timers that wait
+    while MATLAB takes a picture of a window), their tests, three gallery
     examples, the release date and this entry. The base profile, the galleries
     and the package run again on the released commit.
 - **Checked by the owner** in MATLAB Online on an iPad with a trackpad and
