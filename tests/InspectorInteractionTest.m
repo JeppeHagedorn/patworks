@@ -167,6 +167,42 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             testCase.verifyEqual(xLabelsOf(shown), "Spectral Variable");
         end
 
+        function errorAxesNameTheResponseUnitAndLimitsTheirLevel(testCase)
+            d = testCase.Data;
+            d = patworks.SpectralData(d.X, Axis=d.Axis, Y=d.Y, ResponseNames="Conc", ...
+                ResponseUnits="mg", Samples=d.Samples);
+            inspector = patworks.inspector.PLSInspector(testCase.Model, d);
+            testCase.verifyEqual(inspector.ResponseUnits, "mg");
+            figures = inspector.inspect(["train" "test"], Visible="off");
+            testCase.verifyEqual(xLabelsOf(figures.predicted_vs_actual), "Reference (mg)");
+            testCase.verifyEqual(xLabelsOf(figures.residuals), "Predicted (mg)");
+            testCase.verifyEqual(xLabelsOf(figures.residual_distribution), "Residuals (mg)");
+            testCase.verifyEqual(xLabelsOf(figures.distances_q_y_residuals), "Y Residuals (mg)");
+            for view = ["residuals" "qq_plot"]
+                shown = findobj(figures.(view), 'Type', 'axes');
+                labels = unique(arrayfun(@(ax) string(ax.YLabel.String), shown));
+                testCase.verifyTrue(isscalar(labels) && endsWith(labels, "esiduals (mg)"), view);
+            end
+
+            % Lines that no legend names carry their level themselves.
+            labelsOf = @(view, tag) sort(string(get(findall(figures.(view), 'Tag', tag), {'Label'})));
+            testCase.verifyEqual(labelsOf("distances_hotelling_q", 'PATworksDistanceYLimit'), "95 % limit");
+            testCase.verifyEqual(labelsOf("distances_q_y_residuals", 'PATworksDistanceYLimit'), "95 % limit");
+            view = "distances_leverage_studentized";
+            testCase.verifyEqual(labelsOf(view, 'PATworksDistanceXLimit'), "95 % limit");
+            testCase.verifyEqual(labelsOf(view, 'PATworksDistanceYLimit'), ...
+                [""; "95 % percentile of |residuals|"]);
+
+            % Matrices: the unit comes from Metadata; a wrong number is no unit.
+            cal = d.role("calibration");
+            inspector = patworks.inspector.PLSInspector(testCase.Model, cal.X, cal.Y, ...
+                Metadata=struct('ResponseUnits', "g/L"));
+            testCase.verifyEqual(inspector.ResponseUnits, "g/L");
+            inspector = patworks.inspector.PLSInspector(testCase.Model, cal.X, cal.Y, ...
+                Metadata=struct('ResponseUnits', ["g/L" "mg"]));
+            testCase.verifyEqual(inspector.ResponseUnits, "");
+        end
+
         function diagnosticViewDrawsTheChosenColumns(testCase)
             inspector = patworks.inspector.PLSInspector(testCase.Model, testCase.Data);
             testCase.addTeardown(@() inspector.closeFigures());

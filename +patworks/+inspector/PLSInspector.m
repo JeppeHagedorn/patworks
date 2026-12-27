@@ -31,7 +31,10 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %       Metadata     - metadata for the fitted preprocessing (struct());
     %                      XAxisUnits also names the spectral axis of the
     %                      plots ("nm": Wavelength (nm)); a SpectralData
-    %                      brings its own axis name and units
+    %                      brings its own axis name and units; ResponseUnits
+    %                      (one text, or one per response) adds the unit to
+    %                      the prediction and residual axes, as the units of
+    %                      a SpectralData do
     %       StepNames    - names of the preprocessing steps in summaries
     %   Options of inspect:
     %       Response    - response to plot (1); ComponentsScores - score views,
@@ -82,7 +85,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
     %   validation row, HotellingT2.PredictionLimit),
     %   HotellingT2CalibrationLimit (of a calibration row,
     %   HotellingT2.CalibrationLimit), QResidualsLimit, Model, Estimator,
-    %   Datasets, NumComponents, NumSamples, Axis.
+    %   Datasets, NumComponents, NumSamples, Axis, ResponseNames,
+    %   ResponseUnits.
     %   T² divides the scores by their calibration variances on an N-1
     %   divisor; the distance figure and showDiagnostic draw the limit of
     %   each cohort (calibration rows: the calibration limit, when the
@@ -1035,9 +1039,18 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 plotObject.render(Visible=options.Visible);
             obj.addSelectable(axesHandle,"points","train",[], ...
                 statistics.Leverages,statistics.Studentized);
+            % Lines out of the legend carry their name themselves.
+            for handle = reshape(findall(axesHandle,'Tag','PATworksDistanceXLimit'),1,[])
+                set(handle,'Label',sprintf('%g %% limit',100*obj.Confidence), ...
+                    'LabelVerticalAlignment','top','FontSize',10);
+            end
             % The lower limit mirrors the upper one and stays out of the
             % legend. NaN (no residual degrees of freedom) draws none.
             if isfinite(limit)
+                for handle = reshape(findall(axesHandle,'Tag','PATworksDistanceYLimit'),1,[])
+                    set(handle,'Label',sprintf('%g %% percentile of |residuals|',100*obj.Confidence), ...
+                        'LabelHorizontalAlignment','right','FontSize',10);
+                end
                 yline(axesHandle,-abs(limit),'--', ...
                     'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
                     'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
@@ -1325,6 +1338,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 end
                 annotations = obj.annotationValues(options.AnnotateBy,names(index));
                 [cohortColor,cohortMarker] = obj.cohortStyle(names(index));
+                unit = obj.unitSuffix(target);
                 switch kind
                     case 'predicted'
                         nLVs = [];
@@ -1333,7 +1347,8 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                         end
                         plotObject = patworks.plotting.PredictedVsActualPlot(ytrue,ypred, ...
                             ColorBy=colors,Label=obj.cohortLabel(names(index)),AddIdealLine=index == 1, ...
-                            NumComponents=nLVs,ColorMode=options.ColorMode);
+                            NumComponents=nLVs,ColorMode=options.ColorMode, ...
+                            Units=obj.ResponseUnits(target));
                     case 'residuals'
                         plotObject = patworks.plotting.YResidualsPlot(residual, ...
                             XValues=ypred,ColorBy=colors,Annotations=annotations, ...
@@ -1348,11 +1363,14 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 end
                 if strcmp(kind,'predicted') && numel(names) > 1
                     plotObject.render(axesHandle,Color=cohortColor,Marker=cohortMarker);
-                elseif any(strcmp(kind,{'residuals','qq'}))
-                    plotObject.render(axesHandle,Marker=cohortMarker);
-                    if strcmp(kind,'residuals')
-                        xlabel(axesHandle,'Predicted');
-                    end
+                elseif strcmp(kind,'residuals')
+                    plotObject.render(axesHandle,Marker=cohortMarker, ...
+                        XLabel="Predicted"+unit,YLabel="Residuals"+unit);
+                elseif strcmp(kind,'qq')
+                    plotObject.render(axesHandle,Marker=cohortMarker, ...
+                        YLabel="Ordered Residuals"+unit);
+                elseif strcmp(kind,'distribution')
+                    plotObject.render(axesHandle,XLabel="Residuals"+unit);
                 else
                     plotObject.render(axesHandle);
                 end
@@ -1630,16 +1648,26 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             % NaN (the components reproduce X exactly) draws none.
             if isfinite(obj.QResidualsLimit)
                 yline(axesHandle,obj.QResidualsLimit,'--', ...
+                    sprintf('%g %% limit',100*obj.Confidence), ...
+                    'LabelHorizontalAlignment','right','FontSize',10, ...
                     'Color',patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor), ...
                     'LineWidth',1.4,'Alpha',0.85,'HandleVisibility','off', ...
                     'Tag','PATworksDistanceYLimit');
             end
             patworks.plotting.internal.includeInLimits(axesHandle, ...
                 findall(axesHandle,'Tag','PATworksDistanceYLimit'));
-            xlabel(axesHandle,'Y Residuals');
+            xlabel(axesHandle,"Y Residuals"+obj.unitSuffix(options.Response),'Interpreter','none');
             ylabel(axesHandle,'Q residuals');
             title(axesHandle,'Q Residuals vs Y Residuals');
             obj.sizeFigure(figureHandle,config.DistancesFigSize);
+        end
+
+        function text = unitSuffix(obj, response)
+            %unitSuffix - " (mg)", or "" for a response without a known unit
+            text = "";
+            if response <= numel(obj.ResponseUnits) && strlength(obj.ResponseUnits(response)) > 0
+                text = " ("+obj.ResponseUnits(response)+")";
+            end
         end
 
         function colors = targetColors(obj, specification, dataset, count, target)

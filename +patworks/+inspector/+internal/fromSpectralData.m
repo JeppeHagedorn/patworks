@@ -3,7 +3,8 @@ function [X, y, options] = fromSpectralData(data, y, options, kind)
     %   [X,Y,OPTIONS] = fromSpectralData(D,Y,OPTIONS,KIND) splits D by its
     %   Samples.Role column into the calibration ("train"), test and
     %   validation cohorts (all rows are calibration rows when D has no
-    %   Role), takes the responses, axis, axis units and sample table from D,
+    %   Role), takes the responses with their names and units, axis, axis
+    %   units and sample table from D,
     %   and records each cohort's sample IDs, sample table and rows of D in
     %   OPTIONS.SampleInfo and the plot label of the axis in
     %   OPTIONS.AxisLabel. XTest and XValidation may also be SpectralData.
@@ -78,6 +79,7 @@ function [X, y, options] = fromSpectralData(data, y, options, kind)
     end
     options.SampleInfo = info;
     options.ResponseNames = reshape(string(data.ResponseNames), 1, []);
+    options.ResponseUnits = reshape(string(data.ResponseUnits), 1, []);
 end
 
 function [options, info] = separate(part, options, name, supplied, responses, kind)

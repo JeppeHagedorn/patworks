@@ -13,7 +13,8 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
     %       ShowMetrics   - draw the metrics box (default true)
     %       NumComponents - number of LVs, shown in the box header
     %       CVRMSE        - RMSECV, shown in the box header
-    %       Units         - response units added to the errors
+    %       Units         - response units, added to the axis labels and to
+    %                       the RMSE in the box
     %       ColorBy, ColorMode, Colormap, ColorbarLabel ("Value") - coloring
     %       SampleIDs     - names shown in data tips
     %       Color ("#4E79A7"), Marker, AddIdealLine (true) - display (default
@@ -179,11 +180,23 @@ classdef PredictedVsActualPlot < patworks.plotting.BasePlot
             if showMetrics
                 summaryLines = formatCohortMetrics(data,string(settings.Label), ...
                     obj.NumComponents,obj.CVRMSE,string(obj.Units));
+                % A card of several cohorts is wide: without a box it does
+                % not hide the samples behind it.
                 patworks.plotting.internal.metricsBox(ax,summaryLines, ...
-                    Location="southeast",Append=true);
+                    Location="southeast",Append=true, ...
+                    Transparent=numCohorts(ax,summaryLines) > 1);
             end
         end
     end
+end
+
+function count = numCohorts(ax,lines)
+    % Cohorts on the card once LINES are appended: each has one "(n=" line.
+    card = findall(ax,'Type','text','Tag','PATworksMetricsBox');
+    if ~isempty(card)
+        lines = union(lines,splitlines(join(string(card(1).String),newline)));
+    end
+    count = nnz(contains(lines,"(n="));
 end
 
 function lines = formatCohortMetrics(data,cohortLabel,nComp,cvRmse,units)
@@ -222,23 +235,30 @@ function lines = formatCohortMetrics(data,cohortLabel,nComp,cvRmse,units)
             prefix = cohortLabel + " ";
         end
     end
-    if isfinite(data.R2)
-        lines(end+1,1) = sprintf('%s(n=%d): %s = %.3g%s | R² = %.3f | Bias = %+.2g', ...
-            prefix,data.NumSamples,rmseName,data.RMSE,unitText,data.R2,data.Bias);
-    else
-        lines(end+1,1) = sprintf('%s(n=%d): %s = %.3g%s | Bias = %+.2g', ...
-            prefix,data.NumSamples,rmseName,data.RMSE,unitText,data.Bias);
+    % The bias of a calibration set is zero up to round-off.
+    biasText = "0";
+    if ~(abs(data.Bias) <= 1e-10*data.RMSE)
+        biasText = sprintf("%+.2g",data.Bias);
     end
+    if isfinite(data.R2)
+        lines(end+1,1) = sprintf('%s(n=%d): %s = %.3g%s | R² = %.3f | Bias = %s', ...
+            prefix,data.NumSamples,rmseName,data.RMSE,unitText,data.R2,biasText);
+    else
+        lines(end+1,1) = sprintf('%s(n=%d): %s = %.3g%s | Bias = %s', ...
+            prefix,data.NumSamples,rmseName,data.RMSE,unitText,biasText);
+    end
+    % The other errors share the unit of the RMSE: writing it once keeps the
+    % card inside a narrow figure.
     detailParts = strings(0,1);
     if ~isnan(data.RPD)
         % Inf (an exact fit) is shown; NaN (no spread to divide) is not.
-        detailParts(end+1) = sprintf('%s (SD/RMSE) = %.3g',replace(rmseName,"RMSE","RPD"),data.RPD);
+        detailParts(end+1) = sprintf('%s = %.3g',replace(rmseName,"RMSE","RPD"),data.RPD);
     end
     if isfinite(data.SEP)
-        detailParts(end+1) = sprintf('SEP = %.3g%s',data.SEP,unitText);
+        detailParts(end+1) = sprintf('SEP = %.3g',data.SEP);
     end
     if isfinite(data.Syx)
-        detailParts(end+1) = sprintf('Syx = %.3g%s',data.Syx,unitText);
+        detailParts(end+1) = sprintf('Syx = %.3g',data.Syx);
     end
     if isfinite(data.Slope)
         detailParts(end+1) = sprintf('Slope = %.3f',data.Slope);

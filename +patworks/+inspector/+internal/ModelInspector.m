@@ -21,6 +21,7 @@ classdef ModelInspector < handle
         StepNames = strings(1,0)
         ComponentLabel = "LV"
         ResponseNames = strings(1,0)
+        ResponseUnits = strings(1,0)
     end
     properties (Dependent, SetAccess = private)
         NumFeaturesIn
@@ -673,6 +674,7 @@ classdef ModelInspector < handle
                 plotObject.render(axesHandle);
                 obj.addSelectable(axesHandle,"points",names(index),[],t2Values,qValues);
             end
+            nameQLimit(axesHandle,q.Confidence);
             [t2Limits,t2Labels] = obj.hotellingCohortLimits(names,hotelling);
             coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
             for index = find(isfinite(t2Limits))
@@ -984,6 +986,20 @@ classdef ModelInspector < handle
             elseif responses > 1
                 obj.ResponseNames = "y"+string(1:responses);
             end
+            % The caller's units come first, then those of a SpectralData.
+            units = strings(1,0);
+            if isfield(obj.Metadata,'ResponseUnits')
+                units = reshape(string(obj.Metadata.ResponseUnits),1,[]);
+            elseif isfield(options,'ResponseUnits')
+                units = reshape(string(options.ResponseUnits),1,[]);
+            end
+            if isscalar(units)
+                units = repmat(units,1,responses);
+            elseif numel(units) ~= responses
+                units = strings(1,responses);
+            end
+            units(ismissing(units)) = "";
+            obj.ResponseUnits = units;
         end
 
         function T = cohortDiagnostics(obj, name)
@@ -2115,6 +2131,14 @@ function drawSelectionMark(axesHandle, layer, chosen)
         mark = line(axesHandle,x,y(:),'LineStyle','-','LineWidth',1.8,'Color',dark,common{:});
     end
     mark.Annotation.LegendInformation.IconDisplayStyle = 'off';
+end
+
+function nameQLimit(axesHandle, confidence)
+    % The name of the Q limit line, as the T² limits have one.
+    for handle = reshape(findall(axesHandle,'Tag','PATworksDistanceYLimit'),1,[])
+        set(handle,'Label',sprintf('%g %% limit',100*confidence), ...
+            'LabelHorizontalAlignment','right','FontSize',10);
+    end
 end
 
 function text = limitLabel(limit, k)

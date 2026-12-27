@@ -159,12 +159,18 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     'LineWidth',0.6,'DisplayName','Residuals');
                 hHist.Annotation.LegendInformation.IconDisplayStyle = 'off';
             end
+            shownMean = obj.Mean;
+            if abs(shownMean) < 1e-10*obj.Std
+                shownMean = 0;   % round-off of a fit with an intercept
+            end
+            highest = max(counts(:));
             if obj.AddNormalCurve && obj.Density && isfinite(obj.Std) && obj.Std > 0
                 data = obj.getData();
-                caption = sprintf('Normal (μ = %.3g, σ = %.3g)',obj.Mean,obj.Std);
+                caption = sprintf('Normal (μ = %.3g, σ = %.3g)',shownMean,obj.Std);
                 patworks.plotting.internal.lineData(ax,data.NormalX,data.NormalY, ...
                     struct('Color',S.DatasetColors.test,'LineWidth',2.0,'Alpha',0.9, ...
                     'Label',caption,'XTipLabel','Residual','YTipLabel','Normal Density'));
+                highest = max([highest;data.NormalY(:)]);
                 patworks.plotting.internal.updateLegend(ax);
                 if obj.ShowMetrics && ~isempty(ax.Legend)
                     ax.Legend.Location = 'northwest';
@@ -173,8 +179,16 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
             if obj.ShowMetrics
                 caption = sprintf(['n = %d\nMean: %.4g\nSD: %.4g\n' ...
                     'Skewness: %.3f\nKurtosis: %.3f'], ...
-                    numel(obj.Values),obj.Mean,obj.Std,obj.Skewness,obj.Kurtosis);
+                    numel(obj.Values),shownMean,obj.Std,obj.Skewness,obj.Kurtosis);
                 patworks.plotting.internal.metricsBox(ax,string(caption),Location="northeast");
+            end
+            % Free height for the legend and the card above the bars.
+            hasLegend = ~isempty(ax.Legend) && isgraphics(ax.Legend);
+            if (obj.ShowMetrics || hasLegend) && ~isempty(highest) && isfinite(highest) && highest > 0
+                limits = ylim(ax);
+                if limits(2) < 1.25*highest
+                    ylim(ax,[limits(1) 1.25*highest]);
+                end
             end
         end
     end

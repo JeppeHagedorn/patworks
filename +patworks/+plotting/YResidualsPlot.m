@@ -132,7 +132,9 @@ classdef YResidualsPlot < patworks.plotting.BasePlot
                     settings.(fields{k}) = obj.(fields{k});
                 end
             end
-            settings.XTipLabel = 'X';
+            % The tip names the horizontal value as the axis does.
+            labels = obj.defaultLabels();
+            settings.XTipLabel = patworks.plotting.internal.option(options,'XLabel',labels.XLabel);
             settings.YTipLabel = 'Residual';
             settings.Alpha = patworks.plotting.internal.option(options,'Alpha',0.72);
             settings.SizeData = patworks.plotting.internal.option(options,'SizeData',S.MarkerSize);

@@ -103,7 +103,8 @@ classdef ExplainedVariancePlot < patworks.plotting.BasePlot
             end
             ylim(ax,[0 max(1.05,max(obj.CumulativeVariance)*1.05)]);
             legendHandles(end) = bars;
-            patworks.plotting.internal.enableInteractiveLegend(ax,legendHandles,'Location','southeast');
+            % Right of the middle: above the last bars, below the cumulative line.
+            patworks.plotting.internal.enableInteractiveLegend(ax,legendHandles,'Location','east');
             showMetrics = get(options,'ShowMetrics',true);
             if showMetrics
                 summaryLines = string(sprintf('Components: %d | Total: %.1f%%', ...
