@@ -57,12 +57,12 @@ function result = directSearch(schema, objective, points, options)
     %     and may change labels, and after round 30 the best 20.
     %     Rounds. Every start tries steps of size h and h/4 (in half ranges):
     %     the random directions, every continuous factor up and down, and every
-    %     mixture part up at the cost of every other part of its group. It also
-    %     tries every other label of every category (from round 11). After a success half of the
-    %     random directions stay close to the last successful one, which is what
-    %     lets the search follow a curved limit. The best trial wins if it is
-    %     better: then h doubles, up to 0.2. Two rounds without a gain halve h.
-    %     A start stops when h is below 1e-4.
+    %     mixture part up at the cost of every other part of its group. From
+    %     round 11 it also tries every other label of every category. After a
+    %     success half of the random directions stay close to the last
+    %     successful one, which is what lets the search follow a curved limit.
+    %     The best trial wins if it is better: then h doubles, up to 0.2. Two
+    %     rounds without a gain halve h. A start stops when h is below 1e-4.
     %     Bounds. Continuous factors are cut off at their bounds. A mixture
     %     blend is cut off part by part; what is then missing from (or above) a
     %     sum of one is shared out in proportion to the room each part has left.
@@ -72,12 +72,23 @@ function result = directSearch(schema, objective, points, options)
     %   per round, because the calls and not the rows cost the time.
     %
     %   Notes:
-    %       The result is the best setting found, not a certified optimum. On 8680
-    %       random problems with a known optimum (1 to 8 factors, mixtures,
-    %       categories, a linear condition, limits on several responses) the
-    %       score fell short by more than 1e-5 of its range in 9 and by more than
-    %       1e-4 in one; the largest shortfall was 1.7e-4. The study is part of
-    %       tests/fixtures/make_doe_direct_search_fixture.py (option --study 200).
+    %       The result is the best setting found, not a certified optimum. Two
+    %       studies on random second-order surfaces counted how far the score
+    %       fell short, as a share of its range:
+    %         8680 problems, most with a known optimum: 1 to 8 factors,
+    %         mixtures, categories, a linear condition; three responses in one
+    %         score with 2 and 3 continuous factors. More than 1e-4 in one;
+    %         largest 4.7e-4.
+    %         3200 problems with limits on two responses: 4 to 7 continuous
+    %         factors; three 4-label categories with 1 to 3 continuous factors;
+    %         a bounded mixture with a category and 2 continuous factors. More
+    %         than 1e-4 in 3; largest 4.6e-4. The reference is a local method
+    %         started in every combination of labels.
+    %       Both are part of tests/fixtures/make_doe_direct_search_fixture.py
+    %       (option --study 200). On 1600 other problems with such limits and 6
+    %       or 7 factors two fell short by more than 1e-3 (5.9e-3 and 2.1e-2);
+    %       NumStarts=960 found both. So a clearly better setting can be missed,
+    %       but rarely.
     %       The random directions come from a stream of their own with a fixed
     %       seed: the same call gives the same answer and no other stream moves.
     %       The declared Levels of a continuous factor do not restrict the
