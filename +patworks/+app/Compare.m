@@ -1735,7 +1735,7 @@ classdef Compare < patworks.app.internal.AppWindow
             set(ax.Title, 'String', ' ');
             set(ax.Subtitle, 'String', ' ');
             obj.Headers.Curves = patworks.app.internal.TileHeader(ax, Title="CV curves", Tag="CurvesPlot", ...
-                InfoLines=1, InfoWidth=60);
+                InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
             obj.own(obj.Headers.Curves);
             patworks.app.internal.nativeNavigation(ax);
             ax.ButtonDownFcn = @(~, ~) obj.onCurvesPress(ax);
@@ -1842,7 +1842,11 @@ classdef Compare < patworks.app.internal.AppWindow
                 if ~isnan(board.Value(k))
                     value = shortNumber(board.Value(k));
                     if ~isnan(board.NumComponents(k))
-                        value = value + " LV";
+                        unit = " LV";
+                        if board.Model(k) == "PCR"
+                            unit = " PC";   % the components of a PCA
+                        end
+                        value = value + unit;
                     end
                 end
                 cells(k, :) = {char(rankText(board.Rank(k))), char(board.Recipe(k)), char(board.Model(k)), ...
@@ -1998,9 +2002,15 @@ classdef Compare < patworks.app.internal.AppWindow
                 g.Legend.Visible = 'on';
             end
             delete(previous(isgraphics(previous)));
+            ax.XTickLabelMode = 'auto';
             if entry.Tuning.Scale == "log"
                 ax.XScale = 'log';
                 ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
+                [ticks, tickLabels] = patworks.app.internal.logTicks(ax.XLim);
+                ax.XTick = ticks;
+                if ~isempty(tickLabels)
+                    ax.XTickLabel = tickLabels;
+                end
             else
                 ax.XScale = 'linear';
                 ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
@@ -2050,7 +2060,7 @@ classdef Compare < patworks.app.internal.AppWindow
                 " · " + obj.State.SelectedModel + " " + shortNumber(summary.Value));
             note = "Calibration: CV predictions";
             if view.CalSource == "fit"
-                note = "Calibration: fitted (not cross-validated)";
+                note = "Calibration: fitted, not CV";
             end
             if ~isempty(obj.OtherInput)
                 note = note + " · " + strjoin(unique(obj.Cohort(~obj.IsCal), 'stable').', "/") + ...

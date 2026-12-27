@@ -2029,7 +2029,7 @@ classdef Classification < patworks.app.internal.AppWindow
             ax = nexttile(layout, 3);
             obj.Axes.Confusion = styledAxes(ax, "ConfusionPlot", "Confusion matrix");
             obj.Headers.Confusion = patworks.app.internal.TileHeader(ax, Title="Confusion matrix", ...
-                Tag="ConfusionPlot");
+                Tag="ConfusionPlot", InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
             obj.own(obj.Headers.Confusion);
             set(ax, 'YDir', 'reverse', 'Box', 'on', 'XGrid', 'off', 'YGrid', 'off');
             g.Cells = image(ax, 'CData', zeros(1, 1, 3), 'Tag', 'ConfusionCells', ...
@@ -2038,8 +2038,10 @@ classdef Classification < patworks.app.internal.AppWindow
             ax.ButtonDownFcn = @(~, ~) obj.onConfusionPress();
 
             % The model plot: rebuilt when the model, value or classes change.
+            % Its legend (every class and cohort, the limits, the selected
+            % sample) is wider than its tile: one row under both tiles.
             view = patworks.app.internal.ScatterView(nexttile(layout, 4), Title="Model", ...
-                Tag="ModelPlot", MaxLabels=1, FixedHeader=true);
+                Tag="ModelPlot", MaxLabels=1, FixedHeader=true, LegendLocation="layout");
             obj.Views.ModelView = view;
             obj.Axes.ModelView = view.Axes;
             obj.own(view);
@@ -2519,13 +2521,13 @@ classdef Classification < patworks.app.internal.AppWindow
                 counts = sprintf("Nearer %s %d · nearer %s %d", obj.ClassPair(1), nnz(nearer), ...
                     obj.ClassPair(2), nnz(~nearer));
             else
-                counts = sprintf("Only %s %d · only %s %d · both %d · neither %d", obj.ClassPair(1), ...
+                counts = sprintf("Only %s %d, %s %d · both %d · neither %d", obj.ClassPair(1), ...
                     nnz(inside(:, 1) & ~inside(:, 2)), obj.ClassPair(2), nnz(~inside(:, 1) & inside(:, 2)), ...
                     nnz(all(inside, 2)), nnz(~any(inside, 2)));
             end
             offScale = nnz(any(c.OffScale, 2));
             if offScale > 0
-                counts = counts + sprintf(" · %d off scale (on the edge)", offScale);
+                counts = counts + sprintf(" · %d off scale", offScale);
             end
             target.setInfo(counts);
         end
@@ -2608,12 +2610,11 @@ classdef Classification < patworks.app.internal.AppWindow
         end
 
         function text = modelViewNote(obj)
-            % "Calibration model on every row · test rows as squares"
-            text = "Calibration model on every row (not cross-validated)";
+            % "Calibration model, every row · test by marker"
+            text = "Calibration model, every row · not cross-validated";
             if any(~obj.IsCal)
-                text = "Calibration model on every row · " + ...
-                    strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + ...
-                    " rows by their own marker";
+                text = "Calibration model, every row · " + ...
+                    strjoin(unique(lower(obj.Cohort(~obj.IsCal)), 'stable').', "/") + " by marker";
             end
         end
 

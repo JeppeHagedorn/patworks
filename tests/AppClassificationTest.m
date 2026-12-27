@@ -401,6 +401,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
             testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
             testCase.verifySubstring(app.Views.ModelView.InfoString, "neither");
+            testCase.verifyFalse(app.Views.ModelView.Header.Shortened, ...
+                'The counts and the next header fit two lines of half a window.');
+            testCase.verifyFalse(app.Headers.Confusion.Shortened);
             % The class limits at 1, coral, in the scatter view.
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitX').Value, 1);
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitY').Value, 1);
@@ -452,9 +455,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(size(shown, 1), d.NumSamples, info);
             testCase.verifyEqual(ax.XLim, h.Info.AxisLimits, info, RelTol=1e-12);
             % The setosa rows lie in the upper right corner: the legend is
-            % outside the axes (the scatter view's row above it), so it
-            % hides none of them.
-            testCase.verifyEqual(string(ax.Legend.Location), "northoutside");
+            % outside the axes (a row under both plots: seven entries are
+            % wider than one tile), so it hides none of them.
+            testCase.verifyEqual(string(ax.Legend.Layout.Tile), "south");
             testCase.verifyEqual(string(h.Axes.Legend.Location), "northeastoutside");
         end
 

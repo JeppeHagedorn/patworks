@@ -622,7 +622,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
             testCase.verifySubstring(app.Suggestions.Note, "partition");
             testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
-            testCase.verifySubstring(app.Views.Predicted.InfoString, "fitted (not cross-validated)");
+            testCase.verifySubstring(app.Views.Predicted.InfoString, "Calibration: fitted, not CV");
+            testCase.verifyFalse(app.Views.Predicted.Header.Shortened);
 
             % The statistics give the pooled error of the held-out
             % predictions, as the curve, and no longer ask for a run.

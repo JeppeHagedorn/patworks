@@ -2301,7 +2301,7 @@ classdef Model < patworks.app.internal.AppWindow
                     ratioLabel + " " + shortNumber(stats.RPD(k)) + " (" + note + ", " + ...
                     stats.N(k) + ")"; %#ok<AGROW>
                 lines(end+1) = "  R² " + shortNumber(stats.R2(k)) + " · bias " + ...
-                    shortNumber(stats.Bias(k)); %#ok<AGROW>
+                    shortNumber(patworks.app.internal.shownBias(stats.Bias(k), obj.View.Reference)); %#ok<AGROW>
             end
             if isempty(point.CV)
                 lines(end+1) = "RMSECV  run cross-validation";
@@ -2317,9 +2317,10 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function text = cohortNote(obj)
-            text = "Calibration: cross-validated predictions";
+            % Two lines of half a window (ScatterView's info line).
+            text = "Calibration: CV predictions";
             if obj.View.CalSource == "fit"
-                text = "Calibration: fitted (not cross-validated)";
+                text = "Calibration: fitted, not CV";
             end
             if ~isempty(obj.OtherInput)
                 text = text + " · " + strjoin(unique(obj.Cohort(~obj.IsCal), 'stable').', "/") + ...
