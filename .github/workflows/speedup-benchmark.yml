@@ -1,4 +1,4 @@
-# Temporary: where MATLAB stops when a window settles. Never merged.
+# Temporary: does the idle timer freeze MATLAB? Never merged.
 name: Header probe
 on:
   push:
@@ -6,23 +6,21 @@ on:
 permissions:
   contents: read
 jobs:
-  hang:
-    name: hang nofit=${{ matrix.nofit }} ${{ matrix.part }}
+  stress:
+    name: stress ${{ matrix.version }} ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
-        nofit: ['0', '1']
-        part: [1, 2, 3, 4, 5, 6]
-    env: {NOFIT: '${{ matrix.nofit }}'}
+        version: [old, forced, steps]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
+      - run: cp variants/${{ matrix.version }}/*.m +patworks/+app/+internal/ && rm -r variants
       - uses: matlab-actions/setup-matlab@v2
         with: {release: R2026b}
       - uses: matlab-actions/run-command@v2
         with:
-          command: >-
-            addpath('tools'); patworks.setup; r=probeAppLayout("preprocessing-dense-settled",Count=25);
-            fprintf("TOTAL: %d of %d opens differ by more than 2 %%\n",sum(r.Changed>0.02),height(r));
+          command: addpath('tools'); patworks.setup; settleStress(14, ${{ matrix.part }});

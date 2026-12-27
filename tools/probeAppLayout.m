@@ -76,7 +76,7 @@ function report = probeAppLayout(stateName, options)
         if options.Stages
             app = stagedBuild(stateName, data, [80 60 options.Size]);
         else
-            patworks.app.internal.tracePoint("build"); app = state.Build(data, [80 60 options.Size]); patworks.app.internal.tracePoint("built");
+            app = state.Build(data, [80 60 options.Size]);
         end
         closeApp = onCleanup(@() delete(app));
         fig = app.Figure;
@@ -99,10 +99,10 @@ function report = probeAppLayout(stateName, options)
         detailBefore = detailOf(fig);
         figBefore = round([fig.Position; fig.InnerPosition; fig.OuterPosition]);
         opened = imread(first);
-        patworks.app.internal.tracePoint("resize"); fig.Position = [80 60 options.Detour];
+        fig.Position = [80 60 options.Detour];
         middle = settle(fig, file, traceFolder, "detour");
         detour = imread(middle);
-        patworks.app.internal.tracePoint("resize"); fig.Position = [80 60 options.Size];
+        fig.Position = [80 60 options.Size];
         last = settle(fig, file, traceFolder, "resized");
         after = layoutOf(fig);
         detailAfter = detailOf(fig);
@@ -145,7 +145,7 @@ function report = probeAppLayout(stateName, options)
                 end
             end
         end
-        patworks.app.internal.tracePoint("delete"); clear closeApp; patworks.app.internal.tracePoint("deleted")
+        clear closeApp
     end
     report = cell2table(rows, 'VariableNames', {'Open', 'Changed', 'Before', 'After', 'Moves'});
 end
@@ -241,10 +241,10 @@ end
 function result = capture(fig, file, traceFolder, phase, frame)
     result = file;
     if traceFolder == ""
-        patworks.app.internal.tracePoint("export"); exportAppRetrying(fig, file); patworks.app.internal.tracePoint("exported");
+        exportAppRetrying(fig, file);
     else
         result = fullfile(traceFolder, sprintf("%s-%02d.png", phase, frame));
-        patworks.app.internal.tracePoint("export"); exportAppRetrying(fig, result, AttemptLog=fullfile(traceFolder, "attempts.csv")); patworks.app.internal.tracePoint("exported");
+        exportAppRetrying(fig, result, AttemptLog=fullfile(traceFolder, "attempts.csv"));
     end
 end
 

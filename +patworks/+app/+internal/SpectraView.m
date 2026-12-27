@@ -507,7 +507,6 @@ classdef SpectraView < handle
                 maxHeight (1,1) double = 30
             end
             tf = false;
-            if getenv('NOFIT') == "1", return, end
             if obj.LegendChecks == 0 || isempty(obj.Legend) || ~isvalid(obj.Legend) || ~logical(obj.Legend.Visible)
                 return
             end
