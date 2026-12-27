@@ -108,7 +108,9 @@ classdef TileHeader < handle
             else
                 ax.Title.String = '';
                 ax.Subtitle.String = '';
-                title(options.Layout, blankLines(obj.InfoLines + 1), 'FontSize', T.FontSize, ...
+                % One line less: the layout adds a gap of about a line
+                % around its title.
+                title(options.Layout, blankLines(obj.InfoLines), 'FontSize', T.FontSize, ...
                     'FontWeight', 'bold');
             end
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
