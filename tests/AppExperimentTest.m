@@ -61,6 +61,18 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'Primary').Enable), "on");
         end
 
+        function layoutTitlesReserveTheRoomAbovePlots(testCase)
+            % A title of the axes itself was sometimes measured before the
+            % window had its size: 57 px of empty room above the plot.
+            app = testCase.launch();
+            for name = string(fieldnames(app.Axes)).'
+                ax = app.Axes.(name);
+                testCase.verifyEmpty(char(ax.Title.String), name);
+                testCase.verifyEmpty(char(ax.Subtitle.String), name);
+                testCase.verifyEqual(reshape(string(ax.Parent.Title.String), 1, []), [" " " "], name);
+            end
+        end
+
         function suggestionFollowsUntilYouChoose(testCase)
             app = testCase.launch(exampleFactors(), Goal="screen");
             testCase.verifyPlan(app, "full-factorial", "interactions", 11);

@@ -158,7 +158,9 @@ classdef StepwiseCLSCacheTest < matlab.unittest.TestCase
                 [C, selected] = t.kernel(S, X, mask, 1);
                 [parallelC, parallelSelected, execution] = t.kernel(S, X, mask, 4);
                 t.verifyEqual(execution.Method, "parallel");
-                t.verifyEqual(parallelC, C);
+                % The serial route solves all samples in one matrix product,
+                % the chunks in smaller ones: the last digits can differ.
+                t.verifyEqual(parallelC, C, AbsTol=1e-12);
                 t.verifyEqual(parallelSelected, selected);
             end
         end

@@ -61,6 +61,9 @@ classdef ScatterView < handle
     %                   axes toolbar and never reaches the next plot. A plot
     %                   as wide as the window takes InfoLines=1 and
     %                   InfoWidth=TileHeader.FullWidth
+    %       Layout    - with FixedHeader: the tiled layout of AX when AX is
+    %                   its only tile; its title then reserves the room
+    %                   above the plot (TileHeader)
     %       LegendLocation - "northoutside" (default: one row above the
     %                   plot), "layout" (one row under all the tiles of the
     %                   tiled layout, as wide as they are together: for more
@@ -213,6 +216,7 @@ classdef ScatterView < handle
                 options.FixedHeader (1,1) logical = false
                 options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 2
                 options.InfoWidth (1,1) double {mustBePositive} = patworks.app.internal.TileHeader.HalfWidth
+                options.Layout = []
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
                     ["northoutside", "layout", "northwest", "northeast", "southwest", "southeast", ...
                     "corner"])} = "northoutside"
@@ -235,7 +239,8 @@ classdef ScatterView < handle
                 % Title and info as text the tiled layout does not measure
                 % (TileHeader): changing them never changes the layout.
                 obj.Header = patworks.app.internal.TileHeader(ax, Title=options.Title, Tag=options.Tag, ...
-                    InfoLines=options.InfoLines, InfoWidth=options.InfoWidth);
+                    InfoLines=options.InfoLines, InfoWidth=options.InfoWidth, ...
+                    Layout=options.Layout);
             else
                 obj.TitleLabel = ax.Title;
                 obj.InfoLabel = ax.Subtitle;

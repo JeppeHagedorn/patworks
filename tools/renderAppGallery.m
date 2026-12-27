@@ -104,9 +104,10 @@ function report = renderAppGallery(options)
     %       ThrowOnFailure - error at the end if a state failed (default true)
     %       ResizeCheck    - run the resize check (default true; needs two
     %                        Sizes)
-    %       ResizeStates   - states to resize (default preprocessing-recipe
-    %                        and data-curated); every other window class
-    %                        gets its first state
+    %       ResizeStates   - states to resize (default preprocessing-recipe,
+    %                        data-curated and predict-chart-time, whose
+    %                        table is not scrolled to a selected row); every
+    %                        other window class gets its first state
     %       ResizeThreshold - largest changed share of the pixels that
     %                        passes (default 0.02)
     %
@@ -126,7 +127,7 @@ function report = renderAppGallery(options)
         options.Warmup (1,1) logical = true
         options.ThrowOnFailure (1,1) logical = true
         options.ResizeCheck (1,1) logical = true
-        options.ResizeStates {mustBeText} = ["preprocessing-recipe", "data-curated"]
+        options.ResizeStates {mustBeText} = ["preprocessing-recipe", "data-curated", "predict-chart-time"]
         options.ResizeThreshold (1,1) double {mustBeInRange(options.ResizeThreshold, 0, 1)} = 0.02
     end
     root = fileparts(fileparts(mfilename('fullpath')));

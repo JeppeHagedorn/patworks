@@ -3284,7 +3284,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             holder.Layout.Column = column;
             layout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             view = patworks.app.internal.ScatterView(nexttile(layout, 1), Title=name, XLabel=xText, ...
-                YLabel=yText, Tag=tag, MaxLabels=1, FixedHeader=true, LegendLocation="corner");
+                YLabel=yText, Tag=tag, MaxLabels=1, FixedHeader=true, Layout=layout, ...
+                LegendLocation="corner");
             obj.own(view);
             view.ResetFcn = @() obj.guarded(@() obj.resetView());
             obj.own(listener(view, 'PointsClicked', @(~, data) obj.guarded(@() obj.onRunClicked(data))));

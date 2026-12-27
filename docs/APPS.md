@@ -1058,6 +1058,8 @@ made. Afterwards the results go into the same window. `factors` is a
 temperature, pH and time, to change into your own. The guide
 [Design of experiments](DOE.md) explains the plans themselves.
 
+![The Experiment window with a plan of 24 runs beside a held plan of 17: where the runs are, how precisely each plan predicts, which effects it can detect, and the run sheet.](figures/apps/experiment.png)
+
 First use:
 
 1. **Factors** (key 1). Select a factor in the table and type its name, its low
@@ -1166,6 +1168,8 @@ a matrix with one column per response in the standard order of the plan. For an
 experiment that was not planned here, pass the factors, the settings and the
 results: `patworks.app.ResponseSurface(factors, runs, y)`. Without input the
 window opens a simulated example with yield and impurity.
+
+![The Response surface window with the simulated example: the part of the map where both responses keep their limits, what drives the yield, measured against predicted, and the best setting with its 95 % ranges.](figures/apps/response-surface.png)
 
 First use:
 

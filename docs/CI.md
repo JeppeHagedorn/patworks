@@ -299,8 +299,8 @@ owner's display). The layout gate is `tools/ownerCheckApps`, run by the owner
 on a real display: it captures each window repeatedly, checks that a resize
 keeps the layout and runs `benchmarkPreprocessingApp`.
 
-Resize check: for `preprocessing-recipe`, `data-curated` and the first state
-of any other window class, a window opened at 1280×800 is resized to
+Resize check: for `preprocessing-recipe`, `data-curated`, `predict-chart-time`
+and the first state of any other window class, a window opened at 1280×800 is resized to
 1024×768 and compared (above the status bar, which shows times) with the
 capture of the window opened at 1024×768. The manifest records the changed
 share of the pixels (`Resize.ChangedShare`); above 2 % with every capture
