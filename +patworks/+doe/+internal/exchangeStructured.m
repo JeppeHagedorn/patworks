@@ -49,6 +49,9 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
     %         than that of the matrix itself (default: 0)
     %       MaxPasses - Largest number of passes over the design in each phase
     %         of one start (default: 100)
+    %       ProgressFcn - Function called after every pass, STOP = F(INFO), see
+    %         reportPass. It can stop the search with an error and does not
+    %         change the result otherwise (default: [], none)
     %       Trace - Record every accepted move (default: false)
     %
     %   SELECTED is 0 for the runs given in FixedRows. The other runs are in
@@ -89,7 +92,8 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
     %
     %   Errors: patworks:doe:RankDeficient when the candidates and decided runs
     %   cannot estimate the model or no start reaches a design that can.
-    %   patworks:doe:ExchangeInput when the inputs do not fit together. Warning:
+    %   patworks:doe:ExchangeInput when the inputs do not fit together.
+    %   patworks:doe:SearchStopped when ProgressFcn stops the search. Warning:
     %   patworks:doe:SearchNotConverged when the result comes from a start that
     %   MaxPasses stopped.
     %
@@ -122,6 +126,7 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
         options.Starts struct = struct([])
         options.RankTolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 0
         options.MaxPasses (1,1) double {mustBeInteger, mustBePositive} = 100
+        options.ProgressFcn = []
         options.Trace (1,1) logical = false
     end
     limits = struct( ...
@@ -193,13 +198,16 @@ function [selected, info] = exchangeStructured(candidateMatrix, precision, optio
     bestValue = -Inf;
     selected = zeros(numRuns, 1);
     for k = 1:numStarts
+        afterPass = @(pass, phase) patworks.doe.internal.reportPass( ...
+            options.ProgressFcn, k, numStarts, pass, phase);
         design = starts(k).Selected;
         X = decided;
         X(layout.Free, :) = candidates(design(layout.Free), :);
         state = struct('Group', starts(k).HardGroup, 'Selected', design, 'X', X);
-        [state, status(k), passes(k), steps, usedRidge(k)] = search(problem, state, 1, limits);
+        [state, status(k), passes(k), steps, usedRidge(k)] = search(problem, state, 1, limits, afterPass);
         if options.Criterion == "i" && status(k) ~= "failed"
-            [state, statusI, passesI, stepsI, ~, tracked(k)] = search(problem, state, 2, limits);
+            [state, statusI, passesI, stepsI, ~, tracked(k)] = search( ...
+                problem, state, 2, limits, afterPass);
             passes(k) = passes(k) + passesI;
             steps = [steps; stepsI]; %#ok<AGROW> two parts of one start
             if status(k) == "converged" || statusI == "failed"
@@ -440,7 +448,7 @@ function starts = checkedStarts(given, layout)
     end
 end
 
-function [state, status, passes, steps, usedRidge, tracked] = search(problem, state, phase, limits)
+function [state, status, passes, steps, usedRidge, tracked] = search(problem, state, phase, limits, afterPass)
     % Moves that raise det(M) (phase 1, with a ridge while M is poorly
     % conditioned) or lower trace(inv(M)*B) (phase 2).
     numTerms = size(state.X, 2);
@@ -449,6 +457,7 @@ function [state, status, passes, steps, usedRidge, tracked] = search(problem, st
     M = information(problem, state.X);
     usedRidge = phase == 1 && reciprocalCondition(M) <= limits.ConditionLimit;
     ridge = limits.Ridge*usedRidge;
+    phases = ["d", "i"];
     status = "max-passes";
     passes = 0;
     steps = zeros(0, 7);
@@ -489,6 +498,7 @@ function [state, status, passes, steps, usedRidge, tracked] = search(problem, st
         end
         steps = [steps; passSteps(1:changed, :)]; %#ok<AGROW> a few passes
         if status == "failed", break, end
+        afterPass(passes, phases(phase));
         if ridge > 0
             rc = reciprocalCondition(information(problem, state.X));
             if rc > limits.ConditionLimit

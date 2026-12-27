@@ -98,8 +98,8 @@ Parallel Computing Toolbox enables supported parallel work. `NJobs=1` or
 `[]` selects serial execution; automatic mode falls back when resources are
 unavailable. Explicit parallel requests require PCT when independent tasks
 exist. Statistics and Machine Learning Toolbox enables selected MATLAB
-SVM/tree, experimental-design and explanation interfaces. Ordinary use needs
-neither Python nor network access.
+SVM/tree and explanation interfaces. Ordinary use needs neither Python nor
+network access.
 
 The beer, tablets, corn, barley, straw, glucose, iris and Dorrit studies are
 bundled; load them with `patworks.datasets.load` (as `SpectralData`) or

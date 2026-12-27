@@ -147,6 +147,31 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.suggestDesign",
+      "args": [
+        "patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.linearConstraint",
+      "args": [
+        "patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8])",
+        "\"Temperature + 10*pH <= 140\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.predictionError",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.aliasMatrix",
       "args": [
         "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)"
@@ -158,6 +183,24 @@
       "name": "patworks.doe.designPower",
       "args": [
         "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.exportPlan",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)",
+        "string(tempname) + \".csv\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.joinResults",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))",
+        "addvars(patworks.doe.planRunSheet(patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))), [1;2;3;4], 'NewVariableNames', {'Yield'})"
       ],
       "extra": [],
       "dummy": false
@@ -182,9 +225,47 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.ResponseSurfaceModel.predict",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])",
+        "table([0;1], [0;1], 'VariableNames', {'A','B'})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.ResponseSurfaceModel.analyze",
       "args": [
         "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.goalRegion",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.findBestSetting",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [
+        "Goals",
+        "\"maximize\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.confirmRuns",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])",
+        "table(0, 1, 'VariableNames', {'A','B'})",
+        "[4.5; 5]"
       ],
       "extra": [],
       "dummy": false
@@ -2127,6 +2208,22 @@
     {
       "case": "patworks.doe.design/FakeFactors/empty",
       "reason": "[] is the documented default (2); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.suggestDesign/NumRuns/empty",
+      "reason": "[] is the documented default (suggested); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.suggestDesign/CenterPoints/empty",
+      "reason": "[] is the documented default (suggested); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.suggestDesign/Replicates/empty",
+      "reason": "[] is the documented default (suggested); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.suggestDesign/NumWholePlots/empty",
+      "reason": "[] is the documented default (suggested); an empty value is legitimately accepted"
     },
     {
       "case": "patworks.preprocessing.BEADS/Padding/empty",

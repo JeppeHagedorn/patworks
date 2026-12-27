@@ -2,265 +2,999 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Planning experiments and analysing designed spectra | PATworks</title>
+<title>Planning and analysing experiments | PATworks</title>
 <link rel="stylesheet" href="patworks.css">
 </head>
 <body>
 <header class="site"><a href="index.html">PATworks documentation</a></header>
-<h1 id="planning-experiments-and-analysing-designed-spectra">Planning experiments and analysing designed spectra</h1>
-<p><code>patworks.doe</code> plans controlled experiments (factorial, Latin hypercube,
-mixture, central composite, Box–Behnken and D-optimal designs), writes the run
-sheet, fits response surfaces with intervals, ranks candidate settings and
-joins the measured spectra to the plan. <code>patworks.doe.asca</code> shows which
-wavelengths respond to each factor of a balanced spectral experiment. The rule
-that matters most: declare the factors, their physical bounds and the total
-run budget before generating the plan, and analyse the runs that were actually
-made, in the order they were made.</p>
+<h1 id="planning-and-analysing-experiments">Planning and analysing experiments</h1>
+<p><code>patworks.doe</code> helps you choose the runs of an experiment, writes the run
+sheet, and tells you afterwards which factors matter, whether the model fits
+and where to run the process. It covers screening, response surfaces,
+mixtures, plans with few runs, factors that are hard to change and runs in
+blocks. Everything runs in base MATLAB; no design family needs another
+toolbox. The rule that matters most: <strong>state the factors, their limits, the
+number of runs and the model before the first run, and analyse the runs the way
+they were actually made.</strong></p>
 <h2 id="which-one-do-i-use">Which one do I use?</h2>
+<p>Start with your situation, not with the name of a design.</p>
 <table>
-<thead><tr><th>Task</th><th>Use it when</th><th>Call</th></tr></thead>
+<thead><tr><th>Your situation</th><th>Design</th><th>Call (after <code>patworks.doe.design(factors,</code>)</th></tr></thead>
 <tbody>
-<tr><td>Screen or map continuous and categorical factors</td><td>A few factors, all combinations affordable</td><td><code>doe.design(factors, Family=&quot;full-factorial&quot;)</code></td></tr>
-<tr><td>Fill a continuous space evenly</td><td>Many continuous factors, fixed budget</td><td><code>doe.design(factors, Family=&quot;latin-hypercube&quot;, NumRuns=N)</code></td></tr>
-<tr><td>Vary a formulation that sums to one</td><td>Mixture components (with process factors)</td><td><code>doe.design(factors, Family=&quot;mixture&quot;)</code></td></tr>
-<tr><td>Fewer runs, known confounding; curvature</td><td>Statistics Toolbox installed</td><td><code>Family=&quot;fractional-factorial&quot;</code>, <code>&quot;central-composite&quot;</code>, <code>&quot;box-behnken&quot;</code></td></tr>
-<tr><td>Best runs for a stated model and candidate set</td><td>Constrained or irregular regions (Statistics Toolbox)</td><td><code>Family=&quot;d-optimal&quot;, NumRuns=N</code></td></tr>
-<tr><td>Fit and predict a response surface</td><td>After the runs</td><td><code>doe.fitResponseSurface(schema, runs, y, Model=&quot;linear&quot;)</code></td></tr>
-<tr><td>Which wavelengths respond to a factor?</td><td>Balanced factorial spectral study</td><td><code>doe.asca(X, design)</code></td></tr>
-<tr><td>Choose rows from existing samples (not new experiments)</td><td>Coverage of a sample pool</td><td><code>modelSelection.selectSamples</code> (Kennard–Stone, DUPLEX)</td></tr>
+<tr><td>Two or three factors, all combinations are affordable</td><td><a href="#a-few-factors-all-combinations">Full factorial</a></td><td><code>Family=&quot;full-factorial&quot;</code></td></tr>
+<tr><td>Many factors: which ones matter? They can be set to three levels</td><td><a href="#screening-which-factors-matter">Definitive screening</a></td><td><code>Family=&quot;definitive-screening&quot;, Model=&quot;purequadratic&quot;</code></td></tr>
+<tr><td>The same, with two levels and as few runs as possible</td><td><a href="#screening-which-factors-matter">Plackett–Burman</a></td><td><code>Family=&quot;plackett-burman&quot;</code></td></tr>
+<tr><td>The same, and you want to decide which effects are mixed up</td><td><a href="#screening-which-factors-matter">Fractional factorial</a></td><td><code>Family=&quot;fractional-factorial&quot;, Generators=&quot;a b c abc&quot;</code></td></tr>
+<tr><td>A few important factors: find the best setting</td><td><a href="#response-surface-where-is-the-best-setting">Response surface</a></td><td><code>Family=&quot;central-composite&quot;</code> or <code>&quot;box-behnken&quot;</code>, with <code>CenterPoints=3, Model=&quot;quadratic&quot;</code></td></tr>
+<tr><td>A formulation: the parts sum to one</td><td><a href="#mixtures-and-formulations">Mixture</a></td><td><code>Family=&quot;mixture&quot;, MixturePoints=&quot;vertices&quot;</code></td></tr>
+<tr><td>Some settings are impossible, categories with three or more labels, or the number of runs is given</td><td><a href="#a-given-number-of-runs-or-an-irregular-region">Optimal design</a></td><td><code>Family=&quot;i-optimal&quot;, NumRuns=N</code> to predict, <code>&quot;d-optimal&quot;</code> to estimate effects</td></tr>
+<tr><td>Few runs, and interactions are possible but not certain</td><td><a href="#interactions-that-are-only-possible">Potential terms</a></td><td><code>Family=&quot;d-optimal&quot;, NumRuns=N, PotentialTerms=&quot;interactions&quot;</code></td></tr>
+<tr><td>A factor is slow or costly to change (temperature, column, coating)</td><td><a href="#a-factor-that-is-hard-to-change">Split-plot</a></td><td><code>Family=&quot;i-optimal&quot;, NumRuns=N, HardToChange=&quot;Temperature&quot;, NumWholePlots=7</code></td></tr>
+<tr><td>The runs take several days or several lots of material</td><td><a href="#runs-in-blocks">Blocks</a></td><td>add <code>Blocks=labels, BlockEffects=&quot;fixed&quot;</code></td></tr>
+<tr><td>Extend an experiment that is already done</td><td><a href="#extend-an-experiment">Extension</a></td><td><code>Family=&quot;i-optimal&quot;, NumRuns=N, ForcedRuns=oldRuns</code>, old and new runs in two blocks</td></tr>
+<tr><td>No model yet: spread runs evenly, for example for calibration samples or a simulation</td><td><a href="#spread-the-runs-evenly">Latin hypercube</a></td><td><code>Family=&quot;latin-hypercube&quot;, NumRuns=N</code></td></tr>
 </tbody>
 </table>
+<p>To choose among samples that you already have, use
+<code>patworks.modelSelection.selectSamples</code> instead (Kennard–Stone, DUPLEX).</p>
+<p>What each function answers:</p>
+<table>
+<thead><tr><th>Question</th><th>Call</th></tr></thead>
+<tbody>
+<tr><td>Which design suits my question, and how many runs?</td><td><code>patworks.doe.suggestDesign(factors, Goal=&quot;predict&quot;)</code></td></tr>
+<tr><td>In which order do I make the runs?</td><td><code>patworks.doe.planRunSheet(plan)</code>, <code>patworks.doe.exportPlan(plan, file)</code></td></tr>
+<tr><td>Can the plan estimate the model, and how precisely?</td><td><code>plan.Diagnostics</code>, <code>patworks.doe.diagnostics(plan)</code></td></tr>
+<tr><td>How precise will predictions be?</td><td><code>patworks.doe.predictionError(plan, ResidualSD=s)</code></td></tr>
+<tr><td>Would it detect an effect that matters to me?</td><td><code>patworks.doe.designPower(plan, ResidualSD=s, EffectSize=e)</code></td></tr>
+<tr><td>Which effects can I not tell apart?</td><td><code>patworks.doe.aliasMatrix(plan)</code></td></tr>
+<tr><td>Which terms matter, and does the model fit?</td><td><code>patworks.doe.fitResponseSurface(...)</code>, then <code>model.analyze()</code></td></tr>
+<tr><td>What do I expect at a new setting?</td><td><code>model.predict(runs, Interval=&quot;prediction&quot;)</code></td></tr>
+<tr><td>How do I get the results back into the order of the plan?</td><td><code>patworks.doe.joinResults(plan, file)</code></td></tr>
+<tr><td>Which setting serves several goals and limits?</td><td><code>patworks.doe.findBestSetting(model, Goals=G, Limits=L)</code></td></tr>
+<tr><td>Where are all limits met?</td><td><code>patworks.doe.goalRegion(model, Limits=L)</code></td></tr>
+<tr><td>Which row of my own list of settings is best?</td><td><code>patworks.doe.optimizeCandidates</code>, <code>patworks.doe.desirability</code></td></tr>
+<tr><td>Where are all specifications met with 90 % probability?</td><td><code>patworks.doe.designSpaceMC</code></td></tr>
+<tr><td>Do new runs agree with the model?</td><td><code>patworks.doe.confirmRuns(model, setting, y)</code></td></tr>
+<tr><td>Which spectrum belongs to which run?</td><td><code>patworks.doe.joinSpectra</code></td></tr>
+<tr><td>Which wavelengths respond to a factor?</td><td><code>patworks.doe.asca</code></td></tr>
+</tbody>
+</table>
+<p>A usual path is to screen many factors, to fit a response surface in the two to
+four that matter, and to confirm the chosen setting with new runs.</p>
+<h3 id="let-patworks-suggest-the-design">Let PATworks suggest the design</h3>
+<p>Not sure which plan to use? Declare the factors and say what you want to learn:
+<code>&quot;screen&quot;</code> (which factors matter), <code>&quot;predict&quot;</code> or <code>&quot;optimize&quot;</code>.</p>
+<pre><code class="language-matlab">process = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;,&quot;Time&quot;], Bounds=[40 80; 5 8; 10 60]);
+[suggestion, families] = patworks.doe.suggestDesign(process, Goal=&quot;predict&quot;);
+suggestion.Reason
+suggested = namedargs2cell(suggestion.Options);
+newPlan = patworks.doe.design(process, suggested{:}, Seed=1);
+precision = patworks.doe.predictionError(newPlan, ResidualSD=0.4);
+[precision.AverageError, precision.LargestError]</code></pre>
+<p>For three factors this is an I-optimal plan of 17 runs, three of them center
+runs. <code>suggestion.Reason</code> says why, <code>suggestion.LeastRuns</code> how far the number of
+runs can go down, and <code>families</code> what every other design would need or why it
+does not suit. With six or more factors <code>Goal=&quot;optimize&quot;</code> suggests a screening
+plan first, unless the <code>NumRuns</code> you give is enough for a quadratic model (30 runs
+for six factors). Give <code>NumRuns</code>, <code>Model</code>, <code>NumBlocks</code>, <code>HardToChange</code> or
+<code>ConstraintFcn</code> to state what is already fixed.</p>
 <h2 id="worked-example">Worked example</h2>
-<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], ...
-    Bounds=[20 80; 4 8], Units=[&quot;degC&quot;,&quot;&quot;]);
-plan = patworks.doe.design(factors, Family=&quot;full-factorial&quot;, ...
-    Replicates=2, Randomize=true, Seed=42);
-sheet = patworks.doe.planRunSheet(plan)</code></pre>
-<p><code>sheet</code> lists every run in execution order with its run ID and physical
-settings. Run the experiments in that order, record the responses against
-the run IDs, then fit the surface with `fitResponseSurface(plan.Schema,
-plan.PhysicalRuns, y)<code>, with</code>y<code>in the row order of</code>plan.PhysicalRuns`
-(<code>sheet.StandardOrder</code> maps execution order to that order). The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/experimentalDesignPlanning.m">experimental design</a>
-lesson and <code>demoExperimentalDesign</code> go through the whole loop; <code>demoASCADesign</code>
-shows ASCA.</p>
-<h2 id="which-wavelengths-respond-to-a-process-factor">Which wavelengths respond to a process factor?</h2>
-<p>With a balanced one- or two-factor study, ASCA (ANOVA simultaneous component analysis) separates the spectral matrix into the grand mean, main effects, a two-factor interaction and residuals. Each term has its own effect matrix, scores, loadings, degrees of freedom and share of total sum of squares. For a replicated material-by-temperature study, run <code>demoASCADesign</code> to see the wavelengths affected by each factor.</p>
-<pre><code class="language-matlab">design = table(material,temperature,VariableNames=[&quot;Material&quot;,&quot;Temperature&quot;]);
-r = patworks.doe.asca(X,design,NumComponents=2);
-r.Summary
-effectAtEachWavelength = r.Effects(1).Matrix;
-reconstructed = r.GrandMean + sum(cat(3,r.Effects.Matrix),3).*r.Scale;</code></pre>
-<p>Each observed row must belong to one complete factorial cell, with equal replication in every cell. Numeric factor entries denote discrete levels. <code>Scale=true</code> gives each nonconstant spectral variable unit sample variance before decomposition. The retained component count controls score/loading summaries only. The full effect matrices reconstruct the input at either scale. An unreplicated two-factor design has no residual degrees of freedom. Interpret effect fractions as descriptive variance allocation. The procedure supplies no randomization test or repeated-measures error model. <a href="https://doi.org/10.1093/bioinformatics/bti476">Smilde et al., ASCA</a></p>
-<h2 id="toolboxes">Toolboxes</h2>
-<p>D-optimality requires an explicit response model and a feasible candidate
-set. The native core uses base MATLAB: factor declarations, full factorials, Latin
-hypercubes, constrained simplex lattices, run-sheet identity, diagnostics,
-ordinary least squares and exports. Fractional factorials, face-centered CCD,
-Box-Behnken and D-optimal row exchange use the installed Statistics and Machine
-Learning Toolbox. Availability and its license are checked at use. These calls
-were checked against installed R2024b help: <code>fracfact</code>, <code>ccdesign</code> with
-<code>Type=&#x27;faced&#x27;,Fraction=0,Center=0</code>, <code>bbdesign</code> with <code>Center=0</code>, and <code>candexch</code>
-with explicit model-term <code>FixedRows</code> and local <code>Streams</code>. No later DOE Explorer,
-DOE-object randomization or Taguchi API is assumed. Native engines remain
-usable without Statistics.</p>
-<h2 id="declare-physical-factors">Declare physical factors</h2>
-<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], ...
-    Bounds=[20 80;4 8],Units=[&quot;degC&quot;,&quot;&quot;]);
-physical = table([20;50;80],[4;6;8], ...
-    VariableNames={&#x27;Temperature&#x27;,&#x27;pH&#x27;});
-coded = factors.encode(physical); % [-1 -1;0 0;1 1]
-restored = factors.decode(coded);</code></pre>
-<p><code>Types</code> accepts <code>&quot;continuous&quot;</code>, <code>&quot;categorical&quot;</code> or <code>&quot;mixture&quot;</code>. Numeric
-<code>Levels</code> are candidate settings inside hard physical bounds; intermediate
-values are still valid for a continuous factor. Categorical <code>Levels</code> must be
-unique text labels. Their codes are label indices, never ordinal regressors.
-Native polynomial models use treatment indicators with the first label as the
-reference. Unit labels are preserved; no conversion is attempted.</p>
-<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Dose&quot;,&quot;Catalyst&quot;], ...
-    Types=[&quot;continuous&quot;,&quot;categorical&quot;],Bounds=[1 3;NaN NaN], ...
-    Levels={[1 2 3],[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]},Units=[&quot;g/L&quot;,&quot;&quot;]);</code></pre>
-<p>Mixture factors retain their physical fractions as codes. Each named
-<code>MixtureGroups</code> group must sum to one. The default places all mixture factors
-in one group; non-mixture factors use an empty group name. Bounds are checked
-before planning and at every model prediction. Missing factors, unknown labels,
-out-of-bounds values and invalid mixture sums fail; the code neither clips nor
-renormalizes incoming measurements.
-Continuous bound comparisons allow only roundoff at the declared bounds and
-span, without an absolute tolerance floor that changes meaning with units.</p>
-<h2 id="choose-a-design-family-and-explicit-budget">Choose a design family and explicit budget</h2>
-<pre><code class="language-matlab">plan = patworks.doe.design(factors,Family=&quot;full-factorial&quot;, ...
-    Replicates=2,Randomize=true,Seed=42);
-sheet = patworks.doe.planRunSheet(plan);</code></pre>
-<p><code>PhysicalRuns</code> and <code>CodedRuns</code> remain in standard generation order. <code>RunIDs</code>
-identify those rows; <code>RunOrder</code> is a permutation of their row indices for
-execution. Changing only the randomization seed of a fixed factorial changes
-execution order without relabeling the factor settings. IDs are unique within
-a plan; retain the plan/campaign identity when combining multiple campaigns.</p>
+<p>Three factors, a yield, and the question where the yield is highest. The
+response is invented: it depends on Temperature and pH but not on Time, so you
+can compare the analysis with the truth.</p>
+<pre><code class="language-matlab">factors = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;,&quot;Time&quot;], ...
+    Bounds=[20 80; 4 8; 10 30], Units=[&quot;degC&quot;,&quot;&quot;,&quot;min&quot;]);
+plan = patworks.doe.design(factors, Family=&quot;central-composite&quot;, ...
+    CenterPoints=4, Model=&quot;quadratic&quot;, Seed=42);
+sheet = patworks.doe.planRunSheet(plan);
+head(sheet)</code></pre>
+<p>The plan has 18 runs: the 8 corners, 6 points on the faces and the center four
+times. <code>sheet</code> lists them in the random order in which to make them, each with
+its <code>RunID</code>. Add the results to the sheet, then put them back in the order of
+the plan:</p>
+<pre><code class="language-matlab">% Instead of a laboratory: an invented process with small run-to-run errors.
+x = plan.CodedRuns;                      % every factor from -1 to +1
+noise = [.4 -.9 .7 -.2 -.6 1.1 .3 -.8 .5 -.4 .9 -.7 .2 -.3 -.5 .8 -.1 .6].&#x27;;
+truth = 70 + 6*x.Temperature - 3*x.pH + 2*x.Temperature.*x.pH - 4*x.Temperature.^2;
+measured = truth + noise;
+sheet.Yield = measured(sheet.StandardOrder);        % you: type the results here
+
+yield = zeros(height(sheet), 1);
+yield(sheet.StandardOrder) = sheet.Yield;           % back to the order of the plan
+model = patworks.doe.fitResponseSurface(plan.Schema, plan.PhysicalRuns, yield, ...
+    Model=&quot;quadratic&quot;);
+result = model.analyze(ResponseNames=&quot;Yield&quot;);
+result.Anova(:, [&quot;Source&quot;,&quot;DF&quot;,&quot;SumSq&quot;,&quot;F&quot;,&quot;pValue&quot;])
+result.Statistics</code></pre>
 <table>
-<thead><tr><th>Family</th><th>Settings and boundaries</th></tr></thead>
+<thead><tr><th>Source</th><th>DF</th><th>SumSq</th><th>F</th><th>pValue</th></tr></thead>
 <tbody>
-<tr><td><code>full-factorial</code></td><td>Cross numeric <code>Levels</code> or endpoints and all category labels. Mixture factors require another family.</td></tr>
-<tr><td><code>latin-hypercube</code></td><td>Native stratified draws with one value in every marginal stratum. Requires continuous factors and total <code>NumRuns</code>.</td></tr>
-<tr><td><code>mixture</code></td><td>Native simplex lattice per mixture group, crossed with declared process/category levels. <code>MixtureDegree</code> controls lattice resolution; bounds and candidate constraints filter the grid. It is not an arbitrary nonlinear constrained-space sampler.</td></tr>
-<tr><td><code>fractional-factorial</code></td><td>Installed <code>fracfact</code>; continuous factors and explicit <code>Generators</code>, for example <code>&quot;a b ab&quot;</code>. Retains the engine's confounding table.</td></tr>
-<tr><td><code>central-composite</code></td><td>Installed full, face-centered <code>ccdesign</code>; continuous factors. Physical bounds remain hard limits; this does not claim a rotatable circumscribed design.</td></tr>
-<tr><td><code>box-behnken</code></td><td>Installed <code>bbdesign</code>; at least three continuous factors.</td></tr>
-<tr><td><code>d-optimal</code></td><td>Installed <code>candexch</code> on the declared model matrix and feasible physical candidate set. Requires total <code>NumRuns</code>; no global-optimum certification.</td></tr>
+<tr><td>Model</td><td>9</td><td>550.6</td><td>130</td><td>1e-7</td></tr>
+<tr><td>Temperature</td><td>1</td><td>349.3</td><td>742</td><td>4e-9</td></tr>
+<tr><td>pH</td><td>1</td><td>99.9</td><td>212</td><td>5e-7</td></tr>
+<tr><td>Time</td><td>1</td><td>0.44</td><td>0.94</td><td>0.36</td></tr>
+<tr><td>Temperature:pH</td><td>1</td><td>24.5</td><td>52</td><td>9e-5</td></tr>
+<tr><td>Temperature:Time</td><td>1</td><td>0.98</td><td>2.1</td><td>0.19</td></tr>
+<tr><td>pH:Time</td><td>1</td><td>0.72</td><td>1.5</td><td>0.25</td></tr>
+<tr><td>Temperature^2</td><td>1</td><td>44.1</td><td>94</td><td>1e-5</td></tr>
+<tr><td>pH^2</td><td>1</td><td>0.0006</td><td>0.001</td><td>0.97</td></tr>
+<tr><td>Time^2</td><td>1</td><td>0.05</td><td>0.11</td><td>0.75</td></tr>
+<tr><td>Residual</td><td>8</td><td>3.77</td><td></td><td></td></tr>
+<tr><td>Lack of fit</td><td>5</td><td>2.67</td><td>1.5</td><td>0.40</td></tr>
+<tr><td>Pure error</td><td>3</td><td>1.10</td><td></td><td></td></tr>
+<tr><td>Total</td><td>17</td><td>554.4</td><td></td><td></td></tr>
 </tbody>
 </table>
-<p><code>NumRuns</code> always counts total experiments, including <code>ForcedRuns</code>, generated
-replicates and <code>CenterPoints</code>. <code>Replicates=K</code> repeats generated runs K times;
-forced and explicit center rows are not repeated automatically. Fixed-size
-families reject a mismatched budget. Continuous centers use coded zero;
-mixture centers distribute the remainder above lower bounds in proportion to
-available capacity. A categorical factor has no unique center: specify the
-desired setting as a forced run.</p>
-<p><code>ConstraintFcn</code> receives a physical run table and must return one logical
-column. It filters generated candidates. Forced/center settings that violate
-it fail. Filtering corners can destroy factorial balance, orthogonality or
-estimability: inspect the recorded rejected count and model diagnostics. An
-LHS whose rows are filtered fails its requested budget rather than claiming
-that the smaller set retains Latin hypercube stratification. <code>MaxCandidates</code>
-caps both native Cartesian expansion and explicit candidate input; the default
-is 50,000. This is a work bound, not a measured performance claim.</p>
-<p>The generated LHS portion has one point per marginal stratum. Augmenting it
-with forced/center rows or repeating it deliberately does not preserve that
-property for the complete run plan; those operations retain their explicit
-run types and provenance.</p>
-<h2 id="combine-process-factors-and-a-constrained-solvent-mixture">Combine process factors and a constrained solvent mixture</h2>
-<p>The following generated example uses illustrative ranges and a deliberately
-linear model. Establish physical feasibility, interactions, center/replicate
-requirements and the scientific response model before planning real runs.</p>
-<pre><code class="language-matlab">factors = patworks.doe.FactorSchema( ...
+<p>Read it from the bottom. The <em>lack of fit</em> is not larger than the scatter of the
+repeated center runs explains (p = 0.40), so nothing says that the model is
+wrong. Then the terms: Temperature, pH, their interaction and the curvature in
+Temperature are active, and no term with Time is. In <code>Statistics</code>, the residual
+standard deviation is 0.69, R² is 0.99 and the <em>predicted</em> R², which leaves out
+each run in turn, is 0.92.</p>
+<p>The model can now predict. With Time at 20 min, look for the best setting on a
+grid and draw the surface:</p>
+<pre><code class="language-matlab">[T, P] = ndgrid(20:5:80, 4:0.5:8);
+settings = table(T(:), P(:), repmat(20, numel(T), 1), VariableNames=[&quot;Temperature&quot;,&quot;pH&quot;,&quot;Time&quot;]);
+best = patworks.doe.optimizeCandidates(model, settings, Goals=&quot;maximize&quot;, Bounds=[50 80]);
+best.PhysicalRuns
+[expected, lower, upper] = model.predict(best.PhysicalRuns, Interval=&quot;prediction&quot;)
+patworks.plot.designSpace(plan, model, Fixed=struct(&quot;Time&quot;,20), ...
+    ResponseName=&quot;Yield&quot;, ResponseUnits=&quot;%&quot;);</code></pre>
+<p>The proposal is 65 °C and pH 4 with a yield of 74.4. A new run there should fall
+between 72.5 and 76.3 with 95 % confidence. That is a prediction, not a result:
+make the run a few times and see whether it does. A best setting at the edge of
+the region, here pH 4, also says that a wider pH range may be worth a second
+experiment.</p>
+<p>The <a href="https://github.com/JeppeHagedorn/patworks/blob/main/examples/learn/experimentalDesignPlanning.m">experimental design lesson</a>
+and <code>demoExperimentalDesign</code> go through the same steps with more pictures.</p>
+<h2 id="words-used-in-this-guide">Words used in this guide</h2>
+<table>
+<thead><tr><th>Word</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Factor, setting</td><td>What you change (Temperature), and the value it has in a run (50 °C)</td></tr>
+<tr><td>Coded scale</td><td>Every continuous factor runs from −1 (lower bound) to +1 (upper bound), so that effects can be compared. Coefficients are on this scale: a coefficient of 6 means +12 from bound to bound</td></tr>
+<tr><td>Term</td><td>One piece of the model: a factor (<em>main effect</em>), a product (<em>interaction</em>: the effect of one factor depends on another) or a square (<em>curvature</em>)</td></tr>
+<tr><td>Replicate</td><td>A complete new run at the same setting. Measuring one sample twice is not a replicate</td></tr>
+<tr><td>Center point</td><td>A run in the middle of all ranges. Repeated center points show the run-to-run scatter and reveal curvature</td></tr>
+<tr><td>Pure error</td><td>The scatter between replicates. No model can remove it</td></tr>
+<tr><td>Lack of fit</td><td>What the model misses beyond the pure error</td></tr>
+<tr><td>Alias</td><td>Two effects that the runs cannot tell apart</td></tr>
+<tr><td>Block</td><td>A group of runs made under the same conditions, such as a day or a lot</td></tr>
+<tr><td>Whole plot</td><td>A group of runs made after a hard-to-change factor was set once</td></tr>
+<tr><td>Power</td><td>The chance that the analysis finds an effect of a given size</td></tr>
+</tbody>
+</table>
+<h2 id="declare-the-factors">Declare the factors</h2>
+<pre><code class="language-matlab">process = patworks.doe.FactorSchema([&quot;Dose&quot;,&quot;Catalyst&quot;], ...
+    Types=[&quot;continuous&quot;,&quot;categorical&quot;], Bounds=[1 3; NaN NaN], ...
+    Levels={[1 2 3], [&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]}, Units=[&quot;g/L&quot;,&quot;&quot;]);
+runs = table([1;2;3], [&quot;A&quot;;&quot;C&quot;;&quot;B&quot;], VariableNames=[&quot;Dose&quot;,&quot;Catalyst&quot;]);
+coded = process.encode(runs)             % Dose -1, 0, 1; Catalyst 1, 3, 2
+restored = process.decode(coded);</code></pre>
+<ul>
+<li><code>Types</code> are <code>&quot;continuous&quot;</code>, <code>&quot;categorical&quot;</code> or <code>&quot;mixture&quot;</code>.</li>
+<li><code>Bounds</code> are hard limits. No plan leaves them, and a setting outside them is
+an error, also when you predict. Choose them as wide as is safe: effects are
+easier to see over a wide range.</li>
+<li>Numeric <code>Levels</code> are the settings that full factorial, mixture and optimal plans
+choose from. Without them a full factorial or mixture plan uses the two bounds,
+and an optimal plan the bounds and the middle. Other values inside the bounds
+stay valid.</li>
+<li>Categorical <code>Levels</code> are unique text labels. Models treat them as labels,
+never as numbers; the first label is the reference of the coefficients.</li>
+<li>Units are labels; nothing is converted.</li>
+<li>The parts of a mixture sum to one, as fractions. Several mixtures in one
+experiment get names in <code>MixtureGroups</code>.</li>
+</ul>
+<p>Missing factors, unknown labels, values outside the bounds and mixtures that do
+not sum to one are errors. Nothing is clipped or rescaled in silence.</p>
+<h2 id="what-all-plans-share">What all plans share</h2>
+<p>A plan is a struct. <code>PhysicalRuns</code> and <code>CodedRuns</code> hold one row per run in
+<em>standard order</em>, the order in which the design was generated. <code>RunIDs</code> name
+these rows and <code>RunOrder</code> says in which order to make them. <code>planRunSheet</code> lists
+the runs in that order.</p>
+<ul>
+<li><strong>Randomization</strong> is on by default. It keeps slow drifts, such as an ageing
+sensor, from looking like the effect of a factor. <code>Seed</code> makes the order
+repeatable; the global random stream is not touched.</li>
+<li><strong><code>NumRuns</code></strong> is always the total number of experiments, with forced runs,
+replicates and center points. A family with a fixed size refuses another
+number.</li>
+<li><strong><code>Replicates=K</code></strong> repeats the generated runs K times. <strong><code>CenterPoints</code></strong> adds
+runs in the middle. A category has no middle: give such settings as
+<code>ForcedRuns</code>, a table of runs that must be in the plan. Neither forced nor
+center runs are multiplied by <code>Replicates</code>.</li>
+<li><strong><code>ConstraintFcn</code></strong> takes a table of runs and returns <code>true</code> for those that can
+be made. It removes generated runs, which can spoil a factorial: read
+<code>plan.Provenance.RejectedCandidateCount</code> and the diagnostics. For a real
+constraint an <a href="#a-given-number-of-runs-or-an-irregular-region">optimal design</a>
+is the better choice. A forced or center run that breaks the constraint is an
+error.</li>
+<li><strong><code>Model</code></strong> is the model you intend to fit: <code>&quot;linear&quot;</code>, <code>&quot;interactions&quot;</code>
+(adds the products), <code>&quot;purequadratic&quot;</code> (linear terms and squares) or
+<code>&quot;quadratic&quot;</code> (products and squares). The diagnostics judge the plan by it.</li>
+</ul>
+<p>How many runs do you need? At least one for every term of the model, some for the
+error, and enough for the <a href="#would-the-plan-detect-the-effect">power</a> you want.
+A number below is the size of the design without replicates or added center
+points (definitive screening with a two-label category has one run more):</p>
+<table>
+<thead><tr><th>Factors</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
+<tbody>
+<tr><td>Terms of the quadratic model</td><td>10</td><td>15</td><td>21</td><td>28</td><td>36</td><td>45</td></tr>
+<tr><td><code>plackett-burman</code></td><td>8</td><td>8</td><td>8</td><td>8</td><td>8</td><td>12</td></tr>
+<tr><td><code>definitive-screening</code></td><td>13</td><td>13</td><td>17</td><td>17</td><td>21</td><td>21</td></tr>
+<tr><td><code>full-factorial</code>, two levels</td><td>8</td><td>16</td><td>32</td><td>64</td><td>128</td><td>256</td></tr>
+<tr><td><code>central-composite</code></td><td>14</td><td>24</td><td>42</td><td>76</td><td>142</td><td>272</td></tr>
+<tr><td><code>box-behnken</code></td><td>12</td><td>24</td><td>40</td><td>48</td><td>56</td><td>112</td></tr>
+</tbody>
+</table>
+<p><code>d-optimal</code>, <code>i-optimal</code> and <code>latin-hypercube</code> have the size you ask for.</p>
+<h2 id="a-few-factors-all-combinations">A few factors, all combinations</h2>
+<pre><code class="language-matlab">full = patworks.doe.design(process, Family=&quot;full-factorial&quot;, ...
+    Replicates=2, Model=&quot;interactions&quot;, Seed=1);
+height(full.PhysicalRuns)                % 3 doses x 3 catalysts x 2 = 18
+full.Diagnostics.ResidualDegreesOfFreedom</code></pre>
+<p>Every combination is made, so all main effects and interactions are clear of
+each other. It works for any mix of continuous and categorical factors. The
+replicates give the pure error; without them there is no test of lack of fit.
+Mixtures need another family.</p>
+<h2 id="screening-which-factors-matter">Screening: which factors matter?</h2>
+<p>A screening plan spends few runs on many factors. The price is that some effects
+are mixed up with others. The three families differ in which.</p>
+<table>
+<thead><tr><th>Family</th><th>Levels and size</th><th>What is mixed up</th></tr></thead>
+<tbody>
+<tr><td><code>definitive-screening</code></td><td>Three levels, about twice as many runs as factors, 3 to 50 factors</td><td>Main effects are clear of all squares and two-factor interactions. Squares and interactions are partly mixed with each other</td></tr>
+<tr><td><code>plackett-burman</code></td><td>Two levels, 8, 12, ..., 48 runs, up to 47 factors</td><td>Main effects are partly mixed with two-factor interactions. Some can be fully mixed in plans of 8 or 16 runs, and in 40 runs with 39 factors; <code>Provenance.Screening.AliasStatement</code> says so. <code>FoldOver=true</code> doubles the runs and clears them</td></tr>
+<tr><td><code>fractional-factorial</code></td><td>Two levels, a power of two runs</td><td>You choose it with <code>Generators</code>; read <code>Provenance.Confounding</code></td></tr>
+</tbody>
+</table>
+<p>All three take continuous factors and categories with two labels. Choose
+definitive screening when the factors can be set to a middle value: it also shows
+curvature, and it is the safest when interactions are likely. (With categories,
+its main effects are no longer exactly independent of each other.)</p>
+<h3 id="definitive-screening-and-how-to-analyse-it">Definitive screening, and how to analyse it</h3>
+<pre><code class="language-matlab">six = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;,&quot;Time&quot;,&quot;Flow&quot;,&quot;Stirring&quot;,&quot;Loading&quot;], ...
+    Bounds=[20 80; 4 8; 10 60; 1 5; 100 500; 2 10], ...
+    Units=[&quot;degC&quot;,&quot;&quot;,&quot;min&quot;,&quot;mL/min&quot;,&quot;rpm&quot;,&quot;g/L&quot;]);
+screen = patworks.doe.design(six, Family=&quot;definitive-screening&quot;, ...
+    Model=&quot;purequadratic&quot;, Seed=1);
+height(screen.PhysicalRuns)                        % 17
+screen.Diagnostics.ResidualDegreesOfFreedom        % 4, from two spare columns
+
+x = screen.CodedRuns;                              % an invented response again
+noise = [.3 -.5 .6 -.1 -.7 .4 .2 -.4 .8 -.3 -.2 .5 -.6 .1 .7 -.8 .2].&#x27;;
+y = 60 + 5*x.Temperature - 3*x.Time - 6*x.Temperature.^2 + 3*x.Temperature.*x.Time + noise;
+first = patworks.doe.fitResponseSurface(six, screen.PhysicalRuns, y, Model=&quot;purequadratic&quot;);
+screened = first.analyze();
+screened.Anova(:, [&quot;Source&quot;,&quot;DF&quot;,&quot;F&quot;,&quot;pValue&quot;])</code></pre>
+<p>Trust the main effects: Temperature (p = 0.004) and Time (p = 0.02) stand out,
+the other four do not. Do not trust the squares yet. This model has no
+interactions, and the interaction of Temperature and Time that is in the data
+leaks into them: the coefficients of the squares of pH, Flow, Stirring and
+Loading come out near ±3 although their true value is 0, and the residual
+standard deviation is 3.2 instead of about 0.6. So keep the active factors and
+fit them again with the full quadratic model. The 17 runs support that for any
+three factors:</p>
+<pre><code class="language-matlab">active = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;Time&quot;], ...
+    Bounds=[20 80; 10 60], Units=[&quot;degC&quot;,&quot;min&quot;]);
+final = patworks.doe.fitResponseSurface(active, ...
+    screen.PhysicalRuns(:, [&quot;Temperature&quot;,&quot;Time&quot;]), y, Model=&quot;quadratic&quot;);
+refit = final.analyze();
+refit.Anova(:, [&quot;Source&quot;,&quot;DF&quot;,&quot;F&quot;,&quot;pValue&quot;])
+refit.Statistics</code></pre>
+<p>Now the interaction is found, the residual standard deviation is 0.60 and the
+lack of fit is not significant (p = 0.27). If the second fit still showed a clear
+lack of fit, a factor or a term would be missing.</p>
+<p><code>FakeFactors</code> (default 2) are the spare columns: they buy the degrees of freedom
+for the error. With 0 the plan is smaller, but a <code>&quot;purequadratic&quot;</code> model can then
+use up all runs and leave nothing to test against.</p>
+<h3 id="plackettburman">Plackett–Burman</h3>
+<pre><code class="language-matlab">eight = patworks.doe.FactorSchema(&quot;X&quot; + (1:8));
+few = patworks.doe.design(eight, Family=&quot;plackett-burman&quot;, Seed=1);
+height(few.PhysicalRuns)                           % 12
+few.Provenance.Screening.AliasStatement
+folded = patworks.doe.design(eight, Family=&quot;plackett-burman&quot;, FoldOver=true, Seed=1);
+folded.Provenance.Screening.AliasStatement         % 24 runs, main effects are clear</code></pre>
+<p>In the 12 runs, a two-factor interaction shifts the main effects of the other
+factors by up to a third of its own size. That is fine while main effects
+dominate. <code>NumRuns</code> asks for a larger design, <code>Provenance.Screening.SpareColumns</code>
+says how many degrees of freedom are left for the error.</p>
+<h3 id="fractional-factorial">Fractional factorial</h3>
+<pre><code class="language-matlab">four = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;,&quot;Flow&quot;,&quot;Time&quot;], ...
+    Bounds=[20 80; 4 8; 1 5; 10 30], Units=[&quot;degC&quot;,&quot;&quot;,&quot;mL/min&quot;,&quot;min&quot;]);
+fraction = patworks.doe.design(four, Family=&quot;fractional-factorial&quot;, ...
+    Generators=&quot;a b c abc&quot;, Seed=1);
+fraction.Provenance.Resolution                     % 4
+fraction.Provenance.Confounding                    % e.g. Temperature:pH + Flow:Time</code></pre>
+<p><code>Generators</code> has one word per factor. A single letter is a base factor with all
+combinations (use the letters from <code>a</code> without a gap); a longer word is the
+product of its letters, and a leading <code>-</code> changes its sign. Here Time is set to
+the product of the other three, and 8 runs replace 16. The <em>resolution</em> says how
+bad the mixing is:</p>
+<ul>
+<li>3: main effects are mixed with two-factor interactions.</li>
+<li>4: main effects are clear, but two-factor interactions are mixed with each other.</li>
+<li>5 or more: main effects and two-factor interactions are all clear of each other.</li>
+</ul>
+<p><code>Confounding</code>, <code>DefiningRelation</code> and <code>Resolution</code> describe the generated
+fraction, before a constraint removes runs or forced runs are added;
+<code>aliasMatrix</code> describes the final plan.</p>
+<h2 id="response-surface-where-is-the-best-setting">Response surface: where is the best setting?</h2>
+<p>To find an optimum you need curvature, so at least three levels per factor and a
+quadratic model.</p>
+<table>
+<thead><tr><th>Family</th><th>Where the runs are</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>central-composite</code></td><td>Corners, faces and center. <code>CompositeType=&quot;faced&quot;</code> (default): three levels, all inside the bounds</td><td>Default for 2 to 5 factors</td></tr>
+<tr><td><code>central-composite</code>, <code>CompositeType=&quot;inscribed&quot;</code></td><td>The same pattern shrunk so that its axial points lie on the bounds: five levels, <em>rotatable</em> (equal precision in every direction)</td><td>You care about a round region in the middle, not about the corners</td></tr>
+<tr><td><code>box-behnken</code></td><td>Middle of the edges and center, no corners, three levels, 3 or more factors</td><td>All factors at their extremes together would be unsafe or useless</td></tr>
+<tr><td><code>i-optimal</code></td><td>Where they lower the prediction error most</td><td>The number of runs or the region does not fit the others</td></tr>
+</tbody>
+</table>
+<pre><code class="language-matlab">boxBehnken = patworks.doe.design(factors, Family=&quot;box-behnken&quot;, CenterPoints=3, ...
+    Model=&quot;quadratic&quot;, Seed=1);
+inscribed = patworks.doe.design(factors, Family=&quot;central-composite&quot;, ...
+    CompositeType=&quot;inscribed&quot;, CenterPoints=4, Model=&quot;quadratic&quot;, Seed=1);
+plan.Diagnostics.AveragePredictionVariance         % face centered, 18 runs: 0.31
+boxBehnken.Diagnostics.AveragePredictionVariance   % 15 runs: 0.38
+inscribed.Diagnostics.AveragePredictionVariance    % 18 runs: 0.78</code></pre>
+<p>The average prediction variance is the squared error of the predicted mean,
+averaged over the whole range of the factors and divided by the variance of a
+single run; lower is better. The inscribed design is poor by this measure because
+the box includes the corners, where it has no runs.</p>
+<p>Always add center points. A Box–Behnken plan, and an inscribed composite with 2
+or 4 factors, cannot fit the quadratic model without one. Box–Behnken designs
+follow the published table for 3 to 7, 9 to 12 and 16 factors; other sizes use
+all pairs of factors and are large.</p>
+<p>The bounds are hard limits, so there is no circumscribed design with points
+outside them. If your bounds describe the corners and the process can go further,
+declare the wider limits and use <code>&quot;inscribed&quot;</code>: the runs are the same.</p>
+<h2 id="mixtures-and-formulations">Mixtures and formulations</h2>
+<p>In a mixture the parts sum to one, so no part can change alone. Declare the
+parts as <code>&quot;mixture&quot;</code> with the range each may have:</p>
+<pre><code class="language-matlab">tablet = patworks.doe.FactorSchema([&quot;Filler&quot;,&quot;Binder&quot;,&quot;Disintegrant&quot;], ...
+    Types=[&quot;mixture&quot;,&quot;mixture&quot;,&quot;mixture&quot;], ...
+    Bounds=[.60 .90; .05 .25; .02 .15]);
+blend = patworks.doe.design(tablet, Family=&quot;mixture&quot;, MixturePoints=&quot;vertices&quot;, ...
+    Replicates=2, Model=&quot;quadratic&quot;, Seed=1);
+height(blend.PhysicalRuns)                         % 11 blends, each made twice
+
+b = blend.PhysicalRuns;                            % an invented tablet strength
+noise = [.3 -.75 .6 .15 -.45 .9 -.3 .45 -.9 .75 -.15 -.6 .45 .15 -.3 .9 -.75 .3 .6 -.45 -.15 .3].&#x27;;
+strength = 60*b.Filler + 140*b.Binder + 20*b.Disintegrant + noise;
+linearBlend = patworks.doe.fitResponseSurface(tablet, b, strength, Model=&quot;linear&quot;);
+blending = linearBlend.analyze(ResponseNames=&quot;Strength&quot;);
+blending.Blending(:, [&quot;Term&quot;,&quot;Estimate&quot;,&quot;Lower&quot;,&quot;Upper&quot;])
+blending.Anova(:, [&quot;Source&quot;,&quot;DF&quot;,&quot;F&quot;,&quot;pValue&quot;])</code></pre>
+<p><code>MixturePoints</code> chooses the blends:</p>
+<ul>
+<li><code>&quot;vertices&quot;</code>: the corners of the allowed region, the middle of its edges and
+two-dimensional faces, and its center. The choice for parts with bounds, up to
+14 parts. Here: 5 corners, 5 edges and the center.</li>
+<li><code>&quot;simplex-centroid&quot;</code>: all equal blends of one, two, ... parts, when no upper
+bound cuts the region.</li>
+<li><code>&quot;lattice&quot;</code>, the default of this family: fractions that are multiples of
+<code>1/MixtureDegree</code> (default 3) inside the bounds. With narrow bounds there may be
+none, as in this example; the error then points to <code>&quot;vertices&quot;</code>.</li>
+</ul>
+<p>Process factors in the same schema are crossed with the blends. That grows fast;
+select a part of them with <code>Family=&quot;i-optimal&quot;</code> and <code>NumRuns</code>.</p>
+<p><strong>Read <code>Blending</code> and the mixture rows of <code>Anova</code>, not the coefficient table.</strong>
+With an intercept one part has to be left out of the coefficients
+(<code>DroppedMixtureFactors</code>), so they compare with that part. <code>Blending</code> has one
+row per part: the predicted response of that part alone. Here the estimates are
+60, 140 and 21. They are extrapolations, since no blend is pure binder; they say in
+which direction a part pulls. The row <code>mixture</code> of <code>Anova</code> tests whether the
+composition matters at all, and <code>mixture^2</code>, with <code>Model=&quot;quadratic&quot;</code>, whether
+blending is more than a weighted average.</p>
+<p>Use <code>Model=&quot;linear&quot;</code> or <code>&quot;quadratic&quot;</code> for mixtures. <code>&quot;interactions&quot;</code> has products
+without the squares, and that model depends on which part is left out.</p>
+<h2 id="a-given-number-of-runs-or-an-irregular-region">A given number of runs, or an irregular region</h2>
+<p>The optimal families choose <code>NumRuns</code> runs from a list of candidates for the
+model you state. <code>&quot;i-optimal&quot;</code> makes the predictions precise, averaged over the
+region; <code>&quot;d-optimal&quot;</code> makes the coefficients precise. For finding a good setting
+take I, for finding out which effects are real take D.</p>
+<pre><code class="language-matlab">two = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], Bounds=[20 80; 4 8], Units=[&quot;degC&quot;,&quot;&quot;]);
+dPlan = patworks.doe.design(two, Family=&quot;d-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=12, ...
+    AvoidDuplicates=false, NumStarts=30, Seed=1);
+iPlan = patworks.doe.design(two, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=12, ...
+    AvoidDuplicates=false, NumStarts=30, Seed=1);
+[dPlan.Diagnostics.AveragePredictionVariance, iPlan.Diagnostics.AveragePredictionVariance]
+[dPlan.Diagnostics.DEfficiency, iPlan.Diagnostics.DEfficiency]</code></pre>
+<p>For this case all plans of 12 runs on the 3 x 3 grid were compared: the best
+D-optimal plan has an average prediction variance of 0.399, the best I-optimal
+plan 0.303. The latter runs the center four times and has 88 % of the
+D-efficiency of the former.</p>
+<p><code>AvoidDuplicates</code> is <code>true</code> by default, so each setting is chosen at most once.
+Set it to <code>false</code>, or add <code>CenterPoints</code>, when you want repeats for the pure error
+and the test of lack of fit. It is also needed when there are fewer candidates
+than runs: two factors at three levels give only nine.</p>
+<h3 id="settings-that-cannot-be-combined">Settings that cannot be combined</h3>
+<p>A limit on a combination of factors is easiest to write as text:</p>
+<pre><code class="language-matlab">gentle = patworks.doe.linearConstraint(factors, &quot;Temperature + 10*pH &lt;= 140&quot;);
+gentlePlan = patworks.doe.design(factors, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, ...
+    NumRuns=14, ConstraintFcn=gentle, Seed=1);</code></pre>
+<p>For anything that is not a weighted sum, write a function of the table of runs:</p>
+<pre><code class="language-matlab">solvent = patworks.doe.FactorSchema( ...
     [&quot;Temperature&quot;,&quot;pH&quot;,&quot;Water&quot;,&quot;Ethanol&quot;,&quot;Acetone&quot;], ...
     Types=[&quot;continuous&quot;,&quot;continuous&quot;,&quot;mixture&quot;,&quot;mixture&quot;,&quot;mixture&quot;], ...
-    Bounds=[20 80;4 8;.2 .8;0 .8;0 .8], ...
+    Bounds=[20 80; 4 8; .2 .8; 0 .8; 0 .8], ...
     Units=[&quot;degC&quot;,&quot;&quot;,&quot;fraction&quot;,&quot;fraction&quot;,&quot;fraction&quot;]);
-plan = patworks.doe.design(factors,Family=&quot;d-optimal&quot;,NumRuns=16, ...
-    MixtureDegree=5,Model=&quot;linear&quot;,NumStarts=20,Seed=744, ...
-    ConstraintFcn=@(r) ~(r.Temperature&gt;70 &amp; r.Acetone&gt;.5));
-sheet = patworks.doe.planRunSheet(plan);</code></pre>
-<p>Without explicit <code>Candidates</code>, D-optimal planning crosses three levels per
-continuous factor with category levels and mixture lattices. Provide a physical
-candidate table to control that discretization. The candidate grid is part of
-the design definition, not an approximation that disappears from interpretation.</p>
-<p><code>ForcedRuns</code> can include settings outside the candidate grid but inside physical
-constraints. They contribute to the information matrix during exchange;
-<code>candexch</code> counts <strong>additional</strong> rows, while the public API counts the total.
-<code>AvoidDuplicates=true</code> removes fixed settings from eligible new candidates and
-requires enough distinct settings. Set it to false only when replicated
-settings are intentional. Deliberate repeated runs have distinct RunIDs and
-retain <code>ReplicateGroup</code>/<code>ReplicateIndex</code> identifiers.
-Duplicate avoidance applies to the new base settings; an explicit
-<code>Replicates&gt;1</code> still repeats that base design by request.</p>
-<h2 id="terms-aliasing-and-prediction-variance">Terms, aliasing and prediction variance</h2>
-<pre><code class="language-matlab">[C,terms] = patworks.doe.modelMatrix(factors,plan.PhysicalRuns, ...
+allowed = @(r) ~(r.Temperature &gt; 70 &amp; r.Acetone &gt; 0.5);
+constrained = patworks.doe.design(solvent, Family=&quot;d-optimal&quot;, NumRuns=16, ...
+    MixtureDegree=5, Model=&quot;linear&quot;, NumStarts=20, Seed=744, ConstraintFcn=allowed);
+constrained.Provenance.RejectedCandidateCount
+constrained.Provenance.Search.StartEfficiency</code></pre>
+<p>The candidates are the declared <code>Levels</code> of each continuous factor (without
+<code>Levels</code>: the two bounds and the middle), all labels of a category and, for a
+mixture, the lattice (when all parts are free or <code>MixtureDegree</code> is given) or the
+vertices and centroids of the bounded region. Squares need at least three
+levels, so <code>Model=&quot;quadratic&quot;</code> with a factor declared as <code>Levels=[20 80]</code> stops
+with <code>patworks:doe:RankDeficient</code>. The constraint removes candidates; it does not
+add any on its own boundary. Give your own table
+in <code>Candidates</code> when the process can only be set to certain values or when you
+want points on that boundary.</p>
+<p>The search starts <code>NumStarts</code> times from random plans and exchanges runs until
+nothing improves. It is not a proof that no better plan exists.
+<code>Provenance.Search.StartEfficiency</code> shows how close the starts came to the best
+one: if few are near 1, raise <code>NumStarts</code>. The same <code>Seed</code> gives the same plan
+within one version of PATworks. Another version may choose other runs, so keep
+the exported plan of a running campaign and do not generate it again.</p>
+<h3 id="the-region-the-plan-should-predict-in">The region the plan should predict in</h3>
+<p>By default this is everything inside the bounds that <code>ConstraintFcn</code> allows, with
+every setting equally important. If only part of it matters, list settings in
+<code>PredictionRuns</code>, a table of physical settings: <code>&quot;i-optimal&quot;</code> then averages over
+them, and the diagnostics of every family report the variance there.</p>
+<pre><code class="language-matlab">[T, P] = ndgrid(50:5:80, 4:0.5:6);
+interest = table(T(:), P(:), VariableNames=[&quot;Temperature&quot;,&quot;pH&quot;]);
+focused = patworks.doe.design(two, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=12, ...
+    AvoidDuplicates=false, PredictionRuns=interest, Seed=1);
+focused.Diagnostics.PredictionRegion</code></pre>
+<p>List enough different settings: a warning (<code>patworks:doe:PredictionRegion</code>) says
+when they span fewer terms than the model, because the plan may then estimate the
+others poorly. Without <code>PredictionRuns</code>, bounded mixtures and constraints are
+described by a sample of the region, for which <code>ConstraintFcn</code> is called on
+tables of up to 20000 rows. Listing <code>PredictionRuns</code> avoids that when the
+function is slow.</p>
+<h3 id="interactions-that-are-only-possible">Interactions that are only possible</h3>
+<p>With few runs you may only afford the main effects, while some interactions could
+exist. <code>PotentialTerms</code> keeps them out of the way of the terms you do estimate
+(Bayesian D-optimal design, DuMouchel and Jones 1994):</p>
+<pre><code class="language-matlab">careful = patworks.doe.design(six, Family=&quot;d-optimal&quot;, NumRuns=12, ...
+    PotentialTerms=&quot;interactions&quot;, Seed=1);
+careful.Diagnostics.PotentialTerms
+shifts = patworks.doe.aliasMatrix(careful, Omitted=&quot;potential&quot;);</code></pre>
+<p>A plain D-optimal plan of this size mixes main effects with interactions. This
+one keeps them clear for about 8 % of the D-efficiency. It does <strong>not</strong> promise
+that you can estimate an interaction. The table says for each one:</p>
+<ul>
+<li><code>EstimableAlone</code>: you can add this term to the model if the others are zero.</li>
+<li><code>EstimableTogether</code>: you can estimate it with all of them in the model.</li>
+<li><code>LargestAlias</code> and <code>ShiftedTerm</code>: which model term it disturbs most if it
+exists and you leave it out, and by what share of its size.</li>
+</ul>
+<p>Fit the stated model first. Add a potential term only if it is estimable, and
+remember that a term that is estimable alone but not together can be another one
+in disguise. Once a term is confirmed, add its row to <code>plan.Terms</code> and call
+<code>patworks.doe.diagnostics(plan)</code> to see the diagnostics of the larger model.</p>
+<p><code>PriorSD</code> says how large such an effect may be over the range of its factors,
+relative to the run-to-run standard deviation; 1 is a good default. For the
+curvature of a mixture use <code>PotentialTerms=&quot;quadratic&quot;</code>. The option works with
+<code>&quot;d-optimal&quot;</code> only and not with whole plots or <code>BlockEffects</code>. For main effects
+alone, a Plackett–Burman or definitive screening plan comes first.</p>
+<h2 id="a-factor-that-is-hard-to-change">A factor that is hard to change</h2>
+<p>Suppose an oven or a reactor jacket takes hours to reach a new temperature. You
+will not change it for every run. You set it, make a few runs with different pH
+and flow, and set it again: a <em>split-plot</em> experiment, and every group of runs
+after one setting is a <em>whole plot</em>. Name the factor and say how often you can
+set it:</p>
+<pre><code class="language-matlab">reactor = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;,&quot;Flow&quot;], ...
+    Bounds=[20 80; 4 8; 1 5], Units=[&quot;degC&quot;,&quot;&quot;,&quot;mL/min&quot;]);
+splitPlan = patworks.doe.design(reactor, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=28, ...
+    HardToChange=&quot;Temperature&quot;, NumWholePlots=7, Seed=1);
+splitPlan.Diagnostics.WholePlotDegreesOfFreedom        % 4
+splitSheet = patworks.doe.planRunSheet(splitPlan);     % has a column WholePlot
+head(splitSheet)</code></pre>
+<p><strong>Set the hard-to-change factor anew at the start of every whole plot, also when
+its value stays the same.</strong> Go to another value and back, or switch off and on.
+Otherwise two whole plots are really one, and the analysis is wrong.</p>
+<p>The reason is the error. Each setting of the temperature is a little off, and all
+runs of the whole plot share that error. Temperature can therefore only be
+judged against the scatter <em>between</em> whole plots, of which there are few, while
+pH and Flow are judged against the smaller scatter between runs.
+<code>WholePlotDegreesOfFreedom</code> counts what is left for the first: here seven settings
+minus the three terms in Temperature alone (constant, linear, square). Aim for 3
+or more. With 0 the plan warns, and <code>fitResponseSurface</code> refuses the analysis.</p>
+<p>Give the whole plots to the analysis as well:</p>
+<pre><code class="language-matlab">x = splitPlan.CodedRuns;                           % an invented response
+ovenError = [1.2 -.8 -1.4 1.0 .2 -.6 .4].&#x27;;        % shared by the runs of a whole plot
+runError = [.2 -.3 .1 .4 -.2 -.1 .3 -.4 .2 -.1 .3 -.2 .1 -.3 ...
+    -.2 .1 -.4 .3 .2 -.1 -.3 .4 .1 -.2 .3 -.1 -.2 .3].&#x27;;
+y = 50 + 4*x.Temperature - 2*x.pH - 3*x.Flow.^2 + ovenError(splitPlan.WholePlots) + runError;
+splitModel = patworks.doe.fitResponseSurface(reactor, splitPlan.PhysicalRuns, y, ...
+    Model=&quot;quadratic&quot;, WholePlots=splitPlan.WholePlots);
+splitModel.VarianceComponents
+splitResult = splitModel.analyze();
+splitResult.Anova(:, [&quot;Source&quot;,&quot;DF&quot;,&quot;DenominatorDF&quot;,&quot;F&quot;,&quot;pValue&quot;])</code></pre>
+<p><a href="#blocked-and-split-plot-analysis">Blocked and split-plot analysis</a> explains the
+result.</p>
+<ul>
+<li><code>HardToChange</code> <strong>alone</strong>, without <code>NumWholePlots</code>, only sorts the runs so that
+equal settings follow each other. That makes one whole plot per setting and
+usually leaves 0 degrees of freedom between them.</li>
+<li>The other families take <code>WholePlots</code> instead of <code>NumWholePlots</code>: one label per
+run in standard order, with one setting of the hard-to-change factors in each
+whole plot. The runs stay the same; the order and the diagnostics change. A
+Latin hypercube cannot be used, because every run has its own setting.</li>
+<li><code>WholePlotVarianceRatio</code> is the assumed variance between whole plots divided by
+that between runs (default 1). The best plan hardly depends on it.</li>
+<li>With whole plots or block effects the search repeats runs where that helps, so
+leave <code>Replicates</code> and <code>AvoidDuplicates</code> out.</li>
+<li><code>DEfficiency</code> and <code>GEfficiency</code> cannot reach 1 with whole plots. Compare them
+only between plans with the same factors, model, number of runs and whole plots.</li>
+</ul>
+<h2 id="runs-in-blocks">Runs in blocks</h2>
+<p>When an experiment takes several days or lots of material, the days differ for
+reasons you do not study. Tell the plan, and the differences are taken out of the
+comparison of the factors.</p>
+<pre><code class="language-matlab">dayLabel = repelem([&quot;day 1&quot;;&quot;day 2&quot;;&quot;day 3&quot;], 5);  % five runs fit in a day
+blocked = patworks.doe.design(two, Family=&quot;d-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=15, ...
+    Blocks=dayLabel, BlockEffects=&quot;fixed&quot;, Seed=1);
+blocked.Diagnostics.ResidualDegreesOfFreedom       % 15 runs - 6 terms - 2 for the days = 7
+
+x = blocked.CodedRuns; dayShift = [1.5; -0.5; -1.0];
+noise = [.2 -.3 .1 .4 -.2 -.1 .3 -.4 .2 -.1 .3 -.2 .1 -.3 .2].&#x27;;
+y = 40 + 3*x.Temperature - 2*x.pH - 2*x.Temperature.^2 + repelem(dayShift, 5) + noise;
+blockModel = patworks.doe.fitResponseSurface(two, blocked.PhysicalRuns, y, ...
+    Model=&quot;quadratic&quot;, Blocks=blocked.Blocks);
+blockModel.BlockCoefficients                       % how far each day is from the average
+blockResult = blockModel.analyze();
+blockResult.Anova(:, [&quot;RowType&quot;,&quot;Source&quot;,&quot;DF&quot;,&quot;SumSq&quot;,&quot;F&quot;,&quot;pValue&quot;])</code></pre>
+<ul>
+<li><code>Blocks</code> has one label per run in standard order. Without <code>BlockEffects</code> it only
+keeps the runs of a block together in the run order. With it, the optimal
+families also spread the settings well over the blocks.</li>
+<li><code>BlockEffects=&quot;fixed&quot;</code>: your conclusions are about these blocks, or there are
+few of them. The usual choice.</li>
+<li><code>BlockEffects=&quot;random&quot;</code>: the blocks are a sample, and you want to predict a run
+on a new day. It needs five blocks or more to be useful.</li>
+<li>Every other family takes <code>Blocks</code> too. A simple and good plan runs each
+replicate as a block: <code>Replicates=2</code> with <code>Blocks=repelem([1;2], n)</code>, where <code>n</code>
+is the number of runs in one replicate.</li>
+<li>Whole plots lie inside blocks. If a day has two oven settings, give <code>Blocks</code> and
+<code>NumWholePlots</code> together.</li>
+</ul>
+<h3 id="extend-an-experiment">Extend an experiment</h3>
+<p>Suppose a small factorial with center points showed curvature. Keep its runs as
+<code>ForcedRuns</code> and let the search add the best new ones for the quadratic model.
+Something may have changed in the meantime, so the old and the new runs are two
+blocks:</p>
+<pre><code class="language-matlab">start = patworks.doe.design(two, Family=&quot;full-factorial&quot;, CenterPoints=3, ...
+    Model=&quot;interactions&quot;, Seed=1);                 % 4 corners and 3 center runs
+extended = patworks.doe.design(two, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=13, ...
+    ForcedRuns=start.PhysicalRuns, Blocks=repelem([1;2], [7;6]), BlockEffects=&quot;fixed&quot;, Seed=1);
+newRuns = extended.PhysicalRuns(extended.RunTypes == &quot;design&quot;, :)</code></pre>
+<p>The run order covers all runs; make only the new ones, in the order in which they
+appear on the run sheet of <code>extended</code>.</p>
+<p>Forced runs come first in <code>PhysicalRuns</code>, so the response for the analysis is
+<code>[oldY; newY]</code>, with <code>Blocks=extended.Blocks</code>. Both parts must be in standard
+order, not in the order of measurement: <code>oldY</code> follows <code>start.PhysicalRuns</code> and
+<code>newY</code> follows <code>newRuns</code>. The column <code>StandardOrder</code> of a run sheet gives the row
+of each run in its own plan; in <code>extended</code> the new runs are rows 8 to 13. A
+response in the wrong order gives a wrong model and no error.</p>
+<p>If the first experiment had whole plots, give <code>WholePlots</code> labels for all runs,
+the old ones first and as they were made, instead of <code>NumWholePlots</code>. That option
+divides the runs anew and would describe an experiment that was not done.</p>
+<h2 id="spread-the-runs-evenly">Spread the runs evenly</h2>
+<pre><code class="language-matlab">spread = patworks.doe.design(four, Family=&quot;latin-hypercube&quot;, NumRuns=20, ...
+    HypercubeCriterion=&quot;maximin&quot;, Seed=1);
+spread.Provenance.MinDistance                      % closest pair of runs, coded scale</code></pre>
+<p>A Latin hypercube gives every factor 20 different, evenly spread values. It assumes
+no model, which suits simulations, calibration samples that must cover a range,
+and flexible models. <code>HypercubeCriterion=&quot;maximin&quot;</code> also keeps the runs away from
+each other, up to 300 runs (more than 100 can take a minute); the default,
+<code>&quot;random&quot;</code>, does not. For a polynomial model the families above are more
+efficient. All factors must be continuous. Added center or forced runs, and
+replicates, are outside the even spacing, and a <code>ConstraintFcn</code> that removes runs
+stops with an error, because the rest would not be a Latin hypercube of the size
+you asked for.</p>
+<h2 id="is-the-plan-good-enough">Is the plan good enough?</h2>
+<h3 id="diagnostics">Diagnostics</h3>
+<p><code>plan.Diagnostics</code> judges the plan for the model you stated. Call
+<code>patworks.doe.diagnostics(plan)</code> again after you change the plan.</p>
+<table>
+<thead><tr><th>Field</th><th>Read it as</th></tr></thead>
+<tbody>
+<tr><td><code>IsFullRank</code></td><td><code>false</code>: some terms cannot be estimated. <code>AliasDirections</code> shows which combinations. The optimal families and the fit refuse such a model</td></tr>
+<tr><td><code>ResidualDegreesOfFreedom</code></td><td>Runs left for the error, after the terms and fixed blocks. 0 means no intervals and no tests; aim for at least 4 or 5</td></tr>
+<tr><td><code>RelativeStandardError</code></td><td>Standard error of every term (order of <code>TermNames</code>) divided by the run-to-run standard deviation</td></tr>
+<tr><td><code>AveragePredictionVariance</code></td><td>Average variance of the predicted mean over the region, in units of the run-to-run variance. The number to compare plans for prediction</td></tr>
+<tr><td><code>MaxPredictionVariance</code>, <code>GEfficiency</code></td><td>The worst place in the region. It is searched on a grid or sample, so the true maximum can be a little higher, and the true efficiency lower</td></tr>
+<tr><td><code>DEfficiency</code></td><td>Precision of the coefficients; 1 for an orthogonal two-level plan. Compare it only between plans for the same factors and model</td></tr>
+<tr><td><code>WholePlotDegreesOfFreedom</code>, <code>BlockDegreesOfFreedom</code>, <code>RunDegreesOfFreedom</code></td><td>What is left to estimate each variance; <code>NaN</code> for a part the plan does not have</td></tr>
+<tr><td><code>Leverage</code></td><td>Influence of each run on its own fitted value. Near 1: the model passes through that run whatever its result, so repeat it</td></tr>
+<tr><td><code>ConditionNumber</code>, <code>NormalizedTermGram</code></td><td>How strongly the terms are correlated</td></tr>
+</tbody>
+</table>
+<p><code>patworks.plot.designSpace(plan)</code> draws the runs over two factors.</p>
+<p><code>patworks.doe.predictionError(plan, ResidualSD=s)</code> gives the standard error of a
+prediction in response units before any run is made: <code>StandardError</code> against
+<code>Share</code>, the share of the region in which it is not exceeded. Compare two plans by
+this curve; the lower and flatter one is better. A single new run scatters by
+<code>ResidualSD</code> on top of it.</p>
+<h3 id="would-the-plan-detect-the-effect">Would the plan detect the effect?</h3>
+<p>You need two numbers before the experiment: the standard deviation of repeated
+runs, and the smallest effect that would matter to you. <code>designPower</code> returns the
+chance to find it, for every term:</p>
+<pre><code class="language-matlab">for replicates = 1:3
+    trial = patworks.doe.design(factors, Family=&quot;full-factorial&quot;, ...
+        Model=&quot;interactions&quot;, Replicates=replicates);
+    chance = patworks.doe.designPower(trial, ResidualSD=0.5, EffectSize=1);
+    fprintf(&quot;%2d runs: power %.2f, detectable effect %.2f\n&quot;, height(trial.PhysicalRuns), ...
+        min(chance.Power), max(chance.DetectableEffect));
+end</code></pre>
+<table>
+<thead><tr><th>Runs</th><th>Power for a change of 1 (two standard deviations)</th><th>Smallest effect found with 80 % probability</th></tr></thead>
+<tbody>
+<tr><td>8</td><td>0.18</td><td>5.77</td></tr>
+<tr><td>16</td><td>0.94</td><td>0.79</td></tr>
+<tr><td>24</td><td>1.00</td><td>0.61</td></tr>
+</tbody>
+</table>
+<p>Eight runs leave one degree of freedom for the error: all effects can be
+estimated, yet hardly any would be found. Sixteen are enough, and more bring
+little. A power of 0.8 or more is a common goal.</p>
+<p><code>EffectSize</code> is the change of the response over the declared bounds, beyond what
+the lower-order terms do:</p>
+<table>
+<thead><tr><th>Term</th><th>An effect of size E means</th></tr></thead>
+<tbody>
+<tr><td><code>Temperature</code></td><td>The response changes by E between the two bounds</td></tr>
+<tr><td><code>Temperature:pH</code></td><td>The effect of Temperature is E larger than its average at the upper bound of pH, and E smaller at the lower bound</td></tr>
+<tr><td><code>Temperature^2</code></td><td>The middle lies E above or below the mean of the two bounds</td></tr>
+<tr><td><code>Catalyst</code></td><td>Two labels differ by E, and the others lie midway</td></tr>
+<tr><td><code>mixture</code></td><td>The response changes by E between the attainable bounds of one part</td></tr>
+<tr><td><code>mixture^2</code></td><td>Blending two parts bends the response by E away from the weighted average. In a narrow region even strong blending bends it only a little</td></tr>
+</tbody>
+</table>
+<p>Give one value, or one per row of the result. <code>Coefficients</code> takes planned model
+coefficients instead. A plan without residual degrees of freedom has power <code>NaN</code>.
+<code>ResidualSD</code> is the scatter between runs of the same block or whole plot.</p>
+<p>In a split-plot experiment every term has its own error degrees of freedom, <code>DFE</code>:</p>
+<pre><code class="language-matlab">splitPower = patworks.doe.designPower(splitPlan, ResidualSD=0.5, EffectSize=1);
+splitPower(:, [&quot;Term&quot;,&quot;DFE&quot;,&quot;Power&quot;])</code></pre>
+<p>The hard-to-change factor has few of them and is found less often than the other
+factors. More whole plots help it; more runs in each whole plot hardly do. The
+result holds for the variance ratios the plan assumes (<code>WholePlotVarianceRatio</code>,
+<code>BlockVarianceRatio</code>). All powers are <code>NaN</code> when the plan leaves no degrees of
+freedom for one of its variances.</p>
+<h3 id="which-effects-can-i-not-tell-apart">Which effects can I not tell apart?</h3>
+<pre><code class="language-matlab">half = patworks.doe.design(factors, Family=&quot;fractional-factorial&quot;, ...
+    Generators=&quot;a b ab&quot;, Seed=1);                  % 4 runs instead of 8
+A = patworks.doe.aliasMatrix(half)</code></pre>
+<p>Each row is a term of your model, each column a term that you left out. The 1 in
+row Time and column <code>Temperature:pH</code> means: if Temperature and pH interact, the
+full interaction is added to the estimate of Time. An effect of Time in these four
+runs can be either of the two. A 0 means that the estimate is safe, and a value
+between them is a partial shift. <code>Omitted=&quot;quadratic&quot;</code> adds the squares, and
+<code>&quot;purequadratic&quot;</code> shows them alone. Use it to compare screening plans, and after
+the experiment to list what else could explain an active effect. Runs that
+separate the candidates settle the question.</p>
+<h2 id="fit-the-model-and-read-the-analysis">Fit the model and read the analysis</h2>
+<p><code>fitResponseSurface(schema, runs, y)</code> fits the model by least squares, for one or
+more responses (columns of <code>y</code>). <code>y</code> follows the rows of <code>runs</code>. The model is not
+taken from the plan: name <code>Model</code> again, and <code>Blocks</code> or <code>WholePlots</code> if there are
+any.</p>
+<p><code>model.analyze()</code> returns the tables:</p>
+<ul>
+<li><code>Coefficients</code>: estimate, standard error, test and interval of every
+coefficient, on the coded scale. <code>VIF</code> is 1 for a term that is not correlated
+with the others; above 5 to 10 the terms are hard to tell apart.</li>
+<li><code>Anova</code>: one row per term, plus the residual, lack of fit and pure error.
+Choose rows by <code>RowType</code> rather than by name, since a factor may be called
+<code>Model</code>.</li>
+<li><code>Blending</code>: for <a href="#mixtures-and-formulations">mixtures</a>.</li>
+<li><code>Statistics</code>: R², adjusted and predicted R², residual standard deviation and
+the p-value of the lack of fit.</li>
+<li><code>Notes</code>: what is assumed, and why a value is <code>NaN</code>. Read them once per
+analysis.</li>
+</ul>
+<p>How to read them:</p>
+<ol>
+<li><strong>Lack of fit first.</strong> A small p-value means that the model misses something
+that is larger than the scatter of repeats: add terms, or look for a bad run.
+It needs repeated settings. A large p-value is no proof that the model is
+right, only that these runs do not contradict it.</li>
+<li><strong>Predicted R².</strong> It is computed by leaving out every run in turn. Much lower
+than R² means that the model depends on single runs or has too many terms. It
+can be negative: the model then predicts worse than the mean.</li>
+<li><strong>Terms.</strong> By default each term is tested given all others
+(<code>SumOfSquares=&quot;partial&quot;</code>). <code>&quot;sequential&quot;</code> tests it given the terms before it,
+which depends on their order.</li>
+<li><strong>Residuals.</strong> Plot <code>model.Residuals</code> against the run order and the fitted
+values. A drift or a funnel breaks the assumptions of every test here:
+independent runs with one constant standard deviation.</li>
+</ol>
+<p>To drop terms, name the ones you keep. Keep a main effect when its interaction or
+square stays:</p>
+<pre><code class="language-matlab">keep = ismember(plan.ModelInfo.TermNames, ...
+    [&quot;Intercept&quot;,&quot;Temperature&quot;,&quot;pH&quot;,&quot;Temperature:pH&quot;,&quot;Temperature^2&quot;]);
+smaller = patworks.doe.fitResponseSurface(factors, plan.PhysicalRuns, yield, ...
+    Terms=plan.Terms(keep, :));
+table(smaller.TermNames.&#x27;, smaller.Coefficients, VariableNames=[&quot;Term&quot;,&quot;Coefficient&quot;])</code></pre>
+<p>The p-values of a model that was chosen with the same data are too optimistic.
+Confirm the result with new runs.</p>
+<p><strong>Categories.</strong> The coefficients compare every label with the first one. The rows
+of <code>Anova</code> do not depend on which label comes first. With products in the model
+the two can disagree; use <code>Anova</code> to decide whether a factor matters.</p>
+<p><code>modelMatrix</code> shows the terms behind a model. Each row of <code>Terms</code> holds the
+exponents of one term over <code>BasisNames</code>, and such a matrix can be given to
+<code>design</code> and <code>fitResponseSurface</code>:</p>
+<pre><code class="language-matlab">[C, info] = patworks.doe.modelMatrix(process, runs, Model=&quot;quadratic&quot;);
+info.TermNames
+[effectCoded, ~] = patworks.doe.modelMatrix(process, runs, CategoryCoding=&quot;effect&quot;);</code></pre>
+<p><code>CategoryCoding=&quot;effect&quot;</code> compares labels with their average instead of the first
+label. Fitted models use the default, <code>&quot;treatment&quot;</code>.</p>
+<p><code>model</code> is a <code>patworks.doe.ResponseSurfaceModel</code>. A model saved by version 1.2.0
+still predicts; to analyse it, fit it again.</p>
+<h3 id="predictions-and-their-intervals">Predictions and their intervals</h3>
+<p><code>model.predict(runs)</code> returns the mean and its confidence interval.
+<code>Interval=&quot;prediction&quot;</code> is the wider interval for one new run. Both hold for one
+setting and one response at a time, and only if the model is adequate and the
+errors are normal, independent and equally large. A model without residual
+degrees of freedom predicts but returns <code>NaN</code> intervals
+(<code>details.UncertaintyDefined</code> is <code>false</code>).</p>
+<h3 id="blocked-and-split-plot-analysis">Blocked and split-plot analysis</h3>
+<p><strong>Fixed blocks</strong> (<code>Blocks=...</code>, the default <code>BlockEffects=&quot;fixed&quot;</code>). Every term is
+adjusted for the blocks. The row Blocks shows how much they differ and has no
+test. R² counts only the variation inside the blocks. Settings repeated in
+different blocks count as repeats for the pure error, after the block differences
+are removed (Gilmour and Trinca 2000). Predictions are for an average block. The
+analysis assumes that a block shifts all runs by the same amount.</p>
+<p><strong>Whole plots, or random blocks</strong> (<code>WholePlots=...</code>, <code>BlockEffects=&quot;random&quot;</code>).
+There are now two or three variances: <code>VarianceComponents</code> lists those between
+blocks, between whole plots and between runs. They are estimated by restricted
+maximum likelihood (REML), and the tests and intervals use the standard errors
+and degrees of freedom of Kenward and Roger (1997), which were made for small
+experiments. What changes for you:</p>
+<ul>
+<li><code>Anova</code> has one F test per term with its own <code>DenominatorDF</code>: few for the
+hard-to-change factor, more for the others. Below 3 the test is unreliable, and
+<code>Notes</code> says so. The cure is more whole plots, not more runs in each.</li>
+<li>There are no sums of squares, R² or test of lack of fit. They are <code>NaN</code>.</li>
+<li>Whole plots must repeat settings. With one whole plot per setting, the effect of
+the factor and the error of setting it cannot be separated, and the fit stops
+with <code>patworks:doe:VarianceComponents</code>.</li>
+<li>A variance can be estimated as zero. PATworks keeps it in the degrees of
+freedom and warns, so that intervals are rather too wide than too narrow. Many
+programs drop it.</li>
+<li>A prediction interval is for a run in a new whole plot and, with random blocks,
+in a new block.</li>
+<li>Programs that use the observed instead of the expected information matrix of
+the variances print slightly different degrees of freedom and p-values.</li>
+</ul>
+<p>If you make a split-plot experiment and fit it without <code>WholePlots</code>, the
+hard-to-change factor looks much more certain than it is. This is an easy mistake
+to make, because nothing in the data warns you.</p>
+<h2 id="choose-a-setting">Choose a setting</h2>
+<h3 id="find-a-setting-see-the-room-around-it-confirm-it">Find a setting, see the room around it, confirm it</h3>
+<p>With several responses you want one setting that serves them all. Say for each
+response what you want (<code>&quot;maximize&quot;</code>, <code>&quot;minimize&quot;</code>, <code>&quot;target&quot;</code>, <code>&quot;limit&quot;</code> to only
+stay within its limits, <code>&quot;none&quot;</code>) and give the limits you must keep:</p>
+<pre><code class="language-matlab">climate = patworks.doe.FactorSchema([&quot;Temperature&quot;,&quot;pH&quot;], Bounds=[20 80; 4 8]);
+climatePlan = patworks.doe.design(climate, Replicates=2);
+runs = climatePlan.PhysicalRuns;
+wobble = 0.3*sin(3*(1:height(runs)).&#x27;);                    % invented responses
+twoResponses = [60 + 0.3*runs.Temperature - 2*runs.pH + wobble, ...
+    0.02*runs.Temperature + 0.1*runs.pH + 0.1*wobble];
+twoModels = patworks.doe.fitResponseSurface(climate, runs, twoResponses);
+limits = [-Inf Inf; -Inf 1.5];
+choice = patworks.doe.findBestSetting(twoModels, Goals=[&quot;maximize&quot;,&quot;limit&quot;], Limits=limits);
+choice.Setting
+region = patworks.doe.goalRegion(twoModels, Limits=limits);
+region.SliceShare
+newRuns = choice.Predicted + [0.1 0.01; -0.1 -0.01];       % replace by your results
+patworks.doe.confirmRuns(twoModels, choice.Setting, newRuns, ResponseNames=[&quot;Yield&quot;,&quot;Impurity&quot;])</code></pre>
+<ul>
+<li><code>findBestSetting</code> searches the whole factor space and rounds the result to
+values you can set. A best setting usually lies on a limit, so with the default
+<code>Require=&quot;prediction&quot;</code> a run there misses that limit about every second time,
+even if the model is right. <code>Require=&quot;interval&quot;</code> keeps the range of a new run
+inside the limits, at some cost in the goals. If no setting keeps all limits you
+get the one that misses them least, with <code>AllLimitsMet=false</code>. Read <code>Scope</code>: it
+also names a response that no setting changes. Such a response does not count in
+<code>Desirability</code>, which is <code>NaN</code> when no response with a goal changes.</li>
+<li><code>goalRegion</code> shows how much room there is: the part of a slice, and of all
+settings, where every limit is met. It is a statement about the fitted model and
+not a probability; <a href="#where-are-all-specifications-met"><code>designSpaceMC</code></a> gives that.</li>
+<li><code>confirmRuns</code> compares the average of new runs with the range the model gives for
+it. Inside means that the runs do not contradict the model at this setting. It is
+no proof, and it says nothing about other settings.</li>
+</ul>
+<h3 id="compare-settings-from-your-own-list">Compare settings from your own list</h3>
+<p><code>desirability</code> turns each response into a score from 0 (unacceptable) to 1
+(ideal) and combines the scores into one by a weighted geometric mean, so that one
+unacceptable response makes the total 0. <code>optimizeCandidates</code> does this for the
+predictions at a table of settings and returns the best:</p>
+<pre><code class="language-matlab">x = plan.CodedRuns;
+impurity = 2 + 0.8*x.Temperature + 0.3*x.Time + 0.1*sin((1:18).&#x27;);   % invented
+both = patworks.doe.fitResponseSurface(factors, plan.PhysicalRuns, [yield impurity], ...
     Model=&quot;quadratic&quot;);
-info = patworks.doe.diagnostics(plan, ...
-    PredictionRuns=plan.PhysicalRuns(1:3,:));</code></pre>
-<p><code>Model=&quot;linear&quot;</code>, <code>&quot;interactions&quot;</code> or <code>&quot;quadratic&quot;</code> refers to polynomials in
-the independent coded basis. Category indicators avoid redundant squares and
-within-category products. With an intercept, one mixture part per group is
-omitted; <code>DroppedMixtureFactors</code> names it. This is an identifiable reference
-parameterization, not a claim that the omitted solvent has no effect. Custom
-<code>Terms</code> are a nonnegative integer exponent matrix over <code>BasisNames</code>; inspect
-the basis before supplying them.</p>
-<p>Diagnostics concern <code>plan.Model</code> and <code>plan.Terms</code>, not another model matrix
-constructed later. They include rank, singular values, condition number,
-null-space <code>AliasDirections</code>, normalized term Gram matrix, residual degrees
-of freedom, leverage and log determinant. <code>PredictionVariance</code> is
-<code>c*(C&#x27;*C)^(-1)*c&#x27;</code> without residual variance. Rank-deficient designs return
-undefined prediction variance and expose their alias directions. D-optimal
-planning and OLS fitting reject rank-deficient selected models.</p>
-<p>Three solvent proportions supply two independent coordinates. Together with
-two process factors, a generic full quadratic has 15 coefficients; 16 runs
-leave one residual degree of freedom before any block terms. Model size,
-replication, lack of fit and the run budget must be considered jointly.</p>
-<h2 id="randomization-blocks-and-analysis-scope">Randomization, blocks and analysis scope</h2>
-<p>Supply <code>Blocks</code> in <strong>standard row order</strong> with one label per final run.
-Randomization preserves block order by first appearance and permutes runs
-within each block. <code>HardToChange=[&quot;Temperature&quot;]</code> additionally keeps every
-unique whole-plot setting contiguous inside its block, randomizing whole-plot
-order and runs inside each whole plot. Local <code>RandStream</code> objects preserve the
-caller's RNG. Existing caller figures and paths are untouched.</p>
-<p>This enforces execution restrictions; it does not optimize blocking, estimate
-whole-plot variance, or make ordinary independent-error OLS appropriate to a
-split-plot experiment. Include justified block effects or use a suitable
-mixed-effects analysis externally. Do not report ordinary OLS intervals as
-valid restricted-randomization inference without that analysis.</p>
-<h2 id="fit-and-predict-a-response-surface">Fit and predict a response surface</h2>
-<pre><code class="language-matlab">model = patworks.doe.fitResponseSurface(plan.Schema, ...
-    plan.PhysicalRuns,y,Model=&quot;linear&quot;);
-[prediction,lower,upper,details] = model.predict(newRuns, ...
-    Confidence=.95,Interval=&quot;prediction&quot;);</code></pre>
-<p>Native QR fits one or multiple response columns and retains coefficients,
-fitted values, residuals, residual variance and residual degrees of freedom.
-Student-t intervals use base MATLAB <code>betaincinv</code>, so Statistics is unnecessary.
-<code>Interval=&quot;mean&quot;</code> concerns the fitted mean; <code>&quot;prediction&quot;</code> includes the
-additional residual variance of an individual observation. Both assume an
-adequate mean model and independent homoscedastic Gaussian errors. Intervals
-are marginal per response, not joint or distribution-free coverage guarantees.
-Saturated fits can produce point predictions but return undefined intervals
-and <code>UncertaintyDefined=false</code>. Training residuals are not independent model
-validation. Assess future runs and lack of fit using an appropriate protocol.</p>
-<h2 id="bound-a-multiresponse-candidate-objective">Bound a multiresponse candidate objective</h2>
-<pre><code class="language-matlab">% Multiresponse MODEL was fitted earlier; bounds are in response units.
-ranked = patworks.doe.optimizeCandidates(model,candidateRuns, ...
-    Goals=[&quot;maximize&quot;,&quot;minimize&quot;],Bounds=[0 100;0 10], ...
-    Importance=[2 1],TopK=3,MaxCandidates=5000);</code></pre>
-<p>The native <code>desirability</code> function maps each predicted response to [0,1]
-using <code>maximize</code>, <code>minimize</code> or a triangular <code>target</code> goal. Target values must
-lie strictly between declared lower/upper bounds. Positive <code>Weights</code> shape
-individual response curves; positive <code>Importance</code> controls a weighted
-geometric aggregation. Any completely undesirable response gives zero overall
-utility. A numerical endpoint tolerance prevents response-roundoff from being
-amplified by fractional exponents near zero.</p>
-<p><code>optimizeCandidates</code> keeps the fitted model fixed, validates physical bounds,
-applies an optional table-to-logical <code>ConstraintFcn</code>, and ranks at most
-<code>MaxCandidates</code> supplied rows. Equal utilities retain original candidate row
-order. Returned original indices, predictions, component utilities and the
-complete objective make the ranking inspectable. This maximizes declared
-predicted utility over a finite candidate set; it supplies no continuous global
-optimum, measured improvement or confidence guarantee. Choose response units,
-bounds, targets and tradeoff weights scientifically and verify proposed runs
-with new experiments. This is distinct from choosing the next experiments to
-reduce model uncertainty.</p>
-<p>To map where the process meets every specification rather than pick one
-setting, <code>patworks.doe.designSpaceMC(model, specs)</code> simulates the fitted
-response surface over a grid of one or two factors and returns, at each point,
-the probability that all responses fall inside their <code>[LSL USL]</code> limits. The
-points above <code>MinProbability</code> form the design space in the ICH Q8 sense. The
-probability covers only the uncertainty of the fitted model, not effects the
-model leaves out.</p>
-<p>The responses of one <code>ResponseSurfaceModel</code> were measured on the same runs,
-so their errors are usually correlated. They are drawn jointly (Peterson
-2004, <em>J. Qual. Technol.</em> 36, 139-153): the residual covariance Σ from an
-inverse Wishart on the residual SSCP matrix with DFE degrees of freedom,
-the coefficients from a matrix normal around the fit with covariance
-inv(X'X) ⊗ Σ and, with <code>Mode=&quot;predictive&quot;</code>, a new run's error from
-N(0, Σ). A predicted run then follows a multivariate t with DFE − q + 1
-degrees of freedom. Fit correlated CQAs as columns of one model: responses
-in separate models of a cell input are drawn independently, and a singular
-residual covariance (or DFE below the number of responses) falls back to
-independent draws with the warning <code>patworks:doe:IndependentResponses</code>.
-Up to 0.20 every response was drawn independently, which gave about the
-product of the marginal probabilities: too low for positively correlated
-responses with two-sided specifications.</p>
-<h2 id="export-and-associate-spectral-measurements">Export and associate spectral measurements</h2>
-<pre><code class="language-matlab">patworks.doe.exportPlan(plan,&quot;new_run_sheet.csv&quot;);
-patworks.doe.exportPlan(plan,&quot;new_plan.json&quot;);
-[alignedX,association] = patworks.doe.joinSpectra(plan,measuredRunIDs,X);</code></pre>
-<p>Exports reject existing files/folders and require an existing parent directory.
-CSV contains the physical execution run sheet; JSON additionally retains the
-factor declaration, model terms, coding, diagnostics and generation provenance.
-JSON is a portable record, not a serialized MATLAB response-surface estimator.
-Save MATLAB value objects in a MAT file when a fitted model is required.</p>
-<p><code>joinSpectra</code> aligns by unique RunID into standard plan order. Missing or extra
-IDs fail. Repeated measurement IDs also fail unless <code>Replicates=&quot;mean&quot;</code> is
-chosen explicitly; original measurement row mappings and counts are retained.
-This measurement-averaging policy is separate from planned replicated
-experiments, which always have distinct RunIDs. Do not use row position or
-factor settings as a substitute for run identity.</p>
+ranked = patworks.doe.optimizeCandidates(both, settings, Goals=[&quot;maximize&quot;,&quot;minimize&quot;], ...
+    Bounds=[60 80; 1 4], Importance=[2 1], TopK=3);
+[ranked.PhysicalRuns, array2table(ranked.Prediction, VariableNames=[&quot;Yield&quot;,&quot;Impurity&quot;])]
+score = patworks.doe.desirability([74 2.5; 70 1.5], Goals=[&quot;maximize&quot;,&quot;minimize&quot;], ...
+    Bounds=[60 80; 1 4])</code></pre>
+<p><code>Bounds</code> are in response units: the score runs from 0 at one end to 1 at the
+other. <code>&quot;target&quot;</code> with <code>Targets</code> has its best value in between, <code>Weights</code> bends
+the curve of one response and <code>Importance</code> weighs the responses. The numbers are
+your decision, not a result of the statistics. Only the settings you list are
+compared, <code>ConstraintFcn</code> leaves out those that cannot be made, and the scores say
+nothing about uncertainty.</p>
+<h3 id="where-are-all-specifications-met">Where are all specifications met?</h3>
+<p><code>designSpaceMC</code> maps the probability that a future run meets every specification,
+over one or two factors. The settings above <code>MinProbability</code> form the design space
+in the sense of ICH Q8:</p>
+<pre><code class="language-matlab">map = patworks.doe.designSpaceMC(both, [70 Inf; -Inf 2.5], ...
+    PlotFactors=[&quot;Temperature&quot;,&quot;pH&quot;], FixedValues=struct(&quot;Time&quot;,20), ...
+    ResponseNames=[&quot;Yield&quot;,&quot;Impurity&quot;], MinProbability=0.9, GridSize=21, NumSimulations=500);
+map.BestOperatingPoint
+patworks.plotting.plotDesignSpace(map, DesignRuns=plan.PhysicalRuns);</code></pre>
+<p>Use the default 5000 simulations for a real decision. The probability includes the
+uncertainty of the coefficients and the run-to-run scatter (<code>Mode=&quot;mean&quot;</code> leaves
+the latter out), but not what the model misses.</p>
+<p>Responses measured on the same runs usually have correlated errors. Fit them as
+columns of one model, and they are drawn together from their residual covariance
+(Peterson 2004): a predicted run then follows a multivariate t distribution.
+Responses in separate models are drawn independently, which gives a wrong
+probability when they are correlated. When the residual covariance is singular or
+there are fewer residual degrees of freedom than responses, the draws are
+independent as well, with the warning <code>patworks:doe:IndependentResponses</code>. Models
+with whole plots or random blocks are not accepted.</p>
+<h2 id="run-sheets-records-and-spectra">Run sheets, records and spectra</h2>
+<p><code>exportPlan</code> writes the run sheet. With <code>ResponseNames</code> it adds an empty column for
+each result; <code>joinResults</code> reads the filled sheet back, in the order of the plan
+whatever the order of the rows:</p>
+<pre><code class="language-matlab">sheetFile = string(tempname) + &quot;.csv&quot;;
+patworks.doe.exportPlan(climatePlan, sheetFile, ResponseNames=[&quot;Yield&quot;,&quot;Impurity&quot;]);
+filled = patworks.doe.planRunSheet(climatePlan);           % instead of filling in the file
+filled.Yield = twoResponses(filled.StandardOrder, 1);
+[results, info] = patworks.doe.joinResults(climatePlan, filled);
+info.NumMeasured
+delete(sheetFile)</code></pre>
+<p>It accepts decimal points and decimal commas and refuses a number that can be read
+in two ways, naming the run and the column. An empty cell means not measured.</p>
+<pre><code class="language-matlab">patworks.doe.exportPlan(plan, &quot;run_sheet.csv&quot;);    % for the laboratory
+patworks.doe.exportPlan(plan, &quot;plan_record.json&quot;); % how the plan was made
+spectra = sheet.Yield.*exp(-((1:50) - 25).^2/50);  % invented, in execution order
+[X, association] = patworks.doe.joinSpectra(plan, sheet.RunID, spectra);
+size(X)                                            % one row per run, standard order</code></pre>
+<p><code>exportPlan</code> never overwrites a file, and the folder must exist. The JSON file
+holds the factors, model terms, potential terms, error structure, diagnostics and
+how the plan was generated. It is a record; save fitted models in a MAT file.</p>
+<p><code>joinSpectra</code> matches spectra to runs by <code>RunID</code>, never by row number or factor
+setting. Missing and unknown IDs are errors. So is an ID that occurs twice, unless
+you ask for the average with <code>Replicates=&quot;mean&quot;</code>: that averages repeated
+measurements of one run and has nothing to do with replicated runs, which have
+their own IDs.</p>
+<h2 id="which-wavelengths-respond-to-a-process-factor">Which wavelengths respond to a process factor?</h2>
+<p>With a balanced experiment in one or two factors, ASCA (ANOVA simultaneous
+component analysis, <a href="https://doi.org/10.1093/bioinformatics/bti476">Smilde et al. 2005</a>)
+splits the spectra into the grand mean, the effect of each factor, their
+interaction and the residual, and describes each part by a PCA.</p>
+<pre><code class="language-matlab">material = repelem([&quot;A&quot;;&quot;B&quot;;&quot;C&quot;], 4);
+temperature = repmat([20; 20; 40; 40], 3, 1);
+design = table(material, temperature, VariableNames=[&quot;Material&quot;,&quot;Temperature&quot;]);
+wl = linspace(0, 1, 60);                           % band at 0.3: material; 0.7: temperature
+S = exp(-((wl - 0.3)/0.05).^2).*(material == &quot;B&quot;) + ...
+    0.5*exp(-((wl - 0.7)/0.05).^2).*(temperature == 40) + 0.01*sin((1:12).&#x27;*wl*7);
+r = patworks.doe.asca(S, design, NumComponents=2);
+r.Summary
+effectAtEachWavelength = r.Effects(1).Matrix;
+reconstructed = r.GrandMean + sum(cat(3, r.Effects.Matrix), 3).*r.Scale;</code></pre>
+<p>Every combination of levels must occur equally often. Numbers in the design table
+are levels, not a scale. <code>Scale=true</code> gives each variable unit standard deviation
+first. <code>NumComponents</code> affects only the scores and loadings; the effect matrices
+are complete. Two factors without replicates leave no residual. The shares in
+<code>Summary</code> describe how the variation is divided; there is no permutation test and
+no model for repeated measures. <code>demoASCADesign</code> shows the plots.</p>
+<h2 id="limits-and-what-is-not-offered">Limits, and what is not offered</h2>
+<ul>
+<li>A plan is good for the model you state. If the truth is more complicated, only
+extra runs, center points and the test of lack of fit can show it.</li>
+<li>Optimal plans come from a search with several starts, without a proof that they
+are the best (<code>Provenance.GlobalOptimumCertified</code> is <code>false</code>).</li>
+<li><strong>Taguchi designs</strong> (inner and outer arrays, signal-to-noise ratios) are not
+offered. To make a process robust, put the disturbances you can control in the
+experiment into the same plan as ordinary factors, and look for interactions
+between them and the process factors.</li>
+<li><strong>Supersaturated designs</strong> (fewer runs than factors) are not offered. Use a
+Plackett–Burman plan, or group factors that you expect to act alike.</li>
+<li><strong>Strip-plot</strong> (crossed) and split-split-plot experiments cannot be analysed;
+whole plots must lie inside blocks.</li>
+<li><code>designSpaceMC</code> does not take models with whole plots or random blocks.</li>
+<li>Settings on the boundary of a <code>ConstraintFcn</code> are not found for you; list them
+in <code>Candidates</code>.</li>
+<li>The models are polynomials up to the terms you list. For responses that are
+counts, fractions near 0 or 1, or that span several orders of magnitude,
+transform the response first (for example the logarithm).</li>
+</ul>
+<p>The generators and the search are PATworks' own, written from the publications
+below. Where the Statistics and Machine Learning Toolbox is installed, the test
+suite compares them with <code>fracfact</code>, <code>ccdesign</code>, <code>bbdesign</code> and <code>candexch</code>.</p>
+<h2 id="references">References</h2>
+<p>Books that explain the ideas with examples:</p>
+<ul>
+<li>Goos, P. and Jones, B. (2011). <em>Optimal Design of Experiments: A Case Study
+Approach</em>. Wiley.</li>
+<li>Myers, R.H., Montgomery, D.C. and Anderson-Cook, C.M. (2016). <em>Response Surface
+Methodology</em>, 4th ed. Wiley.</li>
+<li>Atkinson, A.C., Donev, A.N. and Tobias, R.D. (2007). <em>Optimum Experimental
+Designs, with SAS</em>. Oxford University Press.</li>
+</ul>
+<p>Designs:</p>
+<ul>
+<li>Plackett, R.L. and Burman, J.P. (1946). The design of optimum multifactorial
+experiments. <em>Biometrika</em> 33, 305–325.</li>
+<li>Box, G.E.P. and Wilson, K.B. (1951). On the experimental attainment of optimum
+conditions. <em>J. R. Stat. Soc. B</em> 13, 1–45.</li>
+<li>Box, G.E.P. and Hunter, J.S. (1957). Multi-factor experimental designs for
+exploring response surfaces. <em>Ann. Math. Statist.</em> 28, 195–241.</li>
+<li>Box, G.E.P. and Behnken, D.W. (1960). Some new three level designs for the
+study of quantitative variables. <em>Technometrics</em> 2, 455–475.</li>
+<li>Box, G.E.P. and Hunter, J.S. (1961). The 2^(k-p) fractional factorial designs.
+<em>Technometrics</em> 3, 311–351 and 449–458.</li>
+<li>Jones, B. and Nachtsheim, C.J. (2011). A class of three-level designs for
+definitive screening in the presence of second-order effects. <em>J. Quality
+Technology</em> 43, 1–15.</li>
+<li>Jones, B. and Nachtsheim, C.J. (2013). Definitive screening designs with added
+two-level categorical factors. <em>J. Quality Technology</em> 45, 121–129.</li>
+<li>Scheffé, H. (1958). Experiments with mixtures. <em>J. R. Stat. Soc. B</em> 20,
+344–360.</li>
+<li>Scheffé, H. (1963). The simplex-centroid design for experiments with mixtures.
+<em>J. R. Stat. Soc. B</em> 25, 235–263.</li>
+<li>McLean, R.A. and Anderson, V.L. (1966). Extreme vertices design of mixture
+experiments. <em>Technometrics</em> 8, 447–454.</li>
+<li>McKay, M.D., Beckman, R.J. and Conover, W.J. (1979). A comparison of three
+methods for selecting values of input variables in the analysis of output from
+a computer code. <em>Technometrics</em> 21, 239–245.</li>
+<li>Morris, M.D. and Mitchell, T.J. (1995). Exploratory designs for computational
+experiments. <em>J. Stat. Planning and Inference</em> 43, 381–402.</li>
+<li>Cook, R.D. and Nachtsheim, C.J. (1980). A comparison of algorithms for
+constructing exact D-optimal designs. <em>Technometrics</em> 22, 315–324.</li>
+<li>Hardin, R.H. and Sloane, N.J.A. (1993). A new approach to the construction of
+optimal designs. <em>J. Stat. Planning and Inference</em> 37, 339–369.</li>
+<li>DuMouchel, W. and Jones, B. (1994). A simple Bayesian modification of
+D-optimal designs to reduce dependence on an assumed model. <em>Technometrics</em>
+36, 37–47.</li>
+<li>Atkinson, A.C. and Donev, A.N. (1989). The construction of exact D-optimum
+experimental designs with application to blocking response surface designs.
+<em>Biometrika</em> 76, 515–526.</li>
+<li>Goos, P. and Vandebroek, M. (2003). D-optimal split-plot designs with given
+numbers and sizes of whole plots. <em>Technometrics</em> 45, 235–245.</li>
+<li>Jones, B. and Goos, P. (2012). I-optimal versus D-optimal split-plot response
+surface designs. <em>J. Quality Technology</em> 44, 85–101.</li>
+</ul>
+<p>Analysis:</p>
+<ul>
+<li>Patterson, H.D. and Thompson, R. (1971). Recovery of inter-block information
+when block sizes are unequal. <em>Biometrika</em> 58, 545–554.</li>
+<li>Kenward, M.G. and Roger, J.H. (1997). Small sample inference for fixed effects
+from restricted maximum likelihood. <em>Biometrics</em> 53, 983–997.</li>
+<li>Gilmour, S.G. and Trinca, L.A. (2000). Some practical advice on polynomial
+regression analysis from blocked response surface designs. <em>Commun. Stat.
+Theory Methods</em> 29, 2157–2180.</li>
+<li>Cohen, J. (1988). <em>Statistical Power Analysis for the Behavioral Sciences</em>, 2nd
+ed. Lawrence Erlbaum.</li>
+<li>Derringer, G. and Suich, R. (1980). Simultaneous optimization of several
+response variables. <em>J. Quality Technology</em> 12, 214–219.</li>
+<li>Peterson, J.J. (2004). A posterior predictive approach to multiple response
+surface optimization. <em>J. Quality Technology</em> 36, 139–153.</li>
+<li>Smilde, A.K. et al. (2005). ANOVA-simultaneous component analysis (ASCA).
+<em>Bioinformatics</em> 21, 3043–3048.</li>
+</ul>
 <footer class="site">Generated from <a href="https://github.com/JeppeHagedorn/patworks/blob/main/docs/DOE.md">docs/DOE.md</a> by tools/buildDocs.py. Edit the markdown, not this page.</footer>
 </body>
 </html>

@@ -206,7 +206,8 @@ function ds = designSpaceMC(models, specs, options)
     % proportion to the middle of their bounds. Grid points where that
     % breaks a bound lie outside the mixture region: they are evaluated at
     % a feasible placeholder and reported with probability 0.
-    [cols, feasible] = closeMixtures(schema, cols, plotIdx, options.FixedValues, nGrid);
+    [cols, feasible] = patworks.doe.internal.closeMixtures( ...
+        schema, cols, plotIdx, options.FixedValues, nGrid);
     if ~any(feasible)
         error('patworks:doe:InfeasibleMixture', ...
             'No grid point satisfies the mixture sum and bounds; pass FixedValues for the mixture factors.');
@@ -437,56 +438,6 @@ function K = inverseWishartFactors(stream, Ls, dof, B)
     K = zeros(q, q, B);
     for b = 1:B
         K(:, :, b) = Ls / A(:, :, b).';
-    end
-end
-
-function [cols, feasible] = closeMixtures(schema, cols, plotIdx, fixedValues, nGrid)
-    % Give the free mixture factors of each group the remainder of the unit
-    % sum, in proportion to the middle of their bounds; flag grid points
-    % where a mixture factor leaves its bounds.
-    feasible = true(nGrid, 1);
-    names = string(schema.Names(:));
-    mixIdx = find(schema.Types == "mixture");
-    if isempty(mixIdx)
-        return
-    end
-    groups = unique(schema.MixtureGroups(mixIdx), 'stable');
-    for g = 1:numel(groups)
-        members = reshape(mixIdx(schema.MixtureGroups(mixIdx) == groups(g)), 1, []);
-        isFixed = false(1, numel(members));
-        if isstruct(fixedValues)
-            isFixed = reshape(isfield(fixedValues, cellstr(names(members))), 1, []);
-        end
-        isFree = ~ismember(members, plotIdx) & ~isFixed;
-        free = members(isFree);
-        given = members(~isFree);
-        if ~isempty(free)
-            total = zeros(nGrid, 1);
-            for k = given
-                total = total + double(cols{k});
-            end
-            middles = mean(schema.Bounds(free, :), 2).';
-            if sum(middles) > 0
-                weights = middles / sum(middles);
-            else
-                weights = ones(1, numel(free)) / numel(free);
-            end
-            remainder = 1 - total;
-            for idx = 1:numel(free)
-                cols{free(idx)} = remainder * weights(idx);
-            end
-        end
-        tolerance = 1e-10;
-        for k = members
-            value = double(cols{k});
-            feasible = feasible & value >= schema.Bounds(k, 1) - tolerance & ...
-                value <= schema.Bounds(k, 2) + tolerance;
-        end
-        groupSum = zeros(nGrid, 1);
-        for k = members
-            groupSum = groupSum + double(cols{k});
-        end
-        feasible = feasible & abs(groupSum - 1) <= tolerance;
     end
 end
 

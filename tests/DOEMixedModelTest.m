@@ -61,7 +61,7 @@ classdef DOEMixedModelTest < matlab.unittest.TestCase
                 [fit, df] = fitCustom(item);
                 variances = fit.Theta; atZero = fit.AtZero;
                 [coefficients, standardError, termDF, variance] = ...
-                    patworks.doe.internal.mixedContrast(fit, eye(numTerms), false);
+                    patworks.doe.internal.mixedContrast(fit, eye(numTerms), 0);
                 testCase.verifyEqual(sqrt(variance), item.StandardErrorGLS, RelTol=1e-7);
                 runTest = @(C) patworks.doe.internal.mixedContrastTest(fit, C);
             else

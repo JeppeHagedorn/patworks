@@ -739,6 +739,7 @@
       {"name": "FoldOver", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "HypercubeCriterion", "kind": "namevalue", "type": [["choices={'random','maximin'}"]]},
       {"name": "NumStarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "ProgressFcn", "kind": "namevalue", "type": ["function_handle"]},
       {"name": "AvoidDuplicates", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
       {"name": "Randomize", "kind": "namevalue", "type": ["logical", "scalar"]},
@@ -750,6 +751,37 @@
       {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'none','fixed','random'}"]]},
       {"name": "BlockVarianceRatio", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.doe.suggestDesign": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "Goal", "kind": "namevalue", "type": [["choices={'predict','optimize','screen'}"]]},
+      {"name": "Family", "kind": "namevalue", "type": [["choices={'full-factorial','fractional-factorial','plackett-burman','definitive-screening','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
+      {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CenterPoints", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Replicates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumBlocks", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'fixed','random'}"]]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "NumWholePlots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.doe.linearConstraint": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "text", "kind": "required", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.predictionError": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "PredictionRuns", "kind": "namevalue", "type": ["table"]}
     ]
   },
   "patworks.doe.aliasMatrix": {
@@ -766,6 +798,20 @@
       {"name": "Coefficients", "kind": "namevalue", "type": ["numeric", "vector"]},
       {"name": "Alpha", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "TargetPower", "kind": "namevalue", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.doe.exportPlan": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.joinResults": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "source", "kind": "required", "type": [["string", "scalar"], ["table"]]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
     ]
   },
   "patworks.doe.modelMatrix": {
@@ -789,6 +835,15 @@
       {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'fixed','random'}"]]}
     ]
   },
+  "patworks.doe.ResponseSurfaceModel.predict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.doe.ResponseSurfaceModel", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Interval", "kind": "namevalue", "type": [["choices={'mean','prediction'}"]]},
+      {"name": "NumNewRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.doe.ResponseSurfaceModel.analyze": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.doe.ResponseSurfaceModel", "scalar"]},
@@ -809,6 +864,42 @@
       {"name": "MinProbability", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]}
+    ]
+  },
+  "patworks.doe.goalRegion": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Factors", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "Fixed", "kind": "namevalue", "type": [["struct", "scalar"], ["table"]]},
+      {"name": "GridSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "IncludeRegionShare", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.doe.findBestSetting": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "Goals", "kind": "namevalue", "type": [["choices={'maximize','minimize','target','limit','none'}"], ["string", "vector"]]},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Targets", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Importance", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Round", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Step", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.doe.confirmRuns": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "setting", "kind": "required", "type": ["table"]},
+      {"name": "y", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
     ]
   },
   "patworks.validation.propagateSpectralUncertainty": {

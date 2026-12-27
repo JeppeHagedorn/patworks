@@ -384,14 +384,31 @@ classdef DOEPowerTest < matlab.unittest.TestCase
                 table([-1; -1; 1; 1], VariableNames="A"), [1; 1; 2; 2]);
             testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:RankDeficient');
         end
-        function randomEffectsAreRefused(testCase)
+        function wholePlotsAndRandomBlocks(testCase)
+            % Balanced plans, 4 runs at each level. Temperature is compared
+            % between 4 whole plots of 2 runs: the difference of two levels has
+            % the variance (1+1/2)*(1/2+1/2) and 4-2 degrees of freedom.
             schema = doetest.processSchema();
-            plan = patworks.doe.design(schema, Replicates=2, HardToChange="Temperature", ...
-                WholePlots=[1; 2; 1; 2; 3; 4; 3; 4]);
-            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:StructuredPlan');
-            plan = patworks.doe.design(schema, Replicates=2, Blocks=repelem([1; 2], 4), ...
-                BlockEffects="random");
-            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:StructuredPlan');
+            power = @(plan) testCase.verifyWarningFree(@() patworks.doe.designPower(plan));
+            plots = {'HardToChange', "Temperature", 'WholePlots', [1; 2; 1; 2; 3; 4; 3; 4]};
+            result = power(patworks.doe.design(schema, 'Replicates', 2, plots{:}));
+            testCase.verifyEqual(result.DFE, [2; 3], RelTol=1e-10);
+            testCase.verifyEqual(result.Noncentrality, [8/3; 8], RelTol=1e-10);
+            % scipy.stats.ncf.sf(f.isf(0.05, 1, df), 1, df, lambda)
+            testCase.verifyEqual(result.Power, [0.1658093406254668; 0.4900272955079818], RelTol=1e-8);
+            testCase.verifySubstring(char(result.Properties.Description), 'Kenward-Roger');
+            % Complete blocks: both factors are compared inside the blocks, so
+            % random blocks give the power of fixed ones.
+            blocks = {'Replicates', 2, 'Blocks', repelem([1; 2], 4), 'BlockEffects'};
+            result = power(patworks.doe.design(schema, blocks{:}, "random"));
+            fixed = power(patworks.doe.design(schema, blocks{:}, "fixed"));
+            testCase.verifyEqual(result.DFE, [4; 4], RelTol=1e-10);
+            testCase.verifyEqual(result{:, 2:end}, fixed{:, 2:end}, RelTol=1e-8);
+            % Two whole plots in each of two random blocks leave one degree of
+            % freedom between them.
+            result = power(patworks.doe.design(schema, blocks{:}, "random", plots{:}));
+            testCase.verifyEqual(result.DFE, [1; 3], RelTol=1e-10);
+            testCase.verifyEqual(result.Noncentrality, [8/3; 8], RelTol=1e-10);
         end
         function wrongInputsAreRefused(testCase)
             plan = patworks.doe.design(doetest.processSchema(), Replicates=2);

@@ -168,13 +168,20 @@ classdef ResponseSurfaceModel
             %   [Y,LOWER,UPPER] = PREDICT(...,Confidence=C,Interval=I) also
             %   returns upper limits. I is mean or prediction and C defaults
             %   to 0.95.
+            %
+            %   [...] = PREDICT(...,Interval="prediction",NumNewRuns=M) returns
+            %   the interval for the average of M new runs at each setting
+            %   (default 1: a single new run). Use it to judge confirmation
+            %   runs. M above 1 needs Interval="prediction".
+            %
             %   Intervals assume homoscedastic Gaussian errors, independent
             %   unless the model was fitted with whole plots or random blocks;
             %   they are marginal by response, not simultaneous guarantees.
             %
             %   With fixed blocks the predictions are for an average block.
             %   With whole plots or random blocks a prediction interval is for
-            %   a run in a new whole plot and a new block.
+            %   a run in a new whole plot and a new block. The M runs of
+            %   NumNewRuns then share that whole plot and that block.
             %
             %   [Y,LOWER,UPPER,DETAILS] = PREDICT(...) also describes leverage,
             %   standard errors, degrees of freedom, critical values and
@@ -190,6 +197,17 @@ classdef ResponseSurfaceModel
                     mustBeGreaterThan(options.Confidence,0),mustBeLessThan(options.Confidence,1)} = .95
                 options.Interval {mustBeTextScalar,mustBeMember(options.Interval, ...
                     ["mean","prediction"])} = "mean"
+                options.NumNewRuns (1,1) {mustBeNumeric,mustBeReal,mustBeFinite, ...
+                    mustBeInteger,mustBePositive} = 1
+            end
+            numNewRuns=double(options.NumNewRuns);
+            if string(options.Interval)=="mean"
+                if numNewRuns>1
+                    error('patworks:doe:NewRuns', ...
+                        ['NumNewRuns needs Interval="prediction": the interval for the ' ...
+                        'fitted mean does not depend on new runs.']);
+                end
+                numNewRuns=0;
             end
             alpha=.05;   % exactly the earlier default (1-.95 differs by one ulp)
             if options.Confidence~=.95
@@ -200,7 +218,7 @@ classdef ResponseSurfaceModel
             prediction=matrix*obj.Coefficients;
             if obj.ErrorStructure.Type=="mixed"
                 [lower,upper,details]=mixedIntervals(obj,matrix,prediction,alpha, ...
-                    string(options.Interval));
+                    string(options.Interval),numNewRuns);
                 return
             end
             leverage=sum((matrix/obj.RFactor).^2,2);
@@ -209,7 +227,8 @@ classdef ResponseSurfaceModel
             if defined
                 tail=betaincinv(alpha,obj.DFE/2,.5);
                 critical=sqrt(obj.DFE*(1/tail-1));
-                varianceFactor=leverage+double(string(options.Interval)=="prediction");
+                varianceFactor=leverage;
+                if numNewRuns>0, varianceFactor=leverage+1/numNewRuns; end
                 standardError=sqrt(varianceFactor*obj.ResidualVariance);
                 halfWidth=critical*standardError;
                 lower=prediction-halfWidth; upper=prediction+halfWidth;
@@ -218,6 +237,9 @@ classdef ResponseSurfaceModel
             if obj.ErrorStructure.Type=="fixed-blocks"
                 assumptions="Fixed block effects; independent homoscedastic Gaussian errors; "+ ...
                     "marginal intervals; predictions for an average block";
+            end
+            if numNewRuns>1
+                assumptions=assumptions+sprintf("; prediction interval for the average of %d runs",numNewRuns);
             end
             details=struct('Leverage',leverage,'DFE',obj.DFE, ...
                 'UncertaintyDefined',defined,'Alpha',alpha,'Confidence',1-alpha, ...
@@ -381,7 +403,7 @@ classdef ResponseSurfaceModel
             if obj.ErrorStructure.Type=="mixed"
                 fit=obj.Mixed(response);
                 [estimate,standardError,df]= ...
-                    patworks.doe.internal.mixedContrast(fit,withoutBlocks(C,fit),false);
+                    patworks.doe.internal.mixedContrast(fit,withoutBlocks(C,fit),0);
                 return
             end
             estimate=C*obj.Coefficients(:,response);
@@ -503,14 +525,14 @@ classdef ResponseSurfaceModel
             end
         end
 
-        function [lower,upper,details]=mixedIntervals(obj,matrix,prediction,alpha,interval)
+        function [lower,upper,details]=mixedIntervals(obj,matrix,prediction,alpha,interval,numNewRuns)
             % Every setting and response has its own degrees of freedom.
             standardError=NaN(size(prediction)); df=standardError;
             critical=standardError; leverage=standardError;
             for k=1:size(prediction,2)
                 fit=obj.Mixed(k);
                 [~,standardError(:,k),df(:,k),variance]=patworks.doe.internal.mixedContrast( ...
-                    fit,withoutBlocks(matrix,fit),interval=="prediction");
+                    fit,withoutBlocks(matrix,fit),numNewRuns);
                 if fit.Defined, variance=variance/fit.Theta(end); end
                 leverage(:,k)=variance;
             end
@@ -533,11 +555,12 @@ classdef ResponseSurfaceModel
                 random="Fixed block effects; random whole plots";
                 place="a new whole plot of an average block";
             end
+            what="a run"; if numNewRuns>1, what=sprintf("the average of %d runs",numNewRuns); end
             details=struct('Leverage',leverage,'DFE',df, ...
                 'UncertaintyDefined',defined,'Alpha',alpha,'Confidence',1-alpha, ...
                 'Interval',interval,'CriticalValue',critical, ...
                 'Assumptions',random+"; Gaussian errors; marginal intervals; "+ ...
-                "prediction interval for a run in "+place,'StandardError',standardError);
+                "prediction interval for "+what+" in "+place,'StandardError',standardError);
         end
     end
 end
