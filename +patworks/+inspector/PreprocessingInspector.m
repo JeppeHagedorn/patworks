@@ -22,7 +22,10 @@ classdef PreprocessingInspector < handle
     %                      and inspectSpectra need numeric coordinates)
     %       Metadata     - metadata for metadata-dependent steps (struct());
     %                      XAxisUnits also names the plot axis ("nm":
-    %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹))
+    %                      Wavelength (nm), "cm^-1": Wavenumber (cm⁻¹)),
+    %                      and ResponseNames and ResponseUnits (first
+    %                      element) name the colour bar of ColorBy="y"
+    %                      ("original extract (% Plato)")
     %       StepNames    - one name per pipeline step ([] = class names); a
     %                      last step that is a Pipeline ending in the model
     %                      counts by its own steps
@@ -488,7 +491,7 @@ classdef PreprocessingInspector < handle
                 end
                 chart = patworks.plotting.SpectraPlot( ...
                     states{1}.XAxis,states{1}.X,ColorBy=color,Labels=labels, ...
-                    ColorMode=options.ColorMode);
+                    ColorMode=options.ColorMode,ColorbarLabel=obj.colorbarText(options.ColorBy));
                 datasetLabel = char(names(1));
                 datasetLabel(1) = upper(datasetLabel(1));
                 [fig,~] = chart.show(Visible=options.Visible, ...
@@ -538,6 +541,28 @@ classdef PreprocessingInspector < handle
             elseif isstruct(specification) && isfield(specification,name)
                 supplied = specification.(name);
                 values = supplied(:,1);
+            end
+        end
+
+        function text = colorbarText(obj,specification)
+            % What the colours show: the response (Metadata.ResponseNames
+            % and ResponseUnits, first element), the row, or a value the
+            % inspector knows nothing about.
+            text = "Reference Value";
+            if ~(ischar(specification) || isstring(specification))
+                return
+            end
+            if string(specification) == "sample_index"
+                text = "Sample index";
+            elseif string(specification) == "y"
+                name = firstText(obj.Metadata,'ResponseNames');
+                unit = firstText(obj.Metadata,'ResponseUnits');
+                if name ~= ""
+                    text = name;
+                end
+                if unit ~= "" && ~contains(text,"("+unit+")")   % as SpectralData.responseLabel
+                    text = text+" ("+unit+")";
+                end
             end
         end
 
@@ -641,6 +666,17 @@ function found = containsComposite(steps)
                 isa(step,'patworks.Pipeline') && containsComposite(step.Steps)
             found = true;
             return
+        end
+    end
+end
+
+function text = firstText(metadata,field)
+    %firstText - First element of a text field, "" when absent or missing
+    text = "";
+    if isfield(metadata,field) && ~isempty(metadata.(field))
+        values = string(metadata.(field));
+        if ~ismissing(values(1))
+            text = values(1);
         end
     end
 end
