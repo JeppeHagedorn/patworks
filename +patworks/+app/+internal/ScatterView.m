@@ -497,7 +497,6 @@ classdef ScatterView < handle
             end
             obj.showLimitLines();
             obj.placeTicks();
-            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -512,7 +511,6 @@ classdef ScatterView < handle
             obj.FixedYLim = yLimits;
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
-            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -645,7 +643,6 @@ classdef ScatterView < handle
             %resetView - Automatic limits again (or the fixed or 1:1 limits)
             set(obj.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
             obj.applyLimits();
-            obj.sideLabels();
             obj.drawLegend();
         end
 
@@ -914,7 +911,6 @@ classdef ScatterView < handle
             % A zoom, a pan or new automatic limits.
             if isvalid(obj) && isgraphics(obj.Axes)
                 obj.placeTicks();
-                obj.sideLabels();
                 obj.placeLegend(false);
             end
         end
@@ -1042,8 +1038,11 @@ classdef ScatterView < handle
             % without a limit when there is one: the legend covered a part
             % of the ellipse it names. From the data and the limits (after
             % every data change, REDRAW true, and every change of the
-            % limits, REDRAW false).
+            % limits, REDRAW false). The names of the selected points are
+            % placed here for every LegendLocation: whatever is in their way
+            % (points, limits, curves, the view) has changed by then.
             if obj.LegendLocation ~= "corner" || isempty(obj.Legend) || ~isvalid(obj.Legend)
+                obj.sideLabels();
                 return
             end
             box = obj.LegendBox;

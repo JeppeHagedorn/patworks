@@ -281,6 +281,16 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(side(), ["left" "top"], 'And a limit line left of it.');
             view.setLimitLines(NaN, NaN, "");
             testCase.verifyEqual(side(), ["right" "bottom"]);
+            view.setLimitCurve([4.5 4.5], [0 4], "limit");
+            testCase.verifyEqual(side(), ["left" "top"], 'A limit curve counts as a limit line does.');
+            view.setLimitCurve();
+            view.setSecondCurve([4.5 4.5], [0 4], "limit");
+            testCase.verifyEqual(side(), ["left" "top"]);
+            % Several changes in one go: placed once the legend is released.
+            view.holdLegend(true);
+            view.setSecondCurve();
+            view.holdLegend(false);
+            testCase.verifyEqual(side(), ["right" "bottom"]);
             % Two selected samples on one spot: two sides.
             view.highlight([4 5]);
             label = flip(findall(ax, 'Tag', 'PATworksPointLabel', 'Visible', 'on'));
