@@ -753,6 +753,37 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]}
     ]
   },
+  "patworks.doe.suggestDesign": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "Goal", "kind": "namevalue", "type": [["choices={'predict','optimize','screen'}"]]},
+      {"name": "Family", "kind": "namevalue", "type": [["choices={'full-factorial','fractional-factorial','plackett-burman','definitive-screening','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]]},
+      {"name": "Model", "kind": "namevalue", "type": [["choices={'linear','interactions','quadratic','purequadratic'}"]]},
+      {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CenterPoints", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Replicates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumBlocks", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": [["choices={'fixed','random'}"]]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "NumWholePlots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "MaxCandidates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.doe.linearConstraint": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "text", "kind": "required", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.predictionError": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "PredictionRuns", "kind": "namevalue", "type": ["table"]}
+    ]
+  },
   "patworks.doe.aliasMatrix": {
     "inputs": [
       {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
@@ -773,6 +804,13 @@
     "inputs": [
       {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
       {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.joinResults": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "source", "kind": "required", "type": [["string", "scalar"], ["table"]]},
       {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
     ]
   },
