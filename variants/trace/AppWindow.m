@@ -1548,7 +1548,7 @@ classdef (Abstract) AppWindow < handle
             for k = 1:numel(obj.Views)
                 view = obj.Views{k};
                 if isvalid(view) && view.Mode == "density"
-                    view.settle();
+                    patworks.app.internal.tracePoint("view.settle " + k); view.settle(); patworks.app.internal.tracePoint("settled " + k);
                     changed = true;
                 end
             end
@@ -1570,9 +1570,9 @@ classdef (Abstract) AppWindow < handle
                 for k = 1:numel(obj.Views)
                     if isvalid(obj.Views{k})
                         if ~changed && ~render
-                            obj.Views{k}.fitLegend();
+                            patworks.app.internal.tracePoint("fitLegend " + k); obj.Views{k}.fitLegend();
                         end
-                        again = again || obj.Views{k}.needsLegendFit();
+                        patworks.app.internal.tracePoint("needsLegendFit " + k); again = again || obj.Views{k}.needsLegendFit();
                     end
                 end
                 if again
@@ -1586,10 +1586,10 @@ classdef (Abstract) AppWindow < handle
                 % During an update: nothing; the update arms the timer
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
-                fprintf("  T %.2f idle\n", toc(uint64(0)));
+                patworks.app.internal.tracePoint("idle"); patworks.app.internal.tracePoint(strjoin({dbstack().name}, " < "));
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
                     obj.settleViews(false);
-                    fprintf("  T %.2f idle done\n", toc(uint64(0)));
+                    patworks.app.internal.tracePoint("idle done");
                 end
             catch
                 % The window closed while the timer was due: nothing to draw.

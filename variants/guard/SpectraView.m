@@ -517,7 +517,7 @@ classdef SpectraView < handle
                 tf = true;
             elseif obj.LegendChecks > 0 && logical(obj.Legend.Visible)
                 box = getpixelposition(obj.Legend);
-                tf = box(4) > 0 && obj.LegendChecks > 3;
+                tf = box(4) > maxHeight;
             end
         end
 
