@@ -62,6 +62,11 @@ newRuns = best.Predicted + [0.2 0.02; -0.3 0.01; 0.1 -0.03];   % replace by your
 disp(patworks.doe.confirmRuns(model, best.Setting, newRuns, ResponseNames=["Yield" "Impurity"]))
 ```
 
+A plan with a limit on combinations: also pass
+`ConstraintFcn=plan.Region.ConstraintFcn` to `findBestSetting` and
+`goalRegion`. The model does not know that limit; without it the setting can
+be one you cannot run.
+
 ## The same in windows
 
 `patworks.app.Experiment(factors)` plans and takes the results;
