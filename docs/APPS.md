@@ -1085,7 +1085,9 @@ Good to know:
 
 - **A long search waits for you.** Optimal plans are searched. A search that
   would take several seconds, for example a quadratic model with eight factors,
-  starts when you press **Search** (R). **Stop** (Esc) keeps the plan you had.
+  starts when you press **Search** (R). Until then there is no plan. **Stop**
+  (Esc) ends a search and changes nothing; undo (Ctrl+Z) brings back the plan you
+  had before the change.
 - **An unfinished entry is kept.** While factors or limits do not make a plan
   yet, there is no plan, and the line says what is missing. A design setting
   that cannot give a plan is refused, and the plan stays.

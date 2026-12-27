@@ -814,6 +814,9 @@ inside the limits, at some cost in the goals. If no setting keeps all limits you
 get the one that misses them least, with <code>AllLimitsMet=false</code>. Read <code>Scope</code>: it
 also names a response that no setting changes. Such a response does not count in
 <code>Desirability</code>, which is <code>NaN</code> when no response with a goal changes.</li>
+<li>A plan with a limit on combinations: pass <code>ConstraintFcn=plan.Region.ConstraintFcn</code>
+to <code>findBestSetting</code> and <code>goalRegion</code> too. The model does not know that limit, and
+without it the setting can be one you cannot run. The window below does this for you.</li>
 <li><code>goalRegion</code> shows how much room there is: the part of a slice, and of all
 settings, where every limit is met. It is a statement about the fitted model and
 not a probability; <a href="#where-are-all-specifications-met"><code>designSpaceMC</code></a> gives that.</li>

@@ -974,6 +974,9 @@ patworks.doe.confirmRuns(twoModels, choice.Setting, newRuns, ResponseNames=["Yie
   get the one that misses them least, with `AllLimitsMet=false`. Read `Scope`: it
   also names a response that no setting changes. Such a response does not count in
   `Desirability`, which is `NaN` when no response with a goal changes.
+- A plan with a limit on combinations: pass `ConstraintFcn=plan.Region.ConstraintFcn`
+  to `findBestSetting` and `goalRegion` too. The model does not know that limit, and
+  without it the setting can be one you cannot run. The window below does this for you.
 - `goalRegion` shows how much room there is: the part of a slice, and of all
   settings, where every limit is met. It is a statement about the fitted model and
   not a probability; [`designSpaceMC`](#where-are-all-specifications-met) gives that.
