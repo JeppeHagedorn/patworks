@@ -4,7 +4,8 @@ function ctx = optionContractContext()
     %   data sets, fitted models and results. The positional arguments in
     %   tests/fixtures/minimal_calls.json are MATLAB expressions in CTX
     %   (for example "ctx.pls", "ctx.X"). Uses a local random stream; the
-    %   global stream is untouched.
+    %   global stream is untouched. OptionContractTest adds two open windows,
+    %   ctx.experiment and ctx.surface, for the methods of the DOE windows.
     %
     %   See also OptionContractTest, testSupport.optionContractCases
     stream = RandStream('mt19937ar', 'Seed', 4021);
