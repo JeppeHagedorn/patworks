@@ -12,7 +12,8 @@ function region = predictionRegion(schema, modelInfo, options)
     %       PredictionRuns - table of settings that replaces the region; a
     %                        repeated row counts as often as it is listed
     %                        (default none)
-    %       MixtureDegree  - lattice degree of the candidate grid (default 3)
+    %       MixtureDegree  - lattice degree of the candidate grid, where the
+    %                        grid uses a mixture lattice (default 3)
     %       FallbackRuns   - table of settings used as the region when the
     %                        feasible region cannot be described otherwise
     %                        (default none)
@@ -23,7 +24,8 @@ function region = predictionRegion(schema, modelInfo, options)
     %                     "analytic"        exact moments: no constraint and
     %                                       every mixture part free in [0, 1]
     %                     "sampled"         uniform sample of the region
-    %                     "candidate-grid"  feasible points of candidateGrid
+    %                     "candidate-grid"  feasible points of candidateGrid,
+    %                                       with the lattice for mixtures
     %                     "candidates"      FallbackRuns
     %                     "plan-runs"       nothing found; Moments is empty and
     %                                       planDiagnostics uses the plan's runs
@@ -40,13 +42,20 @@ function region = predictionRegion(schema, modelInfo, options)
     %   Notes:
     %       The candidate Levels of a continuous factor do not restrict the
     %       region; its bounds do.
+    %       The grid of the check points holds the vertices and the edge and
+    %       face centroids of a mixture with bounds, or its lattice when these
+    %       are too many. For a model that is linear in the parts the variance
+    %       is convex and therefore largest at a vertex. An average over
+    %       vertices would favor the boundary, so the source "candidate-grid"
+    %       takes the lattice, which then joins the check points.
     %       The sample uses its own random stream with a fixed seed, so it is
     %       the same on every call and no other stream moves. It holds 20000
     %       points, or fewer (2000 at least) when 2e6 draws or 200000 rows
     %       through ConstraintFcn give no more. It stops after any batch of
     %       20000 draws that shows that 2000 are out of reach.
     %       ConstraintFcn is called on tables of at most 20000 rows: fewer than
-    %       220000 sampled rows and at most 20000 rows of the grid. When it
+    %       220000 sampled rows and at most 20000 rows of the grid, twice that
+    %       for a bounded mixture that cannot be sampled. When it
     %       raises an error or returns another shape there, those points are
     %       not used; the region itself never raises because of the constraint
     %       or the grid.
@@ -84,11 +93,18 @@ function region = predictionRegion(schema, modelInfo, options)
     analytic = isempty(constraint) && ...
         all(schema.Bounds(mixture, 1) == 0) && all(schema.Bounds(mixture, 2) == 1);
     gridRows = noRows; sampleRows = noRows; fallbackRows = noRows;
-    runs = feasibleGrid(schema, constraint, options.MixtureDegree);
+    [runs, isLattice] = feasibleGrid(schema, constraint, options.MixtureDegree, "auto");
     if ~isempty(runs), gridRows = modelRows(schema, modelInfo, runs); end
     if ~analytic || isempty(gridRows)
         [runs, region.NumDraws, region.NumConstraintRows] = sampleRuns(schema, constraint);
         if ~isempty(runs), sampleRows = modelRows(schema, modelInfo, runs); end
+    end
+    latticeRows = gridRows;
+    if ~analytic && isempty(sampleRows) && ~isLattice
+        runs = feasibleGrid(schema, constraint, options.MixtureDegree, "lattice");
+        latticeRows = noRows;
+        if ~isempty(runs), latticeRows = modelRows(schema, modelInfo, runs); end
+        gridRows = [gridRows; latticeRows];
     end
 
     if analytic
@@ -97,8 +113,8 @@ function region = predictionRegion(schema, modelInfo, options)
         region.MomentRank = rank(region.Moments);
     elseif ~isempty(sampleRows)
         region = averageOver(region, schema, "sampled", sampleRows);
-    elseif ~isempty(gridRows)
-        region = averageOver(region, schema, "candidate-grid", gridRows);
+    elseif ~isempty(latticeRows)
+        region = averageOver(region, schema, "candidate-grid", latticeRows);
     elseif ~isempty(options.FallbackRuns)
         fallbackRows = modelRows(schema, modelInfo, options.FallbackRuns);
         region = averageOver(region, schema, "candidates", fallbackRows);
@@ -130,9 +146,12 @@ function groups = mixtureGroups(schema)
     groups = reshape(unique(schema.MixtureGroups(schema.Types == "mixture"), 'stable'), 1, []);
 end
 
-function runs = feasibleGrid(schema, constraint, degree)
+function [runs, isLattice] = feasibleGrid(schema, constraint, degree, points)
     % Three levels per continuous factor and at most 20000 rows, else none.
-    runs = patworks.doe.internal.candidateGrid(schema, degree, true, 20000);
+    % ISLATTICE: every mixture group, if there is one, used its lattice.
+    [runs, ~, ~, used] = patworks.doe.internal.candidateGrid(schema, degree, ...
+        true, 20000, points);
+    isLattice = all(used == "lattice");
     if isempty(constraint) || isempty(runs), return; end
     runs = runs(feasible(constraint, runs), :);
 end

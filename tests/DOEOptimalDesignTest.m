@@ -144,7 +144,7 @@ classdef DOEOptimalDesignTest < matlab.unittest.TestCase
             region = plan.Diagnostics.PredictionRegion;
             testCase.verifyEqual(region.Source, "sampled");
             testCase.verifyEqual(region.MomentRank, 6);
-            testCase.verifyEqual(region.NumCheckPoints, 20007);
+            testCase.verifyEqual(region.NumCheckPoints, 9 + 20000 + 7);   % grid, sample, plan
             testCase.verifyEqual(height(plan.Region.FallbackRuns), 0);
         end
 

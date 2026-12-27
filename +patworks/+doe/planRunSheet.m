@@ -10,6 +10,10 @@ function sheet=planRunSheet(plan)
     %   Result (table, one row per run in execution order):
     %       RunID          - stable identifier of the run
     %       Block          - block label
+    %       WholePlot      - number of the whole plot; only for a plan with
+    %                        hard-to-change factors. Set these factors anew at
+    %                        the start of every whole plot, also when the
+    %                        setting does not change
     %       StandardOrder  - row of the run in PLAN.PhysicalRuns
     %       RunOrder       - execution position (1, 2, ...)
     %       RunType        - "design", "center" or "forced"
@@ -33,6 +37,11 @@ function sheet=planRunSheet(plan)
         plan.RunTypes(order),plan.ReplicateGroup(order),plan.ReplicateIndex(order), ...
         VariableNames={'RunID','Block','StandardOrder','RunOrder', ...
         'RunType','ReplicateGroup','ReplicateIndex'});
+    if isfield(plan,'WholePlots') && ~isempty(plan.WholePlots) && ...
+            ~any(plan.Schema.Names=="WholePlot")      % a factor of an older plan
+        sheet=addvars(sheet,plan.WholePlots(order),After='Block',NewVariableNames='WholePlot');
+    end
+    numPlanColumns=width(sheet);
     sheet=[sheet,plan.PhysicalRuns(order,:)];
-    sheet.Properties.VariableUnits=[repmat({''},1,7),cellstr(plan.Schema.Units)];
+    sheet.Properties.VariableUnits=[repmat({''},1,numPlanColumns),cellstr(plan.Schema.Units)];
 end

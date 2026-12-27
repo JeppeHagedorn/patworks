@@ -147,6 +147,49 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.aliasMatrix",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.designPower",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.modelMatrix",
+      "args": [
+        "patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8])",
+        "table([20;50;80], [4;8;5], 'VariableNames', {'Temperature','pH'})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.fitResponseSurface",
+      "args": [
+        "patworks.doe.FactorSchema([\"A\", \"B\"])",
+        "table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'})",
+        "[1;2.5;4;6;3;3.4]"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.ResponseSurfaceModel.analyze",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.designSpaceMC",
       "args": [
         "[]",
@@ -2068,6 +2111,22 @@
     {
       "case": "patworks.doe.design/NumRuns/empty",
       "reason": "[] is the documented default (the size the family gives); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.design/AvoidDuplicates/empty",
+      "reason": "[] is the documented default (true, or false with whole plots or block effects); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.design/NumWholePlots/empty",
+      "reason": "[] is the documented default (no whole plots); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.design/MixtureDegree/empty",
+      "reason": "[] is the documented default (3); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.doe.design/FakeFactors/empty",
+      "reason": "[] is the documented default (2); an empty value is legitimately accepted"
     },
     {
       "case": "patworks.preprocessing.BEADS/Padding/empty",

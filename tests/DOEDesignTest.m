@@ -241,12 +241,91 @@ classdef DOEDesignTest < matlab.unittest.TestCase
                 Family="central-composite"),'patworks:doe:UnsupportedFamily');
             mixed=patworks.doe.FactorSchema(["A","B","Catalyst"], ...
                 Types=["continuous","continuous","categorical"], ...
-                Bounds=[-1 1;-1 1;NaN NaN],Levels={[],[],["X","Y"]});
+                Bounds=[-1 1;-1 1;NaN NaN],Levels={[],[],["X","Y","Z"]});
             for family=["fractional-factorial","central-composite","box-behnken"]
                 testCase.verifyError(@() patworks.doe.design(mixed, ...
                     Family=family,Generators="a b ab"), ...
                     'patworks:doe:UnsupportedFamily',family);
             end
+        end
+        function fractionalFactorialTakesTwoLabels(testCase)
+            schema=patworks.doe.FactorSchema(["Temperature","pH","Catalyst"], ...
+                Types=["continuous","continuous","categorical"], ...
+                Bounds=[20 80;4 8;NaN NaN],Levels={[],[],["X","Y"]});
+            plan=patworks.doe.design(schema,Family="fractional-factorial", ...
+                Generators="a b ab",Randomize=false);
+            testCase.verifyEqual(plan.PhysicalRuns{:,1:2},[20 4;20 8;80 4;80 8],AbsTol=1e-12);
+            testCase.verifyEqual(string(plan.PhysicalRuns.Catalyst),["Y";"X";"X";"Y"]);
+            testCase.verifyEqual(plan.Provenance.Confounding.Confounding(3), ...
+                "Catalyst + Temperature:pH");
+            for family=["central-composite","box-behnken"]
+                testCase.verifyError(@() patworks.doe.design(schema,Family=family), ...
+                    'patworks:doe:UnsupportedFamily',family);
+            end
+        end
+        function gridPlansKeepTheirRowsAndOrder(testCase)
+            % Rows and execution order of version 1.2.0.
+            stream=RandStream('mt19937ar','Seed',2300);
+            plan=patworks.doe.design(doetest.processSchema());
+            testCase.verifyEqual(plan.PhysicalRuns{:,:},[20 4;80 4;20 8;80 8],AbsTol=1e-12);
+            testCase.verifyEqual(plan.RunOrder,randperm(stream,4).');
+            testCase.verifyFalse(isfield(plan.Provenance,'MixturePoints'));
+
+            stream=RandStream('mt19937ar','Seed',2300);
+            plan=patworks.doe.design(doetest.mixtureSchema(),Family="mixture",MixtureDegree=2);
+            testCase.verifyEqual(plan.PhysicalRuns{:,:}, ...
+                [0 0 1;0 .5 .5;0 1 0;.5 0 .5;.5 .5 0;1 0 0],AbsTol=1e-14);
+            testCase.verifyEqual(plan.RunOrder,randperm(stream,6).');
+            testCase.verifyEqual(plan.Provenance.MixturePoints,"lattice");
+        end
+        function pureQuadraticModelHasNoProducts(testCase)
+            plan=patworks.doe.design(doetest.processSchema(),Family="central-composite", ...
+                CenterPoints=1,Model="purequadratic");
+            testCase.verifyEqual(plan.Model,"purequadratic");
+            testCase.verifyEqual(sortrows(plan.Terms),[0 0;0 1;0 2;1 0;2 0]);
+            testCase.verifyEqual(plan.Diagnostics.ResidualDegreesOfFreedom,4);
+            plan=patworks.doe.design(doetest.processSchema(),Family="d-optimal", ...
+                NumRuns=7,Model="purequadratic");
+            testCase.verifyEqual(plan.Diagnostics.Rank,5);
+        end
+        function settingsOfOtherFamiliesAreRefused(testCase)
+            process=doetest.processSchema(); mixture=doetest.mixtureSchema();
+            candidates=table([1;0;0],[0;1;0],[0;0;1], ...
+                VariableNames={'Water','Ethanol','Acetone'});
+            calls={ ...
+                @() patworks.doe.design(process,FoldOver=true), ...
+                @() patworks.doe.design(process,FakeFactors=0), ...
+                @() patworks.doe.design(process,HypercubeCriterion="maximin"), ...
+                @() patworks.doe.design(process,MixturePoints="vertices"), ...
+                @() patworks.doe.design(process,Family="d-optimal",NumRuns=4, ...
+                    MixturePoints="lattice"), ...
+                @() patworks.doe.design(mixture,Family="d-optimal",NumRuns=3, ...
+                    Candidates=candidates,MixturePoints="vertices")};
+            for k=1:numel(calls)
+                testCase.verifyError(calls{k},'patworks:doe:FamilyOption',"Call "+k);
+            end
+            % The defaults may be stated with every family.
+            plan=patworks.doe.design(process,FoldOver=false,FakeFactors=[], ...
+                MixtureDegree=[],MixturePoints='auto',HypercubeCriterion='random');
+            testCase.verifyEqual(height(plan.PhysicalRuns),4);
+            settings=plan.Provenance.AlgorithmSettings;
+            testCase.verifyEqual([settings.MixtureDegree settings.FakeFactors],[3 2]);
+            testCase.verifyEqual(settings.FoldOver,false);
+            testCase.verifyEqual([settings.MixturePoints settings.HypercubeCriterion], ...
+                ["auto" "random"]);
+        end
+        function wholeNumberSettingsAreChecked(testCase)
+            process=doetest.processSchema();
+            for name=["MixtureDegree","FakeFactors"]
+                call=@(value) patworks.doe.design(process,name,value);
+                testCase.verifyError(@() call(1.5),'MATLAB:validators:mustBeInteger',name);
+                testCase.verifyError(@() call([1 2]),'MATLAB:validators:mustBeScalarOrEmpty',name);
+                testCase.verifyError(@() call("2"),'MATLAB:validators:mustBeNumeric',name);
+                testCase.verifyError(@() call(-1), ...
+                    'MATLAB:validators:mustBeGreaterThanOrEqual',name);
+            end
+            testCase.verifyError(@() patworks.doe.design(process,MixtureDegree=0), ...
+                'MATLAB:validators:mustBeGreaterThanOrEqual');
         end
         function noFamilyCallsTheStatisticsToolbox(testCase)
             folder=fullfile(fileparts(fileparts(mfilename('fullpath'))),'+patworks','+doe');
