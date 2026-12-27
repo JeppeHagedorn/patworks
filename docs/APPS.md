@@ -1672,9 +1672,10 @@ PCA.
 
 The two upper tiles each keep their legend inside their own plot, where
 the points leave room, with short entries (*95 % limits*); the values of
-the limits are in the line under the tile title (*95 % limits · T² 8.82
-calibration, 11.7 new rows · Q 0.235*; the new rows' limit is the
-prediction limit). The sample text in the sidebar wraps over four lines (its
+the limits are in the line under the tile title (*T² 8.82 calibration,
+11.7 new rows · Q 0.235 (95 %)*; the new rows' limit is the prediction
+limit). What does not fit under a tile title is in the tooltip of its
+drop-down. The sample text in the sidebar wraps over five lines (its
 tooltip has all of it), and the sidebar scrolls when the window is too
 short for it.
 

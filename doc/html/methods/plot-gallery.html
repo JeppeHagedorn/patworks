@@ -132,9 +132,9 @@ patworks.plot.distances(model, cal, Statistic=&quot;cooks&quot;);</code></pre>
 <p><img src="../figures/gallery/effects.png" alt="effects"></p>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;); cal = d.role(&quot;calibration&quot;);
 model = fit(patworks.regression.PLS(NumComponents=4), cal);
-pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=12);
-ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=12);
-patworks.plot.effects({pdp, ale}, cal.rows(1:20));</code></pre>
+pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=462);
+ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=462);
+patworks.plot.effects({pdp, ale}, cal.rows(1:20), ICE=false);</code></pre>
 <h2 id="embedding">embedding</h2>
 <p>Plot a two-dimensional UMAP or t-SNE map of the samples. <a href="https://github.com/JeppeHagedorn/patworks/blob/main/+patworks/+plot/embedding.m">Source</a>.</p>
 <p><img src="../figures/gallery/embedding.png" alt="embedding"></p>

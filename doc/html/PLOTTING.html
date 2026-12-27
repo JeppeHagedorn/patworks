@@ -221,15 +221,19 @@ green triangles. Signed maps (<code>landscape(..., Diverging=true)</code>) use a
 orange–white–blue map centred on zero.</li>
 <li><strong>Lines</strong>: coral dashed for statistical limits, grey dotted for zero and 1:1
 lines. Selected regions are light blue bands (a selection is not a limit).</li>
-<li><strong>Metrics card</strong>: transparent dark-grey text of at most four lines, placed
-in the emptiest corner; errors in response units. <code>predicted</code> shows
+<li><strong>Metrics card</strong>: transparent dark-grey text of at most four lines (five on
+the pipeline card with cross-validated predictions), placed in the corner
+with the fewest points, labels, limit lines and histogram bars; errors in
+response units. <code>predicted</code> shows
 <code>RMSE · SEP · Bias</code> and <code>R² · Slope · Syx</code> per set, or one line with
 <code>Metrics=&quot;compact&quot;</code>; <code>Metrics=&quot;none&quot;</code> hides it (the numbers stay in <code>Info</code>).
 A statistic that is not defined for a set reads "n/a" without a unit (SEP,
 R², slope and Syx of one sample, Syx of two, the slope of a constant
 reference; <code>NaN</code> in <code>Info</code>), and a bias that is zero up to rounding reads 0.</li>
-<li><strong>Legends</strong> only with more than one series; colorbars are labelled with
-name and units; data tips show the <code>SampleID</code> and the plotted values.</li>
+<li><strong>Legends</strong> with more than one series, or when a limit is drawn; numbered
+groups carry the name of their column. Colorbars are labelled with name and
+units; data tips show the <code>SampleID</code> and the plotted values. A long subtitle
+or y label takes a second line.</li>
 <li><strong>Sizes</strong>: spectral plots 10.8 × 4.8 in, square plots (scores, predicted)
 6.4 × 6.0 in, other plots 8.6 × 5.0 in. Light theme on every figure,
 whatever the desktop theme; <code>groot</code> defaults are never changed.</li>
