@@ -242,6 +242,35 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.goalRegion",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.findBestSetting",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])"
+      ],
+      "extra": [
+        "Goals",
+        "\"maximize\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.confirmRuns",
+      "args": [
+        "patworks.doe.fitResponseSurface(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])",
+        "table(0, 1, 'VariableNames', {'A','B'})",
+        "[4.5; 5]"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.designSpaceMC",
       "args": [
         "[]",

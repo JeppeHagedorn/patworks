@@ -35,19 +35,48 @@ What each function answers:
 
 | Question | Call |
 | --- | --- |
+| Which design suits my question, and how many runs? | `patworks.doe.suggestDesign(factors, Goal="predict")` |
 | In which order do I make the runs? | `patworks.doe.planRunSheet(plan)`, `patworks.doe.exportPlan(plan, file)` |
 | Can the plan estimate the model, and how precisely? | `plan.Diagnostics`, `patworks.doe.diagnostics(plan)` |
+| How precise will predictions be? | `patworks.doe.predictionError(plan, ResidualSD=s)` |
 | Would it detect an effect that matters to me? | `patworks.doe.designPower(plan, ResidualSD=s, EffectSize=e)` |
 | Which effects can I not tell apart? | `patworks.doe.aliasMatrix(plan)` |
 | Which terms matter, and does the model fit? | `patworks.doe.fitResponseSurface(...)`, then `model.analyze()` |
 | What do I expect at a new setting? | `model.predict(runs, Interval="prediction")` |
-| Which setting is best for several responses? | `patworks.doe.optimizeCandidates`, `patworks.doe.desirability` |
+| How do I get the results back into the order of the plan? | `patworks.doe.joinResults(plan, file)` |
+| Which setting serves several goals and limits? | `patworks.doe.findBestSetting(model, Goals=G, Limits=L)` |
+| Where are all limits met? | `patworks.doe.goalRegion(model, Limits=L)` |
+| Which row of my own list of settings is best? | `patworks.doe.optimizeCandidates`, `patworks.doe.desirability` |
 | Where are all specifications met with 90 % probability? | `patworks.doe.designSpaceMC` |
+| Do new runs agree with the model? | `patworks.doe.confirmRuns(model, setting, y)` |
 | Which spectrum belongs to which run? | `patworks.doe.joinSpectra` |
 | Which wavelengths respond to a factor? | `patworks.doe.asca` |
 
 A usual path is to screen many factors, to fit a response surface in the two to
 four that matter, and to confirm the chosen setting with new runs.
+
+### Let PATworks suggest the design
+
+Not sure which plan to use? Declare the factors and say what you want to learn:
+`"screen"` (which factors matter), `"predict"` or `"optimize"`.
+
+```matlab
+process = patworks.doe.FactorSchema(["Temperature","pH","Time"], Bounds=[40 80; 5 8; 10 60]);
+[suggestion, families] = patworks.doe.suggestDesign(process, Goal="predict");
+suggestion.Reason
+suggested = namedargs2cell(suggestion.Options);
+newPlan = patworks.doe.design(process, suggested{:}, Seed=1);
+precision = patworks.doe.predictionError(newPlan, ResidualSD=0.4);
+[precision.AverageError, precision.LargestError]
+```
+
+For three factors this is an I-optimal plan of 17 runs, three of them center
+runs. `suggestion.Reason` says why, `suggestion.LeastRuns` how far the number of
+runs can go down, and `families` what every other design would need or why it
+does not suit. With six or more factors `Goal="optimize"` suggests a screening
+plan first, unless the `NumRuns` you give is enough for a quadratic model (30 runs
+for six factors). Give `NumRuns`, `Model`, `NumBlocks`, `HardToChange` or
+`ConstraintFcn` to state what is already fixed.
 
 ## Worked example
 
@@ -449,6 +478,16 @@ than runs: two factors at three levels give only nine.
 
 ### Settings that cannot be combined
 
+A limit on a combination of factors is easiest to write as text:
+
+```matlab
+gentle = patworks.doe.linearConstraint(factors, "Temperature + 10*pH <= 140");
+gentlePlan = patworks.doe.design(factors, Family="i-optimal", Model="quadratic", ...
+    NumRuns=14, ConstraintFcn=gentle, Seed=1);
+```
+
+For anything that is not a weighted sum, write a function of the table of runs:
+
 ```matlab
 solvent = patworks.doe.FactorSchema( ...
     ["Temperature","pH","Water","Ethanol","Acetone"], ...
@@ -699,6 +738,12 @@ you asked for.
 
 `patworks.plot.designSpace(plan)` draws the runs over two factors.
 
+`patworks.doe.predictionError(plan, ResidualSD=s)` gives the standard error of a
+prediction in response units before any run is made: `StandardError` against
+`Share`, the share of the region in which it is not exceeded. Compare two plans by
+this curve; the lower and flatter one is better. A single new run scatters by
+`ResidualSD` on top of it.
+
 ### Would the plan detect the effect?
 
 You need two numbers before the experiment: the standard deviation of repeated
@@ -739,11 +784,20 @@ the lower-order terms do:
 
 Give one value, or one per row of the result. `Coefficients` takes planned model
 coefficients instead. A plan without residual degrees of freedom has power `NaN`.
-Plans with `BlockEffects="fixed"` are covered; `ResidualSD` is then the scatter
-inside a block.
+`ResidualSD` is the scatter between runs of the same block or whole plot.
 
-Power for plans with whole plots or random blocks is not available. Use
-`Diagnostics.RelativeStandardError` and `WholePlotDegreesOfFreedom` for them.
+In a split-plot experiment every term has its own error degrees of freedom, `DFE`:
+
+```matlab
+splitPower = patworks.doe.designPower(splitPlan, ResidualSD=0.5, EffectSize=1);
+splitPower(:, ["Term","DFE","Power"])
+```
+
+The hard-to-change factor has few of them and is found less often than the other
+factors. More whole plots help it; more runs in each whole plot hardly do. The
+result holds for the variance ratios the plan assumes (`WholePlotVarianceRatio`,
+`BlockVarianceRatio`). All powers are `NaN` when the plan leaves no degrees of
+freedom for one of its variances.
 
 ### Which effects can I not tell apart?
 
@@ -879,7 +933,45 @@ to make, because nothing in the data warns you.
 
 ## Choose a setting
 
-### Several responses at once
+### Find a setting, see the room around it, confirm it
+
+With several responses you want one setting that serves them all. Say for each
+response what you want (`"maximize"`, `"minimize"`, `"target"`, `"limit"` to only
+stay within its limits, `"none"`) and give the limits you must keep:
+
+```matlab
+climate = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
+climatePlan = patworks.doe.design(climate, Replicates=2);
+runs = climatePlan.PhysicalRuns;
+wobble = 0.3*sin(3*(1:height(runs)).');                    % invented responses
+twoResponses = [60 + 0.3*runs.Temperature - 2*runs.pH + wobble, ...
+    0.02*runs.Temperature + 0.1*runs.pH + 0.1*wobble];
+twoModels = patworks.doe.fitResponseSurface(climate, runs, twoResponses);
+limits = [-Inf Inf; -Inf 1.5];
+choice = patworks.doe.findBestSetting(twoModels, Goals=["maximize","limit"], Limits=limits);
+choice.Setting
+region = patworks.doe.goalRegion(twoModels, Limits=limits);
+region.SliceShare
+newRuns = choice.Predicted + [0.1 0.01; -0.1 -0.01];       % replace by your results
+patworks.doe.confirmRuns(twoModels, choice.Setting, newRuns, ResponseNames=["Yield","Impurity"])
+```
+
+- `findBestSetting` searches the whole factor space and rounds the result to
+  values you can set. A best setting usually lies on a limit, so with the default
+  `Require="prediction"` a run there misses that limit about every second time,
+  even if the model is right. `Require="interval"` keeps the range of a new run
+  inside the limits, at some cost in the goals. If no setting keeps all limits you
+  get the one that misses them least, with `AllLimitsMet=false`. Read `Scope`: it
+  also names a response that no setting changes. Such a response does not count in
+  `Desirability`, which is `NaN` when no response with a goal changes.
+- `goalRegion` shows how much room there is: the part of a slice, and of all
+  settings, where every limit is met. It is a statement about the fitted model and
+  not a probability; [`designSpaceMC`](#where-are-all-specifications-met) gives that.
+- `confirmRuns` compares the average of new runs with the range the model gives for
+  it. Inside means that the runs do not contradict the model at this setting. It is
+  no proof, and it says nothing about other settings.
+
+### Compare settings from your own list
 
 `desirability` turns each response into a score from 0 (unacceptable) to 1
 (ideal) and combines the scores into one by a weighted geometric mean, so that one
@@ -933,6 +1025,23 @@ independent as well, with the warning `patworks:doe:IndependentResponses`. Model
 with whole plots or random blocks are not accepted.
 
 ## Run sheets, records and spectra
+
+`exportPlan` writes the run sheet. With `ResponseNames` it adds an empty column for
+each result; `joinResults` reads the filled sheet back, in the order of the plan
+whatever the order of the rows:
+
+```matlab
+sheetFile = string(tempname) + ".csv";
+patworks.doe.exportPlan(climatePlan, sheetFile, ResponseNames=["Yield","Impurity"]);
+filled = patworks.doe.planRunSheet(climatePlan);           % instead of filling in the file
+filled.Yield = twoResponses(filled.StandardOrder, 1);
+[results, info] = patworks.doe.joinResults(climatePlan, filled);
+info.NumMeasured
+delete(sheetFile)
+```
+
+It accepts decimal points and decimal commas and refuses a number that can be read
+in two ways, naming the run and the column. An empty cell means not measured.
 
 ```matlab
 patworks.doe.exportPlan(plan, "run_sheet.csv");    % for the laboratory

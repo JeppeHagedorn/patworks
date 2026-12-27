@@ -866,6 +866,42 @@
       {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]}
     ]
   },
+  "patworks.doe.goalRegion": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Factors", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "Fixed", "kind": "namevalue", "type": [["struct", "scalar"], ["table"]]},
+      {"name": "GridSize", "kind": "namevalue", "type": ["numeric", "scalar", "integer"]},
+      {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "IncludeRegionShare", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.doe.findBestSetting": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "Goals", "kind": "namevalue", "type": [["choices={'maximize','minimize','target','limit','none'}"], ["string", "vector"]]},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Targets", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Importance", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Round", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Step", "kind": "namevalue", "type": ["numeric", "vector"]}
+    ]
+  },
+  "patworks.doe.confirmRuns": {
+    "inputs": [
+      {"name": "models", "kind": "required"},
+      {"name": "setting", "kind": "required", "type": ["table"]},
+      {"name": "y", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
   "patworks.validation.propagateSpectralUncertainty": {
     "inputs": [
       {"name": "fittedModel", "kind": "required"},

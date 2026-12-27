@@ -96,9 +96,9 @@ function plan=design(schema,options)
     %                       of its effect over its whole range, divided by the
     %                       run-to-run standard deviation (default 1; 0.01 to 10)
     %       Candidates    - table of physical candidate runs for the optimal
-    %                       families (default: 3 levels per continuous factor
-    %                       crossed with category levels and the settings of
-    %                       MixturePoints)
+    %                       families (default: the declared Levels, or 3 levels,
+    %                       of each continuous factor crossed with category
+    %                       levels and the settings of MixturePoints)
     %       AvoidDuplicates - optimal families: pick each setting at most once,
     %                       and none that is already in the forced or center
     %                       runs (default [] = true; false for a plan with whole
