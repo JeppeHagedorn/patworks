@@ -1548,6 +1548,17 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(app.Graphics.Header.Info), "calibration rows");
             testCase.verifyEqual(string(app.Graphics.Legend.String), ...
                 ["X per LV", "Y per LV", "X cumulative", "Y cumulative"]);
+            % Room above 100 % for the legend, back after a zoom, and
+            % automatic limits again for the next plot.
+            testCase.verifyEqual(app.Axes.Drill.YLim, [-5 155]);
+            testCase.verifyEqual(app.Axes.Drill.YTick, 0:25:100);
+            app.Axes.Drill.YLim = [50 100];
+            app.resetView();
+            testCase.verifyEqual(app.Axes.Drill.YLim, [-5 155]);
+            app.showDrill("loadings");
+            testCase.verifyEqual(string(app.Axes.Drill.YLimMode), "auto");
+            testCase.verifyEqual(string(app.Axes.Drill.YTickMode), "auto");
+            app.showDrill("variance");
             % The result is unchanged: the variance is a view.
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
 

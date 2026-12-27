@@ -1254,7 +1254,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             if obj.hasWindow()
                 obj.Views.Map.resetView();
                 obj.Views.Predictions.resetView();
-                set(obj.Axes.Drill, 'XLimMode', 'auto', 'YLimMode', 'auto');
+                resetDrillLimits(obj.Graphics);
             end
         end
 
@@ -3763,8 +3763,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.Side = struct('Handle', {}, 'Height', {}, 'Shown', {});
 
             summary = obj.dataSummary();
-            obj.addSide(uilabel(side, 'Text', summary, 'Tooltip', summary, 'FontColor', T.MutedText, ...
-                'Tag', 'Summary'), row);
+            % As tall as its wrapped lines (the scroll bar takes about 16 px).
+            obj.addSide(uilabel(side, 'Text', summary, 'Tooltip', summary, 'WordWrap', 'on', ...
+                'FontColor', T.MutedText, 'Tag', 'Summary'), ...
+                T.wrappedHeight(summary, T.SidebarWidth - 4 * T.Spacing - 16));
             obj.UI.Model = uilabel(side, 'Text', '', 'WordWrap', 'on', 'FontColor', T.Text, ...
                 'Tag', 'ModelText', 'VerticalAlignment', 'top');
             obj.addSide(obj.UI.Model, row);
@@ -4861,7 +4863,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % called again on every draw rebuilt it with MATLAB's default
             % token size, font and placement, a legend the browser laid
             % out anew each time.
-            set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto');
+            resetDrillLimits(g);
             patworks.app.internal.placeLogTicks(ax);
             if isempty(shown)
                 g.Legend.Visible = 'off';
@@ -4913,7 +4915,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             needRow = ["qcontrib", "t2contrib", "lvpath", "cookspath"];
             if ismember(kind, needRow) && row == 0
                 reason = "Select a sample (click a point, a table row, or ↑ ↓) to see its " + ...
-                    lower(obj.DrillLabels(obj.DrillKinds == kind)) + ".";
+                    obj.DrillLabels(obj.DrillKinds == kind) + ".";
                 return
             end
             label = obj.modelLabel();
@@ -5276,7 +5278,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     set(g.Second, 'XData', xs, 'YData', high, 'LineStyle', ':', 'DisplayName', '+ 1 SD over repeats');
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
-                    ax.YLabel.String = "Score change (" + result.Scoring + ", positive = worse)";
+                    if obj.TaskName == "regression" && ismember(result.Scoring, ["rmse", "mae"])
+                        [~, units] = patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
+                        ax.YLabel.String = upper(result.Scoring) + " increase" + units;
+                    else
+                        ax.YLabel.String = "Score change (" + result.Scoring + ", positive = worse)";
+                    end
                     g.Header.setInfo(sprintf('Permutation importance of %d groups, %d repeats, seed %d, on %s', ...
                         numel(result.VariableGroups), obj.State.Explain.Repeats, obj.State.Explain.Seed, ...
                         obj.importanceOn()));
@@ -5326,8 +5333,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     groups = results{1}.VariableGroups;
                     values = cell2mat(cellfun(@(r) r.Values, results, 'UniformOutput', false));
                     [xs, ys] = obj.groupSteps(groups, mean(abs(values), 1));
-                    set(g.Mean, 'XData', xs, 'YData', ys, 'LineWidth', 2, 'DisplayName', ...
-                        sprintf('Mean |SHAP| of the %d explained rows', numel(rows)));
+                    meanName = 'Shapley size (|SHAP|)';
+                    if numel(rows) > 1
+                        meanName = sprintf('Mean |SHAP| of the %d explained rows', numel(rows));
+                    end
+                    set(g.Mean, 'XData', xs, 'YData', ys, 'LineWidth', 2, 'DisplayName', meanName);
                     at = find(rows == row, 1);
                     target = "the prediction";
                     if obj.TaskName == "classification"
@@ -5345,7 +5355,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     g.Zero.Visible = 'on';
                     ax.XLabel.String = obj.axisLabel(false);
-                    ax.YLabel.String = "Shapley value";
+                    units = "";   % of a class score: none
+                    if obj.TaskName == "regression"
+                        [~, units] = patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
+                    end
+                    ax.YLabel.String = "Shapley value" + units;
             end
         end
 
@@ -5457,7 +5471,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         end
 
         function V = tableView(obj, T)
-            % The columns shown, in table order (most atypical first).
+            % The columns shown, in table order (most atypical first). The
+            % residual is named by its sign: Predict shows the other one.
             T = T(obj.Order, :);
             flags = strings(height(T), 1);
             [isFlagged, at] = ismember(T.Row, obj.State.FlagRows);
@@ -5468,7 +5483,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     round(T.Leverage, 3, 'significant'), round(T.StudentizedResidual, 3, 'significant'), ...
                     round(T.ReducedT2, 3, 'significant'), round(T.ReducedQ, 3, 'significant'), ...
                     round(T.NormalizedCooksD, 3, 'significant'), flags, 'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', ...
-                    {'Row', 'SampleID', 'Cohort', 'Residual', 'Leverage', 'Studentized', 'T2/lim', ...
+                    {'Row', 'SampleID', 'Cohort', 'Ref − pred', 'Leverage', 'Studentized', 'T2/lim', ...
                     'Q/lim', 'Cooks/lim', 'Flag'});
                 if obj.triageKind() == "plsda"
                     V = addvars(V, T.Class, T.PredictedClass, 'After', 'Cohort', ...
@@ -5482,7 +5497,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         round(T.ScoreDistance / L.ScoreCutoff, 3, 'significant'), ...
                         round(sqrt(T.ReducedQ), 3, 'significant'), flags, ... % OD/cutoff; 0 at a zero cutoff
                         'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', ...
-                        {'Row', 'SampleID', 'Cohort', 'Residual', 'Standardized', 'SD/cutoff', ...
+                        {'Row', 'SampleID', 'Cohort', 'Ref − pred', 'Standardized', 'SD/cutoff', ...
                         'OD/cutoff', 'Flag'});
                 end
             elseif obj.TaskName == "classification"
@@ -5491,7 +5506,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             else
                 V = table(T.Row, T.SampleID, T.Cohort, T.Reference, round(T.Predicted, 4, 'significant'), ...
                     round(T.Residual, 4, 'significant'), flags, 'DimensionNames', {'Sample', 'Variables'}, 'VariableNames', ...
-                    {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Residual', 'Flag'});
+                    {'Row', 'SampleID', 'Cohort', 'Reference', 'Predicted', 'Ref − pred', 'Flag'});
             end
         end
 
@@ -5796,6 +5811,15 @@ function onDrillPress(ax, resetFcn)
     fig = ancestor(ax, 'figure');
     if string(fig.SelectionType) == "open"
         resetFcn();
+    end
+end
+
+function resetDrillLimits(g)
+    % Automatic limits; the explained variance goes to 155 %: the legend of
+    % four rows then lies above the curves, which reach 100 %.
+    set(g.Axes, 'XLimMode', 'auto', 'YLimMode', 'auto');
+    if ~all(isnan(g.CumX.YData))
+        set(g.Axes, 'YLim', [-5 155], 'YTick', 0:25:100);
     end
 end
 

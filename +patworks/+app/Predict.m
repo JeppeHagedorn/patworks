@@ -1492,7 +1492,7 @@ classdef Predict < patworks.app.internal.AppWindow
             columns = {'Row', 'SampleID', 'Order', 'Predicted'};
             if ismember('Reference', p.Properties.VariableNames)
                 cells = [cells, cellstr(compose("%.4g", p.Reference)), cellstr(compose("%.3g", p.Residual))];
-                columns = [columns, {'Reference', 'Residual'}];
+                columns = [columns, {'Reference', 'Pred − ref'}];   % Diagnostics has the other sign
             end
             cells = [cells, cellstr(compose("%.3g", p.T2)), cellstr(compose("%.3g", p.Q)), cellstr(flagText), ...
                 cellstr(p.Reason)];
