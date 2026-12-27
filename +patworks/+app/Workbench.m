@@ -1532,6 +1532,15 @@ classdef Workbench < patworks.app.internal.AppWindow
             if ~strcmp(obj.UI.KeyFigures.Text, figures)
                 obj.UI.KeyFigures.Text = figures;
             end
+            % The color of the label: a span in its HTML text is not shown.
+            T = patworks.app.internal.AppTheme;
+            color = T.Text;
+            if ~isempty(ws) && ws.status("model") == "stale"
+                color = T.Error;
+            end
+            if ~isequal(obj.UI.KeyFigures.FontColor, color)
+                obj.UI.KeyFigures.FontColor = color;
+            end
             key = summaryPlotKey(ws);
             show = strlength(key) > 0;
             drawn = {key};
@@ -2517,9 +2526,8 @@ end
 
 function html = keyFiguresHtml(ws)
     % One line on top of the Summary: the model, its tuning value, RMSEC,
-    % RMSECV and RMSEP (or the CV score) and the flagged scans, in coral
-    % when the model stage is stale.
-    T = patworks.app.internal.AppTheme;
+    % RMSECV and RMSEP (or the CV score) and the flagged scans. drawSummary
+    % shows the line in coral when the model stage is stale.
     if isempty(ws)
         html = '<b>No data yet</b>: press Import… to read spectra from a file.';
         return
@@ -2554,7 +2562,7 @@ function html = keyFiguresHtml(ws)
     end
     html = strjoin(parts, "&nbsp;&nbsp;·&nbsp;&nbsp;");
     if ws.status("model") == "stale"
-        html = sprintf('<span style="color:%s">%s (stale: reopen the model)</span>', hexColor(T.Error), html);
+        html = html + " (stale: reopen the model)";
     end
     html = char(html);
 end
