@@ -460,6 +460,9 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.runCrossValidation();
             testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
             testCase.verifyEqual(string(legendShown.String), ["Chosen" "Lowest RMSECV"]);
+            lowest = control(app, 'SuggestionTextLowest');
+            testCase.verifySubstring(string(lowest.Text), " × ");
+            testCase.verifySubstring(string(lowest.Tooltip), app.TuningName2 + " = ");
             app.setTuning2D(false);
             testCase.verifySameHandle(app.Axes.Curve.Legend, legendShown);
             testCase.verifyEqual(string(legendShown.String(1)), "RMSECV");

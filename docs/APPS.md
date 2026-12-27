@@ -1996,7 +1996,9 @@ from the first sample) with the calibration range as a band and the
 flagged samples in coral; T² against Q (log axes) of the calibration and
 the new rows with the limits; and the table of the new rows (row,
 SampleID, order, prediction, reference and residual when given, T², Q,
-flags and reason, flagged rows in coral). With `Reference=` the sidebar
+flags and reason, flagged rows in coral). The residual column is headed
+**Pred − ref**; the sample table of Diagnostics shows **Ref − pred**, the
+opposite sign. With `Reference=` the sidebar
 shows RMSEP, bias, SEP, R², RPDP (SD/RMSE) and the reference SD of the
 rows with a reference. Click a point or
 a table row to mark the sample in every view and read its reason in the

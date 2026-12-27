@@ -13,16 +13,21 @@ function summary = ownerCheckApps(options)
     %                   AppDataTest, CurationTest, AppSpectraViewTest,
     %                   AppWindowTest, AppGalleryTest, GuiIndependenceTest),
     %                   with the failure diagnostics
-    %       Layout    - opens the recipe, preview, dense-editing and test-cohort
-    %                   windows of Preprocessing and the curated and dense Data
-    %                   windows visibly at 1024x768 and 1280x800, captures each one
+    %       Layout    - opens the recipe, preview, dense-editing, dense-settled
+    %                   and test-cohort windows of Preprocessing, the curated and
+    %                   dense Data windows and VariableSelection after a run
+    %                   visibly at 1024x768 and 1280x800, captures each one
     %                   up to eight times 0.25 s apart (stopping once two
     %                   comparisons in a row are unchanged) and reports the share of
     %                   pixels that changed between captures (a settled
     %                   window shows 0; a capture counts only once its axes
     %                   hold drawn pixels, else "plots not captured"); then opens at 1280x800, resizes to
     %                   1024x768 and compares with the window built at
-    %                   1024x768 (resize keeps the layout)
+    %                   1024x768 (resize keeps the layout). Look at the PNGs of
+    %                   dense-settled and variable-selection-run too: their
+    %                   legends change after the first frame, and each must hold
+    %                   its text, with no text over another and no empty band
+    %                   between a title and its info line
     %       Benchmark - benchmarkPreprocessingApp on this machine
     %
     %   Windows open and close by themselves; don't click in them while it
@@ -97,9 +102,11 @@ function lines = checkLayout(folder)
     states = {"recipe", @(p) recipeWindow(beer, p)
         "preview", @(p) previewWindow(beer, p)
         "dense-editing", @(p) denseWindow(dense, p)
+        "dense-settled", @(p) denseSettledWindow(dense, p)
         "test-cohort", @(p) testCohortWindow(data, p)
         "data-curated", @(p) dataWindow(data, p)
-        "data-dense", @(p) denseDataWindow(dense, p)};
+        "data-dense", @(p) denseDataWindow(dense, p)
+        "variable-selection-run", @(p) selectionWindow(beer, p)};
     for extent = [1024 768; 1280 800].'
         position = [40 40 extent.'];
         for s = 1:size(states, 1)
@@ -236,6 +243,26 @@ function app = denseWindow(data, position)
         Position=position, Visible="on");
     settle(app);
     setOption(app, 2, "Window", 17);
+end
+
+
+function app = denseSettledWindow(data, position)
+    % The edit drawn as a density image, then every spectrum as a line
+    % again (what the idle timer does): the legend and the info line of the
+    % lower plot change after they were drawn.
+    app = denseWindow(data, position);
+    drawnow;
+    settle(app);
+end
+
+
+function app = selectionWindow(data, position)
+    % One VIP run in a window that was drawn before it: the frequency
+    % plot, its legend and its info line fill in afterwards.
+    app = patworks.app.VariableSelection(data, Position=position, Visible="on");
+    setOption(app, "NumComponents", 3);
+    drawnow;
+    run(app);
 end
 
 

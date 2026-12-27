@@ -2930,7 +2930,8 @@ classdef Validation < patworks.app.internal.AppWindow
             % size sometimes kept a two-row legend band that a resize removed.
             obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
                 Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.Units), ...
-                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true, LegendLocation="northeast");
+                Tag="ResidualPlot", MaxLabels=1, FixedHeader=true, ...
+                LegendLocation="corner", LegendRow=0.03);
             obj.Views.Predicted.setDiagonal(true);
             obj.Views.Residuals.setZeroLines(true, "y");
             obj.UI.StatisticsTitle = uilabel(panel, 'Text', 'Statistics (patworks.metrics.regressionStatistics)', ...
@@ -2975,7 +2976,7 @@ classdef Validation < patworks.app.internal.AppWindow
             % legend entry after the first frame (see buildRegressionPanels).
             obj.Views.ModelView = patworks.app.internal.ScatterView(nexttile(layout, 1), ...
                 Title="Class scores", Tag="ModelPlot", MaxLabels=1, FixedHeader=true, ...
-                LegendLocation="corner");
+                LegendLocation="corner", LegendRow=0.03);
             obj.Axes.Confusion = confusionAxes(nexttile(layout, 2), "ConfusionPlot");
             obj.Headers.Confusion = patworks.app.internal.TileHeader(obj.Axes.Confusion, Tag="ConfusionPlot", ...
                 InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
@@ -3719,12 +3720,6 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function text = inputSummary(obj)
-            model = class(obj.Fitted);
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
-                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
-                model = strjoin(names, " → ");
-            end
             cv = "CV: none (no RMSECV row)";
             if ~isempty(obj.CV)
                 cv = "CV: " + size(obj.CV.PooledTruth, 1) + " held-out predictions";
@@ -3736,7 +3731,7 @@ classdef Validation < patworks.app.internal.AppWindow
                     baseline = baseline + " (this model; reopen on another with Restore=)";
                 end
             elseif ~isempty(obj.Baseline)
-                baseline = "Baseline: " + class(obj.Baseline);
+                baseline = "Baseline: " + stepNames(obj.Baseline);
             end
             target = "y: " + obj.ResponseLabel;
             if obj.Task == "classification"
@@ -3747,13 +3742,20 @@ classdef Validation < patworks.app.internal.AppWindow
                     cv = "CV: none (no CV row)";
                 end
             end
-            text = "Model (fitted, not refitted): " + model + newline + target + ...
+            text = "Model (fitted, not refitted): " + stepNames(obj.Fitted) + newline + target + ...
                 newline + cv + newline + baseline;
         end
     end
 end
 
 % ---- local functions -----------------------------------------------------
+
+function text = stepNames(model)
+    % "SNV → PLS" for a pipeline, else the class without its package.
+    names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
+        patworks.diagnostics.internal.modelSteps(model));
+    text = strjoin(names, " → ");
+end
 
 function [statistics, reports] = addClassReport(statistics, reports, name, report)
     % One row of the classifier's statistics and its report, as the code adds them.

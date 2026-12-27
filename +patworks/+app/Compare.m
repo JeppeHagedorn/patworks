@@ -1732,6 +1732,7 @@ classdef Compare < patworks.app.internal.AppWindow
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
             ax.Tag = 'CurvesPlot';
+            ax.XTickLabelRotation = 0;   % else MATLAB turns the values when the tile is narrow
             % A zoom or pan gives a log axis the ticks of the view.
             ax.XAxis.LimitsChangedFcn = @(~, ~) patworks.app.internal.placeLogTicks(ax);
             set(ax.Title, 'String', ' ');
@@ -1754,7 +1755,7 @@ classdef Compare < patworks.app.internal.AppWindow
             obj.Views.Predicted = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
                 Title="Predicted vs reference", XLabel="Reference " + obj.ResponseLabel, ...
                 YLabel="Predicted " + obj.ResponseLabel, Tag="PredictedPlot", MaxLabels=1, FixedHeader=true, ...
-                LegendLocation="corner");
+                LegendLocation="corner", LegendRow=0.03);
             obj.Views.Predicted.setDiagonal(true);
             obj.Axes.Predicted = obj.Views.Predicted.Axes;
             obj.own(obj.Views.Predicted);

@@ -401,7 +401,8 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(processedAxes.XLabel.String), "Axis value");
             testCase.verifyEqual(string(processedAxes.XLimitMethod), "tight");
             testCase.verifyEmpty(findall(app.Figure, 'Type', 'colorbar'));
-            testCase.verifyEqual(string(control(app, 'RawViewTitle').String), "Raw spectra");
+            title = string(control(app, 'RawViewTitle').String);
+            testCase.verifyEqual(title(1), "Raw spectra");
 
             % Colour values: at most one line object per colour level and
             % ONE colour bar beside both plots; the key line is grey.
@@ -480,6 +481,33 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             app.removeStep(1);
             testCase.verifyEqual(views.Processed.Mode, "lines");
             testCase.verifyEqual(views.Raw.Mode, "lines");
+        end
+
+        function theOnlyPlotNamesItsAxis(testCase)
+            % Without a step the raw plot is the only one: it names the
+            % axis. With a step the lower plot does, and after undo the raw
+            % one again. The empty lower plot has no toolbar button.
+            [X, axisValues, ~] = exampleSpectra();
+            cal = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
+            app = testCase.launch(cal);
+            waited = tic;
+            while app.NavigationPending && toc(waited) < 20
+                drawnow;
+                pause(0.02);
+            end
+            testCase.assertFalse(app.NavigationPending);
+            [rawAxes, processedAxes] = plotAxes(app);
+            testCase.verifyEqual(string(rawAxes.XLabel.String), "Wavelength (nm)");
+            testCase.verifyEqual(string(processedAxes.Visible), "off");
+            testCase.verifyEqual(string(rawAxes.Toolbar.Visible), "on");
+            testCase.verifyEqual(string(processedAxes.Toolbar.Visible), "off");
+            app.addStep("SNV");
+            testCase.verifyEqual(strlength(string(rawAxes.XLabel.String)), 0);
+            testCase.verifyEqual(string(processedAxes.XLabel.String), "Wavelength (nm)");
+            testCase.verifyEqual(string(processedAxes.Toolbar.Visible), "on");
+            app.undo();
+            testCase.verifyEqual(string(rawAxes.XLabel.String), "Wavelength (nm)");
+            testCase.verifyEqual(string(processedAxes.Toolbar.Visible), "off");
         end
 
         function theCutsOfTheRawPlotHaveAUnit(testCase)
@@ -1423,7 +1451,7 @@ function recordInto(store, data)
 end
 
 function text = titleOf(app)
-    text = string(control(app, 'ProcessedViewTitle').String);
+    text = app.Views.Processed.TitleString;
 end
 
 function [rawAxes, processedAxes] = plotAxes(app)

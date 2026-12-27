@@ -1838,9 +1838,11 @@ classdef Model < patworks.app.internal.AppWindow
             obj.Views.Residuals = patworks.app.internal.ScatterView(nexttile(layout, 4), ...
                 Title="Residuals", YLabel="Predicted − reference" + unitsText(obj.ResponseUnits), ...
                 Tag="ResidualPlot", MaxLabels=1, FixedHeader=true, ...
-                LegendLocation="northeast");   % inside too: an outside legend is measured by the
-            % tiled layout and its entries change (the selected sample), so a window opened
-            % at its size sometimes kept a two-row legend band that a resize removed
+                LegendLocation="corner", LegendRow=0.045);
+            % Inside too, in a corner without a sample: an outside legend is
+            % measured by the tiled layout and its entries change (the
+            % selected sample), so a window opened at its size sometimes
+            % kept a two-row legend band that a resize removed.
             obj.Views.Predicted.setDiagonal(true);
             obj.Views.Residuals.setZeroLines(true, "y");
             obj.Axes.Predicted = obj.Views.Predicted.Axes;
@@ -1965,11 +1967,15 @@ classdef Model < patworks.app.internal.AppWindow
             twoD = ~isnan(obj.View.Value2);
             if ~isnan(s.Lowest)
                 lowest = "Lowest RMSECV: " + name + " = " + shortNumber(s.Lowest);
-                if twoD
-                    lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
-                end
             end
-            obj.UI.LowestText.Text = lowest;
+            label = lowest;
+            if twoD && ~isnan(s.Lowest)
+                % Two values only, as in the map's info line: the names of
+                % both parameters do not fit in the sidebar (tooltip).
+                label = "Lowest RMSECV: " + shortNumber(s.Lowest) + " × " + shortNumber(s.Lowest2);
+                lowest = lowest + ", " + entry.Tuning2.Name + " = " + shortNumber(s.Lowest2);
+            end
+            obj.UI.LowestText.Text = label;
             obj.UI.LowestText.Tooltip = lowest;
             chosen = ~isnan(s.Lowest) && s.Lowest == obj.View.Value && ...
                 (~twoD || s.Lowest2 == obj.View.Value2);

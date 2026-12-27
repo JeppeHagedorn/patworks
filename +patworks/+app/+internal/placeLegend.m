@@ -11,6 +11,10 @@ function placeLegend(lgd, ax, boxSize, exclude)
     %   legend while a window gets its size, so a window opened at a size
     %   could show it in another corner than one resized to it.
     %
+    %   A corner that holds a sample costs more than one with a sample name
+    %   and both limit lines (PointCost of chooseCorner): a legend over a
+    %   single outlier hides the sample the plot is there to show.
+    %
     %   placeLegend(..., EXCLUDE) never uses the corners EXCLUDE: only the
     %   tops of bars are weighed, so a plot of falling bars leaves out
     %   "southwest", the body of its first bar.
@@ -27,7 +31,7 @@ function placeLegend(lgd, ax, boxSize, exclude)
     if isempty(lgd) || ~isgraphics(lgd) || ~isgraphics(ax)
         return
     end
-    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize, Exclude=exclude);
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize, Exclude=exclude, PointCost=0.25);
     if ~strcmp(lgd.Location, corner)
         lgd.Location = corner;
     end

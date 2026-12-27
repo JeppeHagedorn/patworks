@@ -1368,13 +1368,13 @@ classdef CVScheme < patworks.app.internal.AppWindow
             if obj.HasRoles
                 rowsHeight = row;
             end
-            side.RowHeight = {row, rowsHeight, heading, row, 'fit', heading, row, row, row, ...
+            summary = obj.dataSummary();
+            side.RowHeight = {T.wrappedHeight(summary), rowsHeight, heading, row, 'fit', heading, row, row, row, ...
                 heading, row, row, heading, '1x'};
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
 
-            summary = obj.dataSummary();
-            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, ...
+            obj.UI.Summary = uilabel(side, 'Text', summary, 'Tooltip', summary, 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'Summary');
             everything = obj.Subsets.all.N;
             calibration = obj.Subsets.calibration.N;
@@ -1660,7 +1660,13 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 g.MapLegend.PlotChildren = keys;
             end
             g.Map.Title.String = "Splits · " + obj.schemeLabel(state);
-            g.Map.Subtitle.String = obj.subtitle(state, checks);
+            info = obj.subtitle(state, checks);
+            if count > 200
+                % The map is about 240 px high in a 1024 px window: which
+                % rows it draws depends on its height.
+                info = info + " · more rows than pixels: zoom in for single rows";
+            end
+            g.Map.Subtitle.String = info;
             obj.Graphics = g;
         end
 
@@ -1800,7 +1806,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 text = text + " (" + obj.Subsets.calibration.N + " calibration)";
             end
             if any(isfinite(rows.Y))
-                text = text + " · y: " + obj.ResponseLabel;
+                text = text + newline + "y: " + obj.ResponseLabel;
             end
         end
 
@@ -2148,7 +2154,8 @@ function text = shareText(checks, k)
 end
 
 function text = heldOutText(checks)
-    % "25 % (10 of 40 rows) · training 75 %", or ranges when the splits differ.
+    % "25 % (10 of 40 rows) · training 75 %". Ranges when the splits differ:
+    % the training share is then given only when it is not all the rest.
     count = checks.NumRows;
     test = checks.TestSizes;
     train = checks.TrainSizes;
@@ -2161,7 +2168,9 @@ function text = heldOutText(checks)
     else
         text = percentRange(test, count) + " (" + min(test) + "–" + max(test) + " of " + count + " rows)";
     end
-    text = text + " · training " + percentRange(train, count);
+    if min(test) == max(test) || any(checks.UnusedSizes > 0) || any(checks.GapSizes > 0)
+        text = text + " · training " + percentRange(train, count);
+    end
     never = nnz(checks.TimesTested == 0);
     if never > 0
         text = text + " · " + never + " never tested";

@@ -55,6 +55,28 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyEqual(corner(ax), "northwest");
         end
 
+        function aSampleInACornerCanCostMoreThanAText(testCase)
+            % One sample of 220 is a share of 0.5 %: less than a text. With
+            % PointCost the corner with the text is taken instead; points
+            % of a curve are no samples.
+            ax = testCase.unitAxes();
+            hold(ax, 'on');
+            x = [repmat(0.5, 199, 1); repmat(0.1, 10, 1); repmat(0.9, 10, 1); 0.9];
+            y = [repmat(0.5, 199, 1); repmat(0.1, 20, 1); 0.9];
+            points = scatter(ax, x, y);
+            text(ax, 0.1, 0.9, "A");
+            set(ax, 'XLim', [0 1], 'YLim', [0 1]);
+            corner = @(varargin) patworks.plotting.internal.chooseCorner(ax, varargin{:});
+            testCase.verifyEqual(corner(), "northeast");
+            testCase.verifyEqual(corner(PointCost=0.25), "northwest");
+            delete(points);
+            curve = plot(ax, x, y, '-');
+            set(ax, 'XLim', [0 1], 'YLim', [0 1]);
+            testCase.verifyEqual(corner(PointCost=0.25), "northeast");
+            set(curve, 'LineStyle', 'none', 'Marker', 'o');
+            testCase.verifyEqual(corner(PointCost=0.25), "northwest");
+        end
+
         function cornerIgnoresTheTitleAndLabels(testCase)
             ax = testCase.unitAxes();
             title(ax, "A title", "A subtitle");

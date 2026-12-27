@@ -38,7 +38,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             testCase.verifyEqual(view.Mode, "lines");
             testCase.verifyEqual(sort(drawnValues(view.Axes)), sort(reshape(d.X, 1, [])));
             testCase.verifyEqual(legendText(view), ["Calibration · 8", "Test · 4"]);
-            testCase.verifyEqual(string(view.Axes.Title.String), "Raw spectra");
+            testCase.verifyEqual(view.TitleString, "Raw spectra");
             testCase.verifyEqual(string(view.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(height(app.Timings), 1);
             % The sample list names every spectrum with its response.
@@ -245,13 +245,13 @@ classdef AppDataTest < matlab.unittest.TestCase
             app.setView("snv");
             testCase.verifyEqual(string(raw.FontWeight), "normal");
             testCase.verifyEqual(string(control(app, 'ViewSNV').FontWeight), "bold");
-            testCase.verifySubstring(string(app.Views.Spectra.Axes.Title.String), ...
+            testCase.verifySubstring(app.Views.Spectra.TitleString, ...
                 "SNV view (per spectrum, display only)");
             testCase.verifyEqual(string(control(app, 'UseView').Text), "Start the recipe with SNV");
             app.useViewAsFirstStep(true);
             testCase.verifySubstring(app.Status, "SNV becomes step 1 when this data goes to Preprocessing");
             app.setView("autoscaled");
-            testCase.verifySubstring(string(app.Views.Spectra.Axes.Title.String), ...
+            testCase.verifySubstring(app.Views.Spectra.TitleString, ...
                 "Autoscale view · fitted on the 8 included calibration spectra");
         end
 
@@ -487,7 +487,7 @@ classdef AppDataTest < matlab.unittest.TestCase
             expected = (X - mean(X, 2)) ./ std(X, 1, 2);   % row-wise: every spectrum
             testCase.verifyEqual(allDrawn(view), sort(expected(:).'), AbsTol=1e-12);
             testCase.verifyEqual(view.NumSpectra, 12);
-            testCase.verifySubstring(string(view.Axes.Title.String), "SNV view");
+            testCase.verifySubstring(view.TitleString, "SNV view");
             testCase.verifyEqual(decisions(app.result()), before, 'A view changes no result.');
 
             app.setView("autoscaled");

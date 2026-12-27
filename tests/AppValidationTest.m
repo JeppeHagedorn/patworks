@@ -231,6 +231,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             b = a;
             b.Predicted = fittedAll(rows);
             expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
+            testCase.verifySubstring(string(control(app, 'Inputs').Text), "Baseline: PLS");
             c = app.result().Comparison;
             testCase.verifyEqual(c.Summary, expected.Summary);
             testCase.verifyEqual(c.Summary.RMSE_A, patworks.metrics.rmse(y, a.Predicted), RelTol=1e-12);

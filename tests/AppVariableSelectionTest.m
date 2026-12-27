@@ -40,7 +40,9 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(line.YData, mean(d.role("calibration").X, 1), AbsTol=1e-12);
             testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Press Run");
             testCase.verifyEqual(string(app.Plots.Frequency.Legend.Visible), "on", ...
-                'Laid out from the first frame: a run changes its text only.');
+                'Laid out from the first frame.');
+            testCase.verifyEqual(reshape(string(app.Plots.Frequency.Legend.String), 1, []), ...
+                ["Selection frequency", "Threshold"]);
             testCase.verifyEqual(string(app.Plots.Spectrum.XLabel.String), "");
             testCase.verifyEqual(string(app.Plots.StripAxes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(control(app, 'CVPrompt').Visible), "on");
@@ -463,7 +465,12 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyEqual(size(bands.XData, 2), max(1, height(app.Regions)));
             line = control(app, 'ThresholdLine');
             testCase.verifyEqual(line.YData, [1 1]);
-            testCase.verifyEqual(string(line.DisplayName), "Threshold 1.00");
+            % No run and no threshold changes a text of the legend: new text
+            % in a legend already drawn was drawn over the old entries. The
+            % info line has both.
+            testCase.verifyEqual(reshape(string(app.Plots.Frequency.Legend.String), 1, []), ...
+                ["Selection frequency", "Threshold"]);
+            testCase.verifySubstring(app.Plots.FrequencyHeader.Info, "≥ 100 %");
             app.selectRun(0);
             testCase.verifyEqual(height(app.Regions), 0);
             testCase.verifySubstring(string(control(app, 'FrequencyPrompt').String), "Click a run");
@@ -475,8 +482,8 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             testCase.verifyNumElements(bar, 1);
             testCase.verifyEqual(string(bar.Layout.Tile), "east");
             testCase.verifyEqual(ancestor(bar, 'uipanel'), control(app, 'RunsArea'));
-            % Inside, in the headroom above 1: its text changes with every
-            % run, so the tiled layout must not measure it.
+            % Inside, in the headroom above 1, where the tiled layout does
+            % not measure it.
             testCase.verifyEqual(string(app.Plots.Frequency.Legend.Location), "north");
             testCase.verifyGreaterThan(app.Plots.Frequency.YLim(2), 1.2);
             testCase.verifyEqual(app.Plots.Spectrum.Parent, app.Plots.Frequency.Parent);

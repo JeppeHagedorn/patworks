@@ -5,9 +5,10 @@ classdef SpectraView < handle
     %   (tiledlayout): stack the views of a window in one tiledlayout(N, 1)
     %   and MATLAB lines up their x axes at any window size. With a
     %   container (uigridlayout cell, panel) as PARENT the view makes its own
-    %   one-tile layout. The title is the axes title (bold, left) and the
-    %   info text ("40 spectra") its subtitle. setData(V, X, AXIS) shows the
-    %   spectra in the rows of X.
+    %   one-tile layout. The title (bold, left) and the info line under it
+    %   ("40 spectra") are drawn by a TileHeader: text the tiled layout does
+    %   not measure, so new text never changes the layout.
+    %   setData(V, X, AXIS) shows the spectra in the rows of X.
     %
     %   Speed never hides a spectrum (docs/design/GUI_SPEC.md, section 5):
     %   - when X has at most LineBudget values (spectra x points, default
@@ -46,7 +47,7 @@ classdef SpectraView < handle
     %   (lines)". An axis labelled in cm⁻¹ (wavenumbers) runs from high to
     %   low. Excluded spectra (markExcluded) are grey dashed lines on top
     %   of the others ("Excluded · N"; the cohort entries count the
-    %   included spectra and the subtitle says "N included · K excluded
+    %   included spectra and the info line says "N included · K excluded
     %   (dashed)"); shaded ranges (shadeRanges) are coral bands behind
     %   every line ("Cut · LOW–HIGH UNIT", "Cuts · N ranges" beyond two);
     %   a guide line (setGuide) is "Guide · LEVEL". The legend sits in one
@@ -91,7 +92,7 @@ classdef SpectraView < handle
     %                     (default "Calibration")
     %       LineBudget  - most values drawn as lines while editing (2e5)
     %       NumAtypical - spectra drawn as lines over the density image (20)
-    %       Tag         - tag of the axes; the title, subtitle and prompt
+    %       Tag         - tag of the axes; the title, info line and prompt
     %                     text get Tag+"Title", Tag+"Info" and Tag+"Prompt"
     %
     %   Methods:
@@ -111,7 +112,7 @@ classdef SpectraView < handle
     %                                (clipped to the axis; [] removes them)
     %       setRangeMode(V, TF)    - a left-drag brushes an axis range
     %                                (RangeBrushed) instead of panning
-    %       setTitle(V, TEXT), setInfo(V, TEXT) - title and subtitle
+    %       setTitle(V, TEXT), setInfo(V, TEXT) - title and info line
     %       setPrompt(V, TEXT)     - a centred message instead of the
     %                                spectra ("" shows them again)
     %       fitY(V)                - fit the vertical range to the visible spectra
@@ -158,8 +159,9 @@ classdef SpectraView < handle
         Panel = []                          % uipanel the view made for its own layout ([] in a shared one)
         Layout                              % The tiled chart layout holding the axes
         Axes                                % The axes
-        TitleLabel                          % Title (text of the axes title)
-        InfoLabel                           % Info text (the axes subtitle)
+        Header                              % TileHeader that draws the title and the info line
+        TitleLabel                          % Text object of the title (its text: TitleString)
+        InfoLabel                           % Text object of the info line (its text: InfoString)
         PromptLabel                         % Message shown instead of the spectra (text)
         Mode (1,1) string = "lines"         % "lines" or "density"
         AllLines (1,1) logical = false      % Lines at all times
@@ -194,6 +196,8 @@ classdef SpectraView < handle
     properties (Dependent, SetAccess = private)
         NumVertices      % Points of the spectra drawn as lines now
         ColoredByValue   % Lines are coloured by ColorValues
+        TitleString      % Text of the title
+        InfoString       % Text of the info line
     end
 
     properties (Constant, Access = private)
@@ -227,6 +231,8 @@ classdef SpectraView < handle
         OverlayAxis = []            % Axis values the overlay lines hold as XData
         Keys = struct()
         Legend = gobjects(0)
+        LegendKeys = gobjects(1, 0)   % Entries the legend was made with, and their text
+        LegendNames = strings(0, 1)
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
         DensityAtypical = zeros(1, 0)   % Atypical rows of the current density image
@@ -274,14 +280,13 @@ classdef SpectraView < handle
             % MATLAB's own toolbar and default interactions (zoom, pan);
             % the toolbar floats, so it takes no room from the tile.
             patworks.app.internal.nativeNavigation(ax);
-            % Title (bold, left) and info (muted subtitle) are text of the axes.
-            ax.TitleHorizontalAlignment = 'left';
-            obj.TitleLabel = ax.Title;
-            obj.InfoLabel = ax.Subtitle;
-            set(obj.TitleLabel, 'String', options.Title, 'FontSize', T.FontSize, 'FontWeight', 'bold', ...
-                'Color', T.Text, 'Tag', options.Tag + "Title");
-            set(obj.InfoLabel, 'String', '', 'FontSize', T.HeaderFontSize - 1, 'FontWeight', 'normal', ...
-                'Color', T.MutedText, 'Tag', options.Tag + "Info");
+            % Title and info line as text the tiled layout does not measure
+            % (TileHeader): the info line changes with every switch between
+            % density and lines, and a title and subtitle that changed left
+            % an empty band between them.
+            obj.Header = patworks.app.internal.TileHeader(ax, Title=options.Title, Tag=options.Tag);
+            obj.TitleLabel = obj.Header.TitleText;
+            obj.InfoLabel = obj.Header.InfoText;
             obj.PromptLabel = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
                 'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
                 'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
@@ -382,6 +387,14 @@ classdef SpectraView < handle
         function tf = get.ColoredByValue(obj)
             tf = obj.NumSpectra > 0 && numel(obj.ColorValues) == obj.NumSpectra && ...
                 any(isfinite(obj.ColorValues));
+        end
+
+        function text = get.TitleString(obj)
+            text = obj.Header.Title;
+        end
+
+        function text = get.InfoString(obj)
+            text = obj.Header.Info;
         end
 
         function setData(obj, X, axisValues, options)
@@ -606,15 +619,15 @@ classdef SpectraView < handle
 
         function setTitle(obj, text)
             %setTitle - Text of the title (only set when it changes)
-            if isvalid(obj.TitleLabel) && ~strcmp(string(obj.TitleLabel.String), text)
-                obj.TitleLabel.String = text;
+            if isvalid(obj.TitleLabel)
+                obj.Header.setTitle(text);
             end
         end
 
         function setInfo(obj, text)
-            %setInfo - Text of the info line (the subtitle)
-            if isvalid(obj.InfoLabel) && ~strcmp(string(obj.InfoLabel.String), text)
-                obj.InfoLabel.String = text;
+            %setInfo - Text of the info line (only set when it changes)
+            if isvalid(obj.InfoLabel)
+                obj.Header.setInfo(text);
             end
         end
 
@@ -648,7 +661,9 @@ classdef SpectraView < handle
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = 'off';
             end
-            obj.setInfo('');
+            obj.setInfo("");
+            setappdata(obj.Axes, 'PATworksPromptShown', true);
+            patworks.app.internal.nativeNavigation(obj.Axes);   % no toolbar over a prompt
         end
 
         function fitY(obj)
@@ -854,6 +869,10 @@ classdef SpectraView < handle
             obj.Prompt = "";
             obj.PromptLabel.Visible = 'off';
             obj.Axes.Visible = 'on';
+            if isappdata(obj.Axes, 'PATworksPromptShown')
+                rmappdata(obj.Axes, 'PATworksPromptShown');
+            end
+            patworks.app.internal.nativeNavigation(obj.Axes);   % the toolbar is back
             set([obj.SelectedLine(:); obj.ExcludedLine(:)], 'Visible', 'on');
             obj.drawRegions();
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
@@ -1341,21 +1360,35 @@ classdef SpectraView < handle
                 setName(obj.Keys.Guide, "Guide · " + numberText(obj.Guide));
                 keys = [keys, obj.Keys.Guide];
             end
-            % One legend for the life of the view, its fonts fixed when it
-            % is made: a mode switch or a mark swaps its entries in place
-            % instead of making MATLAB build and measure a new legend. It
-            % sits in one row above the plot, never over the spectra.
+            % A new legend when its entries or their text differ, else the
+            % one that is there: with other entries, or other text, in a
+            % legend already drawn, its box kept the size of the old ones
+            % (too narrow for the text). It sits in one row above the
+            % plot, never over the spectra; the row has the same height
+            % whatever the entries, so the plot stays where it is.
+            names = strings(0, 1);
+            if ~isempty(keys)
+                names = string(get(keys, {'DisplayName'}));
+            end
+            same = isequal(names, obj.LegendNames) && numel(keys) == numel(obj.LegendKeys) && ...
+                all(keys == obj.LegendKeys);
+            if ~same && ~isempty(obj.Legend) && isvalid(obj.Legend)
+                delete(obj.Legend);
+            end
+            if isempty(keys)
+                return   % no spectra: nothing to name
+            end
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
                 S = patworks.plotting.Style;
                 obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', ...
                     'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                     'FontName', S.FontName, 'FontSize', S.LegendFontSize);
                 patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
+                obj.LegendKeys = keys;
+                obj.LegendNames = names;
                 if obj.Prompt ~= ""
                     obj.Legend.Visible = 'off';
                 end
-            elseif ~isequal(keys(:), obj.Legend.PlotChildren(:))
-                obj.Legend.PlotChildren = keys;
             end
         end
 

@@ -220,8 +220,9 @@ rendering: relative only, about 2× understated against a visible window, so
 [review loop](../docs/design/REVIEW_LOOP.md).
 
 `ownerCheckApps` is the owner's local counterpart of the CI app checks, for a
-real display: it runs the app test classes, opens the recipe, preview and
-dense-editing windows visibly at both sizes and reports whether their layout
+real display: it runs the app test classes, opens the recipe, preview,
+dense-editing and dense-settled windows, the Data windows and Variable
+selection after a run visibly at both sizes, saves their pictures and reports whether their layout
 holds still between captures and survives a resize, then runs
 `benchmarkPreprocessingApp`. Run `patworks.setup; addpath tools;
 ownerCheckApps` from the repository root and paste

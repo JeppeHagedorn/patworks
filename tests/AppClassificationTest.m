@@ -206,6 +206,11 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.runCrossValidation();
             testCase.verifyEqual(counted(progress), 4);
             testCase.verifyTrue(startsWith(app.Status, "Cross-validated 4 pairs of BoxConstraint and KernelScale"));
+            % The sidebar has room for the two values, the tooltip names them.
+            lowest = control(app, 'SuggestionText');
+            testCase.verifySubstring(string(lowest.Text), " × ");
+            testCase.verifyFalse(contains(string(lowest.Text), "KernelScale"));
+            testCase.verifySubstring(string(lowest.Tooltip), "KernelScale = ");
 
             splits = patworks.modelSelection.makeSplits(numel(y), Method="venetian", NumFolds=5, Labels=y);
             curve = app.Curve;
@@ -358,6 +363,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyEqual(decisions(r), runScript(code, data=d));
             table = control(app, 'ReportTable');
             testCase.verifyEqual(table.ColumnName{end}, 'Several');
+            testCase.verifyEqual(numel(table.ColumnWidth), numel(table.ColumnName));
             % Every numeric column right-aligned; the table as tall as its three rows.
             styles = table.StyleConfigurations;
             testCase.verifyEqual(height(styles), 1);

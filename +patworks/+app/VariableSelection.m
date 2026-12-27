@@ -1626,9 +1626,8 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 Title="Selection frequency over the CV training folds", Tag="Frequency");
             % The legend sits inside the plot, in the headroom above 1 that
             % no frequency reaches: a legend outside the axes is measured
-            % by the tiled layout, and its text changes with every run, so
-            % the first window opened laid out differently from a resized
-            % one (the TileHeader rule, PHASE3_STATUS section 7).
+            % by the tiled layout (the TileHeader rule, PHASE3_STATUS
+            % section 7). Its two texts never change (syncStack).
             frequency.YLim = [0 1.25];
             frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
@@ -1916,8 +1915,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             runs = obj.State.Runs;
             selected = obj.State.Selected;
             threshold = obj.State.Threshold;
-            set(obj.Plots.ThresholdLine, 'YData', [1 1] * threshold, ...
-                'DisplayName', sprintf('Threshold %.2f', threshold));
+            obj.Plots.ThresholdLine.YData = [1 1] * threshold;
             prompt = "";
             if isempty(runs)
                 prompt = "Press Run: the selector is fitted in each of the " + ...
@@ -1929,17 +1927,17 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             if selected > 0
                 stability = obj.stabilityOf(runs(selected), threshold);
                 [x, y] = stepOutline(double(stability.XAxis), stability.SelectionFrequency);
-                % The legend stays on from the first frame: shown in the
-                % step that changed its text, the browser drew its entries
-                % over each other.
-                set(obj.Plots.Area, 'XData', x, 'YData', y, ...
-                    'DisplayName', "Selection frequency · " + runs(selected).Name);
+                % The legend keeps the two names it was made with, and stays
+                % on from the first frame: after a new text in a legend
+                % that was already drawn, its entries were drawn over each
+                % other. The info line names the selector and the threshold.
+                set(obj.Plots.Area, 'XData', x, 'YData', y);
                 subtitle = sprintf('%s · %d LVs · selected in ≥ %s of %d folds: %d variables', ...
                     runs(selected).Name, runs(selected).NumComponents, percent(threshold), ...
                     stability.SuccessfulResamples, numel(stability.StableIndices));
                 setInfo(obj.Plots.FrequencyHeader, string(subtitle));
             else
-                set(obj.Plots.Area, 'XData', NaN, 'YData', NaN, 'DisplayName', 'Selection frequency');
+                set(obj.Plots.Area, 'XData', NaN, 'YData', NaN);
                 setInfo(obj.Plots.FrequencyHeader, "");
             end
 

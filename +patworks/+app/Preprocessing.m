@@ -940,6 +940,16 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             if ~isequal(stage, obj.DrawnStage)
                 % The spectra are sent to the window only when they changed;
                 % only this view goes to its density view, the raw one stays.
+                % The axis is named under the lower plot, or under the raw
+                % one while it is the only plot.
+                rawLabel = "";
+                if isempty(obj.Steps)
+                    rawLabel = obj.AxisLabel;
+                end
+                rawAxes = obj.Views.Raw.Axes;
+                if string(rawAxes.XLabel.String) ~= rawLabel
+                    rawAxes.XLabel.String = rawLabel;
+                end
                 if isempty(obj.Steps)
                     bottom.setPrompt("Add a step to see the preprocessed spectra");
                     stage = [NaN NaN];   % the next step draws, whatever its stage

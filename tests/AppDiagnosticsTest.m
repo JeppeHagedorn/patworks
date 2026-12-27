@@ -1156,9 +1156,10 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % Each upper tile has its own legend, inside its axes, in the
             % corner its points leave clearest as MATLAB works it out
             % (never "best", which the browser places).
-            for ax = [app.Axes.Map, app.Axes.Predictions]
-                testCase.verifyEqual(string(ax.Legend.Location), ...
-                    patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.48 0.34]));
+            for name = ["Map", "Predictions"]
+                testCase.verifyTrue(ismember(string(app.Axes.(name).Legend.Location), ...
+                    ["northeast", "northwest", "southeast", "southwest"]), name);
+                verifyLegendIsClear(testCase, app.Views.(name), name);
             end
             % Without new rows there is one limit, the calibration one.
             cal = d.role("calibration");
@@ -1547,6 +1548,17 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(app.Graphics.Header.Info), "calibration rows");
             testCase.verifyEqual(string(app.Graphics.Legend.String), ...
                 ["X per LV", "Y per LV", "X cumulative", "Y cumulative"]);
+            % Room above 100 % for the legend, back after a zoom, and
+            % automatic limits again for the next plot.
+            testCase.verifyEqual(app.Axes.Drill.YLim, [-5 155]);
+            testCase.verifyEqual(app.Axes.Drill.YTick, 0:25:100);
+            app.Axes.Drill.YLim = [50 100];
+            app.resetView();
+            testCase.verifyEqual(app.Axes.Drill.YLim, [-5 155]);
+            app.showDrill("loadings");
+            testCase.verifyEqual(string(app.Axes.Drill.YLimMode), "auto");
+            testCase.verifyEqual(string(app.Axes.Drill.YTickMode), "auto");
+            app.showDrill("variance");
             % The result is unchanged: the variance is a view.
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
 
@@ -1888,7 +1900,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(legendHandle.Visible), "on", kind);
                 testCase.verifyTrue(ismember(string(legendHandle.Location), corners), kind);
                 testCase.verifyEqual(string(legendHandle.Location), ...
-                    patworks.plotting.internal.chooseCorner(app.Axes.Drill, BoxSize=[0.4 0.34]), kind);
+                    drillCorner(app.Axes.Drill), kind);
             end
             % A zoom (new limits, as scrolling or the toolbar sets them)
             % moves the lower legend to the corner the view leaves clearest.
@@ -1896,8 +1908,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             limits = drill.XLim;
             drill.XLim = limits(1) + [0.6 1] * diff(limits);
             drawnow;
-            testCase.verifyEqual(string(drill.Legend.Location), ...
-                patworks.plotting.internal.chooseCorner(drill, BoxSize=[0.4 0.34]), "zoomed");
+            testCase.verifyEqual(string(drill.Legend.Location), drillCorner(drill), "zoomed");
             for ax = reshape(findall(app.Figure, 'Type', 'axes'), 1, [])
                 if ~isempty(ax.Legend)
                     testCase.verifyNotEqual(string(ax.Legend.Location), "best", ax.Tag);
@@ -2748,6 +2759,31 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Graphics.Header.Info, other.Graphics.Header.Info, kind);
         end
     end
+end
+
+function verifyLegendIsClear(testCase, view, note)
+    % No sample inside the box of the legend of a ScatterView with linear axes.
+    ax = view.Axes;
+    box = view.LegendBox;
+    where = string(ax.Legend.Location);
+    u = (view.X - ax.XLim(1)) / diff(ax.XLim);
+    v = (view.Y - ax.YLim(1)) / diff(ax.YLim);
+    beside = u <= 0.02 + box(1);
+    if endsWith(where, "east")
+        beside = u >= 0.98 - box(1);
+    end
+    level = v <= 0.02 + box(2);
+    if startsWith(where, "north")
+        level = v >= 0.98 - box(2);
+    end
+    inView = u >= 0 & u <= 1 & v >= 0 & v <= 1;
+    testCase.verifyFalse(any(beside & level & inView), note + ": " + where);
+end
+
+function corner = drillCorner(ax)
+    % The corner the lower plot's legend takes: a box of a row per entry.
+    height = min(0.45, 0.07 + 0.06 * numel(ax.Legend.PlotChildren));
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.32 height], PointCost=0.25);
 end
 
 function meta = axisOf(d)

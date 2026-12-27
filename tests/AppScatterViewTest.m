@@ -284,6 +284,106 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyNumElements(legends.String, 5);
         end
 
+        function noSampleLiesUnderTheLegend(testCase)
+            % Samples in all four corners: room is made above them, and
+            % given back when a corner is free again. A zoom is kept.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            x = repelem((0:4).', 5);
+            y = repmat((0:4).', 5, 1);
+            cohort = repmat("Calibration", 25, 1);
+            view.setPoints(x, x, cohort);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            plain = ax.YLim;
+            verifyClear(testCase, view, "diagonal");
+            view.setPoints(x, y, cohort);
+            roomy = ax.YLim;
+            testCase.verifyEqual(roomy(1), plain(1), AbsTol=1e-9);
+            testCase.verifyGreaterThan(roomy(2), plain(2));
+            testCase.verifyLessThan(roomy(2), plain(2) + 0.35 * diff(plain), 'No more room than the legend takes.');
+            verifyClear(testCase, view, "grid");
+            % Another entry: more room, from the same start.
+            view.highlight(1);
+            verifyClear(testCase, view, "grid, one selected");
+            view.highlight(zeros(1, 0));
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            drawnow;
+            testCase.verifyEqual(ax.YLim, roomy, 'The new limits start no other round.', AbsTol=1e-9);
+            % A zoom stays after new points, until resetView.
+            ax.YLim = [1 3];
+            view.setPoints(x + 0.1, y, cohort);
+            testCase.verifyEqual(ax.YLim, [1 3]);
+            view.resetView();
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            % Restore View after a zoom sets these limits as fixed limits:
+            % new points still get limits of their own.
+            view.setPoints(x, y, cohort);
+            restored = ax.YLim;
+            ax.YLim = [1 3];
+            drawnow;
+            ax.YLim = restored;
+            view.setPoints(x, 10 * y, cohort);
+            testCase.verifyGreaterThan(ax.YLim(2), 40);
+            verifyClear(testCase, view, "restored, then new points");
+            % New points while zoomed: Restore View brings back the limits
+            % of the old ones, and the view replaces them.
+            restored = ax.YLim;
+            ax.YLim = [1 3];
+            view.setPoints(x, y, cohort);
+            testCase.verifyEqual(ax.YLim, [1 3]);
+            ax.YLim = restored;
+            feval(ax.YAxis.LimitsChangedFcn, ax.YAxis, []);
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            drawnow;
+            testCase.verifyEqual(ax.YLim, roomy, AbsTol=1e-9);
+            % A free corner: the automatic limits again.
+            view.setPoints(x, x, cohort);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            testCase.verifyEqual(ax.YLim, plain, AbsTol=1e-9);
+            verifyClear(testCase, view, "diagonal again");
+            % Fixed limits get no room.
+            view.setPoints(x, y, cohort);
+            view.setAxisLimits([-1 5], [-0.1 4.1]);
+            testCase.verifyEqual(ax.YLim, [-0.1 4.1]);
+        end
+
+        function noRoomIsMadeFromLimitsBeforeTheLayout(testCase)
+            % Axes report the limits [-1 1] until their window is laid out
+            % (here: tight limits of these points). Room made from them
+            % would keep them; the real limits get it.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            ax.YLimitMethod = 'tight';
+            view.setPoints(repelem((0:4).', 5), repmat((-1:0.5:1).', 5, 1), repmat("Calibration", 25, 1));
+            testCase.assertEqual(ax.YLim, [-1 1]);
+            testCase.verifyEqual(string(ax.YLimMode), "auto");
+            ax.YLimitMethod = 'padded';
+            feval(ax.YAxis.LimitsChangedFcn, ax.YAxis, []);
+            testCase.verifyEqual(string(ax.YLimMode), "manual");
+            testCase.verifyLessThan(ax.YLim(1), -1);
+            verifyClear(testCase, view, "after the layout");
+        end
+
+        function theLegendBoxFollowsItsEntries(testCase)
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            plain = patworks.app.internal.ScatterView(axes(fig), LegendLocation="corner");
+            testCase.addTeardown(@() delete(plain));
+            testCase.verifyEqual(plain.LegendBox, [0.48 0.34]);
+            view = patworks.app.internal.ScatterView(axes(fig), LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            view.setPoints([1; 2; 3], [1; 2; 3], ["Test"; "Validation"; "Test"], ["a"; "b"; "sample 12 of batch 3"]);
+            testCase.verifyEqual(view.LegendBox, [0.40 0.12], AbsTol=1e-12);
+            view.highlight(3);
+            testCase.verifyEqual(view.LegendBox, [0.48 0.17], AbsTol=1e-12);
+        end
+
         function limitLinesStayInView(testCase)
             % A limit beyond every point lies inside the axes, off the
             % frame, and the axis limits stay automatic.
@@ -432,6 +532,26 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.addTeardown(@() delete(view));
         end
     end
+end
+
+function verifyClear(testCase, view, note)
+    % No sample inside the box of the legend (shares of the axes).
+    ax = view.Axes;
+    box = view.LegendBox;
+    u = (view.X - ax.XLim(1)) / diff(ax.XLim);
+    v = (view.Y - ax.YLim(1)) / diff(ax.YLim);
+    where = string(ax.Legend.Location);
+    if endsWith(where, "east")
+        beside = u >= 0.98 - box(1);
+    else
+        beside = u <= 0.02 + box(1);
+    end
+    if startsWith(where, "north")
+        level = v >= 0.98 - box(2);
+    else
+        level = v <= 0.02 + box(2);
+    end
+    testCase.verifyFalse(any(beside & level), note + ": " + where);
 end
 
 function axesShown = zeroLines(ax)
