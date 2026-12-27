@@ -1,4 +1,4 @@
-function placeLegend(lgd, ax, boxSize)
+function placeLegend(lgd, ax, boxSize, exclude)
     %placeLegend - Move an inside legend to the corner its plot leaves clearest
     %   patworks.app.internal.placeLegend(LGD, AX, [WIDTH HEIGHT]) puts the
     %   legend LGD in the corner of the axes AX that the drawn points and
@@ -11,6 +11,10 @@ function placeLegend(lgd, ax, boxSize)
     %   legend while a window gets its size, so a window opened at a size
     %   could show it in another corner than one resized to it.
     %
+    %   placeLegend(..., EXCLUDE) never uses the corners EXCLUDE: only the
+    %   tops of bars are weighed, so a plot of falling bars leaves out
+    %   "southwest", the body of its first bar.
+    %
     %   See also patworks.app.internal.ScatterView, patworks.app.Explore,
     %       patworks.app.Diagnostics
 
@@ -18,11 +22,12 @@ function placeLegend(lgd, ax, boxSize)
         lgd
         ax
         boxSize (1,2) double {mustBePositive}
+        exclude (1,:) string = strings(1, 0)
     end
     if isempty(lgd) || ~isgraphics(lgd) || ~isgraphics(ax)
         return
     end
-    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize);
+    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=boxSize, Exclude=exclude);
     if ~strcmp(lgd.Location, corner)
         lgd.Location = corner;
     end
