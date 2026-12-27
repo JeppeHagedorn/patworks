@@ -38,7 +38,18 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(sort(r.Power.Power(1:3)).', sort(expected), AbsTol=1e-9);
             testCase.verifySubstring(app.Check, "All 10 model terms can be estimated.");
             testCase.verifySubstring(app.Check, "7 runs are left to judge scatter and fit.");
-            testCase.verifySubstring(app.Check, "would be missed in about 30 of 100 experiments.");
+            % The sentences say what the bars show, for the products too, and
+            % what to watch stands in amber above the rest.
+            testCase.verifySubstring(app.Check, ...
+                "A main effect of 2 × scatter would be missed in about 30 of 100 experiments.");
+            testCase.verifySubstring(app.Check, sprintf(" × %s would be missed in about %d of 100.", ...
+                extractAfter(r.Power.Term(3 + find(r.Power.Power(4:6) == min(r.Power.Power(4:6)), 1)), ":"), ...
+                round(100 * (1 - min(r.Power.Power(4:6))))));
+            warnings = control(app, 'Check');
+            testCase.verifySubstring(string(warnings.Text), "would be missed");
+            testCase.verifyEqual(warnings.FontColor, patworks.app.internal.AppTheme.Warning, AbsTol=1e-6);
+            testCase.verifyEqual(string(control(app, 'CheckInfo').Text), ...
+                "All 10 model terms can be estimated. 7 runs are left to judge scatter and fit.");
             testCase.verifyEqual(string(control(app, 'Primary').Enable), "on");
         end
 
@@ -89,6 +100,9 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app.setFactor("pH", Type="mixture", Bounds=[0.2 0.5]);
             testCase.verifyEqual(app.Problem, "The upper limits of the parts add up to 0.9; they must reach 1.");
             testCase.verifyEqual(app.Check, app.Problem);
+            testCase.verifyEqual(string(control(app, 'Check').Text), app.Problem);
+            testCase.verifyEqual(control(app, 'Check').FontColor, ...
+                patworks.app.internal.AppTheme.Error, AbsTol=1e-6);
             testCase.verifyEqual(string(control(app, 'RunsPrompt').String), "No plan yet");
             testCase.verifyEqual(string(control(app, 'Primary').Enable), "off");
             testCase.verifyError(@() app.commit(), 'patworks:app:NoPlan');
@@ -315,11 +329,23 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'PowerPrompt').String), ...
                 "Press Search on the page Plan (R)");
             testCase.verifyError(@() app.commit(), 'patworks:app:NoPlan');
+            list = control(app, 'FactorTable');               % eight rows without scrolling
+            testCase.verifyEqual(list.Parent.RowHeight{list.Layout.Row}, 46 + 8 * 22);
             app.setGoal("optimize");
             testCase.verifyPlan(app, "definitive-screening", "purequadratic", 21);
             testCase.verifySubstring(app.Suggestion.Reason, "Screen first");
             testCase.verifyNotEmpty(control(app, 'PowerDots'));
-            testCase.verifyFalse(contains(app.Headers.Power.Info, "held plan"));
+            testCase.verifyEqual(string(app.Axes.Power.YTickLabel(:)), ["Main effects (8)"; "Squares (8)"]);
+            chance = app.result().Power.Power;                % main effects, then squares
+            testCase.verifyEqual(app.Headers.Power.Info, "Equal terms share a dot · lowest: all squares (" + ...
+                round(100 * min(chance)) + " %)");
+            testCase.verifySubstring(app.Check, sprintf( ...
+                "A main effect of 2 × scatter is found in about %d of 100 experiments.", ...
+                round(100 * min(chance(1:8)))));
+            testCase.verifySubstring(app.Check, sprintf("² would be missed in about %d of 100.", ...
+                round(100 * (1 - min(chance)))));
+            testCase.verifySubstring(app.Check, "4 runs are left to judge the scatter.");
+            testCase.verifySubstring(app.Check, "and can pass for a square.");
             app.holdPlan();
             testCase.verifySubstring(app.Headers.Power.Info, "black: held plan");
             testCase.verifyFalse(app.Headers.Power.Shortened);
@@ -465,9 +491,18 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             % Every run lies on one circle: the part A at the lower left corner, C at the top.
             gap = hypot(runs(:, 2) + runs(:, 3) / 2 - points.XData(:).', ...
                 sqrt(3) / 2 * runs(:, 3) - points.YData(:).');
-            testCase.verifyLessThan(max(min(gap, [], 2)), 1e-9);
+            % Settings closer than 2 % of the range share a circle.
+            testCase.verifyLessThan(max(min(gap, [], 2)), 0.02);
             counts = str2double(string(get(control(app, 'RunCount'), 'String')));
-            testCase.verifyEqual(sort(counts(:)), sort(sum(gap < 1e-9, 1).'));
+            testCase.verifyEqual(sum(counts), height(app.Plan.PhysicalRuns));
+            apart = hypot(points.XData(:) - points.XData(:).', points.YData(:) - points.YData(:).');
+            testCase.verifyGreaterThan(min(apart(~eye(size(apart, 1)))), 0.005);
+            testCase.verifyColumnsFit(control(app, 'RunSheet'));
+
+            % The model calls all parts "mixture"; nobody named one so.
+            testCase.verifyEqual(string(app.Axes.Power.YTickLabel(:)), ["One part"; "Blending of two parts"]);
+            testCase.verifySubstring(app.Check, "For one part, an effect of 2 × scatter");
+            testCase.verifyFalse(contains(app.Check, "mixture"));
             app.showFactors(["C" "A"]);
             testCase.verifyEmpty(control(app, 'Triangle'));
             testCase.verifyEqual(string(app.Axes.Runs.XLabel.String), "C");
@@ -478,6 +513,9 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             edge = control(app, 'LimitLine');
             a = 1 - edge.XData - edge.YData / sqrt(3);
             testCase.verifyEqual(a, [0.3 0.3], AbsTol=1e-12);
+            testCase.verifyEqual(app.Headers.Runs.Info, ...
+                "Number = runs at that point · dark: low and high · red: your limit");
+            testCase.verifyFalse(app.Headers.Runs.Shortened);
         end
 
         function limitIsDrawn(testCase)
@@ -525,6 +563,11 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             held = control(app, 'HeldCurve');
             testCase.verifyEqual(held.YData(:), first.Precision.StandardError);
             testCase.verifyNotEmpty(control(app, 'HeldPower'));
+            testCase.verifyGreaterThan(min(control(app, 'HeldRuns').SizeData), ...
+                max(control(app, 'Runs').SizeData));          % no ring lies under a circle
+            testCase.verifySubstring(app.Check, sprintf( ...
+                "An effect of 2 × scatter is found in about %d of 100 experiments or more.", ...
+                round(100 * min(r.Power.Power))));
             app.removeFactor("Time");
             testCase.verifySubstring(app.Check, "The held plan has other factors");
             app.releasePlan();
@@ -588,6 +631,17 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(sheet.ColumnName{last}), "Yield (%)");
             testCase.verifyEqual(find(sheet.ColumnEditable), last);
             sheet.CellEditCallback(sheet, struct('Indices', [3 last], 'NewData', '80'));
+
+            % The field stands on a run without a result, so that a typed value
+            % replaces none; a measured run can still be picked.
+            menu = control(app, 'EntryRun');
+            testCase.verifyEqual(string(menu.Value), order(2));
+            menu.Value = char(order(1));
+            menu.ValueChangedFcn(menu, []);
+            testCase.verifyEqual(string(field.Value), "78.4");
+            app.showPage("results");
+            testCase.verifyEqual(string(menu.Value), order(2));
+            testCase.verifyEqual(string(field.Value), "");
             results = app.Results;
             testCase.verifyEqual(results.RunID, app.Plan.RunIDs);
             testCase.verifyEqual(results.Yield(results.RunID == order(1)), 78.4);
@@ -609,6 +663,57 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(height(app.Plan.PhysicalRuns), 20);
             testCase.verifyError(@() app.setResponses("pH"), 'patworks:app:Response');
             testCase.verifyError(@() app.setResult("RUN-000099", "Yield", 1), 'patworks:app:RunID');
+        end
+
+        function sheetTakesTheRoomForResults(testCase)
+            app = testCase.launch();
+            sheet = control(app, 'RunSheet').Parent;
+            power = app.Axes.Power.Parent.Parent;
+            testCase.verifyEqual(sheet.Layout.Column, 2);
+            testCase.verifyEqual(string(power.Visible), "on");
+            app.showPage("results");
+            testCase.verifyEqual(sheet.Layout.Column, [1 2]);
+            testCase.verifyEqual(string(power.Visible), "off");
+            app.showPage("plan");
+            testCase.verifyEqual(sheet.Layout.Column, 2);
+            testCase.verifyEqual(string(power.Visible), "on");
+        end
+
+        function plotsStayWhileTheyShowTheSame(testCase)
+            % Another page or a typed result draws no plot again and keeps the zoom.
+            app = testCase.launch();
+            points = control(app, 'Runs');
+            bars = control(app, 'PowerBars');
+            app.Axes.Runs.XLim = [50 70];
+            app.showPage("results");
+            app.setResult(app.Plan.RunIDs(1), "Result", 5);
+            app.clearResults();
+            app.showPage("plan");
+            testCase.verifyTrue(isvalid(points) && isvalid(bars));
+            testCase.verifyEqual(app.Axes.Runs.XLim, [50 70]);
+            app.setAssumed(EffectSize=3);
+            testCase.verifyTrue(isvalid(points));
+            testCase.verifyFalse(isvalid(bars));
+            app.setDesign(NumRuns=18);
+            testCase.verifyFalse(isvalid(points));
+            testCase.verifyEqual(numel(control(app, 'Runs')), 1);
+        end
+
+        function hintsUseYourFactors(testCase)
+            app = testCase.launch();
+            testCase.verifyEqual(string(control(app, 'Constraint').Placeholder), "Temperature + 10*pH <= 140");
+            testCase.verifyEqual(string(control(app, 'FactorSettings').Placeholder), "optional: 40, 60, 80");
+            list = control(app, 'FactorTable');               % the row of the fields is marked
+            testCase.verifyEqual(markedRow(list), 1);
+            key(app, 'downarrow');
+            key(app, 'downarrow');
+            testCase.verifyEqual(string(control(app, 'FactorSettings').Placeholder), "optional: 10, 35, 60");
+            testCase.verifyEqual(height(list.StyleConfigurations), 1);
+            testCase.verifyEqual(markedRow(list), 3);
+
+            app = testCase.launch(mixtureFactors());
+            testCase.verifyEqual(string(control(app, 'Constraint').Placeholder), "A + B <= …");
+            testCase.verifyEqual(string(control(app, 'FactorSettings').Enable), "off");
         end
 
         function undoRestoreKeysHelp(testCase)
@@ -703,8 +808,16 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app = testCase.launch(plan);
             app.removeFactor("pH");
             testCase.verifySubstring(app.Problem, "does not work with these factors");
+            % Two settings of Temperature are too few for its square: no plan,
+            % and the line between the plots says what to do.
             app.setConstraint("Temperature <= 70");
-            testCase.verifyLessThanOrEqual(app.Plan.PhysicalRuns.Temperature, 70 + 1e-6);
+            testCase.verifyEmpty(app.Plan);
+            testCase.verifySubstring(app.Check, "The limits leave only 2 settings of Temperature");
+            testCase.verifySubstring(app.Check, "Set the range of Temperature to the allowed part instead");
+            app.setConstraint("Temperature + Time <= 120");
+            testCase.assertNotEmpty(app.Plan, app.Problem);
+            runs = app.Plan.PhysicalRuns;
+            testCase.verifyLessThanOrEqual(runs.Temperature + runs.Time, 120 + 1e-6);
         end
 
         function handsOverToResponseSurface(testCase)
@@ -728,8 +841,11 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(surface.Figure.Visible), "off");
             testCase.verifySubstring(app.Status, "Results sent at");
             testCase.verifyEqual(surface.ResponseNames, "Yield");
+            surface.showPage("confirm");                      % a page is made when it is first shown
             names = string(control(surface, 'ConfirmTable').ColumnName);
             testCase.verifyTrue(any(names == "Yield (%)"), strjoin(names, ", "));
+
+            surface.showPage("goals");
 
             % The two scripts, one after the other, make what both windows show.
             made = runBothScripts(app.generateCode() + newline + surface.generateCode(), plan);
@@ -756,13 +872,7 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             app.holdPlan();
             app.setDesign(NumRuns=26);
             for tag = ["FactorTable" "RunSheet"]
-                list = control(app, tag);
-                for k = 1:numel(list.ColumnName)
-                    if isnumeric(list.ColumnWidth{k})
-                        testCase.verifyGreaterThanOrEqual(list.ColumnWidth{k}, ...
-                            boldWidth(list.ColumnName{k}) + 14.9, list.ColumnName{k});
-                    end
-                end
+                testCase.verifyColumnsFit(control(app, tag));
             end
             for name = ["Runs" "Precision" "Power"]
                 testCase.verifyFalse(app.Headers.(name).Shortened, app.Headers.(name).Info);
@@ -784,6 +894,21 @@ classdef AppExperimentTest < matlab.unittest.TestCase
         function app = launch(testCase, varargin)
             app = patworks.app.Experiment(varargin{:}, Visible="off");
             testCase.addTeardown(@() closeApp(app));
+        end
+
+        function verifyColumnsFit(testCase, list)
+            % No header is cut, and no value of the run sheet.
+            for k = 1:numel(list.ColumnName)
+                if ~isnumeric(list.ColumnWidth{k})
+                    continue                                  % this column takes the room left
+                end
+                texts = string(list.ColumnName{k});
+                if list.Tag == "RunSheet"
+                    texts = [texts; string(list.Data(:, k))]; %#ok<AGROW>
+                end
+                needed = max(arrayfun(@boldWidth, texts)) + 14.9;
+                testCase.verifyGreaterThanOrEqual(list.ColumnWidth{k}, needed, list.ColumnName{k});
+            end
         end
 
         function verifyPlan(testCase, app, family, model, runs)
@@ -915,12 +1040,20 @@ function out = runBothScripts(code, plan)
         'Best', best, 'Setting', setting);
 end
 
+function row = markedRow(list)
+    % The row with a style of its own.
+    row = list.StyleConfigurations.TargetIndex;
+    if iscell(row)
+        row = [row{:}];
+    end
+end
+
 function width = boldWidth(text)
     % Width in pixels of TEXT in 12 px Helvetica Bold (Arial and Liberation
     % Sans have the same metrics), from its published character widths.
-    letters = '#BCDFGHLRTUYabcdeghiklmnoprstuy ()%/';
+    letters = '#BCDFGHLRTUYabcdeghiklmnoprstuy ()%/AEN-.0123456789';
     units = [556 722 722 722 611 778 722 611 722 611 722 667 556 611 556 611 556 611 611 278 556 278 889 611 611 611 ...
-        389 556 333 611 556 278 333 333 889 278];
+        389 556 333 611 556 278 333 333 889 278 722 667 722 333 278 repmat(556, 1, 10)];
     [known, at] = ismember(char(text), letters);
     assert(all(known), "Add the character widths of " + text);
     width = 12 * sum(units(at)) / 1000;

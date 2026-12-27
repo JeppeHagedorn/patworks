@@ -167,6 +167,10 @@ classdef Experiment < patworks.app.internal.AppWindow
         ProgressFcn = []                    % FCN(APP, INFO) after each pass of a search (tests)
     end
 
+    properties (Constant, Access = private)
+        CheckHeight = 60                    % Pixels for the sentences between the plots: four lines
+    end
+
     properties (Access = private)
         InputKind (1,1) string = "example"  % "example", "schema" or "plan"
         InputFactors = struct([])
@@ -185,6 +189,7 @@ classdef Experiment < patworks.app.internal.AppWindow
         UI = struct()
         Side = struct('Handle', {}, 'Height', {}, 'Shown', {})
         SheetNames = {}
+        Drawn = struct('Runs', [], 'Numbers', [])  % What the plots show now ([]: draw them again)
     end
 
     methods
@@ -219,22 +224,35 @@ classdef Experiment < patworks.app.internal.AppWindow
                 obj.VariableName = name;
             end
             visible = patworks.internal.onOff(options.Visible);
+            part = tic;
             obj.readInput(input, options);
-            if ~obj.useRestore(options.Restore)
+            obj.openingPhase("read input", part);
+            part = tic;
+            restored = obj.useRestore(options.Restore);
+            if restored
+                obj.openingPhase("restored state", part);
+            else
                 candidate = obj.startState(options);
+                obj.openingPhase("first state", part);
+                part = tic;
                 obj.apply(candidate);
                 obj.State = candidate;
+                obj.openingPhase("compute", part);
             end
             obj.SelectedFactor = firstOf(obj.SelectedFactor, factorNames(obj.State.Factors));
 
+            part = tic;
             obj.buildWindow(string(options.Title), PrimaryText="Use plan", HelpTopic="APPS", ...
                 Position=options.Position);
+            obj.openingPhase("window", part);
+            part = tic;
             try
                 obj.buildControls();
             catch problem
                 delete(obj);
                 rethrow(problem);
             end
+            obj.openingPhase("side bar and controls", part);
             obj.showWindow(visible, started);
             if obj.State.Problem ~= "" && ~obj.State.Waiting
                 obj.setStatus(obj.State.Problem, "error");
@@ -876,6 +894,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             measured = nnz(any(~isnan(candidate.Responses.Values), 2));
             obj.transact(sprintf("Read the results of %d of %d runs: %s", measured, ...
                 numel(candidate.Plan.RunIDs), strjoin(names, ", ")), candidate);
+            obj.offerNextRun();
+            if obj.hasWindow()
+                obj.syncEntry();
+            end
         end
 
         function clearResults(obj)
@@ -1000,6 +1022,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             obj.Page = string(name);
+            if obj.Page == "results"
+                obj.offerNextRun();
+            end
             obj.refreshView("Page: " + obj.Page, 0, obj.SelectBudgetMs);
         end
 
@@ -1115,10 +1140,23 @@ classdef Experiment < patworks.app.internal.AppWindow
         function draw(obj)
             obj.syncSidebar();
             obj.phase("side bar");
-            obj.drawRuns();
+            % The plots only when something they show changed: another page or
+            % a typed result leaves them, and your zoom, as they are.
+            state = obj.State;
+            shows = {state.Plan, state.Schema, state.Shown, state.Held, state.Constraint, state.Waiting};
+            if ~isequaln(shows, obj.Drawn.Runs)
+                obj.Drawn.Runs = [];                % drawn again if this draw fails
+                obj.drawRuns();
+                obj.Drawn.Runs = shows;
+            end
             obj.phase("runs");
-            obj.drawPrecision();
-            obj.drawPower();
+            shows = {obj.Numbers, state.Waiting, unitPhrase(state), effectText(state)};
+            if ~isequaln(shows, obj.Drawn.Numbers)
+                obj.Drawn.Numbers = [];
+                obj.drawPrecision();
+                obj.drawPower();
+                obj.Drawn.Numbers = shows;
+            end
             obj.phase("precision and power");
             obj.syncSheet();
             obj.syncCheckLine();
@@ -1805,7 +1843,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.buildPlanPage();
             obj.buildResultsPage();
             obj.layoutSidebar();
+            part = tic;
             obj.buildPlots();
+            obj.openingPhase("plots", part);        % part of "side bar and controls"
         end
 
         function buildFactorsPage(obj)
@@ -1818,6 +1858,8 @@ classdef Experiment < patworks.app.internal.AppWindow
                 'Tooltip', 'Tap a factor to change it in the fields below', ...
                 'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onFactorPicked(event)));
             obj.addSide(obj.UI.FactorTable, 156, "factors");
+            obj.UI.FactorTableSide = numel(obj.Side);
+            obj.UI.MarkedRow = [];
             row = obj.sideRow({'1x', '1x'}, "factors");
             obj.UI.AddFactor = uibutton(row, 'Text', 'Add a factor', 'Tag', 'AddFactor', ...
                 'Tooltip', 'Add a factor; name it and give its range below', ...
@@ -1848,7 +1890,6 @@ classdef Experiment < patworks.app.internal.AppWindow
             row = obj.sideRow({120, '1x'}, "numeric");
             obj.sideLabel(row, 'Only these settings');
             obj.UI.Settings = uieditfield(row, 'text', 'Tag', 'FactorSettings', ...
-                'Placeholder', 'optional: 40, 60, 80', ...
                 'Tooltip', 'The only settings the factor can take; leave empty for any value in the range', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
                 obj.setFactor(obj.SelectedFactor, Levels=numberList(source.Value))));
@@ -1871,7 +1912,6 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.addSide(T.heading(side, 'Limits on combinations (optional)'), T.HeadingHeight, "factors");
             row = obj.sideRow({'1x'}, "factors");
             obj.UI.Constraint = uieditfield(row, 'text', 'Tag', 'Constraint', ...
-                'Placeholder', 'Temperature + 10*pH <= 140', ...
                 'Tooltip', 'Sums of numbers and factors with <= or >=; several limits separated by ;', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setConstraint(source.Value)));
             row = obj.sideRow({'1x'}, "scriptLimit");
@@ -2200,6 +2240,17 @@ classdef Experiment < patworks.app.internal.AppWindow
             else
                 put(list, 'Selection', row);
             end
+            % The selection alone is not visible in every browser before the
+            % first tap: a style marks the row whose fields stand below.
+            if ~isequal(obj.UI.MarkedRow, row)
+                removeStyle(list);
+                if ~isempty(row)
+                    addStyle(list, uistyle('BackgroundColor', T.ListSelection), 'row', row);
+                end
+                obj.UI.MarkedRow = row;
+            end
+            % Room for five to nine factors: 46 px of header and frame, 22 px a row.
+            obj.Side(obj.UI.FactorTableSide).Height = 46 + 22 * min(max(count, 5), 9);
             controls = [obj.UI.FactorName, obj.UI.Unit];
             for control = controls
                 put(control, 'Enable', onOff(~isempty(row)));
@@ -2209,19 +2260,29 @@ classdef Experiment < patworks.app.internal.AppWindow
             put(obj.UI.Hard, 'Enable', onOff(~isempty(row)));
             put(obj.UI.Low, 'Enable', onOff(~isempty(row)));
             put(obj.UI.High, 'Enable', onOff(~isempty(row)));
-            put(obj.UI.Settings, 'Enable', onOff(~isempty(row)));
-            if ~isempty(row)
+            if isempty(row)
+                put(obj.UI.Settings, 'Enable', onOff(false));
+            else
                 factor = state.Factors(row);
                 put(obj.UI.FactorName, 'Value', char(factor.Name));
                 put(obj.UI.FactorType, 'Value', char(factor.Type));
                 put(obj.UI.Low, 'Value', factor.Low);
                 put(obj.UI.High, 'Value', factor.High);
                 put(obj.UI.Settings, 'Value', char(strjoin(numbersAsText(factor.Settings), ", ")));
+                % A part of a mixture takes a range only.
+                put(obj.UI.Settings, 'Enable', onOff(factor.Type ~= "mixture"));
+                hint = "not for a mixture part";
+                if factor.Type ~= "mixture"
+                    hint = "optional: " + strjoin(numbersAsText( ...
+                        [factor.Low, (factor.Low + factor.High) / 2, factor.High]), ", ");
+                end
+                put(obj.UI.Settings, 'Placeholder', char(hint));
                 put(obj.UI.Labels, 'Value', char(strjoin(factor.Labels, ", ")));
                 put(obj.UI.Unit, 'Value', char(factor.Unit));
                 put(obj.UI.Hard, 'Value', ismember(factor.Name, state.Hard));
             end
             put(obj.UI.Constraint, 'Value', char(strjoin(state.Constraint, "; ")));
+            put(obj.UI.Constraint, 'Placeholder', char(limitHint(state.Factors)));
             note = "Runs outside the limits are not planned. Separate several limits by ;";
             color = T.MutedText;
             if obj.limitIsMissing()
@@ -2442,12 +2503,34 @@ classdef Experiment < patworks.app.internal.AppWindow
             put(obj.UI.ResultNote, 'Tooltip', char(note));
         end
 
+        function offerNextRun(obj)
+            % The first run, in the order to run, without a value of the
+            % response shown: a typed value must not replace a measured one.
+            state = obj.State;
+            if isempty(state.Plan) || ~obj.hasWindow()
+                return
+            end
+            runs = executionOrder(state.Plan);
+            [~, rows] = ismember(runs, state.Plan.RunIDs);
+            column = find(state.Responses.Names == string(obj.UI.EntryResponse.Value), 1);
+            if isempty(column)
+                column = 1;
+            end
+            next = find(isnan(state.Responses.Values(rows, column)), 1);
+            if ~isempty(next)
+                obj.EntryRun = runs(next);
+            end
+        end
+
         function syncEntry(obj)
             % The run and the response that a typed value belongs to.
             state = obj.State;
             runs = "-";
             if ~isempty(state.Plan)
                 runs = executionOrder(state.Plan);
+            end
+            if ~ismember(obj.EntryRun, runs)
+                obj.offerNextRun();
             end
             obj.EntryRun = firstOf(obj.EntryRun, runs);
             menu = obj.UI.EntryRun;
@@ -2540,6 +2623,8 @@ classdef Experiment < patworks.app.internal.AppWindow
             columns = numel(obj.SheetNames) - numel(obj.State.Responses.Names);
             response = obj.State.Responses.Names(event.Indices(2) - columns);
             obj.setResult(runs(event.Indices(1)), response, typedNumber(event.NewData));
+            obj.offerNextRun();
+            obj.syncEntry();
         end
 
         function onSearchPressed(obj)
@@ -2581,7 +2666,10 @@ classdef Experiment < patworks.app.internal.AppWindow
 
         function buildPlots(obj)
             T = patworks.app.internal.AppTheme;
-            area = uigridlayout(obj.Layout.Plots, [3 2], 'RowHeight', {'1x', 44, '1x'}, ...
+            % One panel around all plots: what the app gallery compares and cuts.
+            whole = uipanel(obj.Layout.Plots, 'BorderType', 'none', 'BackgroundColor', T.Background, ...
+                'Tag', 'PlotArea');
+            area = uigridlayout(whole, [3 2], 'RowHeight', {'1x', obj.CheckHeight, '1x'}, ...
                 'ColumnWidth', {'1x', '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
                 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
 
@@ -2613,14 +2701,23 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.Graphics.ThisCurve = line(ax, NaN, NaN, 'Color', T.Accent, 'Tag', 'ThisCurve', common{:});
             obj.Graphics.Legend = [];
 
-            % The check line.
-            obj.UI.Check = uilabel(area, 'Text', '', 'Tag', 'Check', 'Interpreter', 'html', 'WordWrap', 'on', ...
-                'FontSize', T.HeaderFontSize, 'FontColor', T.Text, 'VerticalAlignment', 'center');
-            place(obj.UI.Check, 2, [1 2]);
+            % The sentences on the plan: what to watch in color, the rest under
+            % it. Two labels, because a label shows one color only.
+            row = uigridlayout(area, [2 1], 'RowHeight', {0, '1x'}, 'Padding', [0 0 0 0], ...
+                'RowSpacing', 0, 'BackgroundColor', T.Background);
+            place(row, 2, [1 2]);
+            obj.UI.CheckRow = row;
+            obj.UI.Check = uilabel(row, 'Text', '', 'Tag', 'Check', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.Warning, 'VerticalAlignment', 'top');
+            place(obj.UI.Check, 1, 1);
+            obj.UI.CheckInfo = uilabel(row, 'Text', '', 'Tag', 'CheckInfo', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.Text, 'VerticalAlignment', 'top');
+            place(obj.UI.CheckInfo, 2, 1);
 
             % What it can detect.
             ax = obj.newPlot(area, "Power", "What it can detect");
-            place(ax.Parent.Parent, 3, 1);
+            obj.UI.PowerCell = ax.Parent.Parent;
+            place(obj.UI.PowerCell, 3, 1);
             xlabel(ax, 'Chance of finding the effect (%)');
             ax.TickLabelInterpreter = 'none';
             obj.Graphics.Power = gobjects(1, 0);
@@ -2629,6 +2726,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             cell_ = uigridlayout(area, [3 1], 'RowHeight', {18, 28, '1x'}, 'Padding', [0 0 0 0], ...
                 'RowSpacing', 0, 'BackgroundColor', T.Background);
             place(cell_, 3, 2);
+            obj.UI.SheetCell = cell_;
             uilabel(cell_, 'Text', 'Run sheet, in the order to run', 'FontName', T.FontName, ...
                 'FontWeight', 'bold', 'FontSize', T.FontSize, 'FontColor', T.Text, 'Tag', 'SheetTitle');
             obj.UI.SheetNote = uilabel(cell_, 'Text', '', 'Tag', 'SheetNote', 'WordWrap', 'on', ...
@@ -2642,11 +2740,12 @@ classdef Experiment < patworks.app.internal.AppWindow
             % One axes in its own panel, with the header of the app plots and a
             % text in the middle for a plot that has nothing to show.
             T = patworks.app.internal.AppTheme;
-            holder = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
+            holder = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotCell');
             layout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             ax = nexttile(layout, 1);
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+            ax.Layer = 'bottom';        % the grid must not cross the numbers in bars and circles
             tag = name + "Plot";
             ax.Tag = char(tag);
             set(ax.Title, 'String', ' ');
@@ -2672,6 +2771,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             put(handle, 'String', lines);
             put(handle, 'Visible', onOff(words ~= ""));
+            % No grid through the text; rulers draws that of the runs again.
+            if words ~= "" || name ~= "Runs"
+                set(handle.Parent, 'XGrid', onOff(words == ""), 'YGrid', onOff(words == ""));
+            end
         end
 
         function words = emptyWords(obj)
@@ -2683,6 +2786,7 @@ classdef Experiment < patworks.app.internal.AppWindow
         end
 
         function onShownPicked(obj, source)
+            obj.Drawn.Runs = [];                    % a refused choice puts the menu back
             views = factorViews(obj.State.Schema);
             obj.showFactors(views{source.Value});
         end
@@ -2720,10 +2824,15 @@ classdef Experiment < patworks.app.internal.AppWindow
             info = "";
             if ~isempty(state.Held) && all(ismember(shown, state.Held.Plan.Schema.Names)) && ...
                     sameTypes(schema, state.Held.Plan.Schema, shown)
+                % One size, larger than every circle, so that no ring is hidden.
                 [xy, count] = settingsOf(state.Held.Plan, shown);
-                h = scatter(ax, xy(:, 1), xy(:, 2), circleArea(count) + 90, 'MarkerEdgeColor', heldColor(), ...
-                    'MarkerFaceColor', 'none', 'LineWidth', 1.5, 'Tag', 'HeldRuns', 'HitTest', 'off', ...
-                    'PickableParts', 'none');
+                if ~isempty(state.Plan)
+                    [~, now] = settingsOf(state.Plan, shown);
+                    count = [count; now];
+                end
+                h = scatter(ax, xy(:, 1), xy(:, 2), circleArea(max(count)) + 160, ...
+                    'MarkerEdgeColor', heldColor(), 'MarkerFaceColor', 'none', 'LineWidth', 1.5, ...
+                    'Tag', 'HeldRuns', 'HitTest', 'off', 'PickableParts', 'none');
                 obj.Graphics.Runs(end+1) = h;
                 info = " · rings: held plan";
             end
@@ -2734,6 +2843,10 @@ classdef Experiment < patworks.app.internal.AppWindow
                 obj.Headers.Runs.setInfo("");
                 obj.prompt("Runs", obj.emptyWords());
                 return
+            end
+            bounds = schema.Bounds(ismember(schema.Names, shown), :);
+            if numel(shown) == 3 && any(bounds > 0 & bounds < 1, 'all') && ~contains(info, "rings")
+                info = " · dark: low and high" + info;      % no room for it beside the rings
             end
             obj.prompt("Runs", "");
             [xy, count, ids, settings] = settingsOf(state.Plan, shown);
@@ -2952,17 +3065,29 @@ classdef Experiment < patworks.app.internal.AppWindow
                 held(known) = 100 * obj.Numbers.Held.Power.Power(at(known));
             end
             shown = ~isnan(held);
-            info = "Chance of finding a change of " + effectText(state) + " between low and high";
+            schema = state.Plan.Schema;
+            term = termWords(power.Term, schema);
+            info = "Finding " + replace(effectText(state), " ", char(160));    % stays in one line
+            if all(schema.Types == "categorical")
+                info = info + " between labels";
+            else
+                info = info + ", low to high";
+            end
             if any(shown)
-                info = "Chance of finding " + effectText(state) + " · black: held plan";
+                info = info + " · black: held plan";
+            elseif any(schema.Types == "mixture")
+                info = info + " · narrow ranges lower the chance";
+            elseif any(contains(power.Term, "^"))
+                info = info + " · squares: size of the bend";
             end
             handles = gobjects(1, 0);
             if count <= obj.MaxBars
                 rows = count;
-                labels = shorten(termText(power.Term), 22);
+                labels = shorten(term, 22);
                 bars = barh(ax, (1:count).', chance, 0.65, 'FaceColor', T.Accent, 'EdgeColor', 'none', ...
                     'Tag', 'PowerBars');
-                patworks.plotting.internal.attachDataTips(bars, {'Term', termText(power.Term); ...
+                patworks.plotting.internal.attachDataTips(bars, {'Term', term; ...
+                    'Effect', effectMeaning(power.Term, schema); ...
                     'Chance', compose("%.0f %%", chance); 'Found with 80 % chance from', ...
                     compose("%.3g", power.DetectableEffect)}, ReplaceXY=true);
                 handles(end+1) = bars;
@@ -2981,19 +3106,28 @@ classdef Experiment < patworks.app.internal.AppWindow
                 kind = 1 + contains(power.Term, ":") + 2 * contains(power.Term, "^");
                 kinds = ["Main effects", "Interactions", "Squares", "Other"];
                 [present, ~, place_] = unique(min(kind, 4));
-                labels = reshape(kinds(present), [], 1);
+                labels = reshape(kinds(present), [], 1) + " (" + accumarray(place_, 1) + ")";
                 rows = numel(present);
                 dots = scatter(ax, chance, place_, 60, T.Accent, 'filled', 'MarkerFaceAlpha', 0.45, ...
                     'Tag', 'PowerDots');
-                patworks.plotting.internal.attachDataTips(dots, {'Term', termText(power.Term); ...
+                patworks.plotting.internal.attachDataTips(dots, {'Term', term; ...
+                    'Effect', effectMeaning(power.Term, schema); ...
                     'Chance', compose("%.0f %%", chance)}, ReplaceXY=true);
                 handles(end+1) = dots;
                 [lowest, at] = min(chance);
-                info = "Finding " + effectText(state) + ", a dot per term · lowest: ";
+                info = "Equal terms share a dot · lowest: ";
                 if any(shown)
                     info = info + sprintf("%.0f %%", lowest) + " · black: held plan";
                 else
-                    info = info + shorten(termText(power.Term(at)), 20) + sprintf(" (%.0f %%)", lowest);
+                    ties = chance < lowest + 0.5;
+                    who = shorten(term(at), 20);
+                    if nnz(ties) > 1 && isscalar(unique(place_(ties)))
+                        who = lower(kinds(present(place_(at))));     % "squares", "all squares"
+                        if nnz(ties) == nnz(place_ == place_(at))
+                            who = "all " + who;
+                        end
+                    end
+                    info = info + who + sprintf(" (%.0f %%)", lowest);
                 end
             end
             if any(shown)
@@ -3017,6 +3151,16 @@ classdef Experiment < patworks.app.internal.AppWindow
             % The runs in the order to run, with the results to type in.
             state = obj.State;
             sheet = obj.UI.Sheet;
+            % To type results the sheet takes the place of the power plot too.
+            isWide = obj.Page == "results" && ~isempty(state.Plan);
+            put(obj.UI.PowerCell, 'Visible', onOff(~isWide));
+            columns = 2;
+            if isWide
+                columns = [1 2];
+            end
+            if ~isequal(obj.UI.SheetCell.Layout.Column, columns)
+                obj.UI.SheetCell.Layout.Column = columns;
+            end
             names = {'#', 'Run'};
             cells = cell(0, 2);
             note = "";
@@ -3047,8 +3191,11 @@ classdef Experiment < patworks.app.internal.AppWindow
                 parts = cellfun(@(part) reshape(part, [], 1), parts, 'UniformOutput', false);
                 cells = cellstr([parts{:}]);
                 if note == ""
-                    note = "Do the runs in this order. Type the results in the last " + ...
-                        countText(numel(state.Responses.Names), "column", false) + ".";
+                    note = "Do the runs in this order. Type the results on the page Results (3).";
+                    if isWide
+                        note = "Do the runs in this order. Type the results in the last " + ...
+                            countText(numel(state.Responses.Names), "column", false) + ".";
+                    end
                 end
             elseif state.Waiting
                 note = obj.emptyWords();
@@ -3056,33 +3203,70 @@ classdef Experiment < patworks.app.internal.AppWindow
                 note = "No plan yet";
             end
             put(obj.UI.SheetNote, 'Text', char(note));
+            measured = numel(state.Responses.Names) * ~isempty(state.Plan);
+            widths = obj.sheetWidths(names, cells, measured, isWide);
             if ~isequal(names, obj.SheetNames)
                 obj.SheetNames = names;
-                fixed = numel(names) - numel(state.Responses.Names) * ~isempty(state.Plan);
-                widths = num2cell(max(40, cellfun(@headerPixels, names)));
-                widths{1} = 30;
-                widths{2} = 86;
                 set(sheet, 'Data', {}, 'ColumnName', names, 'ColumnWidth', widths, ...
-                    'ColumnEditable', (1:numel(names)) > fixed);
+                    'ColumnEditable', (1:numel(names)) > numel(names) - measured);
+            else
+                put(sheet, 'ColumnWidth', widths);
             end
             if ~isequal(sheet.Data, cells)
                 sheet.Data = cells;
             end
         end
 
+        function widths = sheetWidths(obj, names, cells, measured, isWide)
+            % Column widths that cut no header and no value. Where room is
+            % left the result columns (or the last one) take it.
+            pixels = max(40, cellfun(@headerPixels, names));
+            for k = 1:numel(names) * ~isempty(cells)
+                [~, longest] = max(strlength(string(cells(:, k))));
+                pixels(k) = max(pixels(k), headerPixels(cells{longest, k}));
+            end
+            pixels(1) = max(30, headerPixels(sprintf('%d', size(cells, 1))));
+            room = obj.plotWidth();
+            if ~isWide
+                room = (room - patworks.app.internal.AppTheme.Spacing) / 2;
+            end
+            widths = num2cell(pixels);
+            if sum(pixels) + 18 <= room                      % 18: the scroll bar
+                widths(end - max(1, measured) + 1:end) = {'1x'};
+            end
+        end
+
+        function width = plotWidth(obj)
+            % Width of the plot area: the window without the side bar, the
+            % padding and the frame. Found without a layout pass.
+            T = patworks.app.internal.AppTheme;
+            width = obj.Figure.Position(3) - T.SidebarWidth - 4 * T.Spacing - 1;
+        end
+
         % ---- the sentences between the plots ----------------------------------------------------
 
         function syncCheckLine(obj)
+            % What to watch in the color of the gravest sentence, the rest in
+            % the text color. The height is counted from the text: a row that
+            % MATLAB fits itself can keep the height of a first layout.
             T = patworks.app.internal.AppTheme;
             [texts, levels] = obj.checkLine();
             colors = [T.Text; T.Warning; T.Error];
-            parts = strings(1, numel(texts));
-            for k = 1:numel(texts)
-                parts(k) = sprintf('<span style="color:#%02X%02X%02X">', ...
-                    round(255 * colors(levels(k) + 1, :))) + escapeHtml(texts(k)) + "</span>";
+            isWarning = levels > 0;
+            warnings = strjoin(texts(isWarning), " ");
+            height = 0;
+            if any(isWarning)
+                put(obj.UI.Check, 'FontColor', colors(max(levels) + 1, :));
+                % Plain text has 0.92 to 0.94 of the bold width, and a line
+                % ends up to a word early.
+                lines = ceil(0.95 * textPixels(warnings, T.HeaderFontSize) / max(obj.plotWidth() - 30, 100));
+                height = min(14 * lines + 2, obj.CheckHeight);
             end
-            put(obj.UI.Check, 'Text', char(strjoin(parts, " ")));
+            put(obj.UI.CheckRow, 'RowHeight', {height, '1x'});
+            put(obj.UI.Check, 'Text', char(warnings));
+            put(obj.UI.CheckInfo, 'Text', char(strjoin(texts(~isWarning), " ")));
             put(obj.UI.Check, 'Tooltip', char(strjoin(texts, newline)));
+            put(obj.UI.CheckInfo, 'Tooltip', char(strjoin(texts, newline)));
         end
 
         function [texts, levels] = checkLine(obj)
@@ -3112,14 +3296,19 @@ classdef Experiment < patworks.app.internal.AppWindow
                 % What is left between groups or blocks says nothing on the runs.
                 spare = valueOf(info, 'RunDegreesOfFreedom', spare);
             end
+            isRepeated = numel(unique(plan.ReplicateGroup)) < numel(plan.ReplicateGroup);
             if info.IsFullRank && spare <= 0
                 add("No runs are left to judge the scatter.", 1);
             elseif info.IsFullRank && spare <= 3
                 add("Only " + countText(spare, "run") + " left to judge the scatter.", 1);
             elseif info.IsFullRank
-                add(sprintf("%d runs are left to judge scatter and fit.", spare), 0);
+                what = "scatter and fit";
+                if ~isRepeated
+                    what = "the scatter";
+                end
+                add(sprintf("%d runs are left to judge %s.", spare, what), 0);
             end
-            if numel(unique(plan.ReplicateGroup)) == numel(plan.ReplicateGroup)
+            if ~isRepeated
                 add("No repeated runs, so a poor fit cannot be told from scatter.", 1);
             end
             if valueOf(info, 'WholePlotDegreesOfFreedom', NaN) < 3
@@ -3129,20 +3318,10 @@ classdef Experiment < patworks.app.internal.AppWindow
                 add("Too few blocks to judge the scatter between them.", 1);
             end
             if ~isempty(numbers.Power)
-                main = numbers.Power(~contains(numbers.Power.Term, [":", "^"]), :);
-                [lowest, at] = min(main.Power);
-                if ~isempty(lowest) && ~isnan(lowest)
-                    effect = "An effect of " + effectText(state);
-                    if max(main.Power) - lowest > 0.05
-                        effect = effect + " in " + termText(main.Term(at));
-                    end
-                    if lowest < 0.8
-                        add(effect + sprintf(" would be missed in about %d of 100 experiments.", ...
-                            round(100 * (1 - lowest))), 1);
-                    else
-                        add(effect + sprintf(" is found in at least %d of 100 experiments.", ...
-                            floor(100 * lowest)), 0);
-                    end
+                [found, missed] = chanceText(numbers.Power, plan.Schema, effectText(state));
+                add(found, 0);
+                for k = 1:numel(missed)
+                    add(missed(k), 1);
                 end
             end
             if ~isempty(valueOf(made, 'HardToChange', strings(1, 0))) && ~structure.Structured
@@ -3176,6 +3355,14 @@ classdef Experiment < patworks.app.internal.AppWindow
                     "patworks.doe.aliasMatrix shows which.", 1);
             else
                 add(apart, 0);
+            end
+            if apart == "" && ~isempty(numbers.Power) && ~any(contains(numbers.Power.Term, ":")) && ...
+                    numel(plan.Schema.Names) > 1 && ~all(plan.Schema.Types == "mixture")
+                words = "Products of factors (interactions) are not in the model: a real one lowers these chances";
+                if family == "definitive-screening"
+                    words = words + " and can pass for a square";
+                end
+                add(words + ".", 1);
             end
             add(obj.heldText(), 0);
             [levels, order] = sort(levels, 'descend');
@@ -3476,6 +3663,20 @@ function conditions = splitConditions(text)
     conditions = strip(reshape(split(text, ";"), 1, []));
     conditions = conditions(conditions ~= "");
     conditions = reshape(conditions, 1, []);
+end
+
+function text = limitHint(factors)
+    % An example of a limit in the names of the numeric factors.
+    text = "no limit";
+    if isempty(factors)
+        return
+    end
+    numeric = factorNames(factors([factors.Type] ~= "categorical"));
+    if all(ismember(["Temperature", "pH"], numeric))
+        text = "Temperature + 10*pH <= 140";
+    elseif numel(numeric) > 1
+        text = numeric(1) + " + " + numeric(2) + " <= …";
+    end
 end
 
 function text = limitText(state)
@@ -3919,7 +4120,9 @@ end
 
 function [xy, count, ids, settings] = settingsOf(plan, shown)
     % The distinct settings of the shown factors: where they are drawn, how
-    % many runs each has and which. With one factor: one row per run, stacked.
+    % many runs each has and which. Settings closer than 2 % of the range are
+    % one: their circles would lie on each other. With one factor: one row per
+    % run, stacked.
     schema = plan.Schema;
     n = height(plan.PhysicalRuns);
     values = zeros(n, numel(shown));
@@ -3934,13 +4137,11 @@ function [xy, count, ids, settings] = settingsOf(plan, shown)
             words(:, k) = string(column);
         else
             values(:, k) = double(column);
-            % The same setting can differ in the last digits.
-            range = diff(schema.Bounds(at, :));
-            keys(:, k) = round(1e6 * (values(:, k) - schema.Bounds(at, 1)) / range);
+            keys(:, k) = (values(:, k) - schema.Bounds(at, 1)) / diff(schema.Bounds(at, :));
             words(:, k) = shortNumber(values(:, k));
         end
     end
-    [~, first, group] = unique(keys, 'rows');
+    [~, first, group] = uniquetol(keys, 0.02, 'ByRows', true, 'DataScale', 1);
     if isscalar(shown)
         height_ = zeros(n, 1);
         for k = 1:numel(first)
@@ -3959,6 +4160,11 @@ function [xy, count, ids, settings] = settingsOf(plan, shown)
         ids(k) = shortList(plan.RunIDs(group == k));
     end
     settings = words(first, :);
+    for k = 1:numel(first)
+        if size(unique(words(group == k, :), 'rows'), 1) > 1
+            settings(k, :) = "about " + settings(k, :);
+        end
+    end
     xy = values(first, :);
     if numel(shown) == 3
         [x, y] = triangleXY(xy);
@@ -4121,9 +4327,14 @@ function state = onOff(tf)
 end
 
 function pixels = headerPixels(text)
-    % Width of a column whose bold 12 px header must not be cut: the widths of
-    % Helvetica Bold (thousandths of the font size) and the room MATLAB takes
-    % beside the text. Not measured on screen, so it is the same everywhere.
+    % Width of a column whose bold 12 px header must not be cut, with the room
+    % MATLAB takes beside the text.
+    pixels = ceil(textPixels(text, 12)) + 16;
+end
+
+function pixels = textPixels(text, fontSize)
+    % Width of a text in Helvetica Bold, from its character widths (thousandths
+    % of the font size). Not measured on screen, so it is the same everywhere.
     persistent widths
     if isempty(widths)
         widths = 611 * ones(1, 65536);
@@ -4136,7 +4347,7 @@ function pixels = headerPixels(text)
         widths(double('()-')) = 333;
         widths(double('%')) = 889;
     end
-    pixels = ceil(12 * sum(widths(double(char(text)))) / 1000) + 16;
+    pixels = fontSize * sum(widths(double(char(text)))) / 1000;
 end
 
 % --- Words -----------------------------------------------------------------------------------------
@@ -4283,6 +4494,64 @@ function text = termText(term)
     text = replace(replace(string(term), ":", " × "), "^2", "²");
 end
 
+function text = termWords(term, schema)
+    % termText with words for the parts of a mixture: the model names them all
+    % together by their group, which is no name that you gave.
+    text = termText(term);
+    group = unique(schema.MixtureGroups(schema.Types == "mixture"));
+    if isscalar(group)
+        text = replace(" " + text + " ", " " + group + " ", " one part ");
+        text = strip(replace(text, " " + group + "² ", " blending of two parts "));
+        text = regexprep(text, "^(o(?=ne part)|b(?=lending of two parts))", "${upper($1)}");
+    end
+end
+
+function text = effectMeaning(term, schema)
+    % What patworks.doe.designPower takes as the size of the effect of a term.
+    text = repmat("the change from low to high", numel(term), 1);
+    text(ismember(term, schema.Names(schema.Types == "categorical"))) = "the difference of two labels";
+    text(contains(term, ":")) = "how much one factor raises or lowers the effect of the other";
+    text(contains(term, "^")) = "how far the middle lies off the mean of both ends";
+    group = unique(schema.MixtureGroups(schema.Types == "mixture"));
+    text(ismember(term, group)) = "the change from the least to the most of one part";
+    text(ismember(term, group + "^2")) = "how far a blend of two parts lies off the straight line";
+end
+
+function [found, missed] = chanceText(power, schema, effect)
+    % The chances of the plot in words: what is FOUND ("" when the main
+    % effects are too often missed) and what is MISSED too often, below the
+    % line at 80 %. Numbers are rounded as on the bars.
+    found = "";
+    missed = strings(1, 0);
+    isMain = ~contains(power.Term, [":", "^"]);
+    main = power(isMain, :);
+    others = power(~isMain, :);
+    [lowest, at] = min(main.Power);
+    if isempty(lowest) || isnan(lowest)
+        return
+    end
+    who = "A main effect of " + effect;
+    if all(schema.Types == "mixture")
+        who = "For one part, an effect of " + effect;
+    elseif max(main.Power) - lowest > 0.05
+        who = who + " in " + replace(termWords(main.Term(at), schema), "One part", "one part of the mixture");
+    end
+    [least, worst] = min(others.Power);
+    hasWeak = ~isempty(least) && least < 0.8;                 % a NaN is no chance
+    if lowest < 0.8
+        missed = who + sprintf(" would be missed in about %d of 100 experiments.", round(100 * (1 - lowest)));
+    elseif hasWeak
+        found = who + sprintf(" is found in about %d of 100 experiments.", round(100 * lowest));
+    else
+        found = "An effect of " + effect + sprintf(" is found in about %d of 100 experiments or more.", ...
+            round(100 * min(power.Power)));
+    end
+    if hasWeak && (lowest >= 0.8 || least < lowest - 0.05)
+        missed(end+1) = termWords(others.Term(worst), schema) + ...
+            sprintf(" would be missed in about %d of 100.", round(100 * (1 - least)));
+    end
+end
+
 function text = resolutionText(resolution)
     % What the resolution of a fraction means.
     text = "";
@@ -4370,10 +4639,6 @@ end
 
 function text = oneLine(text)
     text = strip(regexprep(string(text), '\s+', ' '));
-end
-
-function text = escapeHtml(text)
-    text = replace(replace(replace(string(text), "&", "&amp;"), "<", "&lt;"), ">", "&gt;");
 end
 
 function value = firstOf(value, values)
