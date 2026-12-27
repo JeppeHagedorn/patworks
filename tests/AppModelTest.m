@@ -845,6 +845,10 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(control(app, 'TuningColorbar'));
             testCase.verifyNumElements(control(app, 'TuningCellText'), 6);
             testCase.verifyEqual(string(app.Axes.Curve.Legend.String), ["Chosen" "Lowest RMSECV"]);
+            % A click on the legend entry hides the frame it stands for.
+            app.Heatmap.ChosenKey.Visible = 'off';
+            testCase.verifyEqual(string({app.Heatmap.Chosen.Visible, app.Heatmap.ChosenHalo.Visible}), ["off" "off"]);
+            app.Heatmap.ChosenKey.Visible = 'on';
             testCase.verifyEqual(string(app.Axes.Curve.Legend.PlotChildren(1).Marker), "square");   % a frame, not a dash
             testCase.verifyEqual(string(app.Axes.Curve.Legend.Location), "northoutside");
             testCase.verifyEqual(string(app.Axes.Curve.YLabel.String), "Kernel scale s");

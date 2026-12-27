@@ -3368,8 +3368,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             g.Runs = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(5), ...
                 'Color', T.Text, 'MarkerFaceColor', [1 1 1], 'LineWidth', 1, 'Tag', 'MapRuns', quiet{:});
-            % The legend entry of a slice without runs: words, no circle.
-            g.NoRuns = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'none', 'Tag', 'MapNoRuns', quiet{:});
             % A white rim: the marks are dark, and so are the low colours.
             g.SettingRim = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'o', 'MarkerSize', T.points(13), ...
                 'Color', [1 1 1], 'LineWidth', 4.6, 'Tag', 'MapSettingRim', quiet{:});
@@ -3460,8 +3458,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             labels(end+1) = "Runs near here";
             if isempty(x)
                 % The entry stays, so that the legend keeps its height.
-                handles(end) = g.NoRuns;
-                labels(end) = "No runs near here";
+                labels(end) = "Runs near here: none";
             end
             [x, y] = obj.onMap(obj.View.Setting, state, r, kind);
             words = struct('best', "Best setting", 'own', "Your setting", 'centre', "Middle of the region", ...

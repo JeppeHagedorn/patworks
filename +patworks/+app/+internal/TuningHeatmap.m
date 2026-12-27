@@ -66,6 +66,7 @@ classdef TuningHeatmap < handle
     properties (Access = private)
         Press = struct('Point', [], 'Pixel', [], 'UpFcn', [])
         LastClickPicked (1,1) logical = false   % The last click called CellClickedFcn
+        FrameLink = []   % Keeps the frame as visible as its legend entry (a click there hides it)
     end
 
     methods
@@ -82,6 +83,7 @@ classdef TuningHeatmap < handle
             % A legend shows a frame drawn as a line as a dash.
             obj.ChosenKey = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', 10, ...
                 'LineWidth', 1.5, 'Color', T.Selection, 'Tag', 'ChosenKey', common{:});
+            obj.FrameLink = linkprop([obj.ChosenKey, obj.Chosen, obj.ChosenHalo], 'Visible');
             obj.Best = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', 'v', 'MarkerSize', 8, ...
                 'Color', T.Selection, 'MarkerFaceColor', T.Selection, 'MarkerEdgeColor', [1 1 1], ...
                 'Tag', 'LowestCell', common{:});

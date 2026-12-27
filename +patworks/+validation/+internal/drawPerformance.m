@@ -21,7 +21,7 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
                 'DisplayName','Individual prediction interval');
         end
         hBias = plot(errorAxes,l.Reference,l.Bias,'o-','Color',blue,'MarkerFaceColor',blue, ...
-            'MarkerEdgeColor','white','LineWidth',S.LineWidth,'MarkerSize',6.5,'DisplayName','Mean bias');
+            'MarkerEdgeColor','white','LineWidth',S.LineWidth,'MarkerSize',9,'DisplayName','Mean bias');
         patworks.plotting.internal.attachDataTips(hBias,{},XLabel="Reference ("+unit+")",YLabel="Mean bias ("+unit+")");
         if any(isfinite(l.ProjectedUpper))
             plot(errorAxes,l.Reference,l.ProjectedUpper,'--','Color',orange, ...
@@ -30,8 +30,9 @@ function drawPerformance(a,condition,errorAxes,precisionAxes)
                 'LineWidth',1.4,'HandleVisibility','off');
         end
     end
-    % Over the means and smaller: a level with one result has its mean on it.
-    hRep = scatter(errorAxes,r.Reference,r.Error,14,[.86 .88 .90],'filled', ...
+    % Over the means and less than half as wide: a level with one result has
+    % its mean on it, and a blue ring of the mean stays visible.
+    hRep = scatter(errorAxes,r.Reference,r.Error,12,[.86 .88 .90],'filled', ...
         'MarkerEdgeColor',[.35 .38 .42],'DisplayName','Reported results');
     patworks.plotting.internal.attachDataTips(hRep,{},XLabel="Reference ("+unit+")",YLabel="Error ("+unit+")");
     limits = [a.Options.ErrorLimit,a.Options.ProjectedErrorLimit];

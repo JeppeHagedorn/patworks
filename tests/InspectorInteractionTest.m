@@ -177,8 +177,8 @@ classdef InspectorInteractionTest < matlab.unittest.TestCase
             testCase.verifyEqual(xLabelsOf(figures.predicted_vs_actual), "Reference (mg)");
             testCase.verifyEqual(xLabelsOf(figures.residuals), "Predicted (mg)");
             testCase.verifyEqual(xLabelsOf(figures.residual_distribution), "Reference − predicted (mg)");
-            testCase.verifyEqual(xLabelsOf(figures.distances_q_y_residuals), "Y Residuals (mg)");
-            for view = ["residuals" "qq_plot"; "Reference − predicted (mg)" "Ordered Residuals (mg)"]
+            testCase.verifyEqual(xLabelsOf(figures.distances_q_y_residuals), "Reference − predicted (mg)");
+            for view = ["residuals" "qq_plot"; "Reference − predicted (mg)" "Reference − predicted, ordered (mg)"]
                 shown = findobj(figures.(view(1)), 'Type', 'axes');
                 labels = unique(arrayfun(@(ax) string(ax.YLabel.String), shown));
                 testCase.verifyEqual(labels, view(2), view(1));

@@ -460,6 +460,8 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyEqual(ax.YLim(1), 0);
             box = findall(ax, 'Tag', 'PATworksMetricsBox');
             testCase.verifyTrue(ismember("Mean: 0", linesOf(box)));
+            % 0 for a normal distribution, so it is named as the excess.
+            testCase.verifyTrue(any(startsWith(linesOf(box), "Excess kurtosis: ")));
             testCase.verifySubstring(join(linesOf(ax.Legend), " "), "μ = 0,");
         end
 

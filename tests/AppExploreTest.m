@@ -713,7 +713,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             baseQ = predictResiduals(fit(patworks.outliers.QResiduals(base), cal), d);
             testCase.verifyEqual(diagnostics.X, baseT2, AbsTol=1e-8 * max(baseT2));
             testCase.verifyEqual(diagnostics.Y, baseQ, AbsTol=1e-8 * max(baseQ));
-            testCase.verifySubstring(diagnostics.InfoString, "4 RC · T² on the full score covariance");
+            testCase.verifySubstring(diagnostics.InfoString, "4 RC · T² on the full covariance · limits from ");
 
             lines = findall(app.Plots.Lower.Axes, 'Tag', 'PATworksLoading');
             testCase.verifyEqual(sort(vertcat(lines.YData), 1), ...

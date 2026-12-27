@@ -210,6 +210,10 @@ classdef MethodPerformanceTest < matlab.unittest.TestCase
             errors = shown(startsWith(titles,"Error"));
             precision = shown(startsWith(titles,"Precision"));
             t.assertNumElements(errors,1); t.assertNumElements(precision,1);
+            % One result per level lies on its mean: the mean shows around it.
+            mean_ = findall(errors,'Type','line','DisplayName','Mean bias');
+            result = findall(errors,'Type','scatter');
+            t.verifyGreaterThan(mean_.MarkerSize,2*sqrt(max(result.SizeData)));
             t.verifyEqual(string(errors.Legend.Location),"northeast");
             t.verifyEqual(reshape(string(precision.XTickLabel),1,[]),["Scan" "Repeat." "Interm." "Reprod."]);
             t.verifyEqual(precision.XTickLabelRotation,0);

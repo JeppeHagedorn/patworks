@@ -888,7 +888,7 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Map.Y, info.ReducedQ(:, 1), AbsTol=1e-12);
             testCase.verifySubstring(app.Available.williams, "SIMCA");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=simca, data=d));
-            % A sample that no class accepts reads "None" in the table, not an empty cell.
+            % A sample that no class, or more than one, accepts reads "None" in the table, not an empty cell.
             shown = control(app, 'SampleTable').Data;
             predicted = string(predict(simca, d));
             testCase.assertTrue(any(predicted == ""));
@@ -1176,6 +1176,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(vertical.Value, L.T2CalibrationLimit, RelTol=1e-12);
             curve = findall(app.Axes.Map, 'Tag', 'PATworksSecondCurve');
             testCase.verifyEqual(curve.XData, [L.T2PredictionLimit L.T2PredictionLimit], RelTol=1e-12);
+            upright = findall(app.Axes.Map, 'Tag', 'PATworksSecondX');
+            testCase.verifyEqual(upright.Value, L.T2PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(string(upright.Visible), "on");
             % Dotted, with a legend entry that says which rows it is for.
             testCase.verifyEqual(string(curve.LineStyle), ":");
             testCase.verifyTrue(any(string(app.Axes.Map.Legend.String) == "T² 95 % (new rows)"));

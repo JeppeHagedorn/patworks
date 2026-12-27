@@ -187,7 +187,7 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
                 "mean-centred · fitted on 400 calibration · cannot place the 200 others · " + ...
                 "trustworthiness 0.99 · after SNV → SavGol", ...
                 "mean-centred · fitted on 400 calibration · cannot place the 200 others · trustworthiness 0.99", ...
-                "3 SPC · T² on the full score covariance · limits from 400 calibration · 120 beyond a limit"];
+                "3 SPC · T² on the full covariance · limits from 400 calibration · 120 beyond a limit"];
             for text = texts
                 [lines, cut] = breakInfo(text, 3, 40);
                 testCase.verifyLessThanOrEqual(numel(lines), 3, text);
@@ -202,6 +202,13 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyFalse(cut);
             testCase.verifyEqual(lines, ["mean-centred · fitted on 400 calibration", ...
                 "cannot place the 200 others", "trustworthiness 0.99"]);
+            % The influence plot in its own width: no number leaves its
+            % word, and thousands of samples fit.
+            [lines, cut] = breakInfo("3 SPC · T² on the full covariance · limits from 2000 calibration · " + ...
+                "130 beyond a limit", 3, patworks.app.internal.TileHeader.HalfWidth);
+            testCase.verifyFalse(cut);
+            testCase.verifyEqual(lines, ["3 SPC · T² on the full covariance", ...
+                "limits from 2000 calibration", "130 beyond a limit"]);
         end
 
         function logAxesAndFixedLimits(testCase)
@@ -256,15 +263,15 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.highlight(1);
             label = findall(ax, 'Tag', 'PATworksPointLabel');
             testCase.verifyEqual(string(label.HorizontalAlignment), "left");
-            testCase.verifyEqual(string(label.String), "   first");
+            testCase.verifyEqual(string(label.String), "    first");
             view.highlight(3);
             testCase.verifyEqual(string(label.HorizontalAlignment), "right");
-            testCase.verifyEqual(string(label.String), "third   ");
+            testCase.verifyEqual(string(label.String), "third    ");
             % A zoom that puts the point in the left part turns it back.
             ax.XLim = [8 14];
             drawnow;
             testCase.verifyEqual(string(label.HorizontalAlignment), "left");
-            testCase.verifyEqual(string(label.String), "   third");
+            testCase.verifyEqual(string(label.String), "    third");
         end
 
         function theNameOfAPointTakesTheClearestSide(testCase)
@@ -297,6 +304,103 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.assertNumElements(label, 2);
             testCase.verifyNotEqual(string({label(1).HorizontalAlignment, label(1).VerticalAlignment}), ...
                 string({label(2).HorizontalAlignment, label(2).VerticalAlignment}));
+        end
+
+        function theNameOfAPointKeepsOffRingsAndZeroLines(testCase)
+            [view, ax] = testCase.openView();
+            view.setPoints([5; 5.6], [2; 2], repmat("Calibration", 2, 1), ["one"; "two"]);
+            view.setAxisLimits([0 10], [0 4]);
+            labels = @() flip(findall(ax, 'Tag', 'PATworksPointLabel', 'Visible', 'on'));
+            side = @(label) string({label.HorizontalAlignment, label.VerticalAlignment});
+            % The ring of the other one is right of it.
+            view.highlight([1 2]);
+            shown = labels();
+            testCase.assertNumElements(shown, 2);
+            testCase.verifyEqual(side(shown(1)), ["right" "bottom"]);
+            testCase.verifyEqual(side(shown(2)), ["left" "bottom"]);
+            % Limits on both sides, a zero line below.
+            view.setPoints([5; 9], [0.1; 1], repmat("Calibration", 2, 1), ["one"; "two"]);
+            view.setAxisLimits([0 10], [-2 2]);
+            view.highlight(1);
+            view.setSecondCurve([5.5 5.5], [0 1], "limit");
+            view.setLimitCurve([4.5 4.5], [-2 2], "limit");
+            view.setZeroLines(true, "y");
+            view.highlight(1);
+            shown = labels();
+            testCase.assertNumElements(shown, 1);
+            testCase.verifyEqual(side(shown), ["center" "bottom"], 'Over the point.');
+            % A text of two lines comes back in rows.
+            words = strjoin(reshape(string(shown.String), 1, []), newline);
+            testCase.verifyEqual(strtrim(words), "one");
+            % A small pan leaves the side and does not set the text again.
+            shown.String = "as it was";
+            ax.XLim = [0 10.01];
+            drawnow;
+            testCase.verifyEqual(string(shown.String), "as it was");
+            view.setSecondCurve();
+            view.setLimitCurve();
+            testCase.verifyEqual(side(labels()), ["left" "bottom"]);
+            % A zero line through the upper half: below the ring.
+            view.setPoints([5; 9], [-0.1; 1], repmat("Calibration", 2, 1), ["one"; "two"]);
+            testCase.verifyEqual(side(labels()), ["left" "top"]);
+        end
+
+        function theNameOfAPointKeepsOffTheLegend(testCase)
+            % Left of the point is the legend, right of it another point: the
+            % name goes over the point. Without the legend it would be left.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="northwest");
+            testCase.addTeardown(@() delete(view));
+            view.setPoints([6; 7], [3; 3], repmat("Calibration", 2, 1), ["sample"; "b"]);
+            view.setAxisLimits([0 10], [0 4]);
+            box = view.LegendBox;
+            testCase.assertEqual(box, [0.48 0.34], 'The legend reaches to 0.52 of the width, from 0.62 of the height.');
+            view.highlight(1);
+            label = findall(ax, 'Tag', 'PATworksPointLabel');
+            testCase.assertNumElements(label, 1);
+            testCase.verifyEqual(string({label.HorizontalAlignment, label.VerticalAlignment}), ["center" "bottom"]);
+        end
+
+        function aVerticalSecondLimitRunsOverTheWholeHeight(testCase)
+            [view, ax] = testCase.openView();
+            view.setPoints((1:5).', (1:5).', repmat("Calibration", 5, 1));
+            view.setSecondCurve([3 3], [0 1], "new rows");
+            upright = findall(ax, 'Tag', 'PATworksSecondX');
+            testCase.assertNumElements(upright, 1);
+            testCase.verifyEqual(upright.Value, 3);
+            testCase.verifyEqual(string(upright.Visible), "on");
+            testCase.verifyEqual(string(upright.LineStyle), ":");
+            curve = findall(ax, 'Tag', 'PATworksSecondCurve');
+            testCase.verifyEqual(curve.XData, [3 3]);
+            testCase.verifyTrue(all(isnan(curve.YData)), 'Drawn once.');
+            testCase.verifyTrue(any(string(ax.Legend.String) == "new rows"));
+            view.setPrompt("wait");
+            testCase.verifyEqual(string(upright.Visible), "off");
+            view.setPrompt("");
+            testCase.verifyEqual(string(upright.Visible), "on");
+            view.setSecondCurve([1 3 1], [1 3 4], "curve");
+            testCase.verifyEqual(string(upright.Visible), "off");
+            testCase.verifyEqual(curve.YData, [1 3 4]);
+            view.setSecondCurve([2 2], [0 1], "new rows");
+            view.setSecondCurve();
+            testCase.verifyEqual(string(upright.Visible), "off");
+            testCase.verifyFalse(any(string(ax.Legend.String) == "new rows"));
+        end
+
+        function theLegendLeavesAVerticalLimit(testCase)
+            % Samples in every corner and a limit near the right frame: the
+            % room is made for the upper left corner, which the limit misses.
+            fig = uifigure(Visible="off");
+            testCase.addTeardown(@() delete(fig));
+            ax = axes(fig);
+            view = patworks.app.internal.ScatterView(ax, LegendLocation="corner", LegendRow=0.05);
+            testCase.addTeardown(@() delete(view));
+            view.setPoints(repelem((0:4).', 5), repmat((0:4).', 5, 1), repmat("Calibration", 25, 1));
+            view.setLimitLines(3.5, NaN, "limits");
+            testCase.verifyEqual(string(ax.Legend.Location), "northwest");
+            verifyClear(testCase, view, "vertical limit");
         end
 
         function theLegendLeavesTheLimitItNames(testCase)

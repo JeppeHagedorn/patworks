@@ -23,6 +23,11 @@ classdef AppExperimentTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(control(app, 'Summary').Text), "Example: 3 factors");
             r = app.result();
             testCase.verifyEqual(r.Factors, exampleFactors());
+            % The ticks of the run plot are the levels of the plan.
+            for axis_ = ["X" "Y"; app.Shown]
+                ticks = app.Axes.Runs.(axis_(1) + "Tick");
+                testCase.verifyEqual(ticks(:), unique(r.Plan.PhysicalRuns.(axis_(2))), RelTol=1e-12);
+            end
             testCase.verifyEqual(r.Plan.Provenance.Family, "i-optimal");
             testCase.verifyEqual(height(r.RunSheet), 17);
             testCase.verifyEqual(r.Assumed, struct('EffectSize', 2, 'EffectUnit', "scatter", ...

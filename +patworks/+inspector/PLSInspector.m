@@ -1039,10 +1039,11 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                 plotObject.render(Visible=options.Visible);
             obj.addSelectable(axesHandle,"points","train",[], ...
                 statistics.Leverages,statistics.Studentized);
-            % Lines out of the legend carry their name themselves.
+            % Lines out of the legend carry their name themselves; the
+            % vertical one in the middle, between the two residual limits.
             for handle = reshape(findall(axesHandle,'Tag','PATworksDistanceXLimit'),1,[])
                 set(handle,'Label',sprintf('%g %% limit (percentile)',100*obj.Confidence), ...
-                    'LabelVerticalAlignment','top','FontSize',10);
+                    'LabelVerticalAlignment','middle','FontSize',10);
             end
             % The lower limit mirrors the upper one and stays out of the
             % legend. NaN (no residual degrees of freedom) draws none.
@@ -1370,7 +1371,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
                         XLabel="Predicted"+unit,YLabel="Reference − predicted"+unit);
                 elseif strcmp(kind,'qq')
                     plotObject.render(axesHandle,Marker=cohortMarker, ...
-                        YLabel="Ordered Residuals"+unit);
+                        YLabel="Reference − predicted, ordered"+unit);
                 elseif strcmp(kind,'distribution')
                     plotObject.render(axesHandle,XLabel="Reference − predicted"+unit);
                 else
@@ -1661,7 +1662,7 @@ classdef PLSInspector < patworks.inspector.internal.ModelInspector
             end
             patworks.plotting.internal.includeInLimits(axesHandle, ...
                 findall(axesHandle,'Tag','PATworksDistanceYLimit'));
-            xlabel(axesHandle,"Y Residuals"+obj.unitSuffix(options.Response),'Interpreter','none');
+            xlabel(axesHandle,"Reference − predicted"+obj.unitSuffix(options.Response),'Interpreter','none');
             ylabel(axesHandle,'Q residuals');
             title(axesHandle,'Q Residuals vs Y Residuals');
             obj.sizeFigure(figureHandle,config.DistancesFigSize);

@@ -66,6 +66,11 @@ classdef AppPlotTextTest < matlab.unittest.TestCase
             app = state.Build(state.Data(), [80 60 1024 768]);
             testCase.addTeardown(@() delete(app));
             fig = app.Figure;
+            if isa(app, 'patworks.app.Workbench')
+                % It draws the Summary plots after the first frame, or when the tab is shown again.
+                showView(app, "script");
+                showView(app, "summary");
+            end
             testCase.assertNotEmpty(findall(fig, 'Type', 'axes'));
             wrong = wrongSizes(fig);
             testCase.verifyEmpty(wrong, State + ": text without its size in pixels:" + newline + ...
