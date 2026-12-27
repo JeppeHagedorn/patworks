@@ -298,6 +298,17 @@ classdef DOEFindBestSettingTest < matlab.unittest.TestCase
             schema = patworks.doe.FactorSchema("Time", Bounds=[0.3 10.4]);
             setting = round1(schema, 1, 1, @(x) x, []);
             testCase.verifyEqual(setting.Time, 10);
+            % Nor with more than ten factors: 4.58 is nearest to 4.57 but
+            % outside, and so is 1.20 below 1.21.
+            schema = patworks.doe.FactorSchema("x" + (1:11), ...
+                Bounds=[1.21 4.57; repmat([-1 1], 10, 1)]);
+            steps = patworks.doe.internal.roundingStep(schema, []);
+            testCase.verifyEqual(steps(1), 0.02);
+            [setting, ~, tried] = round1(schema, ones(1, 11), steps, @(x) sum(x, 2), []);
+            testCase.verifyEqual(setting{:, :}, [4.56, ones(1, 10)]);
+            testCase.verifyEqual(tried, 1);
+            setting = round1(schema, -ones(1, 11), steps, @(x) sum(x, 2), []);
+            testCase.verifyEqual(setting{:, :}, [1.22, -ones(1, 10)]);
         end
 
         % --- Reproducible, several models, mixed models ---------------------

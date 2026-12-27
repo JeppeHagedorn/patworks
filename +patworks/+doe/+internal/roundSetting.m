@@ -19,8 +19,9 @@ function [setting, coded, numTried] = roundSetting(schema, coded, step, objectiv
     %
     %   Which combinations: the multiple below and above for every factor; if
     %   none of these may be used, two on each side (up to seven factors). With
-    %   more than ten factors to round only the nearest multiple. The largest
-    %   part of a mixture takes what the others leave. Categories stay.
+    %   more than ten factors to round only the nearest multiple inside the
+    %   bounds. The largest part of a mixture takes what the others leave.
+    %   Categories stay.
     %
     %   See also roundingStep, directSearch, patworks.doe.findBestSetting
     exact = physicalValues(schema, coded);
@@ -35,7 +36,12 @@ function [setting, coded, numTried] = roundSetting(schema, coded, step, objectiv
             k = rounded(j);
             position = exact(k)/step(k);
             multiples = floor(position) + (1 - reach:reach).';
-            if numRounded > 10, multiples = round(position); end
+            if numRounded > 10
+                % The nearest one between the bounds; an exact value on a bound
+                % may be nearest to a multiple outside.
+                multiples = min(max(round(position), ceil(schema.Bounds(k, 1)/step(k) - 1e-9)), ...
+                    floor(schema.Bounds(k, 2)/step(k) + 1e-9));
+            end
             values = round(multiples*step(k), 12, 'significant');
             slack = 1e-9*diff(schema.Bounds(k, :));
             inside = values >= schema.Bounds(k, 1) - slack & values <= schema.Bounds(k, 2) + slack;
