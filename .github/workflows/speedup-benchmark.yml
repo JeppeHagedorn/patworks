@@ -54,5 +54,5 @@ jobs:
         with:
           command: >-
             addpath('tools'); patworks.setup;
-            r=runtests(["StepwiseCLSCacheTest" "AppExperimentTest" "AppResponseSurfaceTest" "AppScatterViewTest"]+".m",BaseFolder="tests");
+            r=runtests("tests/"+["StepwiseCLSCacheTest" "AppExperimentTest" "AppResponseSurfaceTest" "AppScatterViewTest"]+".m");
             disp(table(r)); assert(~any([r.Failed]) && ~any([r.Incomplete]));
