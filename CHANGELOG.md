@@ -4,7 +4,7 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-27
 
 ### Highlights
 - **Plan an experiment, analyse it and confirm the best setting.**

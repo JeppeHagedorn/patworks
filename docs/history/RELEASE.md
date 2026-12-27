@@ -1,5 +1,29 @@
 # PATworks Releases
 
+## 1.3.0 (MATLAB R2026b)
+
+- **Design of experiments.** `patworks.doe` plans, analyses and confirms
+  designed experiments, and two windows (`patworks.app.Experiment`,
+  `patworks.app.ResponseSurface`) do the same and write the script. The
+  release also corrects the faults an audit of 1.2.0 found; numbers that
+  change are listed in [CHANGELOG.md](../../CHANGELOG.md).
+- **Validation status:** hosted CI on MATLAB R2026b, Windows Server 2022 and
+  Ubuntu 24.04.
+  - Release candidate `8444781` (branch `claude/gui-doe-windows`): run
+    52110557216, every job green: the base, Parallel Computing, Statistics
+    and combined profiles on both systems, the seed sweep, the app and plot
+    galleries, the coverage floors and the package. Base profile on Ubuntu:
+    15,008 tests passed, 0 failed, 227 optional skips; on Windows 15,012
+    passed, 0 failed, 223 skips, 93.2 % line coverage. The package job built
+    `PATworks_MATLAB_1.3.0.mltbx` and smoke-tested the extracted copy.
+  - The release differs from that candidate in one correction (the room above
+    the spectra in the Data and Preprocessing windows), its test, two gallery
+    examples, the release date and this entry. The base profile, the galleries
+    and the package run again on the released commit.
+- **Checked by the owner** in MATLAB Online on an iPad with a trackpad and
+  keyboard on 2026-12-27: the two new windows (`examples/ipadCheck.m`).
+  Not validated: macOS, releases other than R2026b.
+
 ## 1.0.0 (MATLAB R2026b)
 
 - **First stable release.** The numerical core was audited twice before
