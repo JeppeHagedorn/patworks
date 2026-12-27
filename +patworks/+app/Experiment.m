@@ -1,0 +1,4275 @@
+classdef Experiment < patworks.app.internal.AppWindow
+    %Experiment - Plan an experiment: which runs to do, what they can show, and their results
+    %   APP = patworks.app.Experiment(SCHEMA) opens a window on the factors
+    %   in SCHEMA (patworks.doe.FactorSchema). Say what you want to learn -
+    %   which factors matter, how the response changes, or where it is best
+    %   - and the window suggests a type of plan and a number of runs, says
+    %   why, and makes the plan. It shows where the runs are, how precisely
+    %   the plan predicts, what size of effect it can detect, and the run
+    %   sheet in the order to run. Use it before you go to the laboratory;
+    %   type or read the results into the same window afterwards.
+    %
+    %   APP = patworks.app.Experiment() opens an example with three factors
+    %   (temperature, pH and time), to change into your own.
+    %
+    %   APP = patworks.app.Experiment(PLAN) shows an existing plan of
+    %   patworks.doe.design as it is. The first change of a factor, a limit
+    %   or a design setting makes a new plan and says so.
+    %
+    %   R = patworks.app.Experiment.pick(...) opens the window and waits: R
+    %   is result(APP) when you press "Use plan", [] when you close the
+    %   window.
+    %
+    %   Options:
+    %       Goal          - what you want to learn: "predict" (default), how
+    %                       the response changes over the whole region;
+    %                       "optimize", where it is best; "screen", which
+    %                       factors matter
+    %       Constraint    - limits on combinations of factors, such as
+    %                       "Temperature + 10*pH <= 140"; several as a string
+    %                       array or separated by ";" (default none)
+    %       HardToChange  - names of factors that are costly to change
+    %                       (default none). The plan then sets them once per
+    %                       group of runs
+    %       Results       - table of results with a column RunID, for a PLAN
+    %                       (default none; see patworks.doe.joinResults)
+    %       ResponseNames - names of the results to measure (default "Result",
+    %                       or the columns of Results)
+    %       ResponseUnits - their units (default "")
+    %       EffectSize    - assumed: the effect worth finding, in units of the
+    %                       scatter of one run (default 2)
+    %       ResidualSD    - assumed: the scatter (standard deviation) of
+    %                       repeated runs (default 1, everything in units of
+    %                       the scatter)
+    %       VariableName  - name of PLAN in the generated code (default: the
+    %                       name of the variable you passed, else "plan")
+    %       Restore       - result(APP).Restore of an earlier Experiment
+    %                       window: reopen it as it was (default [])
+    %       Title         - window title (default "Experiment")
+    %       Position      - [left bottom width height] in pixels (default []:
+    %                       centered)
+    %       Visible       - "on" (default) or "off"
+    %
+    %   Methods (the changes can be undone):
+    %       addFactor(APP, NAME, Type=, Bounds=, Levels=, Unit=, HardToChange=)
+    %       setFactor(APP, NAME, Name=, Type=, Bounds=, Levels=, Unit=, HardToChange=)
+    %       removeFactor(APP, NAME)
+    %       setConstraint(APP, TEXT)     - limits on combinations ("" for none)
+    %       setGoal(APP, GOAL)           - "screen", "predict" or "optimize"
+    %       setDesign(APP, Family=, Model=, NumRuns=, CenterPoints=, Replicates=,
+    %                 NumBlocks=, BlockEffects=, NumWholePlots=, Generators=,
+    %                 Seed=, NumStarts=) - fix a setting; the rest is suggested
+    %       useSuggestion(APP)           - drop the settings you fixed
+    %       searchPlan(APP)              - search a plan that takes long (R)
+    %       cancelSearch(APP)            - stop it; the plan stays as it was (Esc)
+    %       setAssumed(APP, EffectSize=, Unit=, ResidualSD=, WholePlotVarianceRatio=,
+    %                  BlockVarianceRatio=) - the numbers you assume
+    %       holdPlan(APP), releasePlan(APP) - keep a plan to compare with (H)
+    %       setResponses(APP, NAMES, UNITS) - what is measured
+    %       setResult(APP, RUNID, RESPONSE, VALUE) - type one result
+    %       readResults(APP, FILE), clearResults(APP)
+    %     and, without a change of the plan:
+    %       showFactors(APP, NAMES)      - the factors of the first plot (T: next)
+    %       showPage(APP, PAGE)          - "factors", "plan" or "results" (1, 2, 3)
+    %       saveRunSheet(APP, FILE)      - write the run sheet (.csv)
+    %       analyse(APP)                 - open the results in the window
+    %                                      patworks.app.ResponseSurface
+    %       result(APP), generateCode(APP), commit(APP), undo, redo, close
+    %
+    %   Properties:
+    %       Plan (as from patworks.doe.design, [] while there is none), Schema,
+    %       Suggestion (as from patworks.doe.suggestDesign), Goal, Problem (why
+    %       there is no plan), Check (the sentences between the plots),
+    %       Assumed, Results, Held, Shown, Page, IsRunning, Timings, Status,
+    %       IsDirty
+    %
+    %   Notes:
+    %       Every number comes from a public function, called with the values
+    %       on the screen: suggestDesign, design, predictionError, designPower
+    %       and planRunSheet. "Copy as code" gives the script.
+    %
+    %       Numbers under "Assumed" are yours, not estimates: nobody knows the
+    %       scatter before the runs are done. The chance of finding an effect
+    %       is as good as they are.
+    %
+    %       Factors and limits are typed one at a time, so they are kept while
+    %       they do not make a plan yet; the line between the plots says what is
+    %       missing. A design setting that cannot give a plan is refused and the
+    %       plan stays.
+    %
+    %       A search that would take several seconds waits for "Search". Its
+    %       result depends on the Seed and the number of starts only.
+    %
+    %       With results in the window the plan is fixed: clearResults(APP)
+    %       removes them. A result file is read with patworks.doe.joinResults;
+    %       in MATLAB Online, upload it to MATLAB Drive first.
+    %
+    %       A constraint function inside PLAN is kept and used for new plans
+    %       until you type a limit. It cannot be saved in Restore: reopen the
+    %       window with the same PLAN. Guide: docs/APPS.md.
+    %
+    %   Example:
+    %       factors = patworks.doe.FactorSchema(["Temperature","pH","Time"], ...
+    %           Bounds=[40 80; 5 8; 10 60], Units=["degC","","min"]);
+    %       app = patworks.app.Experiment(factors, Goal="predict", Visible="off");
+    %       setDesign(app, NumRuns=20);     % you decide the number of runs
+    %       disp(app.Check)
+    %       r = result(app);                % Plan, RunSheet, Precision, Power, ...
+    %       head(r.RunSheet)
+    %       close(app)
+    %
+    %   See also patworks.doe.suggestDesign, patworks.doe.design,
+    %       patworks.doe.predictionError, patworks.doe.designPower,
+    %       patworks.doe.joinResults, patworks.app.Compare
+
+    properties (Dependent, SetAccess = private)
+        Schema       % The factors (patworks.doe.FactorSchema); [] while they do not go together
+        Plan         % The plan (struct of patworks.doe.design); [] while there is none
+        Suggestion   % What suggestDesign says for the settings in force; [] while it cannot say
+        Goal         % "screen", "predict" or "optimize"
+        Problem      % Why there is no plan ("" with a plan)
+        Assumed      % EffectSize, EffectUnit, ResidualSD, WholePlotVarianceRatio, BlockVarianceRatio
+        Held         % Struct Plan, Precision, Power of the held plan ([] for none)
+        Results      % Measured results in standard order (table); empty without any
+        Shown        % Factors of the first plot
+        Check        % The sentences between the plots, as plain text
+    end
+
+    properties (SetAccess = private)
+        Page (1,1) string = "factors"       % Side bar page: "factors", "plan" or "results"
+        IsRunning (1,1) logical = false     % A search is in progress
+    end
+
+    properties (Constant)
+        % Candidate settings x model terms x runs x starts up to which a plan
+        % is searched at once. A constant, so that what the window does does
+        % not depend on the speed of the computer.
+        SearchBudget = 5e7
+        MaxBars = 14         % Terms drawn as bars; more are drawn as dots in three rows
+    end
+
+    properties (SetAccess = private, Hidden)
+        Axes = struct('Runs', [], 'Precision', [], 'Power', [])
+        Headers = struct('Runs', [], 'Precision', [], 'Power', [])
+        Graphics = struct()
+        ChildWindow = []                    % The window the results were sent to last
+    end
+
+    properties (Hidden)
+        ProgressFcn = []                    % FCN(APP, INFO) after each pass of a search (tests)
+    end
+
+    properties (Access = private)
+        InputKind (1,1) string = "example"  % "example", "schema" or "plan"
+        InputFactors = struct([])
+        InputPlan = []                      % The plan passed, its constraint function as text
+        ScriptFcn = []                      % The constraint function of that plan
+        ScriptText (1,1) string = ""        % Its text
+        VariableName (1,1) string = "plan"
+        StampCache (1,1) string = ""
+        CancelRequested (1,1) logical = false
+        Numbers = struct('This', [], 'Held', [])   % Precision and power of the plan and the held plan
+        SelectedFactor (1,1) string = ""
+        EntryRun (1,1) string = ""
+        SentAt (1,1) string = ""            % When the results were sent to ResponseSurface
+        SentState = []
+        Menu = struct('Key', [], 'Families', [])
+        UI = struct()
+        Side = struct('Handle', {}, 'Height', {}, 'Shown', {})
+        SheetNames = {}
+    end
+
+    methods
+        function obj = Experiment(input, options)
+            arguments
+                input = []
+                options.Goal {mustBeTextScalar, mustBeMember(options.Goal, ...
+                    ["screen", "predict", "optimize"])} = "predict"
+                options.Constraint {mustBeText} = ""
+                options.HardToChange {mustBeText} = strings(1, 0)
+                options.Results {mustBeA(options.Results, 'table')} = table()
+                options.ResponseNames {mustBeText} = strings(1, 0)
+                options.ResponseUnits {mustBeText} = strings(1, 0)
+                options.EffectSize (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 2
+                options.ResidualSD (1,1) double {mustBeReal, mustBeFinite, mustBePositive} = 1
+                options.VariableName {mustBeTextScalar} = ""
+                options.Restore {patworks.app.internal.AppWindow.mustBeRestore} = []
+                options.Title {mustBeTextScalar} = "Experiment"
+                options.Position {patworks.app.internal.AppWindow.mustBePosition} = []
+                options.Visible {patworks.internal.mustBeOnOff} = "on"
+            end
+            started = tic;
+            name = string(options.VariableName);
+            if strlength(name) == 0 && nargin >= 1
+                try
+                    name = string(inputname(1));
+                catch
+                    % An expression: the default name is used.
+                end
+            end
+            if ~isempty(name) && strlength(name) > 0
+                obj.VariableName = name;
+            end
+            visible = patworks.internal.onOff(options.Visible);
+            obj.readInput(input, options);
+            if ~obj.useRestore(options.Restore)
+                candidate = obj.startState(options);
+                obj.apply(candidate);
+                obj.State = candidate;
+            end
+            obj.SelectedFactor = firstOf(obj.SelectedFactor, factorNames(obj.State.Factors));
+
+            obj.buildWindow(string(options.Title), PrimaryText="Use plan", HelpTopic="APPS", ...
+                Position=options.Position);
+            try
+                obj.buildControls();
+            catch problem
+                delete(obj);
+                rethrow(problem);
+            end
+            obj.showWindow(visible, started);
+            if obj.State.Problem ~= "" && ~obj.State.Waiting
+                obj.setStatus(obj.State.Problem, "error");
+            end
+        end
+
+        % ---- properties ----------------------------------------------------
+
+        function value = get.Schema(obj)
+            value = obj.State.Schema;
+        end
+
+        function value = get.Plan(obj)
+            value = obj.fullPlan(obj.State.Plan, obj.State.Constraint, obj.State.ScriptLimit);
+        end
+
+        function value = get.Suggestion(obj)
+            value = obj.State.Suggestion;
+            if ~isempty(value) && isfield(value.Options, 'ConstraintFcn')
+                value.Options.ConstraintFcn = obj.limitFcn(obj.State.Schema, obj.State.Constraint, ...
+                    obj.State.ScriptLimit);
+            end
+        end
+
+        function value = get.Goal(obj)
+            value = obj.State.Goal;
+        end
+
+        function value = get.Problem(obj)
+            value = obj.State.Problem;
+        end
+
+        function value = get.Assumed(obj)
+            value = obj.State.Assumed;
+        end
+
+        function value = get.Held(obj)
+            value = [];
+            held = obj.State.Held;
+            if ~isempty(held)
+                numbers = obj.Numbers.Held;
+                value = struct('Plan', obj.fullPlan(held.Plan, held.Recipe.Constraint, ...
+                    held.Recipe.ScriptLimit), 'Precision', numbers.Precision, 'Power', {numbers.Power});
+            end
+        end
+
+        function value = get.Results(obj)
+            value = table();
+            if hasResults(obj.State)
+                value = resultTable(obj.State);
+            end
+        end
+
+        function value = get.Shown(obj)
+            value = obj.State.Shown;
+        end
+
+        function value = get.Check(obj)
+            value = strjoin(obj.checkLine(), " ");
+        end
+
+        % ---- factors and limits ----------------------------------------------
+
+        function addFactor(obj, name, options)
+            %addFactor - Add a factor to the experiment
+            %   addFactor(APP, NAME, Bounds=[LOW HIGH], Unit=U) adds a factor
+            %   that can take any value between LOW and HIGH (default [0 1]).
+            %   Text that is no MATLAB name is changed into one ("Reaction
+            %   time" becomes ReactionTime), and the status bar says so.
+            %
+            %   Options:
+            %       Type         - "continuous" (default), "categorical" (named
+            %                      settings) or "mixture" (a part of a mixture,
+            %                      as a fraction; the parts add up to 1)
+            %       Bounds       - [low high] (default [0 1])
+            %       Levels       - the labels of a category (default ["A" "B"]),
+            %                      or the only settings that a continuous factor
+            %                      can take (default [] = any)
+            %       Unit         - its unit (default "")
+            %       HardToChange - it is costly to change (default false)
+            %
+            %   See also setFactor, removeFactor
+            arguments
+                obj (1,1) patworks.app.Experiment
+                name {mustBeTextScalar}
+                options.Type {mustBeTextScalar} = "continuous"
+                options.Bounds = []
+                options.Levels = []
+                options.Unit {mustBeTextScalar} = ""
+                options.HardToChange (1,1) logical = false
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            [name, note] = obj.validName(name, factorNames(candidate.Factors));
+            factor = newFactor(name);
+            factor = editFactor(factor, options);
+            candidate.Factors = [candidate.Factors, factor];
+            if options.HardToChange
+                candidate.Hard = [candidate.Hard, name];
+            end
+            previous = obj.SelectedFactor;
+            obj.SelectedFactor = name;
+            try
+                obj.change("Added factor " + name + note, candidate, "factors");
+            catch problem
+                obj.SelectedFactor = previous;
+                rethrow(problem);
+            end
+        end
+
+        function setFactor(obj, name, options)
+            %setFactor - Change a factor
+            %   setFactor(APP, NAME, Bounds=[LOW HIGH]) changes what is named
+            %   and leaves the rest: Name (a new name; a typed limit follows
+            %   it), Type, Bounds, Levels, Unit and HardToChange, as in
+            %   addFactor.
+            %
+            %   See also addFactor, removeFactor
+            arguments
+                obj (1,1) patworks.app.Experiment
+                name {mustBeTextScalar}
+                options.Name {mustBeTextScalar}
+                options.Type {mustBeTextScalar}
+                options.Bounds
+                options.Levels
+                options.Unit {mustBeTextScalar}
+                options.HardToChange (1,1) logical
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            k = obj.factorIndex(name);
+            old = candidate.Factors(k).Name;
+            factor = editFactor(candidate.Factors(k), options);
+            action = "Factor " + old;
+            if isfield(options, 'HardToChange')
+                candidate.Hard = candidate.Hard(candidate.Hard ~= old);
+                if options.HardToChange
+                    candidate.Hard = [candidate.Hard, old];
+                    action = action + " is hard to change";
+                end
+                candidate.Hard = orderedLike(candidate.Hard, factorNames(candidate.Factors));
+            end
+            if isfield(options, 'Name') && string(options.Name) ~= old
+                others = factorNames(candidate.Factors);
+                [new, note] = obj.validName(options.Name, others(others ~= old));
+                factor.Name = new;
+                candidate.Hard(candidate.Hard == old) = new;
+                candidate.Shown(candidate.Shown == old) = new;
+                if ~isempty(candidate.Constraint)
+                    candidate.Constraint = regexprep(candidate.Constraint, "\<" + old + "\>", new);
+                end
+                action = action + " → " + new + note;
+            end
+            candidate.Factors(k) = factor;
+            previous = obj.SelectedFactor;
+            obj.SelectedFactor = factor.Name;
+            try
+                obj.change(action + ": " + rangeText(factor), candidate, "factors");
+            catch problem
+                obj.SelectedFactor = previous;
+                rethrow(problem);
+            end
+        end
+
+        function removeFactor(obj, name)
+            %removeFactor - Take a factor out of the experiment
+            %   removeFactor(APP, NAME) also drops what depended on it, such as
+            %   the number of groups of the only hard-to-change factor. A limit
+            %   that names it stays, to be corrected.
+            %
+            %   See also addFactor
+            arguments
+                obj (1,1) patworks.app.Experiment
+                name {mustBeTextScalar}
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            k = obj.factorIndex(name);
+            name = candidate.Factors(k).Name;
+            candidate.Factors(k) = [];
+            candidate.Hard = candidate.Hard(candidate.Hard ~= name);
+            names = factorNames(candidate.Factors);
+            previous = obj.SelectedFactor;
+            if previous == name
+                obj.SelectedFactor = "";
+                if ~isempty(names)
+                    obj.SelectedFactor = names(min(k, numel(names)));
+                end
+            end
+            try
+                obj.change("Removed factor " + name, candidate, "factors");
+            catch problem
+                obj.SelectedFactor = previous;
+                rethrow(problem);
+            end
+        end
+
+        function setConstraint(obj, text)
+            %setConstraint - Limits on combinations of factors
+            %   setConstraint(APP, "Temperature + 10*pH <= 140") keeps every run
+            %   within the limit. Give several as a string array or separated
+            %   by ";"; "" removes them. See patworks.doe.linearConstraint for
+            %   what can be written.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                text {mustBeText}
+            end
+            obj.requireFree();
+            conditions = splitConditions(text);
+            candidate = obj.State;
+            if ~isempty(conditions)
+                % Whether it can be read does not depend on the ranges.
+                patworks.doe.linearConstraint(looseSchema(candidate.Factors), conditions);
+            end
+            if isequal(conditions, candidate.Constraint) && candidate.ScriptLimit == ""
+                return
+            end
+            candidate.Constraint = conditions;
+            candidate.ScriptLimit = "";
+            action = "No limits on combinations";
+            if ~isempty(conditions)
+                action = "Limit: " + strjoin(conditions, "; ");
+            end
+            obj.change(action, candidate, "factors");
+        end
+
+        % ---- goal and design ---------------------------------------------------
+
+        function setGoal(obj, goal)
+            %setGoal - What you want to learn
+            %   setGoal(APP, "screen") - which factors matter;
+            %   setGoal(APP, "predict") - how the response changes over the
+            %   whole region; setGoal(APP, "optimize") - where it is best.
+            %   Settings that you fixed yourself stay.
+            %
+            %   See also useSuggestion
+            arguments
+                obj (1,1) patworks.app.Experiment
+                goal {mustBeTextScalar, mustBeMember(goal, ["screen", "predict", "optimize"])}
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            candidate.Goal = string(goal);
+            if candidate.Goal == obj.State.Goal
+                return
+            end
+            if candidate.Given
+                candidate.Chosen = struct();     % the settings of the plan you opened
+            end
+            obj.change("Goal: " + goalText(candidate.Goal), candidate, "design");
+        end
+
+        function useSuggestion(obj)
+            %useSuggestion - Drop the design settings that you fixed
+            %   useSuggestion(APP) lets patworks.doe.suggestDesign decide the
+            %   family, the model, the runs, center runs and repeats again.
+            %   Blocks, seed and starts stay.
+            %
+            %   See also setDesign, setGoal
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            candidate.Chosen = struct();
+            if isequaln(candidate, obj.State) && ~candidate.Given
+                obj.setStatus("The suggestion is in use.");
+                return
+            end
+            obj.change("Suggestion in use", candidate, "factors");
+        end
+
+        function setDesign(obj, options)
+            %setDesign - Fix one or more settings of the design
+            %   setDesign(APP, NumRuns=20) fixes the number of runs; what you
+            %   do not fix follows the suggestion for it. [] or "" gives a
+            %   setting back to the suggestion. A setting that cannot give a
+            %   plan is refused and the plan stays.
+            %
+            %   Options:
+            %       Family, Model, NumRuns, CenterPoints, Replicates,
+            %       NumWholePlots, Generators - see patworks.doe.suggestDesign.
+            %                       A family of fixed size drops a number of
+            %                       runs that you chose before
+            %       NumBlocks     - number of blocks, such as days or lots
+            %       BlockEffects  - "fixed": you want to compare just these
+            %                       blocks; "random": they stand for many more
+            %       Seed          - number that fixes the random order and the
+            %                       search
+            %       NumStarts     - random starts of a search; more is slower and
+            %                       finds the best plan more surely
+            %
+            %   See also useSuggestion, searchPlan
+            arguments
+                obj (1,1) patworks.app.Experiment
+                options.Family {mustBeTextScalar}
+                options.Model {mustBeTextScalar}
+                options.NumRuns {mustBeNumeric}
+                options.CenterPoints {mustBeNumeric}
+                options.Replicates {mustBeNumeric}
+                options.NumBlocks (1,1) double {mustBeInteger, mustBePositive}
+                options.BlockEffects {mustBeTextScalar, mustBeMember(options.BlockEffects, ...
+                    ["fixed", "random"])}
+                options.NumWholePlots {mustBeNumeric}
+                options.Generators {mustBeTextScalar}
+                options.Seed (1,1) double {mustBeInteger, mustBeNonnegative, ...
+                    mustBeLessThanOrEqual(options.Seed, 4294967295)}
+                options.NumStarts (1,1) double {mustBeInteger, mustBePositive}
+            end
+            obj.requireEditable();
+            candidate = obj.State;
+            chosen = candidate.Chosen;
+            done = strings(1, 0);
+            for name = reshape(string(fieldnames(options)), 1, [])
+                value = options.(name);
+                if ismember(name, ["NumBlocks", "BlockEffects", "Seed", "NumStarts"])
+                    if ischar(value)
+                        value = string(value);
+                    end
+                    candidate.Settings.(name) = value;
+                    done(end+1) = settingText(name, value); %#ok<AGROW>
+                    continue
+                end
+                value = checkedSetting(name, value);
+                if isempty(value)
+                    if isfield(chosen, name)
+                        chosen = rmfield(chosen, name);
+                    end
+                    done(end+1) = settingText(name, "suggested"); %#ok<AGROW>
+                else
+                    chosen.(name) = value;
+                    done(end+1) = settingText(name, value); %#ok<AGROW>
+                end
+            end
+            if isempty(done)
+                return
+            end
+            if isfield(options, 'Family') && isfield(chosen, 'Family')
+                if ~sizeIsFree(chosen.Family) && ~isfield(options, 'NumRuns') && isfield(chosen, 'NumRuns')
+                    chosen = rmfield(chosen, 'NumRuns');
+                end
+                if chosen.Family ~= "fractional-factorial" && isfield(chosen, 'Generators')
+                    chosen = rmfield(chosen, 'Generators');
+                end
+            end
+            candidate.Chosen = chosen;
+            obj.change(strjoin(done, ", "), candidate, "design");
+        end
+
+        function searchPlan(obj)
+            %searchPlan - Search the runs of an optimal plan (R)
+            %   searchPlan(APP) runs the search for the settings on the screen.
+            %   A search that takes less than about a second runs by itself
+            %   when a setting changes; a longer one waits for this method.
+            %   The status bar counts the starts. Esc, Stop or cancelSearch
+            %   ends the search, and the plan and the settings stay as they
+            %   were. No other change is possible while it runs
+            %   (patworks:app:Busy).
+            %
+            %   See also cancelSearch, setDesign
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireEditable();
+            [candidate, problem] = obj.prepare(obj.State);
+            if ~isempty(problem)
+                error('patworks:app:NoPlan', 'There is nothing to search yet: %s', problem.message);
+            end
+            if ~isSearched(candidate.Options.Family)
+                candidate = obj.State;
+                candidate.Given = false;
+                if isequaln(candidate, obj.State)
+                    obj.setStatus("This plan follows from the factors: there is nothing to search.");
+                else
+                    obj.change("New plan", candidate, "design");
+                end
+                return
+            end
+            limit = obj.limitFcn(candidate.Schema, candidate.Constraint, candidate.ScriptLimit);
+            obj.IsRunning = true;
+            obj.CancelRequested = false;
+            running = onCleanup(@() obj.endRun());
+            obj.syncSearchButton();
+            obj.setStatus(sprintf('Search: start 1 of %d', candidate.Options.NumStarts));
+            stopwatch = tic;
+            drawnow;
+            try
+                plan = makePlan(candidate.Schema, candidate.Options, limit, limitText(candidate), ...
+                    @(info) obj.onSearchPass(info));
+            catch problem
+                clear running
+                if ~isvalid(obj) || obj.IsClosed
+                    return                  % the window was closed during the search
+                end
+                if problem.identifier == "patworks:doe:SearchStopped"
+                    obj.setStatus("Search stopped: the plan and the settings are as they were.");
+                    return
+                end
+                rethrow(problem);
+            end
+            clear running
+            if ~isvalid(obj) || obj.IsClosed
+                return
+            end
+            candidate = obj.withPlan(candidate, plan);
+            action = sprintf("Search finished: %d starts in %.1f s", candidate.Options.NumStarts, toc(stopwatch));
+            if obj.State.Given
+                action = action + " · a new plan in place of the one you opened";
+            end
+            obj.transact(action, candidate);
+        end
+
+        function cancelSearch(obj)
+            %cancelSearch - Stop the search; the plan and the settings stay (Esc)
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            if obj.IsRunning
+                obj.CancelRequested = true;
+                obj.setStatus("Stopping the search …");
+            end
+        end
+
+        function setAssumed(obj, options)
+            %setAssumed - The numbers that you assume before the runs are done
+            %   setAssumed(APP, EffectSize=E, ResidualSD=S) sets the effect
+            %   worth finding and the scatter of one run. The two change what
+            %   is said about the plan, not the plan.
+            %
+            %   Options:
+            %       EffectSize - the change of the response that you do not want
+            %                    to miss
+            %       Unit       - "scatter": EffectSize counts scatters;
+            %                    "response": it is in units of the response
+            %       ResidualSD - standard deviation of repeated runs
+            %       WholePlotVarianceRatio - variance between groups of runs with
+            %                    one setting of the hard-to-change factors,
+            %                    divided by the variance between runs. 4 means
+            %                    that groups scatter twice as much as runs
+            %       BlockVarianceRatio - the same for blocks of the kind
+            %                    "random"
+            %     The two ratios change the plan.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                options.EffectSize (1,1) double {mustBeReal, mustBeFinite, mustBePositive}
+                options.Unit {mustBeTextScalar, mustBeMember(options.Unit, ["scatter", "response"])}
+                options.ResidualSD (1,1) double {mustBeReal, mustBeFinite, mustBePositive}
+                options.WholePlotVarianceRatio (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative}
+                options.BlockVarianceRatio (1,1) double {mustBeReal, mustBeFinite, mustBeNonnegative}
+            end
+            obj.requireFree(false);
+            candidate = obj.State;
+            for name = ["EffectSize", "ResidualSD", "WholePlotVarianceRatio", "BlockVarianceRatio"]
+                if isfield(options, name)
+                    candidate.Assumed.(name) = options.(name);
+                end
+            end
+            if isfield(options, 'Unit')
+                candidate.Assumed.EffectUnit = string(options.Unit);
+            end
+            if isequaln(candidate, obj.State)
+                return
+            end
+            old = obj.State.Assumed;
+            new = candidate.Assumed;
+            changesPlan = (new.WholePlotVarianceRatio ~= old.WholePlotVarianceRatio && ...
+                ~isempty(candidate.Hard)) || (new.BlockVarianceRatio ~= old.BlockVarianceRatio && ...
+                candidate.Settings.NumBlocks > 1 && candidate.Settings.BlockEffects == "random");
+            action = "Assumed: effect " + effectText(candidate) + ", scatter " + shortNumber(new.ResidualSD);
+            if changesPlan
+                obj.requireEditable();
+                obj.change("Assumed: variance ratio of groups " + shortNumber(new.WholePlotVarianceRatio) + ...
+                    ", of blocks " + shortNumber(new.BlockVarianceRatio), candidate, "design");
+            else
+                obj.transact(action, candidate);
+            end
+        end
+
+        % ---- compare -----------------------------------------------------------
+
+        function holdPlan(obj)
+            %holdPlan - Keep this plan and compare the next ones with it (H)
+            %   holdPlan(APP) draws the plan in gray behind the plans you make
+            %   next and compares their expected prediction errors.
+            %
+            %   See also releasePlan
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireFree(false);
+            state = obj.State;
+            if isempty(state.Plan)
+                error('patworks:app:NoPlan', 'There is no plan to hold yet.');
+            end
+            if ~isempty(state.Held) && isequaln(state.Held.Plan, state.Plan)
+                obj.setStatus("This plan is already held.");
+                return
+            end
+            candidate = state;
+            recipe = struct('Factors', state.Factors, 'Constraint', state.Constraint, ...
+                'ScriptLimit', state.ScriptLimit, 'Options', state.Options, 'Given', state.Given);
+            candidate.Held = struct('Plan', state.Plan, 'Label', planLabel(state.Plan), 'Recipe', recipe);
+            obj.transact("Held this plan (" + candidate.Held.Label + ")", candidate);
+        end
+
+        function releasePlan(obj)
+            %releasePlan - Compare with no plan any more
+            %
+            %   See also holdPlan
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireFree(false);
+            if isempty(obj.State.Held)
+                obj.setStatus("No plan is held.");
+                return
+            end
+            candidate = obj.State;
+            candidate.Held = [];
+            obj.transact("Released the held plan", candidate);
+        end
+
+        % ---- results -------------------------------------------------------------
+
+        function setResponses(obj, names, units)
+            %setResponses - What is measured in every run
+            %   setResponses(APP, ["Yield" "Impurity"], ["%" "%"]) names the
+            %   results and their units (default ""). Values stay with their
+            %   name; when only the names change, with their column.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                names {mustBeText}
+                units {mustBeText} = strings(1, 0)
+            end
+            obj.requireFree(false);
+            candidate = obj.State;
+            names = checkedResponses(names, factorNames(candidate.Factors));
+            units = checkedUnits(units, numel(names));
+            old = candidate.Responses;
+            values = NaN(size(old.Values, 1), numel(names));
+            [known, at] = ismember(names, old.Names);
+            values(:, known) = old.Values(:, at(known));
+            if numel(names) == numel(old.Names)
+                values = old.Values;
+                if any(known) && ~all(known == (at == 1:numel(names)))
+                    values(:, known) = old.Values(:, at(known));   % the order changed
+                    values(:, ~known) = NaN;
+                end
+            end
+            lost = nnz(~isnan(old.Values)) - nnz(~isnan(values));
+            candidate.Responses = struct('Names', names, 'Units', units, 'Values', values, ...
+                'File', "", 'Note', "");
+            if isequal(names, old.Names)
+                candidate.Responses.File = old.File;
+                candidate.Responses.Note = old.Note;
+            end
+            if isequaln(candidate, obj.State)
+                return
+            end
+            action = "Responses: " + strjoin(names, ", ");
+            if lost > 0
+                action = action + sprintf(" (%d results removed)", lost);
+            end
+            obj.transact(action, candidate);
+        end
+
+        function setResult(obj, runID, response, value)
+            %setResult - Type the result of one run
+            %   setResult(APP, "RUN-000003", "Yield", 78.4) stores the value;
+            %   NaN removes it.
+            %
+            %   See also readResults, clearResults
+            arguments
+                obj (1,1) patworks.app.Experiment
+                runID {mustBeTextScalar}
+                response {mustBeTextScalar}
+                value (1,1) double {mustBeReal}
+            end
+            obj.requireFree(false);
+            candidate = obj.State;
+            if isempty(candidate.Plan)
+                error('patworks:app:NoPlan', 'Results belong to the runs of a plan, and there is no plan yet.');
+            end
+            row = find(candidate.Plan.RunIDs == string(runID), 1);
+            if isempty(row)
+                error('patworks:app:RunID', 'The plan has no run %s.', string(runID));
+            end
+            column = find(candidate.Responses.Names == string(response), 1);
+            if isempty(column)
+                error('patworks:app:Response', '%s is not one of the responses (%s).', string(response), ...
+                    strjoin(candidate.Responses.Names, ", "));
+            end
+            if isinf(value)
+                error('patworks:app:Value', 'A result must be a finite number.');
+            end
+            if isequaln(candidate.Responses.Values(row, column), value)
+                return
+            end
+            candidate.Responses.Values(row, column) = value;
+            candidate.Responses.File = "";
+            text = shortNumber(value);
+            if isnan(value)
+                text = "removed";
+            end
+            obj.transact(string(runID) + ", " + string(response) + ": " + text, candidate);
+        end
+
+        function readResults(obj, file)
+            %readResults - Read the results from a filled run sheet
+            %   readResults(APP, FILE) matches the rows of a .csv, .txt, .tsv or
+            %   Excel file to the runs by their RunID
+            %   (patworks.doe.joinResults). Runs that are not measured yet may be
+            %   empty or left out. Every column that is not part of the run
+            %   sheet is a response.
+            %
+            %   See also saveRunSheet, setResult
+            arguments
+                obj (1,1) patworks.app.Experiment
+                file {mustBeTextScalar}
+            end
+            obj.requireFree(false);
+            candidate = obj.State;
+            if isempty(candidate.Plan)
+                error('patworks:app:NoPlan', 'Results belong to the runs of a plan, and there is no plan yet.');
+            end
+            quiet = silence(); %#ok<NASGU>
+            [results, info] = patworks.doe.joinResults(candidate.Plan, string(file));
+            names = reshape(string(info.ResponseNames), 1, []);
+            units = strings(1, numel(names));
+            [known, at] = ismember(names, candidate.Responses.Names);
+            units(known) = candidate.Responses.Units(at(known));
+            note = "";
+            if ~isempty(info.ChangedSettings)
+                note = sprintf("The settings of %d runs in the file differ from the plan (%s); the planned " + ...
+                    "settings are used.", numel(info.ChangedSettings), shortList(info.ChangedSettings));
+            end
+            candidate.Responses = struct('Names', names, 'Units', units, 'Values', results{:, 2:end}, ...
+                'File', string(file), 'Note', note);
+            measured = nnz(any(~isnan(candidate.Responses.Values), 2));
+            obj.transact(sprintf("Read the results of %d of %d runs: %s", measured, ...
+                numel(candidate.Plan.RunIDs), strjoin(names, ", ")), candidate);
+        end
+
+        function clearResults(obj)
+            %clearResults - Remove every result, so that the plan can change again
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireFree(false);
+            if ~hasResults(obj.State)
+                obj.setStatus("There are no results.");
+                return
+            end
+            candidate = obj.State;
+            candidate.Responses.Values(:) = NaN;
+            candidate.Responses.File = "";
+            candidate.Responses.Note = "";
+            obj.transact("Removed the results", candidate);
+        end
+
+        function saveRunSheet(obj, file)
+            %saveRunSheet - Write the run sheet to a new .csv file
+            %   saveRunSheet(APP, FILE) writes the runs in the order to run,
+            %   with an empty column for every response
+            %   (patworks.doe.exportPlan). Fill it in at the instrument and
+            %   read it with readResults. An existing file is never
+            %   overwritten.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                file {mustBeTextScalar}
+            end
+            obj.requireWindow();
+            if isempty(obj.State.Plan)
+                error('patworks:app:NoPlan', 'There is no plan to write yet.');
+            end
+            [~, ~, extension] = fileparts(string(file));
+            if lower(extension) ~= ".csv"
+                error('patworks:app:File', 'Give the run sheet a name that ends in .csv.');
+            end
+            patworks.doe.exportPlan(obj.State.Plan, string(file), ResponseNames=obj.State.Responses.Names);
+            obj.setStatus("Run sheet written to " + string(file));
+        end
+
+        function surface = analyse(obj)
+            %analyse - Open the results in the Response surface window
+            %   SURFACE = analyse(APP) opens patworks.app.ResponseSurface on the
+            %   plan and its results. At least one response needs as many
+            %   results as the model has terms. The two windows are
+            %   independent: a later change here does not reach the other.
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            obj.requireWindow();
+            state = obj.State;
+            if isempty(state.Plan)
+                error('patworks:app:NoPlan', 'There is no plan yet.');
+            end
+            count = 0;
+            if ~isempty(state.Responses.Names)
+                count = max(sum(~isnan(state.Responses.Values), 1));
+            end
+            needed = size(state.Plan.Terms, 1);
+            if count < needed
+                error('patworks:app:NoResults', ...
+                    '%d of %d runs have results; the model needs at least %d.', count, ...
+                    numel(state.Plan.RunIDs), needed);
+            end
+            if ~surfaceWindowExists()
+                error('patworks:app:NotAvailable', ...
+                    ['This version of PATworks has no Response surface window. Use result(app).Plan and ' ...
+                    'result(app).Results with patworks.doe.fitResponseSurface.']);
+            end
+            visible = "on";
+            if obj.hasWindow()
+                visible = string(obj.Figure.Visible);
+            end
+            surface = patworks.app.ResponseSurface(obj.Plan, resultTable(state), ...
+                ResponseUnits=state.Responses.Units, VariableName="plan", ResultsName="results", ...
+                Visible=visible);
+            obj.ChildWindow = surface;
+            obj.SentAt = string(datetime("now", "Format", "HH:mm"));
+            obj.SentState = {state.Plan, state.Responses};
+            if obj.hasWindow()
+                obj.syncResultsPage();
+            end
+            obj.setStatus("Results sent at " + obj.SentAt + ".");
+        end
+
+        % ---- view -----------------------------------------------------------------
+
+        function showFactors(obj, names)
+            %showFactors - The factors of the plot "Where the runs are"
+            %   showFactors(APP, ["Time" "pH"]) draws Time across and pH up.
+            %   Three parts of a mixture are drawn as a triangle. Not a change:
+            %   undo skips it.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                names {mustBeText}
+            end
+            obj.requireWindow();
+            names = reshape(string(names), 1, []);
+            if isempty(obj.State.Schema)
+                error('patworks:app:NoPlan', 'The factors do not go together yet: %s', obj.State.Problem);
+            end
+            views = factorViews(obj.State.Schema);
+            fits = cellfun(@(v) isequal(sort(v), sort(names)), views);
+            if ~any(fits)
+                error('patworks:app:Factor', ...
+                    'Show two different factors of the experiment, or the three parts of a mixture.');
+            end
+            candidate = obj.State;
+            candidate.Shown = names;
+            obj.transact("Showing " + strjoin(names, ", "), candidate, Record=false);
+        end
+
+        function showPage(obj, name)
+            %showPage - Show a page of the side bar (1, 2, 3)
+            %   showPage(APP, PAGE) with "factors", "plan" or "results". Not a
+            %   change: undo skips it.
+            arguments
+                obj (1,1) patworks.app.Experiment
+                name {mustBeTextScalar, mustBeMember(name, ["factors", "plan", "results"])}
+            end
+            obj.requireWindow();
+            obj.Page = string(name);
+            obj.refreshView("Page: " + obj.Page, 0, obj.SelectBudgetMs);
+        end
+
+        function value = commit(obj)
+            %COMMIT - Hand back the plan (Use plan)
+            %   VALUE = COMMIT(APP) returns result(APP) and fires Committed.
+            %   There must be a plan (patworks:app:NoPlan).
+            %
+            %   See also result
+            obj.requireFree(false);
+            if isempty(obj.State.Plan)
+                error('patworks:app:NoPlan', 'There is no plan yet: %s', obj.State.Problem);
+            end
+            value = commit@patworks.app.internal.AppWindow(obj);
+        end
+
+        % ---- result -----------------------------------------------------------------
+
+        function value = result(obj)
+            %RESULT - The plan, what it can show, and its results
+            %   VALUE = RESULT(APP) is a struct:
+            %       Factors       - patworks.doe.FactorSchema ([] while the
+            %                       factors do not go together)
+            %       Plan          - struct of patworks.doe.design ([] without)
+            %       RunSheet      - patworks.doe.planRunSheet(Plan)
+            %       Suggestion    - struct of patworks.doe.suggestDesign
+            %       Precision     - struct of patworks.doe.predictionError
+            %       Power         - table of patworks.doe.designPower
+            %       Assumed       - struct with the numbers you assumed:
+            %                       EffectSize, EffectUnit, ResidualSD,
+            %                       WholePlotVarianceRatio, BlockVarianceRatio
+            %       Held          - struct Plan, Precision, Power of the held
+            %                       plan, or []
+            %       Results       - results in the standard order of the plan
+            %                       (table with RunID), empty without any
+            %       ResponseUnits - their units
+            %       Restore       - reopens the window as it is
+            %
+            %   See also generateCode, commit
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            value = struct('Factors', obj.Schema, 'Plan', obj.Plan, 'RunSheet', [], ...
+                'Suggestion', obj.Suggestion, 'Precision', [], 'Power', [], 'Assumed', obj.Assumed, ...
+                'Held', obj.Held, 'Results', obj.Results, 'ResponseUnits', obj.State.Responses.Units, ...
+                'Restore', obj.restorePoint());
+            if ~isempty(value.Plan)
+                value.RunSheet = patworks.doe.planRunSheet(value.Plan);
+                value.Precision = obj.Numbers.This.Precision;
+                value.Power = obj.Numbers.This.Power;
+            end
+        end
+
+        function code = generateCode(obj)
+            %generateCode - The plan and its numbers as a script
+            %   CODE = generateCode(APP) uses only public functions. It defines
+            %   factors, suggestion, plan, runSheet, precision and power, with a
+            %   held plan heldPlan, heldPrecision and heldPower, and with results
+            %   the table results and responseUnits, equal to result(APP). Every
+            %   setting is written out, so the script does not follow a later
+            %   change of the suggestions. While there is no plan the script
+            %   ends in a comment that says why.
+            %
+            %   See also result
+            arguments
+                obj (1,1) patworks.app.Experiment
+            end
+            code = strjoin(obj.scriptLines(), newline);
+        end
+    end
+
+    methods (Static)
+        function value = pick(varargin)
+            %PICK - Open the window, wait, and return the plan you hand back
+            %   R = patworks.app.Experiment.pick(...) opens the window like
+            %   patworks.app.Experiment(...) and waits. R is result(APP) when
+            %   you press "Use plan" and [] when you close the window.
+            %
+            %   See also result, commit
+            name = "";
+            try
+                name = string(inputname(1));
+            catch
+                % An expression, or no input.
+            end
+            args = patworks.app.internal.AppWindow.pickArguments(varargin, name);
+            app = patworks.app.Experiment(args{:});
+            value = app.waitForResult();
+        end
+    end
+
+    methods (Access = protected)
+        function apply(obj, candidate)
+            % The precision and the power of the plan and of the held plan;
+            % kept from before when neither the plan nor the assumed numbers
+            % changed. Plans are made in complete, before the transaction.
+            if obj.IsRunning
+                error('patworks:app:Busy', 'A search is running: stop it first (Esc).');
+            end
+            numbers = struct('This', [], 'Held', []);
+            if ~isempty(candidate.Plan)
+                numbers.This = obj.numbersOf(candidate.Plan, candidate.Constraint, ...
+                    candidate.ScriptLimit, candidate.Assumed);
+            end
+            if ~isempty(candidate.Held)
+                recipe = candidate.Held.Recipe;
+                numbers.Held = obj.numbersOf(candidate.Held.Plan, recipe.Constraint, ...
+                    recipe.ScriptLimit, candidate.Assumed);
+            end
+            obj.Numbers = numbers;
+        end
+
+        function draw(obj)
+            obj.syncSidebar();
+            obj.phase("side bar");
+            obj.drawRuns();
+            obj.phase("runs");
+            obj.drawPrecision();
+            obj.drawPower();
+            obj.phase("precision and power");
+            obj.syncSheet();
+            obj.syncCheckLine();
+            obj.phase("run sheet");
+        end
+
+        function fields = restoreFields(obj)
+            fields = struct('Page', obj.Page, 'SelectedFactor', obj.SelectedFactor, ...
+                'Numbers', obj.Numbers);
+        end
+
+        function state = restoreState(obj, restore, sameInput)
+            fields = restore.Fields;
+            if isfield(fields, 'Page') && ismember(fields.Page, ["factors", "plan", "results"])
+                obj.Page = fields.Page;
+            end
+            if isfield(fields, 'SelectedFactor')
+                obj.SelectedFactor = fields.SelectedFactor;
+            end
+            % The numbers carry the plan and the assumptions they belong to,
+            % so they are right for any input (numbersOf compares both).
+            if isfield(fields, 'Numbers')
+                obj.Numbers = fields.Numbers;
+            end
+            state = restoreState@patworks.app.internal.AppWindow(obj, restore, sameInput);
+        end
+
+        function stamp = inputStamp(obj)
+            stamp = obj.StampCache;
+        end
+
+        function tf = sameResult(~, a, b)
+            % The factors shown in the first plot are only the view.
+            tf = isequaln(rmfield(a, 'Shown'), rmfield(b, 'Shown'));
+        end
+
+        function text = describeResult(~, value)
+            text = "the plan (" + planLabel(value.Plan) + ")";
+        end
+
+        function navigate(obj, offset)
+            % Arrow keys: the factor whose settings the side bar shows.
+            names = factorNames(obj.State.Factors);
+            if obj.Page ~= "factors" || isempty(names)
+                return
+            end
+            k = find(names == obj.SelectedFactor, 1);
+            if isempty(k)
+                k = 1;
+            else
+                k = min(max(k + offset, 1), numel(names));
+            end
+            obj.selectFactor(names(k));
+        end
+
+        function removeSelection(obj)
+            if obj.Page == "factors" && obj.SelectedFactor ~= ""
+                obj.removeFactor(obj.SelectedFactor);
+            end
+        end
+
+        function height = minimumPlotHeight(~)
+            height = 560;
+        end
+
+        function tf = hasRuns(~)
+            tf = true;
+        end
+
+        function stopRun(obj)
+            obj.cancelSearch();
+        end
+
+        function handled = onKey(obj, event)
+            handled = true;
+            modifiers = lower(string(event.Modifier));
+            if any(ismember(modifiers, ["control", "command", "meta", "alt"]))
+                handled = false;
+                return
+            end
+            switch lower(string(event.Key))
+                case {"1", "numpad1"}
+                    obj.showPage("factors");
+                case {"2", "numpad2"}
+                    obj.showPage("plan");
+                case {"3", "numpad3"}
+                    obj.showPage("results");
+                case "r"
+                    obj.searchPlan();
+                case "h"
+                    obj.holdPlan();
+                case "t"
+                    obj.showNextFactors();
+                case "leftarrow"
+                    obj.moreRuns(-1);
+                case "rightarrow"
+                    obj.moreRuns(1);
+                case "escape"
+                    obj.cancelSearch();
+                otherwise
+                    handled = false;
+            end
+        end
+
+        function rows = shortcuts(~)
+            rows = [ ...
+                "1 2 3", "Factors, Plan, Results"; ...
+                "← →", "One run fewer or more (optimal and Latin hypercube plans)"; ...
+                "R", "Search the plan"; ...
+                "Esc", "Stop the search, hide this help"; ...
+                "H", "Hold this plan to compare with"; ...
+                "T", "Next two factors in the first plot"; ...
+                "↑ ↓", "Select a factor (page Factors)"; ...
+                "Delete", "Remove the selected factor (page Factors)"; ...
+                "Ctrl+Z", "Undo"; ...
+                "Ctrl+Shift+Z", "Redo"; ...
+                "Ctrl+C", "Copy as code"; ...
+                "F1", "Show or hide this help"];
+        end
+
+        function rows = mouseActions(~)
+            rows = [ ...
+                "Tap a circle", "Settings and run numbers"; ...
+                "Tap a bar or dot", "The term and its chance"; ...
+                "Type in the run sheet", "The result of a run"; ...
+                "Drag", "Pan"; ...
+                "Scroll, pinch", "Zoom"; ...
+                "Double-click", "Reset the view"];
+        end
+    end
+
+    methods (Access = private)
+        % ---- input -------------------------------------------------------------
+
+        function readInput(obj, input, options)
+            % The factors, or the plan with its constraint function put aside.
+            if isempty(input) && ~isa(input, 'patworks.doe.FactorSchema')
+                obj.InputKind = "example";
+                schema = patworks.doe.FactorSchema(["Temperature", "pH", "Time"], ...
+                    Bounds=[40 80; 5 8; 10 60], Units=["degC", "", "min"]);
+                obj.InputFactors = factorsOf(schema);
+                key = "example";
+            elseif isa(input, 'patworks.doe.FactorSchema') && isscalar(input)
+                obj.InputKind = "schema";
+                obj.InputFactors = factorsOf(input);
+                key = input.toStruct();
+            elseif isstruct(input) && isscalar(input) && all(isfield(input, ...
+                    {'Schema', 'PhysicalRuns', 'RunIDs', 'RunOrder', 'Model', 'Terms', 'Provenance', ...
+                    'Diagnostics'}))
+                if any(strip(string(options.Constraint)) ~= "", 'all') || ~isempty(options.HardToChange)
+                    error('patworks:app:ExperimentInput', ...
+                        ['Constraint and HardToChange describe a plan that is still to be made. A given ' ...
+                        'plan is shown as it is; change it in the window.']);
+                end
+                obj.InputKind = "plan";
+                obj.InputFactors = factorsOf(input.Schema);
+                if isfield(input, 'Region') && ~isempty(input.Region.ConstraintFcn)
+                    obj.ScriptFcn = input.Region.ConstraintFcn;
+                    obj.ScriptText = string(func2str(obj.ScriptFcn));
+                end
+                obj.InputPlan = packed(input, obj.ScriptText);
+                key = obj.InputPlan;
+            else
+                error('patworks:app:ExperimentInput', ...
+                    ['Give the factors (patworks.doe.FactorSchema) or a plan (struct of ' ...
+                    'patworks.doe.design), or nothing for an example.']);
+            end
+            obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.InputKind, key, options.Results);
+        end
+
+        function state = startState(obj, options)
+            state = struct('Factors', obj.InputFactors, 'Schema', [], 'Problem', "", 'Waiting', false, ...
+                'Given', false, 'Hard', reshape(string(options.HardToChange), 1, []), ...
+                'Constraint', splitConditions(options.Constraint), 'ScriptLimit', obj.ScriptText, ...
+                'Goal', string(options.Goal), 'Chosen', struct(), ...
+                'Settings', struct('NumBlocks', 1, 'BlockEffects', "fixed", 'Seed', 2300, 'NumStarts', 10), ...
+                'Suggestion', [], 'Options', [], 'Plan', [], ...
+                'Assumed', struct('EffectSize', options.EffectSize, 'EffectUnit', "scatter", ...
+                'ResidualSD', options.ResidualSD, 'WholePlotVarianceRatio', 1, 'BlockVarianceRatio', 1), ...
+                'Shown', strings(1, 0), 'Held', [], 'Responses', struct());
+            names = factorNames(state.Factors);
+            state.Hard = state.Hard(state.Hard ~= "");
+            unknown = state.Hard(~ismember(state.Hard, names));
+            if ~isempty(unknown)
+                error('patworks:app:Factor', '%s is not one of the factors (%s).', unknown(1), ...
+                    strjoin(names, ", "));
+            end
+            responses = reshape(string(options.ResponseNames), 1, []);
+            readNames = isempty(responses);
+            if readNames
+                responses = "Result";
+                if ismember("Result", names)
+                    responses = "Measured";
+                end
+            end
+            responses = checkedResponses(responses, names);
+            units = options.ResponseUnits;
+            if readNames && ~isempty(options.Results)
+                units = strings(1, 0);          % read with the names below
+            end
+            state.Responses = struct('Names', responses, 'Units', checkedUnits(units, numel(responses)), ...
+                'Values', NaN(0, numel(responses)), 'File', "", 'Note', "");
+            if obj.InputKind == "plan"
+                state = obj.openPlan(state);
+            else
+                state = obj.complete(state, "factors");
+            end
+            if isempty(options.Results)
+                return
+            end
+            if isempty(state.Plan)
+                error('patworks:app:NoPlan', 'Results belong to the runs of a plan: %s', state.Problem);
+            end
+            quiet = silence(); %#ok<NASGU>
+            chosen = [];
+            if ~readNames
+                chosen = responses;
+            end
+            [results, info] = patworks.doe.joinResults(state.Plan, options.Results, ResponseNames=chosen);
+            found = reshape(string(info.ResponseNames), 1, []);
+            state.Responses = struct('Names', found, 'Units', checkedUnits(options.ResponseUnits, numel(found)), ...
+                'Values', results{:, 2:end}, 'File', "", 'Note', "");
+        end
+
+        function state = openPlan(obj, state)
+            % The plan as it was given, and its settings as if you had chosen
+            % them, so that the next change alters one thing.
+            plan = obj.InputPlan;
+            made = plan.Provenance;
+            errors = valueOf(plan, 'ErrorStructure', struct());
+            state.Schema = plan.Schema;
+            state.Plan = plan;
+            state.Given = true;
+            chosen = struct('Family', string(valueOf(made, 'Family', "full-factorial")), ...
+                'Model', string(plan.Model));
+            state.Hard = reshape(string(valueOf(made, 'HardToChange', strings(1, 0))), 1, []);
+            if sizeIsFree(chosen.Family) || chosen.Family == "plackett-burman"
+                chosen.NumRuns = height(plan.PhysicalRuns);
+            end
+            if isempty(state.Hard)
+                chosen.CenterPoints = valueOf(made, 'CenterPoints', 0);
+            end
+            if valueOf(made, 'Replicates', 1) > 1
+                chosen.Replicates = made.Replicates;
+            end
+            settings = valueOf(made, 'AlgorithmSettings', struct());
+            if chosen.Family == "fractional-factorial"
+                chosen.Generators = string(valueOf(settings, 'Generators', ""));
+            end
+            plots = valueOf(plan, 'WholePlots', []);
+            if ~isempty(plots) && ~isempty(state.Hard)
+                chosen.NumWholePlots = numel(unique(plots));
+                state.Assumed.WholePlotVarianceRatio = ratioOf(errors, 'WholePlotVarianceRatio');
+            end
+            effects = string(valueOf(errors, 'BlockEffects', "none"));
+            if effects ~= "none"
+                state.Settings.NumBlocks = numel(unique(plan.Blocks));
+                state.Settings.BlockEffects = effects;
+                if effects == "random"
+                    state.Assumed.BlockVarianceRatio = ratioOf(errors, 'BlockVarianceRatio');
+                end
+            end
+            state.Settings.Seed = double(valueOf(made, 'Seed', 2300));
+            state.Settings.NumStarts = double(valueOf(settings, 'NumStarts', 10));
+            state.Chosen = chosen;
+            [prepared, problem] = obj.prepare(state);
+            if isempty(problem)
+                state.Suggestion = prepared.Suggestion;
+            end
+            state.Shown = shownFactors(state.Shown, state.Schema, []);
+            state.Responses.Values = NaN(height(plan.PhysicalRuns), numel(state.Responses.Names));
+        end
+
+        % ---- from decisions to a plan ----------------------------------------------
+
+        function change(obj, action, candidate, kind)
+            % A change that can alter the plan. KIND "factors": kept also when
+            % it makes no plan yet (a draft); "design": refused then, unless
+            % there is no plan anyway.
+            if isequaln(candidate, obj.State)
+                obj.refreshView("No change");
+                return
+            end
+            [candidate, notes] = obj.complete(candidate, kind);
+            if ~isempty(notes)
+                action = action + " · " + strjoin(notes, "; ");
+            end
+            obj.transact(action, candidate);
+            if candidate.Waiting
+                obj.setStatus(action + ". " + candidate.Problem);
+            elseif candidate.Problem ~= ""
+                obj.setStatus("No plan yet: " + candidate.Problem, "error");
+            end
+        end
+
+        function [state, notes] = complete(obj, state, kind)
+            % Schema, suggestion and plan for the decisions in STATE, or the
+            % reason why there is no plan. An error leaves everything as it is.
+            notes = strings(1, 0);
+            if kind == "factors"
+                [state, notes] = dropLost(state, obj.State);
+            end
+            if ~isempty(obj.State) && obj.State.Given
+                notes(end+1) = "a new plan in place of the one you opened";
+            end
+            [state, problem] = obj.prepare(state);
+            if isempty(problem)
+                cost = searchCost(state);
+                if cost > obj.SearchBudget
+                    state.Waiting = true;
+                    state.Problem = "Press Search (R) to make this plan; the search takes several seconds or more.";
+                else
+                    limit = obj.limitFcn(state.Schema, state.Constraint, state.ScriptLimit);
+                    try
+                        plan = makePlan(state.Schema, state.Options, limit, limitText(state), []);
+                    catch problem
+                        mustBeOurs(problem);
+                    end
+                end
+            end
+            if ~isempty(problem)
+                hasPlan = ~isempty(obj.State) && ~isempty(obj.State.Plan);
+                if kind == "design" && hasPlan
+                    rethrow(problem);
+                end
+                state.Problem = oneLine(problem.message);
+            elseif ~state.Waiting
+                state = obj.withPlan(state, plan);
+                return
+            end
+            state.Shown = shownFactors(state.Shown, state.Schema, obj.State);
+            state.Responses.Values = NaN(0, numel(state.Responses.Names));
+        end
+
+        function state = withPlan(obj, state, plan)
+            state.Plan = plan;
+            state.Problem = "";
+            state.Waiting = false;
+            state.Shown = shownFactors(state.Shown, state.Schema, obj.State);
+            state.Responses.Values = NaN(height(plan.PhysicalRuns), numel(state.Responses.Names));
+            state.Responses.File = "";
+            state.Responses.Note = "";
+        end
+
+        function [state, problem] = prepare(obj, state)
+            % The schema, the suggestion and the options of design, without the
+            % plan; PROBLEM is the exception that says what is in the way.
+            state.Given = false;
+            state.Waiting = false;
+            state.Problem = "";
+            [state.Schema, state.Suggestion, state.Options, state.Plan] = deal([]);
+            problem = [];
+            try
+                state.Schema = schemaOf(state.Factors);
+                limit = obj.limitFcn(state.Schema, state.Constraint, state.ScriptLimit);
+                given = suggestArguments(state);
+                if ~isempty(limit)
+                    given.ConstraintFcn = limit;
+                end
+                given = namedargs2cell(given);
+                suggestion = patworks.doe.suggestDesign(state.Schema, given{:});
+            catch problem
+                mustBeOurs(problem);
+                return
+            end
+            if isfield(suggestion.Options, 'ConstraintFcn')
+                suggestion.Options.ConstraintFcn = limitText(state);
+            end
+            state.Suggestion = suggestion;
+            state.Options = designOptions(suggestion.Options, state);
+        end
+
+        function [limit, missing] = limitFcn(obj, schema, conditions, script)
+            % The constraint function for typed conditions, or the one of the
+            % plan that was passed; [] without a limit. MISSING: it belongs to
+            % a plan this window was not opened with. The function returned
+            % then raises an error, so that the limit is never lost silently.
+            limit = [];
+            missing = false;
+            if ~isempty(conditions)
+                limit = patworks.doe.linearConstraint(schema, conditions);
+            elseif script ~= ""
+                limit = obj.ScriptFcn;
+                missing = isempty(limit) || script ~= obj.ScriptText;
+                if missing
+                    limit = @missingLimit;
+                end
+            end
+        end
+
+        function plan = fullPlan(obj, plan, conditions, script)
+            % The plan with its constraint function in place of the text.
+            if ~isempty(plan) && isfield(plan, 'Region') && ~isempty(plan.Region.ConstraintFcn)
+                plan.Region.ConstraintFcn = obj.limitFcn(plan.Schema, conditions, script);
+            end
+        end
+
+        function numbers = numbersOf(obj, plan, conditions, script, assumed)
+            % Precision and power of a plan at the assumed numbers.
+            sd = assumed.ResidualSD;
+            effect = effectSize(assumed);
+            for known = {obj.Numbers.This, obj.Numbers.Held}
+                numbers = known{1};
+                if ~isempty(numbers) && numbers.SD == sd && numbers.Effect == effect && ...
+                        isequaln(numbers.Plan, plan)
+                    return
+                end
+            end
+            numbers = struct('Plan', plan, 'SD', sd, 'Effect', effect, 'Precision', [], 'Power', [], ...
+                'PrecisionNote', "", 'PowerNote', "");
+            [~, missing] = obj.limitFcn(plan.Schema, conditions, script);
+            plan = obj.fullPlan(plan, conditions, script);
+            quiet = silence(); %#ok<NASGU>
+            if missing
+                numbers.PrecisionNote = "The limit of this plan is not available here.";
+            else
+                try
+                    numbers.Precision = patworks.doe.predictionError(plan, ResidualSD=sd);
+                catch problem
+                    mustBeOurs(problem);
+                    numbers.PrecisionNote = oneLine(problem.message);
+                end
+            end
+            try
+                numbers.Power = patworks.doe.designPower(plan, EffectSize=effect, ResidualSD=sd);
+            catch problem
+                mustBeOurs(problem);
+                numbers.PowerNote = oneLine(problem.message);
+            end
+        end
+
+        % ---- what can be done now ----------------------------------------------------
+
+        function requireFree(obj, checkResults)
+            % No search in progress and, unless CHECKRESULTS is false, no
+            % results that belong to the plan.
+            obj.requireWindow();
+            if obj.IsRunning
+                error('patworks:app:Busy', 'A search is running: stop it first (Esc).');
+            end
+            if (nargin < 2 || checkResults) && hasResults(obj.State)
+                error('patworks:app:HasResults', ...
+                    'Results are entered for this plan. Remove them or start a new window.');
+            end
+        end
+
+        function requireEditable(obj)
+            % As requireFree, and new plans can be made: a limit from a script
+            % must be at hand.
+            obj.requireFree();
+            if obj.limitIsMissing()
+                error('patworks:app:NoConstraint', '%s', missingLimitText());
+            end
+        end
+
+        function tf = limitIsMissing(obj)
+            [~, tf] = obj.limitFcn(obj.State.Schema, strings(1, 0), obj.State.ScriptLimit);
+        end
+
+        function stop = onSearchPass(obj, info)
+            % Called by design after each pass of the search.
+            stop = true;
+            if ~isvalid(obj)
+                return
+            end
+            if ~obj.CancelRequested
+                obj.setStatus(sprintf('Search: start %d of %d', info.Start, info.NumStarts));
+            end
+            if ~isempty(obj.ProgressFcn)
+                obj.ProgressFcn(obj, info);
+            end
+            drawnow limitrate;
+            if isvalid(obj)
+                stop = obj.CancelRequested || obj.IsClosed;
+            end
+        end
+
+        function endRun(obj)
+            if isvalid(obj)
+                obj.IsRunning = false;
+                obj.CancelRequested = false;
+                if obj.hasWindow()
+                    obj.syncSearchButton();
+                end
+            end
+        end
+
+        function moreRuns(obj, offset)
+            % Left and right: only where the number of runs is free.
+            suggestion = obj.State.Suggestion;
+            if isempty(suggestion) || ~sizeIsFree(suggestion.Family)
+                return
+            end
+            count = suggestion.NumRuns;
+            if obj.State.Given
+                count = height(obj.State.Plan.PhysicalRuns);
+            end
+            obj.setDesign(NumRuns=count + offset);
+        end
+
+        function showNextFactors(obj)
+            if isempty(obj.State.Schema)
+                return
+            end
+            views = factorViews(obj.State.Schema);
+            at = find(cellfun(@(v) isequal(v, obj.State.Shown), views), 1);
+            if isempty(at)
+                at = 0;
+            end
+            obj.showFactors(views{mod(at, numel(views)) + 1});
+        end
+
+        function selectFactor(obj, name)
+            obj.SelectedFactor = name;
+            obj.refreshView("Selected " + name, 0, obj.SelectBudgetMs);
+        end
+
+        function k = factorIndex(obj, name)
+            names = factorNames(obj.State.Factors);
+            k = find(names == string(name), 1);
+            if isempty(k)
+                error('patworks:app:Factor', '%s is not one of the factors (%s).', string(name), ...
+                    strjoin(names, ", "));
+            end
+        end
+
+        function [name, note] = validName(obj, text, taken)
+            % A MATLAB name for the text, not in use yet, and what was changed.
+            text = strip(string(text));
+            if text == ""
+                error('patworks:app:Factor', 'Give the factor a name.');
+            end
+            name = string(matlab.lang.makeValidName(text));
+            note = "";
+            if name ~= text
+                note = " (""" + text + """ as a MATLAB name)";
+            end
+            reserved = ["RunID", "Block", "WholePlot", "StandardOrder", "RunOrder", "RunType", ...
+                "ReplicateGroup", "ReplicateIndex"];
+            if ismember(name, reserved)
+                error('patworks:app:Factor', '%s is a column of the run sheet; choose another name.', name);
+            elseif ismember(name, taken)
+                error('patworks:app:Factor', 'There is already a factor %s.', name);
+            elseif ismember(name, obj.State.Responses.Names)
+                error('patworks:app:Factor', '%s is already the name of a response.', name);
+            end
+        end
+
+        % ---- code ----------------------------------------------------------------------
+
+        function lines = scriptLines(obj)
+            state = obj.State;
+            held = state.Held;
+            lines = "% Experiment planned in patworks.app.Experiment";
+            if obj.InputKind == "example"
+                lines(end+1) = "% It was opened with example factors: replace them with your own";
+            end
+
+            % The plan that was passed, when something still comes from it.
+            source = "";
+            heldGiven = ~isempty(held) && (held.Recipe.Given || held.Recipe.ScriptLimit ~= "");
+            if state.Given || state.ScriptLimit ~= "" || heldGiven
+                source = obj.VariableName;
+                lines(end+1) = "% " + source + ": the plan the window was opened with";
+                if ~(state.Given && source == "plan")
+                    [source, lines] = patworks.app.internal.scriptName(source, lines, ["factors", ...
+                        "allowed", "suggestion", "plan", "runSheet", "precision", "power", "heldFactors", ...
+                        "heldPlan", "heldPrecision", "heldPower", "results", "responseUnits"]);
+                end
+            end
+
+            % Factors, limits and the suggestion.
+            if state.Given
+                if source ~= "plan"
+                    lines(end+1) = "plan = " + source + ";";
+                end
+                lines(end+1) = "factors = plan.Schema;";
+            elseif ~isempty(state.Schema)
+                lines = [lines, factorCode("factors", state.Schema)];
+            end
+            limit = "";
+            if ~isempty(state.Constraint) && ~isempty(state.Suggestion)
+                limit = "allowed";
+                lines(end+1) = "allowed = " + constraintCode("factors", state.Constraint) + ";";
+            elseif state.ScriptLimit ~= ""
+                limit = source + ".Region.ConstraintFcn";
+            end
+            if ~isempty(state.Suggestion)
+                given = suggestArguments(state);
+                if limit ~= ""
+                    given.ConstraintFcn = "";
+                end
+                lines = [lines, callCode("suggestion = patworks.doe.suggestDesign(", ...
+                    ["factors", argumentCode(given, limit)], ");")];
+            elseif state.Given
+                lines(end+1) = "suggestion = [];";
+            end
+
+            % The plan and what it can show.
+            if ~isempty(state.Plan)
+                if ~state.Given
+                    lines = [lines, designCode("plan", "factors", state.Options, limit)];
+                end
+                lines = [lines, "runSheet = patworks.doe.planRunSheet(plan);", ...
+                    numbersCode("precision", "power", "plan", obj.Numbers.This, state)];
+            end
+            if ~isempty(held)
+                lines = [lines, "", "% The plan held to compare with", ...
+                    obj.heldCode(held, source, limit)];
+            end
+            if hasResults(state)
+                lines = [lines, "", resultCode(state)];
+            end
+            if ~isempty(state.Plan)
+                lines(end+1) = "responseUnits = " + stringRow(state.Responses.Units) + ";";
+            else
+                lines(end+1) = "% No plan yet: " + oneLine(state.Problem);
+            end
+        end
+
+        function lines = heldCode(obj, held, source, limit)
+            recipe = held.Recipe;
+            state = obj.State;
+            lines = strings(1, 0);
+            if recipe.Given
+                lines(end+1) = "heldPlan = " + source + ";";
+            else
+                factors = "factors";
+                if ~isequaln(held.Plan.Schema, state.Schema)
+                    factors = "heldFactors";
+                    lines = [lines, factorCode(factors, held.Plan.Schema)];
+                end
+                if recipe.ScriptLimit ~= ""
+                    limit = source + ".Region.ConstraintFcn";
+                elseif isempty(recipe.Constraint)
+                    limit = "";
+                elseif ~(limit == "allowed" && factors == "factors" && ...
+                        isequal(recipe.Constraint, state.Constraint))
+                    limit = constraintCode(factors, recipe.Constraint);
+                end
+                lines = [lines, designCode("heldPlan", factors, recipe.Options, limit)];
+            end
+            lines = [lines, numbersCode("heldPrecision", "heldPower", "heldPlan", obj.Numbers.Held, state)];
+        end
+
+        % ---- side bar --------------------------------------------------------------------
+
+        function buildControls(obj)
+            T = patworks.app.internal.AppTheme;
+            side = obj.Layout.Sidebar;
+            side.ColumnWidth = {'1x'};
+            side.RowSpacing = T.Spacing / 2;
+            side.Scrollable = 'on';
+            obj.UI.Primary = findall(obj.Figure, 'Tag', 'Primary');
+
+            obj.UI.Summary = uilabel(side, 'Text', '', 'FontColor', T.MutedText, 'Tag', 'Summary');
+            obj.addSide(obj.UI.Summary, T.RowHeight, "");
+            row = obj.sideRow({'1x', '1x', '1x'}, "");
+            pages = ["factors", "plan", "results"];
+            texts = ["Factors", "Plan", "Results"];
+            obj.UI.Pages = gobjects(1, 3);
+            for k = 1:3
+                obj.UI.Pages(k) = uibutton(row, 'Text', texts(k), 'Tag', char("Page:" + pages(k)), ...
+                    'Tooltip', sprintf('Show the page %s (%d)', texts(k), k), ...
+                    'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.showPage(pages(k))));
+            end
+            obj.buildFactorsPage();
+            obj.buildPlanPage();
+            obj.buildResultsPage();
+            obj.layoutSidebar();
+            obj.buildPlots();
+        end
+
+        function buildFactorsPage(obj)
+            T = patworks.app.internal.AppTheme;
+            side = obj.Layout.Sidebar;
+            obj.UI.FactorTable = uitable(side, 'Tag', 'FactorTable', 'RowName', {}, ...
+                'SelectionType', 'row', 'Multiselect', 'off', 'FontSize', T.StatusFontSize, ...
+                'ColumnName', {'Factor', 'Range or labels', 'Unit', 'Hard'}, ...
+                'ColumnWidth', {'1x', 112, 46, 46}, ...
+                'Tooltip', 'Tap a factor to change it in the fields below', ...
+                'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onFactorPicked(event)));
+            obj.addSide(obj.UI.FactorTable, 156, "factors");
+            row = obj.sideRow({'1x', '1x'}, "factors");
+            obj.UI.AddFactor = uibutton(row, 'Text', 'Add a factor', 'Tag', 'AddFactor', ...
+                'Tooltip', 'Add a factor; name it and give its range below', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onAddPressed()));
+            obj.UI.RemoveFactor = uibutton(row, 'Text', 'Remove', 'Tag', 'RemoveFactor', ...
+                'Tooltip', 'Remove the selected factor (Delete)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.removeFactor(obj.SelectedFactor)));
+
+            row = obj.sideRow({44, '1x', 104}, "factors");
+            obj.sideLabel(row, 'Name');
+            obj.UI.FactorName = uieditfield(row, 'text', 'Tag', 'FactorName', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, Name=source.Value)));
+            obj.UI.FactorType = uidropdown(row, 'Tag', 'FactorType', ...
+                'Items', {'Number', 'Category', 'Mixture part'}, ...
+                'ItemsData', {'continuous', 'categorical', 'mixture'}, ...
+                'Tooltip', ['Number: any value in a range. Category: named settings. Mixture part: a ' ...
+                'fraction; the parts add up to 1'], ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, Type=source.Value)));
+            row = obj.sideRow({44, '1x', 34, '1x'}, "numeric");
+            obj.sideLabel(row, 'Low');
+            obj.UI.Low = uieditfield(row, 'numeric', 'Tag', 'FactorLow', 'ValueDisplayFormat', '%.6g', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onBoundsEdited()));
+            obj.sideLabel(row, 'High');
+            obj.UI.High = uieditfield(row, 'numeric', 'Tag', 'FactorHigh', 'ValueDisplayFormat', '%.6g', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onBoundsEdited()));
+            row = obj.sideRow({120, '1x'}, "numeric");
+            obj.sideLabel(row, 'Only these settings');
+            obj.UI.Settings = uieditfield(row, 'text', 'Tag', 'FactorSettings', ...
+                'Placeholder', 'optional: 40, 60, 80', ...
+                'Tooltip', 'The only settings the factor can take; leave empty for any value in the range', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, Levels=numberList(source.Value))));
+            row = obj.sideRow({44, '1x'}, "category");
+            obj.sideLabel(row, 'Labels');
+            obj.UI.Labels = uieditfield(row, 'text', 'Tag', 'FactorLabels', 'Placeholder', 'A, B, C', ...
+                'Tooltip', 'The named settings, separated by commas', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, Levels=textList(source.Value))));
+            row = obj.sideRow({44, '1x', 130}, "factors");
+            obj.sideLabel(row, 'Unit');
+            obj.UI.Unit = uieditfield(row, 'text', 'Tag', 'FactorUnit', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, Unit=source.Value)));
+            obj.UI.Hard = uicheckbox(row, 'Text', 'Hard to change', 'Tag', 'FactorHard', 'FontColor', T.Text, ...
+                'Tooltip', 'Costly to change: the plan sets it once per group of runs', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() ...
+                obj.setFactor(obj.SelectedFactor, HardToChange=logical(source.Value))));
+
+            obj.addSide(T.heading(side, 'Limits on combinations (optional)'), T.HeadingHeight, "factors");
+            row = obj.sideRow({'1x'}, "factors");
+            obj.UI.Constraint = uieditfield(row, 'text', 'Tag', 'Constraint', ...
+                'Placeholder', 'Temperature + 10*pH <= 140', ...
+                'Tooltip', 'Sums of numbers and factors with <= or >=; several limits separated by ;', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setConstraint(source.Value)));
+            obj.UI.ConstraintNote = uilabel(side, 'Text', '', 'Tag', 'ConstraintNote', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.MutedText, 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.ConstraintNote, 48, "factors");
+        end
+
+        function buildPlanPage(obj)
+            T = patworks.app.internal.AppTheme;
+            side = obj.Layout.Sidebar;
+            obj.addSide(T.heading(side, 'What do you want to learn?'), T.HeadingHeight, "plan");
+            row = obj.sideRow({'1x', '1x', '1x'}, "plan");
+            goals = ["screen", "predict", "optimize"];
+            texts = ["Screen", "Predict", "Optimize"];
+            tips = ["Which factors matter", "How the response changes over the whole region", ...
+                "Where the response is best"];
+            obj.UI.Goals = gobjects(1, 3);
+            for k = 1:3
+                obj.UI.Goals(k) = uibutton(row, 'Text', texts(k), 'Tag', char("Goal:" + goals(k)), ...
+                    'Tooltip', tips(k), 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.setGoal(goals(k))));
+            end
+            obj.UI.Reason = uilabel(side, 'Text', '', 'Tag', 'Reason', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.MutedText, 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.Reason, 48, "plan");
+
+            row = uigridlayout(side, [1 2], 'RowHeight', {'1x'}, 'ColumnWidth', {'1x', 110}, ...
+                'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Sidebar);
+            obj.addSide(row, T.HeadingHeight, "plan");
+            T.heading(row, 'Design');
+            obj.UI.UseSuggestion = uibutton(row, 'Text', 'Use suggestion', 'Tag', 'UseSuggestion', ...
+                'Tooltip', 'Drop the settings you chose and take the suggested ones', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.useSuggestion()));
+            row = obj.sideRow({52, '1x'}, "plan");
+            obj.sideLabel(row, 'Family');
+            [families, labels] = familyNames();
+            obj.UI.Family = uidropdown(row, 'Tag', 'Family', 'Items', cellstr(labels), ...
+                'ItemsData', cellstr(families), ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(Family=source.Value)));
+            row = obj.sideRow({52, '1x'}, "plan");
+            obj.sideLabel(row, 'Model');
+            obj.UI.Model = uidropdown(row, 'Tag', 'Model', 'Items', cellstr(modelNames("continuous")), ...
+                'Tooltip', ['Assumed: what the response can depend on. Interaction: one factor changes ' ...
+                'the effect of another'], ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(Model=modelOf(source.Value))));
+            row = obj.sideRow({52, '1x', 72, 56}, "plan");
+            obj.sideLabel(row, 'Runs');
+            obj.UI.NumRuns = uispinner(row, 'Tag', 'NumRuns', 'Limits', [1 Inf], 'Step', 1, ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%.0f', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(NumRuns=source.Value)));
+            obj.sideLabel(row, 'Center runs');
+            obj.UI.CenterPoints = obj.wholeField(row, 'CenterPoints', ...
+                'Runs with every factor in the middle; their repeats show the scatter', ...
+                @(value) obj.setDesign(CenterPoints=value));
+            row = obj.sideRow({72, '1x', 48, 56}, "plan");
+            obj.sideLabel(row, 'Repeat plan');
+            obj.UI.Replicates = obj.wholeField(row, 'Replicates', 'How often the whole plan is done', ...
+                @(value) obj.setDesign(Replicates=value));
+            obj.sideLabel(row, 'Blocks');
+            obj.UI.NumBlocks = obj.wholeField(row, 'NumBlocks', ...
+                'Days, lots or operators over which the runs are divided (1: none)', ...
+                @(value) obj.setDesign(NumBlocks=value));
+            row = obj.sideRow({72, '1x', 72, 56}, "planGroups");
+            obj.sideLabel(row, 'Groups');
+            obj.UI.NumWholePlots = obj.wholeField(row, 'NumWholePlots', ...
+                'How often the hard-to-change factors are set', @(value) obj.setDesign(NumWholePlots=value));
+            obj.sideLabel(row, 'Ratio');
+            obj.UI.WholePlotRatio = obj.ratioField(row, 'WholePlotRatio', 'groups', ...
+                @(value) obj.setAssumed(WholePlotVarianceRatio=value));
+            row = obj.sideRow({72, '1x', 72, 56}, "planBlocks");
+            obj.sideLabel(row, 'Block kind');
+            obj.UI.BlockEffects = uidropdown(row, 'Tag', 'BlockEffects', ...
+                'Items', {'just these', 'a sample'}, 'ItemsData', {'fixed', 'random'}, ...
+                'Tooltip', ['Just these: you want results for these blocks. A sample: they stand for all ' ...
+                'days or lots to come'], ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(BlockEffects=source.Value)));
+            obj.UI.BlockRatioLabel = obj.sideLabel(row, 'Ratio');
+            obj.UI.BlockRatio = obj.ratioField(row, 'BlockRatio', 'blocks', ...
+                @(value) obj.setAssumed(BlockVarianceRatio=value));
+            row = obj.sideRow({72, '1x'}, "planGenerators");
+            obj.sideLabel(row, 'Generators');
+            obj.UI.Generators = uieditfield(row, 'text', 'Tag', 'Generators', ...
+                'Tooltip', ['How the added factors of a fraction are built from the first ones; empty: ' ...
+                'the standard fraction'], ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(Generators=source.Value)));
+            row = obj.sideRow({'1x', 32, 60, 38, 46}, "plan");
+            obj.UI.Search = uibutton(row, 'Text', 'Search', 'Tag', 'Search', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onSearchPressed()));
+            obj.sideLabel(row, 'Seed');
+            obj.UI.Seed = obj.wholeField(row, 'Seed', ...
+                'Fixes the random order of the runs and the search: the same seed gives the same plan', ...
+                @(value) obj.setDesign(Seed=value));
+            obj.sideLabel(row, 'Starts');
+            obj.UI.NumStarts = obj.wholeField(row, 'NumStarts', ...
+                'Random starts of the search: more is slower and finds the best plan more surely', ...
+                @(value) obj.setDesign(NumStarts=value));
+
+            obj.addSide(T.heading(side, 'Assumed (you decide)'), T.HeadingHeight, "plan");
+            row = obj.sideRow({120, '1x', 104}, "plan");
+            obj.sideLabel(row, 'Effect worth finding');
+            obj.UI.EffectSize = uieditfield(row, 'numeric', 'Tag', 'EffectSize', 'Limits', [0 Inf], ...
+                'ValueDisplayFormat', '%.6g', ...
+                'Tooltip', 'The change of the response between low and high that you do not want to miss', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setAssumed(EffectSize=source.Value)));
+            obj.UI.EffectUnit = uidropdown(row, 'Tag', 'EffectUnit', 'Items', {'× scatter', 'response unit'}, ...
+                'ItemsData', {'scatter', 'response'}, ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setAssumed(Unit=source.Value)));
+            row = obj.sideRow({120, '1x', 104}, "plan");
+            obj.sideLabel(row, 'Scatter of one run');
+            obj.UI.ResidualSD = uieditfield(row, 'numeric', 'Tag', 'ResidualSD', 'Limits', [0 Inf], ...
+                'ValueDisplayFormat', '%.6g', ...
+                'Tooltip', 'Standard deviation of repeated runs. Leave 1 to judge everything in units of the scatter', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setAssumed(ResidualSD=source.Value)));
+            obj.UI.ScatterUnit = obj.sideLabel(row, '');
+
+            obj.addSide(T.heading(side, 'Compare'), T.HeadingHeight, "plan");
+            row = obj.sideRow({'1x', '1x'}, "plan");
+            obj.UI.Hold = uibutton(row, 'Text', 'Hold this plan', 'Tag', 'HoldPlan', ...
+                'Tooltip', 'Keep this plan in gray and compare the next ones with it (H)', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.holdPlan()));
+            obj.UI.Release = uibutton(row, 'Text', 'Release', 'Tag', 'ReleasePlan', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.releasePlan()));
+        end
+
+        function buildResultsPage(obj)
+            T = patworks.app.internal.AppTheme;
+            side = obj.Layout.Sidebar;
+            obj.addSide(T.heading(side, 'What is measured'), T.HeadingHeight, "results");
+            row = obj.sideRow({72, '1x'}, "results");
+            obj.sideLabel(row, 'Responses');
+            obj.UI.ResponseNames = uieditfield(row, 'text', 'Tag', 'ResponseNames', ...
+                'Placeholder', 'Yield, Impurity', 'Tooltip', 'Names separated by commas', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onResponsesEdited()));
+            row = obj.sideRow({72, '1x'}, "results");
+            obj.sideLabel(row, 'Units');
+            obj.UI.ResponseUnits = uieditfield(row, 'text', 'Tag', 'ResponseUnits', 'Placeholder', '%, %', ...
+                'Tooltip', 'One unit per response, separated by commas', ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.onResponsesEdited()));
+            obj.addSide(T.heading(side, 'Run sheet as a file'), T.HeadingHeight, "results");
+            row = obj.sideRow({'1x', '1x'}, "results");
+            obj.UI.Save = uibutton(row, 'Text', 'Save run sheet…', 'Tag', 'SaveRunSheet', ...
+                'Tooltip', 'Write a .csv file with empty columns for the results', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.saveFromDialog()));
+            obj.UI.Read = uibutton(row, 'Text', 'Read results…', 'Tag', 'ReadResults', ...
+                'Tooltip', ['Read a filled run sheet; rows are matched by RunID. In MATLAB Online upload ' ...
+                'it to MATLAB Drive first'], ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.readFromDialog()));
+            obj.addSide(T.heading(side, 'Type one result'), T.HeadingHeight, "results");
+            row = obj.sideRow({104, '1x', 72}, "results");
+            obj.UI.EntryRun = uidropdown(row, 'Tag', 'EntryRun', 'Items', {'-'}, ...
+                'Tooltip', 'The run, in the order to run', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onEntryRun(source.Value)));
+            obj.UI.EntryResponse = uidropdown(row, 'Tag', 'EntryResponse', 'Items', {'-'}, ...
+                'ValueChangedFcn', @(~, ~) obj.guarded(@() obj.syncEntry()));
+            obj.UI.EntryValue = uieditfield(row, 'text', 'Tag', 'EntryValue', 'Placeholder', 'value', ...
+                'Tooltip', 'The result; the next run without a result comes up', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onEntryValue(source.Value)));
+            obj.UI.Count = uilabel(side, 'Text', '', 'Tag', 'ResultCount', 'FontColor', T.Text);
+            obj.addSide(obj.UI.Count, T.RowHeight, "results");
+            row = obj.sideRow({'1x', 110}, "results");
+            obj.UI.Analyse = uibutton(row, 'Text', 'Analyze results', 'Tag', 'Analyse', ...
+                'Tooltip', 'Open the plan and its results in the Response surface window', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.analyse()));
+            obj.UI.ClearResults = uibutton(row, 'Text', 'Remove results', 'Tag', 'ClearResults', ...
+                'Tooltip', 'Remove every result, so that the plan can change again', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.clearResults()));
+            obj.UI.ResultNote = uilabel(side, 'Text', '', 'Tag', 'ResultNote', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.MutedText, 'VerticalAlignment', 'top');
+            obj.addSide(obj.UI.ResultNote, 64, "results");
+        end
+
+        function row = sideRow(obj, widths, shown)
+            % A row of controls in the side bar, on the page SHOWN ("" for all).
+            T = patworks.app.internal.AppTheme;
+            row = uigridlayout(obj.Layout.Sidebar, [1 numel(widths)], 'RowHeight', {'1x'}, ...
+                'ColumnWidth', widths, 'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, ...
+                'BackgroundColor', T.Sidebar);
+            obj.addSide(row, T.RowHeight, shown);
+        end
+
+        function label = sideLabel(~, row, text)
+            T = patworks.app.internal.AppTheme;
+            label = uilabel(row, 'Text', text, 'FontColor', T.Text);
+        end
+
+        function field = wholeField(obj, row, tag, tip, action)
+            % A field for a whole number; ACTION gets its value.
+            field = uieditfield(row, 'numeric', 'Tag', tag, 'Limits', [0 Inf], ...
+                'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%.0f', 'Tooltip', tip, ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() action(source.Value)));
+        end
+
+        function field = ratioField(obj, row, tag, what, action)
+            tip = sprintf(['Assumed: variance between %s divided by the variance between runs. 4 means ' ...
+                'that the scatter between %s is twice the scatter of a run'], what, what);
+            field = uieditfield(row, 'numeric', 'Tag', tag, 'Limits', [0 Inf], ...
+                'ValueDisplayFormat', '%.4g', 'Tooltip', tip, ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() action(source.Value)));
+        end
+
+        function addSide(obj, handle, height, shown)
+            % A side bar row: always there (SHOWN "") or only on a page.
+            obj.Side(end+1) = struct('Handle', handle, 'Height', height, 'Shown', string(shown));
+        end
+
+        function shown = sidebarShown(obj)
+            % Which rows belong to the page and to the settings in force.
+            state = obj.State;
+            onFactors = obj.Page == "factors";
+            onPlan = obj.Page == "plan";
+            category = false;
+            k = find(factorNames(state.Factors) == obj.SelectedFactor, 1);
+            if ~isempty(k)
+                category = state.Factors(k).Type == "categorical";
+            end
+            family = settingsInForce(state).Family;
+            shown = struct('factors', onFactors, 'numeric', onFactors && ~category, ...
+                'category', onFactors && category, 'plan', onPlan, ...
+                'planGroups', onPlan && ~isempty(state.Hard), ...
+                'planBlocks', onPlan && state.Settings.NumBlocks > 1, ...
+                'planGenerators', onPlan && family == "fractional-factorial", ...
+                'results', obj.Page == "results");
+        end
+
+        function layoutSidebar(obj)
+            % The rows shown first, in order, then the row that takes the rest
+            % of the height, then the hidden rows at height 0 (a hidden row
+            % between two shown ones would leave a gap).
+            shown = obj.sidebarShown();
+            side = obj.Layout.Sidebar;
+            count = numel(obj.Side);
+            on = true(1, count);
+            for k = 1:count
+                if obj.Side(k).Shown ~= ""
+                    on(k) = shown.(obj.Side(k).Shown);
+                end
+            end
+            order = [find(on), find(~on)];
+            visibleCount = nnz(on);
+            heights = [{obj.Side(on).Height}, {'1x'}, repmat({0}, 1, count - visibleCount)];
+            if ~isequal(side.RowHeight, heights)
+                side.RowHeight = heights;
+            end
+            for r = 1:count
+                place = r + (r > visibleCount);
+                handle = obj.Side(order(r)).Handle;
+                if handle.Layout.Row ~= place
+                    handle.Layout.Row = place;
+                end
+                visible = matlab.lang.OnOffSwitchState(on(order(r)));
+                if handle.Visible ~= visible
+                    handle.Visible = visible;
+                end
+            end
+        end
+
+        function syncSidebar(obj)
+            % Every control from the state.
+            T = patworks.app.internal.AppTheme;
+            state = obj.State;
+            names = factorNames(state.Factors);
+            obj.SelectedFactor = firstOf(obj.SelectedFactor, names);
+            text = countText(numel(names), "factor") + " · no plan yet";
+            if ~isempty(state.Plan)
+                text = countText(numel(names), "factor") + " · " + planLabel(state.Plan);
+            end
+            if obj.InputKind == "example" && isequaln(state.Factors, obj.InputFactors)
+                text = "Example: " + text;
+            end
+            put(obj.UI.Summary, 'Text', char(text));
+            put(obj.UI.Summary, 'Tooltip', char(text));
+            put(obj.UI.Primary, 'Enable', onOff(~isempty(state.Plan)));
+            pages = ["factors", "plan", "results"];
+            for k = 1:3
+                markButton(obj.UI.Pages(k), pages(k) == obj.Page);
+            end
+            switch obj.Page
+                case "factors"
+                    obj.syncFactorsPage(T);
+                case "plan"
+                    obj.syncPlanPage(T);
+                otherwise
+                    obj.syncResultsPage();
+            end
+            obj.layoutSidebar();
+        end
+
+        function syncFactorsPage(obj, T)
+            state = obj.State;
+            count = numel(state.Factors);
+            names = factorNames(state.Factors);
+            cells = cell(count, 4);
+            for k = 1:count
+                factor = state.Factors(k);
+                hard = '';
+                if ismember(factor.Name, state.Hard)
+                    hard = 'yes';
+                end
+                cells(k, :) = {char(factor.Name), char(rangeText(factor, false)), char(factor.Unit), hard};
+            end
+            list = obj.UI.FactorTable;
+            if size(list.Data, 1) ~= count
+                put(list, 'Selection', []);         % its row may be gone
+            end
+            put(list, 'Data', cells);
+            row = find(names == obj.SelectedFactor, 1);
+            if isempty(row)
+                put(list, 'Selection', []);
+            else
+                put(list, 'Selection', row);
+            end
+            controls = [obj.UI.FactorName, obj.UI.Unit];
+            for control = controls
+                put(control, 'Enable', onOff(~isempty(row)));
+            end
+            put(obj.UI.RemoveFactor, 'Enable', onOff(~isempty(row)));
+            put(obj.UI.FactorType, 'Enable', onOff(~isempty(row)));
+            put(obj.UI.Hard, 'Enable', onOff(~isempty(row)));
+            put(obj.UI.Low, 'Enable', onOff(~isempty(row)));
+            put(obj.UI.High, 'Enable', onOff(~isempty(row)));
+            put(obj.UI.Settings, 'Enable', onOff(~isempty(row)));
+            if ~isempty(row)
+                factor = state.Factors(row);
+                put(obj.UI.FactorName, 'Value', char(factor.Name));
+                put(obj.UI.FactorType, 'Value', char(factor.Type));
+                put(obj.UI.Low, 'Value', factor.Low);
+                put(obj.UI.High, 'Value', factor.High);
+                put(obj.UI.Settings, 'Value', char(strjoin(numbersAsText(factor.Settings), ", ")));
+                put(obj.UI.Labels, 'Value', char(strjoin(factor.Labels, ", ")));
+                put(obj.UI.Unit, 'Value', char(factor.Unit));
+                put(obj.UI.Hard, 'Value', ismember(factor.Name, state.Hard));
+            end
+            put(obj.UI.Constraint, 'Value', char(strjoin(state.Constraint, "; ")));
+            note = "Runs outside the limits are not planned. Separate several limits by ;";
+            color = T.MutedText;
+            if obj.limitIsMissing()
+                note = missingLimitText();
+                color = T.Error;
+            elseif state.ScriptLimit ~= ""
+                note = "Set in your script: " + state.ScriptLimit + ". New plans keep it until you type a limit.";
+            end
+            put(obj.UI.ConstraintNote, 'Text', char(note));
+            put(obj.UI.ConstraintNote, 'Tooltip', char(note));
+            put(obj.UI.ConstraintNote, 'FontColor', color);
+        end
+
+        function syncPlanPage(obj, T)
+            state = obj.State;
+            goals = ["screen", "predict", "optimize"];
+            for k = 1:3
+                markButton(obj.UI.Goals(k), goals(k) == state.Goal);
+            end
+            reason = "";
+            if state.Given
+                reason = "This is the plan you opened. The first change of a setting makes a new plan.";
+            elseif ~isempty(state.Suggestion)
+                reason = state.Suggestion.Reason;
+            end
+            color = T.MutedText;
+            if state.Problem ~= ""
+                reason = state.Problem;
+                if ~state.Waiting
+                    color = T.Error;
+                end
+            end
+            put(obj.UI.Reason, 'Text', char(reason));
+            put(obj.UI.Reason, 'Tooltip', char(reason));
+            put(obj.UI.Reason, 'FontColor', color);
+            put(obj.UI.UseSuggestion, 'Enable', onOff(~isempty(fieldnames(state.Chosen)) || state.Given));
+
+            now = settingsInForce(state);
+            suggested = obj.syncFamilyMenu(now.Family);
+            obj.syncModelMenu(now, suggested);
+            free = now.Family == "" || sizeIsFree(now.Family);
+            put(obj.UI.NumRuns, 'Value', max(1, now.NumRuns));
+            put(obj.UI.NumRuns, 'Enable', onOff(free));
+            tip = "Number of runs, center runs included (← → one fewer or more)";
+            if ~free
+                tip = "The size of this family follows from the factors; choose an optimal plan to set the runs";
+            end
+            put(obj.UI.NumRuns, 'Tooltip', char(tip));
+            put(obj.UI.CenterPoints, 'Value', now.CenterPoints);
+            put(obj.UI.Replicates, 'Value', now.Replicates);
+            put(obj.UI.NumBlocks, 'Value', state.Settings.NumBlocks);
+            put(obj.UI.NumWholePlots, 'Value', now.NumWholePlots);
+            put(obj.UI.WholePlotRatio, 'Value', state.Assumed.WholePlotVarianceRatio);
+            put(obj.UI.BlockEffects, 'Value', char(state.Settings.BlockEffects));
+            sampled = state.Settings.BlockEffects == "random";
+            put(obj.UI.BlockRatio, 'Value', state.Assumed.BlockVarianceRatio);
+            put(obj.UI.BlockRatio, 'Visible', onOff(sampled));
+            put(obj.UI.BlockRatioLabel, 'Visible', onOff(sampled));
+            put(obj.UI.Generators, 'Value', char(now.Generators));
+            put(obj.UI.Seed, 'Value', state.Settings.Seed);
+            put(obj.UI.NumStarts, 'Value', state.Settings.NumStarts);
+            obj.syncSearchButton();
+            put(obj.UI.EffectSize, 'Value', state.Assumed.EffectSize);
+            put(obj.UI.EffectUnit, 'Value', char(state.Assumed.EffectUnit));
+            put(obj.UI.ResidualSD, 'Value', state.Assumed.ResidualSD);
+            put(obj.UI.ScatterUnit, 'Text', char(responseUnit(state)));
+            put(obj.UI.Hold, 'Enable', onOff(~isempty(state.Plan)));
+            put(obj.UI.Release, 'Enable', onOff(~isempty(state.Held)));
+            tip = "No plan is held";
+            if ~isempty(state.Held)
+                tip = "Compare no longer with the held plan (" + state.Held.Label + ")";
+            end
+            put(obj.UI.Release, 'Tooltip', char(tip));
+        end
+
+        function suggested = syncFamilyMenu(obj, family)
+            % The families with what fits the factors, and the suggested one.
+            % Kept until something changes that the table depends on.
+            state = obj.State;
+            bare = state;
+            bare.Chosen = struct();
+            key = {state.Factors, state.Constraint, state.ScriptLimit, state.Hard, state.Goal, ...
+                state.Settings.NumBlocks, state.Settings.BlockEffects};
+            if ~isequaln(key, obj.Menu.Key)
+                menu = struct('Key', {key}, 'Families', [], 'Suggested', "", 'Model', "");
+                if ~isempty(state.Schema) && ~obj.limitIsMissing()
+                    try
+                        given = suggestArguments(bare);
+                        limit = obj.limitFcn(state.Schema, state.Constraint, state.ScriptLimit);
+                        if ~isempty(limit)
+                            given.ConstraintFcn = limit;
+                        end
+                        given = namedargs2cell(given);
+                        [suggestion, menu.Families] = patworks.doe.suggestDesign(state.Schema, given{:});
+                        menu.Suggested = suggestion.Family;
+                        menu.Model = suggestion.Model;
+                    catch problem
+                        mustBeOurs(problem);        % the reason stands above the menu
+                    end
+                end
+                obj.Menu = menu;
+            end
+            menu = obj.Menu;
+            [families, labels] = familyNames();
+            tips = strings(1, 0);
+            for k = 2:numel(families)
+                if ~isempty(menu.Families)
+                    row = find(menu.Families.Family == families(k), 1);
+                    if ~menu.Families.Available(row)
+                        labels(k) = labels(k) + " (not for these factors)";
+                    end
+                    if ~menu.Families.Available(row) || families(k) == family
+                        tips(end+1) = familyLabel(families(k)) + ": " + menu.Families.Reason(row); %#ok<AGROW>
+                    end
+                end
+                if families(k) == menu.Suggested
+                    labels(k) = labels(k) + " (suggested)";
+                end
+            end
+            put(obj.UI.Family, 'Items', cellstr(labels));
+            if family == ""
+                family = families(1);
+            end
+            put(obj.UI.Family, 'Value', char(family));
+            put(obj.UI.Family, 'Tooltip', char(strjoin(tips, newline)));
+            suggested = "";
+            if menu.Suggested == family
+                suggested = menu.Model;
+            end
+        end
+
+        function syncModelMenu(obj, now, suggested)
+            kind = "continuous";
+            if any(arrayfun(@(f) f.Type == "mixture", obj.State.Factors))
+                kind = "mixture";
+            end
+            labels = modelNames(kind, now.Model);
+            value = modelLabel(now.Model);
+            if now.Model ~= "" && now.Model == suggested
+                labels(labels == value) = value + " (suggested)";
+                value = value + " (suggested)";
+            end
+            % The items first: the value must be one of them.
+            menu = obj.UI.Model;
+            if ~isequal(menu.Items, cellstr(labels))
+                menu.Items = cellstr(labels);
+            end
+            put(menu, 'Value', char(value));
+        end
+
+        function syncSearchButton(obj)
+            T = patworks.app.internal.AppTheme;
+            button = obj.UI.Search;
+            if obj.IsRunning
+                set(button, 'Text', 'Stop', 'Enable', 'on', 'BackgroundColor', plainButton(), ...
+                    'FontColor', T.Error, 'Tooltip', 'Stop the search; the plan stays as it was (Esc)');
+            else
+                family = settingsInForce(obj.State).Family;
+                markButton(button, obj.State.Waiting);
+                put(button, 'Text', 'Search');
+                put(button, 'Enable', onOff(isSearched(family)));
+                put(button, 'Tooltip', 'Search the runs of an optimal plan (R)');
+            end
+            obj.showRunning(obj.IsRunning);
+        end
+
+        function syncResultsPage(obj)
+            state = obj.State;
+            responses = state.Responses;
+            has = ~isempty(state.Plan);
+            put(obj.UI.ResponseNames, 'Value', char(strjoin(responses.Names, ", ")));
+            put(obj.UI.ResponseUnits, 'Value', char(strjoin(responses.Units, ", ")));
+            put(obj.UI.Save, 'Enable', onOff(has));
+            put(obj.UI.Read, 'Enable', onOff(has));
+            obj.syncEntry();
+            text = "No results yet";
+            if ~has
+                text = "No plan yet";
+            elseif hasResults(state)
+                counts = sum(~isnan(responses.Values), 1);
+                text = sprintf("%d of %d runs have results", max(counts), size(responses.Values, 1));
+                if min(counts) < max(counts)
+                    text = strjoin(responses.Names + " " + counts, ", ") + ...
+                        " of " + size(responses.Values, 1) + " runs";
+                end
+            end
+            put(obj.UI.Count, 'Text', char(text));
+            put(obj.UI.Count, 'Tooltip', char(text));
+            put(obj.UI.ClearResults, 'Enable', onOff(hasResults(state)));
+            label = "Analyze results";
+            tip = "Open the plan and its results in the Response surface window";
+            if ~surfaceWindowExists()
+                label = "Analyze: not in this version";
+                tip = "This version of PATworks has no Response surface window; use " + ...
+                    "patworks.doe.fitResponseSurface with result(app).Plan and result(app).Results";
+            end
+            put(obj.UI.Analyse, 'Text', char(label));
+            put(obj.UI.Analyse, 'Tooltip', char(tip));
+            put(obj.UI.Analyse, 'Enable', onOff(hasResults(state)));
+            note = "Fill the file at the instrument and read it back, or type the results in the run sheet.";
+            if obj.SentAt ~= ""
+                note = "Results sent at " + obj.SentAt + ".";
+                if ~isequaln(obj.SentState, {state.Plan, responses})
+                    note = note + " They changed since: analyze again.";
+                end
+            end
+            if responses.Note ~= ""
+                note = responses.Note;
+            end
+            put(obj.UI.ResultNote, 'Text', char(note));
+            put(obj.UI.ResultNote, 'Tooltip', char(note));
+        end
+
+        function syncEntry(obj)
+            % The run and the response that a typed value belongs to.
+            state = obj.State;
+            runs = "-";
+            if ~isempty(state.Plan)
+                runs = executionOrder(state.Plan);
+            end
+            obj.EntryRun = firstOf(obj.EntryRun, runs);
+            menu = obj.UI.EntryRun;
+            if ~isequal(menu.Items, cellstr(runs))
+                menu.Items = cellstr(runs);
+            end
+            put(menu, 'Value', char(obj.EntryRun));
+            menu = obj.UI.EntryResponse;
+            if ~isequal(menu.Items, cellstr(state.Responses.Names))
+                menu.Items = cellstr(state.Responses.Names);
+            end
+            value = '';
+            if ~isempty(state.Plan)
+                row = find(state.Plan.RunIDs == obj.EntryRun, 1);
+                column = find(state.Responses.Names == string(menu.Value), 1);
+                value = char(shortNumber(state.Responses.Values(row, column), ""));
+            end
+            put(obj.UI.EntryValue, 'Value', value);
+            put(obj.UI.EntryValue, 'Enable', onOff(~isempty(state.Plan)));
+        end
+
+        % ---- what the controls do ------------------------------------------------------------
+
+        function onFactorPicked(obj, event)
+            names = factorNames(obj.State.Factors);
+            if ~isempty(event.Indices) && event.Indices(1, 1) <= numel(names)
+                name = names(event.Indices(1, 1));
+                if name ~= obj.SelectedFactor
+                    obj.selectFactor(name);
+                end
+            end
+        end
+
+        function onAddPressed(obj)
+            taken = [factorNames(obj.State.Factors), obj.State.Responses.Names];
+            number = numel(obj.State.Factors) + 1;
+            while ismember("Factor" + number, taken)
+                number = number + 1;
+            end
+            obj.addFactor("Factor" + number);
+        end
+
+        function onBoundsEdited(obj)
+            % Low and High are typed one after the other: while they do not
+            % make a range the fields keep what was typed.
+            low = obj.UI.Low.Value;
+            high = obj.UI.High.Value;
+            if low >= high
+                obj.setStatus("Low must be below high: type the other end of the range, too.", "error");
+                return
+            end
+            obj.setFactor(obj.SelectedFactor, Bounds=[low high]);
+        end
+
+        function onResponsesEdited(obj)
+            names = textList(obj.UI.ResponseNames.Value);
+            units = strip(reshape(split(string(obj.UI.ResponseUnits.Value), ","), 1, []));
+            units(end+1:numel(names)) = "";
+            obj.setResponses(names, units(1:numel(names)));
+        end
+
+        function onEntryRun(obj, run)
+            obj.EntryRun = string(run);
+            obj.syncEntry();
+        end
+
+        function onEntryValue(obj, text)
+            % Store the value, then offer the next run without one.
+            response = string(obj.UI.EntryResponse.Value);
+            obj.setResult(obj.EntryRun, response, typedNumber(text));
+            state = obj.State;
+            runs = executionOrder(state.Plan);
+            column = find(state.Responses.Names == response, 1);
+            [~, rows] = ismember(runs, state.Plan.RunIDs);
+            open = isnan(state.Responses.Values(rows, column));
+            at = find(runs == obj.EntryRun, 1);
+            next = find(open(at+1:end), 1) + at;
+            if isempty(next)
+                next = find(open, 1);
+            end
+            if ~isempty(next)
+                obj.EntryRun = runs(next);
+                obj.syncEntry();
+            end
+        end
+
+        function onSheetEdited(obj, event)
+            % A result typed in the run sheet.
+            runs = executionOrder(obj.State.Plan);
+            columns = numel(obj.SheetNames) - numel(obj.State.Responses.Names);
+            response = obj.State.Responses.Names(event.Indices(2) - columns);
+            obj.setResult(runs(event.Indices(1)), response, typedNumber(event.NewData));
+        end
+
+        function onSearchPressed(obj)
+            if obj.IsRunning
+                obj.cancelSearch();
+            else
+                obj.searchPlan();
+            end
+        end
+
+        function saveFromDialog(obj)
+            obj.requireDialog("Save run sheet…", "saveRunSheet(app, file)");
+            [file, folder] = uiputfile('*.csv', 'Save the run sheet', 'run-sheet.csv');
+            figure(obj.Figure);
+            if ~isequal(file, 0)
+                obj.saveRunSheet(string(fullfile(folder, file)));
+            end
+        end
+
+        function readFromDialog(obj)
+            obj.requireDialog("Read results…", "readResults(app, file)");
+            [file, folder] = uigetfile({'*.csv;*.txt;*.tsv;*.xlsx;*.xlsm;*.xls', 'Run sheets with results'}, ...
+                'Read the results');
+            figure(obj.Figure);
+            if ~isequal(file, 0)
+                obj.readResults(string(fullfile(folder, file)));
+            end
+        end
+
+        function requireDialog(obj, button, method)
+            % A file dialog waits for an answer: only in a window you can see.
+            if ~(obj.hasWindow() && strcmp(obj.Figure.Visible, 'on'))
+                error('patworks:app:NoDialog', ...
+                    '%s opens a dialog only in a visible window; from code use %s.', button, method);
+            end
+        end
+
+        % ---- plots ---------------------------------------------------------------------------
+
+        function buildPlots(obj)
+            T = patworks.app.internal.AppTheme;
+            area = uigridlayout(obj.Layout.Plots, [3 2], 'RowHeight', {'1x', 44, '1x'}, ...
+                'ColumnWidth', {'1x', '1x'}, 'Padding', [0 0 0 0], 'RowSpacing', T.Spacing, ...
+                'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
+
+            % Where the runs are, with the menu of factors under the plot.
+            cell_ = uigridlayout(area, [2 1], 'RowHeight', {'1x', T.RowHeight}, 'Padding', [0 0 0 0], ...
+                'RowSpacing', 0, 'BackgroundColor', T.Background);
+            place(cell_, 1, 1);
+            ax = obj.newPlot(cell_, "Runs", "Where the runs are");
+            row = uigridlayout(cell_, [1 4], 'RowHeight', {'1x'}, 'ColumnWidth', {'1x', 40, 190, '1x'}, ...
+                'Padding', [0 0 0 0], 'ColumnSpacing', T.Spacing, 'BackgroundColor', T.Background);
+            place(row, 2, 1);
+            label = uilabel(row, 'Text', 'Show', 'FontColor', T.Text, 'HorizontalAlignment', 'right');
+            place(label, 1, 2);
+            obj.UI.Shown = uidropdown(row, 'Tag', 'ShownFactors', 'Items', {'-'}, ...
+                'Tooltip', 'The factors of this plot (T: next)', ...
+                'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onShownPicked(source)));
+            place(obj.UI.Shown, 1, 3);
+            obj.Graphics.Runs = gobjects(1, 0);
+            grid(ax, 'on');
+
+            % How precisely it predicts: two lines and their legend, kept.
+            ax = obj.newPlot(area, "Precision", "How precisely it predicts");
+            place(ax.Parent.Parent, 1, 2);
+            xlabel(ax, 'Share of the region (%)');
+            ylabel(ax, 'Error of a prediction');
+            common = {'HitTest', 'on', 'LineWidth', 2};
+            obj.Graphics.HeldCurve = line(ax, NaN, NaN, 'Color', heldColor(), 'LineStyle', '--', ...
+                'Tag', 'HeldCurve', common{:});
+            obj.Graphics.ThisCurve = line(ax, NaN, NaN, 'Color', T.Accent, 'Tag', 'ThisCurve', common{:});
+            obj.Graphics.Legend = [];
+
+            % The check line.
+            obj.UI.Check = uilabel(area, 'Text', '', 'Tag', 'Check', 'Interpreter', 'html', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize, 'FontColor', T.Text, 'VerticalAlignment', 'center');
+            place(obj.UI.Check, 2, [1 2]);
+
+            % What it can detect.
+            ax = obj.newPlot(area, "Power", "What it can detect");
+            place(ax.Parent.Parent, 3, 1);
+            xlabel(ax, 'Chance of finding the effect (%)');
+            ax.TickLabelInterpreter = 'none';
+            obj.Graphics.Power = gobjects(1, 0);
+
+            % The run sheet.
+            cell_ = uigridlayout(area, [3 1], 'RowHeight', {18, 28, '1x'}, 'Padding', [0 0 0 0], ...
+                'RowSpacing', 0, 'BackgroundColor', T.Background);
+            place(cell_, 3, 2);
+            uilabel(cell_, 'Text', 'Run sheet, in the order to run', 'FontName', T.FontName, ...
+                'FontWeight', 'bold', 'FontSize', T.FontSize, 'FontColor', T.Text, 'Tag', 'SheetTitle');
+            obj.UI.SheetNote = uilabel(cell_, 'Text', '', 'Tag', 'SheetNote', 'WordWrap', 'on', ...
+                'FontSize', T.HeaderFontSize - 1, 'FontColor', T.MutedText, 'VerticalAlignment', 'top');
+            obj.UI.Sheet = uitable(cell_, 'Tag', 'RunSheet', 'RowName', {}, 'FontSize', T.StatusFontSize, ...
+                'Tooltip', 'Type the results in the last columns', ...
+                'CellEditCallback', @(~, event) obj.guarded(@() obj.onSheetEdited(event)));
+        end
+
+        function ax = newPlot(obj, parent, name, title_)
+            % One axes in its own panel, with the header of the app plots and a
+            % text in the middle for a plot that has nothing to show.
+            T = patworks.app.internal.AppTheme;
+            holder = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', T.Background, 'Tag', 'PlotArea');
+            layout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+            ax = nexttile(layout, 1);
+            hold(ax, 'on');
+            patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+            tag = name + "Plot";
+            ax.Tag = char(tag);
+            set(ax.Title, 'String', ' ');
+            set(ax.Subtitle, 'String', ' ');
+            header = patworks.app.internal.TileHeader(ax, Title=title_, Tag=tag, InfoLines=2, ...
+                InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
+            obj.own(header);
+            patworks.app.internal.nativeNavigation(ax);
+            obj.Axes.(name) = ax;
+            obj.Headers.(name) = header;
+            obj.Graphics.(name + "Prompt") = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'Color', T.MutedText, 'Tag', char(name + "Prompt"), 'HandleVisibility', 'off', ...
+                'HitTest', 'off', 'PickableParts', 'none');
+        end
+
+        function prompt(obj, name, words)
+            % The text of a plot without data ("" with data).
+            handle = obj.Graphics.(name + "Prompt");
+            put(handle, 'String', char(words));
+            put(handle, 'Visible', onOff(words ~= ""));
+        end
+
+        function words = emptyWords(obj)
+            % What a plot says while there is no plan.
+            words = "No plan yet";
+            if obj.State.Waiting
+                words = "Press Search (R)";
+            end
+        end
+
+        function onShownPicked(obj, source)
+            views = factorViews(obj.State.Schema);
+            obj.showFactors(views{source.Value});
+        end
+
+        function drawRuns(obj)
+            % Settings of the shown factors: a circle per setting with the
+            % number of its runs.
+            state = obj.State;
+            ax = obj.Axes.Runs;
+            old = obj.Graphics.Runs;
+            delete(old(isgraphics(old)));
+            obj.Graphics.Runs = gobjects(1, 0);
+            schema = state.Schema;
+            menu = obj.UI.Shown;
+            if isempty(schema)
+                if ~isequal(menu.Items, {'-'})
+                    set(menu, 'ItemsData', [], 'Items', {'-'});
+                end
+                menu.Enable = 'off';
+                obj.Headers.Runs.setInfo("");
+                rulers(ax, false);
+                obj.prompt("Runs", obj.emptyWords());
+                return
+            end
+            views = factorViews(schema);
+            labels = cellfun(@(v) char(strjoin(v, " × ")), views, 'UniformOutput', false);
+            if ~isequal(menu.Items, labels)
+                set(menu, 'ItemsData', [], 'Items', labels);
+                menu.ItemsData = 1:numel(views);
+            end
+            menu.Enable = onOff(numel(views) > 1);
+            shown = state.Shown;
+            menu.Value = find(cellfun(@(v) isequal(sort(v), sort(shown)), views), 1);
+            obj.setRunsAxes(ax, schema, shown);
+            info = "";
+            if ~isempty(state.Held) && all(ismember(shown, state.Held.Plan.Schema.Names)) && ...
+                    sameTypes(schema, state.Held.Plan.Schema, shown)
+                [xy, count] = settingsOf(state.Held.Plan, shown);
+                h = scatter(ax, xy(:, 1), xy(:, 2), circleArea(count) + 90, 'MarkerEdgeColor', heldColor(), ...
+                    'MarkerFaceColor', 'none', 'LineWidth', 1.5, 'Tag', 'HeldRuns', 'HitTest', 'off', ...
+                    'PickableParts', 'none');
+                obj.Graphics.Runs(end+1) = h;
+                info = " · gray rings: held plan";
+            end
+            obj.drawLimits(ax, schema, shown);
+            if isempty(state.Plan)
+                obj.Headers.Runs.setInfo("");
+                obj.prompt("Runs", obj.emptyWords());
+                return
+            end
+            obj.prompt("Runs", "");
+            [xy, count, ids, settings] = settingsOf(state.Plan, shown);
+            T = patworks.app.internal.AppTheme;
+            h = scatter(ax, xy(:, 1), xy(:, 2), circleArea(count), T.Accent, 'filled', 'Tag', 'Runs');
+            rows = cell(numel(shown) + 2, 2);
+            for k = 1:numel(shown)
+                rows(k, :) = {char(shown(k)), settings(:, k)};
+            end
+            rows(end-1, :) = {'Runs', string(count)};
+            rows(end, :) = {'Run numbers', ids};
+            patworks.plotting.internal.attachDataTips(h, rows, ReplaceXY=true);
+            obj.Graphics.Runs(end+1) = h;
+            for k = 1:numel(count) * ~isscalar(shown)
+                obj.Graphics.Runs(end+1) = text(ax, xy(k, 1), xy(k, 2), sprintf('%d', count(k)), ...
+                    'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', 'Color', [1 1 1], ...
+                    'FontName', T.FontName, 'FontUnits', 'pixels', 'FontSize', 12, 'FontWeight', 'bold', ...
+                    'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'RunCount');
+            end
+            others = schema.Names(~ismember(schema.Names, shown));
+            text_ = "Number = runs at that point";
+            if isscalar(shown)
+                text_ = "One dot per run";
+            elseif isscalar(others)
+                text_ = text_ + ", over all " + others;
+            elseif numel(others) == 2
+                text_ = text_ + ", over all " + others(1) + " and " + others(2);
+            elseif ~isempty(others)
+                text_ = text_ + ", over the other " + numel(others) + " factors";
+            end
+            if strlength(text_ + info) > 2 * patworks.app.internal.TileHeader.HalfWidth - 6
+                text_ = "Number = runs at that point";   % so that both lines stay whole
+            end
+            obj.Headers.Runs.setInfo(text_ + info);
+        end
+
+        function setRunsAxes(obj, ax, schema, shown)
+            % Limits, ticks and names for the shown factors; both limits are
+            % set, so the plot looks the same before and after its first layout.
+            T = patworks.app.internal.AppTheme;
+            [~, at] = ismember(shown, schema.Names);
+            triangle = numel(shown) == 3;
+            rulers(ax, ~triangle);
+            if triangle
+                ax.XLim = [-0.12 1.12];
+                ax.YLim = [-0.14 1.0];
+                levels = 0.2:0.2:0.8;
+                [gx, gy] = partLines(repmat(levels.', 1, 3));
+                [ex, ey] = triangleXY([1 0 0; 0 1 0; 0 0 1; 1 0 0]);
+                bounds = schema.Bounds(at, :).';             % low; high of every part
+                bounds(bounds <= 0 | bounds >= 1) = NaN;
+                [bx, by] = partLines(bounds);
+                common = {'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off'};
+                parts = [line(ax, gx, gy, 'Color', T.Border, 'LineWidth', 0.5, 'Tag', 'PartGrid', common{:}), ...
+                    line(ax, bx, by, 'Color', T.Text, 'LineWidth', 0.75, 'Tag', 'PartBounds', common{:}), ...
+                    line(ax, ex, ey, 'Color', T.Text, 'LineWidth', 1.25, 'Tag', 'Triangle', common{:})];
+                obj.Graphics.Runs = [obj.Graphics.Runs, parts];
+                aligned = {'left', 'right', 'center'};
+                placed = {'top', 'top', 'bottom'};
+                corner = [-0.06 -0.02; 1.06 -0.02; 0.5 0.885];
+                for k = 1:3
+                    obj.Graphics.Runs(end+1) = text(ax, corner(k, 1), corner(k, 2), ...
+                        char(shorten(shown(k), 20)), 'HorizontalAlignment', aligned{k}, ...
+                        'VerticalAlignment', placed{k}, 'FontName', T.FontName, ...
+                        'FontSize', T.HeaderFontSize, 'Color', T.Text, 'Interpreter', 'none', ...
+                        'Tag', 'PartName', common{:});
+                end
+                return
+            end
+            setRuler(ax, 'X', schema, at(1));
+            if isscalar(shown)
+                highest = 1;
+                for plan = {obj.State.Plan, heldPlanOf(obj.State)}
+                    if ~isempty(plan{1}) && ismember(shown, plan{1}.Schema.Names)
+                        [xy, count] = settingsOf(plan{1}, shown);
+                        highest = max([highest; xy(:, 2); count]);
+                    end
+                end
+                ax.YLim = [0, highest + 1];
+                ax.YTick = unique(round(linspace(1, highest, min(highest, 6))));
+                ax.YTickLabelMode = 'auto';
+                ax.YLabel.String = 'Runs';
+            else
+                setRuler(ax, 'Y', schema, at(2));
+            end
+        end
+
+        function drawLimits(obj, ax, schema, shown)
+            % The edge of every typed limit that involves shown factors only.
+            conditions = obj.State.Constraint;
+            if isempty(conditions)
+                return
+            end
+            try
+                [~, info] = patworks.doe.linearConstraint(schema, conditions);
+            catch
+                return                      % the check line says what is wrong
+            end
+            [~, at] = ismember(shown, schema.Names);
+            other = true(1, numel(schema.Names));
+            other(at) = false;
+            for k = 1:numel(info.Limit)
+                weights = info.Coefficients(k, at);
+                if any(info.Coefficients(k, other)) || ~any(weights)
+                    continue
+                end
+                xy = limitLine(ax, weights, info.Limit(k));
+                if ~isempty(xy)
+                    obj.Graphics.Runs(end+1) = line(ax, xy(:, 1), xy(:, 2), ...
+                        'Color', patworks.app.internal.AppTheme.Error, 'LineWidth', 1.5, 'Tag', 'LimitLine', ...
+                        'HitTest', 'off', 'PickableParts', 'none');
+                end
+            end
+        end
+
+        function drawPrecision(obj)
+            % Error of the prediction against the share of the region.
+            state = obj.State;
+            g = obj.Graphics;
+            ax = obj.Axes.Precision;
+            curves = {obj.Numbers.This, obj.Numbers.Held};
+            lines = [g.ThisCurve, g.HeldCurve];
+            names = ["This plan", "Held plan"];
+            highest = 0;
+            has = false(1, 2);
+            for k = 1:2
+                x = NaN;
+                y = NaN;
+                if ~isempty(curves{k}) && ~isempty(curves{k}.Precision) && ...
+                        ~isnan(curves{k}.Precision.LargestError)
+                    precision = curves{k}.Precision;
+                    x = 100 * precision.Share;
+                    y = precision.StandardError;
+                    has(k) = true;
+                    highest = max(highest, max(y));
+                    names(k) = names(k) + ", " + countText(height(curves{k}.Plan.PhysicalRuns), "run");
+                end
+                set(lines(k), 'XData', x, 'YData', y);
+                if has(k)
+                    patworks.plotting.internal.attachDataTips(lines(k), {'Share of the region (%)', ...
+                        string(round(x)); 'Error up to', compose("%.3g", y)}, ReplaceXY=true);
+                end
+            end
+            ax.XLim = [0 100];
+            ax.YLim = [0, 1.08 * highest + (highest == 0)];
+            if isempty(g.Legend)
+                g.Legend = legend(ax, lines, cellstr(names), 'Location', 'northwest', 'Box', 'off', ...
+                    'AutoUpdate', 'off', 'FontSize', patworks.plotting.Style.LegendFontSize - 1);
+                patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+                obj.Graphics.Legend = g.Legend;
+            end
+            if any(has)
+                if ~isequal(g.Legend.String, cellstr(names(has)))
+                    g.Legend.PlotChildren = lines(has);
+                    g.Legend.String = cellstr(names(has));
+                end
+            end
+            put(g.Legend, 'Visible', onOff(any(has)));
+
+            words = "";
+            info = "Lower and flatter is better · " + unitPhrase(state);
+            if isempty(state.Plan)
+                words = obj.emptyWords();
+                info = "";
+            elseif ~has(1)
+                words = "This plan cannot estimate the model";
+                if curves{1}.PrecisionNote ~= ""
+                    words = "The prediction error is not available";
+                end
+                info = "";
+            end
+            obj.prompt("Precision", words);
+            obj.Headers.Precision.setInfo(info);
+        end
+
+        function drawPower(obj)
+            % The chance to find an effect of the assumed size, term by term.
+            state = obj.State;
+            T = patworks.app.internal.AppTheme;
+            ax = obj.Axes.Power;
+            old = obj.Graphics.Power;
+            delete(old(isgraphics(old)));
+            obj.Graphics.Power = gobjects(1, 0);
+            words = "";
+            power = [];
+            if isempty(state.Plan)
+                words = obj.emptyWords();
+            else
+                power = obj.Numbers.This.Power;
+                if isempty(power)
+                    words = "This plan cannot estimate the model";
+                elseif all(isnan(power.Power))
+                    words = "No runs left to judge the scatter: add runs";
+                end
+            end
+            obj.prompt("Power", words);
+            ax.XLim = [0 100];
+            ax.YDir = 'reverse';
+            if words ~= ""
+                ax.YLim = [0 1];
+                ax.YTick = [];
+                obj.Headers.Power.setInfo("");
+                return
+            end
+            chance = 100 * power.Power;
+            count = numel(chance);
+            info = "Chance of finding a change of " + effectText(state) + " between low and high";
+            if ~isempty(state.Held)
+                info = "Chance of finding " + effectText(state) + " · black: held plan";
+            end
+            common = {'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off'};
+            held = NaN(count, 1);
+            if ~isempty(state.Held) && ~isempty(obj.Numbers.Held.Power)
+                [known, at] = ismember(power.Term, obj.Numbers.Held.Power.Term);
+                held(known) = 100 * obj.Numbers.Held.Power.Power(at(known));
+            end
+            handles = gobjects(1, 0);
+            if count <= obj.MaxBars
+                rows = count;
+                labels = shorten(termText(power.Term), 22);
+                bars = barh(ax, (1:count).', chance, 0.65, 'FaceColor', T.Accent, 'EdgeColor', 'none', ...
+                    'Tag', 'PowerBars');
+                patworks.plotting.internal.attachDataTips(bars, {'Term', termText(power.Term); ...
+                    'Chance', compose("%.0f %%", chance); 'Found with 80 % chance from', ...
+                    compose("%.3g", power.DetectableEffect)}, ReplaceXY=true);
+                handles(end+1) = bars;
+                for k = find(~isnan(chance)).'
+                    inside = chance(k) > 86;
+                    color = T.Text;
+                    aligned = 'left';
+                    x = chance(k) + 1.5;
+                    if inside
+                        color = [1 1 1];
+                        aligned = 'right';
+                        x = chance(k) - 1.5;
+                    end
+                    handles(end+1) = text(ax, x, k, sprintf('%.0f %%', chance(k)), 'Color', color, ...
+                        'HorizontalAlignment', aligned, 'FontName', T.FontName, ...
+                        'FontSize', T.HeaderFontSize - 1, 'Clipping', 'on', 'Tag', 'PowerValue', common{:}); %#ok<AGROW>
+                end
+                place_ = (1:count).';
+            else
+                kind = 1 + contains(power.Term, ":") + 2 * contains(power.Term, "^");
+                kinds = ["Main effects", "Interactions", "Squares", "Other"];
+                [present, ~, place_] = unique(min(kind, 4));
+                labels = reshape(kinds(present), [], 1);
+                rows = numel(present);
+                dots = scatter(ax, chance, place_, 60, T.Accent, 'filled', 'MarkerFaceAlpha', 0.45, ...
+                    'Tag', 'PowerDots');
+                patworks.plotting.internal.attachDataTips(dots, {'Term', termText(power.Term); ...
+                    'Chance', compose("%.0f %%", chance)}, ReplaceXY=true);
+                handles(end+1) = dots;
+                [lowest, at] = min(chance);
+                info = "Finding " + effectText(state) + ", a dot per term · lowest: " + ...
+                    shorten(termText(power.Term(at)), 20) + sprintf(" (%.0f %%)", lowest);
+            end
+            shown = ~isnan(held);
+            if any(shown)
+                x = [held(shown), held(shown), NaN(nnz(shown), 1)].';
+                y = [place_(shown) - 0.36, place_(shown) + 0.36, NaN(nnz(shown), 1)].';
+                handles(end+1) = line(ax, x(:), y(:), 'Color', [0 0 0], 'LineWidth', 2, 'Tag', 'HeldPower', ...
+                    common{:});
+            end
+            handles(end+1) = line(ax, [80 80], [-0.4, rows + 0.6], 'Color', T.Error, 'LineStyle', '--', ...
+                'LineWidth', 1.25, 'Tag', 'PowerGoal', common{:});
+            handles(end+1) = text(ax, 78.5, 0.05, '80 %', 'Color', T.Error, 'HorizontalAlignment', 'right', ...
+                'FontName', T.FontName, 'FontSize', T.HeaderFontSize - 1, 'Tag', 'PowerGoalText', common{:});
+            obj.Graphics.Power = handles;
+            ax.YLim = [-0.4, rows + 0.6];
+            ax.YTick = 1:rows;
+            ax.YTickLabel = cellstr(labels);
+            obj.Headers.Power.setInfo(info);
+        end
+
+        function syncSheet(obj)
+            % The runs in the order to run, with the results to type in.
+            state = obj.State;
+            sheet = obj.UI.Sheet;
+            names = {'#', 'Run'};
+            cells = cell(0, 2);
+            note = "";
+            if ~isempty(state.Plan)
+                runs = patworks.doe.planRunSheet(state.Plan);
+                count = height(runs);
+                parts = {string((1:count).'), string(runs.RunID)};
+                if state.Settings.NumBlocks > 1 || numel(unique(runs.Block)) > 1
+                    names{end+1} = 'Block';
+                    parts{end+1} = string(runs.Block);
+                end
+                if ismember('WholePlot', runs.Properties.VariableNames) && ~isempty(state.Hard)
+                    names{end+1} = 'Group';
+                    parts{end+1} = string(runs.WholePlot);
+                    note = "Set " + strjoin(state.Hard, ", ") + " anew at the start of every group, " + ...
+                        "even if it does not change.";
+                end
+                for k = 1:numel(state.Schema.Names)
+                    name = state.Schema.Names(k);
+                    names{end+1} = char(withUnit(name, state.Schema.Units(k))); %#ok<AGROW>
+                    parts{end+1} = columnText(runs.(name)); %#ok<AGROW>
+                end
+                [~, rows] = ismember(string(runs.RunID), state.Plan.RunIDs);
+                for k = 1:numel(state.Responses.Names)
+                    names{end+1} = char(withUnit(state.Responses.Names(k), state.Responses.Units(k))); %#ok<AGROW>
+                    parts{end+1} = shortNumber(state.Responses.Values(rows, k), ""); %#ok<AGROW>
+                end
+                parts = cellfun(@(part) reshape(part, [], 1), parts, 'UniformOutput', false);
+                cells = cellstr([parts{:}]);
+                if note == ""
+                    note = "Do the runs in this order. Type the results in the last " + ...
+                        countText(numel(state.Responses.Names), "column", false) + ".";
+                end
+            elseif state.Waiting
+                note = obj.emptyWords();
+            else
+                note = "No plan yet";
+            end
+            put(obj.UI.SheetNote, 'Text', char(note));
+            if ~isequal(names, obj.SheetNames)
+                obj.SheetNames = names;
+                fixed = numel(names) - numel(state.Responses.Names) * ~isempty(state.Plan);
+                widths = num2cell(max(40, cellfun(@headerPixels, names)));
+                widths{1} = 30;
+                widths{2} = 86;
+                set(sheet, 'Data', {}, 'ColumnName', names, 'ColumnWidth', widths, ...
+                    'ColumnEditable', (1:numel(names)) > fixed);
+            end
+            if ~isequal(sheet.Data, cells)
+                sheet.Data = cells;
+            end
+        end
+
+        % ---- the sentences between the plots ----------------------------------------------------
+
+        function syncCheckLine(obj)
+            T = patworks.app.internal.AppTheme;
+            [texts, levels] = obj.checkLine();
+            colors = [T.Text; T.Warning; T.Error];
+            parts = strings(1, numel(texts));
+            for k = 1:numel(texts)
+                parts(k) = sprintf('<span style="color:#%02X%02X%02X">', ...
+                    round(255 * colors(levels(k) + 1, :))) + escapeHtml(texts(k)) + "</span>";
+            end
+            put(obj.UI.Check, 'Text', char(strjoin(parts, " ")));
+            put(obj.UI.Check, 'Tooltip', char(strjoin(texts, newline)));
+        end
+
+        function [texts, levels] = checkLine(obj)
+            % What to know about the plan, the worst first. LEVELS: 0 for
+            % information, 1 for a caution, 2 for a fault.
+            state = obj.State;
+            texts = strings(1, 0);
+            levels = zeros(1, 0);
+            if isempty(state.Plan)
+                texts = state.Problem;
+                levels = 2 * ~state.Waiting;
+                return
+            end
+            plan = state.Plan;
+            made = plan.Provenance;
+            info = plan.Diagnostics;
+            family = string(valueOf(made, 'Family', ""));
+            numbers = obj.Numbers.This;
+            if info.IsFullRank
+                add(sprintf("All %d model terms can be estimated.", size(plan.Terms, 1)), 0);
+            else
+                add("The plan cannot tell apart some of the model terms.", 2);
+            end
+            spare = info.ResidualDegreesOfFreedom;
+            if info.IsFullRank && spare <= 0
+                add("No runs are left to judge the scatter.", 1);
+            elseif info.IsFullRank && spare <= 3
+                add("Only " + countText(spare, "run") + " left to judge the scatter.", 1);
+            elseif info.IsFullRank
+                add(sprintf("%d runs are left to judge scatter and fit.", spare), 0);
+            end
+            if numel(unique(plan.ReplicateGroup)) == numel(plan.ReplicateGroup)
+                add("No repeated runs, so a poor fit cannot be told from scatter.", 1);
+            end
+            if valueOf(info, 'WholePlotDegreesOfFreedom', NaN) < 3
+                add("Too few groups to judge the scatter between them.", 1);
+            end
+            if ~isempty(numbers.Power)
+                main = numbers.Power(~contains(numbers.Power.Term, [":", "^"]), :);
+                [lowest, at] = min(main.Power);
+                if ~isempty(lowest) && ~isnan(lowest)
+                    effect = "An effect of " + effectText(state);
+                    if max(main.Power) - lowest > 0.05
+                        effect = effect + " in " + termText(main.Term(at));
+                    end
+                    if lowest < 0.8
+                        add(effect + sprintf(" would be missed in about %d of 100 experiments.", ...
+                            round(100 * (1 - lowest))), 1);
+                    else
+                        add(effect + sprintf(" is found in at least %d of 100 experiments.", ...
+                            floor(100 * lowest)), 0);
+                    end
+                end
+            end
+            structure = valueOf(plan, 'ErrorStructure', struct('Structured', false));
+            if ~isempty(valueOf(made, 'HardToChange', strings(1, 0))) && ~structure.Structured
+                add("This assumes fully independent runs; the real chance is lower for the hard factors.", 1);
+            end
+            if ~isempty(numbers.Precision) && numbers.Precision.Source == "plan-runs"
+                add("The limits leave little room: the prediction error is judged at the runs only.", 1);
+            end
+            if isfield(made, 'Search') && ~valueOf(made.Search, 'Converged', true)
+                add("The search ended before it settled: a larger number of starts may find a better plan.", 1);
+            end
+            removed = valueOf(made, 'RejectedCandidateCount', 0);
+            if removed > 0 && ~isSearched(family)
+                add("The limits removed " + countText(removed, "run") + " of this regular plan; an " + ...
+                    "I-optimal plan is made for the limits.", 1);
+            end
+            if isfield(made, 'Screening')
+                add(string(valueOf(made.Screening, 'AliasStatement', "")), 0);
+            end
+            if isfield(made, 'Resolution')
+                add(resolutionText(made.Resolution), 0);
+            end
+            add(obj.heldText(), 0);
+            [levels, order] = sort(levels, 'descend');
+            texts = texts(order);
+
+            function add(sentence, level)
+                if ~ismissing(sentence) && sentence ~= ""
+                    texts(end+1) = sentence;
+                    levels(end+1) = level;
+                end
+            end
+        end
+
+        function sentence = heldText(obj)
+            % This plan against the held one.
+            state = obj.State;
+            sentence = "";
+            if isempty(state.Held)
+                return
+            end
+            if ~isequaln(state.Held.Plan.Schema, state.Schema)
+                sentence = "The held plan has other factors, so only the runs are compared.";
+                return
+            end
+            this = obj.Numbers.This.Precision;
+            held = obj.Numbers.Held.Precision;
+            if isempty(this) || isempty(held) || isnan(this.AverageError) || isnan(held.AverageError)
+                return
+            end
+            percent = round(100 * (this.AverageError / held.AverageError - 1));
+            if percent == 0
+                sentence = "Expected prediction error the same as with the held plan.";
+            else
+                word = "higher";
+                if percent < 0
+                    word = "lower";
+                end
+                sentence = sprintf("Expected prediction error %d %% %s than with the held plan.", ...
+                    abs(percent), word);
+            end
+        end
+    end
+end
+
+% --- Factors ----------------------------------------------------------------------------------
+
+function names = factorNames(factors)
+    names = strings(1, 0);
+    if ~isempty(factors)
+        names = reshape([factors.Name], 1, []);
+    end
+end
+
+function factor = newFactor(name)
+    factor = struct('Name', string(name), 'Type', "continuous", 'Low', 0, 'High', 1, ...
+        'Labels', ["A", "B"], 'Settings', [], 'Unit', "", 'Group', "");
+end
+
+function factors = factorsOf(schema)
+    % The factors of a schema, one struct per factor.
+    count = numel(schema.Names);
+    factors = repmat(newFactor(""), 1, count);
+    for k = 1:count
+        factors(k).Name = schema.Names(k);
+        factors(k).Type = schema.Types(k);
+        factors(k).Unit = schema.Units(k);
+        factors(k).Group = schema.MixtureGroups(k);
+        if schema.Types(k) == "categorical"
+            factors(k).Labels = reshape(string(schema.Levels{k}), 1, []);
+        else
+            factors(k).Low = schema.Bounds(k, 1);
+            factors(k).High = schema.Bounds(k, 2);
+            factors(k).Settings = schema.Levels{k};
+        end
+    end
+end
+
+function factor = editFactor(factor, options)
+    % A factor with the edits in OPTIONS, checked on its own: whether the
+    % factors go together is seen later.
+    if isfield(options, 'Type')
+        type = string(options.Type);
+        if ~ismember(type, ["continuous", "categorical", "mixture"])
+            error('patworks:app:Factor', ...
+                'The type of a factor is "continuous", "categorical" or "mixture", not "%s".', type);
+        end
+        if type ~= factor.Type
+            factor.Settings = [];
+            factor.Group = "";
+            if type == "mixture" && (factor.Low < 0 || factor.High > 1)
+                factor.Low = 0;
+                factor.High = 1;
+            end
+        end
+        factor.Type = type;
+    end
+    if isfield(options, 'Unit')
+        factor.Unit = strip(string(options.Unit));
+    end
+    if isfield(options, 'Bounds') && ~isempty(options.Bounds)
+        bounds = options.Bounds;
+        if factor.Type == "categorical"
+            error('patworks:app:Factor', '%s is a category: give its labels (Levels), not Bounds.', ...
+                factor.Name);
+        elseif ~(isnumeric(bounds) && isreal(bounds) && numel(bounds) == 2 && all(isfinite(bounds)))
+            error('patworks:app:Factor', 'Give the range of %s as two numbers, low and high.', factor.Name);
+        elseif bounds(1) >= bounds(2)
+            error('patworks:app:Factor', 'The low end of %s (%g) must be below the high end (%g).', ...
+                factor.Name, bounds(1), bounds(2));
+        elseif factor.Type == "mixture" && (bounds(1) < 0 || bounds(2) > 1)
+            error('patworks:app:Factor', 'Parts of a mixture are fractions between 0 and 1.');
+        end
+        factor.Low = double(bounds(1));
+        factor.High = double(bounds(2));
+    end
+    if isfield(options, 'Levels')
+        levels = options.Levels;
+        if factor.Type == "categorical"
+            if ~isempty(levels)
+                labels = strip(reshape(string(levels), 1, []));
+                if numel(labels) < 2 || any(ismissing(labels) | labels == "") || ...
+                        numel(unique(labels)) ~= numel(labels)
+                    error('patworks:app:Factor', 'A category needs two or more different labels.');
+                end
+                factor.Labels = labels;
+            end
+        elseif isempty(levels)
+            factor.Settings = [];
+        elseif factor.Type == "mixture"
+            error('patworks:app:Factor', 'A part of a mixture takes a range, not listed settings.');
+        else
+            if ~(isnumeric(levels) && isreal(levels) && all(isfinite(levels(:))))
+                error('patworks:app:Factor', 'The settings of %s must be numbers.', factor.Name);
+            end
+            levels = unique(double(reshape(levels, 1, [])));
+            if numel(levels) < 2
+                error('patworks:app:Factor', 'List two or more settings of %s, or none.', factor.Name);
+            end
+            factor.Settings = levels;
+        end
+    end
+    if factor.Type == "continuous" && ~isempty(factor.Settings) && ...
+            (factor.Settings(1) < factor.Low || max(factor.Settings) > factor.High)
+        error('patworks:app:Factor', 'A listed setting of %s lies outside its range (%g to %g).', ...
+            factor.Name, factor.Low, factor.High);
+    end
+end
+
+function schema = schemaOf(factors)
+    % The FactorSchema, or an error that says in plain words what is missing.
+    if isempty(factors)
+        error('patworks:app:Factors', 'There is no factor yet: add one.');
+    end
+    types = [factors.Type];
+    mixture = types == "mixture";
+    groups = [factors.Group];
+    groups(mixture & groups == "") = "mixture";
+    for group = unique(groups(mixture))
+        parts = mixture & groups == group;
+        low = sum([factors(parts).Low]);
+        high = sum([factors(parts).High]);
+        if nnz(parts) < 2
+            error('patworks:app:Factors', ...
+                'A mixture has two or more parts: make another factor a mixture part, too.');
+        elseif high < 1 - 1e-12
+            error('patworks:app:Factors', ...
+                'The upper limits of the parts add up to %.4g; they must reach 1.', high);
+        elseif low > 1 + 1e-12
+            error('patworks:app:Factors', ...
+                'The lower limits of the parts add up to %.4g; they may not pass 1.', low);
+        end
+    end
+    count = numel(factors);
+    bounds = [reshape([factors.Low], [], 1), reshape([factors.High], [], 1)];
+    levels = cell(1, count);
+    for k = 1:count
+        if types(k) == "categorical"
+            bounds(k, :) = NaN;
+            levels{k} = factors(k).Labels;
+        elseif ~isempty(factors(k).Settings)
+            levels{k} = factors(k).Settings;
+        end
+    end
+    schema = patworks.doe.FactorSchema(factorNames(factors), Types=types, Bounds=bounds, Levels=levels, ...
+        Units=[factors.Unit], MixtureGroups=groups);
+end
+
+function schema = looseSchema(factors)
+    % A schema to read a limit with, also while the factors do not go
+    % together: what a limit means does not depend on the ranges.
+    if isempty(factors)
+        error('patworks:app:Factors', 'There is no factor to limit yet: add one.');
+    end
+    for k = 1:numel(factors)
+        if factors(k).Type == "mixture"
+            factors(k).Type = "continuous";
+        end
+        factors(k).Group = "";
+    end
+    schema = schemaOf(factors);
+end
+
+function views = factorViews(schema)
+    % What the first plot can show: three parts of a mixture as a triangle,
+    % then every two factors, or the only one.
+    names = schema.Names;
+    views = {};
+    for group = unique(schema.MixtureGroups(schema.Types == "mixture"), 'stable')
+        parts = names(schema.MixtureGroups == group);
+        if numel(parts) == 3
+            views{end+1} = parts; %#ok<AGROW>
+        end
+    end
+    for first = 1:numel(names)
+        for second = first+1:numel(names)
+            views{end+1} = names([first, second]); %#ok<AGROW>
+        end
+    end
+    if isscalar(names)
+        views = {names};
+    end
+end
+
+function shown = shownFactors(shown, schema, before)
+    % The factors shown now, if they still can be, else the first view. A
+    % triangle that was not possible in the state BEFORE is shown at once.
+    if isempty(schema)
+        return
+    end
+    views = factorViews(schema);
+    isNew = numel(views{1}) == 3;
+    if isNew && ~isempty(before) && ~isempty(before.Schema)
+        earlier = factorViews(before.Schema);
+        isNew = numel(earlier{1}) ~= 3;
+    end
+    if isNew || ~any(cellfun(@(v) isequal(sort(v), sort(shown)), views))
+        shown = views{1};
+    end
+end
+
+function tf = sameTypes(a, b, names)
+    % The named factors have the same type (and labels) in both schemas.
+    [~, i] = ismember(names, a.Names);
+    [~, j] = ismember(names, b.Names);
+    tf = isequal(a.Types(i), b.Types(j));
+    for k = 1:numel(names)
+        if a.Types(i(k)) == "categorical"
+            tf = tf && isequal(a.Levels{i(k)}, b.Levels{j(k)});
+        end
+    end
+end
+
+function text = rangeText(factor, withUnit)
+    % "40 to 80 degC", "40, 60, 80" or "A, B".
+    if factor.Type == "categorical"
+        text = strjoin(factor.Labels, ", ");
+        return
+    end
+    text = shortNumber(factor.Low) + " to " + shortNumber(factor.High);
+    if ~isempty(factor.Settings)
+        text = strjoin(numbersAsText(factor.Settings), ", ");
+    end
+    if (nargin < 2 || withUnit) && factor.Unit ~= ""
+        text = text + " " + factor.Unit;
+    end
+end
+
+% --- From decisions to a plan -------------------------------------------------------------------
+
+function conditions = splitConditions(text)
+    % One condition per element; none for empty text.
+    text = strjoin(reshape(string(text), 1, []), ";");
+    conditions = strip(reshape(split(text, ";"), 1, []));
+    conditions = conditions(conditions ~= "");
+    conditions = reshape(conditions, 1, []);
+end
+
+function text = limitText(state)
+    % The limits in force as text: typed ones, or the function of a script.
+    text = state.ScriptLimit;
+    if ~isempty(state.Constraint)
+        text = strjoin(state.Constraint, "; ");
+    end
+end
+
+function allowed = missingLimit(~)
+    % Stands in for the constraint function of a script that is not here.
+    allowed = false; %#ok<NASGU>
+    error('patworks:app:NoConstraint', '%s', missingLimitText());
+end
+
+function text = missingLimitText()
+    text = "The limit was set in your script and is not saved. Open the window with the plan, or type the limit here.";
+end
+
+function [state, notes] = dropLost(state, before)
+    % Choices that lost what they were about go, and NOTES says so.
+    notes = strings(1, 0);
+    chosen = state.Chosen;
+    hard = ~isempty(state.Hard);
+    if isfield(chosen, 'NumWholePlots') && ~hard
+        chosen = rmfield(chosen, 'NumWholePlots');
+        notes(end+1) = "the number of groups follows the suggestion again";
+    end
+    if isfield(chosen, 'Generators') && ~isempty(before) && ...
+            numel(before.Factors) ~= numel(state.Factors)
+        chosen = rmfield(chosen, 'Generators');
+        notes(end+1) = "the generators follow the suggestion again";
+    end
+    if isfield(chosen, 'CenterPoints') && chosen.CenterPoints > 0 && (hard || ~hasMiddle(state))
+        chosen = rmfield(chosen, 'CenterPoints');
+        notes(end+1) = "no center runs any more";
+    end
+    if isfield(chosen, 'Replicates') && chosen.Replicates > 1 && hard
+        chosen = rmfield(chosen, 'Replicates');
+        notes(end+1) = "the search repeats runs itself";
+    end
+    state.Chosen = chosen;
+end
+
+function tf = hasMiddle(state)
+    % A run with every factor in the middle exists and is allowed.
+    tf = true;
+    factors = state.Factors;
+    if isempty(factors)
+        return
+    end
+    middle = ([factors.Low] + [factors.High]) / 2;
+    for k = 1:numel(factors)
+        range = factors(k).High - factors(k).Low;
+        if factors(k).Type == "categorical" || (~isempty(factors(k).Settings) && ...
+                ~any(abs(factors(k).Settings - middle(k)) < 1e-9 * range))
+            tf = false;
+            return
+        end
+    end
+    if ~isempty(state.Constraint) && all([factors.Type] == "continuous")
+        try
+            [~, info] = patworks.doe.linearConstraint(schemaOf(factors), state.Constraint);
+            tf = all(info.Coefficients * middle.' <= info.Limit + 1e-9 * (1 + abs(info.Limit)));
+        catch problem
+            mustBeOurs(problem);        % the limit cannot be read: said elsewhere
+        end
+    end
+end
+
+function given = suggestArguments(state)
+    % The arguments of suggestDesign for the decisions, without the limits.
+    given = struct('Goal', state.Goal);
+    for name = ["Family", "Model", "NumRuns", "CenterPoints", "Replicates", "NumWholePlots", "Generators"]
+        if isfield(state.Chosen, name)
+            given.(name) = state.Chosen.(name);
+        end
+    end
+    if state.Settings.NumBlocks > 1
+        given.NumBlocks = state.Settings.NumBlocks;
+        given.BlockEffects = state.Settings.BlockEffects;
+    end
+    if ~isempty(state.Hard)
+        given.HardToChange = state.Hard;
+    end
+end
+
+function options = designOptions(options, state)
+    % The options of design: what was suggested, and what only you can say.
+    if isSearched(options.Family)
+        options.NumStarts = state.Settings.NumStarts;
+    end
+    options.Seed = state.Settings.Seed;
+    if isfield(options, 'HardToChange')
+        options.WholePlotVarianceRatio = state.Assumed.WholePlotVarianceRatio;
+    end
+    if isfield(options, 'BlockEffects') && options.BlockEffects == "random"
+        options.BlockVarianceRatio = state.Assumed.BlockVarianceRatio;
+    end
+end
+
+function plan = makePlan(schema, options, limit, limitText, progress)
+    % The plan, its constraint function replaced by the text of the limit.
+    if ~isempty(limit)
+        options.ConstraintFcn = limit;
+    end
+    if ~isempty(progress)
+        options.ProgressFcn = progress;
+    end
+    given = namedargs2cell(options);
+    quiet = silence(); %#ok<NASGU>
+    plan = packed(patworks.doe.design(schema, given{:}), limitText);
+end
+
+function plan = packed(plan, limitText)
+    % A state holds no function handles: they do not survive a save.
+    if isfield(plan, 'Region') && ~isempty(plan.Region.ConstraintFcn)
+        plan.Region.ConstraintFcn = limitText;
+    end
+end
+
+function plan = heldPlanOf(state)
+    plan = [];
+    if ~isempty(state.Held)
+        plan = state.Held.Plan;
+    end
+end
+
+function cost = searchCost(state)
+    % Candidate settings x terms x runs x starts of a search; 0 without one.
+    cost = 0;
+    if isSearched(state.Options.Family)
+        [~, count] = patworks.doe.internal.candidateGrid(state.Schema, 3, true, 50000, "auto");
+        cost = double(count) * state.Suggestion.NumTerms * state.Suggestion.NumRuns * ...
+            state.Settings.NumStarts;
+    end
+end
+
+function tf = isSearched(family)
+    tf = any(family == ["d-optimal", "i-optimal"]);
+end
+
+function tf = sizeIsFree(family)
+    % Families that make a plan of any size.
+    tf = isSearched(family) || family == "latin-hypercube";
+end
+
+function now = settingsInForce(state)
+    % What the controls of the page Plan show: the settings of the plan, else
+    % the ones suggested, else the ones chosen.
+    now = struct('Family', "", 'Model', "", 'NumRuns', 1, 'CenterPoints', 0, 'Replicates', 1, ...
+        'NumWholePlots', 0, 'Generators', "");
+    source = state.Chosen;
+    if state.Given
+        now.NumRuns = height(state.Plan.PhysicalRuns);
+    elseif ~isempty(state.Suggestion)
+        source = state.Suggestion.Options;
+        source.NumRuns = state.Suggestion.NumRuns;
+    end
+    for name = reshape(string(fieldnames(now)), 1, [])
+        if isfield(source, name)
+            now.(name) = source.(name);
+        end
+    end
+end
+
+function value = checkedSetting(name, value)
+    % A design setting as suggestDesign takes it; [] gives it back to the
+    % suggestion. Text settings are strings.
+    if ismember(name, ["Family", "Model", "Generators"])
+        value = strip(string(value));
+        if value == "" || value == "suggested"
+            value = [];
+            return
+        end
+        allowed = value;
+        if name == "Family"
+            allowed = familyNames();
+        elseif name == "Model"
+            allowed = ["linear", "interactions", "quadratic", "purequadratic"];
+        end
+        if ~ismember(value, allowed)
+            error('patworks:app:Design', '%s cannot be "%s"; use one of %s.', name, value, ...
+                strjoin(allowed(allowed ~= "suggested"), ", "));
+        end
+        return
+    end
+    if isempty(value)
+        value = [];
+        return
+    end
+    least = 1;
+    if name == "CenterPoints"
+        least = 0;
+    elseif name == "NumWholePlots"
+        least = 2;
+    end
+    if ~(isscalar(value) && isreal(value) && isfinite(value) && value == fix(value) && value >= least)
+        error('patworks:app:Design', '%s must be a whole number of at least %d.', ...
+            settingName(name), least);
+    end
+    value = double(value);
+end
+
+function value = valueOf(record, name, default)
+    % A field that an older plan may not have, or DEFAULT.
+    value = default;
+    if isstruct(record) && isfield(record, name) && ~isempty(record.(name))
+        value = record.(name);
+    end
+end
+
+function value = ratioOf(errors, name)
+    % A variance ratio of a plan (1 when it states none).
+    value = double(valueOf(errors, name, 1));
+    if isnan(value)
+        value = 1;
+    end
+end
+
+function mustBeOurs(problem)
+    % Errors of the toolbox say what is wrong with the input; others are bugs.
+    if ~startsWith(problem.identifier, 'patworks:')
+        rethrow(problem);
+    end
+end
+
+function guard = silence()
+    % Turn off the warnings that the window says in its own words, between the
+    % plots or on the page Results, until GUARD is cleared.
+    previous = [ ...
+        warning('query', 'patworks:doe:ErrorDegreesOfFreedom'), ...
+        warning('query', 'patworks:doe:PowerAssumption'), ...
+        warning('query', 'patworks:doe:PredictionRegion'), ...
+        warning('query', 'patworks:doe:SearchNotConverged'), ...
+        warning('query', 'patworks:doe:SettingsDiffer')];
+    for k = 1:numel(previous)
+        warning('off', previous(k).identifier);
+    end
+    guard = onCleanup(@() warning(previous));
+end
+
+% --- Results --------------------------------------------------------------------------------------
+
+function tf = hasResults(state)
+    tf = any(~isnan(state.Responses.Values), 'all');
+end
+
+function results = resultTable(state)
+    % The results as patworks.doe.joinResults returns them.
+    results = [table(state.Plan.RunIDs, VariableNames="RunID"), ...
+        array2table(state.Responses.Values, VariableNames=state.Responses.Names)];
+end
+
+function names = checkedResponses(names, factors)
+    names = strip(reshape(string(names), 1, []));
+    if isempty(names) || any(ismissing(names) | names == "") || numel(unique(names)) ~= numel(names)
+        error('patworks:app:Response', 'Give every response a name of its own.');
+    end
+    reserved = ["RunID", "Block", "WholePlot", "StandardOrder", "RunOrder", "RunType", "ReplicateGroup", ...
+        "ReplicateIndex", "Properties", "Row", "Variables", "RowNames", "VariableNames", ":"];
+    taken = names(ismember(names, [reserved, factors]));
+    if ~isempty(taken)
+        error('patworks:app:Response', '%s is a factor or a column of the run sheet; choose another name.', ...
+            taken(1));
+    end
+end
+
+function units = checkedUnits(units, count)
+    % One unit per response; one for all, or none.
+    units = strip(reshape(string(units), 1, []));
+    units(ismissing(units)) = "";
+    if isempty(units)
+        units = strings(1, count);
+    elseif isscalar(units)
+        units = repmat(units, 1, count);
+    elseif numel(units) ~= count
+        error('patworks:app:Response', 'Give one unit per response (%d), not %d.', count, numel(units));
+    end
+end
+
+function order = executionOrder(plan)
+    % The run identifiers in the order to run.
+    sheet = patworks.doe.planRunSheet(plan);
+    order = reshape(string(sheet.RunID), 1, []);
+end
+
+function value = typedNumber(text)
+    % A typed result; a decimal comma is read, too, and empty text is no result.
+    if isnumeric(text)
+        value = double(text);
+        return
+    end
+    text = strip(string(text));
+    value = NaN;
+    if text == ""
+        return
+    end
+    value = str2double(replace(text, ",", "."));
+    if isnan(value) || ~isreal(value)
+        error('patworks:app:Value', '"%s" is not a number.', text);
+    end
+end
+
+function tf = surfaceWindowExists()
+    tf = ~isempty(meta.class.fromName('patworks.app.ResponseSurface'));
+end
+
+% --- What the plots draw --------------------------------------------------------------------------
+
+function [xy, count, ids, settings] = settingsOf(plan, shown)
+    % The distinct settings of the shown factors: where they are drawn, how
+    % many runs each has and which. With one factor: one row per run, stacked.
+    schema = plan.Schema;
+    n = height(plan.PhysicalRuns);
+    values = zeros(n, numel(shown));
+    keys = values;
+    words = strings(n, numel(shown));
+    for k = 1:numel(shown)
+        at = find(schema.Names == shown(k), 1);
+        column = plan.PhysicalRuns.(shown(k));
+        if schema.Types(at) == "categorical"
+            [~, values(:, k)] = ismember(string(column), schema.Levels{at});
+            keys(:, k) = values(:, k);
+            words(:, k) = string(column);
+        else
+            values(:, k) = double(column);
+            % The same setting can differ in the last digits.
+            range = diff(schema.Bounds(at, :));
+            keys(:, k) = round(1e6 * (values(:, k) - schema.Bounds(at, 1)) / range);
+            words(:, k) = shortNumber(values(:, k));
+        end
+    end
+    [~, first, group] = unique(keys, 'rows');
+    if isscalar(shown)
+        height_ = zeros(n, 1);
+        for k = 1:numel(first)
+            same = group == k;
+            height_(same) = 1:nnz(same);
+        end
+        xy = [values, height_];
+        count = ones(n, 1);
+        ids = plan.RunIDs;
+        settings = words;
+        return
+    end
+    count = accumarray(group, 1);
+    ids = strings(numel(first), 1);
+    for k = 1:numel(first)
+        ids(k) = shortList(plan.RunIDs(group == k));
+    end
+    settings = words(first, :);
+    xy = values(first, :);
+    if numel(shown) == 3
+        [x, y] = triangleXY(xy);
+        xy = [x, y];
+    end
+end
+
+function [x, y] = triangleXY(parts)
+    % Three fractions as a point: the first part is 1 at the lower left corner,
+    % the second at the lower right one, the third at the top.
+    parts = parts ./ sum(parts, 2);
+    x = parts(:, 2) + parts(:, 3) / 2;
+    y = sqrt(3) / 2 * parts(:, 3);
+end
+
+function [x, y] = partLines(values)
+    % Lines across the triangle where part K has the values in column K (NaN:
+    % none), as one line with gaps.
+    x = NaN;
+    y = NaN;
+    for part = 1:3
+        others = setdiff(1:3, part);
+        for value = reshape(values(~isnan(values(:, part)), part), 1, [])
+            ends = zeros(2, 3);
+            ends(:, part) = value;
+            ends(1, others(1)) = 1 - value;
+            ends(2, others(2)) = 1 - value;
+            [px, py] = triangleXY(ends);
+            x = [x; px; NaN]; %#ok<AGROW>
+            y = [y; py; NaN]; %#ok<AGROW>
+        end
+    end
+end
+
+function xy = limitLine(ax, weights, limit)
+    % Where weights*(shown factors) = limit crosses the plot: two points, or
+    % none. The function is linear, so its sign at the corners tells.
+    if numel(weights) == 3
+        [x, y] = triangleXY(eye(3));
+        corners = [x, y];
+        value = weights(:) - limit;
+    else
+        corners = [ax.XLim([1 2 2 1]).', ax.YLim([1 1 2 2]).'];
+        value = corners(:, 1:numel(weights)) * weights(:) - limit;
+    end
+    xy = zeros(0, 2);
+    count = numel(value);
+    for k = 1:count
+        next = mod(k, count) + 1;
+        if (value(k) < 0) ~= (value(next) < 0)
+            share = value(k) / (value(k) - value(next));
+            xy(end+1, :) = corners(k, :) + share * (corners(next, :) - corners(k, :)); %#ok<AGROW>
+        end
+    end
+end
+
+function area = circleArea(count)
+    % Marker area in square points: room for the number, growing with it.
+    area = min(180 + 45 * (reshape(count, [], 1) - 1), 630);
+end
+
+function setRuler(ax, which, schema, k)
+    % Limits, ticks and name of one axis for factor K, with room for circles.
+    bounds = schema.Bounds(k, :);
+    name = char(withUnit(schema.Names(k), schema.Units(k)));
+    if schema.Types(k) == "categorical"
+        count = numel(schema.Levels{k});
+        ax.([which 'Lim']) = [0.5, count + 0.5];
+        ax.([which 'Tick']) = 1:count;
+        ax.([which 'TickLabel']) = cellstr(shorten(schema.Levels{k}, 14));
+    else
+        ax.([which 'Lim']) = bounds + [-0.14 0.14] * diff(bounds);
+        ax.([which 'TickMode']) = 'auto';
+        ax.([which 'TickLabelMode']) = 'auto';
+    end
+    label = ax.([which 'Label']);
+    label.Interpreter = 'none';
+    label.String = name;
+end
+
+function rulers(ax, shown)
+    % Axis lines, ticks and grid, or a bare plot (the triangle has its own).
+    ax.XAxis.Visible = onOff(shown);
+    ax.YAxis.Visible = onOff(shown);
+    ax.Box = onOff(shown);
+    ax.XGrid = onOff(shown);
+    ax.YGrid = onOff(shown);
+    ax.TickLabelInterpreter = 'none';
+end
+
+function color = heldColor()
+    color = [0.45 0.45 0.45];
+end
+
+function color = plainButton()
+    color = [0.96 0.96 0.96];
+end
+
+function markButton(button, marked)
+    % The button of the page or the goal in force is filled.
+    T = patworks.app.internal.AppTheme;
+    if marked
+        set(button, 'BackgroundColor', T.Accent, 'FontColor', [1 1 1]);
+    else
+        set(button, 'BackgroundColor', plainButton(), 'FontColor', T.Text);
+    end
+end
+
+function place(handle, row, column)
+    handle.Layout.Row = row;
+    handle.Layout.Column = column;
+end
+
+function put(handle, name, value)
+    % Set a property only when it changes: a browser window redraws for each.
+    if ~isequal(get(handle, name), value)
+        set(handle, name, value);
+    end
+end
+
+function state = onOff(tf)
+    state = matlab.lang.OnOffSwitchState(tf);
+end
+
+function pixels = headerPixels(text)
+    % Width of a column whose bold 12 px header must not be cut: the widths of
+    % Helvetica Bold (thousandths of the font size) and the room MATLAB takes
+    % beside the text. Not measured on screen, so it is the same everywhere.
+    persistent widths
+    if isempty(widths)
+        widths = 611 * ones(1, 65536);
+        widths(double('abcdefghijklmnopqrstuvwxyz')) = [556 611 556 611 556 333 611 611 278 278 556 278 ...
+            889 611 611 611 611 389 556 333 611 556 778 556 556 500];
+        widths(double('ABCDEFGHIJKLMNOPQRSTUVWXYZ')) = [722 722 722 722 667 611 778 722 278 556 722 611 ...
+            833 722 778 667 778 722 667 611 722 667 944 667 667 611];
+        widths(double('0123456789')) = 556;
+        widths(double(' .,/')) = 278;
+        widths(double('()-')) = 333;
+        widths(double('%')) = 889;
+    end
+    pixels = ceil(12 * sum(widths(double(char(text)))) / 1000) + 16;
+end
+
+% --- Words -----------------------------------------------------------------------------------------
+
+function [names, labels] = familyNames()
+    % The families as design names them and as the menu shows them.
+    names = ["suggested", "full-factorial", "fractional-factorial", "plackett-burman", ...
+        "definitive-screening", "central-composite", "box-behnken", "latin-hypercube", "mixture", ...
+        "d-optimal", "i-optimal"];
+    labels = ["As suggested", "Full factorial", "Fraction of a factorial", "Plackett-Burman", ...
+        "Definitive screening", "Central composite", "Box-Behnken", "Latin hypercube", ...
+        "Regular mixture", "D-optimal", "I-optimal"];
+end
+
+function text = familyLabel(family)
+    [names, labels] = familyNames();
+    text = family;
+    if ismember(family, names)
+        text = labels(names == family);
+    end
+end
+
+function [labels, models] = modelLabels()
+    models = ["", "linear", "interactions", "purequadratic", "quadratic"];
+    labels = ["As suggested", "Main effects only", "Main effects + interactions", "Main effects + squares", ...
+        "Full quadratic"];
+end
+
+function labels = modelNames(kind, current)
+    % The entries of the model menu. Interactions without squares mean nothing
+    % for a mixture (the parts add up to 1), so they are left out there.
+    [labels, models] = modelLabels();
+    if kind == "mixture" && ~(nargin > 1 && current == "interactions")
+        labels = labels(models ~= "interactions");
+    end
+end
+
+function text = modelLabel(model)
+    [labels, models] = modelLabels();
+    text = labels(models == model);
+end
+
+function model = modelOf(label)
+    % The model of a menu entry, "" for the suggested one.
+    [labels, models] = modelLabels();
+    model = models(labels == erase(string(label), " (suggested)"));
+end
+
+function text = settingName(name)
+    names = ["Family", "Model", "NumRuns", "CenterPoints", "Replicates", "NumBlocks", "BlockEffects", ...
+        "NumWholePlots", "Generators", "Seed", "NumStarts"];
+    texts = ["Family", "Model", "Runs", "Center runs", "Repeat plan", "Blocks", "Block kind", "Groups", ...
+        "Generators", "Seed", "Starts"];
+    text = texts(names == name);
+end
+
+function text = settingText(name, value)
+    % A design setting for the status bar: "Runs: 20".
+    if name == "Family"
+        value = familyLabel(value);
+    elseif name == "Model" && value ~= "suggested"
+        value = modelLabel(value);
+    elseif name == "BlockEffects"
+        kinds = ["just these", "a sample"];
+        value = kinds(1 + (value == "random"));
+    end
+    text = settingName(name) + ": " + string(value);
+end
+
+function text = goalText(goal)
+    texts = ["screen: which factors matter", "predict: how the response changes", ...
+        "optimize: where the response is best"];
+    text = texts(["screen", "predict", "optimize"] == goal);
+end
+
+function text = planLabel(plan)
+    text = countText(height(plan.PhysicalRuns), "run") + ", " + ...
+        familyLabel(string(valueOf(plan.Provenance, 'Family', "")));
+end
+
+function text = countText(count, noun, withOne)
+    % "1 run", "17 runs"; "column" without the number 1 when WITHONE is false.
+    text = count + " " + noun;
+    if count ~= 1
+        text = text + "s";
+    elseif nargin > 2 && ~withOne
+        text = noun;
+    end
+end
+
+function value = effectSize(assumed)
+    % The effect worth finding in the unit of the response.
+    value = assumed.EffectSize;
+    if assumed.EffectUnit == "scatter"
+        value = assumed.EffectSize * assumed.ResidualSD;
+    end
+end
+
+function text = effectText(state)
+    % "2 × scatter", or the size in the unit of the response.
+    text = shortNumber(state.Assumed.EffectSize);
+    if state.Assumed.EffectUnit == "scatter"
+        text = text + " × scatter";
+    elseif responseUnit(state) ~= ""
+        text = text + " " + responseUnit(state);
+    end
+end
+
+function unit = responseUnit(state)
+    % The unit that all responses share, else "".
+    unit = "";
+    units = unique(state.Responses.Units);
+    if isscalar(units)
+        unit = units;
+    end
+end
+
+function text = unitPhrase(state)
+    text = "in units of the response";
+    if state.Assumed.ResidualSD == 1 && state.Assumed.EffectUnit == "scatter"
+        text = "in units of the scatter";
+    elseif responseUnit(state) ~= ""
+        text = "in " + responseUnit(state);
+    end
+end
+
+function text = termText(term)
+    % A model term in plain signs: "Temperature × pH", "pH²".
+    text = replace(replace(string(term), ":", " × "), "^2", "²");
+end
+
+function text = resolutionText(resolution)
+    % What the resolution of a fraction means.
+    text = "";
+    if ~isnumeric(resolution) || ~isscalar(resolution) || isnan(resolution)
+        return
+    end
+    if resolution <= 3
+        text = "Resolution III: main effects cannot be told from two-factor interactions.";
+    elseif resolution == 4
+        text = "Resolution IV: main effects are clear, but some two-factor interactions cannot be told apart.";
+    else
+        text = "Resolution V or more: main effects and two-factor interactions can be told apart.";
+    end
+end
+
+function text = withUnit(name, unit)
+    text = string(name);
+    if unit ~= ""
+        text = text + " (" + unit + ")";
+    end
+end
+
+function text = shorten(text, most)
+    % At most MOST characters, the last one "…" when some were cut.
+    for k = find(reshape(strlength(text) > most, 1, []))
+        text(k) = extractBefore(text(k), most) + "…";
+    end
+end
+
+function text = shortNumber(value, nothing)
+    % Numbers for people, six digits; NOTHING for NaN.
+    text = strings(size(value));
+    for k = 1:numel(value)
+        text(k) = sprintf("%.6g", value(k));
+    end
+    if nargin > 1
+        text(isnan(value)) = nothing;
+    end
+end
+
+function texts = numbersAsText(values)
+    texts = reshape(shortNumber(values), 1, []);
+end
+
+function text = columnText(column)
+    % A column of the run sheet as text.
+    text = string(column);
+    if isnumeric(column)
+        text = shortNumber(double(column));
+    end
+end
+
+function text = shortList(items)
+    items = reshape(string(items), 1, []);
+    text = strjoin(items(1:min(4, end)), ", ");
+    if numel(items) > 4
+        text = text + " and " + (numel(items) - 4) + " more";
+    end
+end
+
+function items = textList(text)
+    % "A, B, C" as strings.
+    items = strip(reshape(split(string(text), [",", ";"]), 1, []));
+    items = reshape(items(items ~= ""), 1, []);
+end
+
+function values = numberList(text)
+    % "40, 60, 80" as numbers; with ";" between them a comma is a decimal mark.
+    text = string(text);
+    if contains(text, ";")
+        items = split(replace(text, ",", "."), ";");
+    else
+        items = split(replace(text, ",", " "));
+    end
+    items = strip(reshape(items, 1, []));
+    items = items(items ~= "");
+    values = [];
+    if ~isempty(items)
+        values = str2double(items);
+        if any(isnan(values))
+            error('patworks:app:Value', '"%s" is not a number.', items(find(isnan(values), 1)));
+        end
+    end
+end
+
+function text = oneLine(text)
+    text = strip(regexprep(string(text), '\s+', ' '));
+end
+
+function text = escapeHtml(text)
+    text = replace(replace(replace(string(text), "&", "&amp;"), "<", "&lt;"), ">", "&gt;");
+end
+
+function value = firstOf(value, values)
+    % VALUE when it is one of VALUES, else the first of them ("" for none).
+    if ~ismember(value, values)
+        value = "";
+        if ~isempty(values)
+            value = values(1);
+        end
+    end
+end
+
+function values = orderedLike(values, order)
+    values = reshape(order(ismember(order, values)), 1, []);
+end
+
+% --- Code --------------------------------------------------------------------------------------------
+
+function lines = factorCode(name, schema)
+    % The call of FactorSchema, with the arguments that are not the default.
+    args = stringRow(schema.Names);
+    if any(schema.Types ~= "continuous")
+        args(end+1) = "Types=" + stringRow(schema.Types);
+    end
+    args(end+1) = "Bounds=" + matrixText(schema.Bounds);
+    if ~all(cellfun(@isempty, schema.Levels))
+        items = strings(1, numel(schema.Levels));
+        for k = 1:numel(items)
+            items(k) = "[]";
+            if isstring(schema.Levels{k})
+                items(k) = stringRow(schema.Levels{k});
+            elseif ~isempty(schema.Levels{k})
+                items(k) = matrixText(schema.Levels{k});
+            end
+        end
+        args(end+1) = "Levels={" + strjoin(items, ", ") + "}";
+    end
+    if any(schema.Units ~= "")
+        args(end+1) = "Units=" + stringRow(schema.Units);
+    end
+    if any(schema.MixtureGroups ~= "" & schema.MixtureGroups ~= "mixture")
+        args(end+1) = "MixtureGroups=" + stringRow(schema.MixtureGroups);
+    end
+    lines = callCode(name + " = patworks.doe.FactorSchema(", args, ");");
+end
+
+function text = constraintCode(factors, conditions)
+    text = "patworks.doe.linearConstraint(" + factors + ", " + stringRow(conditions) + ")";
+end
+
+function args = argumentCode(given, limit)
+    % A struct of arguments as Name=value texts; LIMIT is the code of ConstraintFcn.
+    names = reshape(string(fieldnames(given)), 1, []);
+    args = strings(1, 0);
+    for name = names
+        value = given.(name);
+        if name == "ConstraintFcn"
+            text = limit;
+        elseif isstring(value) || ischar(value)
+            text = stringRow(string(value));
+        elseif islogical(value)
+            text = string(value);
+        elseif name == "Blocks"
+            % Runs of one block stand together: 1, 1, 1, 2, 2, ...
+            sizes = accumarray(value(:), 1);
+            text = "repelem((1:" + numel(sizes) + ").', " + matrixText(sizes) + ")";
+        elseif isscalar(value)
+            text = numberText(value);
+        else
+            text = matrixText(value);
+        end
+        args(end+1) = name + "=" + text; %#ok<AGROW>
+    end
+end
+
+function lines = designCode(name, factors, options, limit)
+    lines = strings(1, 0);
+    if isfield(options, 'WholePlotVarianceRatio')
+        lines(end+1) = "% assumed: variance between groups / between runs = " + ...
+            numberText(options.WholePlotVarianceRatio);
+    end
+    if isfield(options, 'BlockVarianceRatio')
+        lines(end+1) = "% assumed: variance between blocks / between runs = " + ...
+            numberText(options.BlockVarianceRatio);
+    end
+    lines = [lines, callCode(name + " = patworks.doe.design(", ...
+        [factors, argumentCode(options, limit)], ");")];
+end
+
+function lines = numbersCode(precision, power, plan, numbers, state)
+    % Precision and power, with the assumed numbers written out.
+    sd = numberText(state.Assumed.ResidualSD);
+    effect = numberText(state.Assumed.EffectSize);
+    note = "effect " + effect;
+    if state.Assumed.EffectUnit == "scatter"
+        note = note + " x scatter";
+        if state.Assumed.ResidualSD ~= 1
+            effect = effect + "*" + sd;
+        end
+    end
+    note = note + ", scatter of one run " + sd;
+    lines = [precision + " = patworks.doe.predictionError(" + plan + ", ResidualSD=" + sd + ");", ...
+        power + " = patworks.doe.designPower(" + plan + ", EffectSize=" + effect + ", ResidualSD=" + sd + ...
+        ");   % assumed: " + note];
+    if isempty(numbers.Precision)
+        lines(1) = precision + " = [];   % " + numbers.PrecisionNote;
+    end
+    if isempty(numbers.Power)
+        lines(2) = power + " = [];   % " + numbers.PowerNote;
+    end
+end
+
+function lines = resultCode(state)
+    % The results: read from the file they came from, else written out in the
+    % standard order of the plan.
+    responses = state.Responses;
+    if responses.File ~= ""
+        lines = callCode("results = patworks.doe.joinResults(", ["plan", stringRow(responses.File), ...
+            "ResponseNames=" + stringRow(responses.Names)], ");");
+        return
+    end
+    pieces = "plan.RunIDs,";
+    count = size(responses.Values, 1);
+    for k = 1:size(responses.Values, 2)
+        column = strings(1, count);
+        for row = 1:count
+            column(row) = numberText(responses.Values(row, k));
+        end
+        column = column + ";";
+        column(1) = "[" + column(1);
+        column(end) = extractBefore(column(end), strlength(column(end))) + "],";
+        pieces = [pieces, column]; %#ok<AGROW>
+    end
+    pieces(end+1) = "VariableNames=" + stringRow(["RunID", responses.Names]);
+    lines = wrapCode("results = table(", pieces, ");");
+end
+
+function lines = callCode(first, args, last)
+    args(1:end-1) = args(1:end-1) + ",";
+    lines = wrapCode(first, args, last);
+end
+
+function lines = wrapCode(first, pieces, last)
+    % FIRST, the pieces with blanks between them, and LAST, broken between
+    % pieces into lines of about 100 characters.
+    lines = first + pieces(1);
+    for piece = pieces(2:end)
+        if strlength(lines(end)) + strlength(piece) > 98
+            lines(end) = lines(end) + " ...";
+            lines(end+1) = "    " + piece; %#ok<AGROW>
+        else
+            lines(end) = lines(end) + " " + piece;
+        end
+    end
+    lines(end) = lines(end) + last;
+end
+
+function text = stringRow(values)
+    % ["a" "b"], or "a" for one.
+    values = """" + replace(reshape(string(values), 1, []), """", """""") + """";
+    text = strjoin(values, " ");
+    if numel(values) ~= 1
+        text = "[" + text + "]";
+    end
+end
+
+function text = matrixText(values)
+    rows = strings(size(values, 1), 1);
+    for k = 1:numel(rows)
+        row = strings(1, size(values, 2));
+        for j = 1:numel(row)
+            row(j) = numberText(values(k, j));
+        end
+        rows(k) = strjoin(row, " ");
+    end
+    text = "[" + strjoin(rows, "; ") + "]";
+end
+
+function text = numberText(value)
+    % The shortest of two formats that gives the number back exactly.
+    text = string(sprintf('%.15g', value));
+    if ~isnan(value) && str2double(text) ~= value
+        text = string(sprintf('%.17g', value));
+    end
+end
