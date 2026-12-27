@@ -43,3 +43,13 @@ the published method. Details and dates are in CHANGELOG.md.
   the weights fitted on the first calibration spectrum (with a separate
   iteration cap); PATworks corrects each spectrum from unit weights, so the
   result depends only on that spectrum.
+- OrthogonalPLS with several responses: chemotools makes each loading
+  orthogonal to the first weight direction of the responses only, so that the
+  removed part can correlate with them. PATworks OPLSFilter makes it orthogonal
+  to the principal components of the weights of all responses that hold more
+  than 1e-10 of their sum of squares, with the responses scaled to equal
+  variance (Trygg and Wold 2002, J. Chemometrics 16:119). One response gives
+  the same result in both.
+- IndexShift(padding_mode="mirror"): chemotools repeats the first value for a
+  positive shift. PATworks reflects about the end variable at both ends, as in
+  FractionalShift.
