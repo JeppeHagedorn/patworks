@@ -5,6 +5,16 @@ function location = chooseCorner(ax, options)
     %   so straight strokes crossing a corner are counted) and returns the
     %   clearest region among Prefer.
     %
+    %   Lines, points and filled histogram bars are weighed by the share of
+    %   the plotted points they put in a region. Two other obstacles cost a
+    %   fixed amount each, because one of them spoils a text however many
+    %   samples are drawn: a visible text object (0.10, a sample label or a
+    %   metrics card) and a limit line of xline or yline (0.04, with room for
+    %   its label). Dotted constant lines are neutral references, like the
+    %   grid, and do not count. Text sizes are estimated from the font size
+    %   and the number of characters, so the call never asks MATLAB for a
+    %   layout and gives the same answer before and after the first draw.
+    %
     %   Supply Exclude to avoid regions already taken by another annotation.
 
     arguments
@@ -23,11 +33,13 @@ function location = chooseCorner(ax, options)
         return
     end
 
-    [u, v] = collectNormalizedPoints(ax);
-    if isempty(u)
+    frame = axesFrame(ax);
+    if isempty(frame)
         location = candidates(1);
         return
     end
+    [u, v] = collectNormalizedPoints(ax, frame);
+    obstacles = [textObstacles(ax, frame); lineObstacles(ax, frame)];
 
     w = min(0.48, options.BoxSize(1));
     h = min(0.45, options.BoxSize(2));
@@ -37,12 +49,18 @@ function location = chooseCorner(ax, options)
 
     for k = 1:nCand
         rect = regionBounds(candidates(k), w, h);
+        crossed = obstacles(:, 1) <= rect(2) & obstacles(:, 2) >= rect(1) & ...
+            obstacles(:, 3) <= rect(4) & obstacles(:, 4) >= rect(3);
+        hitScore(k) = sum(obstacles(crossed, 5));
+        if isempty(u)
+            continue
+        end
         inBox = u >= rect(1) & u <= rect(2) & v >= rect(3) & v <= rect(4);
         % Penalize interior hits heavily, plus a soft margin buffer around the box
         pad = 0.05;
         inBuffer = u >= (rect(1) - pad) & u <= (rect(2) + pad) & ...
                    v >= (rect(3) - pad) & v <= (rect(4) + pad);
-        hitScore(k) = mean(inBox) + 0.20 * mean(inBuffer);
+        hitScore(k) = hitScore(k) + mean(inBox) + 0.20 * mean(inBuffer);
 
         cx = 0.5 * (rect(1) + rect(2));
         cy = 0.5 * (rect(3) + rect(4));
@@ -81,20 +99,104 @@ function rect = regionBounds(name, w, h)
     end
 end
 
-function [uAll, vAll] = collectNormalizedPoints(ax)
-    uAll = zeros(0, 1);
-    vAll = zeros(0, 1);
+function frame = axesFrame(ax)
+    % Limits, scales and directions of the axes; [] when they are not numeric.
+    frame = [];
+    if ~isnumeric(ax.XLim) || ~isnumeric(ax.YLim)
+        return
+    end
     xl = double(ax.XLim);
     yl = double(ax.YLim);
     if numel(xl) ~= 2 || numel(yl) ~= 2 || ~all(isfinite([xl, yl])) || xl(2) <= xl(1) || yl(2) <= yl(1)
         return
     end
+    frame = struct('X', xl, 'Y', yl, ...
+        'XLog', strcmpi(string(ax.XScale), "log") && xl(1) > 0, ...
+        'YLog', strcmpi(string(ax.YScale), "log") && yl(1) > 0, ...
+        'XReverse', strcmpi(string(ax.XDir), "reverse"), ...
+        'YReverse', strcmpi(string(ax.YDir), "reverse"));
+end
 
-    xLog = strcmpi(string(ax.XScale), "log") && xl(1) > 0;
-    yLog = strcmpi(string(ax.YScale), "log") && yl(1) > 0;
-    xRev = strcmpi(string(ax.XDir), "reverse");
-    yRev = strcmpi(string(ax.YDir), "reverse");
+function boxes = textObstacles(ax, frame)
+    % One row [uMin uMax vMin vMax penalty] per visible text inside the axes.
+    % The size is nominal (a 360 x 260 point plot area, 0.5 em per
+    % character), as the region sizes are.
+    boxes = zeros(0, 5);
+    handles = findall(ax, 'Type', 'text');
+    decorations = [ax.Title; ax.Subtitle; ax.XLabel; ax.YLabel; ax.ZLabel];
+    for k = 1:numel(handles)
+        item = handles(k);
+        if any(item == decorations) || strcmpi(string(item.Visible), "off") || isempty(item.String)
+            continue
+        end
+        lines = splitlines(strjoin(reshape(string(item.String), 1, []), newline));
+        characters = max(strlength(strip(lines)));
+        if ~(characters > 0)
+            continue
+        end
+        at = double(item.Position(1:2));
+        switch lower(string(item.Units))
+            case "data"
+                at = [normalizeCoord(at(1), frame.X, frame.XLog, frame.XReverse), ...
+                    normalizeCoord(at(2), frame.Y, frame.YLog, frame.YReverse)];
+            case "normalized"
+            otherwise
+                continue
+        end
+        if ~all(isfinite(at)) || any(at < -0.02 | at > 1.02)
+            continue
+        end
+        along = fromAnchor(item.HorizontalAlignment, 0.5 * item.FontSize * characters);
+        across = fromAnchor(item.VerticalAlignment, 1.25 * item.FontSize * numel(lines));
+        a = along([1 2 1 2]);
+        b = across([1 1 2 2]);
+        u = at(1) + (cosd(item.Rotation) * a - sind(item.Rotation) * b) / 360;
+        v = at(2) + (sind(item.Rotation) * a + cosd(item.Rotation) * b) / 260;
+        boxes(end+1, :) = [min(u), max(u), min(v), max(v), 0.10]; %#ok<AGROW>
+    end
+end
 
+function range = fromAnchor(alignment, span)
+    % From the anchor to both ends of a text SPAN points long.
+    switch lower(string(alignment))
+        case {"left", "bottom", "baseline"}
+            range = [0, span];
+        case {"right", "top", "cap"}
+            range = [-span, 0];
+        otherwise
+            range = [-0.5, 0.5] * span;
+    end
+end
+
+function boxes = lineObstacles(ax, frame)
+    % One row [uMin uMax vMin vMax penalty] per visible limit line.
+    boxes = zeros(0, 5);
+    handles = findall(ax, 'Type', 'constantline');
+    for k = 1:numel(handles)
+        item = handles(k);
+        value = item.Value;
+        if strcmpi(string(item.Visible), "off") || strcmp(string(item.LineStyle), ":") || ...
+                ~isnumeric(value) || ~isscalar(value)
+            continue
+        end
+        margin = 0.01;
+        if any(strlength(string(item.Label)) > 0)
+            margin = 0.05;
+        end
+        if strcmpi(string(item.InterceptAxis), "x")
+            at = normalizeCoord(double(value), frame.X, frame.XLog, frame.XReverse);
+            box = [at - margin, at + margin, 0, 1];
+        else
+            at = normalizeCoord(double(value), frame.Y, frame.YLog, frame.YReverse);
+            box = [0, 1, at - margin, at + margin];
+        end
+        if at >= 0 && at <= 1
+            boxes(end+1, :) = [box, 0.04]; %#ok<AGROW>
+        end
+    end
+end
+
+function [uAll, vAll] = collectNormalizedPoints(ax, frame)
     kids = ax.Children;
     uChunks = cell(numel(kids), 1);
     vChunks = cell(numel(kids), 1);
@@ -107,11 +209,14 @@ function [uAll, vAll] = collectNormalizedPoints(ax)
         if isa(ch, 'matlab.graphics.illustration.subplot.Text') || isgraphics(ch, 'text') || isgraphics(ch, 'constantline') || isgraphics(ch, 'constantregion')
             continue
         end
-        if ~isprop(ch, 'XData') || ~isprop(ch, 'YData')
+        if isgraphics(ch, 'histogram')
+            [xd, yd] = histogramPoints(ch);
+        elseif isprop(ch, 'XData') && isprop(ch, 'YData')
+            xd = ch.XData;
+            yd = ch.YData;
+        else
             continue
         end
-        xd = ch.XData;
-        yd = ch.YData;
         if ~(isnumeric(xd) || islogical(xd)) || ~(isnumeric(yd) || islogical(yd))
             continue
         end
@@ -121,8 +226,8 @@ function [uAll, vAll] = collectNormalizedPoints(ax)
             continue
         end
 
-        u = normalizeCoord(x, xl, xLog, xRev);
-        v = normalizeCoord(y, yl, yLog, yRev);
+        u = normalizeCoord(x, frame.X, frame.XLog, frame.XReverse);
+        v = normalizeCoord(y, frame.Y, frame.YLog, frame.YReverse);
 
         % Densify sparse line segments so straight strokes across a box register
         if isgraphics(ch, 'line') && ~strcmpi(string(ch.LineStyle), "none") && numel(u) >= 2 && numel(u) <= 80
@@ -133,8 +238,30 @@ function [uAll, vAll] = collectNormalizedPoints(ax)
         vChunks{i} = v(keep);
     end
 
-    uAll = vertcat(uChunks{:});
-    vAll = vertcat(vChunks{:});
+    uAll = vertcat(zeros(0, 1), uChunks{:});
+    vAll = vertcat(zeros(0, 1), vChunks{:});
+end
+
+function [x, y] = histogramPoints(handle)
+    % A histogram has no XData: points over the filled area of every bar.
+    x = zeros(0, 1);
+    y = zeros(0, 1);
+    edges = handle.BinEdges;
+    if ~isnumeric(edges) || numel(edges) < 2
+        return
+    end
+    edges = double(edges(:));
+    height = double(handle.Values(:));
+    filled = height > 0;
+    low = edges([filled; false]);
+    width = edges([false; filled]) - low;
+    height = height(filled);
+    [across, up] = meshgrid([1 3 5] / 6, linspace(0, 1, 8));
+    x = reshape(low + width .* across(:).', [], 1);
+    y = reshape(height .* up(:).', [], 1);
+    if strcmpi(string(handle.Orientation), "horizontal")
+        [x, y] = deal(y, x);
+    end
 end
 
 function t = normalizeCoord(val, lims, isLog, isRev)

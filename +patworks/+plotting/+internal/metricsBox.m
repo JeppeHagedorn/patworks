@@ -40,13 +40,14 @@ function handle = metricsBox(ax,lines,options)
     loc = options.Location;
     lgdLoc = activeLegendCorner(ax);
     if loc == "auto"
+        % Room for the lines of the card: about 0.07 of the axes height each.
         exclude = strings(1, 0);
         if strlength(lgdLoc) > 0
             exclude = lgdLoc;
         end
         loc = patworks.plotting.internal.chooseCorner(ax, ...
             Prefer=["southeast","northeast","northwest","southwest","north","south"], ...
-            Exclude=exclude, BoxSize=[0.44, 0.16]);
+            Exclude=exclude, BoxSize=[0.44, max(0.16, 0.02 + 0.07 * numel(lines))]);
     end
     switch loc
         case "southeast"
