@@ -13,7 +13,7 @@ classdef AppPlotTextTest < matlab.unittest.TestCase
         State = {"data-curated", "preprocessing-default", "cv-kfold", "vs-runs-heatmap", ...
             "explore-pca-scores", "model-pls-cv", "model-lssvm-2d", "class-plsda-cv", "compare-ranked", ...
             "diagnostics-pls-scores", "validation-prediction", "validation-classifier-compare", ...
-            "validation-method-performance", "predict-flagged", "workbench-regression", ...
+            "validation-method-performance", "predict-flagged", "workbench-summary", ...
             "experiment-held", "experiment-mixture", "surface-model", "surface-ternary"}
     end
 
@@ -159,8 +159,9 @@ end
 
 function note = compared(pixels, limits, what)
     % What is wrong with a text PIXELS high; empty within LIMITS [smallest largest].
+    % MATLAB rounds a size that follows the axes to half a point or so.
     note = strings(1, 0);
-    if pixels > limits(2) + 0.05 || pixels < limits(1) - 0.05
+    if pixels > limits(2) + 0.7 || pixels < limits(1) - 0.7
         note = sprintf("%s: %.1f px, not within %.1f to %.1f", what, pixels, limits);
     end
 end
