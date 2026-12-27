@@ -316,6 +316,9 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app = testCase.launch(d);
             map = app.Plots.Map;
             diagnostics = app.Plots.Diagnostics;
+            drawnow;
+            verifyLegendIsClear(testCase, map, "map");
+            verifyLegendIsClear(testCase, diagnostics, "diagnostics");
 
             % A click on a point in the map selects it in both views.
             map.simulateGesture("normal", [map.X(7), map.Y(7)]);
@@ -323,6 +326,8 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.verifyEqual(diagnostics.Highlighted, 7);
             testCase.verifySubstring(app.Status, string(d.SampleID(7)));
             testCase.verifySubstring(app.Status, "T²");
+            verifyLegendIsClear(testCase, map, "map, one selected");
+            verifyLegendIsClear(testCase, diagnostics, "diagnostics, one selected");
             labels = findall(map.Axes, 'Tag', 'PATworksPointLabel', 'Visible', 'on');
             testCase.verifyEqual(string(strtrim(labels.String)), string(d.SampleID(7)));
 
@@ -1678,6 +1683,25 @@ classdef AppExploreTest < matlab.unittest.TestCase
             testCase.addTeardown(@() closeApp(app));
         end
     end
+end
+
+function verifyLegendIsClear(testCase, view, note)
+    % No sample inside the box of the legend of a ScatterView with linear axes.
+    ax = view.Axes;
+    box = view.LegendBox;
+    where = string(ax.Legend.Location);
+    u = (view.X - ax.XLim(1)) / diff(ax.XLim);
+    v = (view.Y - ax.YLim(1)) / diff(ax.YLim);
+    beside = u <= 0.02 + box(1);
+    if endsWith(where, "east")
+        beside = u >= 0.98 - box(1);
+    end
+    level = v <= 0.02 + box(2);
+    if startsWith(where, "north")
+        level = v >= 0.98 - box(2);
+    end
+    inView = u >= 0 & u <= 1 & v >= 0 & v <= 1;
+    testCase.verifyFalse(any(beside & level & inView), note + ": " + where);
 end
 
 function commitAfterSelecting(app)

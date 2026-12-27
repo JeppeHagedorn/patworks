@@ -3989,9 +3989,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % two lines of at most TileHeader.HalfWidth characters); what
             % does not fit is in the tooltip of the plot's drop-down.
             obj.Views.Map = patworks.app.internal.ScatterView(nexttile(layout, 1), Title="Sample map", ...
-                Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner");
+                Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner", LegendRow=0.068);
             obj.Views.Predictions = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
-                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner");
+                Title="Predictions", Tag="PredictionPlot", MaxLabels=1, FixedHeader=true, ...
+                LegendLocation="corner", LegendRow=0.068);
             obj.Axes.Map = obj.Views.Map.Axes;
             obj.Axes.Predictions = obj.Views.Predictions.Axes;
             for view = [obj.Views.Map, obj.Views.Predictions]
@@ -5786,7 +5787,9 @@ function placeDrillLegend(lgd, ax)
     if ~isgraphics(lgd) || ~isgraphics(ax) || string(lgd.Visible) ~= "on"
         return
     end
-    patworks.app.internal.placeLegend(lgd, ax, [0.4 0.34]);
+    % About the size of the legend in a 1024 px window: a row per entry.
+    height = min(0.45, 0.07 + 0.06 * numel(lgd.PlotChildren));
+    patworks.app.internal.placeLegend(lgd, ax, [0.32 height]);
 end
 
 function onDrillPress(ax, resetFcn)

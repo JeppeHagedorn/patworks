@@ -15,6 +15,12 @@ function location = chooseCorner(ax, options)
     %   and the number of characters, so the call never asks MATLAB for a
     %   layout and gives the same answer before and after the first draw.
     %
+    %   PointCost adds a fixed amount for every sample in the region (a point
+    %   of a scatter or of markers without a line): with many samples the
+    %   share of one is small, and a region could be chosen that hides a
+    %   single outlier. The default is 0; the app windows use it
+    %   (patworks.app.internal.placeLegend).
+    %
     %   Supply Exclude to avoid regions already taken by another annotation.
 
     arguments
@@ -22,6 +28,7 @@ function location = chooseCorner(ax, options)
         options.Prefer (1,:) string = ["northeast", "northwest", "southeast", "southwest"]
         options.Exclude (1,:) string = strings(1, 0)
         options.BoxSize (1,2) double {mustBePositive, mustBeFinite} = [0.36, 0.24]
+        options.PointCost (1,1) double {mustBeNonnegative, mustBeFinite} = 0
     end
 
     candidates = options.Prefer(~ismember(options.Prefer, options.Exclude));
@@ -38,7 +45,7 @@ function location = chooseCorner(ax, options)
         location = candidates(1);
         return
     end
-    [u, v] = collectNormalizedPoints(ax, frame);
+    [u, v, isSample] = collectNormalizedPoints(ax, frame);
     obstacles = [textObstacles(ax, frame); lineObstacles(ax, frame)];
 
     w = min(0.48, options.BoxSize(1));
@@ -60,7 +67,8 @@ function location = chooseCorner(ax, options)
         pad = 0.05;
         inBuffer = u >= (rect(1) - pad) & u <= (rect(2) + pad) & ...
                    v >= (rect(3) - pad) & v <= (rect(4) + pad);
-        hitScore(k) = hitScore(k) + mean(inBox) + 0.20 * mean(inBuffer);
+        hitScore(k) = hitScore(k) + mean(inBox) + 0.20 * mean(inBuffer) + ...
+            options.PointCost * nnz(inBox & isSample);
 
         cx = 0.5 * (rect(1) + rect(2));
         cy = 0.5 * (rect(3) + rect(4));
@@ -196,10 +204,12 @@ function boxes = lineObstacles(ax, frame)
     end
 end
 
-function [uAll, vAll] = collectNormalizedPoints(ax, frame)
+function [uAll, vAll, sampleAll] = collectNormalizedPoints(ax, frame)
+    % Points of every series, and which are samples (markers without a line).
     kids = ax.Children;
     uChunks = cell(numel(kids), 1);
     vChunks = cell(numel(kids), 1);
+    sampleChunks = cell(numel(kids), 1);
 
     for i = 1:numel(kids)
         ch = kids(i);
@@ -236,10 +246,14 @@ function [uAll, vAll] = collectNormalizedPoints(ax, frame)
         keep = isfinite(u) & isfinite(v) & u >= -0.02 & u <= 1.02 & v >= -0.02 & v <= 1.02;
         uChunks{i} = u(keep);
         vChunks{i} = v(keep);
+        alone = isgraphics(ch, 'scatter') || (isgraphics(ch, 'line') && ...
+            strcmpi(string(ch.LineStyle), "none") && ~strcmpi(string(ch.Marker), "none"));
+        sampleChunks{i} = repmat(alone, nnz(keep), 1);
     end
 
     uAll = vertcat(zeros(0, 1), uChunks{:});
     vAll = vertcat(zeros(0, 1), vChunks{:});
+    sampleAll = vertcat(false(0, 1), sampleChunks{:});
 end
 
 function [x, y] = histogramPoints(handle)

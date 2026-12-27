@@ -71,10 +71,19 @@ classdef ScatterView < handle
     %                   and curves leave clearest in the current view
     %                   (chooseCorner, worked out in MATLAB when the data
     %                   change and when the limits do, a zoom or pan
-    %                   included). Never MATLAB's "best": the browser places
+    %                   included). No sample lies under the legend: when
+    %                   all four corners hold one, a linear y axis with
+    %                   automatic limits gets room above the data (never one
+    %                   with limits of setAxisLimits, a 1:1 line or a zoom
+    %                   of the user). Never MATLAB's "best": the browser places
     %                   that legend while a window gets its size, and a
     %                   window opened at a size could show it in another
     %                   corner than one resized to it.
+    %       LegendRow - with LegendLocation "corner": the share of the
+    %                   height of the plot one row of the legend takes in a
+    %                   1024 px window. The room looked for is then as high
+    %                   as the entries need. 0 (default): about a third of
+    %                   the height, whatever the entries
     %
     %   Methods:
     %       setPoints(V, X, Y, COHORT, NAMES) - new points (COHORT, NAMES:
@@ -137,6 +146,7 @@ classdef ScatterView < handle
         Prompt (1,1) string = ""           % Message shown instead of the points
         MaxLabels (1,1) double = 10        % Most selected points named on the plot
         LegendLocation (1,1) string = "northoutside"   % Where the legend sits
+        LegendRow (1,1) double = 0         % Share of the plot height of one legend row (0: fixed box)
         Header = []                        % TileHeader with FixedHeader=true, else []
         MutedCohorts (1,1) logical = false % Cohort keys grey: the colours mean something else
         Diagonal (1,1) logical = false     % The 1:1 line, one range for both axes
@@ -153,6 +163,7 @@ classdef ScatterView < handle
         NumPoints
         TitleString                        % Text of the title
         InfoString                         % Text of the info line
+        LegendBox                          % [width height] kept free for a "corner" legend (shares of the axes)
     end
 
     properties (Access = private)
@@ -177,6 +188,7 @@ classdef ScatterView < handle
         Legend = []
         LegendHeld (1,1) logical = false   % holdLegend: entries wait for the release
         LegendStale (1,1) logical = false  % A change waits for the release
+        Headroom = zeros(1, 0)             % Y limits set to make room for the legend (empty: none)
         LogTicks (1,2) logical = false     % The ticks of X and Y are those of logTicks
         BrushBox = []
         Brush = struct('Start', [], 'Pixel', [], 'Kind', "", 'UpFcn', [], 'MotionFcn', [])
@@ -197,12 +209,14 @@ classdef ScatterView < handle
                 options.LegendLocation (1,1) string {mustBeMember(options.LegendLocation, ...
                     ["northoutside", "layout", "northwest", "northeast", "southwest", "southeast", ...
                     "corner"])} = "northoutside"
+                options.LegendRow (1,1) double {mustBeNonnegative, mustBeFinite} = 0
             end
             T = patworks.app.internal.AppTheme;
             S = patworks.plotting.Style;
             obj.Axes = ax;
             obj.MaxLabels = options.MaxLabels;
             obj.LegendLocation = options.LegendLocation;
+            obj.LegendRow = options.LegendRow;
             ax.Tag = options.Tag;
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
@@ -551,6 +565,24 @@ classdef ScatterView < handle
             end
         end
 
+        function box = get.LegendBox(obj)
+            % From the number of entries and the longest text, never from a
+            % measured size: the same before and after the first frame. The
+            % width is that of a plot of about 250 px, with room for a
+            % named sample or "Calibration (CV) · 40".
+            box = [0.48 0.34];
+            if obj.LegendRow > 0 && ~isempty(obj.Legend) && isvalid(obj.Legend)
+                entries = obj.Legend.PlotChildren;
+                width = 0.40;
+                for k = 1:numel(entries)
+                    if strlength(string(entries(k).DisplayName)) > 16
+                        width = 0.48;
+                    end
+                end
+                box = [width, min(0.45, 0.02 + obj.LegendRow * numel(entries))];
+            end
+        end
+
         function setPrompt(obj, text)
             %setPrompt - A centred message instead of the points ("" = the points)
             arguments
@@ -580,6 +612,9 @@ classdef ScatterView < handle
             obj.showLimitLines();
             if ~isempty(obj.Legend) && isvalid(obj.Legend)
                 obj.Legend.Visible = shown;
+                if text == ""
+                    obj.placeLegend(true);   % no room was made under the prompt
+                end
             end
         end
 
@@ -831,7 +866,7 @@ classdef ScatterView < handle
             if isvalid(obj) && isgraphics(obj.Axes)
                 obj.placeTicks();
                 obj.sideLabels();
-                obj.placeLegend();
+                obj.placeLegend(false);
             end
         end
 
@@ -928,7 +963,7 @@ classdef ScatterView < handle
             if obj.LegendLocation == "layout"
                 obj.wrapLegend(keys(keys ~= obj.SelectedKey));
             end
-            obj.placeLegend();
+            obj.placeLegend(true);
         end
 
         function wrapLegend(obj, keys)
@@ -952,15 +987,78 @@ classdef ScatterView < handle
             end
         end
 
-        function placeLegend(obj)
-            % LegendLocation "corner": the corner the points and curves
-            % leave clearest, from the data and the limits (after every
-            % data change and every change of the limits; a legend of three
-            % or four rows takes about half the width and a third of the
-            % height of a tile).
-            if obj.LegendLocation == "corner"
-                patworks.app.internal.placeLegend(obj.Legend, obj.Axes, [0.48 0.34]);
+        function placeLegend(obj, redraw)
+            % LegendLocation "corner": of the corners without a sample the
+            % one the curves, lines and names leave clearest, from the data
+            % and the limits (after every data change, REDRAW true, and
+            % every change of the limits, REDRAW false).
+            if obj.LegendLocation ~= "corner" || isempty(obj.Legend) || ~isvalid(obj.Legend)
+                return
             end
+            box = obj.LegendBox;
+            obj.makeHeadroom(box, redraw);
+            names = ["northeast", "northwest", "southeast", "southwest"];
+            [u, v] = obj.axesShares(obj.Axes.YLim);
+            covered = coveredCorners(u, v, box);   % all four: the one with the fewest samples
+            patworks.app.internal.placeLegend(obj.Legend, obj.Axes, box, names(covered));
+        end
+
+        function makeHeadroom(obj, box, redraw)
+            % Room above the data when each corner holds a sample. The y
+            % limits are then fixed (Headroom), and automatic again before
+            % the next choice after a redraw. Limits that differ from them
+            % are the user's zoom and stay.
+            ax = obj.Axes;
+            if ~isempty(obj.Headroom)
+                if strcmp(ax.YLimMode, 'auto') || ~isequal(ax.YLim, obj.Headroom)
+                    obj.Headroom = zeros(1, 0);   % reset, or zoomed
+                elseif redraw
+                    obj.Headroom = zeros(1, 0);
+                    ax.YLimMode = 'auto';
+                else
+                    return
+                end
+            end
+            if ~strcmp(ax.YLimMode, 'auto') || ~strcmp(ax.YScale, 'linear') || obj.Diagonal || ...
+                    ~isempty(obj.FixedYLim) || obj.Prompt ~= ""
+                return
+            end
+            limits = ax.YLim;
+            drawn = [obj.Y; obj.LimitCurve.YData(:); obj.SecondCurve.YData(:)];
+            for level = [obj.LimitY, obj.ZeroY]
+                if strcmp(level.Visible, 'on')
+                    drawn(end+1, 1) = level.Value; %#ok<AGROW>
+                end
+            end
+            drawn = drawn(isfinite(drawn));
+            low = min(drawn);
+            high = max(drawn);
+            if isempty(drawn) || high <= low || limits(1) > low || limits(2) < high || ...
+                    diff(limits) > 1.6 * (high - low)
+                return   % not yet the limits of these data: they call again when they change
+            end
+            [u, v] = obj.axesShares(limits);
+            if ~all(coveredCorners(u, v, box))
+                return
+            end
+            for growth = 0.05:0.05:1
+                covered = coveredCorners(u, v / (1 + growth), box);
+                if ~all(covered(1:2))   % an upper corner is free
+                    break
+                end
+            end
+            obj.Headroom = [limits(1), limits(1) + (1 + growth) * diff(limits)];
+            ax.YLim = obj.Headroom;
+            obj.Headroom = ax.YLim;
+        end
+
+        function [u, v] = axesShares(obj, yLimits)
+            % The samples in shares of the width and height of the axes.
+            xLimits = obj.Axes.XLim;
+            [x, low, span] = onScale(obj.X, xLimits(1), xLimits, obj.Axes.XScale);
+            u = (x - low) / span;
+            [y, low, span] = onScale(obj.Y, yLimits(1), yLimits, obj.Axes.YScale);
+            v = (y - low) / span;
         end
 
         function setInteractive(obj, enabled)
@@ -1088,6 +1186,20 @@ function [points, at, span] = onScale(points, at, limits, scale)
         limits = log10(max(limits, realmin));
     end
     span = max(diff(limits), eps);
+end
+
+function covered = coveredCorners(u, v, box)
+    % True for each corner (northeast, northwest, southeast, southwest)
+    % whose BOX, 0.02 inside the frame, holds one of the points (U, V) in
+    % view. A point counts up to 0.02 outside it, about its radius.
+    inside = u >= 0 & u <= 1 & v >= 0 & v <= 1;
+    u = u(inside);
+    v = v(inside);
+    right = u >= 0.96 - box(1);
+    left = u <= 0.04 + box(1);
+    top = v >= 0.96 - box(2);
+    bottom = v <= 0.04 + box(2);
+    covered = [any(right & top), any(left & top), any(right & bottom), any(left & bottom)];
 end
 
 function placeLine(handle, value)
