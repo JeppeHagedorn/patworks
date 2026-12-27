@@ -1,4 +1,4 @@
-# Temporary: does a window look the same opened and resized? Never merged.
+# Temporary: room above the spectra after opening. Never merged.
 name: Header probe
 on:
   push:
@@ -7,32 +7,42 @@ permissions:
   contents: read
 jobs:
   layout:
-    name: layout ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    name: layout ${{ matrix.state }} show=${{ matrix.show }} ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {name: windows-hidden, os: windows-2022, show: 'false', states: '["preprocessing-dense-settled" "data-curated"]', count: 30}
-          - {name: windows-shown, os: windows-2022, show: 'true', states: '["preprocessing-dense-settled" "data-curated"]', count: 30}
-          - {name: ubuntu-shown, os: ubuntu-24.04, show: 'true', states: '["preprocessing-dense-settled" "data-curated"]', count: 30}
-          - {name: ubuntu-hidden, os: ubuntu-24.04, show: 'false', states: '["preprocessing-dense-settled" "data-curated"]', count: 30}
-          - {name: old-experiment-1, os: ubuntu-24.04, show: 'false', ref: 47f2395, states: '["experiment-open"]', count: 120}
-          - {name: new-experiment-1, os: ubuntu-24.04, show: 'false', states: '["experiment-open"]', count: 120}
+        state: [preprocessing-dense-settled, data-curated]
+        show: ['true', 'false']
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - if: matrix.ref
-        run: git checkout -q ${{ matrix.ref }} -- +patworks tools
+        with: {persist-credentials: false}
       - uses: matlab-actions/setup-matlab@v2
         with: {release: R2026b}
       - uses: matlab-actions/run-command@v2
         with:
           command: >-
-            addpath('tools'); patworks.setup;
-            for s=${{ matrix.states }}, r=probeAppLayout(s,Count=${{ matrix.count }},Show=${{ matrix.show }},Save=fullfile(pwd,"shots"));
-            fprintf("TOTAL %s: %d of %d opens differ by more than 2 %%, largest %.2f %%\n",s,sum(r.Changed>0.02),height(r),100*max(r.Changed)); end
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: 'layout-${{ matrix.name }}', path: shots, if-no-files-found: ignore}
+            addpath('tools'); patworks.setup; s="${{ matrix.state }}";
+            r=probeAppLayout(s,Count=20,Show=${{ matrix.show }});
+            fprintf("TOTAL %s: %d of %d opens differ by more than 2 %%, largest %.2f %%\n",s,sum(r.Changed>0.02),height(r),100*max(r.Changed));
+  tests:
+    name: tests ${{ matrix.os }} ${{ matrix.files }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        files: [AppSpectraViewTest AppWindowTest, AppPreprocessingTest, AppDataTest AppPlotTextTest]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: matlab-actions/setup-matlab@v2
+        with: {release: R2026b}
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools'); patworks.setup; r=runtests(cellstr(fullfile("tests",split("${{ matrix.files }}")+".m")));
+            disp(table(r)); assert(~any([r.Failed]) && ~any([r.Incomplete]));
