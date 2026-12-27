@@ -777,7 +777,9 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(strjoin(modelLines, " | "), "RMSECV", 'The stale values are still shown.');
             html = string(findall(wb2.Figure, 'Tag', 'SummaryText').Text);
             testCase.verifySubstring(html, "color:#E15759");
-            testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryKeyFigures').Text), "stale");
+            figures = findall(wb2.Figure, 'Tag', 'SummaryKeyFigures');
+            testCase.verifySubstring(string(figures.Text), "stale");
+            testCase.verifyEqual(figures.FontColor, patworks.app.internal.AppTheme.Error, AbsTol=1e-6);
             showView(wb2, "script");
             showView(wb2, "summary");
             testCase.verifySubstring(string(findall(wb2.Figure, 'Tag', 'SummaryCurve').Title.String), "(stale)");
