@@ -17,12 +17,16 @@ function region = predictionRegion(schema, modelInfo, options)
     %       FallbackRuns   - table of settings used as the region when the
     %                        feasible region cannot be described otherwise
     %                        (default none)
+    %       Sample         - describe the region by points also when its
+    %                        moments are known exactly, for quantities that
+    %                        need the points themselves (default false)
     %
     %   Result:
     %       Source      - where B comes from, the first of these that applies:
     %                     "prediction-runs" the listed settings
     %                     "analytic"        exact moments: no constraint and
-    %                                       every mixture part free in [0, 1]
+    %                                       every mixture part free in [0, 1];
+    %                                       not with Sample=true
     %                     "sampled"         uniform sample of the region
     %                     "candidate-grid"  feasible points of candidateGrid,
     %                                       with the lattice for mixtures
@@ -32,6 +36,8 @@ function region = predictionRegion(schema, modelInfo, options)
     %       NumPoints   - settings behind B (0 when analytic)
     %       Moments, MomentRank - B and its rank
     %       Rows        - model rows of those settings (none when analytic)
+    %       Settings    - table of those physical settings, one row per row of
+    %                     Rows (no rows when analytic, or when nothing is found)
     %       CheckRows   - model rows at which to look for the largest variance
     %       CheckSource - their origin: "prediction-runs", or "grid", "sample"
     %                     and "candidates" joined by "+"
@@ -75,14 +81,15 @@ function region = predictionRegion(schema, modelInfo, options)
         options.PredictionRuns {mustBeA(options.PredictionRuns, 'table')} = table()
         options.MixtureDegree (1,1) double {mustBeInteger, mustBePositive} = 3
         options.FallbackRuns {mustBeA(options.FallbackRuns, 'table')} = table()
+        options.Sample (1,1) logical = false
     end
     noRows = zeros(0, size(modelInfo.Terms, 1));
     region = struct('Source', "plan-runs", 'NumPoints', 0, 'Moments', [], ...
-        'MomentRank', 0, 'Rows', noRows, 'CheckRows', noRows, 'CheckSource', "", ...
-        'NumCheckPoints', 0, 'NumDraws', 0, 'NumConstraintRows', 0);
+        'MomentRank', 0, 'Rows', noRows, 'Settings', table(), 'CheckRows', noRows, ...
+        'CheckSource', "", 'NumCheckPoints', 0, 'NumDraws', 0, 'NumConstraintRows', 0);
     if ~isempty(options.PredictionRuns)
         region = averageOver(region, schema, "prediction-runs", ...
-            modelRows(schema, modelInfo, options.PredictionRuns));
+            modelRows(schema, modelInfo, options.PredictionRuns), options.PredictionRuns);
         region.CheckRows = region.Rows; region.CheckSource = "prediction-runs";
         region.NumCheckPoints = region.NumPoints;
         return
@@ -90,16 +97,16 @@ function region = predictionRegion(schema, modelInfo, options)
 
     constraint = options.ConstraintFcn;
     mixture = schema.Types == "mixture";
-    analytic = isempty(constraint) && ...
+    analytic = ~options.Sample && isempty(constraint) && ...
         all(schema.Bounds(mixture, 1) == 0) && all(schema.Bounds(mixture, 2) == 1);
-    gridRows = noRows; sampleRows = noRows; fallbackRows = noRows;
+    gridRows = noRows; sampleRows = noRows; fallbackRows = noRows; sample = table();
     [runs, isLattice] = feasibleGrid(schema, constraint, options.MixtureDegree, "auto");
     if ~isempty(runs), gridRows = modelRows(schema, modelInfo, runs); end
     if ~analytic || isempty(gridRows)
-        [runs, region.NumDraws, region.NumConstraintRows] = sampleRuns(schema, constraint);
-        if ~isempty(runs), sampleRows = modelRows(schema, modelInfo, runs); end
+        [sample, region.NumDraws, region.NumConstraintRows] = sampleRuns(schema, constraint);
+        if ~isempty(sample), sampleRows = modelRows(schema, modelInfo, sample); end
     end
-    latticeRows = gridRows;
+    latticeRows = gridRows;                  % RUNS holds the settings of these rows
     if ~analytic && isempty(sampleRows) && ~isLattice
         runs = feasibleGrid(schema, constraint, options.MixtureDegree, "lattice");
         latticeRows = noRows;
@@ -112,12 +119,13 @@ function region = predictionRegion(schema, modelInfo, options)
         region.Moments = analyticMoments(schema, modelInfo);
         region.MomentRank = rank(region.Moments);
     elseif ~isempty(sampleRows)
-        region = averageOver(region, schema, "sampled", sampleRows);
+        region = averageOver(region, schema, "sampled", sampleRows, sample);
     elseif ~isempty(latticeRows)
-        region = averageOver(region, schema, "candidate-grid", latticeRows);
+        region = averageOver(region, schema, "candidate-grid", latticeRows, runs);
     elseif ~isempty(options.FallbackRuns)
         fallbackRows = modelRows(schema, modelInfo, options.FallbackRuns);
-        region = averageOver(region, schema, "candidates", fallbackRows);
+        region = averageOver(region, schema, "candidates", fallbackRows, ...
+            options.FallbackRuns);
     end
     names = ["grid", "sample", "candidates"];
     used = [~isempty(gridRows), ~isempty(sampleRows), ~isempty(fallbackRows)];
@@ -126,9 +134,9 @@ function region = predictionRegion(schema, modelInfo, options)
     region.NumCheckPoints = size(region.CheckRows, 1);
 end
 
-function region = averageOver(region, schema, source, rows)
+function region = averageOver(region, schema, source, rows, settings)
     % The rank comes from the rows: rows.'*rows squares their condition.
-    region.Source = source; region.Rows = rows;
+    region.Source = source; region.Rows = rows; region.Settings = settings;
     region.NumPoints = size(rows, 1);
     region.Moments = rows.'*rows/region.NumPoints;
     region.MomentRank = patworks.doe.internal.modelRank(rows, schema);
