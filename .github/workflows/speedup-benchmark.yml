@@ -38,6 +38,6 @@ jobs:
             if strcmp('${{ matrix.part }}','app'),
             t=["AppScatterViewTest" "AppClassificationTest" "AppCompareTest" "AppDiagnosticsTest" "AppExploreTest" "AppModelTest" "AppPreprocessingTest" "AppValidationTest" "AppVariableSelectionTest" "AppWorkbenchTest" "AppLayoutStabilityTest" "AppPredictTest"];
             else,
-            t=["LimitLinesInViewTest" "Audit121PlottingTest" "Audit121PlotBTest" "PlotPictureFaultsTest" "PlotApiGroupBTest" "PlotApiGroupCTest" "PlotApiGroupDTest" "PlotApiGroupETest" "PlotApiPipelineTest" "InspectorInteractionTest" "MethodPerformanceTest" "SubspaceRotationModelsTest" "AuditPlotFixesTest" "NestedPipelineTest" "PipelineDiagnosticsTest"];
+            t=["LimitLinesInViewTest" "Audit121PlottingTest" "Audit121PlotBTest" "PlotPictureFaultsTest" "PlotApiGroupBTest" "PlotApiGroupCTest" "PlotApiGroupDTest" "PlotApiGroupETest" "PlotApiPipelineTest" "InspectorInteractionTest" "MethodPerformanceTest" "SubspaceRotationModelsTest" "AuditPlotFixesTest" "NestedPipelineTest" "PipelineDiagnosticsTest" "Audit121PlotATest" "Audit121ReportTest" "Audit121InspectorTest" "InspectorPolishTest" "PlotApiGroupATest" "PlotApiReviewFixesTest" "PlotApiTest" "ScreeningPlanTest" "PlottingTest"];
             end;
             r=runtests(cellstr("tests/"+t+".m")); disp(table(r(~[r.Passed]))); assertSuccess(r);
