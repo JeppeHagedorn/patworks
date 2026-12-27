@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [design, other]
+        part: [design, inspect, a-m, n-z]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -30,19 +30,15 @@ jobs:
           command: >-
             addpath('tools'); patworks.setup; disp(get(groot,'ScreenSize'));
             q=appGalleryStates(); n=string({q.Name}); d=startsWith(n,["experiment-" "surface-"]);
-            if "${{ matrix.part }}"=="other", d=~d; end;
+            p="${{ matrix.part }}"; f=startsWith(n,"inspect-"); e=extractBefore(n,2)<="m"; if p=="inspect", d=f; elseif p=="a-m", d=~d & ~f & e; elseif p=="n-z", d=~d & ~f & ~e; end;
             r=renderAppGallery(States=n(d),OutputFolder=fullfile(pwd,"shots"),ResizeCheck=false,ThrowOnFailure=false);
             disp(r(:,["Name" "Status" "Message"]));
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'windows-${{ matrix.part }}', path: shots}
-  probe:
-    runs-on: ubuntu-24.04
+  tests:
+    runs-on: windows-2022
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        state: [surface-goals, surface-ternary]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -51,14 +47,4 @@ jobs:
       - uses: matlab-actions/run-command@v2
         with:
           command: >-
-            addpath('tools'); patworks.setup;
-            r=probeAppLayout("${{ matrix.state }}",Count=40);
-            fprintf('HEADER ubuntu ${{ matrix.state }}: %d of %d opens differ\n',sum(r.Changed>0.02),height(r));
-      - uses: matlab-actions/run-command@v2
-        with:
-          command: >-
-            addpath('tools'); patworks.setup;
-            renderAppGallery(States="${{ matrix.state }}",OutputFolder=fullfile(pwd,"shots"),ResizeCheck=false);
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: 'ubuntu-${{ matrix.state }}', path: shots}
+            patworks.setup; r=runtests({'tests/AppPlotTextTest.m'}); disp(table(r(~[r.Passed]))); assertSuccess(r);
