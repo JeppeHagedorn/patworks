@@ -26,13 +26,18 @@ classdef AppLayoutStabilityTest < matlab.unittest.TestCase
     %   state covers its wrapped selection text. The Validation prediction
     %   and classifier states (a clicked sample adds a legend entry after
     %   the first frame) are here since the wave 5 review: the gallery
-    %   caught their outside-legend band in about one run in five.
+    %   caught their outside-legend band in about one run in five. The
+    %   Experiment states (a held plan with its own legend entry, a triangle
+    %   without axes, the fullest side bar page) and the Response surface
+    %   states (a map and a triangle with a legend below them) are here since
+    %   those windows were added.
 
     properties (TestParameter)
         State = {"model-pls-cv", "model-lssvm-2d", "class-plsda-cv", "class-svmda-2d", ...
             "diagnostics-pls-triage", "diagnostics-simca", ...
             "diagnostics-pls-scores", "diagnostics-pls-qq", "vs-vip-stability", "vs-runs-heatmap", ...
-            "explore-sparse-pca", "explore-selection", "validation-prediction", "validation-classifier"}
+            "explore-sparse-pca", "explore-selection", "validation-prediction", "validation-classifier", ...
+            "experiment-held", "experiment-mixture", "experiment-split-plot", "surface-goals", "surface-ternary"}
     end
 
     methods (TestClassSetup)
