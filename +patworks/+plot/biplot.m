@@ -201,8 +201,16 @@ function h = biplot(model, data, options)
     end
 
     ax.DataAspectRatio = [1 1 1];
-    ax.XLimitMethod = 'padded';
-    ax.YLimitMethod = 'padded';
+    if trajectory
+        ax.XLimitMethod = 'padded';
+        ax.YLimitMethod = 'padded';
+    else
+        % Fixed before the labels are placed: a label is turned inwards when
+        % it would cross the frame, so the frame must not move afterwards.
+        shown = [0 0; scores; drawn(selected, :)];
+        xlim(ax, paddedRange(shown(:, 1)));
+        ylim(ax, paddedRange(shown(:, 2)));
+    end
     graphics.VariableLabels = gobjects(0, 1);
     if ~trajectory
         graphics.VariableLabels = patworks.plot.internal.outwardLabels(ax, ...
@@ -214,9 +222,13 @@ function h = biplot(model, data, options)
             scores(:, 1), scores(:, 2), sampleText, [0.30 0.30 0.30]);
     end
 
+    % A named corner: with an equal data aspect MATLAB's "best" can put the
+    % legend over the frame and the tick labels.
+    entries = [legendLabels(:); variableName];
     graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-        [graphics.Points(:); graphics.Variables], cellstr([legendLabels(:); variableName]), ...
-        'Location', 'best');
+        [graphics.Points(:); graphics.Variables], cellstr(entries), ...
+        'Location', patworks.plotting.internal.chooseCorner(ax, ...
+        BoxSize=[0.36, max(0.24, 0.05 + 0.05 * numel(entries))]));
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
@@ -236,6 +248,17 @@ function h = biplot(model, data, options)
         'Loadings', loadings, 'Selected', selected, 'LoadingDisplayFactor', factor, ...
         'Arrows', arrows, 'Preprocessed', ~isempty(prep));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function range = paddedRange(values)
+    % Limits with 7 % free on both sides; VALUES holds at least the origin.
+    values = values(isfinite(values));
+    range = [min(values), max(values)];
+    pad = 0.07 * diff(range);
+    if ~(pad > 0)
+        pad = 1;
+    end
+    range = range + [-pad, pad];
 end
 
 function text = sampleLabels(labels, d, n)

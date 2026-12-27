@@ -405,6 +405,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Threshold.Color, coral, AbsTol=1e-12);
             testCase.verifyGreaterThan(norm(h.Graphics.Frequency.FaceColor - coral), 0.3);
             testCase.verifyNotEmpty(h.Graphics.Spectrum);
+            testCase.verifyEqual(string(h.Graphics.Legend.Location), "northoutside");
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(h.Axes.YLim, [0 1.05]);
         end
@@ -459,7 +460,7 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             testCase.verifyEqual(fromValues.Data.EWMA, fromModel.Data.EWMA, AbsTol=1e-12);
             testCase.verifyEqual(fromValues.Data.Reference, d.Y);
             testCase.verifyEqual(string(fromValues.Axes.XLabel.String), "Time (min)");
-            testCase.verifyEqual(string(fromValues.Axes.YLabel.String), "Predicted API (mg)");
+            testCase.verifyEqual(string(fromValues.Axes.YLabel.String), "API (mg)");
             testCase.verifyEqual(string(fromValues.Axes.Subtitle.String), "synthetic (n = 30)");
             grouped = patworks.plot.trajectory(predictions, d, GroupBy="Specimen", ...
                 Chart="shewhart", Visible="off");

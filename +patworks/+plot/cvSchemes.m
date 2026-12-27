@@ -10,6 +10,15 @@ function h = cvSchemes(data, schemes, options)
     %   number of samples. patworks.plot.splits shows one design in detail
     %   (training, test and gap per split).
     %
+    %   With more than 350 samples a screen has too few pixels for one
+    %   column per sample. Each scheme then gets one thin lane per fold,
+    %   fold 1 at the top, and each column stands for a few samples (the
+    %   subtitle says how many): a lane has colour where the fold tests at
+    %   least one of them. Whole blocks give steps; folds that alternate
+    %   from sample to sample show in every lane. With too many folds for lanes
+    %   (more than 20 per scheme or 120 in all) the grid keeps one column
+    %   per sample and the subtitle asks to zoom in.
+    %
     %   SCHEMES may be:
     %       - a scalar struct whose fields are split arrays from
     %         patworks.modelSelection.makeSplits (field names label rows),
@@ -38,7 +47,8 @@ function h = cvSchemes(data, schemes, options)
     %   RowNumber, SampleID, [Group], TestFold, TestCount). H.Info holds
     %   Names, NumSplits, Coverage (fraction of samples tested at least
     %   once), SharedGroups (per scheme; empty without GroupBy), FoldCodes
-    %   (the drawn scheme-by-sample grid, 0 = not tested), Order and Plans.
+    %   (the scheme-by-sample grid, 0 = not tested), SamplesPerColumn (1
+    %   unless lanes are drawn), Order and Plans.
     %
     %   Example:
     %       d = patworks.datasets.load("glucose");
@@ -130,10 +140,31 @@ function h = cvSchemes(data, schemes, options)
     end
     untested = [0.91 0.92 0.93];
     graphics = struct();
-    graphics.Image = image(ax, 'XData', [1 n], 'YData', [1 count], 'CData', codes, ...
-        'CDataMapping', 'scaled');
-    colormap(ax, [untested; palette]);
-    clim(ax, [-0.5, maxFolds + 0.5]);
+    % More samples than pixels: MATLAB would draw only some of the columns,
+    % and folds that alternate would show a pattern that is not the design.
+    crowded = n > 350;
+    levels = 1:maxFolds;
+    if any(codes(:) == 0)
+        levels(end+1) = 0;              % a last lane for samples never tested
+    end
+    useLanes = crowded && maxFolds <= 20 && count * numel(levels) <= 120;
+    samplesPerColumn = 1;
+    lineColor = [1 1 1];
+    if useLanes
+        samplesPerColumn = ceil(n / 350);
+        lineColor = [0.55 0.57 0.58];   % white lines would vanish between the lanes
+        [lanes, columns] = foldLanes(codes, levels, samplesPerColumn);
+        half = 0.5 / numel(levels);
+        graphics.Image = image(ax, 'XData', columns, 'YData', [0.5 + half, count + 0.5 - half], ...
+            'CData', lanes, 'CDataMapping', 'scaled');
+        colormap(ax, [1 1 1; untested; palette]);   % -1: the fold tests none of the samples
+        clim(ax, [-1.5, maxFolds + 0.5]);
+    else
+        graphics.Image = image(ax, 'XData', [1 n], 'YData', [1 count], 'CData', codes, ...
+            'CDataMapping', 'scaled');
+        colormap(ax, [untested; palette]);
+        clim(ax, [-0.5, maxFolds + 0.5]);
+    end
     ax.YDir = 'reverse';
     xlim(ax, [0.5, n + 0.5]);
     ylim(ax, [0.5, count + 0.5]);
@@ -150,8 +181,8 @@ function h = cvSchemes(data, schemes, options)
     ax.TickLabelInterpreter = 'none';
     graphics.SchemeSeparators = gobjects(0, 1);
     for s = 1:count - 1
-        graphics.SchemeSeparators(end+1, 1) = yline(ax, s + 0.5, '-', 'Color', [1 1 1], ...
-            'LineWidth', 3, 'HandleVisibility', 'off');
+        graphics.SchemeSeparators(end+1, 1) = yline(ax, s + 0.5, '-', 'Color', lineColor, ...
+            'LineWidth', 3 - 1.5 * useLanes, 'HandleVisibility', 'off');
     end
 
     graphics.GroupSeparators = gobjects(0, 1);
@@ -160,8 +191,8 @@ function h = cvSchemes(data, schemes, options)
         sortedCode = groupCode(order);
         edges = find(diff(sortedCode) ~= 0) + 0.5;
         for k = 1:numel(edges)
-            graphics.GroupSeparators(end+1, 1) = xline(ax, edges(k), '-', 'Color', [1 1 1], ...
-                'LineWidth', 1.5, 'HandleVisibility', 'off');
+            graphics.GroupSeparators(end+1, 1) = xline(ax, edges(k), '-', 'Color', lineColor, ...
+                'LineWidth', 1.5 - useLanes, 'HandleVisibility', 'off');
         end
         if numel(groups) <= 30
             centres = accumarray(sortedCode, (1:n).', [], @mean);
@@ -207,6 +238,12 @@ function h = cvSchemes(data, schemes, options)
         if maxFolds > numColours
             subtitleText = subtitleText + "  ·  fold colours repeat";
         end
+        if useLanes
+            subtitleText = subtitleText + sprintf("  ·  one lane per fold, columns of %d samples", ...
+                samplesPerColumn);
+        elseif crowded
+            subtitleText = subtitleText + "  ·  more samples than pixels: zoom in";
+        end
         if ~isempty(d)
             subtitleText = subtitleText + "  ·  " + patworks.plot.internal.describeData(d);
         else
@@ -232,9 +269,28 @@ function h = cvSchemes(data, schemes, options)
         data = movevars(data, 'Group', 'After', 'SampleID');
     end
     info = struct('Names', names, 'NumSplits', numSplits, 'Coverage', coverage, ...
-        'SharedGroups', sharedGroups, 'FoldCodes', codes, 'Order', order);
+        'SharedGroups', sharedGroups, 'FoldCodes', codes, ...
+        'SamplesPerColumn', samplesPerColumn, 'Order', order);
     info.Plans = plans;
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function [lanes, columns] = foldLanes(codes, levels, width)
+    % One row per scheme and level (a fold, or 0 for "not tested") and one
+    % column per WIDTH samples: the level where at least one of these samples
+    % has it, else -1. COLUMNS holds the centres of the first and last column.
+    [count, n] = size(codes);
+    numColumns = ceil(n / width);
+    column = ceil((1:n) / width);
+    numLevels = numel(levels);
+    lanes = -ones(count * numLevels, numColumns);
+    for s = 1:count
+        for k = 1:numLevels
+            hit = unique(column(codes(s, :) == levels(k)));
+            lanes((s - 1) * numLevels + k, hit) = levels(k);
+        end
+    end
+    columns = [0.5 + 0.5 * width, (numColumns - 0.5) * width + 0.5];
 end
 
 function [plans, names] = readSchemes(schemes, n, options, groupValues)

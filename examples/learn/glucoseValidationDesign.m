@@ -33,7 +33,7 @@ byBatch = patworks.modelSelection.makeSplits(n, Method="group", Groups=cal.Sampl
 designs = struct('Random', shuffled, 'Venetian', blinds, 'Contiguous', blocks, 'BySet', bySet, 'ByBatch', byBatch);
 designNames = ["Random folds"; "Venetian blinds"; "Contiguous blocks"; "Leave one set out"; "Whole batches"];
 schemesPlot = patworks.plot.cvSchemes(cal, designs, GroupBy="Batch", Names=designNames);
-%[text] Each row is a design, each column a spectrum (grouped by batch, batches separated by white lines), and the colour is the fold that tests it. The row labels count the batches that appear in both training and test of some fold: any count above zero means the model is tested on a batch it has already seen. Leaving out a set keeps every set whole, and still splits the batches that sets 1 and 2 share. Only the last design splits none.
+%[text] Each row is a design, and the colour is the fold that tests a spectrum (spectra grouped by batch, batches separated by lines). There are more spectra than fit side by side, so every fold has its own lane and each column stands for a few neighbouring spectra: a batch with colour in one lane only is tested as a whole, a batch with colour in several lanes is split. The row labels count the batches that appear in both training and test of some fold: any count above zero means the model is tested on a batch it has already seen. Leaving out a set keeps every set whole, and still splits the batches that sets 1 and 2 share. Only the last design splits none.
 sharedBatches = schemesPlot.Info.SharedGroups(:);
 %%
 %[text] ## 3. Choose the preprocessing with whole batches held out

@@ -19,6 +19,8 @@ function h = classScores(model, data, options)
     %   or the ClassColumn) when known.
     %   MODEL may be a pipeline ending in SIMCA or PLSDA.
     %
+    %   The default subtitle gives the confidence level of the SIMCA limits.
+    %
     %   Options:
     %       Classes - the two classes to compare (default the first two)
     %       Truth   - true labels instead of D's class labels
@@ -125,24 +127,27 @@ function h = classScores(model, data, options)
         info.NumOnlyB = nnz(~inside(:, 1) & inside(:, 2));
         info.NumBoth = nnz(all(inside, 2));
         info.NumNeither = nnz(~any(inside, 2));
-        card = sprintf("Only %s %d  ·  only %s %d", names(1), info.NumOnlyA, names(2), info.NumOnlyB);
-        card(2, 1) = sprintf("Both %d  ·  neither %d  ·  %g %% limits", info.NumBoth, ...
-            info.NumNeither, 100 * estimator.Confidence);
+        % Short lines, clear of the class limits; the card keeps four at most.
+        card = [sprintf("Only %s %d", names(1), info.NumOnlyA); ...
+            sprintf("Only %s %d", names(2), info.NumOnlyB); ...
+            sprintf("Both %d  ·  neither %d", info.NumBoth, info.NumNeither)];
+        limitText = sprintf("%g %% limits", 100 * estimator.Confidence);
     else
         nearerA = distances(:, 1) < distances(:, 2);
         info.NumNearerA = nnz(nearerA);
         info.NumNearerB = nnz(~nearerA);
-        card = sprintf("Nearer %s %d  ·  nearer %s %d", names(1), info.NumNearerA, ...
-            names(2), info.NumNearerB);
+        card = [sprintf("Nearer %s %d", names(1), info.NumNearerA); ...
+            sprintf("Nearer %s %d", names(2), info.NumNearerB)];
+        limitText = strings(1, 0);
     end
     if info.NumOffScale > 0
-        card(end+1, 1) = sprintf("%d off scale (drawn on the edge)", info.NumOffScale);
+        card(end+1, 1) = sprintf("%d off scale (on the edge)", info.NumOffScale);
     end
     graphics.Metrics = patworks.plot.internal.card(ax, card);
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
-        subtitleText = modelText + "  ·  " + patworks.plot.internal.describeData(d);
+        subtitleText = strjoin([modelText, patworks.plot.internal.describeData(d), limitText], "  ·  ");
     end
     patworks.plot.internal.finish(ax, options.Title, subtitleText, axisText(1), axisText(2));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);

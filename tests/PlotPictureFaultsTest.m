@@ -147,6 +147,54 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             % A label with room keeps its place outside of the point.
             testCase.verifyGreaterThan(boxes(7, 1), 0.3);
             testCase.verifyGreaterThan(boxes(7, 3), 0.3);
+
+            % A long text turns inwards, whatever size the display reports.
+            long = patworks.plot.internal.outwardLabels(ax, [0.8; -0.8], [0; 0.02], ...
+                repmat("A label of forty characters, all counted", 2, 1), [0 0 0]);
+            testCase.verifyEqual(string(long(1).HorizontalAlignment), "right");
+            testCase.verifyEqual(string(long(2).HorizontalAlignment), "left");
+        end
+
+        function biplotFixesItsFrameBeforeTheLabels(testCase)
+            iris = patworks.datasets.load("iris");
+            model = fit(patworks.decomposition.PCA(NumComponents=2), iris);
+            h = patworks.plot.biplot(model, iris, Visible="off");
+            tips = h.Info.LoadingDisplayFactor * h.Info.Loadings(h.Info.Selected, :);
+            shown = [0 0; h.Info.Scores; tips];
+            testCase.verifyTrue(inside(h.Axes, shown(:, 1), shown(:, 2)));
+            testCase.verifyEqual(h.Axes.XLim, ...
+                [min(shown(:, 1)), max(shown(:, 1))] + 0.07 * [-1 1] * spanOf(shown(:, 1)), AbsTol=1e-12);
+            % The longest arrow ends near the frame: its label (Petal Length)
+            % turns to the inner side.
+            [~, longest] = max(abs(tips(:, 1)));
+            label = h.Graphics.VariableLabels(longest);
+            testCase.verifyEqual(lower(string(label.String)), lower(string(iris.Info.FeatureNames(3))));
+            expected = "right";
+            if tips(longest, 1) < 0
+                expected = "left";
+            end
+            testCase.verifyEqual(string(label.HorizontalAlignment), expected);
+        end
+
+        function legendsOfEqualAspectAxesHaveANamedCorner(testCase)
+            corners = ["northeast" "northwest" "southeast" "southwest"];
+            ax = testCase.unitAxes();
+            testCase.verifyEqual(patworks.plot.internal.legendCorner(ax, []), "best");
+            ax.DataAspectRatio = [1 1 1];
+            testCase.verifyEqual(patworks.plot.internal.legendCorner(ax, []), ...
+                patworks.plotting.internal.chooseCorner(ax));
+
+            iris = patworks.datasets.load("iris");
+            model = fit(patworks.decomposition.PCA(NumComponents=2), iris);
+            h = patworks.plot.biplot(model, iris, ColorBy="Class", Visible="off");
+            testCase.verifyTrue(ismember(string(h.Graphics.Legend.Location), corners));
+            h = patworks.plot.correlationLoadings(model, iris, Visible="off");
+            corner = string(h.Graphics.Legend.Location);
+            testCase.assertTrue(ismember(corner, corners));
+            % Four variables: the legend takes a corner without any.
+            side = [2 * endsWith(corner, "east") - 1, 2 * startsWith(corner, "north") - 1];
+            hidden = all(h.Data.Correlations .* side > [0.168 0.546], 2);
+            testCase.verifyFalse(any(hidden));
         end
 
         %% Colours and groups
@@ -168,6 +216,10 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             area = cell2mat(get(handles, 'SizeData'));
             testCase.assertEqual(nnz(star), 2);
             testCase.verifyGreaterThan(min(area(star)), max(area(~star)));
+            % Their thin arms have an edge in their own colour, not in white.
+            for k = reshape(find(star), 1, [])
+                testCase.verifyEqual(handles(k).MarkerEdgeColor, handles(k).CData, AbsTol=1e-12);
+            end
         end
 
         function groupNumbersReadTheSameInEveryPlot(testCase)
@@ -215,6 +267,142 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             result.Thresholds.MaxRatio = 1.05;
             h = patworks.plot.screening(result, Visible="off");
             testCase.verifySubstring(cardOf(h), "none within both limits");
+
+            % A high ratio limit makes the axis long: the lowest model still
+            % keeps off the frame.
+            result.Models.Ratio(4) = 0.98;
+            result.Models.RMSEC(4) = 1.30 / 0.98;
+            result.Thresholds.MaxRatio = 4;
+            h = patworks.plot.screening(result, Visible="off");
+            testCase.verifyGreaterThan(0.98 - h.Axes.YLim(1), 0.03 * diff(h.Axes.YLim));
+        end
+
+        function cardsUseShortLines(testCase)
+            iris = patworks.datasets.load("iris");
+            model = fit(patworks.classification.SIMCA(NumComponents=2), iris);
+            h = patworks.plot.classScores(model, iris, Visible="off");
+            names = h.Info.Classes;
+            lines = linesOf(h.Graphics.Metrics);
+            testCase.verifyEqual(lines(1:2), ["Only " + names(1) + " " + h.Info.NumOnlyA, ...
+                "Only " + names(2) + " " + h.Info.NumOnlyB]);
+            testCase.verifyEqual(lines(3), "Both " + h.Info.NumBoth + "  ·  neither " + h.Info.NumNeither);
+            testCase.verifySubstring(join(linesOf(h.Axes.Subtitle), "  ·  "), ...
+                sprintf("%g %% limits", 100 * h.Info.Confidence));
+
+            [model, d] = calibration();
+            h = patworks.plot.outlierMap(model, d, Visible="off");
+            count = h.Info.Quadrants.N;
+            testCase.verifyEqual(linesOf(h.Graphics.Metrics), ["Orthogonal outliers " + count(3), ...
+                "Bad leverage " + count(4), "Good leverage " + count(2), "Regular " + count(1)]);
+        end
+
+        %% More samples than pixels
+        function cvSchemesDrawLanesForManySamples(testCase)
+            n = 730;
+            make = @(varargin) patworks.modelSelection.makeSplits(n, varargin{:});
+            plans = struct('Blocks', make(Method="contiguous", NumFolds=4), ...
+                'Blinds', make(Method="venetian", NumFolds=4), ...
+                'Holdout', make(Method="holdout", TestFraction=0.25));
+            h = patworks.plot.cvSchemes(n, plans, Visible="off");
+            testCase.verifyEqual(h.Info.SamplesPerColumn, 3);
+            testCase.verifyEqual(size(h.Info.FoldCodes), [3 n]);
+            % Each column is one lane cell per fold: the fold when it tests
+            % one of the three samples, else -1. The last lane is "not tested".
+            levels = [1 2 3 4 0];
+            expected = -ones(15, 244);
+            for s = 1:3
+                for k = 1:5
+                    for c = 1:244
+                        members = 3 * c - 2:min(3 * c, n);
+                        if any(h.Info.FoldCodes(s, members) == levels(k))
+                            expected(5 * (s - 1) + k, c) = levels(k);
+                        end
+                    end
+                end
+            end
+            drawn = h.Graphics.Image;
+            testCase.verifyEqual(drawn.CData, expected);
+            testCase.verifyEqual(drawn.XData, [2 731]);
+            testCase.verifyEqual(drawn.YData, [0.6 3.4], AbsTol=1e-12);
+            % One colour per code, white first.
+            testCase.verifyEqual(size(colormap(h.Axes), 1), 6);
+            testCase.verifyEqual(h.Axes.CLim, [-1.5 4.5]);
+            map = colormap(h.Axes);
+            testCase.verifyEqual(map(1, :), [1 1 1]);
+            testCase.verifySubstring(join(linesOf(h.Axes.Subtitle), "  ·  "), "columns of 3 samples");
+
+            % Too many folds for lanes: the grid, and a note.
+            h = patworks.plot.cvSchemes(n, {make(NumFolds=25)}, Visible="off");
+            testCase.verifyEqual(h.Graphics.Image.CData, h.Info.FoldCodes);
+            testCase.verifyEqual(h.Info.SamplesPerColumn, 1);
+            testCase.verifySubstring(join(linesOf(h.Axes.Subtitle), "  ·  "), "zoom in");
+            % 350 samples have a column each.
+            h = patworks.plot.cvSchemes(350, "venetian", NumFolds=4, Visible="off");
+            testCase.verifyEqual(h.Graphics.Image.CData, h.Info.FoldCodes);
+            testCase.verifyFalse(contains(join(linesOf(h.Axes.Subtitle), " "), "zoom in"));
+        end
+
+        %% Drawing classes of the inspectors
+        function cohortCardsAreShortAndHideNothing(testCase)
+            ax = axes(figure(Visible="off"));
+            train = patworks.plotting.PredictedVsActualPlot([1; 2; 3; 4], [1.1; 1.9; 3.1; 3.9], ...
+                Label="Train", Units="mg", NumComponents=2);
+            train.render(ax);
+            box = findall(ax, 'Tag', 'PATworksMetricsBox');
+            testCase.assertNumElements(box, 1);
+            shown = join(linesOf(box), " ");
+            % The errors cancel: no sign and no round-off.
+            testCase.verifySubstring(shown, "Bias = 0");
+            testCase.verifyFalse(contains(shown, "Bias = 0."));
+            testCase.verifyTrue(isnumeric(box.BackgroundColor));
+            testCase.verifyEqual(count(shown, " mg"), 1);
+            testCase.verifyFalse(contains(shown, "SD/RMSE"));
+
+            test = patworks.plotting.PredictedVsActualPlot([1.5; 2.5; 3.5], [1.6; 2.7; 3.8], ...
+                Label="Test", Units="mg", AddIdealLine=false);
+            test.render(ax);
+            box = findall(ax, 'Tag', 'PATworksMetricsBox');
+            testCase.assertNumElements(box, 1);
+            shown = join(linesOf(box), " ");
+            testCase.verifyEqual(count(shown, "(n="), 2);
+            testCase.verifySubstring(shown, "Bias = +0.2");
+            testCase.verifyEqual(count(shown, " mg"), 2);
+            testCase.verifyEqual(string(box.BackgroundColor), "none");
+        end
+
+        function residualDistributionLeavesHeightForItsTexts(testCase)
+            % The sum of these residuals is 5.6e-17, not 0.
+            residuals = patworks.plotting.ResidualDistributionPlot([0.1; 0.2; -0.3], Bins=3);
+            [~, ax] = residuals.render(Visible="off");
+            data = residuals.getData();
+            testCase.verifyGreaterThanOrEqual(ax.YLim(2), 1.25 * max([data.Counts(:); data.NormalY(:)]) - 1e-12);
+            testCase.verifyEqual(ax.YLim(1), 0);
+            box = findall(ax, 'Tag', 'PATworksMetricsBox');
+            testCase.verifyTrue(ismember("Mean: 0", linesOf(box)));
+            testCase.verifySubstring(join(linesOf(ax.Legend), " "), "μ = 0,");
+        end
+
+        function varianceLegendKeepsClearOfTheTickLabels(testCase)
+            [model, ~] = calibration();
+            ratio = model.ExplainedXVarianceRatio;
+            shown = patworks.plotting.ExplainedVariancePlot(ratio);
+            [~, ax] = shown.render(Visible="off");
+            testCase.verifyEqual(string(ax.Legend.Location), "east");
+        end
+
+        function residualTipsNameTheHorizontalAxis(testCase)
+            r = [0.1; -0.2; 0.1];
+            cases = {{}, {}, "Sample Index"; {'XValues', [1; 2; 3]}, {}, "X Values"; ...
+                {'XValues', [1; 2; 3]}, {'XLabel', "Predicted (mg)"}, "Predicted (mg)"};
+            for k = 1:size(cases, 1)
+                shown = patworks.plotting.YResidualsPlot(r, cases{k, 1}{:});
+                [~, ax] = shown.render('Visible', "off", cases{k, 2}{:});
+                points = findobj(ax, 'Type', 'scatter');
+                testCase.assertNumElements(points, 1);
+                rows = points.DataTipTemplate.DataTipRows;
+                testCase.verifyEqual(string(rows(1).Label), cases{k, 3});
+                testCase.verifyEqual(string(ax.XLabel.String), cases{k, 3});
+            end
         end
 
         function tuningUsesALogAxisFromTwoDecades(testCase)
@@ -265,6 +453,10 @@ end
 
 function tf = inside(ax, x, y)
     tf = all(x > ax.XLim(1) & x < ax.XLim(2)) && all(y > ax.YLim(1) & y < ax.YLim(2), 'all');
+end
+
+function width = spanOf(x)
+    width = max(x) - min(x);
 end
 
 function lines = linesOf(handle)

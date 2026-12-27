@@ -3,11 +3,16 @@ function location = legendCorner(ax, cardHandle)
     %   LOC = legendCorner(AX,CARD) returns "best" when CARD is empty (MATLAB
     %   then places the legend away from the data). With a card, it returns
     %   the emptiest corner of AX that the card does not occupy: "best" only
-    %   avoids data, so it can put the legend on top of the card text.
+    %   avoids data, so it can put the legend on top of the card text. Axes
+    %   with a fixed data aspect always get a named corner: there "best" can
+    %   put the legend over the frame and the tick labels.
     %
     %   See also patworks.plot.internal.card, patworks.plotting.internal.chooseCorner
     location = "best";
     if isempty(cardHandle) || ~isgraphics(cardHandle, 'text')
+        if string(ax.DataAspectRatioMode) == "manual"
+            location = patworks.plotting.internal.chooseCorner(ax);
+        end
         return
     end
     location = patworks.plotting.internal.chooseCorner(ax, ...

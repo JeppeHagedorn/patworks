@@ -161,7 +161,9 @@ function h = screening(result, options)
     sortedRatio = sort(T.Ratio);
     q98 = sortedRatio(max(1, min(n, ceil(0.98 * n))));
     top = max([1.25 * maxRatio(isfinite(maxRatio)), min(1.05 * max(T.Ratio), max(2, 1.12 * q98))]);
-    bottom = min(0.9, 0.96 * min(T.Ratio));
+    % Below 1, and low enough that no marker sits on the frame.
+    low = min(T.Ratio);
+    bottom = min([0.9, 0.96 * low, low - 0.04 * (top - low)]);
     if top > bottom
         ylim(ax, [bottom top]);
     end

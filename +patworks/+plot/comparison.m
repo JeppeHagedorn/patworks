@@ -87,7 +87,7 @@ function h = comparison(result, options)
         errorA = abs(rows.PredictionA - rows.Observed);
         errorB = abs(rows.PredictionB - rows.Observed);
         bound = max([errorA; errorB; eps]);
-        limits = [0, 1.05 * bound];
+        limits = [-0.03, 1.05] * bound;   % an error near 0 keeps off the frame
         graphics.Identity = plot(ax, limits, limits, ':', 'Color', S.ReferenceColor, ...
             'LineWidth', 1.0, 'HandleVisibility', 'off');
         spec = struct('Kind', "none", 'Values', [], 'Groups', strings(0, 1), 'Label', "");

@@ -51,7 +51,9 @@ function h = trajectory(model, data, options)
     %       Lambda, LimitMultiplier, Allowance, DecisionInterval - chart
     %                        settings passed to ResidualControlChart
     %       Response       - which response, by column or name (default 1)
-    %       YLabel         - y label (default "Predicted <response> (units)")
+    %       YLabel         - y label (default "<response> (units)" with
+    %                        reference values, else "Predicted <response>
+    %                        (units)")
     %       Title, Subtitle, Parent, Visible
     %
     %   H.Data has one row per sample in drawing order (SampleID, RowNumber,
@@ -143,6 +145,8 @@ function h = trajectory(model, data, options)
 
     if ~ismissing(options.YLabel)
         yText = options.YLabel;
+    elseif any(isfinite(reference))
+        yText = d.responseLabel(r);   % predictions and references share the axis
     elseif d.NumResponses >= r
         yText = "Predicted " + d.responseLabel(r);
     elseif isnumeric(model)

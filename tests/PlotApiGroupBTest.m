@@ -134,7 +134,12 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.Reference, d.Y);
             testCase.verifyEqual(numel(h.Graphics.Lines), 1);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Time (min)");
-            testCase.verifyEqual(string(h.Axes.YLabel.String), "Predicted API (mg)");
+            % The axis carries the references too; without them it names the prediction.
+            testCase.verifyEqual(string(h.Axes.YLabel.String), "API (mg)");
+            unknown = patworks.SpectralData(d.X, Axis=d.Axis, Y=NaN(size(d.Y)), ...
+                ResponseNames="API", ResponseUnits="mg", Samples=d.Samples);
+            unknown = patworks.plot.trajectory(testCase.Model, unknown, Visible="off");
+            testCase.verifyEqual(string(unknown.Axes.YLabel.String), "Predicted API (mg)");
 
             grouped = patworks.plot.trajectory(testCase.Model, d, GroupBy="Batch", Visible="off");
             testCase.verifyEqual(numel(grouped.Graphics.Lines), 3);

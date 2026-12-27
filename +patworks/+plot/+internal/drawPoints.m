@@ -48,6 +48,11 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
                 end
                 h = scatter(ax, x(mask), y(mask), area, color, marker, common{:}, ...
                     'DisplayName', names(k));
+                if any(marker == 'ph')
+                    % A white edge covers the thin arms of a small star, above
+                    % all in the legend, where the marker has one fixed size.
+                    h.MarkerEdgeColor = color;
+                end
                 tips(h, ids(mask), options, spec.Label, spec.Groups(k));
                 handles(end+1, 1) = h; %#ok<AGROW>
                 labels(end+1, 1) = names(k); %#ok<AGROW>

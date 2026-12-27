@@ -271,6 +271,9 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             % Linear in the feature: the range is |beta| times the grid span.
             testCase.verifyEqual(h.Info.Ranges, abs(beta(3)) * (max(pdp.Grid) - min(pdp.Grid)), ...
                 AbsTol=1e-12);
+            testCase.verifyLessThan(h.Axes.XLim(1), min(pdp.Grid));     % no marker on the frame
+            testCase.verifyGreaterThan(h.Axes.XLim(2), max(pdp.Grid));
+            testCase.verifyGreaterThan(h.Axes.YLim(2), max(pdp.PartialDependence));
             rugX = h.Graphics.Rug.XData;
             testCase.verifyEqual(reshape(unique(rugX(isfinite(rugX))), [], 1), unique(X(:, 3)), AbsTol=1e-12);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Value of variable 3 (Wavelength 1020 nm)");

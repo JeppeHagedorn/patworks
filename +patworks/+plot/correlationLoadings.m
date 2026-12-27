@@ -165,7 +165,7 @@ function h = correlationLoadings(model, data, options)
     series = [series; graphics.OuterCircle; graphics.InnerCircle];
     seriesNames = [seriesNames, "100 % explained", "50 % explained"];
     graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, series, ...
-        cellstr(seriesNames), 'Location', 'best');
+        cellstr(seriesNames), 'Location', legendPlace(ax, [R; responseR]));
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)
@@ -180,6 +180,22 @@ function h = correlationLoadings(model, data, options)
         'NumOuter', nnz(explained >= 0.5), 'ResponseCorrelations', responseR, ...
         'ResponseNames', responseNames, 'N', d.NumSamples, 'Preprocessed', ~isempty(prep));
     h = patworks.plot.Plot(fig, ax, graphics, data, info, owns);
+end
+
+function location = legendPlace(ax, points)
+    % A named corner: with an equal data aspect MATLAB's "best" can put the
+    % legend over the frame. The circles pass every corner and have far more
+    % points than the variables, so the variables are counted on their own.
+    corners = ["northeast", "northwest", "southeast", "southwest"];
+    side = [1 1; -1 1; 1 -1; -1 -1];
+    boxSize = [0.42, 0.24];                    % share of the axes (-1.05 to 1.05)
+    points = points(all(isfinite(points), 2), :);
+    count = zeros(1, 4);
+    for k = 1:4
+        count(k) = nnz(all(points .* side(k, :) > 1.05 - 2.1 * boxSize, 2));
+    end
+    location = patworks.plotting.internal.chooseCorner(ax, Prefer=corners, ...
+        Exclude=corners(count > min(count)), BoxSize=boxSize);
 end
 
 function R = columnCorrelation(X, T)

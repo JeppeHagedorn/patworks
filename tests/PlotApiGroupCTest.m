@@ -192,6 +192,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifySubstring(card, "] mg  ·  n = ");
             testCase.verifyEqual(string(h.Axes.XLabel.String), "PLS absolute error (mg)");
             testCase.verifyEqual(h.Axes.XLim, h.Axes.YLim);
+            testCase.verifyLessThan(h.Axes.XLim(1), 0);     % an error of 0 is not on the frame
             testCase.verifyTrue(any(contains(string(h.Graphics.Metrics.String), "ΔRMSE")));
 
             groups = patworks.plot.comparison(result, View="groups", Visible="off");

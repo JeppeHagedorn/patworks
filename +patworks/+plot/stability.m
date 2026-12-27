@@ -135,7 +135,10 @@ function h = stability(result, data, options)
     ax.XLimitMethod = 'tight';
     if numel(handles) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, handles, ...
-            get(handles, 'DisplayName'), 'Location', 'northeast');
+            get(handles, 'DisplayName'), 'Location', 'northoutside', 'Orientation', 'horizontal');
+        if isgraphics(graphics.Legend)
+            graphics.Legend.Box = 'off';   % outside: the mean spectrum can reach every corner
+        end
     end
 
     card = strings(0, 1);

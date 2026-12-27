@@ -184,6 +184,9 @@ function h = effects(results, data, options)
         graphics.Zero = yline(ax, 0, ':', 'Color', S.ZeroLineColor, 'HandleVisibility', 'off');
     end
 
+    ax.XLimitMethod = 'padded';   % no marker on the frame
+    ax.YLimitMethod = 'padded';
+
     % Rug of the feature values in D along the bottom of the axes.
     if options.Rug && ~isempty(d)
         limits = ylim(ax);
