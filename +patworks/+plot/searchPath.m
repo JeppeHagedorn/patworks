@@ -155,7 +155,7 @@ function h = searchPath(result, options)
     end
     hold(ax, 'on');
     xlim(ax, [0.7, numStages + 0.95]);
-    ylim(ax, [-0.14, 1.04]);
+    ylim(ax, [-0.14, 1.09]);
     ax.XAxis.Visible = 'off';
     ax.YAxis.Visible = 'off';
     ax.XGrid = 'off';
@@ -211,12 +211,22 @@ function h = searchPath(result, options)
         if nodes(n).Collapsed > 0
             color = [0.45 0.45 0.48];
         end
-        graphics.Labels(n) = text(ax, nodeX(n) + 0.07, nodeY(n), nodes(n).Option, ...
-            'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle', 'FontName', S.FontName, ...
+        if nodeStage(n) < numStages
+            % Above the node: the lines to the next stage start at its right.
+            place = {nodeX(n), nodeY(n) + min(0.035, 0.3 * spacing), nodes(n).Option, ...
+                'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom'};
+            if tallest <= 9
+                place = [place, {'BackgroundColor', [1 1 1], 'Margin', 1}]; %#ok<AGROW>
+            end
+        else
+            place = {nodeX(n) + 0.07, nodeY(n), nodes(n).Option, ...
+                'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle'};
+        end
+        graphics.Labels(n) = text(ax, place{:}, 'FontName', S.FontName, ...
             'FontSize', labelFont, 'FontWeight', weight, 'Color', color, 'Interpreter', 'none');
     end
     for s = 1:numStages
-        graphics.Headers(s) = text(ax, s, 0.965, trail.StageNames(s), 'HorizontalAlignment', 'center', ...
+        graphics.Headers(s) = text(ax, s, 1.02, trail.StageNames(s), 'HorizontalAlignment', 'center', ...
             'VerticalAlignment', 'bottom', 'FontName', S.FontName, 'FontSize', 10, ...
             'FontWeight', 'bold', 'Color', [0.25 0.25 0.28], 'Interpreter', 'none');
     end

@@ -88,6 +88,11 @@ function h = candidates(search, data, options)
             error('patworks:plot:Labels', 'Labels needs one entry per candidate (%d).', count);
         end
         labels = reshape(options.Labels, [], 1);
+    else
+        setting = main.Settings([main.Settings.Varying]);
+        if isscalar(setting) && setting.IsNumeric
+            labels = setting.Name + " " + labels;   % a bare number says nothing
+        end
     end
 
     % ---- rank candidates by their best score at any component count
@@ -199,15 +204,16 @@ function h = candidates(search, data, options)
         legendHandles(end+1, 1) = graphics.Tolerance;
         legendLabels(end+1, 1) = "Tolerance limit";
     end
+    ax.YLimitMethod = 'padded';   % no marker on the frame
     patworks.plotting.internal.includeInLimits(ax, graphics.Tolerance);
     allComponents = unique(main.Components);
     if numel(allComponents) <= 25
         xticks(ax, allComponents);
     end
     xlim(ax, [min(allComponents) - 0.5, max(allComponents) + 0.5]);
-    location = 'northeast';
+    location = patworks.plotting.internal.chooseCorner(ax);
     if numel(legendLabels) > 4
-        location = 'eastoutside';
+        location = "eastoutside";
     end
     graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
         legendHandles, cellstr(legendLabels), 'Location', location);

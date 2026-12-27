@@ -179,9 +179,12 @@ function h = trajectory(model, data, options)
         patworks.plotting.internal.attachDataTips(line, {"Sample", string(d.SampleID(members))}, ...
             XLabel=xText, YLabel="Predicted");
         graphics.Lines(end+1, 1) = line;
-        if numel(groups) > 1
+        if numel(groups) > 1 || any(isfinite(reference))
             legendHandles(end+1, 1) = line; %#ok<AGROW>
             legendLabels(end+1, 1) = groups(k); %#ok<AGROW>
+            if ~grouped
+                legendLabels(end) = "Predicted";
+            end
         end
         assayed = members(isfinite(reference(members)));
         if ~isempty(assayed)
@@ -197,7 +200,13 @@ function h = trajectory(model, data, options)
     end
     data = vertcat(rows{~cellfun(@isempty, rows)});
     if ~isempty(graphics.References)
-        legendHandles(end+1, 1) = graphics.References(1);
+        key = graphics.References(1);
+        if numel(graphics.References) > 1
+            % A grey key: the hollow markers of every group are references.
+            key = plot(ax, NaN, NaN, 'o', 'Color', S.ReferenceColor, 'MarkerSize', 7, ...
+                'LineWidth', 1.0, 'DisplayName', "Reference");
+        end
+        legendHandles(end+1, 1) = key;
         legendLabels(end+1, 1) = "Reference";
     end
 
@@ -307,7 +316,8 @@ function h = trajectory(model, data, options)
                 "  ·  " + info.NumAlarms + " alarms";
         end
     end
-    ax.XLimitMethod = 'tight';
+    ax.XLimitMethod = 'padded';   % no marker on the frame
+    ax.YLimitMethod = 'padded';
     patworks.plotting.internal.includeInLimits(ax, limitLines);
 
     cardHandle = [];

@@ -292,7 +292,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
                 AbsTol=1e-12);
             testCase.verifyEqual(h.Data.Value(~pdpRows), ale.Effects, AbsTol=1e-12);
             testCase.verifyEqual(h.Data.X(~pdpRows), ale.BinCenters);
-            testCase.verifyEqual(numel(h.Graphics.Legend.String), 2);
+            testCase.verifyEqual(string(h.Graphics.Legend.String), ["PDP" "ALE" "Single samples (ICE)"]);
             testCase.verifyEqual(h.Graphics.Zero.Value, 0);
             testCase.verifyTrue(startsWith(string(h.Axes.YLabel.String), "Centred effect on"));
             testCase.verifyEqual(string(h.Axes.Title.String), ...

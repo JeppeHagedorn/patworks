@@ -594,9 +594,12 @@ function cardLines = metricsLines(metrics)
     if strlength(metrics.Units) > 0
         unit = " " + metrics.Units;
     end
-    cardLines(end+1, 1) = metrics.Name + " " + fmt(metrics.RMSEC) + unit + "  ·  R² " + fmt(metrics.R2);
+    % Short lines: the last box stands at the edge of the figure.
+    cardLines(end+1, 1) = metrics.Name + " " + fmt(metrics.RMSEC) + unit;
+    cardLines(end+1, 1) = "R² " + fmt(metrics.R2);
     if isfinite(metrics.RMSECV)
-        cardLines(end+1, 1) = "RMSECV " + fmt(metrics.RMSECV) + unit + "  ·  R² " + fmt(metrics.R2CV);
+        cardLines(end+1, 1) = "RMSECV " + fmt(metrics.RMSECV) + unit;
+        cardLines(end+1, 1) = "R² (CV) " + fmt(metrics.R2CV);
     end
     cardLines(end+1, 1) = "n = " + metrics.N;
 end

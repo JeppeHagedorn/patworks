@@ -117,7 +117,8 @@ function h = contributions(model, data, sample, options)
     ax.XLimitMethod = 'tight';
     graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
         [graphics.Line; graphics.Reference], {char("Sample " + sampleID), 'Calibration mean'}, ...
-        'Location', 'northeast');
+        'Location', patworks.plotting.internal.chooseCorner(ax, ...
+        Prefer=["northeast" "northwest" "north"]));
     statName = upper(options.Statistic);
     if statName == "T2"
         statName = "T²";

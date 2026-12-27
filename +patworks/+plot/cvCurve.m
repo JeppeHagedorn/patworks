@@ -131,11 +131,12 @@ function h = cvCurve(search, data, options)
         xticks(ax, unique(components));
     end
     xlim(ax, [min(components) - 0.5, max(components) + 0.5]);
+    ax.YLimitMethod = 'padded';   % no marker on the frame
 
     graphics.Legend = [];
     if numel(series) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            series, cellstr(names), 'Location', 'northeast');
+            series, cellstr(names), 'Location', patworks.plotting.internal.chooseCorner(ax));
     end
     units = "";
     if ~isempty(d) && d.NumResponses >= 1

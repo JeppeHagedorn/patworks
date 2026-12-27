@@ -314,6 +314,19 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Chosen.LineWidth, 3.2);
             testCase.verifyEqual(h.Info.NumPaths, 3);
             testCase.verifyTrue(contains(string(h.Graphics.Colorbar.Label.String), "RMSECV (mg)"));
+            % The lines to the next stage start at the right of a node: its
+            % name stands above it, and below the stage name.
+            for r = 1:height(h.Data)
+                label = h.Graphics.Labels(r);
+                if h.Data.Stage(r) < 3
+                    testCase.verifyEqual(string(label.HorizontalAlignment), "center");
+                    testCase.verifyEqual(label.Position(1), h.Data.Stage(r), AbsTol=1e-12);
+                else
+                    testCase.verifyEqual(string(label.HorizontalAlignment), "left");
+                end
+                box = label.Extent;
+                testCase.verifyLessThan(box(2) + box(4), h.Graphics.Headers(1).Extent(2));
+            end
             % Another model can be traced.
             other = patworks.plot.searchPath(result, Chosen=1, TopK=0, Visible="off");
             testCase.verifyEqual(other.Info.ChosenPath, [1 1 1]);

@@ -109,8 +109,7 @@ function h = permutation(result, options)
     pad = 0.05 * span;
     xlim(ax, [min(low, graphics.Histogram.BinEdges(1)) - pad, ...
         max(high, graphics.Histogram.BinEdges(end)) + pad]);
-    graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, handles, ...
-        get(handles, 'DisplayName'), 'Location', 'best');
+    ylim(ax, [0, 1.08 * max([1, graphics.Histogram.Values])]);
 
     significant = pValue <= options.Alpha;
     card = ["Observed " + patworks.plot.internal.formatValue(observed); ...
@@ -122,6 +121,9 @@ function h = permutation(result, options)
         card(end+1, 1) = sprintf("p cannot reach %g with %d permutations", options.Alpha, B);
     end
     graphics.Metrics = patworks.plot.internal.card(ax, card);
+    graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, handles, ...
+        get(handles, 'DisplayName'), ...
+        'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
 
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)

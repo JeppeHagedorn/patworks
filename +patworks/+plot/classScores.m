@@ -83,6 +83,15 @@ function h = classScores(model, data, options)
     [graphics.Points, legendLabels, graphics.Colorbar] = patworks.plot.internal.drawPoints( ...
         ax, plotted(:, 1), plotted(:, 2), spec, d.SampleID, XLabel=axisText(1), YLabel=axisText(2));
     xlim(ax, limits); ylim(ax, limits);
+    if c.Scale == "log"
+        % Every decade gets its number (MATLAB may label only 10^0).
+        decades = ceil(log10(limits(1))):floor(log10(limits(2)));
+        decades = decades(mod(decades, ceil(numel(decades) / 8)) == 0);
+        if numel(decades) > 1
+            xticks(ax, 10.^decades);
+            yticks(ax, 10.^decades);
+        end
+    end
 
     graphics.Legend = [];
     legendHandles = graphics.Points(:);

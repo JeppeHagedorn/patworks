@@ -109,16 +109,18 @@ function h = outlierMap(model, data, options)
     graphics.Labels = patworks.plot.internal.bLabelTop(ax, t2, q, d.SampleID, severity, ...
         options.NumLabels);
     xlim(ax, [0, 1.08 * max([t2; stats.T2Limit])]);
-    ylim(ax, [0, 1.08 * max([q; stats.QLimit])]);
+    % A free strip at the top for the card and the name of the T² limit.
+    ylim(ax, [0, 1.25 * max([q; stats.QLimit])]);
 
-    graphics.Legend = [];
-    if numel(legendLabels) > 1
-        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            graphics.Points, cellstr(legendLabels), 'Location', 'northeast');
-    end
     graphics.Metrics = patworks.plot.internal.card(ax, ...
         [sprintf("Orthogonal outliers %d  ·  bad leverage %d", counts(3), counts(4)); ...
         sprintf("Good leverage %d  ·  regular %d", counts(2), counts(1))]);
+    graphics.Legend = [];
+    if numel(legendLabels) > 1
+        % Outside: the card has the free corner, samples fill the others.
+        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
+            graphics.Points, cellstr(legendLabels), 'Location', 'northeastoutside');
+    end
     subtitleText = patworks.plot.internal.bSubtitle(options.Subtitle, model, d);
     patworks.plot.internal.finish(ax, options.Title, subtitleText, xText, yText);
 

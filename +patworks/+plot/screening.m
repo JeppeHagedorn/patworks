@@ -10,7 +10,9 @@ function h = screening(result, options)
     %   and maximum ratio) are coral dashed lines. A grey dotted line marks
     %   the ideal ratio of 1. The legend sits outside the axes, and a card
     %   reports the chosen model and that the lowest score of a screen is
-    %   optimistic.
+    %   optimistic. The card counts the models inside both drawn limits.
+    %   When none is, the screen falls back to its Pareto models within the
+    %   RMSECV limit; the card then reads "none within both limits".
     %
     %   Options:
     %       ColorBy  - a column of RESULT.Models: "NumComponents" (default),
@@ -26,6 +28,8 @@ function h = screening(result, options)
     %   Ratio, NumComponents, NumVariables, IsPareto, InSweetSpot, IsChosen;
     %   Score is RMSECV, or the balanced error of screenPLSDA);
     %   H.Info holds the limits, the Pareto model IDs and the chosen model.
+    %   InSweetSpot and H.Info.NumSweetSpot are the values of the screen,
+    %   its fallback included.
     %
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
@@ -111,9 +115,7 @@ function h = screening(result, options)
     legendHandles = graphics.Points(:);
     if spec.Kind == "categorical" && isnumeric(colorValues)
         if colorLabel == "Latent variables"
-            legendLabels = legendLabels + " LV";
-        elseif strlength(colorLabel) > 0
-            legendLabels = colorLabel + " " + legendLabels;
+            legendLabels = replace(legendLabels, colorLabel + " ", "") + " LV";
         end
         set(legendHandles, {'DisplayName'}, cellstr(legendLabels));
     end
@@ -163,6 +165,7 @@ function h = screening(result, options)
     if top > bottom
         ylim(ax, [bottom top]);
     end
+    ax.XLimitMethod = 'padded';   % no marker on the frame
     patworks.plotting.internal.includeInLimits(ax, graphics.Limits);
 
     graphics.Legend = [];
@@ -172,8 +175,14 @@ function h = screening(result, options)
     end
 
     % Short lines: the card shares the axes with the cloud (at most four lines).
-    card = sprintf("%d models  ·  %d Pareto  ·  %d in sweet spot", n, ...
-        numel(paretoIndex), nnz(inSweet));
+    within = (score <= rmsecvLimit | ~isfinite(rmsecvLimit)) & ...
+        (T.Ratio <= maxRatio | ~isfinite(maxRatio));
+    if any(within)
+        sweetText = sprintf("%d in sweet spot", nnz(within));
+    else
+        sweetText = "none within both limits";
+    end
+    card = sprintf("%d models  ·  %d Pareto  ·  %s", n, numel(paretoIndex), sweetText);
     if any(isChosen)
         k = find(isChosen, 1);
         rmse = patworks.plot.internal.formatValue(score(k));

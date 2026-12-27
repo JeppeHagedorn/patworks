@@ -18,8 +18,8 @@ function h = tuning(result, data, options)
     %     in Parameters) and every point shows the best score over the
     %     other parameters, which the subtitle names.
     %
-    %   A numeric parameter whose positive values span more than two
-    %   decades (SVM BoxConstraint, KernelScale, Whittaker lambda) is drawn
+    %   A numeric parameter whose positive values span two decades or
+    %   more (SVM BoxConstraint, KernelScale, Whittaker lambda) is drawn
     %   on a log axis. Text, struct or object values (preprocessing
     %   recipes) are drawn as categories in the order of the search; unequal
     %   objects with the same short name are numbered ("EMSC", "EMSC (2)").
@@ -410,7 +410,7 @@ function tf = wantsLog(request, name, values)
     positive = values(isfinite(values));
     possible = ~isempty(positive) && all(positive > 0);
     if isscalar(request) && request == "auto"
-        tf = possible && max(positive) / min(positive) > 100;
+        tf = possible && max(positive) / min(positive) >= 100 * (1 - 1e-9);   % 30/0.3 rounds down
     elseif isscalar(request) && request == "none"
         tf = false;
     else

@@ -8,10 +8,11 @@ function h = effects(results, data, options)
     %
     %   A PDP is drawn as a line over its grid with the individual
     %   conditional expectation (ICE) curves of the reference rows faint
-    %   behind it. An ALE is drawn as a line with markers at the bin centres;
-    %   it is centred on zero (grey dotted line), and bins without data are
-    %   left as gaps. When a PDP is drawn together with an ALE, the PDP and
-    %   its ICE curves are centred on the PDP mean so both share one scale.
+    %   behind it ("Single samples (ICE)" in the legend). An ALE is drawn as
+    %   a line with markers at the bin centres; it is centred on zero (grey
+    %   dotted line), and bins without data are left as gaps. When a PDP is
+    %   drawn together with an ALE, the PDP and its ICE curves are centred
+    %   on the PDP mean so both share one scale.
     %
     %   H = patworks.plot.effects(R,D) adds a rug of the feature's values
     %   in D (the reference rows: SpectralData or matrix) along the bottom,
@@ -39,9 +40,9 @@ function h = effects(results, data, options)
     %   Example:
     %       d = patworks.datasets.load("beer"); cal = d.role("calibration");
     %       model = fit(patworks.regression.PLS(NumComponents=4), cal);
-    %       pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=12);
-    %       ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=12);
-    %       patworks.plot.effects({pdp, ale}, cal.rows(1:20));
+    %       pdp = patworks.explain.partialDependence(model, cal.X(1:20,:), Feature=462);
+    %       ale = patworks.explain.accumulatedLocalEffects(model, cal.X(1:20,:), Feature=462);
+    %       patworks.plot.effects({pdp, ale}, cal.rows(1:20), ICE=false);
     %
     %   See also patworks.explain.partialDependence,
     %       patworks.explain.accumulatedLocalEffects, patworks.plot.shapley
@@ -200,16 +201,24 @@ function h = effects(results, data, options)
         ylim(ax, [bottom, limits(2)]);
     end
 
-    if count > 1
-        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            graphics.Curves, cellstr(curveNames), 'Location', 'best');
-    end
     cardLines = strings(0, 1);
     for k = 1:min(count, 4)
         cardLines(end+1, 1) = curveNames(k) + " range " + ...
             patworks.plot.internal.formatValue(ranges(k)) + " " + units; %#ok<AGROW>
     end
     graphics.Metrics = patworks.plot.internal.card(ax, strip(cardLines));
+    series = graphics.Curves;
+    seriesNames = curveNames;
+    if ~isempty(iceHandles)
+        iceHandles(1).HandleVisibility = 'on';
+        series = [series; iceHandles(1)];
+        seriesNames(end+1, 1) = "Single samples (ICE)";
+    end
+    if numel(series) > 1
+        graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
+            series, cellstr(seriesNames), ...
+            'Location', patworks.plot.internal.legendCorner(ax, graphics.Metrics));
+    end
 
     titleText = options.Title;
     if ismissing(titleText)

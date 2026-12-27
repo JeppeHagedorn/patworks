@@ -128,12 +128,13 @@ function h = transfer(primary, secondary, transferred, options)
     graphics.Legend = [];
     if numel(handles) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, handles, ...
-            get(handles, 'DisplayName'), 'Location', 'northeast');
+            get(handles, 'DisplayName'), 'Location', patworks.plotting.internal.chooseCorner(ax));
     end
 
-    card = "RMS difference before " + patworks.plot.internal.formatValue(rmsBefore);
+    card = "RMS difference " + patworks.plot.internal.formatValue(rmsBefore);
     reduction = NaN;
     if hasAfter
+        card = "RMS difference before " + patworks.plot.internal.formatValue(rmsBefore);
         reduction = 100 * (1 - rmsAfter / rmsBefore);
         card = card + "  ·  after " + patworks.plot.internal.formatValue(rmsAfter);
         card(2, 1) = "Reduction " + patworks.plot.internal.formatValue(reduction) + " %";
@@ -148,6 +149,9 @@ function h = transfer(primary, secondary, transferred, options)
         subtitleText = sprintf("%d paired standards (by %s)", n, pairing);
         if strlength(a.Name) > 0
             subtitleText = a.Name + "  ·  " + subtitleText;
+        end
+        if options.View == "difference" && n > 1
+            subtitleText = subtitleText + "  ·  band ± 1 SD";
         end
     end
     patworks.plot.internal.finish(ax, titleText, subtitleText, a.axisLabel(), yText);

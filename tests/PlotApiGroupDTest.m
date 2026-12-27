@@ -372,6 +372,9 @@ classdef PlotApiGroupDTest < matlab.unittest.TestCase
             testCase.verifyGreaterThan(norm(h.Graphics.Observed.Color - coral), 0.3);
             testCase.verifyGreaterThan(norm(h.Graphics.Histogram.FaceColor - coral), 0.3);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Covariance");
+            % No bar touches the frame, and the legend leaves the card alone.
+            testCase.verifyGreaterThan(h.Axes.YLim(2), max(h.Data.Count));
+            testCase.verifyNotEqual(string(h.Graphics.Legend.Location), "best");
             card = string(h.Graphics.Metrics.String);
             testCase.verifyTrue(any(contains(card, "19 permutations")));
             few = result;

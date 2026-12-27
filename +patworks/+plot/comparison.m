@@ -135,6 +135,9 @@ function h = comparison(result, options)
         deltaText = deltaText + sprintf("  [%s, %s]", patworks.plot.internal.formatValue(info.DeltaRMSELower), ...
             patworks.plot.internal.formatValue(info.DeltaRMSEUpper));
     end
+    if isfinite(info.DeltaRMSE) && strlength(options.Units) > 0
+        deltaText = deltaText + " " + options.Units;
+    end
     card(end+1, 1) = deltaText + "  ·  n = " + string(info.Pairs);
     graphics.Metrics = patworks.plot.internal.card(ax, card);
     graphics.Legend = [];

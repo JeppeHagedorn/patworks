@@ -145,9 +145,18 @@ function h = scores(model, data, options)
     end
     patworks.plotting.internal.includeInLimits(ax, limitLines);
     graphics.Legend = [];
-    if numel(legendLabels) > 1
+    legendHandles = graphics.Points(:);
+    if numel(legendLabels) < 2
+        legendHandles = gobjects(0, 1);
+        legendLabels = strings(0, 1);
+    end
+    if options.Ellipse
+        legendHandles = [legendHandles; graphics.Ellipse(1)];
+        legendLabels(end+1, 1) = limitText;
+    end
+    if ~isempty(legendHandles)
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, ...
-            graphics.Points, cellstr(legendLabels), 'Location', 'best');
+            legendHandles, cellstr(legendLabels), 'Location', 'best');
     end
     subtitleText = options.Subtitle;
     if ismissing(subtitleText)

@@ -111,7 +111,8 @@ function h = multiwayLoadings(model, options)
     graphics.Legend = [];
     if numel(components) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, graphics.Lines, ...
-            cellstr("Component " + string(components)), 'Location', 'northeast');
+            cellstr("Component " + string(components)), ...
+            'Location', patworks.plotting.internal.chooseCorner(ax));
     end
 
     titleText = options.Title;

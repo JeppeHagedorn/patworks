@@ -145,6 +145,8 @@ classdef Audit121PlotBTest < matlab.unittest.TestCase
                 Compare=handMade(second, [0.5; 0.6; 0.3; 0.4], 3), Visible="off");
             testCase.verifyEqual(h.Info.MaxAbsDifference, 0);
             testCase.verifyEqual(nnz(h.Data.Series == "Second search"), 4);
+            % In the plot a bare number carries the name of its setting.
+            testCase.verifyEqual(h.Info.Labels, ["Window 5"; "Window 9"]);
         end
 
         %% The chosen setting of a tolerance search

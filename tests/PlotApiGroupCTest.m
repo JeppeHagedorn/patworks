@@ -188,6 +188,8 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.DeltaRMSE, rmseB - rmseA, RelTol=1e-10);
             row = result.Intervals.Metric == "DeltaRMSE";
             testCase.verifyEqual(h.Info.DeltaRMSELower, result.Intervals.Lower(row));
+            card = strjoin(reshape(string(h.Graphics.Metrics.String), 1, []), " ");
+            testCase.verifySubstring(card, "] mg  ·  n = ");
             testCase.verifyEqual(string(h.Axes.XLabel.String), "PLS absolute error (mg)");
             testCase.verifyEqual(h.Axes.XLim, h.Axes.YLim);
             testCase.verifyTrue(any(contains(string(h.Graphics.Metrics.String), "ΔRMSE")));
@@ -299,6 +301,11 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(h.Graphics.Limits), 2);
             testCase.verifyEqual(h.Graphics.Limits(1).Color, coral, AbsTol=1e-3);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Reduced distance to a");
+            logarithmic = patworks.plot.classScores(model, d, LogScale="all", Visible="off");
+            decades = log10(logarithmic.Axes.XTick);
+            testCase.verifyGreaterThan(numel(decades), 1);
+            testCase.verifyEqual(decades, round(decades), AbsTol=1e-9);
+            testCase.verifyEqual(logarithmic.Axes.YTick, logarithmic.Axes.XTick);
             testCase.verifyError(@() patworks.plot.classScores(model, d, Classes=["a" "zzz"], ...
                 Visible="off"), 'patworks:plot:Classes');
         end

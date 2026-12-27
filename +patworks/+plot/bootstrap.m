@@ -122,7 +122,7 @@ function h = bootstrap(result, data, options)
     graphics.Legend = [];
     if numel(handles) > 1
         graphics.Legend = patworks.plotting.internal.enableInteractiveLegend(ax, handles, ...
-            get(handles, 'DisplayName'), 'Location', 'northeast');
+            get(handles, 'DisplayName'), 'Location', patworks.plotting.internal.chooseCorner(ax));
     end
 
     card = sprintf("%d of %d variables significant", nnz(significant), p);

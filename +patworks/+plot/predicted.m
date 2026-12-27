@@ -49,7 +49,7 @@ function h = predicted(model, data, more, options)
     %   Residual); H.Info.Metrics has one row per set with N, RMSE, SEP,
     %   Bias, R2, Slope, Intercept, Syx, RPDLabel (RPDC, RPDCV, RPDP),
     %   ReferenceSD and RPD = ReferenceSD / RMSE (SD/RMSE; the "full" card
-    %   shows it as "RPDP (SD/RMSE)").
+    %   shows it as "RPDP 3.8").
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -201,7 +201,7 @@ function card = metricsCard(metrics, units, style, responseScale)
         else
             card(end+1, 1) = sprintf("%s %s  ·  SEP %s  ·  Bias %s", metrics.Metric(k), ...
                 withUnits(metrics.RMSE(k)), withUnits(metrics.SEP(k)), withUnits(metrics.Bias(k))); %#ok<AGROW>
-            card(end+1, 1) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s  ·  %s (SD/RMSE) %s", fmt(metrics.R2(k)), ...
+            card(end+1, 1) = sprintf("   R² %s  ·  Slope %s  ·  Syx %s  ·  %s %s", fmt(metrics.R2(k)), ...
                 fmt(metrics.Slope(k)), withUnits(metrics.Syx(k)), metrics.RPDLabel(k), fmt(metrics.RPD(k))); %#ok<AGROW>
         end
     end
