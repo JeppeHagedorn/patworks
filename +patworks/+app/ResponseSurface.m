@@ -147,6 +147,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         Chances                         % containers.Map: slice key -> designSpaceMC and mask
         ColorChoice (1,1) string = ""   % What the user asked for, see ColorBy
         Highlighted (1,1) double = 0    % Row of the experiment marked in the plots
+        ProposalView = []               % Axes and slice of the map when it was clicked
+        MapGesture = struct('Point', [], 'Pixel', [], 'UpFcn', [])   % A press on the map, until its release
         StampCache (1,1) string = ""
         View = struct()
         UI = struct()
@@ -923,7 +925,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             if nargin >= 2 && isa(varargin{1}, 'patworks.doe.FactorSchema')
                 args = patworks.app.internal.AppWindow.pickArguments(varargin, names(1), "RunsName", names(2));
-                if nargin >= 3 && (isnumeric(varargin{3}) || istable(varargin{3}))
+                given = cellfun(@(a) (ischar(a) || isStringScalar(a)) && strcmpi(a, 'ResultsName'), args);
+                if nargin >= 3 && names(3) ~= "" && ~any(given) && ...
+                        (isnumeric(varargin{3}) || istable(varargin{3}))
                     args = [args, {'ResultsName', names(3)}];
                 end
             else
@@ -944,6 +948,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             obj.Proposal = setting;
+            obj.ProposalView = struct('Axes', obj.State.Axes, 'Slice', obj.State.Slice);
             predicted = obj.predictionsAt(setting, obj.View.Models);
             parts = obj.ResponseNames;
             for r = 1:numel(parts)
@@ -951,6 +956,23 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.refreshView("Clicked: " + obj.settingText(setting) + " · " + strjoin(parts, " · ") + ...
                 " · Use my setting takes it", 0, obj.SelectBudgetMs);
+        end
+
+        function simulateMapGesture(obj, kind, from, to)
+            %simulateMapGesture - A mouse gesture on the map without a mouse (for tests)
+            %   simulateMapGesture(APP, KIND, FROM) presses the button and
+            %   lets it go at the point FROM of the map; KIND is the
+            %   SelectionType, "normal" or "open" (the second press of a
+            %   double-click). With TO the pointer moves there in between.
+            arguments
+                obj (1,1) patworks.app.ResponseSurface
+                kind (1,1) string
+                from (1,2) double
+                to (1,2) double = from
+            end
+            pixel = [100 100];
+            obj.pressMap(obj.Figure, kind, from, pixel);
+            obj.releaseMap(obj.Figure, pixel + 10*~isequal(from, to));
         end
 
         function dragSlice(obj, name, value)
@@ -1755,8 +1777,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             region = obj.View.Region;
             setting = [];
             reason = "";
-            if isempty(region)
-                reason = "Choose a setting with the menus.";
+            if isempty(region)                       % only categories: the nearest label
+                name = state.Axes(1);
+                levels = schema.Levels{schema.Names == name};
+                at = round(x);
+                if ~(at >= 1 && at <= numel(levels))
+                    reason = "Click near one of the labels.";
+                    return
+                end
+                values = state.Slice;
+                values.(name) = levels(at);
+                [setting, reason] = obj.allowedSetting(values);
                 return
             end
             step = patworks.doe.internal.roundingStep(schema, []);
@@ -1798,9 +1829,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 reason = "The parts of the mixture cannot add up to 1 there.";
                 return
             end
-            setting = settingTable(schema, values);
+            [setting, reason] = obj.allowedSetting(values);
+        end
+
+        function [setting, reason] = allowedSetting(obj, values)
+            % The setting of a struct of values, or [] and why it cannot be run.
+            reason = "";
             try
-                setting = obj.checkedSetting(setting);
+                setting = obj.checkedSetting(settingTable(obj.Data.Schema, values));
             catch problem
                 setting = [];
                 reason = string(problem.message);
@@ -1810,6 +1846,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function edit(obj, action, candidate)
             % One change the user can undo. The clicked point goes with it.
             if isequaln(candidate, obj.State)
+                obj.Proposal = [];
                 obj.refreshView(action, 0, obj.SelectBudgetMs);
                 return
             end
@@ -1817,7 +1854,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~isempty(obj.Proposal)
                 obj.Proposal = [];
                 obj.syncControls();
-                obj.drawProposal();
+                obj.drawProposal(obj.State);
             end
         end
 
@@ -2364,22 +2401,29 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             numeric = schema.Names(schema.Types ~= "categorical");
             texts = {'Across', 'Up', 'Third'};
             tags = {'MapAcross', 'MapUp', 'MapThird'};
-            items = {numeric, numeric, ["(none)", schema.Names(schema.Types == "mixture")]};
-            shown = [true, numel(numeric) > 1, hasTriangle(schema)];
+            items = {numeric, ["(none)", numeric], ["(none)", schema.Names(schema.Types == "mixture")]};
+            rows = {1, 3};
+            if numel(numeric) > 1
+                rows{1} = [1 2];
+            end
             if isempty(numeric)
                 items{1} = schema.Names;
-                shown = [true false false];
             end
-            axesRow = uigridlayout(side, [1 2*nnz(shown)], ...
-                'ColumnWidth', repmat({'fit', '1x'}, 1, nnz(shown)), plain{:});
             obj.UI.MapAxes = gobjects(1, 3);
-            for k = find(shown)
-                label(axesRow, texts{k});
-                obj.UI.MapAxes(k) = uidropdown(axesRow, 'Tag', tags{k}, 'Items', cellstr(items{k}), ...
-                    'ItemsData', cellstr(items{k}), 'Tooltip', 'A factor of the map', ...
-                    'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onAxisChosen(k, string(source.Value))));
+            % The third part of a triangle has a row of its own: three menus
+            % beside each other are too narrow for the names.
+            for row = 1:1 + hasTriangle(schema)
+                shown = rows{row};
+                axesRow = uigridlayout(side, [1 2*numel(shown)], ...
+                    'ColumnWidth', repmat({'fit', '1x'}, 1, numel(shown)), plain{:});
+                for k = shown
+                    label(axesRow, texts{k});
+                    obj.UI.MapAxes(k) = uidropdown(axesRow, 'Tag', tags{k}, 'Items', cellstr(items{k}), ...
+                        'ItemsData', cellstr(items{k}), 'Tooltip', 'A factor of the map', ...
+                        'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onAxisChosen(k, string(source.Value))));
+                end
+                obj.addSide(axesRow, patworks.app.internal.AppTheme.RowHeight, "goals");
             end
-            obj.addSide(axesRow, patworks.app.internal.AppTheme.RowHeight, "goals");
         end
 
         function buildSliceRow(obj, side, plain, f)
@@ -2470,6 +2514,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             T = patworks.app.internal.AppTheme;
             state = obj.State;
             r = obj.Response;
+            if ~obj.proposalHolds(state)
+                obj.Proposal = [];
+            end
             for k = 1:3
                 button = obj.UI.Pages(k);
                 if string(button.UserData) == obj.Page
@@ -2670,16 +2717,33 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function onAxisChosen(obj, k, name)
             % A factor that is on another axis already changes places with it.
+            % A triangle becomes a map of two factors when one of them is not a
+            % part of its mixture.
+            schema = obj.Data.Schema;
             factors = obj.State.Axes;
             if name == "(none)"
-                obj.setMap(factors(1:min(2, end)));
+                obj.setMap(factors(1:min(k - 1, end)));
                 return
             end
+            place = min(k, numel(factors) + 1);
             other = find(factors == name, 1);
-            if ~isempty(other) && other ~= k && k <= numel(factors)
-                factors(other) = factors(k);
+            if ~isempty(other)
+                if place > numel(factors)
+                    error('patworks:app:OptionValue', '%s is on the map already.', name);
+                end
+                factors(other) = factors(place);
             end
-            factors(k) = name;
+            factors(place) = name;
+            if numel(factors) == 3
+                [~, on] = ismember(factors, schema.Names);
+                if ~(all(schema.Types(on) == "mixture") && isscalar(unique(schema.MixtureGroups(on))))
+                    if place == 3
+                        error('patworks:app:OptionValue', ...
+                            'A triangle needs three parts of one mixture: choose two of them for Across and Up first.');
+                    end
+                    factors(3) = [];
+                end
+            end
             obj.setMap(factors);
         end
 
@@ -2706,11 +2770,46 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function onMapPress(obj, ax)
             fig = ancestor(ax, 'figure');
-            if string(fig.SelectionType) == "open"
+            obj.pressMap(fig, string(fig.SelectionType), ax.CurrentPoint(1, 1:2), double(fig.CurrentPoint));
+        end
+
+        function pressMap(obj, fig, kind, point, pixel)
+            % Double-click resets at once and drops the setting that its first
+            % click proposed; a click acts on release, so a drag that pans
+            % never proposes a setting.
+            if kind == "open"
+                obj.Proposal = [];
                 obj.guarded(@() obj.resetView());
-            elseif string(fig.SelectionType) == "normal"
-                point = ax.CurrentPoint(1, 1:2);
-                obj.guarded(@() obj.clickMap(point(1), point(2)));
+                return
+            elseif kind ~= "normal"
+                return
+            end
+            before = fig.WindowButtonUpFcn;
+            if ~isempty(obj.MapGesture.Point)
+                before = obj.MapGesture.UpFcn;       % a release that never came
+            end
+            obj.MapGesture.Point = point;
+            obj.MapGesture.Pixel = pixel;
+            obj.MapGesture.UpFcn = before;
+            fig.WindowButtonUpFcn = @(~, ~) obj.onMapRelease(fig);
+        end
+
+        function onMapRelease(obj, fig)
+            if isvalid(obj) && isvalid(fig)
+                obj.releaseMap(fig, double(fig.CurrentPoint));
+            end
+        end
+
+        function releaseMap(obj, fig, pixel)
+            % The end of a press: the callback of before, then the click.
+            gesture = obj.MapGesture;
+            if isempty(gesture.Point)
+                return
+            end
+            obj.MapGesture = struct('Point', [], 'Pixel', [], 'UpFcn', []);
+            fig.WindowButtonUpFcn = gesture.UpFcn;
+            if norm(pixel - gesture.Pixel) <= 3      % pixels
+                obj.guarded(@() obj.clickMap(gesture.Point(1), gesture.Point(2)));
             end
         end
 
@@ -3031,7 +3130,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     g.Bar.Label.String = barText;
                 end
             end
-            obj.drawProposal();
+            obj.drawProposal(state);
             obj.describeMap(region, state, label, isChance, kind);
         end
 
@@ -3197,14 +3296,21 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
         end
 
-        function drawProposal(obj)
+        function tf = proposalHolds(obj, state)
+            % Is the clicked point on the map of STATE? Another slice or other
+            % axes (undo, a slider) make it a point of a map that is gone.
+            tf = ~isempty(obj.Proposal) && isequaln(obj.ProposalView, ...
+                struct('Axes', state.Axes, 'Slice', state.Slice));
+        end
+
+        function drawProposal(obj, state)
             % The point clicked on the map, until it is used or dropped.
             handle = obj.Graphics.Map.Proposal;
-            kind = mapKind(obj.View.Region);
-            if isempty(obj.Proposal) || kind == "labels"
+            if ~obj.proposalHolds(state)
                 handle.Visible = 'off';
                 return
             end
+            kind = mapKind(obj.View.Region);
             r = find(obj.ResponseNames == obj.ColorBy, 1);
             if isempty(r)
                 r = obj.Response;
