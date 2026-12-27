@@ -22,7 +22,7 @@ classdef (Abstract) AppWindow < handle
     %   - one idle coordinator for every spectra view of the window: an
     %     edit shows the views whose spectra changed in their fast density
     %     view, and IdleDelay seconds after the last edit one timer settles
-    %     every view (all lines) in a single drawnow;
+    %     every view (all lines), without a drawnow of its own;
     %   - a primary action that fires the Committed event with result(),
     %     "Copy as code" with generateCode(), and a clean close;
     %   - a blocking pick for the command line: a subclass's static pick
@@ -249,34 +249,13 @@ classdef (Abstract) AppWindow < handle
 
         function settle(obj)
             %SETTLE - Draw every spectra view in full now, in one drawnow
-            %   SETTLE(W) is what the idle timer does IdleDelay seconds
+            %   SETTLE(W) does what the idle timer does IdleDelay seconds
             %   after the last edit: every view that shows its density view
             %   draws all its lines. When a view changed, Timings gets a
             %   row "Settled: every line drawn" (DrawMs: the views and the
-            %   drawnow after them).
-            obj.stopIdle();
-            if ~isvalid(obj) || ~obj.hasWindow()
-                return
-            end
-            stopwatch = tic;
-            changed = false;
-            for k = 1:numel(obj.Views)
-                view = obj.Views{k};
-                if isvalid(view) && view.Mode == "density"
-                    view.settle();
-                    changed = true;
-                end
-            end
-            if changed
-                updated = toc(stopwatch);
-                drawnow;
-                drawn = toc(stopwatch);
-                obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
-                    1000 * drawn, 1000 * updated});
-            end
-            if isvalid(obj) && obj.hasWindow() && obj.fitLegends()
-                obj.armIdle();      % the text has no size yet: once more later
-            end
+            %   drawnow after them; the timer leaves the rendering to
+            %   MATLAB, so its rows have only the views).
+            obj.settleViews(true);
         end
 
         function close(obj)
@@ -863,7 +842,6 @@ classdef (Abstract) AppWindow < handle
                 obj.PhaseStart = [];
                 updated = toc(stopwatch);
                 drawnow;
-                obj.fitLegends();
                 obj.PendingPhases(end+1, :) = {"render (drawnow)", 1000 * (toc(stopwatch) - updated)};
                 % A redraw with new limits (set by the window, or automatic
                 % limits of new data) drops the view MATLAB stored at the
@@ -1490,12 +1468,15 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
-        function armIdle(obj)
+        function armIdle(obj, delay)
             % One single-shot timer for the window: every edit starts the wait again.
+            if nargin < 2
+                delay = obj.IdleDelay;
+            end
             needed = false;
             for k = 1:numel(obj.Views)
                 needed = needed || (isvalid(obj.Views{k}) && ...
-                    (obj.Views{k}.Mode == "density" || obj.Views{k}.legendTooHigh()));
+                    (obj.Views{k}.Mode == "density" || obj.Views{k}.needsLegendFit()));
             end
             if ~needed || isinf(obj.IdleDelay) || ~obj.hasWindow()
                 obj.stopIdle();
@@ -1506,6 +1487,7 @@ classdef (Abstract) AppWindow < handle
                     'Tag', 'PATworksAppIdle', 'Name', 'PATworksAppIdle');
             end
             stop(obj.IdleTimer);
+            obj.IdleTimer.StartDelay = round(delay, 3);     % the timer counts milliseconds
             obj.IdleGeneration = obj.IdleGeneration + 1;
             generation = obj.IdleGeneration;
             obj.IdleTimer.TimerFcn = @(~, ~) obj.onIdle(generation);
@@ -1551,37 +1533,61 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
+        function settleViews(obj, render)
+            % settle, with its drawnow (RENDER) or without. The idle timer
+            % goes without: it can fire while MATLAB exports or draws the
+            % window, and a drawnow inside that has frozen MATLAB. MATLAB
+            % renders the lines itself once the callback has ended.
+            obj.stopIdle();
+            if ~isvalid(obj) || ~obj.hasWindow()
+                return
+            end
+            stopwatch = tic;
+            changed = false;
+            for k = 1:numel(obj.Views)
+                view = obj.Views{k};
+                if isvalid(view) && view.Mode == "density"
+                    view.settle();
+                    changed = true;
+                end
+            end
+            if changed
+                updated = toc(stopwatch);
+                drawn = updated;
+                if render
+                    drawnow;
+                    drawn = toc(stopwatch);
+                end
+                obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
+                    1000 * drawn, 1000 * updated});
+            end
+            if isvalid(obj) && obj.hasWindow() && ~isinf(obj.IdleDelay)
+                % A legend measured before its text had a size: one step now,
+                % the next when the timer fires again.
+                more = false;
+                for k = 1:numel(obj.Views)
+                    if isvalid(obj.Views{k})
+                        obj.Views{k}.fitLegend();
+                        more = more || obj.Views{k}.needsLegendFit();
+                    end
+                end
+                if more
+                    obj.armIdle(min(obj.IdleDelay, 0.2));
+                end
+            end
+        end
+
         function onIdle(obj, generation)
             try
                 % During an update: nothing; the update arms the timer
                 % again when it ends. A callback queued before the last
                 % stop or arm: nothing either.
                 if isvalid(obj) && obj.Busy == 0 && generation == obj.IdleGeneration
-                    obj.settle();
+                    obj.settleViews(false);
                 end
             catch
                 % The window closed while the timer was due: nothing to draw.
             end
-        end
-
-        function again = fitLegends(obj)
-            % Legends above spectra that MATLAB measured before their text
-            % had a size are measured again (SpectraView.legendTooHigh).
-            % AGAIN: one still is too high, so the text has no size yet.
-            again = false;
-            views = obj.Views(cellfun(@(v) isvalid(v) && v.legendTooHigh(), obj.Views));
-            if isempty(views)
-                return
-            end
-            for step = [1 -1]
-                for k = 1:numel(views)
-                    if isvalid(views{k})
-                        views{k}.resizeLegend(step);
-                    end
-                end
-                drawnow;
-            end
-            again = any(cellfun(@(v) isvalid(v) && v.legendTooHigh(), views));
         end
 
         function requestClose(obj)

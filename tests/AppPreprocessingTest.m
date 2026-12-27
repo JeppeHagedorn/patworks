@@ -1141,6 +1141,10 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             waitForLines(app);
             testCase.verifyEqual(app.Views.Raw.Mode, "lines");
             testCase.verifyEqual(app.Views.Processed.Mode, "lines");
+            % The timer can fire inside an export, where a drawnow has frozen
+            % MATLAB: its row has no rendering.
+            row = app.Timings(find(app.Timings.Action == "Settled: every line drawn", 1, 'last'), :);
+            testCase.verifyEqual(row.DrawMs, row.UpdateMs);
 
             app.addStep("SNV");
             testCase.verifyEqual(app.Views.Processed.Mode, "density");

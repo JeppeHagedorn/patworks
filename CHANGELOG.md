@@ -519,6 +519,8 @@ the model.
   exclusion. The lower legend of Explore is off the data.
 - **Data and Preprocessing windows** no longer leave extra room above the
   spectra until the first resize, which happened in some openings.
+- **Data and Preprocessing windows** no longer force a redraw from their idle
+  timer when they draw every line again: it can fire during an export.
 - **Model and Classification.** The pooled RMSECV is shown for splits that do
   not test every row exactly once. A click on a cell of the confusion matrix
   lists the held-out predictions that the cell counts. With two tuned
