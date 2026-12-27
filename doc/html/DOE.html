@@ -153,8 +153,10 @@ restored = process.decode(coded);</code></pre>
 <li><code>Bounds</code> are hard limits. No plan leaves them, and a setting outside them is
 an error, also when you predict. Choose them as wide as is safe: effects are
 easier to see over a wide range.</li>
-<li>Numeric <code>Levels</code> are the settings that a full factorial uses (default: the two
-bounds). Other values inside the bounds stay valid.</li>
+<li>Numeric <code>Levels</code> are the settings that full factorial, mixture and optimal plans
+choose from. Without them a full factorial or mixture plan uses the two bounds,
+and an optimal plan the bounds and the middle. Other values inside the bounds
+stay valid.</li>
 <li>Categorical <code>Levels</code> are unique text labels. Models treat them as labels,
 never as numbers; the first label is the reference of the coefficients.</li>
 <li>Units are labels; nothing is converted.</li>
@@ -192,7 +194,7 @@ error.</li>
 <p>How many runs do you need? At least one for every term of the model, some for the
 error, and enough for the <a href="#would-the-plan-detect-the-effect">power</a> you want.
 A number below is the size of the design without replicates or added center
-points:</p>
+points (definitive screening with a two-label category has one run more):</p>
 <table>
 <thead><tr><th>Factors</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
 <tbody>
@@ -221,7 +223,7 @@ are mixed up with others. The three families differ in which.</p>
 <thead><tr><th>Family</th><th>Levels and size</th><th>What is mixed up</th></tr></thead>
 <tbody>
 <tr><td><code>definitive-screening</code></td><td>Three levels, about twice as many runs as factors, 3 to 50 factors</td><td>Main effects are clear of all squares and two-factor interactions. Squares and interactions are partly mixed with each other</td></tr>
-<tr><td><code>plackett-burman</code></td><td>Two levels, 8, 12, ..., 48 runs, up to 47 factors</td><td>Main effects are partly mixed with two-factor interactions, and some of them fully in plans of 8 or 16 runs. <code>FoldOver=true</code> doubles the runs and clears them</td></tr>
+<tr><td><code>plackett-burman</code></td><td>Two levels, 8, 12, ..., 48 runs, up to 47 factors</td><td>Main effects are partly mixed with two-factor interactions. Some can be fully mixed in plans of 8 or 16 runs, and in 40 runs with 39 factors; <code>Provenance.Screening.AliasStatement</code> says so. <code>FoldOver=true</code> doubles the runs and clears them</td></tr>
 <tr><td><code>fractional-factorial</code></td><td>Two levels, a power of two runs</td><td>You choose it with <code>Generators</code>; read <code>Provenance.Confounding</code></td></tr>
 </tbody>
 </table>
@@ -397,10 +399,13 @@ constrained = patworks.doe.design(solvent, Family=&quot;d-optimal&quot;, NumRuns
     MixtureDegree=5, Model=&quot;linear&quot;, NumStarts=20, Seed=744, ConstraintFcn=allowed);
 constrained.Provenance.RejectedCandidateCount
 constrained.Provenance.Search.StartEfficiency</code></pre>
-<p>The candidates are three levels per continuous factor, all labels of a category
-and, for a mixture, the lattice (when all parts are free or <code>MixtureDegree</code> is
-given) or the vertices and centroids of the bounded region. The constraint
-removes candidates; it does not add any on its own boundary. Give your own table
+<p>The candidates are the declared <code>Levels</code> of each continuous factor (without
+<code>Levels</code>: the two bounds and the middle), all labels of a category and, for a
+mixture, the lattice (when all parts are free or <code>MixtureDegree</code> is given) or the
+vertices and centroids of the bounded region. Squares need at least three
+levels, so <code>Model=&quot;quadratic&quot;</code> with a factor declared as <code>Levels=[20 80]</code> stops
+with <code>patworks:doe:RankDeficient</code>. The constraint removes candidates; it does not
+add any on its own boundary. Give your own table
 in <code>Candidates</code> when the process can only be set to certain values or when you
 want points on that boundary.</p>
 <p>The search starts <code>NumStarts</code> times from random plans and exchanges runs until
@@ -543,9 +548,14 @@ blocks:</p>
 extended = patworks.doe.design(two, Family=&quot;i-optimal&quot;, Model=&quot;quadratic&quot;, NumRuns=13, ...
     ForcedRuns=start.PhysicalRuns, Blocks=repelem([1;2], [7;6]), BlockEffects=&quot;fixed&quot;, Seed=1);
 newRuns = extended.PhysicalRuns(extended.RunTypes == &quot;design&quot;, :)</code></pre>
+<p>The run order covers all runs; make only the new ones, in the order in which they
+appear on the run sheet of <code>extended</code>.</p>
 <p>Forced runs come first in <code>PhysicalRuns</code>, so the response for the analysis is
-<code>[oldY; newY]</code>, with <code>Blocks=extended.Blocks</code>. The run order covers all runs; make
-only the new ones, in the order in which they appear on the run sheet.</p>
+<code>[oldY; newY]</code>, with <code>Blocks=extended.Blocks</code>. Both parts must be in standard
+order, not in the order of measurement: <code>oldY</code> follows <code>start.PhysicalRuns</code> and
+<code>newY</code> follows <code>newRuns</code>. The column <code>StandardOrder</code> of a run sheet gives the row
+of each run in its own plan; in <code>extended</code> the new runs are rows 8 to 13. A
+response in the wrong order gives a wrong model and no error.</p>
 <p>If the first experiment had whole plots, give <code>WholePlots</code> labels for all runs,
 the old ones first and as they were made, instead of <code>NumWholePlots</code>. That option
 divides the runs anew and would describe an experiment that was not done.</p>
@@ -623,9 +633,9 @@ inside a block.</p>
 <p>Power for plans with whole plots or random blocks is not available. Use
 <code>Diagnostics.RelativeStandardError</code> and <code>WholePlotDegreesOfFreedom</code> for them.</p>
 <h3 id="which-effects-can-i-not-tell-apart">Which effects can I not tell apart?</h3>
-<pre><code class="language-matlab">quarter = patworks.doe.design(factors, Family=&quot;fractional-factorial&quot;, ...
+<pre><code class="language-matlab">half = patworks.doe.design(factors, Family=&quot;fractional-factorial&quot;, ...
     Generators=&quot;a b ab&quot;, Seed=1);                  % 4 runs instead of 8
-A = patworks.doe.aliasMatrix(quarter)</code></pre>
+A = patworks.doe.aliasMatrix(half)</code></pre>
 <p>Each row is a term of your model, each column a term that you left out. The 1 in
 row Time and column <code>Temperature:pH</code> means: if Temperature and pH interact, the
 full interaction is added to the estimate of Time. An effect of Time in these four
@@ -728,8 +738,8 @@ in a new block.</li>
 the variances print slightly different degrees of freedom and p-values.</li>
 </ul>
 <p>If you make a split-plot experiment and fit it without <code>WholePlots</code>, the
-hard-to-change factor looks much more certain than it is. It is the most common
-mistake in the analysis of industrial experiments.</p>
+hard-to-change factor looks much more certain than it is. This is an easy mistake
+to make, because nothing in the data warns you.</p>
 <h2 id="choose-a-setting">Choose a setting</h2>
 <h3 id="several-responses-at-once">Several responses at once</h3>
 <p><code>desirability</code> turns each response into a score from 0 (unacceptable) to 1

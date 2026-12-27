@@ -163,8 +163,10 @@ restored = process.decode(coded);
 - `Bounds` are hard limits. No plan leaves them, and a setting outside them is
   an error, also when you predict. Choose them as wide as is safe: effects are
   easier to see over a wide range.
-- Numeric `Levels` are the settings that a full factorial uses (default: the two
-  bounds). Other values inside the bounds stay valid.
+- Numeric `Levels` are the settings that full factorial, mixture and optimal plans
+  choose from. Without them a full factorial or mixture plan uses the two bounds,
+  and an optimal plan the bounds and the middle. Other values inside the bounds
+  stay valid.
 - Categorical `Levels` are unique text labels. Models treat them as labels,
   never as numbers; the first label is the reference of the coefficients.
 - Units are labels; nothing is converted.
@@ -204,7 +206,7 @@ the runs in that order.
 How many runs do you need? At least one for every term of the model, some for the
 error, and enough for the [power](#would-the-plan-detect-the-effect) you want.
 A number below is the size of the design without replicates or added center
-points:
+points (definitive screening with a two-label category has one run more):
 
 | Factors | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -239,7 +241,7 @@ are mixed up with others. The three families differ in which.
 | Family | Levels and size | What is mixed up |
 | --- | --- | --- |
 | `definitive-screening` | Three levels, about twice as many runs as factors, 3 to 50 factors | Main effects are clear of all squares and two-factor interactions. Squares and interactions are partly mixed with each other |
-| `plackett-burman` | Two levels, 8, 12, ..., 48 runs, up to 47 factors | Main effects are partly mixed with two-factor interactions, and some of them fully in plans of 8 or 16 runs. `FoldOver=true` doubles the runs and clears them |
+| `plackett-burman` | Two levels, 8, 12, ..., 48 runs, up to 47 factors | Main effects are partly mixed with two-factor interactions. Some can be fully mixed in plans of 8 or 16 runs, and in 40 runs with 39 factors; `Provenance.Screening.AliasStatement` says so. `FoldOver=true` doubles the runs and clears them |
 | `fractional-factorial` | Two levels, a power of two runs | You choose it with `Generators`; read `Provenance.Confounding` |
 
 All three take continuous factors and categories with two labels. Choose
@@ -460,10 +462,13 @@ constrained.Provenance.RejectedCandidateCount
 constrained.Provenance.Search.StartEfficiency
 ```
 
-The candidates are three levels per continuous factor, all labels of a category
-and, for a mixture, the lattice (when all parts are free or `MixtureDegree` is
-given) or the vertices and centroids of the bounded region. The constraint
-removes candidates; it does not add any on its own boundary. Give your own table
+The candidates are the declared `Levels` of each continuous factor (without
+`Levels`: the two bounds and the middle), all labels of a category and, for a
+mixture, the lattice (when all parts are free or `MixtureDegree` is given) or the
+vertices and centroids of the bounded region. Squares need at least three
+levels, so `Model="quadratic"` with a factor declared as `Levels=[20 80]` stops
+with `patworks:doe:RankDeficient`. The constraint removes candidates; it does not
+add any on its own boundary. Give your own table
 in `Candidates` when the process can only be set to certain values or when you
 want points on that boundary.
 
@@ -641,9 +646,15 @@ extended = patworks.doe.design(two, Family="i-optimal", Model="quadratic", NumRu
 newRuns = extended.PhysicalRuns(extended.RunTypes == "design", :)
 ```
 
+The run order covers all runs; make only the new ones, in the order in which they
+appear on the run sheet of `extended`.
+
 Forced runs come first in `PhysicalRuns`, so the response for the analysis is
-`[oldY; newY]`, with `Blocks=extended.Blocks`. The run order covers all runs; make
-only the new ones, in the order in which they appear on the run sheet.
+`[oldY; newY]`, with `Blocks=extended.Blocks`. Both parts must be in standard
+order, not in the order of measurement: `oldY` follows `start.PhysicalRuns` and
+`newY` follows `newRuns`. The column `StandardOrder` of a run sheet gives the row
+of each run in its own plan; in `extended` the new runs are rows 8 to 13. A
+response in the wrong order gives a wrong model and no error.
 
 If the first experiment had whole plots, give `WholePlots` labels for all runs,
 the old ones first and as they were made, instead of `NumWholePlots`. That option
@@ -737,9 +748,9 @@ Power for plans with whole plots or random blocks is not available. Use
 ### Which effects can I not tell apart?
 
 ```matlab
-quarter = patworks.doe.design(factors, Family="fractional-factorial", ...
+half = patworks.doe.design(factors, Family="fractional-factorial", ...
     Generators="a b ab", Seed=1);                  % 4 runs instead of 8
-A = patworks.doe.aliasMatrix(quarter)
+A = patworks.doe.aliasMatrix(half)
 ```
 
 Each row is a term of your model, each column a term that you left out. The 1 in
@@ -863,8 +874,8 @@ experiments. What changes for you:
   the variances print slightly different degrees of freedom and p-values.
 
 If you make a split-plot experiment and fit it without `WholePlots`, the
-hard-to-change factor looks much more certain than it is. It is the most common
-mistake in the analysis of industrial experiments.
+hard-to-change factor looks much more certain than it is. This is an easy mistake
+to make, because nothing in the data warns you.
 
 ## Choose a setting
 
