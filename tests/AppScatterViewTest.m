@@ -442,7 +442,7 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(view.LegendBox, [0.60 0.17], AbsTol=1e-12);
             view.highlight(1);
             view.setCohortLabel("Test", "Calibration (CV)");
-            testCase.verifyEqual(view.LegendBox, [(28 + 4.4 * 20) / 240, 0.17], AbsTol=1e-12);
+            testCase.verifyEqual(view.LegendBox, [(28 + 4.7 * 20) / 240, 0.17], AbsTol=1e-12);
         end
 
         function limitLinesStayInView(testCase)

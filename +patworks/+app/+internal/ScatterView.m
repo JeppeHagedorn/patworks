@@ -572,7 +572,7 @@ classdef ScatterView < handle
             % From the number of entries and the longest text, never from a
             % measured size: the same before and after the first frame. The
             % width is that in a plot of about 240 px: 28 px for the marker
-            % and the margins, 4.4 px a character.
+            % and the margins, 4.7 px a character.
             box = [0.48 0.34];
             if obj.LegendRow > 0 && ~isempty(obj.Legend) && isvalid(obj.Legend)
                 entries = obj.Legend.PlotChildren;
@@ -580,7 +580,7 @@ classdef ScatterView < handle
                 for k = 1:numel(entries)
                     longest = max(longest, strlength(string(entries(k).DisplayName)));
                 end
-                box = [min(0.60, max(0.40, (28 + 4.4 * longest) / 240)), ...
+                box = [min(0.60, max(0.40, (28 + 4.7 * longest) / 240)), ...
                     min(0.45, 0.02 + obj.LegendRow * numel(entries))];
             end
         end

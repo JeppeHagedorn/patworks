@@ -1628,8 +1628,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             % The legend sits inside the plot, in the headroom above 1 that
             % no frequency reaches: a legend outside the axes is measured
             % by the tiled layout (the TileHeader rule, PHASE3_STATUS
-            % section 7). Its two texts never change (syncStack).
-            frequency.YLim = [0 1.25];
+            % section 7). Its two texts never change (syncStack). A little
+            % room below 0: the label "0" ran into the first one of the
+            % x axis.
+            frequency.YLim = [-0.06 1.25];
             frequency.YTick = [0 0.5 1];
             frequency.YLimitMethod = 'tight';
             accent = T.Accent;
@@ -1639,7 +1641,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'LineWidth', 1, 'Tag', 'FrequencyArea', 'DisplayName', 'Selection frequency', 'HitTest', 'off');
             obj.Plots.ThresholdLine = plot(frequency, full, [1 1] * obj.State.Threshold, '--', ...
                 'Color', hex(S.ThresholdColor), 'LineWidth', 1.25, 'Tag', 'ThresholdLine', ...
-                'DisplayName', 'Threshold', 'HitTest', 'off');
+                'DisplayName', 'Frequency limit', 'HitTest', 'off');   % not the Threshold of a selector
             obj.Plots.FrequencyLegend = legend(frequency, [obj.Plots.Area, obj.Plots.ThresholdLine], ...
                 'Location', 'north', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                 'FontName', S.FontName, 'NumColumns', 2, ...
@@ -1702,6 +1704,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             obj.Plots.Pooled = plot(cvAxes, NaN, NaN, 'LineStyle', 'none', 'Marker', '|', ...
                 'MarkerSize', 18, 'LineWidth', 2.5, 'Color', T.Selection, 'Tag', 'PooledRMSECV', ...
                 'DisplayName', 'RMSECV (pooled)');
+            uistack(obj.Plots.FoldDots, 'top');   % the bar is longer: both show at one value
             obj.Plots.CVLegend = legend(cvAxes, [obj.Plots.FoldDots, obj.Plots.Pooled], ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
                 'FontName', S.FontName);
@@ -2069,7 +2072,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             for k = 1:numel(results)
                 scores = reshape(results{k}.FoldScores, 1, []);
                 dotsX = [dotsX, scores]; %#ok<AGROW>
-                dotsY = [dotsY, k * ones(1, numel(scores))]; %#ok<AGROW>
+                % Each fold a little lower than the one before: two folds of
+                % one value are two dots.
+                dotsY = [dotsY, k + linspace(-0.15, 0.15, numel(scores))]; %#ok<AGROW>
                 pooled(k) = results{k}.Score;
             end
             set(obj.Plots.FoldDots, 'XData', dotsX, 'YData', dotsY);
@@ -2189,7 +2194,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             try
                 obj.setOption(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end

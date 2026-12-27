@@ -794,7 +794,7 @@ subsampled for speed.
   y label and the legend name it. Without a recipe it is the raw
   calibration mean.
 - **Frequency:** how often each variable was selected over the training
-  folds by the shown run, with the threshold (coral, dashed). It takes the
+  folds by the shown run, with the frequency limit (coral, dashed). It takes the
   lower half of the upper stack, under the spectrum on the same axis. With
   K folds frequencies come in steps of 1/K; they describe the procedure and
   are not p-values.
@@ -2287,8 +2287,8 @@ one saved before (`save(wb, file)`, `load(wb, file)`, or **Save…** and
 Explore, CV scheme, Preprocessing, Variable selection, Model /
 Classification, Diagnostics and Validation. Each shows its status (*not
 started*, *done*, *stale* in coral, *skipped* when a later stage is set
-without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · CV rmse
-0.41") and **Open** and **Clear** (the Model / Classification row has
+without it), a one-line summary ("1 excluded · 1 cut", "PLS 3 LV · RMSECV
+0.4137") and **Open** and **Clear** (the Model / Classification row has
 **Model**, **Classify** and **Compare**). The main area has two tabs.
 **Summary** (shown first; `summary(wb)` is the same as a table) starts
 with one line of key figures (the model and its tuning value, RMSEC,

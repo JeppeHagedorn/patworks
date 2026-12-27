@@ -1674,13 +1674,7 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function text = modelLabel(obj)
-            % "SNV → PLS" (the steps of a Pipeline), else the class name.
-            text = string(regexprep(class(obj.Fitted), '^.*\.', ''));
-            if isa(obj.Fitted, 'patworks.Pipeline')
-                names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
-                    patworks.diagnostics.internal.modelSteps(obj.Fitted));
-                text = strjoin(names, " → ");
-            end
+            text = stepNames(obj.Fitted);
         end
 
         function out = callRows(obj, method, model, rows)
@@ -2998,7 +2992,7 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.UI.ClassReport = uitable(bottom, 'Tag', 'ClassReport', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
 
-            panel = uigridlayout(area, [3 1], 'RowHeight', {'1x', 'fit', 70}, common{:}, 'Tag', 'CompareView', ...
+            panel = uigridlayout(area, [3 1], 'RowHeight', {'1x', 'fit', 78}, common{:}, 'Tag', 'CompareView', ...
                 'Visible', 'off');
             panel.Layout.Row = 1;
             panel.Layout.Column = 1;
@@ -3645,7 +3639,7 @@ classdef Validation < patworks.app.internal.AppWindow
             try
                 obj.setStudyOption(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end
@@ -3755,10 +3749,17 @@ end
 % ---- local functions -----------------------------------------------------
 
 function text = stepNames(model)
-    % "SNV → PLS" for a pipeline, else the class without its package.
-    names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), ...
-        patworks.diagnostics.internal.modelSteps(model));
+    % "SNV → PLS (4 components)" for a pipeline, else the class without its
+    % package. Two models of one kind often differ in the count only.
+    steps = patworks.diagnostics.internal.modelSteps(model);
+    names = cellfun(@(s) string(regexprep(class(s), '^.*\.', '')), steps);
     text = strjoin(names, " → ");
+    if isprop(steps{end}, 'NumComponents')
+        count = steps{end}.NumComponents;
+        if isnumeric(count) && isscalar(count) && isfinite(count)
+            text = text + " (" + count + " component" + repmat('s', 1, count ~= 1) + ")";
+        end
+    end
 end
 
 function [statistics, reports] = addClassReport(statistics, reports, name, report)
@@ -3896,7 +3897,7 @@ function lines = pairedLines(paired, message, heading)
     end
     lines = [heading + unit + ": b = " + t.OnlyACorrect + " (only the baseline right), c = " + ...
         t.OnlyBCorrect + " (only this model right); exact p = " + pText(t.PValueExact) + ...
-        ", mid-p = " + pText(t.PValueMidP), ...
+        ", mid-p" + char(160) + "=" + char(160) + pText(t.PValueMidP), ...   % the value on the line of its name
         "Accuracy " + deltaText(t.Accuracy_A, t.Accuracy_B, t.DeltaAccuracy) + ...
         " · balanced accuracy " + deltaText(t.BalancedAccuracy_A, t.BalancedAccuracy_B, t.DeltaBalancedAccuracy) + ...
         " · MCC " + deltaText(t.MCC_A, t.MCC_B, t.DeltaMCC)];

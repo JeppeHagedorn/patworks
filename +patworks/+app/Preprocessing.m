@@ -1893,7 +1893,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
             try
                 obj.setOption(obj.Selected, name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end

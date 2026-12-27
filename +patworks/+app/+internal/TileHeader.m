@@ -124,11 +124,12 @@ classdef TileHeader < handle
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
                 'FontName', T.FontName, 'Margin', 1};
-            % The info lines sit on the top edge of the plot; the title is
-            % above them (its other lines are blank). A short info line
-            % takes the first of the InfoLines (the rest blank), under the
-            % title.
-            obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.HeaderFontSize - 1), ...
+            % The info lines sit just above the top edge of the plot (2 px in
+            % a plot 250 px high: on Windows a descender met the frame); the
+            % title is above them (its other lines are blank). A short info
+            % line takes the first of the InfoLines (the rest blank), under
+            % the title.
+            obj.InfoText = text(ax, 0, 1, '', common{:}, 'Position', [0 1.008 0], 'FontSize', T.points(T.HeaderFontSize - 1), ...
                 'FontWeight', 'normal', 'Color', T.MutedText, 'Tag', options.Tag + "Info");
             obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.FontSize), ...
                 'FontWeight', 'bold', 'Color', T.Text, 'Tag', options.Tag + "Title");

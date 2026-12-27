@@ -231,7 +231,9 @@ classdef AppValidationTest < matlab.unittest.TestCase
             b = a;
             b.Predicted = fittedAll(rows);
             expected = patworks.metrics.pairedModelComparison(a, b, ModelNames=["Baseline" "This model"]);
-            testCase.verifySubstring(string(control(app, 'Inputs').Text), "Baseline: PLS");
+            % With the number of components: the one thing that may differ.
+            testCase.verifySubstring(string(control(app, 'Inputs').Text), "Baseline: PLS (");
+            testCase.verifySubstring(string(control(app, 'Inputs').Text), " component");
             c = app.result().Comparison;
             testCase.verifyEqual(c.Summary, expected.Summary);
             testCase.verifyEqual(c.Summary.RMSE_A, patworks.metrics.rmse(y, a.Predicted), RelTol=1e-12);
@@ -737,7 +739,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(note, "b = " + s.OnlyACorrect + " (only the baseline right)");
             testCase.verifySubstring(note, "c = " + s.OnlyBCorrect + " (only this model right)");
             testCase.verifySubstring(note, "exact p = ");
-            testCase.verifySubstring(note, "mid-p = ");
+            testCase.verifySubstring(replace(note, char(160), " "), "mid-p = ");
             testCase.verifySubstring(note, "MCC ");
             testCase.verifyFalse(contains(note, "unit: specimen"));
             testCase.verifySubstring(string(control(app, 'CompareNote').Tooltip), "Fagerland");

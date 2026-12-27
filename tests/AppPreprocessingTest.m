@@ -265,7 +265,8 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(control(app, 'option:PolyOrder').Value, 2);
             % ... and shows the reason under the settings, in coral.
             inline = control(app, 'SettingsError');
-            testCase.verifyGreaterThan(strlength(string(inline.Text)), 0);
+            testCase.verifyTrue(startsWith(string(inline.Text), "PolyOrder 6 not applied: "), ...
+                'The control is back at 2: the text names the refused value.');
             testCase.verifyEqual(inline.FontColor, patworks.app.internal.AppTheme.Error, AbsTol=1e-12);
             testCase.verifyEqual(inline.FontSize, 11);
             testCase.change(app, 'option:PolyOrder', 3);

@@ -5623,7 +5623,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             try
                 obj.setExplain(name, value);
             catch problem
-                obj.Form.showError(string(problem.message));
+                obj.Form.showError(string(problem.message), name, value);
                 rethrow(problem);
             end
         end

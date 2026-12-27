@@ -368,7 +368,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             styles = table.StyleConfigurations;
             testCase.verifyEqual(height(styles), 1);
             testCase.verifyEqual(string(styles.Style(1).HorizontalAlignment), "right");
-            testCase.verifyEqual(table.Parent.RowHeight{2}, 26 + 22 * 3);
+            testCase.verifyEqual(table.Parent.RowHeight{2}, 32 + 22 * 3);
             testCase.verifyTrue(logical(control(app, 'Summary').WordWrap));
             testCase.verifySubstring(string(control(app, 'ReportTitle').Text), "Per class model");
             % Membership sensitivity is not the curve's (strict) balanced accuracy.
