@@ -594,7 +594,7 @@ build: 1426 identifiers (1384 errors, 44 warnings).
 | `patworks:doe:ModelTerms` | error | Terms must be unique nonnegative integer exponent rows over the reported basis. | `patworks.doe.modelMatrix` |
 | `patworks:doe:NewRuns` | error | SETTING must be a table with one row: the setting at which the new runs were made. *(+1 other message)* | `patworks.doe.ResponseSurfaceModel`, `patworks.doe.confirmRuns` |
 | `patworks:doe:NoFeasibleRuns` | error | None of the settings tried is allowed; loosen the constraint or widen the bounds. *(+4 other messages)* | `patworks.doe.design`, `patworks.doe.findBestSetting`, `patworks.doe.internal.directSearch`, `patworks.doe.internal.gridRuns`, `patworks.doe.internal.optimalRuns`, `patworks.doe.optimizeCandidates` |
-| `patworks:doe:NoSuggestion` | error | A factor needs two or more settings; %s has one. *(+11 other messages)* | `patworks.doe.suggestDesign` |
+| `patworks:doe:NoSuggestion` | error | A factor needs two or more settings; %s has one. *(+12 other messages)* | `patworks.doe.suggestDesign` |
 | `patworks:doe:PotentialTerms` | error | PriorSD needs PotentialTerms. *(+5 other messages)* | `patworks.doe.aliasMatrix`, `patworks.doe.internal.checkDesignOptions`, `patworks.doe.internal.potentialRows`, `patworks.doe.internal.potentialTerms` |
 | `patworks:doe:PowerAssumption` | warning | *(built at run time)* | `patworks.doe.designPower` |
 | `patworks:doe:PredictionRegion` | warning | *(built at run time)* | `patworks.doe.internal.optimalRuns` |
