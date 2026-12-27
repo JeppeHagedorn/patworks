@@ -261,9 +261,16 @@ window as usual and the status bar says why. In Data a <code>Curation=</code> gi
 with the Restore (an empty <code>patworks.Curation()</code> too) replaces its curation
 (the view stays, the atypical order is ranked again), so proposed exclusions
 can be reviewed in the window as it was. <code>Restore</code> is a plain struct (no
-graphics), so it can be saved in a MAT file. One saved by an earlier version opens
-with the same decisions, and its results are computed again once. It is the one field of <code>result(app)</code> that the generated code does not
-make: compare the other fields with <code>rmfield(r, &quot;Restore&quot;)</code>.</p>
+graphics), so it can be saved in a MAT file. <code>Restore</code> is
+the one field of <code>result(app)</code> that the generated code does not make: compare
+the other fields with <code>rmfield(r, &quot;Restore&quot;)</code>.</p>
+<p>A <code>Restore</code> saved by version 1.2.0 counts as made on other inputs: the decisions
+come back, the computed results do not. VariableSelection repeats its runs while
+it opens. In Model, Classification and Diagnostics run the cross-validation once
+more (in Diagnostics also <strong>Importance</strong>, <strong>Shapley</strong> and <strong>Effects</strong> if you used
+them), in Explore press <strong>Compute</strong> for a UMAP or t-SNE map, and in Validation
+<strong>Assess</strong> for simulated intervals. When a candidate was selected in Compare, that
+window opens as usual, without the earlier choices.</p>
 <pre><code class="language-matlab">beer = patworks.datasets.load(&quot;beer&quot;);
 first = patworks.app.Model(beer, Visible=&quot;off&quot;);
 runCrossValidation(first);
@@ -811,11 +818,11 @@ undo.</li>
 <strong>2-D: also tune …</strong> under the grid (<code>setTuning2D(app, true)</code>): LS-SVM
 with the rbf kernel tunes the kernel scale <code>KernelScale</code> beside <code>Gamma</code>.
 <strong>Run cross-validation</strong> then cross-validates every pair of the two grids
-(<code>setGrid2(app, from, to, count)</code>; by default nine values in half decades
-one decade either side of √p, p the variables the model gets, where the
-<code>&quot;auto&quot;</code> median heuristic lands for autoscaled data; the grid uses only
-the data's width, never its values, so with <code>Scale</code> off set the grid
-yourself) and the CV curve becomes a heatmap
+(<code>setGrid2(app, from, to, count)</code>; by default nine values in
+quarter-decade steps, one decade either side of √p, p the variables the
+model gets, where the <code>&quot;auto&quot;</code> median heuristic lands for autoscaled data;
+the grid uses only the data's width, never its values, so with <code>Scale</code> off
+set the grid yourself) and the CV curve becomes a heatmap
 of the RMSECV: the first parameter across, the second up, a colour bar,
 the value in each cell when there are at most 49, the lowest pair marked
 and the chosen pair framed. When the lowest pair lies on an edge of a
@@ -841,8 +848,8 @@ rows predicted by the calibration model, with a 1:1 line; the residuals
 are drawn against the reference value or the sample row. Statistics
 (RMSEC, RMSECV, RMSEP, R² and bias) come from <code>patworks.metrics</code>; when the
 splits do not test every row exactly once, the RMSECV is that of all held-out
-predictions pooled. Click a
-point to name the sample and ring it in both plots (Esc, or a click on
+predictions pooled, and the plot keeps the fitted predictions, labelled so.
+Click a point to name the sample and ring it in both plots (Esc, or a click on
 empty space, clears it); drag pans, scroll zooms, double-click resets.</li>
 </ul>
 <pre><code class="language-matlab">d = patworks.datasets.load(&quot;beer&quot;);
@@ -1797,9 +1804,11 @@ score of one class (<strong>Class</strong>, <code>setClass(app, &quot;virginica&
 k-NN vote share, the negative SIMCA reduced distance
 −√((Q/Q_lim)² + (T²/T²_lim)²)). <strong>CV</strong> (R, <code>runCrossValidation(app)</code>) cross-validates the
 unfitted model on the calibration rows: <code>Model=</code>, or <code>Recipe=</code> plus an
-unfitted estimator with every setting of the fitted one (when <code>Recipe=</code> does not
-give the fitted steps, <strong>CV</strong> is off and the window names the step and the
-setting that differ), on <code>Splits=</code> (default: the
+unfitted estimator with every setting of the fitted one (when a setting in
+<code>Recipe=</code> differs from the fitted step, <strong>CV</strong> is off and the window names the
+step and the setting; a <code>Recipe=</code> with other steps stops with
+<code>patworks:app:RecipeMismatch</code>; a fitted Pipeline with preprocessing steps needs
+<code>Recipe=</code> or <code>Model=</code> for <strong>CV</strong>), on <code>Splits=</code> (default: the
 <a href="#default-cross-validation">shared design</a>), refitted on every response
 the model was fitted on (a PLS2 as a PLS2); its predictions can then be
 shown for a regression model (a classifier's out-of-fold labels are no
@@ -2242,10 +2251,10 @@ r = result(app);                         % Predictions, Flags, Limits, Statistic
 close(wb)                                % closes Predict too</code></pre>
 <p>The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage
-(reopen it). When Variable selection or Model hands back before a CV scheme
-was chosen, the splits that window showed and used become the splits stage,
-unless the calibration rows changed while it was open: its result is then stored
-stale, and the reopened window makes splits on the current rows.
+(reopen it). When Variable selection, Model, Classification or Compare hands
+back before a CV scheme was chosen, the splits that window showed and used
+become the splits stage, unless the calibration rows changed while it was open:
+its result is then stored stale, and the reopened window makes splits on the current rows.
 <strong>Review flags in Data</strong> (<code>reviewFlags(wb, c)</code>) opens Data with the current
 curation merged with a proposal <code>c</code>, a <code>patworks.Curation</code> of scans with
 their reasons, keyed like every <code>Curation</code> by SampleID and Occurrence

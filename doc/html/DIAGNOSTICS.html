@@ -407,15 +407,15 @@ diagnostic scatter leaves such rows out and counts them in its subtitle.
 <p><code>patworks.inspector.PLSInspector(model, d)</code> and
 <code>patworks.inspector.PCAInspector(model, d)</code> build the inspector without
 opening figures; with matrices they take
-<code>(model, Xcal, Ycal, XTest=Xt, YTest=Yt)</code>. The PLS inspector also gives
+<code>(model, Xcal, Ycal, XTest=Xt, YTest=Yt)</code>. <code>PLSInspector</code> writes the response
+units of a <code>SpectralData</code> on its prediction and residual axes; with matrices give
+it <code>Metadata=struct(&#x27;ResponseUnits&#x27;, &quot;% w/w&quot;)</code>. It also gives
 linked views of their own: <code>createLatentDiagnosticsPlot</code> (Q/T² by component count),
 <code>createCooksDistancePlot</code>, and <code>createInnerRelationsPlot</code>.
 <code>patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)</code> links a
 Q-versus-T² overview to the selected samples' spectra and contributions.
 <code>patworks.plotting.linkSelections({view1, view2, ...})</code> synchronises
-selection across views, the influence explorer included. A <code>SpectralData</code> brings
-its response units to the prediction and residual axes; with matrices give
-<code>Metadata=struct(&#x27;ResponseUnits&#x27;, &quot;% w/w&quot;)</code>.</p>
+selection across views, the influence explorer included.</p>
 <ul>
 <li>Click selects a sample; Shift-click adds or removes it. The component
 dropdown or Left/Right keys change the LV count without refitting.</li>

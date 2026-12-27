@@ -287,8 +287,12 @@ bias ± 2 SD (both centred on the mean residual).</li>
 same setting of every factor, and <code>Data.RunsAtPoint</code>, the runs drawn as one
 marker (they can differ in a factor that is not plotted).</li>
 <li><code>confusion</code> writes "&lt;1 %" or "&gt;99 %" for a share that only rounds to 0 or 100 %.</li>
-<li>With many samples the columns of <code>splits</code> and <code>cvSchemes</code> can be narrower than a
-pixel. The subtitle then asks you to zoom in to see each sample.</li>
+<li>With more than 350 samples a screen may not show one column per sample.
+<code>cvSchemes</code> then draws one lane per fold, and each column stands for a few
+samples (the subtitle says how many). <code>splits</code> keeps one column per sample; when
+training and test alternate too finely to see, its subtitle asks you to zoom in.
+<code>cvSchemes</code> does the same when there are too many folds for lanes (more than 20
+per design or 120 in all).</li>
 <li>Spectra are labelled with <code>Info.SignalLabel</code> or <code>Info.Signal</code> when the
 data have them, "Intensity" on a Raman axis, else "Signal".</li>
 <li><code>scores</code> draws a 95 % confidence ellipse of the calibration scores;

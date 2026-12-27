@@ -732,9 +732,9 @@ Distances are measured in the scores of a global PLS model
 <code>NumComponents</code>) or on the centred spectra (<code>&quot;x&quot;</code>), Euclidean or Mahalanobis
 (<code>Distance=&quot;mahalanobis&quot;</code>, covariance shrunk when singular).
 <code>NumNeighbors=k</code> keeps only the k nearest. <code>Localization=Inf</code> gives equal
-weights, so with all neighbours LW-PLS is the global PLS model, for one response
-or with <code>Scale=false</code>. With several responses and <code>Scale=true</code> the two differ,
-because LW-PLS scales only the spectra. Smaller values
+weights, so with all neighbours LW-PLS is the global PLS model (with the default
+<code>Algorithm</code> of <code>PLS</code>), for one response or with <code>Scale=false</code>. With several
+responses and <code>Scale=true</code> the two differ, because LW-PLS scales only the spectra. Smaller values
 make the model more local. Each prediction is a weighted NIPALS PLS, so
 <code>predict</code> costs O(m·k·p·A); <code>NJobs</code> spreads blocks of new samples over
 workers. Tune <code>NumComponents</code>, <code>NumNeighbors</code> and <code>Localization</code> together.</p>
@@ -754,9 +754,9 @@ calibration spectra: <code>Kernel=&quot;rbf&quot;</code> (default, <code>exp(-|x
 <code>SVMDA</code>; the RMS row norm for the polynomial kernel). The kernel is evaluated
 on the centred (with <code>Scale=true</code> autoscaled) spectra and centred in feature
 space; new samples are centred with the calibration means. With
-<code>Kernel=&quot;linear&quot;</code> the predictions are those of PLS, for one response or with
-<code>Scale=false</code> (with several responses kernel PLS scales only the spectra).
-<code>transform</code> returns the
+<code>Kernel=&quot;linear&quot;</code> the predictions are those of PLS with its default <code>Algorithm</code>,
+for one response or with <code>Scale=false</code> (with several responses kernel PLS scales
+only the spectra). <code>transform</code> returns the
 kernel PLS scores. <strong>Kernel PCA</strong> (Schölkopf, Smola and Müller 1998) takes the
 same kernels and returns the leading nonlinear components; with a linear
 kernel its scores equal the PCA scores up to sign. Neither has spectral
