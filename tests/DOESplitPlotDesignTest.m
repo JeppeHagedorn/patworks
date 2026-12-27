@@ -602,7 +602,11 @@ classdef DOESplitPlotDesignTest < matlab.unittest.TestCase
                 [plan.Diagnostics.WholePlotDegreesOfFreedom; plan.Diagnostics.RunDegreesOfFreedom]);
             testCase.verifyLessThan(model.CoefficientDFE(2), 5);
             testCase.verifyGreaterThan(model.CoefficientDFE(3), 5);
-            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:StructuredPlan');
+            % The power sees the same two strata: Temperature between whole plots.
+            power = testCase.verifyWarningFree(@() patworks.doe.designPower(plan));
+            testCase.verifyLessThan(power.DFE(1), 5);
+            testCase.verifyGreaterThan(power.DFE(2:3), 5);
+            testCase.verifyLessThan(power.Power(1), power.Power(2));
         end
         function aliasesFollowTheErrorStructure(testCase)
             % Bias of the generalised least-squares estimate, from inv(V).
