@@ -17,6 +17,9 @@ function result = planDiagnostics(plan, region)
     %   whole plots or block effects R is the factor of F*C, where F'*F is the
     %   precision matrix of the runs (see planErrors).
     %
+    %   A plan with PotentialTerms gets the field PotentialTerms as well. Every
+    %   other field describes the stated model only.
+    %
     %   See also modelRank, predictionRegion, planErrors, patworks.doe.diagnostics
     [matrix, terms] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, ...
         Model=plan.Model, Terms=plan.Terms);
@@ -89,6 +92,57 @@ function result = planDiagnostics(plan, region)
     [result.WholePlotDegreesOfFreedom, result.BlockDegreesOfFreedom, ...
         result.RunDegreesOfFreedom] = errorDegrees(plan, matrix, errors, termRank, tolerance);
     result.ErrorStructure = structure;
+    if isfield(plan, 'PotentialTerms')
+        result.PotentialTerms = potentialReport(plan, matrix, terms, fullRank);
+        result.Scope = result.Scope + "; potential terms are not part of it, see PotentialTerms";
+    end
+end
+
+function report = potentialReport(plan, matrix, terms, fullRank)
+    % What the runs say about each term that is only possible. Nothing can be
+    % added to a model that is not estimable itself. A term that has since been
+    % added to plan.Terms belongs to the stated model and gets no row.
+    requested = plan.PotentialTerms.Terms;
+    requested = requested(~ismember(requested, terms.Terms, 'rows'), :);
+    variables = {'Term', 'EstimableAlone', 'EstimableTogether', 'LargestAlias', 'ShiftedTerm'};
+    if isempty(requested)                    % modelMatrix would read this as Model
+        report = table(strings(0, 1), false(0, 1), false(0, 1), NaN(0, 1), strings(0, 1), ...
+            VariableNames=variables);
+        return
+    end
+    [columns, info] = patworks.doe.modelMatrix(plan.Schema, plan.PhysicalRuns, Terms=requested);
+    count = size(columns, 2);
+    alone = false(count, 1); together = false(count, 1);
+    largest = NaN(count, 1); shifted = strings(count, 1);
+    if fullRank
+        together = estimable(matrix, columns, plan.Schema);
+        groups = patworks.doe.internal.termGroups(plan.Schema, info);
+        for g = 1:size(groups.Signature, 1)
+            members = groups.Index == g;         % all labels of a category, for example
+            alone(members) = estimable(matrix, columns(:, members), plan.Schema);
+        end
+        aliases = patworks.doe.aliasMatrix(plan, Omitted="potential");
+        shifts = abs(aliases{:, :});
+        shifts(all(terms.Terms == 0, 2), :) = 0; % a square always shifts the intercept
+        [highest, row] = max(shifts, [], 1);
+        largest = highest.';
+        names = terms.TermNames(row);
+        shifted(largest > 0) = names(largest > 0);
+    end
+    report = table(reshape(info.TermNames, [], 1), alone, together, largest, shifted, ...
+        VariableNames=variables);
+end
+
+function possible = estimable(stated, columns, schema)
+    % Whether each coefficient of COLUMNS is determined in the model that holds
+    % STATED and COLUMNS: its column adds one to the rank of all others.
+    count = size(columns, 2);
+    possible = false(count, 1);
+    complete = patworks.doe.internal.modelRank([stated, columns], schema);
+    for k = 1:count
+        others = columns(:, (1:count) ~= k);
+        possible(k) = patworks.doe.internal.modelRank([stated, others], schema) < complete;
+    end
 end
 
 function [betweenPlots, betweenBlocks, betweenRuns] = errorDegrees(plan, matrix, errors, termRank, tolerance)

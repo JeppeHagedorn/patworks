@@ -13,7 +13,9 @@ function A=aliasMatrix(plan,options)
     %       Omitted - terms that may exist but are not in the stated model:
     %                 "interactions" (default; two-factor products),
     %                 "quadratic" (products and squares) or "purequadratic"
-    %                 (squares). Terms of the plan's own model are left out
+    %                 (squares). Terms of the plan's own model are left out.
+    %                 "potential": the PotentialTerms the plan was made for
+    %                 (error when it has none)
     %
     %   Result:
     %       A - table with one row per term of the plan (row names) and one
@@ -50,7 +52,11 @@ function A=aliasMatrix(plan,options)
     arguments
         plan (1,1) struct
         options.Omitted {mustBeTextScalar,mustBeMember(options.Omitted, ...
-            ["interactions","quadratic","purequadratic"])} = "interactions"
+            ["interactions","quadratic","purequadratic","potential"])} = "interactions"
+    end
+    if options.Omitted=="potential" && ~isfield(plan,'PotentialTerms')
+        error('patworks:doe:PotentialTerms', ...
+            'The plan was made without PotentialTerms; name a model in Omitted.');
     end
     [stated,info]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
         Model=plan.Model,Terms=plan.Terms,CategoryCoding="treatment");
@@ -62,8 +68,13 @@ function A=aliasMatrix(plan,options)
     % fit when both describe the same model.
     [stated,coding]=patworks.doe.internal.effectCoding(plan.Schema, ...
         plan.PhysicalRuns,plan.Model,plan.Terms,stated);
+    if options.Omitted=="potential"
+        selection={'Terms',plan.PotentialTerms.Terms};
+    else
+        selection={'Model',options.Omitted};
+    end
     [wider,widerInfo]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
-        Model=options.Omitted,CategoryCoding=coding);
+        selection{:},CategoryCoding=coding);
     omitted=~ismember(widerInfo.Terms,info.Terms,'rows');
     [~,errors]=patworks.doe.internal.planErrors(plan);
     if ~isempty(errors)

@@ -52,6 +52,9 @@ function result=diagnostics(plan,options)
     %                            fitResponseSurface needs at least 1 of each;
     %                            aim for 3 or more between whole plots
     %       ErrorStructure     - the error structure of the plan (see design)
+    %       PotentialTerms     - only for a plan made with PotentialTerms: a
+    %                            table that says for every such term what the
+    %                            runs can tell about it, see Notes
     %       The average, the maximum, GEfficiency and RelativeStandardError are
     %       NaN when the plan is rank deficient.
     %
@@ -64,6 +67,22 @@ function result=diagnostics(plan,options)
     %       plots: the best plan for two two-level factors in 4 whole plots of 2
     %       runs has 0.48 and 0.43. Compare them only between plans with the same
     %       factors, model, number of runs and error structure.
+    %
+    %       PotentialTerms has these variables. Term. EstimableAlone: the
+    %       coefficient can be estimated when this term is added to the stated
+    %       model and all other potential terms are zero; the labels of one
+    %       category, or the parts of one mixture, are added together.
+    %       EstimableTogether: it can be estimated with all potential terms in
+    %       the model. LargestAlias: the largest shift that a coefficient of 1
+    %       causes in a term of the stated model other than the intercept, when
+    %       the potential term is left out, and ShiftedTerm: the name of that
+    %       term ("" without a shift). A term with false in both columns cannot
+    %       be estimated from these runs at all, and one that is only estimable
+    %       alone can be another potential term in disguise. When the stated
+    %       model is rank deficient nothing is estimable and LargestAlias is
+    %       NaN. A potential term that you add to plan.Terms is part of the
+    %       stated model and has no row. All other fields treat the potential
+    %       terms as zero.
     %
     %       The feasible region is the declared bounds, cut by the ConstraintFcn
     %       of the plan, with every setting equally likely. Candidate Levels of

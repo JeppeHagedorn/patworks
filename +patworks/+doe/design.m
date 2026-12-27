@@ -85,6 +85,16 @@ function plan=design(schema,options)
     %                       diagnostics
     %       Terms         - explicit exponent matrix over the basis (see
     %                       modelMatrix) instead of Model
+    %       PotentialTerms - "d-optimal" without whole plots or BlockEffects:
+    %                       terms that are only possible, next to those of the
+    %                       model (default none). "interactions", "quadratic" or
+    %                       "purequadratic" (all terms of that model which Model
+    %                       leaves out), or an exponent matrix like Terms. The
+    %                       plan keeps them out of the way of the model terms;
+    %                       it does not promise to estimate them, see Notes
+    %       PriorSD       - how large a potential term may be: standard deviation
+    %                       of its effect over its whole range, divided by the
+    %                       run-to-run standard deviation (default 1; 0.01 to 10)
     %       Candidates    - table of physical candidate runs for the optimal
     %                       families (default: 3 levels per continuous factor
     %                       crossed with category levels and the settings of
@@ -145,6 +155,7 @@ function plan=design(schema,options)
     %                       Structured (false: independent runs), BlockEffects
     %                       and the two variance ratios
     %       Model, Terms, ModelInfo - the stated model (see modelMatrix)
+    %       PotentialTerms - only with that option: Terms, TermNames, PriorSD
     %       Diagnostics   - patworks.doe.diagnostics of the plan
     %       Region        - what defines the region the plan should predict
     %                       well in: ConstraintFcn, PredictionRuns,
@@ -200,6 +211,32 @@ function plan=design(schema,options)
     %       forced and center runs fill the budget. The same Seed gives the
     %       same plan within one version of PATworks.
     %
+    %       With PotentialTerms the search makes det(X'*X + K) large (DuMouchel
+    %       and Jones, 1994). X holds the model terms and the potential terms, K
+    %       is diagonal: 1/PriorSD^2 for a potential term, 0 for a model term.
+    %       NumRuns only has to cover the model. Model, the prediction variances
+    %       and all other results concern the stated model alone, as if the
+    %       potential terms were zero. Diagnostics.PotentialTerms says for every
+    %       potential term whether the runs can estimate it, alone or together
+    %       with the others, and how much it shifts a model term when it is left
+    %       out; aliasMatrix(PLAN, Omitted="potential") has all shifts. Fit
+    %       Model first, and add a potential term only if it is estimable.
+    %
+    %       Potential terms are adjusted for the model over the settings the plan
+    %       can use and divided by their range there. All labels of a category
+    %       and all parts of a mixture are treated alike, so an exponent matrix
+    %       must hold a complete set of them and the terms of lower order must be
+    %       present. For the curvature of a mixture use "quadratic": the
+    %       products without the squares would depend on the order of the parts.
+    %       Forced and center runs count in X. Replicates multiply X'*X only.
+    %       Blocks and HardToChange may be given as long as they only restrict
+    %       the execution order. "i-optimal" is refused, because its criterion is
+    %       the prediction variance of the stated model.
+    %       Provenance.Search.CriterionValue is log(det(X'*X + K)/Replicates^T),
+    %       with T the number of columns of X. X then holds a potential effect of
+    %       a category with one column per label, and that of a mixture with one
+    %       column per part or per pair of parts.
+    %
     %       With a ConstraintFcn or bounded mixture parts the feasible region is
     %       described by a sample (see diagnostics): ConstraintFcn is then
     %       called on tables of at most 20000 rows, fewer than 240000 rows in
@@ -234,8 +271,8 @@ function plan=design(schema,options)
     %       the coded scale. A maximin hypercube of more than 100 runs can take
     %       a minute.
     %
-    %       FoldOver, FakeFactors, HypercubeCriterion="maximin" and
-    %       MixturePoints raise patworks:doe:FamilyOption with a family that
+    %       FoldOver, FakeFactors, HypercubeCriterion="maximin", MixturePoints
+    %       and PotentialTerms raise patworks:doe:FamilyOption with a family that
     %       does not use them.
     %
     %       Fractional-factorial, central-composite and Box-Behnken rows are in
@@ -289,6 +326,9 @@ function plan=design(schema,options)
     %       Cook, R.D. and Nachtsheim, C.J. (1980). A comparison of algorithms
     %         for constructing exact D-optimal designs. Technometrics 22,
     %         315-324 (modified Fedorov exchange).
+    %       DuMouchel, W. and Jones, B. (1994). A simple Bayesian modification of
+    %         D-optimal designs to reduce dependence on an assumed model.
+    %         Technometrics 36, 37-47 (PotentialTerms).
     %       Hardin, R.H. and Sloane, N.J.A. (1993). A new approach to the
     %         construction of optimal designs. J. Stat. Planning and Inference
     %         37, 339-369 (I-optimal designs).
@@ -320,6 +360,12 @@ function plan=design(schema,options)
     %           HardToChange="Temperature", NumWholePlots=7, Seed=1);
     %       plan.Diagnostics.WholePlotDegreesOfFreedom
     %
+    %       % Six factors in 12 runs; two-factor interactions are possible
+    %       factors = patworks.doe.FactorSchema("X" + (1:6));
+    %       plan = patworks.doe.design(factors, Family="d-optimal", NumRuns=12, ...
+    %           PotentialTerms="interactions", Seed=1);
+    %       plan.Diagnostics.PotentialTerms
+    %
     %   See also FactorSchema, planRunSheet, diagnostics, aliasMatrix, designPower, fitResponseSurface, patworks.plot.designSpace
     arguments
         schema (1,1) patworks.doe.FactorSchema
@@ -337,6 +383,9 @@ function plan=design(schema,options)
         options.Model {mustBeTextScalar,mustBeMember(options.Model, ...
             ["linear","interactions","quadratic","purequadratic"])} = "linear"
         options.Terms = []
+        options.PotentialTerms {mustBePotentialTerms(options.PotentialTerms)} = []
+        options.PriorSD (1,1) {mustBeNumeric,mustBeReal, ...
+            mustBeGreaterThanOrEqual(options.PriorSD,0.01),mustBeLessThanOrEqual(options.PriorSD,10)} = 1
         options.Generators {mustBeTextScalar} = ""
         options.CompositeType {mustBeTextScalar,mustBeMember(options.CompositeType,["faced","inscribed"])} = "faced"
         options.MixturePoints {mustBeTextScalar,mustBeMember(options.MixturePoints, ...
@@ -376,6 +425,7 @@ function plan=design(schema,options)
     checkFamilyOptions(family,schema,options);
     hard=hardFactors(schema,options.HardToChange);
     structured=checkStructure(family,optimal,schema,hard,options);
+    checkPotential(structured,options);
     if isempty(options.AvoidDuplicates), options.AvoidDuplicates=~structured; end
     points=string(options.MixturePoints);
     if points=="auto" && (family=="mixture" || ~isempty(options.MixtureDegree))
@@ -400,6 +450,13 @@ function plan=design(schema,options)
         requested=(double(budget)-height(forced)-height(center))/replicates;
     end
     details=struct();                    % provenance only this family has
+    potential=[]; effects=[];            % terms that are only possible
+    if ~isempty(options.PotentialTerms)
+        [~,stated]=patworks.doe.modelMatrix(schema,emptyRuns(schema), ...
+            Model=options.Model,Terms=options.Terms);
+        [potential,effects]=patworks.doe.internal.potentialTerms(schema,stated,options.PotentialTerms);
+        potential.PriorSD=double(options.PriorSD);
+    end
     if optimal
         if isempty(budget)
             error('patworks:doe:RunBudget','Optimal designs require a total NumRuns.');
@@ -440,13 +497,23 @@ function plan=design(schema,options)
                     layout,region,options,criterion,stream);
                 engine="native:structured-exchange";
             else
-                [selected,info]=patworks.doe.internal.exchangeDesign(candidates.Matrix,requested, ...
-                    FixedRows=candidates.FixedMatrix/sqrt(replicates),Criterion=criterion, ...
-                    RegionRows=region.Rows,Moments=region.Moments, ...
+                engine="native:modified-fedorov";
+                matrix=candidates.Matrix; fixedMatrix=candidates.FixedMatrix;
+                regionRows=region.Rows; moments=region.Moments;
+                if ~isempty(potential)
+                    % The prior is information that is always there, like a run.
+                    % The region describes the stated model and is not needed.
+                    [matrix,fixedMatrix,prior]=patworks.doe.internal.potentialRows(schema, ...
+                        candidates,fixed,effects,potential.PriorSD);
+                    fixedMatrix=[fixedMatrix;prior]; regionRows=[]; moments=[];
+                    engine="native:modified-fedorov:bayesian";
+                end
+                [selected,info]=patworks.doe.internal.exchangeDesign(matrix,requested, ...
+                    FixedRows=fixedMatrix/sqrt(replicates),Criterion=criterion, ...
+                    RegionRows=regionRows,Moments=moments, ...
                     AvoidDuplicates=options.AvoidDuplicates,NumStarts=double(options.NumStarts), ...
                     Stream=stream,RankTolerance=candidates.RankTolerance);
                 base=candidates.Runs(selected,:); candidateIndices=candidates.Index(selected);
-                engine="native:modified-fedorov";
             end
             if criterion=="i", checkRegion(region,q); end
             details.Search=searchRecord(info);
@@ -559,6 +626,7 @@ function plan=design(schema,options)
         'Region',definition);
     plan.WholePlots=wholePlots;
     plan.ErrorStructure=statedErrors(structured,~isempty(wholePlots),options);
+    if ~isempty(potential), plan.PotentialTerms=potential; end
     plan.Diagnostics=patworks.doe.internal.planDiagnostics(plan,region);
     if optimal && ~plan.Diagnostics.IsFullRank
         error('patworks:doe:RankDeficient','The selected design cannot estimate the stated model.');
@@ -611,6 +679,17 @@ function mustBeLogicalOrEmpty(value)
     mustBeA(value,'logical'); mustBeScalarOrEmpty(value);
 end
 
+function mustBePotentialTerms(value)
+    %mustBePotentialTerms - [], a model name or an exponent matrix
+    if isempty(value), return; end
+    if ischar(value) || isstring(value)
+        mustBeTextScalar(value); mustBeMember(value,["interactions","quadratic","purequadratic"]);
+        return
+    end
+    mustBeNumeric(value); mustBeReal(value); mustBeFinite(value);
+    mustBeInteger(value); mustBeNonnegative(value);
+end
+
 function value=valueOr(value,default)
     if isempty(value), value=default; end
     value=double(value);
@@ -627,6 +706,13 @@ function checkFamilyOptions(family,schema,options)
     if options.HypercubeCriterion=="maximin" && family~="latin-hypercube"
         error('patworks:doe:FamilyOption', ...
             'HypercubeCriterion="maximin" applies to Family="latin-hypercube" only.');
+    end
+    if ~isempty(options.PotentialTerms) && family=="i-optimal"
+        error('patworks:doe:FamilyOption', ...
+            ['PotentialTerms applies to Family="d-optimal" only: the i-optimal criterion is ' ...
+            'the prediction variance of the stated model, whatever other terms are possible.']);
+    elseif ~isempty(options.PotentialTerms) && family~="d-optimal"
+        error('patworks:doe:FamilyOption','PotentialTerms applies to Family="d-optimal" only.');
     end
     if options.MixturePoints~="auto" && (~any(family==["mixture","d-optimal","i-optimal"]) || ...
             ~any(schema.Types=="mixture") || ~isempty(options.Candidates))
@@ -706,6 +792,20 @@ function structured=checkStructure(family,optimal,schema,hard,options)
     if hasPlots && any(schema.Names=="WholePlot")
         error('patworks:doe:FactorNames', ...
             'A factor of a plan with whole plots cannot be named WholePlot, a run-sheet column.');
+    end
+end
+
+function checkPotential(structured,options)
+    % Terms that are only possible, next to the other options.
+    if isempty(options.PotentialTerms)
+        if options.PriorSD~=1
+            error('patworks:doe:PotentialTerms','PriorSD needs PotentialTerms.');
+        end
+    elseif structured
+        error('patworks:doe:PotentialTerms', ...
+            ['PotentialTerms cannot be combined with whole plots or BlockEffects. Leave these ' ...
+            'options out, or put the terms into the stated model. Blocks and HardToChange ' ...
+            'alone are allowed; they restrict only the execution order.']);
     end
 end
 
