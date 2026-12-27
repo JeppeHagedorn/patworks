@@ -108,6 +108,17 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             delete(header);
             testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
 
+            % Layout=: the title of the layout reserves the room, once.
+            layout = tiledlayout(uipanel(fig), 1, 1);
+            ax = nexttile(layout);
+            header = patworks.app.internal.TileHeader(ax, Title="Map", Tag="L", InfoLines=2, Layout=layout);
+            testCase.addTeardown(@() delete(header));
+            header.setInfo("Yield");
+            testCase.verifyEqual(reshape(string(layout.Title.String), 1, []), [" " " " " "]);
+            testCase.verifyEmpty(char(ax.Title.String));
+            testCase.verifyEmpty(char(ax.Subtitle.String));
+            testCase.verifyEqual(string(header.TitleText.String{1}), "Map");
+
             % By default the info line keeps to one of two plots side by
             % side (a 1024 px window): two lines of HalfWidth characters.
             half = patworks.app.internal.ScatterView(axes(fig), Title="Map", Tag="H", FixedHeader=true);
