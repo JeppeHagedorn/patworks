@@ -2,7 +2,9 @@ function spec = colorSpec(d, colorBy)
     %colorSpec - Resolve a ColorBy request against the data
     %   COLORBY may be empty (no colouring), "role", a response name, a
     %   column of d.Samples, or a numeric/categorical vector with one value
-    %   per sample. Returns a struct with fields:
+    %   per sample. When a response and a text or categorical column share
+    %   the name (class codes and class names), the column gives the groups
+    %   their names. Returns a struct with fields:
     %       Kind   - "none", "categorical" or "continuous"
     %       Values - n-by-1 values (continuous) or string groups (categorical)
     %       Groups - unique groups in display order (categorical)
@@ -25,6 +27,8 @@ function spec = colorSpec(d, colorBy)
         responseIndex = find(lower(d.ResponseNames) == lower(name), 1);
         if lower(name) == "role" && any(columns == "Role")
             values = d.Samples.Role; label = "Role";
+        elseif ~isempty(responseIndex) && any(columns == name) && holdsNames(d.Samples.(name))
+            values = d.Samples.(name); label = name;
         elseif ~isempty(responseIndex)
             values = d.Y(:, responseIndex); label = d.responseLabel(responseIndex);
         elseif any(columns == name)
@@ -75,6 +79,10 @@ function spec = colorSpec(d, colorBy)
         spec.Values(spec.Missing) = NaN;
     end
     spec.Label = label;
+end
+
+function tf = holdsNames(values)
+    tf = iscategorical(values) || isstring(values) || iscellstr(values);
 end
 
 function groups = orderRoles(groups)

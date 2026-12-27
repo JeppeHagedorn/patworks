@@ -4,6 +4,8 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
     %   group (categorical), one viridis-coloured scatter (continuous) or one
     %   plain scatter (none). LABELS are legend entries for H; CB is the
     %   colorbar (or empty). IDS are sample identifiers for the data tips.
+    %   Groups that are only numbers are named with the label of SPEC
+    %   ("Instrument 1").
     %   Samples with a missing ColorBy value are drawn as a light grey
     %   "(missing)" series with its own legend entry, never left out.
     arguments
@@ -26,6 +28,7 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
     switch spec.Kind
         case "categorical"
             extra = 0;
+            names = groupNames(spec);
             for k = 1:numel(spec.Groups)
                 % The palette position counts empty groups too: a group keeps
                 % its colour when the rows of another group are left out.
@@ -39,11 +42,15 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
                 end
                 [color, marker] = patworks.plot.internal.roleStyle(spec.Groups(k), ...
                     index, spec.Groups);
-                h = scatter(ax, x(mask), y(mask), S.MarkerSize, color, marker, common{:}, ...
-                    'DisplayName', spec.Groups(k));
+                area = S.MarkerSize;
+                if any(marker == 'ph')
+                    area = 2.5 * area;   % a star fills little of its area
+                end
+                h = scatter(ax, x(mask), y(mask), area, color, marker, common{:}, ...
+                    'DisplayName', names(k));
                 tips(h, ids(mask), options, spec.Label, spec.Groups(k));
                 handles(end+1, 1) = h; %#ok<AGROW>
-                labels(end+1, 1) = spec.Groups(k); %#ok<AGROW>
+                labels(end+1, 1) = names(k); %#ok<AGROW>
             end
         case "continuous"
             % Samples without a value are drawn grey (a NaN colour would hide them).
@@ -74,6 +81,16 @@ function [handles, labels, bar] = drawPoints(ax, x, y, spec, ids, options)
             h = scatter(ax, x, y, S.MarkerSize, color, marker, common{:});
             tips(h, ids, options, "", []);
             handles = h;
+    end
+end
+
+function names = groupNames(spec)
+    % A bare number says nothing in a legend: put the label before it.
+    names = spec.Groups;
+    [~, missingLabel] = patworks.plot.internal.missingColor();
+    known = names ~= missingLabel;
+    if strlength(spec.Label) > 0 && any(known) && ~any(isnan(str2double(names(known))))
+        names(known) = spec.Label + " " + names(known);
     end
 end
 
