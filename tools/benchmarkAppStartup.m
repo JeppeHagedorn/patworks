@@ -20,7 +20,7 @@ function [report, phases] = benchmarkAppStartup(options)
     %   written to artifacts/benchmarkAppStartupPhases.csv.
     %
     %   Options:
-    %       Windows - window classes to open (default all ten)
+    %       Windows - window classes to open (default all fourteen)
     %       Visible - "on" (default) or "off". Only a visible window on a
     %                 real display measures what a user waits for; hidden
     %                 windows skip most of the rendering
@@ -36,7 +36,8 @@ function [report, phases] = benchmarkAppStartup(options)
 
     arguments
         options.Windows {mustBeText} = ["Data" "Explore" "CVScheme" "Preprocessing" ...
-            "VariableSelection" "Model" "Classification" "Diagnostics" "Validation" "Workbench"]
+            "VariableSelection" "Model" "Compare" "Classification" "Diagnostics" "Validation" ...
+            "Predict" "Experiment" "ResponseSurface" "Workbench"]
         options.Visible {mustBeTextScalar, mustBeMember(options.Visible, ["on", "off"])} = "on"
         options.Repeats (1,1) double {mustBeInteger, mustBePositive} = 1
         options.Folder {mustBeTextScalar} = ""
@@ -105,12 +106,15 @@ end
 
 function inputs = windowInputs()
     % Every window on the bundled beer data (iris for Classification, its
-    % default); Diagnostics and Validation on a fitted PLS.
+    % default); Diagnostics, Validation and Predict on a fitted PLS;
+    % Experiment and ResponseSurface on the example they open without input.
     data = patworks.datasets.load("beer");
     cal = data.role("calibration");
     fitted = fit(patworks.regression.PLS(NumComponents=4), cal, cal.Y(:, 1));
     inputs = struct('Data', {{data}}, 'Explore', {{data}}, 'CVScheme', {{}}, ...
         'Preprocessing', {{cal}}, 'VariableSelection', {{cal}}, 'Model', {{data}}, ...
-        'Classification', {{}}, 'Diagnostics', {{fitted, data}}, ...
-        'Validation', {{fitted, data}}, 'Workbench', {{data}});
+        'Compare', {{data}}, 'Classification', {{}}, 'Diagnostics', {{fitted, data}}, ...
+        'Validation', {{fitted, data}}, ...
+        'Predict', {{fitted, data.role("test"), 'Calibration', cal}}, ...
+        'Experiment', {{}}, 'ResponseSurface', {{}}, 'Workbench', {{data}});
 end

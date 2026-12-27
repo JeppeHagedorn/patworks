@@ -2,12 +2,14 @@ function report = ipadCheck(options)
     %ipadCheck - Open every app window, time it and list the manual checks
     %   REPORT = ipadCheck opens each PATworks app window in turn (Data,
     %   Preprocessing, CVScheme, VariableSelection, Model, Compare, Explore,
-    %   Classification, Diagnostics, Validation, Predict, Workbench) on a bundled
-    %   data set, times the call to the first drawn window with tic/toc
-    %   against the open budget (3 s for every window), and prints a short
-    %   checklist of trackpad and keyboard actions for that window (the
-    %   keys of docs/APPS.md, "Keyboard and mouse"). It is the check the
-    %   owner runs in MATLAB Online on an iPad with a trackpad and keyboard.
+    %   Classification, Diagnostics, Validation, Predict, Experiment,
+    %   ResponseSurface, Workbench) on a bundled data set (Experiment and
+    %   ResponseSurface on the example they open without input), times the
+    %   call to the first drawn window with tic/toc against the open budget
+    %   (3 s for every window), and prints a short checklist of trackpad and
+    %   keyboard actions for that window (the keys of docs/APPS.md,
+    %   "Keyboard and mouse"). It is the check the owner runs in MATLAB
+    %   Online on an iPad with a trackpad and keyboard.
     %
     %   In an interactive session the window stays open while you work
     %   through its checklist; press Return to go on (type a short note
@@ -20,7 +22,8 @@ function report = ipadCheck(options)
     %   paste back: Window, Data, OpenSeconds (tic/toc of the constructor
     %   and drawnow), StartupSeconds and OpenedMs (the window's own record,
     %   app.StartupSeconds and the "opened" row of app.Timings), Budget,
-    %   WithinBudget and Note. Every window is closed again.
+    %   WithinBudget and Note. Every window is closed again, also one that
+    %   you opened from it (Analyze results opens a second window).
     %
     %   REPORT = ipadCheck(Windows=["Data" "Model"]) checks only those
     %   windows. Visible="off" opens them hidden (for the test suite).
@@ -45,9 +48,11 @@ function report = ipadCheck(options)
     arguments
         options.Windows (1,:) string {mustBeMember(options.Windows, ...
             ["Keys" "Data" "Preprocessing" "CVScheme" "VariableSelection" "Model" "Compare" ...
-            "Explore" "Classification" "Diagnostics" "Validation" "Predict" "Workbench"])} = ...
+            "Explore" "Classification" "Diagnostics" "Validation" "Predict" ...
+            "Experiment" "ResponseSurface" "Workbench"])} = ...
             ["Data" "Preprocessing" "CVScheme" "VariableSelection" "Model" "Compare" ...
-            "Explore" "Classification" "Diagnostics" "Validation" "Predict" "Workbench"]
+            "Explore" "Classification" "Diagnostics" "Validation" "Predict" ...
+            "Experiment" "ResponseSurface" "Workbench"]
         options.Visible {mustBeMember(options.Visible, ["on" "off"])} = ...
             string(demoSupport.defaultVisibility())
         options.PauseBetweenSteps = demoSupport.defaultStepMode()
@@ -86,11 +91,12 @@ function report = ipadCheck(options)
         end
         [openWindow, label] = opener(name, beer, iris, cal, fitted, baseline, recipe, cv, visible);
         fprintf('\n== %d/%d %s (%s)\n', k, n, name, label);
+        before = findall(groot, 'Type', 'figure');
         tic;
         app = openWindow();
         drawnow;
         seconds = toc;
-        cleanup = onCleanup(@() closeWindow(app));
+        cleanup = onCleanup(@() closeWindow(app, before));
         opened = NaN;
         timings = app.Timings;
         if ~isempty(timings) && any(timings.Action == "opened")
@@ -156,6 +162,12 @@ function [openWindow, label] = opener(name, beer, iris, cal, fitted, baseline, r
             openWindow = @() patworks.app.Predict(fitted, beer.role("test"), Calibration=cal, ...
                 Reference=beer.role("test").Y(:, 1), Visible=visible);
             label = "beer test rows, PLS 4 LV";
+        case "Experiment"
+            openWindow = @() patworks.app.Experiment(Visible=visible);
+            label = "3 example factors";
+        case "ResponseSurface"
+            openWindow = @() patworks.app.ResponseSurface(Visible=visible);
+            label = "simulated example, 17 runs";
         otherwise   % Workbench
             openWindow = @() patworks.app.Workbench(beer, Visible=visible);
             label = "beer";
@@ -242,6 +254,26 @@ function steps = checklist(name)
                 "Up/Down arrows move the mark; Ctrl+. or Clear clears it" ...
                 "Set the confidence to 0.99: the limits and flags change; Cmd+Z undoes" ...
                 "Monitoring rule EWMA: the alarms count in the checks"];
+        case "Experiment"
+            steps = ["1, 2, 3 switch Factors, Plan, Results; Up/Down arrows select a factor on Factors" ...
+                "Type a new Low and High for a factor: the plan and the three plots follow" ...
+                "Type a limit such as Temperature + 10*pH <= 140: no run lies beyond it" ...
+                "Plan: H holds this plan; Left/Right arrows make one run fewer or more, the held plan stays in gray" ...
+                "Tap a circle: its settings and run numbers; tap a bar: the term and its chance" ...
+                "T shows the next two factors; all rows of the page Plan fit without scrolling" ...
+                "Results: type values in the last column of the run sheet, or one by one in the sidebar" ...
+                "Save run sheet… and Read results… open a file dialog" ...
+                "With 10 or more results Analyze results opens the Response surface window (Return closes both)"];
+        case "ResponseSurface"
+            steps = ["1, 2, 3 switch Goals, Model, Confirm; Up/Down arrows or a tap on a goal show another response" ...
+                "Drag the slider: the map follows while it moves and its legend stays in place" ...
+                "Tap the map: the point is proposed; Use my setting takes it, B or Show best goes back" ...
+                "Type At least or At most: the coral limit lines and the full-colour area follow" ...
+                "Keep the range inside: a smaller area and another best setting; Cmd+Z undoes" ...
+                "Drag pans the map without proposing a point; double-click shows it whole again" ...
+                "Tap a run in Measured against predicted: named and marked in every plot" ...
+                "Model: switch a term off in the table; the statistics and residuals follow" ...
+                "Confirm: Plan these runs, type results in the table; the verdict is readable in full"];
         otherwise   % Workbench
             steps = ["Up/Down arrows or 1-8 choose a stage" ...
                 "Enter opens the stage window beside the sidebar" ...
@@ -330,8 +362,11 @@ function text = verdict(seconds, budget)
     end
 end
 
-function closeWindow(app)
+function closeWindow(app, before)
+    % Close APP and every window opened from it (Analyze results of the
+    % Experiment window opens ResponseSurface): all figures not in BEFORE.
     if isvalid(app)
         close(app);
     end
+    delete(setdiff(findall(groot, 'Type', 'figure'), before));
 end

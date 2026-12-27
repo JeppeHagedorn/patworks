@@ -1602,6 +1602,384 @@
       {"name": "row", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
+  "patworks.app.Experiment": {
+    "inputs": [
+      {"name": "input", "kind": "ordered", "type": [["patworks.doe.FactorSchema", "scalar"], ["struct", "scalar"]]},
+      {"name": "Goal", "kind": "namevalue", "type": ["choices={'predict','optimize','screen'}"]},
+      {"name": "Constraint", "kind": "namevalue", "type": ["string"]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["string"]},
+      {"name": "Results", "kind": "namevalue", "type": ["table"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string"]},
+      {"name": "EffectSize", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Experiment.pick": {
+    "inputs": [
+      {"name": "input", "kind": "ordered", "type": [["patworks.doe.FactorSchema", "scalar"], ["struct", "scalar"]]},
+      {"name": "Goal", "kind": "namevalue", "type": ["choices={'predict','optimize','screen'}"]},
+      {"name": "Constraint", "kind": "namevalue", "type": ["string"]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["string"]},
+      {"name": "Results", "kind": "namevalue", "type": ["table"]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string"]},
+      {"name": "EffectSize", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.Experiment.addFactor": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "name", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "Type", "kind": "namevalue", "type": ["choices={'continuous','categorical','mixture'}"]},
+      {"name": "Bounds", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
+      {"name": "Levels", "kind": "namevalue", "type": [["numeric"], ["string"]]},
+      {"name": "Unit", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.setFactor": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "name", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "Name", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Type", "kind": "namevalue", "type": ["choices={'continuous','categorical','mixture'}"]},
+      {"name": "Bounds", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
+      {"name": "Levels", "kind": "namevalue", "type": [["numeric"], ["string"]]},
+      {"name": "Unit", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "HardToChange", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.removeFactor": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "name", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.setConstraint": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "text", "kind": "required", "type": ["string"]}
+    ]
+  },
+  "patworks.app.Experiment.setGoal": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "goal", "kind": "required", "type": ["choices={'predict','optimize','screen'}"]}
+    ]
+  },
+  "patworks.app.Experiment.useSuggestion": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.setDesign": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "Family", "kind": "namevalue", "type": ["choices={'full-factorial','fractional-factorial','plackett-burman','definitive-screening','central-composite','box-behnken','latin-hypercube','mixture','d-optimal','i-optimal'}"]},
+      {"name": "Model", "kind": "namevalue", "type": ["choices={'linear','interactions','quadratic','purequadratic'}"]},
+      {"name": "NumRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "CenterPoints", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Replicates", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "NumBlocks", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": ["choices={'fixed','random'}"]},
+      {"name": "NumWholePlots", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2"]},
+      {"name": "Generators", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "NumStarts", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.Experiment.searchPlan": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.cancelSearch": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.setAssumed": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "EffectSize", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "Unit", "kind": "namevalue", "type": ["choices={'scatter','response'}"]},
+      {"name": "ResidualSD", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]},
+      {"name": "WholePlotVarianceRatio", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]},
+      {"name": "BlockVarianceRatio", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"]}
+    ]
+  },
+  "patworks.app.Experiment.holdPlan": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.releasePlan": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.setResponses": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "names", "kind": "required", "type": ["string"]},
+      {"name": "units", "kind": "ordered", "type": ["string"]}
+    ]
+  },
+  "patworks.app.Experiment.setResult": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "runID", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "response", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "value", "kind": "required", "type": ["numeric", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.readResults": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.clearResults": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.saveRunSheet": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.Experiment.analyse": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.showFactors": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "names", "kind": "required", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.app.Experiment.showPage": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]},
+      {"name": "name", "kind": "required", "type": ["choices={'factors','plan','results'}"]}
+    ]
+  },
+  "patworks.app.Experiment.commit": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.result": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.Experiment.generateCode": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.Experiment"]}
+    ]
+  },
+  "patworks.app.ResponseSurface": {
+    "inputs": [
+      {"name": "plan", "kind": "ordered", "type": [["struct", "scalar"], ["patworks.doe.FactorSchema", "scalar"]]},
+      {"name": "results", "kind": "ordered", "type": [["table"], ["numeric", "2d"]]},
+      {"name": "y", "kind": "ordered", "type": [["numeric", "2d"], ["table"]]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string"]},
+      {"name": "Goals", "kind": "namevalue", "type": [["choices={'maximize','minimize','target','limit','none'}"], ["string", "vector"]]},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Targets", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Importance", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "Model", "kind": "namevalue", "type": ["choices={'linear','interactions','quadratic','purequadratic'}"]},
+      {"name": "WholePlots", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": ["choices={'fixed','random'}"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "RunsName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "ResultsName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.pick": {
+    "inputs": [
+      {"name": "plan", "kind": "ordered", "type": [["struct", "scalar"], ["patworks.doe.FactorSchema", "scalar"]]},
+      {"name": "results", "kind": "ordered", "type": [["table"], ["numeric", "2d"]]},
+      {"name": "y", "kind": "ordered", "type": [["numeric", "2d"], ["table"]]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string"]},
+      {"name": "ResponseUnits", "kind": "namevalue", "type": ["string"]},
+      {"name": "Goals", "kind": "namevalue", "type": [["choices={'maximize','minimize','target','limit','none'}"], ["string", "vector"]]},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "ncols=2"]},
+      {"name": "Targets", "kind": "namevalue", "type": ["numeric", "vector"]},
+      {"name": "Importance", "kind": "namevalue", "type": ["numeric", "vector", "positive"]},
+      {"name": "Model", "kind": "namevalue", "type": ["choices={'linear','interactions','quadratic','purequadratic'}"]},
+      {"name": "WholePlots", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "Blocks", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"], ["cell", "vector"]]},
+      {"name": "BlockEffects", "kind": "namevalue", "type": ["choices={'fixed','random'}"]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "VariableName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "RunsName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "ResultsName", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Title", "kind": "namevalue", "type": ["string", "scalar"]},
+      {"name": "Restore", "kind": "namevalue", "type": ["struct"]},
+      {"name": "Position", "kind": "namevalue", "type": ["numeric", "vector", "numel=4"]},
+      {"name": "Visible", "kind": "namevalue", "type": [["choices={'on','off'}"], ["logical", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.showPage": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "name", "kind": "required", "type": ["choices={'goals','model','confirm'}"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.selectResponse": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "response", "kind": "required", "type": [["string", "scalar"], ["numeric", "scalar", "integer", "positive"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.colorBy": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "name", "kind": "required", "type": [["choices={'chance'}"], ["string", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setResidualView": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "name", "kind": "required", "type": ["choices={'order','normal'}"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.highlightRun": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "row", "kind": "required", "type": ["numeric", "scalar", "integer", ">=0"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.resetView": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setGoal": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "response", "kind": "required", "type": [["string", "scalar"], ["numeric", "scalar", "integer", "positive"]]},
+      {"name": "Goal", "kind": "namevalue", "type": ["choices={'maximize','minimize','target','limit','none'}"]},
+      {"name": "Limits", "kind": "namevalue", "type": ["numeric", "vector", "numel=2"]},
+      {"name": "Target", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Importance", "kind": "namevalue", "type": ["numeric", "scalar", "positive"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setRequire": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "what", "kind": "required", "type": ["choices={'prediction','interval'}"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setMap": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "factors", "kind": "required", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setSlice": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "name", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "value", "kind": "required", "type": [["numeric", "scalar"], ["string", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.showBest": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.useSetting": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "setting", "kind": "ordered", "type": [["table"], ["struct", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setModel": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "response", "kind": "required", "type": [["string", "scalar"], ["numeric", "scalar", "integer", "positive"]]},
+      {"name": "name", "kind": "required", "type": ["choices={'linear','interactions','quadratic','purequadratic'}"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setTerm": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "response", "kind": "required", "type": [["string", "scalar"], ["numeric", "scalar", "integer", "positive"]]},
+      {"name": "term", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "kept", "kind": "required", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setGrouped": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "grouped", "kind": "required", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.startConfirmation": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "numRuns", "kind": "ordered", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setConfirmation": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "values", "kind": "required", "type": ["numeric", "2d"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.saveConfirmationSheet": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "Overwrite", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.readConfirmation": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.commit": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.result": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.generateCode": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
   "patworks.app.VariableSelection": {
     "inputs": [
       {"name": "data", "kind": "ordered"},

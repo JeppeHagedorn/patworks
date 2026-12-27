@@ -17,6 +17,12 @@ classdef OptionContractTest < matlab.unittest.TestCase
     %   assumeFail and passing once fixed). Deprecation warnings are not
     %   failures. Figures, the global random stream and the default figure
     %   visibility are restored after every case.
+    %
+    %   The option cases of the methods of patworks.app.Experiment and
+    %   patworks.app.ResponseSurface share one window each (ctx.experiment,
+    %   ctx.surface): a rejected value leaves a window as it is, and opening
+    %   one for every value would take minutes. A static pick opens its
+    %   window and closes it at once instead of waiting for the user.
 
     properties (TestParameter)
         OptionCase = testSupport.optionContractCases()
@@ -41,6 +47,12 @@ classdef OptionContractTest < matlab.unittest.TestCase
             testCase.addTeardown(@() OptionContractTest.closeNewFigures(before));
             testCase.Context = testSupport.optionContractContext();
             [testCase.Calls, testCase.Accepted, testCase.KnownBugs] = OptionContractTest.readCalls();
+            testCase.Context.experiment = OptionContractTest.sharedWindow( ...
+                @() patworks.app.Experiment(Visible="off"));
+            testCase.Context.surface = OptionContractTest.sharedWindow( ...
+                @() patworks.app.ResponseSurface(Visible="off"));
+            hook = patworks.app.internal.AppWindow.pickHook(@(w) close(w));
+            testCase.addTeardown(@() patworks.app.internal.AppWindow.pickHook(hook));
         end
     end
 
@@ -159,6 +171,17 @@ classdef OptionContractTest < matlab.unittest.TestCase
     end
 
     methods (Static, Access = private)
+        function window = sharedWindow(make)
+            % The window MAKE opens, or [] when it cannot open: then only the
+            % cases of its methods fail, and minimalCallRuns of the window
+            % itself says why.
+            try
+                window = make();
+            catch
+                window = [];
+            end
+        end
+
         function [identifier, detail] = invoke(call, ctx, option, value)
             % Call the entry; MISSING identifier when it does not error.
             args = cell(1, numel(call.Args));

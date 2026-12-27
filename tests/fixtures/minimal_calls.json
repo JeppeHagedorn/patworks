@@ -623,6 +623,95 @@
       "dummy": false
     },
     {
+      "name": "patworks.app.Experiment",
+      "args": [],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Experiment.pick",
+      "args": [],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Experiment.addFactor",
+      "args": [
+        "ctx.experiment",
+        "\"Factor\" + (numel(ctx.experiment.Schema.Names) + 1)"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Experiment.setFactor",
+      "args": [
+        "ctx.experiment",
+        "\"pH\""
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Experiment.setDesign",
+      "args": [
+        "ctx.experiment"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.Experiment.setAssumed",
+      "args": [
+        "ctx.experiment"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.ResponseSurface",
+      "args": [],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.ResponseSurface.pick",
+      "args": [],
+      "extra": [
+        "Visible",
+        "\"off\""
+      ],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.ResponseSurface.setGoal",
+      "args": [
+        "ctx.surface",
+        "1"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.app.ResponseSurface.saveConfirmationSheet",
+      "args": [
+        "ctx.surface",
+        "tempname"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "writes a file; every generated value is rejected by the arguments block before anything is written"
+    },
+    {
       "name": "patworks.app.Validation",
       "args": [
         "ctx.plsPipe",
@@ -2228,6 +2317,26 @@
     {
       "case": "patworks.preprocessing.BEADS/Padding/empty",
       "reason": "[] is the documented default (automatic choice); an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.app.Experiment.setDesign/NumRuns/empty",
+      "reason": "[] gives the setting back to the suggestion, as documented; an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.app.Experiment.setDesign/CenterPoints/empty",
+      "reason": "[] gives the setting back to the suggestion, as documented; an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.app.Experiment.setDesign/Replicates/empty",
+      "reason": "[] gives the setting back to the suggestion, as documented; an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.app.Experiment.setDesign/NumWholePlots/empty",
+      "reason": "[] gives the setting back to the suggestion, as documented; an empty value is legitimately accepted"
+    },
+    {
+      "case": "patworks.app.ResponseSurface.setGoal/Importance/NaN",
+      "reason": "NaN is the documented default (the importance stays as it is)"
     }
   ],
   "knownBugs": []
