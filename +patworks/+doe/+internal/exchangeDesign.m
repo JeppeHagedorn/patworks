@@ -30,6 +30,9 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %         matrix itself; see modelRank (default: 0)
     %       MaxPasses - Largest number of passes over the design in each phase
     %         of one start (default: 100)
+    %       ProgressFcn - Function called after every pass, STOP = F(INFO), see
+    %         reportPass. It can stop the search with an error and does not
+    %         change the result otherwise (default: [], none)
     %       Trace - Record every accepted exchange (default: false)
     %
     %   INFO is a scalar structure. Algorithm, Criterion and NumStarts (the
@@ -71,8 +74,9 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     %   distinct runs are asked for than there are candidates.
     %   patworks:doe:ExchangeInput when FixedRows, RegionRows or Moments do not
     %   match the model terms, Criterion "i" has no region, or Starts is not a
-    %   valid list of candidates. Warning: patworks:doe:SearchNotConverged when
-    %   the result comes from a start that MaxPasses stopped.
+    %   valid list of candidates. patworks:doe:SearchStopped when ProgressFcn
+    %   stops the search. Warning: patworks:doe:SearchNotConverged when the
+    %   result comes from a start that MaxPasses stopped.
     %
     %   References:
     %       Fedorov, V.V. (1972). Theory of Optimal Experiments. Academic Press.
@@ -99,6 +103,7 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
         options.Starts (:,:) double {mustBeInteger, mustBePositive} = []
         options.RankTolerance (1,1) double {mustBeNonnegative, mustBeFinite} = 0
         options.MaxPasses (1,1) double {mustBeInteger, mustBePositive} = 100
+        options.ProgressFcn = []
         options.Trace (1,1) logical = false
     end
     limits = struct( ...
@@ -158,12 +163,14 @@ function [selected, info] = exchangeDesign(candidateMatrix, numRuns, options)
     bestValue = -Inf;
     selected = zeros(numRuns, 1);
     for k = 1:numStarts
+        afterPass = @(pass, phase) patworks.doe.internal.reportPass( ...
+            options.ProgressFcn, k, numStarts, pass, phase);
         design = reshape(starts(k, :), [], 1);
         [design, status(k), passes(k), steps, usedRidge(k)] = ...
-            searchD(candidates, fixed, design, avoid, limits);
+            searchD(candidates, fixed, design, avoid, limits, afterPass);
         if options.Criterion == "i" && status(k) ~= "failed"
             [design, statusI, passesI, stepsI, tracked(k)] = ...
-                searchI(candidates, fixed, moments, design, avoid, limits);
+                searchI(candidates, fixed, moments, design, avoid, limits, afterPass);
             passes(k) = passes(k) + passesI;
             steps = [steps; stepsI]; %#ok<AGROW> two parts of one start
             if status(k) == "converged" || statusI == "failed"
@@ -297,7 +304,7 @@ function starts = drawStarts(stream, numCandidates, numRuns, numStarts, avoid)
     end
 end
 
-function [design, status, passes, steps, usedRidge] = searchD(candidates, fixed, design, avoid, limits)
+function [design, status, passes, steps, usedRidge] = searchD(candidates, fixed, design, avoid, limits, afterPass)
     % Exchanges that raise det(M), with a ridge while M is poorly conditioned.
     [numCandidates, numTerms] = size(candidates);
     numRuns = numel(design);
@@ -337,6 +344,7 @@ function [design, status, passes, steps, usedRidge] = searchD(candidates, fixed,
             taken(new) = true;
         end
         steps = [steps; passSteps(1:changed, :)]; %#ok<AGROW> a few passes
+        afterPass(passes, "d");
         if ridge > 0
             rc = reciprocalCondition(information(candidates, fixed, design));
             if rc > limits.ConditionLimit
@@ -359,7 +367,8 @@ function [design, status, passes, steps, usedRidge] = searchD(candidates, fixed,
     end
 end
 
-function [design, status, passes, steps, tracked] = searchI(candidates, fixed, moments, design, avoid, limits)
+function [design, status, passes, steps, tracked] = searchI( ...
+        candidates, fixed, moments, design, avoid, limits, afterPass)
     % Exchanges that lower trace(inv(M)*B).
     numCandidates = size(candidates, 1);
     numRuns = numel(design);
@@ -419,6 +428,7 @@ function [design, status, passes, steps, tracked] = searchI(candidates, fixed, m
             taken(new) = true;
         end
         steps = [steps; passSteps(1:changed, :)]; %#ok<AGROW> a few passes
+        afterPass(passes, "i");
         if changed == 0
             status = "converged";
             break
