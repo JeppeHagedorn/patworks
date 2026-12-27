@@ -225,7 +225,7 @@ classdef SkillExamplesTest < matlab.unittest.TestCase
             % The app modules run headless, and their "isequal(...)   % true"
             % lines (the result of a window against its generated code)
             % are asserted when examplesRun runs them.
-            for module = ["references/apps.md", "references/apps-modelling.md"]
+            for module = ["references/apps.md", "references/apps-modelling.md", "references/experiments.md"]
                 [code, numbers] = testSupport.markdownBlocks(fullfile(testCase.Skill, module));
                 testCase.verifyNotEmpty(code, module + " has no runnable example");
                 checked = assertTrueLines(code);

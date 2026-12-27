@@ -67,7 +67,8 @@ rmsepAfter  = patworks.metrics.rmse(test2.Y, predict(model, transform(pds, test2
 | Blend end point | `patworks.monitoring.movingBlockSD` |
 | Method precision, agreement, reportable range | `patworks.validation.assessMethodPerformance` |
 | Three-way data (fluorescence EEM, batch × time × variable) | `patworks.multiway.PARAFAC`, `patworks.multiway.NPLS` |
-| Designed experiments, ASCA | `help patworks.doe` (`help` lists any namespace) |
+| Designed experiments | [experiments](experiments.md) |
+| Effects of factors on spectra (ASCA) | `patworks.doe.asca` |
 | Target detection in images | `help patworks.detection` |
 | Click through a model interactively | `patworks.inspect(model, data)` |
 | Machine-readable summary of a fitted model | `patworks.diagnostics.summarizeWorkflow` |

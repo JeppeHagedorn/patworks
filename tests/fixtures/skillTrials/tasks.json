@@ -244,6 +244,13 @@
       ]
     },
     {
+      "id": "planExperiment",
+      "prompt": "Plan an experiment with temperature, pH and time as factors and find the best settings for a high yield with little impurity.",
+      "modules": [
+        "experiments"
+      ]
+    },
+    {
       "id": "reportRPD",
       "prompt": "Report RMSEP and RPD of my PLS calibration on the test set, and say which RPD denominator it uses.",
       "modules": [
