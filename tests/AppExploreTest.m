@@ -1316,11 +1316,14 @@ classdef AppExploreTest < matlab.unittest.TestCase
             prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
             testCase.verifyEqual(string(prompt.Visible), "on");   % nothing selected yet
             testCase.verifySubstring(string(prompt.String), "Select a sample");
+            testCase.verifyEqual(string(lower.Axes.Visible), "off");   % no empty frame around it
             testCase.verifyEqual(lower.Header.Title, "Q contributions");
 
             row = 45;
             app.selectSamples(row);
             testCase.verifyEqual(string(prompt.Visible), "off");
+            testCase.verifyEqual(string(lower.Axes.Visible), "on");
+            testCase.verifyFalse(isappdata(lower.Axes, 'PATworksPromptShown'));
             model = fit(patworks.decomposition.PCA(NumComponents=3), cal);
             centred = d.X - model.Mean;
             scores = centred * model.Components.';

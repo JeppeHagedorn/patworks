@@ -1745,6 +1745,7 @@ classdef Compare < patworks.app.internal.AppWindow
             ylabel(ax, "RMSECV" + unitsText(obj.ResponseUnits));
             g.Prompt = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
                 'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, 'Tag', 'CurvesPrompt', ...
+                'BackgroundColor', T.Background, 'Margin', 3, 'Visible', 'off', ...   % no grid lines through it
                 'HandleVisibility', 'off', 'HitTest', 'off', 'PickableParts', 'none');
             g.Lines = gobjects(1, 0);
             g.Legend = [];

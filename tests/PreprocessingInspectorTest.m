@@ -162,6 +162,29 @@ classdef PreprocessingInspectorTest < matlab.unittest.TestCase
             testCase.verifyTrue(isgraphics(figures.step_2_indexselector,'figure'));
         end
 
+        function theColourBarNamesWhatTheColoursShow(testCase)
+            % It read "Reference Value" for a named response with a unit,
+            % and also for the row number.
+            [pipeline,X] = PreprocessingInspectorTest.example();
+            y = (1:6).';
+            named = struct('ResponseNames',["extract" "other"],'ResponseUnits',["% Plato" "g/L"]);
+            cases = {named,"y","extract (% Plato)"
+                struct('ResponseUnits',"% Plato"),"y","Reference Value (% Plato)"
+                struct('ResponseNames',"extract",'ResponseUnits',""),"y","extract"
+                struct(),"y","Reference Value"
+                named,"sample_index","Sample index"
+                named,struct('train',y),"Reference Value"};
+            for k = 1:size(cases,1)
+                inspector = patworks.inspector.PreprocessingInspector(pipeline,X,y,Metadata=cases{k,1});
+                testCase.addTeardown(@() inspector.closeFigures());
+                figures = inspector.inspectSpectra("train",Visible="off",ColorBy=cases{k,2});
+                bar = findall(figures.raw_spectra,'Type','colorbar');
+                testCase.assertNumElements(bar,1);
+                testCase.verifyEqual(string(bar.Label.String),cases{k,3});
+                inspector.closeFigures();
+            end
+        end
+
         function spectraComparisonTracksBothFigures(testCase)
             [pipeline,X] = PreprocessingInspectorTest.example();
             inspector = patworks.inspector.PreprocessingInspector( ...

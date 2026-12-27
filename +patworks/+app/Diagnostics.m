@@ -4850,6 +4850,12 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     clearDrill(g);
                     g.Prompt.String = reason;
                     g.Prompt.Visible = 'on';
+                    % The message alone, as in the plots above: no empty
+                    % frame, grid lines or toolbar around it (undone in
+                    % clearDrill).
+                    g.Axes.Visible = 'off';
+                    setappdata(g.Axes, 'PATworksPromptShown', true);
+                    patworks.app.internal.nativeNavigation(g.Axes);
                     g.Header.setInfo(' ');
                 end
             end
@@ -5831,6 +5837,11 @@ function clearDrill(g)
     set(g.Mean, 'LineWidth', 1);
     g.Zero.Visible = 'off';
     g.Prompt.Visible = 'off';
+    if isappdata(g.Axes, 'PATworksPromptShown')   % the axes are hidden under a prompt only
+        rmappdata(g.Axes, 'PATworksPromptShown');
+        g.Axes.Visible = 'on';
+        patworks.app.internal.nativeNavigation(g.Axes);   % the toolbar is back
+    end
     set(g.Axes, 'YScale', 'linear', 'XLimitMethod', 'tight');
 end
 

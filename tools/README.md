@@ -199,7 +199,10 @@ retried at most twice (drawnow, 0.5 s pause, a logged line) when it throws
 runner; the image comparisons and layout checks are never retried.
 `AttemptLog=FILE` appends one CSV row per attempt (frame, attempt,
 seconds, status); `tests/LayoutTraceTest.m` checks the retry contract with a
-synthetic export function.
+synthetic export function. `layoutVerdict` decides from the comparisons when
+a layout has settled, and `exportSettled` repeats `exportgraphics`, for
+classic figures and the plot gallery, until the picture stops changing
+(`tests/LayoutVerdictTest.m`).
 
 `renderAppGallery` opens every app state registered in `appGalleryStates`
 (one file per window under `tools/+appGallery/`, one `appGallery.entry(...)`

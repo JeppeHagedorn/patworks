@@ -33,6 +33,7 @@ function inspector = inspectPreprocessing(data)
         patworks.regression.PLS(NumComponents=4)});
     model = fit(recipe, cal);
     inspector = patworks.inspector.PreprocessingInspector(model, cal.X, cal.Y, Axis=data.Axis, ...
-        Metadata=struct('XAxisUnits', data.AxisUnits));
+        Metadata=struct('XAxisUnits', data.AxisUnits, 'ResponseNames', data.ResponseNames, ...
+        'ResponseUnits', data.ResponseUnits));
     inspect(inspector, Visible="off");
 end

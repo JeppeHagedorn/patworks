@@ -84,6 +84,11 @@ function room = textRoom(ax)
             % The axes shrink for long labels; their outer frame does not.
             height = ax.OuterPosition(4) * box(4);
         end
-        room = [box(3) - own(1), min(box(4), height)];
+        % Long row labels move the drawn axes to the right, which the
+        % position shows only after the layout: about half the font size
+        % per character, and at most 60 % of the figure.
+        labels = strlength(reshape(string(ax.YTickLabel), [], 1));
+        left = max(own(1), min(0.6 * box(3), 0.5 * ax.FontSize * max([0; labels]) + 10));
+        room = [box(3) - left, min(box(4), height)];
     end
 end

@@ -29,6 +29,7 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isnan(board.Rank)));
             testCase.verifyEqual(string(control(app, 'Primary').Text), "Use candidate");
             testCase.verifyEqual(string(control(app, 'CurvesPrompt').Visible), "on");
+            testCase.verifyEqual(control(app, 'CurvesPrompt').BackgroundColor, [1 1 1]);   % covers the grid lines
             testCase.verifyEqual(size(control(app, 'Leaderboard').Data), [5 10]);
             r = app.result();
             testCase.verifyEmpty(r.Model);
