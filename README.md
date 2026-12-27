@@ -7,7 +7,7 @@
 
 <p align="center">
   <img alt="MATLAB R2026b" src="https://img.shields.io/badge/MATLAB-R2026b-E16737">
-  <img alt="Version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-4E79A7">
+  <img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-4E79A7">
   <img alt="Dependencies: base MATLAB" src="https://img.shields.io/badge/dependencies-base%20MATLAB-59A14F">
   <a href="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml"><img alt="CI" src="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT with third-party exceptions" src="https://img.shields.io/badge/license-MIT%20%2B%20exceptions-79706E"></a>
@@ -16,8 +16,8 @@
 **PATworks** is a MATLAB toolbox for chemometrics and process analytical
 technology (PAT): spectral preprocessing, latent-variable regression and
 classification, validation, analytical method performance, diagnostics,
-calibration transfer and process monitoring. It is written in MATLAB from
-end to end and runs in base MATLAB R2026b.
+calibration transfer, process monitoring and designed experiments. It is
+written in MATLAB from end to end and runs in base MATLAB R2026b.
 
 ## What sets it apart
 
@@ -36,6 +36,12 @@ end to end and runs in base MATLAB R2026b.
 - **Apps that write the script.** Every app window generates a script that
   reproduces its result exactly (`isequal`), and the test suite checks this
   for every window. The GUI is a convenience, never the only route.
+- **Experiments from the plan to the confirmed setting.** `patworks.doe`
+  suggests a plan and shows, before the first run, how precisely it will
+  predict and which effects it can detect. It then analyses the results, finds
+  the best setting within your limits and compares it with new runs. Factors
+  that are hard to change, blocks and mixtures are part of the plan and of the
+  analysis. Two windows do the same without code.
 - **Plain data layout.** Samples in rows, variables in columns, 1-based
   indices throughout. `SpectralData` carries the axis, responses and sample
   table with the spectra.
@@ -110,7 +116,7 @@ follows one calibration from reportable units to handover.
 | Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
 | Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `kalmanFilter`, `kalmanModel`, `alignMeasurements` | [Monitoring](docs/MONITORING.md) |
 | Multiway | `PARAFAC`, `Tucker`, `NPLS`, `MultiwayPCA`, `MLPCA` | [Models](docs/MODELS.md) |
-| Design of experiments | `doe.design` (full and fractional factorial, Plackett-Burman, definitive screening, CCD, Box-Behnken, mixture, Latin hypercube, D- and I-optimal; also split-plot and in blocks), `designPower`, `aliasMatrix`, `fitResponseSurface` with analysis of variance, `optimizeCandidates`, `designSpaceMC`, `asca` | [Design of experiments](docs/DOE.md) |
+| Design of experiments | `doe.suggestDesign`, `doe.design` (full and fractional factorial, Plackett-Burman, definitive screening, central composite, Box-Behnken, mixture, Latin hypercube, D- and I-optimal; also split-plot and in blocks), `predictionError`, `designPower`, `aliasMatrix`, `joinResults`, `fitResponseSurface` with analysis of variance, `findBestSetting`, `goalRegion`, `confirmRuns`, `designSpaceMC`, `asca` | [Design of experiments](docs/DOE.md) |
 | Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |
 | I/O and datasets | `readOPUS`, `readSPC`, `readJCAMP`, `readTable`, `SpectralData`; eight bundled studies (`beer`, `corn`, `tablets`, `barley`, `straw`, `glucose`, `dorrit`, `iris`) | [Data](docs/DATA.md) |
 | Use without MATLAB | `exportModel` and `exportBundle` write a fitted pipeline as plain Python and Java, with T², Q and leverage limits and programs that check it against MATLAB | [Handoff](docs/HANDOFF_EXPANSION.md) |
@@ -138,7 +144,9 @@ base MATLAB runs everything without them. See [Apps](docs/APPS.md).
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, T², Q, Cook's distance, contributions, permutation importance and Shapley values over grouped variables; flag samples |
 | `patworks.app.Validation` | Statistics per cohort (with MCC for classifiers), comparison with a baseline (McNemar's test for classifiers), method performance and reports |
 | `patworks.app.Predict` | Apply a fitted regression model to new spectra; see which predictions need review, and why |
-| `patworks.app.Workbench` | Ties the windows into one workflow with stale-stage tracking and one assembled script |
+| `patworks.app.Experiment` | Plan an experiment: a suggested plan, how precisely it predicts, which effects it can detect, the run sheet and the results |
+| `patworks.app.ResponseSurface` | Analyse an experiment: where all limits are met, the best setting, the analysis of variance and residuals, and a check with new runs |
+| `patworks.app.Workbench` | Ties the calibration windows into one workflow with stale-stage tracking and one assembled script |
 
 `patworks.app.WorkflowState` holds the same chain of decisions without any
 window, so a workflow can be scripted, saved, reopened in the Workbench and
@@ -219,7 +227,7 @@ non-redistributable terms.
 
 [`CITATION.cff`](CITATION.cff) holds the citation data. There is no DOI yet, so
 cite PATworks by name, version and URL, for example: *PATworks: chemometrics
-and process analytical technology for MATLAB, version 1.2.0,
+and process analytical technology for MATLAB, version 1.3.0,
 https://github.com/JeppeHagedorn/patworks*.
 Please also cite the original papers of the methods you used; each guide lists
 them under References.

@@ -1,6 +1,6 @@
 # Developer verification
 
-PATworks `1.2.0` uses native MATLAB R2026b algorithms and bundled credited
+PATworks `1.3.0` uses native MATLAB R2026b algorithms and bundled credited
 numeric studies. No PLS_Toolbox or DataSet provider is needed
 by the maintained runtime, examples or tests. Python supports development
 references, static inventories and CI helpers; ordinary toolbox use needs no
@@ -145,8 +145,8 @@ local PNG, JSON and HTML gallery artifacts. Current names include
 `demoPreprocessingWorkflow`, `demoBeerTuning`, `demoSpectralDiagnostics`,
 `demoModelExpansion` and `demoMultiwayModels`. Beer, iris, corn
 and Dorrit resources are bundled with author credits through `patworks.datasets.loadStudy`.
-Optional MATLAB estimator/DoE/explanation examples declare their Statistics
-requirements. Runner durations include graphics/export/I/O and are not
+Optional MATLAB estimator and explanation examples declare their Statistics
+requirements; the designed experiments need no toolbox. Runner durations include graphics/export/I/O and are not
 numerical-kernel benchmarks.
 
 ## Performance and parallel verification
