@@ -104,6 +104,14 @@ classdef Experiment < patworks.app.internal.AppWindow
     %       removes them. A result file is read with patworks.doe.joinResults;
     %       in MATLAB Online, upload it to MATLAB Drive first.
     %
+    %       "How precisely it predicts" shows the standard error of the
+    %       predicted mean. A single new run scatters around it as well, by
+    %       the scatter of one run.
+    %
+    %       The settings of PLAN are taken over for the first new plan. What the
+    %       window has no control for is not, such as your own model terms or
+    %       runs given in advance; the page Plan names it.
+    %
     %       A constraint function inside PLAN is kept and used for new plans
     %       until you type a limit. It cannot be saved in Restore: reopen the
     %       window with the same PLAN. Guide: docs/APPS.md.
@@ -625,7 +633,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                     obj.setStatus("Search stopped: the plan and the settings are as they were.");
                     return
                 end
-                rethrow(problem);
+                rethrow(scriptLimitProblem(problem, candidate));
             end
             clear running
             if ~isvalid(obj) || obj.IsClosed
@@ -634,7 +642,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             candidate = obj.withPlan(candidate, plan);
             action = sprintf("Search finished: %d starts in %.1f s", candidate.Options.NumStarts, toc(stopwatch));
             if obj.State.Given
-                action = action + " · a new plan in place of the one you opened";
+                action = action + " · " + newPlanNote(obj.State.Plan);
             end
             obj.transact(action, candidate);
         end
@@ -1337,7 +1345,8 @@ classdef Experiment < patworks.app.internal.AppWindow
 
         function state = openPlan(obj, state)
             % The plan as it was given, and its settings as if you had chosen
-            % them, so that the next change alters one thing.
+            % them, so that the next change alters one thing. What the window
+            % has no setting for is named on the page Plan (lostParts).
             plan = obj.InputPlan;
             made = plan.Provenance;
             errors = valueOf(plan, 'ErrorStructure', struct());
@@ -1361,11 +1370,17 @@ classdef Experiment < patworks.app.internal.AppWindow
                 chosen.Generators = string(valueOf(settings, 'Generators', ""));
             end
             plots = valueOf(plan, 'WholePlots', []);
-            if ~isempty(plots) && ~isempty(state.Hard)
+            if ~isempty(plots) && ~isempty(state.Hard) && valueOf(errors, 'Structured', false)
+                % Without a mixed-model structure the groups only order the
+                % runs: the plan states no ratio (0), and it has too few
+                % groups. Then the suggested number and the usual 1 hold.
                 chosen.NumWholePlots = numel(unique(plots));
                 state.Assumed.WholePlotVarianceRatio = ratioOf(errors, 'WholePlotVarianceRatio');
             end
             effects = string(valueOf(errors, 'BlockEffects', "none"));
+            if effects == "none" && keepsBlocks(plan)
+                state.Settings.NumBlocks = numel(unique(plan.Blocks));
+            end
             if effects ~= "none"
                 state.Settings.NumBlocks = numel(unique(plan.Blocks));
                 state.Settings.BlockEffects = effects;
@@ -1414,19 +1429,21 @@ classdef Experiment < patworks.app.internal.AppWindow
                 [state, notes] = dropLost(state, obj.State);
             end
             if ~isempty(obj.State) && obj.State.Given
-                notes(end+1) = "a new plan in place of the one you opened";
+                notes(end+1) = newPlanNote(obj.State.Plan);
             end
             [state, problem] = obj.prepare(state);
             if isempty(problem)
                 cost = searchCost(state);
                 if cost > obj.SearchBudget
                     state.Waiting = true;
-                    state.Problem = "Press Search (R) to make this plan; the search takes several seconds or more.";
+                    state.Problem = "Press Search on the page Plan (R) to make this plan; the search takes " + ...
+                        "several seconds or more.";
                 else
                     limit = obj.limitFcn(state.Schema, state.Constraint, state.ScriptLimit);
                     try
                         plan = makePlan(state.Schema, state.Options, limit, limitText(state), []);
                     catch problem
+                        problem = scriptLimitProblem(problem, state);
                         mustBeOurs(problem);
                     end
                 end
@@ -1473,6 +1490,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 given = namedargs2cell(given);
                 suggestion = patworks.doe.suggestDesign(state.Schema, given{:});
             catch problem
+                problem = scriptLimitProblem(problem, state);
                 mustBeOurs(problem);
                 return
             end
@@ -1608,7 +1626,13 @@ classdef Experiment < patworks.app.internal.AppWindow
             if obj.State.Given
                 count = height(obj.State.Plan.PhysicalRuns);
             end
-            obj.setDesign(NumRuns=count + offset);
+            % Only whole repeats of the plan can be added.
+            obj.setDesign(NumRuns=count + offset * max(1, settingsInForce(obj.State).Replicates));
+        end
+
+        function tf = showsExample(obj)
+            % The factors are still those of the example, not your own.
+            tf = obj.InputKind == "example" && isequaln(obj.State.Factors, obj.InputFactors);
         end
 
         function showNextFactors(obj)
@@ -1665,7 +1689,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             state = obj.State;
             held = state.Held;
             lines = "% Experiment planned in patworks.app.Experiment";
-            if obj.InputKind == "example"
+            if obj.showsExample()
                 lines(end+1) = "% It was opened with example factors: replace them with your own";
             end
 
@@ -1850,6 +1874,10 @@ classdef Experiment < patworks.app.internal.AppWindow
                 'Placeholder', 'Temperature + 10*pH <= 140', ...
                 'Tooltip', 'Sums of numbers and factors with <= or >=; several limits separated by ;', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setConstraint(source.Value)));
+            row = obj.sideRow({'1x'}, "scriptLimit");
+            obj.UI.RemoveLimit = uibutton(row, 'Text', 'Remove the limit of your script', ...
+                'Tag', 'RemoveLimit', 'Tooltip', 'Make new plans without the limit that was set in your script', ...
+                'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.setConstraint("")));
             obj.UI.ConstraintNote = uilabel(side, 'Text', '', 'Tag', 'ConstraintNote', 'WordWrap', 'on', ...
                 'FontSize', T.HeaderFontSize, 'FontColor', T.MutedText, 'VerticalAlignment', 'top');
             obj.addSide(obj.UI.ConstraintNote, 48, "factors");
@@ -1909,23 +1937,26 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.UI.NumBlocks = obj.wholeField(row, 'NumBlocks', ...
                 'Days, lots or operators over which the runs are divided (1: none)', ...
                 @(value) obj.setDesign(NumBlocks=value));
-            row = obj.sideRow({72, '1x', 72, 56}, "planGroups");
+            row = obj.sideRow({44, '1x', 80, 48}, "planGroups");
             obj.sideLabel(row, 'Groups');
             obj.UI.NumWholePlots = obj.wholeField(row, 'NumWholePlots', ...
                 'How often the hard-to-change factors are set', @(value) obj.setDesign(NumWholePlots=value));
-            obj.sideLabel(row, 'Ratio');
+            obj.sideLabel(row, 'Assumed ratio');
             obj.UI.WholePlotRatio = obj.ratioField(row, 'WholePlotRatio', 'groups', ...
                 @(value) obj.setAssumed(WholePlotVarianceRatio=value));
-            row = obj.sideRow({72, '1x', 72, 56}, "planBlocks");
+            row = obj.sideRow({58, '1x', 80, 48}, "planBlocks");
             obj.sideLabel(row, 'Block kind');
             obj.UI.BlockEffects = uidropdown(row, 'Tag', 'BlockEffects', ...
                 'Items', {'just these', 'a sample'}, 'ItemsData', {'fixed', 'random'}, ...
                 'Tooltip', ['Just these: you want results for these blocks. A sample: they stand for all ' ...
                 'days or lots to come'], ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.setDesign(BlockEffects=source.Value)));
-            obj.UI.BlockRatioLabel = obj.sideLabel(row, 'Ratio');
+            obj.UI.BlockRatioLabel = obj.sideLabel(row, 'Assumed ratio');
             obj.UI.BlockRatio = obj.ratioField(row, 'BlockRatio', 'blocks', ...
                 @(value) obj.setAssumed(BlockVarianceRatio=value));
+            obj.UI.RatioNote = uilabel(side, 'Text', '', 'Tag', 'RatioNote', 'FontSize', T.HeaderFontSize, ...
+                'FontColor', T.MutedText);
+            obj.addSide(obj.UI.RatioNote, 16, "planRatio");
             row = obj.sideRow({72, '1x'}, "planGenerators");
             obj.sideLabel(row, 'Generators');
             obj.UI.Generators = uieditfield(row, 'text', 'Tag', 'Generators', ...
@@ -2064,17 +2095,20 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             family = settingsInForce(state).Family;
             shown = struct('factors', onFactors, 'numeric', onFactors && ~category, ...
-                'category', onFactors && category, 'plan', onPlan, ...
+                'category', onFactors && category, ...
+                'scriptLimit', onFactors && state.ScriptLimit ~= "", 'plan', onPlan, ...
                 'planGroups', onPlan && ~isempty(state.Hard), ...
                 'planBlocks', onPlan && state.Settings.NumBlocks > 1, ...
+                'planRatio', onPlan && ratioNote(state) ~= "", ...
                 'planGenerators', onPlan && family == "fractional-factorial", ...
                 'results', obj.Page == "results");
         end
 
         function layoutSidebar(obj)
             % The rows shown first, in order, then the row that takes the rest
-            % of the height, then the hidden rows at height 0 (a hidden row
-            % between two shown ones would leave a gap).
+            % of the height, then one row of height 0 that holds everything
+            % hidden. A row of height 0 still takes its row spacing: one row
+            % per hidden control would make the page Plan scroll.
             shown = obj.sidebarShown();
             side = obj.Layout.Sidebar;
             count = numel(obj.Side);
@@ -2086,12 +2120,17 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             order = [find(on), find(~on)];
             visibleCount = nnz(on);
-            heights = [{obj.Side(on).Height}, {'1x'}, repmat({0}, 1, count - visibleCount)];
+            heights = [{obj.Side(on).Height}, {'1x'}, {0}];
             if ~isequal(side.RowHeight, heights)
-                side.RowHeight = heights;
+                % Rows go only after the controls in them have moved.
+                spare = max(0, numel(side.RowHeight) - numel(heights));
+                side.RowHeight = [heights, repmat({0}, 1, spare)];
             end
             for r = 1:count
-                place = r + (r > visibleCount);
+                place = r;
+                if r > visibleCount
+                    place = visibleCount + 2;
+                end
                 handle = obj.Side(order(r)).Handle;
                 if handle.Layout.Row ~= place
                     handle.Layout.Row = place;
@@ -2100,6 +2139,9 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if handle.Visible ~= visible
                     handle.Visible = visible;
                 end
+            end
+            if numel(side.RowHeight) ~= numel(heights)
+                side.RowHeight = heights;
             end
         end
 
@@ -2113,7 +2155,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             if ~isempty(state.Plan)
                 text = countText(numel(names), "factor") + " · " + planLabel(state.Plan);
             end
-            if obj.InputKind == "example" && isequaln(state.Factors, obj.InputFactors)
+            if obj.showsExample()
                 text = "Example: " + text;
             end
             put(obj.UI.Summary, 'Text', char(text));
@@ -2202,6 +2244,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             reason = "";
             if state.Given
                 reason = "This is the plan you opened. The first change of a setting makes a new plan.";
+                lost = lostParts(state.Plan);
+                if ~isempty(lost)
+                    reason = "This is the plan you opened. A new plan will not keep: " + strjoin(lost, ", ") + ".";
+                end
             elseif ~isempty(state.Suggestion)
                 reason = state.Suggestion.Reason;
             end
@@ -2222,6 +2268,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.syncModelMenu(now, suggested);
             free = now.Family == "" || sizeIsFree(now.Family);
             put(obj.UI.NumRuns, 'Value', max(1, now.NumRuns));
+            put(obj.UI.NumRuns, 'Step', max(1, now.Replicates));
             put(obj.UI.NumRuns, 'Enable', onOff(free));
             tip = "Number of runs, center runs included (← → one fewer or more)";
             if ~free
@@ -2238,6 +2285,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             put(obj.UI.BlockRatio, 'Value', state.Assumed.BlockVarianceRatio);
             put(obj.UI.BlockRatio, 'Visible', onOff(sampled));
             put(obj.UI.BlockRatioLabel, 'Visible', onOff(sampled));
+            put(obj.UI.RatioNote, 'Text', char(ratioNote(state)));
             put(obj.UI.Generators, 'Value', char(now.Generators));
             put(obj.UI.Seed, 'Value', state.Settings.Seed);
             put(obj.UI.NumStarts, 'Value', state.Settings.NumStarts);
@@ -2277,7 +2325,8 @@ classdef Experiment < patworks.app.internal.AppWindow
                         menu.Suggested = suggestion.Family;
                         menu.Model = suggestion.Model;
                     catch problem
-                        mustBeOurs(problem);        % the reason stands above the menu
+                        % The reason stands above the menu.
+                        mustBeOurs(scriptLimitProblem(problem, state));
                     end
                 end
                 obj.Menu = menu;
@@ -2289,7 +2338,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if ~isempty(menu.Families)
                     row = find(menu.Families.Family == families(k), 1);
                     if ~menu.Families.Available(row)
-                        labels(k) = labels(k) + " (not for these factors)";
+                        labels(k) = labels(k) + " (does not fit)";
                     end
                     if ~menu.Families.Available(row) || families(k) == family
                         tips(end+1) = familyLabel(families(k)) + ": " + menu.Families.Reason(row); %#ok<AGROW>
@@ -2557,7 +2606,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             ax = obj.newPlot(area, "Precision", "How precisely it predicts");
             place(ax.Parent.Parent, 1, 2);
             xlabel(ax, 'Share of the region (%)');
-            ylabel(ax, 'Error of a prediction');
+            ylabel(ax, 'Standard error of the prediction');
             common = {'HitTest', 'on', 'LineWidth', 2};
             obj.Graphics.HeldCurve = line(ax, NaN, NaN, 'Color', heldColor(), 'LineStyle', '--', ...
                 'Tag', 'HeldCurve', common{:});
@@ -2617,7 +2666,11 @@ classdef Experiment < patworks.app.internal.AppWindow
         function prompt(obj, name, words)
             % The text of a plot without data ("" with data).
             handle = obj.Graphics.(name + "Prompt");
-            put(handle, 'String', char(words));
+            lines = char(words);
+            if contains(words, newline)
+                lines = cellstr(splitlines(words));
+            end
+            put(handle, 'String', lines);
             put(handle, 'Visible', onOff(words ~= ""));
         end
 
@@ -2625,7 +2678,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             % What a plot says while there is no plan.
             words = "No plan yet";
             if obj.State.Waiting
-                words = "Press Search (R)";
+                words = "Press Search on the page Plan (R)";
             end
         end
 
@@ -2672,9 +2725,11 @@ classdef Experiment < patworks.app.internal.AppWindow
                     'MarkerFaceColor', 'none', 'LineWidth', 1.5, 'Tag', 'HeldRuns', 'HitTest', 'off', ...
                     'PickableParts', 'none');
                 obj.Graphics.Runs(end+1) = h;
-                info = " · gray rings: held plan";
+                info = " · rings: held plan";
             end
-            obj.drawLimits(ax, schema, shown);
+            if obj.drawLimits(ax, schema, shown)
+                info = info + " · red: your limit";
+            end
             if isempty(state.Plan)
                 obj.Headers.Runs.setInfo("");
                 obj.prompt("Runs", obj.emptyWords());
@@ -2709,7 +2764,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             elseif ~isempty(others)
                 text_ = text_ + ", over the other " + numel(others) + " factors";
             end
-            if strlength(text_ + info) > 2 * patworks.app.internal.TileHeader.HalfWidth - 6
+            [~, cut] = patworks.app.internal.TileHeader.breakInfo(text_ + info, 2, ...
+                patworks.app.internal.TileHeader.HalfWidth);
+            if cut
                 text_ = "Number = runs at that point";   % so that both lines stay whole
             end
             obj.Headers.Runs.setInfo(text_ + info);
@@ -2766,8 +2823,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
         end
 
-        function drawLimits(obj, ax, schema, shown)
-            % The edge of every typed limit that involves shown factors only.
+        function drawn = drawLimits(obj, ax, schema, shown)
+            % The edge of every typed limit that involves shown factors only;
+            % DRAWN says whether there is one.
+            drawn = false;
             conditions = obj.State.Constraint;
             if isempty(conditions)
                 return
@@ -2787,6 +2846,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 end
                 xy = limitLine(ax, weights, info.Limit(k));
                 if ~isempty(xy)
+                    drawn = true;
                     obj.Graphics.Runs(end+1) = line(ax, xy(:, 1), xy(:, 2), ...
                         'Color', patworks.app.internal.AppTheme.Error, 'LineWidth', 1.5, 'Tag', 'LimitLine', ...
                         'HitTest', 'off', 'PickableParts', 'none');
@@ -2819,7 +2879,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 set(lines(k), 'XData', x, 'YData', y);
                 if has(k)
                     patworks.plotting.internal.attachDataTips(lines(k), {'Share of the region (%)', ...
-                        string(round(x)); 'Error up to', compose("%.3g", y)}, ReplaceXY=true);
+                        string(round(x)); 'Standard error up to', compose("%.3g", y)}, ReplaceXY=true);
                 end
             end
             ax.XLim = [0 100];
@@ -2871,7 +2931,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if isempty(power)
                     words = "This plan cannot estimate the model";
                 elseif all(isnan(power.Power))
-                    words = "No runs left to judge the scatter: add runs";
+                    words = noPowerText(state.Plan);
                 end
             end
             obj.prompt("Power", words);
@@ -2885,15 +2945,16 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             chance = 100 * power.Power;
             count = numel(chance);
-            info = "Chance of finding a change of " + effectText(state) + " between low and high";
-            if ~isempty(state.Held)
-                info = "Chance of finding " + effectText(state) + " · black: held plan";
-            end
             common = {'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off'};
             held = NaN(count, 1);
             if ~isempty(state.Held) && ~isempty(obj.Numbers.Held.Power)
                 [known, at] = ismember(power.Term, obj.Numbers.Held.Power.Term);
                 held(known) = 100 * obj.Numbers.Held.Power.Power(at(known));
+            end
+            shown = ~isnan(held);
+            info = "Chance of finding a change of " + effectText(state) + " between low and high";
+            if any(shown)
+                info = "Chance of finding " + effectText(state) + " · black: held plan";
             end
             handles = gobjects(1, 0);
             if count <= obj.MaxBars
@@ -2906,17 +2967,13 @@ classdef Experiment < patworks.app.internal.AppWindow
                     compose("%.3g", power.DetectableEffect)}, ReplaceXY=true);
                 handles(end+1) = bars;
                 for k = find(~isnan(chance)).'
-                    inside = chance(k) > 86;
+                    [x, inside] = percentPlace(chance(k), held(k));
                     color = T.Text;
-                    aligned = 'left';
-                    x = chance(k) + 1.5;
                     if inside
                         color = [1 1 1];
-                        aligned = 'right';
-                        x = chance(k) - 1.5;
                     end
                     handles(end+1) = text(ax, x, k, sprintf('%.0f %%', chance(k)), 'Color', color, ...
-                        'HorizontalAlignment', aligned, 'FontName', T.FontName, ...
+                        'HorizontalAlignment', 'left', 'FontName', T.FontName, ...
                         'FontSize', T.HeaderFontSize - 1, 'Clipping', 'on', 'Tag', 'PowerValue', common{:}); %#ok<AGROW>
                 end
                 place_ = (1:count).';
@@ -2932,10 +2989,13 @@ classdef Experiment < patworks.app.internal.AppWindow
                     'Chance', compose("%.0f %%", chance)}, ReplaceXY=true);
                 handles(end+1) = dots;
                 [lowest, at] = min(chance);
-                info = "Finding " + effectText(state) + ", a dot per term · lowest: " + ...
-                    shorten(termText(power.Term(at)), 20) + sprintf(" (%.0f %%)", lowest);
+                info = "Finding " + effectText(state) + ", a dot per term · lowest: ";
+                if any(shown)
+                    info = info + sprintf("%.0f %%", lowest) + " · black: held plan";
+                else
+                    info = info + shorten(termText(power.Term(at)), 20) + sprintf(" (%.0f %%)", lowest);
+                end
             end
-            shown = ~isnan(held);
             if any(shown)
                 x = [held(shown), held(shown), NaN(nnz(shown), 1)].';
                 y = [place_(shown) - 0.36, place_(shown) + 0.36, NaN(nnz(shown), 1)].';
@@ -3046,7 +3106,12 @@ classdef Experiment < patworks.app.internal.AppWindow
             else
                 add("The plan cannot tell apart some of the model terms.", 2);
             end
+            structure = valueOf(plan, 'ErrorStructure', struct('Structured', false));
             spare = info.ResidualDegreesOfFreedom;
+            if structure.Structured
+                % What is left between groups or blocks says nothing on the runs.
+                spare = valueOf(info, 'RunDegreesOfFreedom', spare);
+            end
             if info.IsFullRank && spare <= 0
                 add("No runs are left to judge the scatter.", 1);
             elseif info.IsFullRank && spare <= 3
@@ -3059,6 +3124,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             if valueOf(info, 'WholePlotDegreesOfFreedom', NaN) < 3
                 add("Too few groups to judge the scatter between them.", 1);
+            end
+            if valueOf(info, 'BlockDegreesOfFreedom', NaN) < 3
+                add("Too few blocks to judge the scatter between them.", 1);
             end
             if ~isempty(numbers.Power)
                 main = numbers.Power(~contains(numbers.Power.Term, [":", "^"]), :);
@@ -3077,14 +3145,18 @@ classdef Experiment < patworks.app.internal.AppWindow
                     end
                 end
             end
-            structure = valueOf(plan, 'ErrorStructure', struct('Structured', false));
             if ~isempty(valueOf(made, 'HardToChange', strings(1, 0))) && ~structure.Structured
                 add("This assumes fully independent runs; the real chance is lower for the hard factors.", 1);
+            end
+            if hasIdleBlocks(plan)
+                add("The blocks are not part of the assumed model, so the chances shown ignore them.", 1);
             end
             if ~isempty(numbers.Precision) && numbers.Precision.Source == "plan-runs"
                 add("The limits leave little room: the prediction error is judged at the runs only.", 1);
             end
-            if isfield(made, 'Search') && ~valueOf(made.Search, 'Converged', true)
+            if isfield(made, 'Search') && all(isfield(made.Search, {'Converged', 'BestStart'})) && ...
+                    ~made.Search.Converged(made.Search.BestStart)
+                % One value per start: only the start that gave the plan counts.
                 add("The search ended before it settled: a larger number of starts may find a better plan.", 1);
             end
             removed = valueOf(made, 'RejectedCandidateCount', 0);
@@ -3092,11 +3164,18 @@ classdef Experiment < patworks.app.internal.AppWindow
                 add("The limits removed " + countText(removed, "run") + " of this regular plan; an " + ...
                     "I-optimal plan is made for the limits.", 1);
             end
+            % What can be told apart, as the regular plan has it.
+            apart = "";
             if isfield(made, 'Screening')
-                add(string(valueOf(made.Screening, 'AliasStatement', "")), 0);
+                apart = string(valueOf(made.Screening, 'AliasStatement', ""));
+            elseif isfield(made, 'Resolution')
+                apart = resolutionText(made.Resolution);
             end
-            if isfield(made, 'Resolution')
-                add(resolutionText(made.Resolution), 0);
+            if apart ~= "" && removed > 0
+                add("Effects that the regular plan tells apart may now be mixed; " + ...
+                    "patworks.doe.aliasMatrix shows which.", 1);
+            else
+                add(apart, 0);
             end
             add(obj.heldText(), 0);
             [levels, order] = sort(levels, 'descend');
@@ -3111,14 +3190,23 @@ classdef Experiment < patworks.app.internal.AppWindow
         end
 
         function sentence = heldText(obj)
-            % This plan against the held one.
+            % This plan against the held one. The average errors are compared
+            % only over the same region.
             state = obj.State;
             sentence = "";
             if isempty(state.Held)
                 return
             end
-            if ~isequaln(state.Held.Plan.Schema, state.Schema)
+            before = state.Held.Plan;
+            plan = state.Plan;
+            if ~isequal(sort(before.Schema.Names), sort(plan.Schema.Names))
                 sentence = "The held plan has other factors, so only the runs are compared.";
+                return
+            elseif ~isequaln(bareFactors(before.Schema), bareFactors(plan.Schema))
+                sentence = "The held plan has other ranges or settings, so only the runs are compared.";
+                return
+            elseif limitOf(before) ~= limitOf(plan)
+                sentence = "The held plan has other limits, so the prediction errors are not compared.";
                 return
             end
             this = obj.Numbers.This.Precision;
@@ -3126,16 +3214,32 @@ classdef Experiment < patworks.app.internal.AppWindow
             if isempty(this) || isempty(held) || isnan(this.AverageError) || isnan(held.AverageError)
                 return
             end
+            sameRegion = this.Source == held.Source && this.Source ~= "plan-runs" && ...
+                isequaln(predictionRunsOf(before), predictionRunsOf(plan));
+            if ~sameRegion && ~isequaln(before, plan)
+                sentence = "The held plan is judged at other settings, so the prediction errors are not compared.";
+                return
+            end
+            models = "";
+            if isequal(before.Schema.Names, plan.Schema.Names)
+                sameModel = isequal(sortrows(before.Terms), sortrows(plan.Terms));
+            else
+                % Another order of the factors: the columns of Terms differ.
+                sameModel = before.Model == plan.Model && height(before.Terms) == height(plan.Terms);
+            end
+            if ~sameModel
+                models = ", each for its own model";
+            end
             percent = round(100 * (this.AverageError / held.AverageError - 1));
             if percent == 0
-                sentence = "Expected prediction error the same as with the held plan.";
+                sentence = "Expected prediction error the same as with the held plan" + models + ".";
             else
                 word = "higher";
                 if percent < 0
                     word = "lower";
                 end
-                sentence = sprintf("Expected prediction error %d %% %s than with the held plan.", ...
-                    abs(percent), word);
+                sentence = sprintf("Expected prediction error %d %% %s than with the held plan", ...
+                    abs(percent), word) + models + ".";
             end
         end
     end
@@ -3254,7 +3358,7 @@ function schema = schemaOf(factors)
     mixture = types == "mixture";
     groups = [factors.Group];
     groups(mixture & groups == "") = "mixture";
-    for group = unique(groups(mixture))
+    for group = reshape(unique(groups(mixture)), 1, [])    % none without a mixture
         parts = mixture & groups == group;
         low = sum([factors(parts).Low]);
         high = sum([factors(parts).High]);
@@ -3304,7 +3408,7 @@ function views = factorViews(schema)
     % then every two factors, or the only one.
     names = schema.Names;
     views = {};
-    for group = unique(schema.MixtureGroups(schema.Types == "mixture"), 'stable')
+    for group = reshape(unique(schema.MixtureGroups(schema.Types == "mixture"), 'stable'), 1, [])
         parts = names(schema.MixtureGroups == group);
         if numel(parts) == 3
             views{end+1} = parts; %#ok<AGROW>
@@ -3494,6 +3598,123 @@ function plan = packed(plan, limitText)
     end
 end
 
+% --- A plan that was given -------------------------------------------------------------------------
+
+function parts = lostParts(plan)
+    % What a new plan does not take over from a plan that was given, because
+    % the window has no setting for it, in words.
+    made = plan.Provenance;
+    schema = plan.Schema;
+    family = string(valueOf(made, 'Family', ""));
+    settings = valueOf(made, 'AlgorithmSettings', struct());
+    parts = strings(1, 0);
+
+    % The terms of the named model; the square of a factor with two settings
+    % may be left out, as suggestDesign does.
+    [~, info] = patworks.doe.modelMatrix(schema, plan.PhysicalRuns, Model=plan.Model);
+    two = schema.Types == "continuous" & cellfun(@numel, schema.Levels) == 2;
+    flat = any(info.Terms(:, two(info.BasisFactorIndices)) == 2, 2);
+    terms = sortrows(plan.Terms);
+    if ~isequal(terms, sortrows(info.Terms)) && ~isequal(terms, sortrows(info.Terms(~flat, :)))
+        parts(end+1) = "its own model terms";
+    end
+    if isfield(plan, 'PotentialTerms')
+        parts(end+1) = "its possible extra terms";
+    end
+    forced = valueOf(made, 'ForcedRunCount', 0);
+    if forced > 0
+        parts(end+1) = countText(forced, "run") + " given in advance";
+    end
+    if ~isempty(predictionRunsOf(plan))
+        parts(end+1) = "the settings it was to predict";
+    end
+    structured = valueOf(valueOf(plan, 'ErrorStructure', struct()), 'Structured', false);
+    plots = valueOf(plan, 'WholePlots', []);
+    if ~structured && ~isempty(plots)
+        parts(end+1) = "its " + countText(numel(unique(plots)), "group");
+    end
+    if hasIdleBlocks(plan) && ~keepsBlocks(plan)
+        parts(end+1) = "its blocks";
+    end
+    if ~valueOf(made, 'Randomized', true)
+        parts(end+1) = "its fixed order of runs";
+    end
+
+    switch family
+        case "central-composite"
+            if string(valueOf(settings, 'CompositeType', "faced")) ~= "faced"
+                parts(end+1) = "its inscribed shape";
+            end
+        case "plackett-burman"
+            if valueOf(settings, 'FoldOver', false)
+                parts(end+1) = "its reversed runs (fold-over)";
+            end
+        case "definitive-screening"
+            if valueOf(settings, 'FakeFactors', 2) ~= 2
+                parts(end+1) = "its number of free columns";
+            end
+        case "latin-hypercube"
+            if string(valueOf(settings, 'HypercubeCriterion', "random")) ~= "random"
+                parts(end+1) = "its even spread of the runs (maximin)";
+            end
+    end
+    mixture = schema.Types == "mixture";
+    if any(mixture) && (family == "mixture" || isSearched(family))
+        usual = "auto";
+        if family == "mixture" && any(schema.Bounds(mixture, :) ~= [0 1], 'all')
+            usual = "vertices";
+        elseif family == "mixture"
+            usual = ["auto", "lattice"];
+        end
+        points = string(valueOf(settings, 'MixturePoints', usual(1)));
+        if ~ismember(points, usual) || valueOf(settings, 'MixtureDegree', 3) ~= 3
+            parts(end+1) = "its choice of blends";
+        end
+    end
+end
+
+function note = newPlanNote(plan)
+    % What happened to the plan that was given, for the status bar.
+    note = "a new plan in place of the one you opened";
+    lost = lostParts(plan);
+    if ~isempty(lost)
+        note = note + ", without " + strjoin(lost, ", ");
+    end
+end
+
+function tf = hasIdleBlocks(plan)
+    % Blocks that only order the runs: the plan does not allow for them.
+    effects = valueOf(valueOf(plan, 'ErrorStructure', struct()), 'BlockEffects', "none");
+    tf = string(effects) == "none" && numel(unique(valueOf(plan, 'Blocks', 1))) > 1;
+end
+
+function tf = keepsBlocks(plan)
+    % Such blocks can become blocks of a new plan of the same family.
+    made = plan.Provenance;
+    tf = hasIdleBlocks(plan) && isSearched(string(valueOf(made, 'Family', ""))) && ...
+        valueOf(made, 'Replicates', 1) == 1;
+end
+
+function runs = predictionRunsOf(plan)
+    runs = valueOf(valueOf(plan, 'Region', struct()), 'PredictionRuns', []);
+end
+
+function text = limitOf(plan)
+    % The limits of a plan in a state, where they are text ("" for none).
+    text = string(valueOf(valueOf(plan, 'Region', struct()), 'ConstraintFcn', ""));
+end
+
+function factors = bareFactors(schema)
+    % The factors by name, without their units: what a comparison depends on.
+    factors = factorsOf(schema);
+    [~, order] = sort([factors.Name]);
+    factors = factors(order);
+    [factors.Unit] = deal("");
+    for k = find(arrayfun(@(f) isempty(f.Settings), factors))
+        factors(k).Settings = [];            % 0-by-0 and 1-by-0 are the same here
+    end
+end
+
 function plan = heldPlanOf(state)
     plan = [];
     if ~isempty(state.Held)
@@ -3528,6 +3749,7 @@ function now = settingsInForce(state)
     source = state.Chosen;
     if state.Given
         now.NumRuns = height(state.Plan.PhysicalRuns);
+        now.NumWholePlots = numel(unique(valueOf(state.Plan, 'WholePlots', [])));
     elseif ~isempty(state.Suggestion)
         source = state.Suggestion.Options;
         source.NumRuns = state.Suggestion.NumRuns;
@@ -3591,6 +3813,18 @@ function value = ratioOf(errors, name)
     if isnan(value)
         value = 1;
     end
+end
+
+function problem = scriptLimitProblem(problem, state)
+    % The constraint function of a script can fail with other factors than it
+    % was written for, with an error of MATLAB. That is no bug: say what to do.
+    if state.ScriptLimit == "" || ~isempty(state.Constraint) || startsWith(problem.identifier, 'patworks:')
+        return
+    end
+    reason = regexprep(oneLine(problem.message), "\.$", "");
+    problem = addCause(MException('patworks:app:NoConstraint', '%s', ...
+        "The limit set in your script does not work with these factors (" + reason + ...
+        "). Type the limit here instead, or remove it."), problem);
 end
 
 function mustBeOurs(problem)
@@ -3815,6 +4049,43 @@ function rulers(ax, shown)
     ax.TickLabelInterpreter = 'none';
 end
 
+function [x, inside] = percentPlace(chance, held)
+    % Where the percentage of a bar starts: inside a bar that is long enough
+    % for it also in a narrow window, else right of the bar. It never meets
+    % the line at 80 % or the tick of the held plan (NaN: none).
+    room = 23;                               % percent of the axis for "84 %"
+    inside = chance >= 25;
+    x = chance + 1.5;
+    if inside
+        x = 1.5;
+        if held <= x + room
+            % Between the tick and the end of the bar, or right of the bar.
+            inside = chance - held >= room + 2;
+            x = held + 1.5;
+            if ~inside
+                x = chance + 1.5;
+            end
+        end
+    end
+    if ~inside && held >= chance && held <= x + room
+        x = held + 1.5;
+    end
+end
+
+function words = noPowerText(plan)
+    % Why no chance can be given, and what to add.
+    info = plan.Diagnostics;
+    words = "No runs left to judge the scatter: add runs";
+    if ~valueOf(valueOf(plan, 'ErrorStructure', struct()), 'Structured', false)
+        return
+    end
+    if valueOf(info, 'WholePlotDegreesOfFreedom', NaN) < 1
+        words = "Too few groups to judge" + newline + "the scatter between them: add groups";
+    elseif valueOf(info, 'BlockDegreesOfFreedom', NaN) < 1
+        words = "Too few blocks to judge" + newline + "the scatter between them: add blocks";
+    end
+end
+
 function color = heldColor()
     color = [0.45 0.45 0.45];
 end
@@ -3933,6 +4204,21 @@ function text = settingText(name, value)
         value = kinds(1 + (value == "random"));
     end
     text = settingName(name) + ": " + string(value);
+end
+
+function text = ratioNote(state)
+    % What the assumed ratios on the page Plan are, "" when none is shown.
+    what = strings(1, 0);
+    if ~isempty(state.Hard)
+        what(end+1) = "groups";
+    end
+    if state.Settings.NumBlocks > 1 && state.Settings.BlockEffects == "random"
+        what(end+1) = "blocks";
+    end
+    text = "";
+    if ~isempty(what)
+        text = "Ratio: variance between " + strjoin(what, " or ") + " / between runs";
+    end
 end
 
 function text = goalText(goal)
