@@ -1,4 +1,4 @@
-# Temporary: is the room above the map always the same? Never merged.
+# Temporary: every window as Windows draws it, and the room above the map. Never merged.
 name: Header probe
 on:
   push:
@@ -6,14 +6,43 @@ on:
 permissions:
   contents: read
 jobs:
+  windows-pictures:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [design, other]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: A screen as large as a desktop
+        shell: powershell
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      - uses: matlab-actions/setup-matlab@v2
+        with: {release: R2026b}
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            addpath('tools'); patworks.setup; disp(get(groot,'ScreenSize'));
+            q=appGalleryStates(); n=string({q.Name}); d=startsWith(n,["experiment-" "surface-"]);
+            if "${{ matrix.part }}"=="other", d=~d; end;
+            r=renderAppGallery(States=n(d),OutputFolder=fullfile(pwd,"shots"),ResizeCheck=false,ThrowOnFailure=false);
+            disp(r(:,["Name" "Status" "Message"]));
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'windows-${{ matrix.part }}', path: shots}
   probe:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
-        state: [surface-goals, surface-ternary, surface-split-plot]
+        state: [surface-goals, surface-ternary]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -23,34 +52,13 @@ jobs:
         with:
           command: >-
             addpath('tools'); patworks.setup;
-            s=[1024 768]; d=[1280 800]; if ispc, s=[900 650]; d=[800 600]; end;
-            r=probeAppLayout("${{ matrix.state }}",Count=40,Size=s,Detour=d,Save="probe");
-            fprintf('HEADER ${{ matrix.os }} ${{ matrix.state }}: %d of %d opens differ\n',sum(r.Changed>0.02),height(r));
+            r=probeAppLayout("${{ matrix.state }}",Count=40);
+            fprintf('HEADER ubuntu ${{ matrix.state }}: %d of %d opens differ\n',sum(r.Changed>0.02),height(r));
       - uses: matlab-actions/run-command@v2
         with:
           command: >-
-            addpath('tools'); patworks.setup; mkdir('probe');
-            q=appGalleryStates(); q=q([q.Name]=="${{ matrix.state }}");
-            a=q.Build(q.Data(),[80 60 1024 768]); drawnow; pause(3); drawnow;
-            exportapp(a.Figure,fullfile("probe","window.png")); delete(a);
-            a=q.Build(q.Data(),[80 60 1280 800]); drawnow; pause(3); drawnow;
-            exportapp(a.Figure,fullfile("probe","window-large.png")); delete(a);
+            addpath('tools'); patworks.setup;
+            renderAppGallery(States="${{ matrix.state }}",OutputFolder=fullfile(pwd,"shots"),ResizeCheck=false);
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: probe-${{ matrix.os }}-${{ matrix.state }}
-          path: probe
-  tests:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: matlab-actions/setup-matlab@v2
-        with: {release: R2026b}
-      - uses: matlab-actions/run-command@v2
-        with:
-          command: >-
-            patworks.setup;
-            t=["AppScatterViewTest" "AppResponseSurfaceTest" "AppExperimentTest"];
-            r=runtests(cellstr("tests/"+t+".m")); disp(table(r(~[r.Passed]))); assertSuccess(r);
+        with: {name: 'ubuntu-${{ matrix.state }}', path: shots}
