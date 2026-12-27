@@ -2754,7 +2754,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             layout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             ax = nexttile(layout, 1);
             hold(ax, 'on');
-            patworks.plotting.internal.styleAxes(ax, Mode="scatter", Compact=true);
+            T.styleAxes(ax, "scatter");
             ax.Layer = 'bottom';        % the grid must not cross the numbers in bars and circles
             tag = name + "Plot";
             ax.Tag = char(tag);
@@ -2767,7 +2767,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             obj.Axes.(name) = ax;
             obj.Headers.(name) = header;
             obj.Graphics.(name + "Prompt") = text(ax, 0.5, 0.5, '', 'Units', 'normalized', ...
-                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.points(T.FontSize), ...
                 'Color', T.MutedText, 'Tag', char(name + "Prompt"), 'HandleVisibility', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none');
         end
@@ -2873,7 +2873,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             for k = 1:numel(count) * ~isscalar(shown)
                 obj.Graphics.Runs(end+1) = text(ax, xy(k, 1), xy(k, 2), sprintf('%d', count(k)), ...
                     'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', 'Color', [1 1 1], ...
-                    'FontName', T.FontName, 'FontUnits', 'pixels', 'FontSize', 12, 'FontWeight', 'bold', ...
+                    'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'FontWeight', 'bold', ...
                     'Clipping', 'on', 'HitTest', 'off', 'PickableParts', 'none', 'Tag', 'RunCount');
             end
             others = schema.Names(~ismember(schema.Names, shown));
@@ -2923,7 +2923,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                     obj.Graphics.Runs(end+1) = text(ax, corner(k, 1), corner(k, 2), ...
                         char(shorten(shown(k), 20)), 'HorizontalAlignment', aligned{k}, ...
                         'VerticalAlignment', placed{k}, 'FontName', T.FontName, ...
-                        'FontSize', T.HeaderFontSize, 'Color', T.Text, 'Interpreter', 'none', ...
+                        'FontSize', T.points(T.HeaderFontSize), 'Color', T.Text, 'Interpreter', 'none', ...
                         'Tag', 'PartName', common{:});
                 end
                 return
@@ -3009,8 +3009,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             ax.YLim = [0, 1.08 * highest + (highest == 0)];
             if isempty(g.Legend)
                 g.Legend = legend(ax, lines, cellstr(names), 'Location', 'northwest', 'Box', 'off', ...
-                    'AutoUpdate', 'off', 'FontSize', patworks.plotting.Style.LegendFontSize - 1);
+                    'AutoUpdate', 'off');
                 patworks.plotting.internal.enableInteractiveLegend(g.Legend);
+                patworks.app.internal.AppTheme.styleLegend(g.Legend, g.Legend.FontSize);
                 obj.Graphics.Legend = g.Legend;
             end
             if any(has)
@@ -3109,7 +3110,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                     end
                     handles(end+1) = text(ax, x, k, sprintf('%.0f %%', chance(k)), 'Color', color, ...
                         'HorizontalAlignment', 'left', 'FontName', T.FontName, ...
-                        'FontSize', T.HeaderFontSize - 1, 'Clipping', 'on', 'Tag', 'PowerValue', common{:}); %#ok<AGROW>
+                        'FontSize', T.points(T.HeaderFontSize - 1), 'Clipping', 'on', 'Tag', 'PowerValue', common{:}); %#ok<AGROW>
                 end
                 place_ = (1:count).';
             else
@@ -3149,7 +3150,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             handles(end+1) = line(ax, [80 80], [-0.4, rows + 0.6], 'Color', T.Error, 'LineStyle', '--', ...
                 'LineWidth', 1.25, 'Tag', 'PowerGoal', common{:});
             handles(end+1) = text(ax, 78.5, 0.05, '80 %', 'Color', T.Error, 'HorizontalAlignment', 'right', ...
-                'FontName', T.FontName, 'FontSize', T.HeaderFontSize - 1, 'Tag', 'PowerGoalText', common{:});
+                'FontName', T.FontName, 'FontSize', T.points(T.HeaderFontSize - 1), 'Tag', 'PowerGoalText', common{:});
             obj.Graphics.Power = handles;
             ax.YLim = [-0.4, rows + 0.6];
             ax.YTick = 1:rows;

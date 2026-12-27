@@ -3261,7 +3261,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             layout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             ax = nexttile(layout, 1);
             hold(ax, 'on');
-            patworks.plotting.internal.styleAxes(ax, Mode=mode, Compact=true);
+            T.styleAxes(ax, mode);
             ax.Tag = name + "Plot";
             header = patworks.app.internal.TileHeader(ax, Tag=name + "Plot", InfoLines=numLines, ...
                 InfoWidth=infoWidth, Layout=layout);
@@ -3370,13 +3370,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'Color', [1 1 1], 'LineWidth', 4, 'Tag', 'MapProposalRim', quiet{:});
             g.Proposal = line(ax, NaN, NaN, 'LineStyle', 'none', 'Marker', '+', 'MarkerSize', 13, ...
                 'Color', T.Selection, 'LineWidth', 1.6, 'Tag', 'MapProposal', quiet{:});
-            corner = {'FontName', T.FontName, 'FontSize', T.StatusFontSize, 'Color', T.Text, 'Interpreter', 'none', ...
+            corner = {'FontName', T.FontName, 'FontSize', T.points(T.StatusFontSize), 'Color', T.Text, 'Interpreter', 'none', ...
                 'Visible', 'off', 'HandleVisibility', 'off', 'Tag', 'TriangleCorner', quiet{:}};
             g.Corners = [text(ax, 0, -0.03, '', 'HorizontalAlignment', 'left', 'VerticalAlignment', 'top', corner{:}), ...
                 text(ax, 1, -0.03, '', 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top', corner{:}), ...
                 text(ax, 0.5, sqrt(3)/2 + 0.02, '', 'HorizontalAlignment', 'center', ...
                 'VerticalAlignment', 'bottom', corner{:})];
-            g.Bar = colorbar(ax, 'FontName', S.FontName, 'FontSize', T.StatusFontSize, 'Tag', 'MapColorbar');
+            g.Bar = colorbar(ax, 'FontName', S.FontName, 'FontSize', T.points(T.StatusFontSize), 'Tag', 'MapColorbar');
             g.Bar.Layout.Tile = 'east';
             g.Bar.Label.Interpreter = 'none';
             g.Legend = [];
@@ -3914,7 +3914,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Headers.Effects.setInfo(strjoin(parts, " · "));
             ax.XLabel.Interpreter = 'none';
             ax.XLabel.String = words + unitText(obj.Data.Units(r));
-            set(ax.YAxis, 'FontSize', T.StatusFontSize);
+            set(ax.YAxis, 'FontSize', T.points(T.StatusFontSize));
         end
 
         function showOwnPlot(~, ax, g, shown)
@@ -4845,7 +4845,7 @@ function g = confirmGraphics(ax, count)
     g.Ends = gobjects(count, 2);
     for k = 1:2*count
         g.Ends(k) = text(ax, 0, 0, '', 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', ...
-            'FontName', T.FontName, 'FontSize', T.StatusFontSize, 'Color', T.MutedText, 'Clipping', 'on', ...
+            'FontName', T.FontName, 'FontSize', T.points(T.StatusFontSize), 'Color', T.MutedText, 'Clipping', 'on', ...
             'HandleVisibility', 'off', 'Tag', 'ConfirmEnd', quiet{:});
     end
     g.Prompt = promptText(ax, "ConfirmPrompt");
@@ -4856,7 +4856,7 @@ function handle = promptText(ax, tag)
     % A centred message for an empty plot.
     T = patworks.app.internal.AppTheme;
     handle = text(ax, 0.5, 0.5, '', 'Units', 'normalized', 'HorizontalAlignment', 'center', ...
-        'VerticalAlignment', 'middle', 'FontName', T.FontName, 'FontSize', T.FontSize, 'Color', T.MutedText, ...
+        'VerticalAlignment', 'middle', 'FontName', T.FontName, 'FontSize', T.points(T.FontSize), 'Color', T.MutedText, ...
         'Interpreter', 'none', 'Visible', 'off', 'HandleVisibility', 'off', 'HitTest', 'off', ...
         'PickableParts', 'none', 'Tag', tag);
 end
@@ -4902,8 +4902,8 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     if isempty(lgd) || ~isvalid(lgd)
         lgd = legend(ax, handles, cellstr(labels), 'Location', 'southoutside', 'Orientation', 'horizontal', ...
             'NumColumns', numColumns, 'Box', 'off', 'AutoUpdate', 'off', 'Interpreter', 'none', ...
-            'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1);
-        lgd.ItemTokenSize = [sampleWidth 10];
+            'FontName', S.FontName);
+        patworks.app.internal.AppTheme.styleLegend(lgd, S.LegendFontSize - 1, [sampleWidth 10]);
         lgd.Layout.Tile = 'south';
         return
     end

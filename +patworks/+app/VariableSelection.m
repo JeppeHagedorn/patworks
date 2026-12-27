@@ -1568,7 +1568,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             stacked = [spectrum, frequency, strips];
             for ax = stacked
                 hold(ax, 'on');
-                patworks.plotting.internal.styleAxes(ax, Mode="spectral", Compact=true);
+                T.styleAxes(ax, "spectral");
                 patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
                 ax.TitleHorizontalAlignment = 'left';
                 if reverse
@@ -1587,10 +1587,10 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             % Title, info line and labels say what is drawn; they are set
             % once here (the recipe is fixed while the window is open).
             [heading, info, signal, entry] = obj.spectrumLabels(signal);
-            title(spectrum, heading, info, 'FontSize', T.FontSize, 'Color', T.Text);
+            title(spectrum, heading, info, 'FontSize', T.points(T.FontSize), 'Color', T.Text);
             spectrum.Title.Tag = 'SpectrumTitle';
             if strlength(info) > 0
-                set(spectrum.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', 11);
+                set(spectrum.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', T.points(11));
             end
             ylabel(spectrum, signal);
             spectrum.Tag = 'SpectrumAxes';
@@ -1611,8 +1611,9 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             uistack(obj.Plots.SpectrumBands, 'bottom');
             obj.Plots.SpectrumLegend = legend(spectrum, [meanLine, regionKey], 'Location', 'northoutside', ...
                 'Orientation', 'horizontal', 'AutoUpdate', 'off', 'FontName', S.FontName, ...
-                'FontSize', S.LegendFontSize, 'NumColumns', 2);   % one row, at any width
+                'NumColumns', 2);   % one row, at any width
             patworks.plotting.internal.enableInteractiveLegend(obj.Plots.SpectrumLegend);
+            T.styleLegend(obj.Plots.SpectrumLegend, obj.Plots.SpectrumLegend.FontSize);
 
             ylabel(frequency, 'Frequency');
             xlabel(frequency, label);
@@ -1641,11 +1642,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'DisplayName', 'Threshold', 'HitTest', 'off');
             obj.Plots.FrequencyLegend = legend(frequency, [obj.Plots.Area, obj.Plots.ThresholdLine], ...
                 'Location', 'north', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'NumColumns', 2, ...
+                'FontName', S.FontName, 'NumColumns', 2, ...
                 'Box', 'off', 'Color', 'none');
-            obj.Plots.FrequencyLegend.ItemTokenSize = [20 10];
+            T.styleLegend(obj.Plots.FrequencyLegend, S.LegendFontSize - 1, [20 10]);
             obj.Plots.Prompt = text(frequency, 0.5, 0.5, '', 'Units', 'normalized', ...
-                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.points(T.FontSize), ...
                 'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'FrequencyPrompt');
 
             strips.Tag = 'StripAxes';
@@ -1654,15 +1655,15 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             strips.TickLabelInterpreter = 'tex';
             xlabel(strips, label);
             strips.TitleHorizontalAlignment = 'left';
-            title(strips, "Selection frequency of every run", " ", 'FontSize', T.FontSize, 'Color', T.Text);
-            set(strips.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', 11);
+            title(strips, "Selection frequency of every run", " ", 'FontSize', T.points(T.FontSize), 'Color', T.Text);
+            set(strips.Subtitle, 'Color', T.MutedText, 'FontWeight', 'normal', 'FontSize', T.points(11));
             obj.Plots.Strips = patch(strips, 'Faces', zeros(0, 4), 'Vertices', zeros(0, 2), ...
                 'FaceVertexCData', zeros(0, 1), 'FaceColor', 'flat', 'EdgeColor', 'none', ...
                 'Tag', 'FrequencyStrips', 'ButtonDownFcn', @(~, ~) obj.onStripPress());
             obj.Plots.StripFrame = plot(strips, NaN, NaN, 'Color', T.Selection, 'LineWidth', 1.5, ...
                 'Tag', 'StripFrame', 'HitTest', 'off');
             obj.Plots.StripPrompt = text(strips, 0.5, 0.5, '', 'Units', 'normalized', ...
-                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.points(T.FontSize), ...
                 'Color', T.MutedText, 'HitTest', 'off', 'Tag', 'StripPrompt');
             obj.Plots.StripRows = zeros(1, 0);
             % Beside the heat map, the only view coloured by it (not beside
@@ -1685,14 +1686,14 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             cvLayout = tiledlayout(holder, 1, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
             cvAxes = nexttile(cvLayout);
             hold(cvAxes, 'on');
-            patworks.plotting.internal.styleAxes(cvAxes, Mode="scatter", Compact=true);
+            T.styleAxes(cvAxes, "scatter");
             patworks.app.internal.nativeNavigation(cvAxes);   % MATLAB's toolbar and default zoom and pan
             cvAxes.Tag = 'CVAxes';
             cvAxes.YDir = 'reverse';
             cvAxes.YGrid = 'off';
             cvAxes.TitleHorizontalAlignment = 'left';
             title(cvAxes, "CV error on the same " + numel(obj.SplitsValue) + " folds", ...
-                'FontSize', T.FontSize, 'Color', T.Text);
+                'FontSize', T.points(T.FontSize), 'Color', T.Text);
             unit = string(cal.responseLabel(1));
             xlabel(cvAxes, "RMSE · " + unit);
             obj.Plots.FoldDots = plot(cvAxes, NaN, NaN, 'LineStyle', 'none', 'Marker', S.DatasetMarkers.train, ...
@@ -1703,10 +1704,11 @@ classdef VariableSelection < patworks.app.internal.AppWindow
                 'DisplayName', 'RMSECV (pooled)');
             obj.Plots.CVLegend = legend(cvAxes, [obj.Plots.FoldDots, obj.Plots.Pooled], ...
                 'Location', 'northoutside', 'Orientation', 'horizontal', 'AutoUpdate', 'off', ...
-                'FontName', S.FontName, 'FontSize', S.LegendFontSize);
+                'FontName', S.FontName);
+            T.styleLegend(obj.Plots.CVLegend, S.LegendFontSize);
             obj.Plots.CVLabels = gobjects(0);
             obj.Plots.CVPrompt = text(cvAxes, 0.5, 0.5, 'Run a selector to compare', 'Units', 'normalized', ...
-                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.FontSize, ...
+                'HorizontalAlignment', 'center', 'FontName', T.FontName, 'FontSize', T.points(T.FontSize), ...
                 'Color', T.MutedText, 'Tag', 'CVPrompt');
             obj.Plots.CV = cvAxes;
 
@@ -2080,7 +2082,7 @@ classdef VariableSelection < patworks.app.internal.AppWindow
             for k = 1:numel(results)
                 labelsDrawn(k) = text(ax, pooled(k), k - 0.32, sprintf('%.3g', pooled(k)), ...
                     'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
-                    'FontName', T.FontName, 'FontSize', 10, 'Color', T.Text, 'HitTest', 'off', ...
+                    'FontName', T.FontName, 'FontSize', T.points(10), 'Color', T.Text, 'HitTest', 'off', ...
                     'Tag', 'PooledLabel');
             end
             obj.Plots.CVLabels = labelsDrawn;

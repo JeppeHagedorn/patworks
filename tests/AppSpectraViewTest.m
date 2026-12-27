@@ -153,7 +153,8 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             last = v.Axes.Legend;
             testCase.verifyEqual(string(last.Location), "northoutside");
             testCase.verifyEqual(string(last.Orientation), "horizontal");
-            testCase.verifyEqual(last.FontSize, patworks.plotting.Style.LegendFontSize);
+            testCase.verifyEqual(last.FontSize, ...   % 11 pixels, given in points
+                patworks.app.internal.AppTheme.points(patworks.plotting.Style.LegendFontSize), AbsTol=1e-6);
             testCase.verifyFalse(contains(string(func2str(last.ItemHitFcn)), "defaultItemHitCallback"));
         end
 

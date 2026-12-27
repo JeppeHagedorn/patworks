@@ -246,6 +246,9 @@ the model.
 - **The colour bar of `PreprocessingInspector`** takes its name and unit from
   `Metadata.ResponseNames` and `ResponseUnits`; without a response it says
   "Sample index".
+- **Text in the plots of the windows on Windows** now has the size of the
+  controls beside it. It was a third larger, so titles, info lines and axis
+  names could be cut off in a small window.
 - **Shorter texts.** The precision plot uses the names Scan, Repeat., Interm.
   and Reprod. The metrics card writes RPD without "(SD/RMSE)" and the unit
   once.

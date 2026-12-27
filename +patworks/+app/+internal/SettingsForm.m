@@ -22,7 +22,7 @@ classdef SettingsForm < handle
     %       "flag"     - check box
     %       "position" - numeric field (an axis value)
     %
-    %   showError(F, TEXT) shows TEXT in coral, 11 pt, under the controls
+    %   showError(F, TEXT) shows TEXT in coral, 11 px, under the controls
     %   (a rejected setting); clearError(F) removes it. Showing another key
     %   clears it too.
     %

@@ -39,10 +39,12 @@ classdef TileHeader < handle
     %   shares its row with another and of a plot as wide as the window:
     %   the longest line that ends before the axes toolbar (the "..."
     %   button above the top right corner) in a 1024 px window, whose plots
-    %   are about 250 and 570 px wide, with the widest font (Windows, about
-    %   5.9 px a character). A longer line runs under the button, into the
-    %   next plot or out of the window; ScatterView takes HalfWidth unless
-    %   told otherwise.
+    %   are about 250 and 570 px wide. Both were measured on Windows when
+    %   its plot text was a third larger than now (about 5.9 px a
+    %   character); at the present size, the same number of pixels on every
+    %   system (AppTheme.points), such a line leaves some room. A line that
+    %   is too long runs under the button, into the next plot or out of the
+    %   window; ScatterView takes HalfWidth unless told otherwise.
     %
     %   Methods:
     %       setTitle(H, TEXT), setInfo(H, TEXT) - change the text (only
@@ -95,14 +97,14 @@ classdef TileHeader < handle
             % The title text is padded with InfoLines blank lines at its
             % own size; more than one reserved line takes that size too,
             % so the padded title ends where the reserved room does (at
-            % the info size, three lines left it about 7 pt above).
+            % the info size, three lines left it about 7 px above).
             ax.TitleHorizontalAlignment = 'left';
-            reserveSize = T.HeaderFontSize - 1;
+            reserveSize = T.points(T.HeaderFontSize - 1);
             if obj.InfoLines > 1
-                reserveSize = T.FontSize;
+                reserveSize = T.points(T.FontSize);
             end
             if isempty(options.Layout)
-                set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
+                set(ax.Title, 'String', ' ', 'FontSize', T.points(T.FontSize), 'FontWeight', 'bold');
                 set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', reserveSize, ...
                     'FontWeight', 'normal');
             else
@@ -110,7 +112,7 @@ classdef TileHeader < handle
                 ax.Subtitle.String = '';
                 % One line less: the layout adds a gap of about a line
                 % around its title.
-                title(options.Layout, blankLines(obj.InfoLines), 'FontSize', T.FontSize, ...
+                title(options.Layout, blankLines(obj.InfoLines), 'FontSize', T.points(T.FontSize), ...
                     'FontWeight', 'bold');
             end
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
@@ -121,9 +123,9 @@ classdef TileHeader < handle
             % above them (its other lines are blank). A short info line
             % takes the first of the InfoLines (the rest blank), under the
             % title.
-            obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.HeaderFontSize - 1, ...
+            obj.InfoText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.HeaderFontSize - 1), ...
                 'FontWeight', 'normal', 'Color', T.MutedText, 'Tag', options.Tag + "Info");
-            obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.FontSize, ...
+            obj.TitleText = text(ax, 0, 1, '', common{:}, 'FontSize', T.points(T.FontSize), ...
                 'FontWeight', 'bold', 'Color', T.Text, 'Tag', options.Tag + "Title");
             obj.setTitle(options.Title);
         end
