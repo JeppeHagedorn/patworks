@@ -3263,9 +3263,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             hold(ax, 'on');
             patworks.plotting.internal.styleAxes(ax, Mode=mode, Compact=true);
             ax.Tag = name + "Plot";
-            set(ax.Title, 'String', ' ');
-            set(ax.Subtitle, 'String', ' ');
-            header = patworks.app.internal.TileHeader(ax, Tag=name + "Plot", InfoLines=numLines, InfoWidth=infoWidth);
+            header = patworks.app.internal.TileHeader(ax, Tag=name + "Plot", InfoLines=numLines, ...
+                InfoWidth=infoWidth, Layout=layout);
             obj.own(header);
             if string(getenv('PW_VARIANT')) == "layouttitle"
                 ax.Title.String = '';

@@ -16,6 +16,13 @@ classdef TileHeader < handle
     %   Classification; tools/probeAppLayout shows it). Text that the layout
     %   does not measure can change at any time.
     %
+    %   Layout=L, the tiled layout of AX when AX is its only tile, lets the
+    %   title of L reserve the room; the axes then have no title of their
+    %   own. For a plot with a colour bar in a tile beside it: MATLAB
+    %   measures the title of an axes in the units of its data, and of 80
+    %   openings of such a plot 21 kept the measure of a smaller one (60 px
+    %   too much room until the next resize), with Layout=L none.
+    %
     %   InfoLines=N (default 1) reserves N lines for the info line, set
     %   once; with InfoWidth=W (characters, default Inf) no line of it is
     %   longer than W: it is broken into the fewest lines (at most N) at
@@ -78,6 +85,7 @@ classdef TileHeader < handle
                 options.Tag (1,1) string = ""
                 options.InfoLines (1,1) double {mustBeInteger, mustBePositive} = 1
                 options.InfoWidth (1,1) double {mustBePositive} = Inf
+                options.Layout = []
             end
             T = patworks.app.internal.AppTheme;
             obj.InfoLines = options.InfoLines;
@@ -93,9 +101,16 @@ classdef TileHeader < handle
             if obj.InfoLines > 1
                 reserveSize = T.FontSize;
             end
-            set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
-            set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', reserveSize, ...
-                'FontWeight', 'normal');
+            if isempty(options.Layout)
+                set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
+                set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', reserveSize, ...
+                    'FontWeight', 'normal');
+            else
+                ax.Title.String = '';
+                ax.Subtitle.String = '';
+                title(options.Layout, blankLines(obj.InfoLines + 1), 'FontSize', T.FontSize, ...
+                    'FontWeight', 'bold');
+            end
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
