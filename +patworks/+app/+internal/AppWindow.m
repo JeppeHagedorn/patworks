@@ -270,10 +270,12 @@ classdef (Abstract) AppWindow < handle
             if changed
                 updated = toc(stopwatch);
                 drawnow;
-                obj.fitLegends();
                 drawn = toc(stopwatch);
                 obj.logTiming({"Settled: every line drawn", 0, 1000 * drawn, ...
                     1000 * drawn, 1000 * updated});
+            end
+            if isvalid(obj) && obj.hasWindow() && obj.fitLegends()
+                obj.armIdle();      % the text has no size yet: once more later
             end
         end
 
@@ -1492,7 +1494,8 @@ classdef (Abstract) AppWindow < handle
             % One single-shot timer for the window: every edit starts the wait again.
             needed = false;
             for k = 1:numel(obj.Views)
-                needed = needed || (isvalid(obj.Views{k}) && obj.Views{k}.Mode == "density");
+                needed = needed || (isvalid(obj.Views{k}) && ...
+                    (obj.Views{k}.Mode == "density" || obj.Views{k}.legendTooHigh()));
             end
             if ~needed || isinf(obj.IdleDelay) || ~obj.hasWindow()
                 obj.stopIdle();
@@ -1561,21 +1564,24 @@ classdef (Abstract) AppWindow < handle
             end
         end
 
-        function fitLegends(obj)
-            % Legends above spectra that were measured before their text had
-            % a size are made again (SpectraView.fitLegend); two rounds at most.
-            for round_ = 1:2
-                changed = false;
-                for k = 1:numel(obj.Views)
-                    if isvalid(obj.Views{k})
-                        changed = obj.Views{k}.fitLegend() || changed;
+        function again = fitLegends(obj)
+            % Legends above spectra that MATLAB measured before their text
+            % had a size are measured again (SpectraView.legendTooHigh).
+            % AGAIN: one still is too high, so the text has no size yet.
+            again = false;
+            views = obj.Views(cellfun(@(v) isvalid(v) && v.legendTooHigh(), obj.Views));
+            if isempty(views)
+                return
+            end
+            for step = [1 -1]
+                for k = 1:numel(views)
+                    if isvalid(views{k})
+                        views{k}.resizeLegend(step);
                     end
-                end
-                if ~changed
-                    return
                 end
                 drawnow;
             end
+            again = any(cellfun(@(v) isvalid(v) && v.legendTooHigh(), views));
         end
 
         function requestClose(obj)

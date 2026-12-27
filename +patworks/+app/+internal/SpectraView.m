@@ -101,8 +101,9 @@ classdef SpectraView < handle
     %       markEditing(V)         - show the density view (above the budget)
     %       settle(V)              - show every spectrum as a line
     %       showAllLines(V, TF)    - always draw every line
-    %       fitLegend(V)           - replace a legend measured too high
-    %                                (the window calls it after a drawnow)
+    %       legendTooHigh(V), resizeLegend(V, STEP) - for the window: a new
+    %                                legend measured before its text had a
+    %                                size, and what measures it again
     %       setColorValues(V, VALUES) - colour by VALUES, or by cohort ([])
     %       highlight(V, ROWS)     - draw spectra dark on top ("Selected")
     %       markExcluded(V, ROWS)  - draw spectra grey dashed, on top of
@@ -235,7 +236,7 @@ classdef SpectraView < handle
         Legend = gobjects(0)
         LegendKeys = gobjects(1, 0)   % Entries the legend was made with, and their text
         LegendNames = strings(0, 1)
-        LegendChecks (1,1) double = 0   % How often fitLegend may still replace this legend
+        LegendChecks (1,1) double = 0   % How often this legend may still be measured again
         LinesCurrent (1,1) logical = false
         ImageCurrent (1,1) logical = false
         DensityAtypical = zeros(1, 0)   % Atypical rows of the current density image
@@ -493,32 +494,39 @@ classdef SpectraView < handle
             end
         end
 
-        function changed = fitLegend(obj, maxHeight)
-            %fitLegend - Replace a legend that was measured before its text had a size
-            %   CHANGED = fitLegend(V) is for the window, after a drawnow:
-            %   MATLAB sometimes measured a new legend with a stand-in for
-            %   its text (44 px high instead of 16), which left 28 px of
-            %   empty room above the plot until the next resize. A new
-            %   legend higher than MAXHEIGHT pixels (default 30: one row of
-            %   text is 16) is made again, at most twice, so that a legend
-            %   that needs its rows keeps them. CHANGED asks for a drawnow.
+        function tf = legendTooHigh(obj, maxHeight)
+            %legendTooHigh - A new legend was measured before its text had a size
+            %   MATLAB sometimes lays a new legend out with a stand-in for
+            %   its text (44 px high instead of 16) and keeps that: 28 px
+            %   of empty room above the plot until the next resize. TF is
+            %   true for a shown legend higher than MAXHEIGHT pixels
+            %   (default 30) that resizeLegend has not measured 6 times
+            %   already: a legend that needs its rows keeps them.
             arguments
                 obj
                 maxHeight (1,1) double = 30
             end
-            changed = false;
+            tf = false;
             if obj.LegendChecks == 0 || isempty(obj.Legend) || ~isvalid(obj.Legend) || ~logical(obj.Legend.Visible)
                 return
             end
             box = getpixelposition(obj.Legend);
-            if box(4) <= maxHeight
-                obj.LegendChecks = 0;       % measured: a later click on an entry stays
-                return
+            tf = box(4) > maxHeight;
+        end
+
+        function resizeLegend(obj, step)
+            %resizeLegend - Change the text size of the legend by STEP points
+            %   With a drawnow between +1 and -1 MATLAB measures the legend
+            %   again. A new legend in its place does not do: made too
+            %   early, it is measured with the same stand-in.
+            arguments
+                obj
+                step (1,1) double
             end
-            obj.LegendChecks = obj.LegendChecks - 1;
-            delete(obj.Legend);
-            obj.makeLegend(obj.LegendKeys, obj.LegendNames);
-            changed = true;
+            if ~isempty(obj.Legend) && isvalid(obj.Legend)
+                obj.Legend.FontSize = obj.Legend.FontSize + step;
+                obj.LegendChecks = max(0, obj.LegendChecks - (step > 0));
+            end
         end
 
         function showAllLines(obj, enabled)
@@ -1411,20 +1419,16 @@ classdef SpectraView < handle
                 return   % no spectra: nothing to name
             end
             if isempty(obj.Legend) || ~isvalid(obj.Legend)
-                obj.makeLegend(keys, names);
-                obj.LegendChecks = 2;
-            end
-        end
-
-        function makeLegend(obj, keys, names)
-            obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', 'Box', 'off', ...
-                'Orientation', 'horizontal', 'AutoUpdate', 'off');
-            patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
-            patworks.app.internal.AppTheme.styleLegend(obj.Legend, obj.Legend.FontSize);
-            obj.LegendKeys = keys;
-            obj.LegendNames = names;
-            if obj.Prompt ~= ""
-                obj.Legend.Visible = 'off';
+                obj.Legend = legend(obj.Axes, keys, 'Location', 'northoutside', 'Box', 'off', ...
+                    'Orientation', 'horizontal', 'AutoUpdate', 'off');
+                patworks.plotting.internal.enableInteractiveLegend(obj.Legend);
+                patworks.app.internal.AppTheme.styleLegend(obj.Legend, obj.Legend.FontSize);
+                obj.LegendKeys = keys;
+                obj.LegendNames = names;
+                obj.LegendChecks = 6;
+                if obj.Prompt ~= ""
+                    obj.Legend.Visible = 'off';
+                end
             end
         end
 

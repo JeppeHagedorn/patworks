@@ -158,27 +158,29 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(string(func2str(last.ItemHitFcn)), "defaultItemHitCallback"));
         end
 
-        function aLegendMeasuredTooHighIsMadeAgain(testCase)
-            % At most twice for one set of entries, and never once its
-            % height was right. (The height itself is not tested: hidden
-            % windows on Linux measure text with a stand-in.)
+        function aLegendIsMeasuredAgainAtMostSixTimes(testCase)
+            % The height itself is not tested: hidden windows on Linux
+            % measure text with a stand-in.
             [X, axisValues] = exampleSpectra(12, 100);
-            v = testCase.view(LineBudget=1000);
+            v = testCase.view(LineBudget=1e6);
+            testCase.verifyFalse(v.legendTooHigh(1), 'No legend yet.');
             v.setData(X, axisValues);
-            for k = 1:2
-                before = v.Axes.Legend;
-                testCase.verifyTrue(v.fitLegend(1));
-                testCase.verifyFalse(isvalid(before));
-                testCase.verifyEqual(legendText(testCase), "Calibration · 12");
+            v.showAllLines(true);
+            drawnow;
+            testCase.verifyFalse(v.legendTooHigh(Inf));
+            lgd = v.Axes.Legend;
+            size_ = lgd.FontSize;
+            for k = 1:6
+                testCase.verifyTrue(v.legendTooHigh(1));
+                v.resizeLegend(1);
+                testCase.verifyEqual(lgd.FontSize, size_ + 1, AbsTol=1e-9);
+                v.resizeLegend(-1);
             end
-            last = v.Axes.Legend;
-            testCase.verifyFalse(v.fitLegend(1));
-            testCase.verifySameHandle(v.Axes.Legend, last);
+            testCase.verifyFalse(v.legendTooHigh(1));
+            testCase.verifySameHandle(v.Axes.Legend, lgd);
+            testCase.verifyEqual(lgd.FontSize, size_, AbsTol=1e-9);
             v.markExcluded(3);
-            last = v.Axes.Legend;
-            testCase.verifyFalse(v.fitLegend(Inf));
-            testCase.verifyFalse(v.fitLegend(1));
-            testCase.verifySameHandle(v.Axes.Legend, last);
+            testCase.verifyTrue(v.legendTooHigh(1), 'A new legend is checked anew.');
         end
 
         function aSpikeAtOneVariableIsRankedAtypical(testCase)
