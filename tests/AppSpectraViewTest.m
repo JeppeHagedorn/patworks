@@ -163,24 +163,27 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             % measure text with a stand-in.
             [X, axisValues] = exampleSpectra(12, 100);
             v = testCase.view(LineBudget=1e6);
-            testCase.verifyFalse(v.legendTooHigh(1), 'No legend yet.');
+            testCase.verifyFalse(v.needsLegendFit(1), 'No legend yet.');
             v.setData(X, axisValues);
             v.showAllLines(true);
             drawnow;
-            testCase.verifyFalse(v.legendTooHigh(Inf));
+            testCase.verifyFalse(v.needsLegendFit(Inf));
             lgd = v.Axes.Legend;
             size_ = lgd.FontSize;
             for k = 1:6
-                testCase.verifyTrue(v.legendTooHigh(1));
-                v.resizeLegend(1);
+                testCase.verifyTrue(v.needsLegendFit(1));
+                v.fitLegend(1);
                 testCase.verifyEqual(lgd.FontSize, size_ + 1, AbsTol=1e-9);
-                v.resizeLegend(-1);
+                testCase.verifyTrue(v.needsLegendFit(Inf), 'The text still has to get its size back.');
+                v.fitLegend(Inf);
+                testCase.verifyEqual(lgd.FontSize, size_, AbsTol=1e-9);
             end
-            testCase.verifyFalse(v.legendTooHigh(1));
+            testCase.verifyFalse(v.needsLegendFit(1));
+            v.fitLegend(1);
             testCase.verifySameHandle(v.Axes.Legend, lgd);
             testCase.verifyEqual(lgd.FontSize, size_, AbsTol=1e-9);
             v.markExcluded(3);
-            testCase.verifyTrue(v.legendTooHigh(1), 'A new legend is checked anew.');
+            testCase.verifyTrue(v.needsLegendFit(1), 'A new legend is checked anew.');
         end
 
         function aSpikeAtOneVariableIsRankedAtypical(testCase)

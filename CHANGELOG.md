@@ -519,6 +519,11 @@ the model.
   exclusion. The lower legend of Explore is off the data.
 - **Data and Preprocessing windows** no longer leave extra room above the
   spectra until the first resize, which happened in some openings.
+- **MATLAB no longer stops responding** when a script takes a picture of a
+  window (`exportapp`) while the window still has drawing to do, for example
+  just after an edit of many spectra. In a test of exactly that moment it
+  happened for about 2 of 100 new windows, also with the code of 1.2.0. The
+  windows now wait until the picture is taken.
 - **Model and Classification.** The pooled RMSECV is shown for splits that do
   not test every row exactly once. A click on a cell of the confusion matrix
   lists the held-out predictions that the cell counts. With two tuned

@@ -230,7 +230,8 @@ it, for example <code>SavGol Window → 17</code>), <code>ComputeMs</code>, <cod
 and <code>UpdateMs</code>, the part of <code>DrawMs</code> spent updating the graphics objects
 before <code>drawnow</code> renders them (<code>DrawMs - UpdateMs</code> is the rendering).
 The idle settle that draws every line again adds a row of its own,
-<code>Settled: every line drawn</code>. The status bar shows the time muted within
+<code>Settled: every line drawn</code> (without the rendering, which MATLAB does
+after it). The status bar shows the time muted within
 its budget (an edit 300 ms, a selection 150 ms, the first frame 3 s), in
 amber up to twice the budget (for an edit the 600 ms worst case) and in
 coral above that.</li>

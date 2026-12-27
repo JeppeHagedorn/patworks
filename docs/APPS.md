@@ -247,7 +247,8 @@ close(app)
   and `UpdateMs`, the part of `DrawMs` spent updating the graphics objects
   before `drawnow` renders them (`DrawMs - UpdateMs` is the rendering).
   The idle settle that draws every line again adds a row of its own,
-  `Settled: every line drawn`. The status bar shows the time muted within
+  `Settled: every line drawn` (without the rendering, which MATLAB does
+  after it). The status bar shows the time muted within
   its budget (an edit 300 ms, a selection 150 ms, the first frame 3 s), in
   amber up to twice the budget (for an edit the 600 ms worst case) and in
   coral above that.

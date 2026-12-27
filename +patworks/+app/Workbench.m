@@ -260,10 +260,7 @@ classdef Workbench < patworks.app.internal.AppWindow
                 obj.setStatus("No data yet: press Import… to read spectra from a file.");
             end
             if obj.PlotsPending
-                obj.PlotTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', 0.05, ...
-                    'Tag', 'PATworksWorkbenchPlots', 'Name', 'PATworksWorkbenchPlots', ...
-                    'TimerFcn', @(~, ~) obj.onPlotTimer(), 'StopFcn', @(t, ~) delete(t));
-                start(obj.PlotTimer);
+                obj.startPlotTimer(0.05);
             end
         end
 
@@ -1580,8 +1577,21 @@ classdef Workbench < patworks.app.internal.AppWindow
             obj.PlotsSeconds = toc(stopwatch);
         end
 
+        function startPlotTimer(obj, delay)
+            % One shot: the timer deletes itself after it.
+            obj.PlotTimer = timer('ExecutionMode', 'singleShot', 'StartDelay', delay, ...
+                'Tag', 'PATworksWorkbenchPlots', 'Name', 'PATworksWorkbenchPlots', ...
+                'TimerFcn', @(~, ~) obj.onPlotTimer(), 'StopFcn', @(t, ~) delete(t));
+            start(obj.PlotTimer);
+        end
+
         function onPlotTimer(obj)
-            if isvalid(obj)
+            if ~isvalid(obj)
+                return
+            end
+            if obj.PlotsPending && obj.hasWindow() && patworks.app.internal.isExporting()
+                obj.startPlotTimer(0.2);
+            else
                 obj.guarded(@() obj.drawPendingPlots());
             end
         end
