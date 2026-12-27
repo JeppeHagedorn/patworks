@@ -3266,11 +3266,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             header = patworks.app.internal.TileHeader(ax, Tag=name + "Plot", InfoLines=numLines, ...
                 InfoWidth=infoWidth, Layout=layout);
             obj.own(header);
-            if string(getenv('PW_VARIANT')) == "layouttitle"
-                ax.Title.String = '';
-                ax.Subtitle.String = '';
-                title(layout, repmat({' '}, 1, numLines + 1), 'FontSize', T.FontSize, 'FontWeight', 'bold');
-            end
             patworks.app.internal.nativeNavigation(ax);
         end
 
@@ -3382,11 +3377,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 text(ax, 0.5, sqrt(3)/2 + 0.02, '', 'HorizontalAlignment', 'center', ...
                 'VerticalAlignment', 'bottom', corner{:})];
             g.Bar = colorbar(ax, 'FontName', S.FontName, 'FontSize', T.StatusFontSize, 'Tag', 'MapColorbar');
-            if ismember(string(getenv('PW_VARIANT')), ["barauto" "bothauto"])
-                g.Bar.Location = 'eastoutside';
-            else
-                g.Bar.Layout.Tile = 'east';
-            end
+            g.Bar.Layout.Tile = 'east';
             g.Bar.Label.Interpreter = 'none';
             g.Legend = [];
         end
@@ -4913,9 +4904,7 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
             'NumColumns', numColumns, 'Box', 'off', 'AutoUpdate', 'off', 'Interpreter', 'none', ...
             'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1);
         lgd.ItemTokenSize = [sampleWidth 10];
-        if string(getenv('PW_VARIANT')) ~= "bothauto"
-            lgd.Layout.Tile = 'south';
-        end
+        lgd.Layout.Tile = 'south';
         return
     end
     if ~isequal(handles(:), lgd.PlotChildren(:))
