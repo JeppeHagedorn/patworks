@@ -1798,6 +1798,8 @@ classdef Model < patworks.app.internal.AppWindow
             % CV curve: fold range, RMSECV, RMSEC, the chosen and suggested values.
             ax = nexttile(layout, 1, [1 2]);
             obj.Axes.Curve = styledAxes(ax, "CurvePlot", "Cross-validation");
+            % A zoom or pan gives a log axis the ticks of the view.
+            ax.XAxis.LimitsChangedFcn = @(~, ~) patworks.app.internal.placeLogTicks(ax);
             obj.Headers.Curve = patworks.app.internal.TileHeader(ax, Title="Cross-validation", Tag="CurvePlot");
             obj.own(obj.Headers.Curve);
             ax.ButtonDownFcn = @(~, ~) obj.onCurvePress(ax);
@@ -2147,14 +2149,10 @@ classdef Model < patworks.app.internal.AppWindow
                 ax.XMinorGrid = 'off';
                 ax.XMinorTick = 'off';
                 ax.XLim = [grid(1) / 10^0.25, grid(end) * 10^0.25];
-                powers = ceil(log10(grid(1)) - 1e-9):floor(log10(grid(end)) + 1e-9);
-                if numel(powers) >= 2
-                    ax.XTick = 10 .^ powers;
-                else
-                    ax.XTickMode = 'auto';
-                end
+                patworks.app.internal.placeLogTicks(ax);
             else
                 ax.XScale = 'linear';
+                ax.XTickLabelMode = 'auto';
                 ax.XLim = [grid(1) - 0.5, grid(end) + 0.5];
                 ax.XTick = grid(unique(round(linspace(1, numel(grid), min(numel(grid), 15)))));
             end
@@ -2317,9 +2315,10 @@ classdef Model < patworks.app.internal.AppWindow
         end
 
         function text = cohortNote(obj)
-            text = "Calibration: cross-validated predictions";
+            % Two lines of half a window (ScatterView's info line).
+            text = "Calibration: CV predictions";
             if obj.View.CalSource == "fit"
-                text = "Calibration: fitted (not cross-validated)";
+                text = "Calibration: fitted, not CV";
             end
             if ~isempty(obj.OtherInput)
                 text = text + " · " + strjoin(unique(obj.Cohort(~obj.IsCal), 'stable').', "/") + ...

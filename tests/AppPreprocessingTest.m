@@ -482,6 +482,20 @@ classdef AppPreprocessingTest < matlab.unittest.TestCase
             testCase.verifyEqual(views.Raw.Mode, "lines");
         end
 
+        function theCutsOfTheRawPlotHaveAUnit(testCase)
+            % The axis is named under the lower plot only; the legend of
+            % the raw plot gives the cuts in its unit all the same.
+            [X, axisValues, ~] = exampleSpectra();
+            cal = patworks.SpectralData(X, Axis=axisValues, AxisName="Wavelength", AxisUnits="nm");
+            app = testCase.launch(cal, Steps="RangeSelector");
+            app.setOption(1, "Start", 1500);
+            testCase.verifyEqual(size(app.Views.Raw.ShadedRanges), [1 2]);
+            entries = string(app.Views.Raw.Axes.Legend.String);
+            cut = entries(startsWith(entries, "Cut · "));
+            testCase.assertNumElements(cut, 1);
+            testCase.verifyTrue(endsWith(cut, " nm"), cut);
+        end
+
         function rangeSelectorKeepsAxisValuesOrIndices(testCase)
             [X, axisValues, ~] = exampleSpectra();
             app = testCase.launch(X, Axis=axisValues, Steps="RangeSelector");

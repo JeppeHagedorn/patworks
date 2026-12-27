@@ -74,6 +74,10 @@ classdef AppValidationTest < matlab.unittest.TestCase
             % The statistics table in the window: RMSEC, RMSECV, RMSEP.
             shown = control(app, 'Statistics');
             testCase.verifyEqual(string(shown.Data(:, 2)), ["RMSEC"; "RMSECV"; "RMSEP"]);
+            % The mean residual of the fit is 0 in theory: 0 in the window,
+            % the value as computed in the result; the others are not 0.
+            testCase.verifyEqual(string(shown.Data{1, 5}), "0");
+            testCase.verifyEqual(string(shown.Data(2:3, 5)), string(compose("%.4g", stats.Bias(2:3))));
             % RPD with its set label, under a header naming the denominator.
             testCase.verifyEqual(string(shown.ColumnName(end)), "RPD (SD/RMSE)");
             testCase.verifyTrue(all(startsWith(string(shown.Data(:, end)), ["RPDC "; "RPDCV "; "RPDP "])));
@@ -896,6 +900,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Statistics.Accuracy(2), expected.Accuracy, AbsTol=1e-12);
             % The Coomans plot of the Classification window, its class pair from the drop-downs.
             testCase.verifySubstring(app.Views.ModelView.TitleString, "Coomans plot");
+            testCase.verifyFalse(app.Views.ModelView.Header.Shortened);
             classes = string(simca.Steps{end}.Classes);
             testCase.change(app, 'ClassB', char(classes(3)));
             testCase.verifyEqual(app.ClassPair, reshape(classes([1 3]), 1, []));

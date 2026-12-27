@@ -401,6 +401,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(xy(:, 2) >= ax.YLim(1) & xy(:, 2) <= ax.YLim(2)), limits);
             testCase.verifyTrue(ax.XLim(1) < 1 && ax.XLim(2) > 1 && ax.YLim(1) < 1 && ax.YLim(2) > 1, limits);
             testCase.verifySubstring(app.Views.ModelView.InfoString, "neither");
+            testCase.verifyFalse(app.Views.ModelView.Header.Shortened, ...
+                'The counts and the next header fit two lines of half a window.');
+            testCase.verifyFalse(app.Headers.Confusion.Shortened);
             % The class limits at 1, coral, in the scatter view.
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitX').Value, 1);
             testCase.verifyEqual(findall(ax, 'Tag', 'PATworksLimitY').Value, 1);
@@ -452,9 +455,9 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             testCase.verifyGreaterThanOrEqual(size(shown, 1), d.NumSamples, info);
             testCase.verifyEqual(ax.XLim, h.Info.AxisLimits, info, RelTol=1e-12);
             % The setosa rows lie in the upper right corner: the legend is
-            % outside the axes (the scatter view's row above it), so it
-            % hides none of them.
-            testCase.verifyEqual(string(ax.Legend.Location), "northoutside");
+            % outside the axes (a row under both plots: seven entries are
+            % wider than one tile), so it hides none of them.
+            testCase.verifyEqual(string(ax.Legend.Layout.Tile), "south");
             testCase.verifyEqual(string(h.Axes.Legend.Location), "northeastoutside");
         end
 
@@ -653,6 +656,21 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             app.resetView();
         end
 
+        function aNarrowLogGridHasReadableTicks(testCase)
+            % A grid within one decade had one labelled tick; a component
+            % grid after it has its own numbers.
+            app = testCase.launch(irisSubset());
+            app.setModel("SVMDA");
+            app.setGrid(0.3, 1.2, 4);
+            ax = app.Axes.Curve;
+            testCase.verifyEqual(ax.XTick, [2 5 10 20], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["2" "5" "10" "20"]);
+            app.setModel("PLSDA");
+            app.setGrid(1, 3);
+            testCase.verifyEqual(ax.XTick, 1:3);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+        end
+
         function controlsAndKeysCallTheMethods(testCase)
             d = irisSubset();
             roles = repmat("calibration", d.NumSamples, 1);
@@ -696,6 +714,7 @@ classdef AppClassificationTest < matlab.unittest.TestCase
             key(app, 'r');
             testCase.verifyNotEmpty(app.Curve);
             testCase.verifyEqual(string(app.Axes.Curve.XScale), "log");
+            testCase.verifyEqual(app.Axes.Curve.XTick, 10 .^ (-2:3), RelTol=1e-12);
             press(control(app, 'Run'));
             testCase.verifyTrue(startsWith(app.Status, "Already cross-validated"));
             press(control(app, 'UseLowest'));

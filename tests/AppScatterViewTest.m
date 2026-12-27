@@ -2,7 +2,8 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
     %AppScatterViewTest - The shared sample scatter view: 1:1 line, zero line, log axes, cohort labels, click rule
     %   The drawing basics (cohorts, keys, limits, prompts) are covered in
     %   AppExploreTest; this class covers what Model and Classification
-    %   use the view for.
+    %   use the view for, and the rules every app plot shares: ticks of a
+    %   log axis, the corner of a legend, a bias of rounding noise.
 
     methods (Test, TestTags = {'Graphics'})
         function diagonalGivesBothAxesOneRange(testCase)
@@ -86,7 +87,8 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             fig = uifigure(Visible="off");
             testCase.addTeardown(@() delete(fig));
             ax = axes(fig);
-            view = patworks.app.internal.ScatterView(ax, Title="Map", Tag="V", FixedHeader=true);
+            view = patworks.app.internal.ScatterView(ax, Title="Map", Tag="V", FixedHeader=true, ...
+                InfoLines=1, InfoWidth=Inf);
             testCase.addTeardown(@() delete(view));
             view.setPoints([1; 2], [1; 2], ["Calibration"; "Test"]);
             view.setTitle("Predicted vs reference · NumComponents = 4");
@@ -105,6 +107,18 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             testCase.verifyEqual([header.Title, header.Info], ["Curve", "PLS"]);
             delete(header);
             testCase.verifyEmpty(findall(fig, 'Tag', 'CTitle'));
+
+            % By default the info line keeps to one of two plots side by
+            % side (a 1024 px window): two lines of HalfWidth characters.
+            half = patworks.app.internal.ScatterView(axes(fig), Title="Map", Tag="H", FixedHeader=true);
+            testCase.addTeardown(@() delete(half));
+            half.setInfo("Scores 1 vs 3 · 95 % ellipse · T² 5.68 calibration, 6.83 new rows");
+            info = findall(half.Axes, 'Tag', 'HInfo');
+            testCase.verifyEqual(reshape(string(info.String), 1, []), ...
+                ["Scores 1 vs 3 · 95 % ellipse", "T² 5.68 calibration, 6.83 new rows"]);
+            testCase.verifyLessThanOrEqual(max(strlength(string(info.String))), ...
+                patworks.app.internal.TileHeader.HalfWidth);
+            testCase.verifyFalse(half.Header.Shortened);
 
             % InfoLines=2: two blank subtitle lines at the title's size
             % reserve the room once (the title is padded at that size); a
@@ -195,6 +209,79 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.setAxisScale("linear");
             view.setAxisLimits();
             testCase.verifyEqual(string(ax.XLimMode), "auto");
+        end
+
+        function aLogAxisHasReadableTicks(testCase)
+            % MATLAB named one tick only on a log axis of a small tile: no
+            % value could be read. At least two ticks have a label, for the
+            % current limits, also after a zoom; a linear axis has MATLAB's.
+            [view, ax] = testCase.openView();
+            view.setPoints([1; 10; 100], [0.04; 0.2; 0.5], repmat("Calibration", 3, 1));
+            view.setAxisScale("log");
+            view.setAxisLimits([0.5 200], [0.03 0.6]);
+            testCase.verifyEqual(ax.XTick, [1 10 100], RelTol=1e-12);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+            testCase.verifyEqual(ax.YTick, [0.05 0.1 0.2 0.5], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.YTickLabel), 1, []), ["0.05" "0.1" "0.2" "0.5"]);
+            % A zoom gives the ticks of the new view.
+            ax.XLim = [2 30];
+            drawnow;
+            testCase.verifyEqual(ax.XTick, [2 5 10 20], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["2" "5" "10" "20"]);
+            view.resetView();
+            testCase.verifyEqual(ax.XTick, [1 10 100], RelTol=1e-12);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto", 'The plain numbers do not stay.');
+            view.setAxisScale("linear", "log");
+            testCase.verifyEqual(string({ax.XTickMode, ax.YTickMode}), ["auto" "manual"]);
+            view.setAxisScale("linear");
+            testCase.verifyEqual(string({ax.YTickMode, ax.YTickLabelMode}), ["auto" "auto"]);
+        end
+
+        function theNameOfAPointStaysInsideTheFrame(testCase)
+            % Right of its point; left of a point in the right third.
+            [view, ax] = testCase.openView();
+            view.setPoints([1; 5; 9], [1; 2; 3], repmat("Calibration", 3, 1), ["first"; "second"; "third"]);
+            view.setAxisLimits([0 10], [0 4]);
+            view.highlight(1);
+            label = findall(ax, 'Tag', 'PATworksPointLabel');
+            testCase.verifyEqual(string(label.HorizontalAlignment), "left");
+            testCase.verifyEqual(string(label.String), "  first");
+            view.highlight(3);
+            testCase.verifyEqual(string(label.HorizontalAlignment), "right");
+            testCase.verifyEqual(string(label.String), "third  ");
+            % A zoom that puts the point in the left part turns it back.
+            ax.XLim = [8 14];
+            drawnow;
+            testCase.verifyEqual(string(label.HorizontalAlignment), "left");
+            testCase.verifyEqual(string(label.String), "  third");
+        end
+
+        function aLayoutLegendRunsUnderEveryTile(testCase)
+            % LegendLocation "layout": the south tile of the tiled layout,
+            % two rows when the entries do not fit in one; a selected
+            % sample does not change the rows.
+            fig = uifigure(Visible="off", Position=[50 50 1024 768]);
+            testCase.addTeardown(@() delete(fig));
+            layout = tiledlayout(uipanel(fig, Position=[340 0 684 768]), 1, 2);
+            nexttile(layout);
+            view = patworks.app.internal.ScatterView(nexttile(layout), Title="Model", FixedHeader=true, ...
+                LegendLocation="layout");
+            testCase.addTeardown(@() delete(view));
+            view.setPoints([1; 2], [1; 2], ["A"; "B"]);
+            legends = findall(fig, 'Type', 'legend');
+            testCase.assertNumElements(legends, 1);
+            testCase.verifyEqual(string(legends.Layout.Tile), "south");
+            testCase.verifyEqual(string(legends.Orientation), "horizontal");
+            testCase.verifyEqual(string(legends.NumColumnsMode), "auto");
+            cohorts = ["Versicolor and its cohort, calibration"; "Virginica and its cohort, calibration"; ...
+                "Versicolor and its cohort, test"; "Virginica and its cohort, test"];
+            view.setPoints((1:4).', (1:4).', cohorts);
+            testCase.verifyEqual(string(legends.NumColumnsMode), "manual");
+            columns = legends.NumColumns;
+            testCase.verifyEqual(columns, 3, 'Four entries and room for the selected sample, in two rows.');
+            view.highlight(2);
+            testCase.verifyEqual(legends.NumColumns, columns);
+            testCase.verifyNumElements(legends.String, 5);
         end
 
         function limitLinesStayInView(testCase)
@@ -291,6 +378,51 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             function record(data)
                 picked{end+1} = data;
             end
+        end
+    end
+
+    methods (Test)
+        function logTicksCoverEveryRange(testCase)
+            % Powers of ten (MATLAB's labels); within two decades 1, 2 and 5
+            % times them; within half a decade round steps.
+            logTicks = @patworks.app.internal.logTicks;
+            [ticks, labels] = logTicks([0.5 2000]);
+            testCase.verifyEqual(ticks, [1 10 100 1000], RelTol=1e-12);
+            testCase.verifyEmpty(labels);
+            ticks = logTicks([1e-9 1e6]);
+            testCase.verifyLessThanOrEqual(numel(ticks), 8);
+            testCase.verifyEqual(diff(log10(ticks)), 3 * ones(1, numel(ticks) - 1), AbsTol=1e-9);
+            [ticks, labels] = logTicks([0.03 0.6]);
+            testCase.verifyEqual(ticks, [0.05 0.1 0.2 0.5], RelTol=1e-12);
+            testCase.verifyEqual(labels, ["0.05" "0.1" "0.2" "0.5"]);
+            [ticks, labels] = logTicks([2.1 2.9]);
+            testCase.verifyEqual(ticks, [2.2 2.4 2.6 2.8], RelTol=1e-12);
+            testCase.verifyEqual(labels, ["2.2" "2.4" "2.6" "2.8"]);
+            for limits = [0 1; -1 10; 3 3; 1 Inf; NaN 1].'
+                testCase.verifyEmpty(logTicks(limits.'));
+            end
+            % Always at least two ticks, inside the limits.
+            for low = [0.0012 0.3 1 4.7 930]
+                for ratio = [1.05 1.4 2.2 4 9 11 95 1e4]
+                    limits = [low, low * ratio];
+                    ticks = logTicks(limits);
+                    where = sprintf('%g to %g', limits);
+                    testCase.verifyGreaterThanOrEqual(numel(ticks), 2, where);
+                    testCase.verifyGreaterThanOrEqual(ticks(1), limits(1) * (1 - 1e-8), where);
+                    testCase.verifyLessThanOrEqual(ticks(end), limits(2) * (1 + 1e-8), where);
+                end
+            end
+        end
+
+        function aBiasOfRoundingNoiseIsShownAsZero(testCase)
+            % Relative to the response, so a real small bias is not hidden.
+            shownBias = @patworks.app.internal.shownBias;
+            reference = [4.2; NaN; 18.8];
+            testCase.verifyEqual(shownBias([-2.5e-16; 1.8e-14; 3e-10; -0.02], reference), [0; 0; 3e-10; -0.02]);
+            testCase.verifyEqual(shownBias(3e-16, 1e-12 * reference), 3e-16, ...
+                'A response of small numbers has small biases.');
+            testCase.verifyEqual(shownBias(2.5e-16, zeros(0, 1)), 2.5e-16);
+            testCase.verifyEqual(shownBias(NaN, reference), NaN);
         end
     end
 

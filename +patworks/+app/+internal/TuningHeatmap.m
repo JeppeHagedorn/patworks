@@ -195,9 +195,11 @@ classdef TuningHeatmap < handle
             if isempty(best)
                 set(obj.Best, 'XData', NaN, 'YData', NaN);
             else
-                % At the top of its cell when the cells show their values.
-                lift = 0.3 * ~isempty(obj.Labels);
-                set(obj.Best, 'XData', best(1), 'YData', best(2) + lift);
+                % In the upper left corner of its cell when the cells show
+                % their values: above the value alone, it covered a digit
+                % in a grid of many rows.
+                aside = [-0.35 0.3] * ~isempty(obj.Labels);
+                set(obj.Best, 'XData', best(1) + aside(1), 'YData', best(2) + aside(2));
             end
         end
 

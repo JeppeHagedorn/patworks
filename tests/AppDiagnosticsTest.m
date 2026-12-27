@@ -45,6 +45,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             % The T² axis names this model, never Explore's PCA.
             app.showMap("t2q");
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), "PLS · 4 LV T²");
+            % The prediction axes name the response with its unit.
+            testCase.verifyEqual(string(app.Axes.Predictions.XLabel.String), "Reference " + d.responseLabel(1));
+            testCase.verifyEqual(string(app.Axes.Predictions.YLabel.String), "Predicted " + d.responseLabel(1));
             % Nothing explained before Compute: the lower plot says how.
             app.showDrill("shapley");
             testCase.verifySubstring(string(control(app, 'DrillPrompt').String), "Press Shapley");
@@ -419,7 +422,16 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             [T, limits] = patworks.diagnostics.sampleDiagnostics(robust, d, NJobs=1);
             testCase.verifyEqual(app.Views.Map.X, T.ScoreDistance, AbsTol=1e-12);
             testCase.verifyEqual(app.Views.Map.Y, T.StandardizedResidual, AbsTol=1e-12);
-            testCase.verifySubstring(string(app.Views.Map.InfoString), "bad leverage");
+            % The cutoffs under the title; what the regions mean is in the
+            % tooltip (it does not fit in the tile).
+            testCase.verifySubstring(string(app.Views.Map.InfoString), ...
+                sprintf('distance %.3g', limits.ScoreCutoff));
+            % Each cutoff stays on one line with its name.
+            info = findall(app.Axes.Map, 'Tag', app.Axes.Map.Tag + "Info");
+            testCase.verifyTrue(any(contains(string(info.String), ...
+                sprintf('|residual| %.3g', limits.StandardizedResidualCutoff))));
+            testCase.verifySubstring(string(control(app, 'MapKind').Tooltip), "bad leverage");
+            testCase.verifyTrue(infoFits(app.Views.Map));
             app.showMap("t2q");
             testCase.verifyEqual(string(app.Axes.Map.XLabel.String), ...
                 app.ModelLabel + " T² (squared robust score distance)");
@@ -738,9 +750,10 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 testCase.verifyEqual(string(prompt.Visible), "off", kind + ": " + string(prompt.String));
                 testCase.verifyEqual(drawnLines(app), drawnLines(reference), kind);
             end
-            for kind = ["williams" "t2q" "cooks" "scores"]
+            for kind = ["williams" "t2q" "cooks" "scores" "qresidual" "free"]
                 app.showMap(kind);
                 testCase.verifyEqual(app.Views.Map.Prompt, "", kind);
+                testCase.verifyTrue(infoFits(app.Views.Map), kind + ": " + app.Views.Map.InfoString);
             end
             for each = [app, reference]
                 each.computeImportance();
@@ -934,6 +947,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             main = findall(app.Axes.Drill, 'Tag', 'DrillMain');
             testCase.verifyEqual(main.YData, C.T2Amplitude(7, :), AbsTol=1e-12);
             testCase.verifySubstring(app.Graphics.Header.Info, "versicolor");
+            % The definition of the class score, short under the title and
+            % whole in the tooltip.
+            testCase.verifyTrue(infoFits(app.Views.Predictions), app.Views.Predictions.InfoString);
+            testCase.verifyTrue(infoFits(app.Views.Map), app.Views.Map.InfoString);
+            testCase.verifySubstring(string(control(app, 'PredictionKind').Tooltip), "negative reduced distance");
             % The class score is the negative reduced distance (PredictionGateway).
             info = simca.diagnostics(d.X);
             c = find(string(simca.Classes) == "versicolor");
@@ -1112,9 +1130,11 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Views.Map.Y(T.Training), T.CooksDistance(T.Training), AbsTol=1e-12);
             testCase.verifyEqual(app.Views.Map.Y(~T.Training), zeros(nnz(~T.Training), 1));
             info = string(app.Views.Map.InfoString);
-            testCase.verifySubstring(info, "calibration rows only");
-            testCase.verifySubstring(info, nnz(~T.Training) + " new rows not applicable");
+            testCase.verifySubstring(info, "Calibration rows only");
+            testCase.verifySubstring(info, nnz(~T.Training) + " new rows grey");
             testCase.verifySubstring(info, "|studentized| > 2");
+            testCase.verifySubstring(string(control(app, 'MapKind').Tooltip), ...
+                "not applicable to the " + nnz(~T.Training) + " new rows");
             app.selectSample(testRow(d, 1));
             testCase.verifySubstring(string(control(app, 'SampleText').Text), "Cook's not defined for new rows");
             % Two T² limits: ReducedT2 divides each cohort by its own.
@@ -1583,9 +1603,14 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
                 RelTol=1e-8);
             testCase.verifyLessThan(calLimit, newLimit);
             limitKey = findall(app.Axes.Map, 'Tag', 'PATworksLimitKey');
-            testCase.verifySubstring(string(limitKey.DisplayName), "calibration limit (calibration rows)");
-            testCase.verifySubstring(string(second.DisplayName), "prediction limit (new rows)");
-            testCase.verifySubstring(string(app.Views.Map.InfoString), "Scores 1 vs 3");
+            testCase.verifySubstring(string(limitKey.DisplayName), "(calibration rows)");
+            testCase.verifySubstring(string(second.DisplayName), "(new rows)");
+            info = string(app.Views.Map.InfoString);
+            testCase.verifySubstring(info, "Scores 1 vs 3");
+            testCase.verifySubstring(info, sprintf('T² %.3g calibration, %.3g new rows', calLimit, newLimit));
+            tip = string(control(app, 'MapKind').Tooltip);
+            testCase.verifySubstring(tip, "calibration limit");
+            testCase.verifySubstring(tip, "prediction limit");
             testCase.verifySubstring(string(app.Axes.Map.XLabel.String), "scores 1 (X ");
             % Keys step the pair (X, Y; Shift goes back), skipping the other axis.
             key(app, 'x');
@@ -1734,6 +1759,12 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(ring.YData(:), studentized(5), AbsTol=1e-10);
             testCase.verifyEqual(ring.XData(:), points.XData(find(order == 5)), AbsTol=1e-12); %#ok<FNDSB>
             testCase.verifySubstring(string(app.Graphics.Header.Info), "(i−3/8)/(n+1/4)");
+            % No point on the frame; a line plot after it fills the width.
+            testCase.verifyLessThan(app.Axes.Drill.XLim(1), min(points.XData));
+            testCase.verifyGreaterThan(app.Axes.Drill.XLim(2), max(points.XData));
+            app.showDrill("spectrum");
+            testCase.verifyEqual(string(app.Axes.Drill.XLimitMethod), "tight");
+            app.showDrill("qq");
             testCase.verifyEqual(decisions(app.result()), runScript(app.generateCode(), fitted=fitted, data=d));
             % Regression models with a studentized residual only.
             iris = irisWithTest();
@@ -1775,6 +1806,28 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             first = findall(other.Axes.Map, 'Tag', 'PATworksLimitCurve');
             testCase.verifyTrue(all(isnan(first.XData)), 'KernelPLS has no T² ellipse.');
             testCase.verifySubstring(string(other.Views.Map.InfoString), "no T² ellipse");
+        end
+
+        function lengthScalesHaveReadableTicks(testCase)
+            % The log axis of the ARD length scales has at least two
+            % labelled ticks; the next plot has MATLAB's again.
+            d = patworks.datasets.load("beer");
+            columns = 100:200:700;
+            d = patworks.SpectralData(d.X(:, columns), Axis=d.Axis(columns), Y=d.Y, Samples=d.Samples);
+            cal = d.role("calibration");
+            fitted = fit(patworks.regression.GaussianProcess(ARD=true, Optimize=false, ...
+                LengthScale=[2 3 4 6]), cal, cal.Y(:, 1));
+            app = testCase.launch(fitted, d);
+            app.showDrill("lengthscales");
+            ax = app.Axes.Drill;
+            testCase.verifyEqual(string(ax.YScale), "log");
+            testCase.verifyEqual(ax.YTick, patworks.app.internal.logTicks(ax.YLim), RelTol=1e-12);
+            testCase.verifyGreaterThanOrEqual(numel(ax.YTick), 2);
+            ax.YLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.YTick, [4 6 8], RelTol=1e-12);
+            app.showDrill("spectra");
+            testCase.verifyEqual(string({ax.YScale, ax.YTickMode, ax.YTickLabelMode}), ["linear" "auto" "auto"]);
         end
 
         function rotatedModelsHaveNoVariancePerComponent(testCase)
@@ -2386,6 +2439,8 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(app.Graphics.Legend.String), ...
                 ["Normal (calibration mean, SD)", "Calibration · " + cal.NumSamples, "Test · " + test.NumSamples]);
             testCase.verifyEqual(max(curve.YData), 1 / (s * sqrt(2 * pi)), RelTol=1e-12);
+            % The mean of a least-squares fit is 0, not the 1e-16 of rounding.
+            testCase.verifySubstring(string(app.Graphics.Header.Info), "mean 0, SD");
             % One test reference 1000 units off (a wrong unit, a -999
             % sentinel): the bins stay within 3 calibration ranges, the
             % row is counted in the end bin and named, and the curve still
@@ -2698,6 +2753,13 @@ end
 function meta = axisOf(d)
     % The metadata the window passes with the raw spectra: the axis and its units.
     meta = rmfield(d.metadata(), 'SampleIDs');
+end
+
+function tf = infoFits(view)
+    % The whole info line is drawn, in lines that end inside half a window.
+    info = findall(view.Axes, 'Tag', view.Axes.Tag + "Info");
+    tf = isscalar(info) && ~view.Header.Shortened && ...
+        max(strlength(string(info.String))) <= patworks.app.internal.TileHeader.HalfWidth;
 end
 
 function [d, fitted] = beerPLS()

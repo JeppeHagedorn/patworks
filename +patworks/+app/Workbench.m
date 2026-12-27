@@ -2133,7 +2133,7 @@ function text = modelSummary(ws)
     [~, last] = patworks.internal.unnestModel(ws.Model);
     text = shortName(last);
     if isprop(last, 'NumComponents') && isnumeric(last.NumComponents) && isscalar(last.NumComponents)
-        text = text + " " + last.NumComponents + " LV";
+        text = text + " " + last.NumComponents + " " + componentUnit(last);
     end
     cv = ws.CV;
     if isstruct(cv) && isfield(cv, 'Score') && isnumeric(cv.Score) && isscalar(cv.Score)
@@ -2289,7 +2289,11 @@ function lines = dataDetails(ws)
     end
     ranges = ws.Curation.ExcludedRanges;
     if ~isempty(ranges)
-        lines(end+1) = size(ranges, 1) + " cut: " + strjoin(compose("%g–%g", ranges), ", ");
+        unit = "";
+        if strlength(ws.Original.AxisUnits) > 0
+            unit = " " + ws.Original.AxisUnits;
+        end
+        lines(end+1) = size(ranges, 1) + " cut: " + strjoin(compose("%g–%g", ranges), ", ") + unit;
     end
 end
 
@@ -2317,6 +2321,14 @@ function lines = modelDetails(ws)
     end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         lines(end+1) = "chosen after the test rows were seen";
+    end
+end
+
+function unit = componentUnit(estimator)
+    % What the model counts: the principal components of PCR, else latent variables.
+    unit = "LV";
+    if isa(estimator, 'patworks.regression.PCR')
+        unit = "PC";
     end
 end
 
@@ -2496,7 +2508,7 @@ function html = summaryHtml(ws, table_)
             if ismember(status, ["done" "stale"]) && isstruct(ws.Validation) && isfield(ws.Validation, 'Statistics')
                 statistics = ws.Validation.Statistics;
             end
-            body = body + statisticsHtml(statistics);
+            body = body + statisticsHtml(statistics, responseValues(ws));
         end
         parts(end+1) = heading + body; %#ok<AGROW>
     end
@@ -2524,7 +2536,7 @@ function html = keyFiguresHtml(ws)
     parts = "<b>" + escapeHtml(shortName(last));
     [name, value] = tuningOf(ws, last);
     if name == "NumComponents" && isfinite(value)
-        parts = parts + " · " + sprintf('%g LV', value);
+        parts = parts + " · " + sprintf('%g ', value) + componentUnit(last);
     elseif strlength(name) > 0 && isfinite(value)
         parts = parts + " · " + escapeHtml(name) + " " + sprintf('%g', value);
     end
@@ -2547,7 +2559,17 @@ function html = keyFiguresHtml(ws)
     html = char(html);
 end
 
-function html = statisticsHtml(statistics)
+function values = responseValues(ws)
+    % The reference values of the modelled response ([] for classes).
+    values = [];
+    if ws.Task == "regression" && size(ws.Original.Y, 2) >= ws.Response
+        values = ws.Original.Y(:, ws.Response);
+    end
+end
+
+function html = statisticsHtml(statistics, reference)
+    % The statistics as an HTML table; REFERENCE scales a bias of
+    % rounding noise, which is shown as 0 (shownBias).
     html = "";
     if ~istable(statistics) || height(statistics) == 0
         return
@@ -2565,6 +2587,9 @@ function html = statisticsHtml(statistics)
         cells = strings(1, numel(columns));
         for j = 1:numel(columns)
             value = statistics.(columns(j))(k, :);
+            if columns(j) == "Bias"
+                value = patworks.app.internal.shownBias(value, reference);
+            end
             if isnumeric(value) && isscalar(value)
                 cells(j) = number(value);
             elseif isscalar(string(value))
@@ -2674,7 +2699,8 @@ function drawSummaryPlots(plots, ws)
         end
         xlabel(ax, names(1));
         if all(contains(labels(1:min(2, end)), "RMSE"))
-            ylabel(ax, "RMSE");
+            [~, units] = patworks.app.internal.responseText(ws.Original, ws.Response);
+            ylabel(ax, "RMSE" + units);
         else
             ylabel(ax, "Score");
         end
@@ -2729,8 +2755,9 @@ function drawSummaryPlots(plots, ws)
             handles(end+1) = plot(ax, limits, limits, '-', 'Color', S.ReferenceColor, 'LineWidth', 1);
             labels(end+1) = "1:1";
         end
-        xlabel(ax, "Reference");
-        ylabel(ax, "Predicted");
+        name = patworks.app.internal.responseText(ws.Original, ws.Response);
+        xlabel(ax, "Reference" + name);
+        ylabel(ax, "Predicted" + name);
         legendFor(ax, handles, labels, "northwest");
     else
         text(ax, 0.5, 0.5, 'No regression CV predictions stored', 'Units', 'normalized', ...

@@ -1346,7 +1346,8 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app.showLower("loadings");
             testCase.verifyEqual(string(main.Visible), "off");
             testCase.verifyEqual(lower.Header.Title, "Loadings");
-            testCase.verifyEqual(string(lower.Legend.Location), "northeast");
+            testCase.verifyEqual(string(lower.Legend.Location), ...
+                patworks.plotting.internal.chooseCorner(lower.Axes, BoxSize=[0.3 0.3]));
         end
 
         function theComponentPathDividesQAndT2ByTheirLimitsAtEachCount(testCase)
@@ -1362,6 +1363,8 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app.showLower("lvpath");
             lower = app.Plots.Lower;
             testCase.verifyEqual(lower.Header.Title, "Q and T² by components");
+            % The whole explanation, in two lines of the lower plot.
+            testCase.verifyFalse(lower.Header.Shortened, lower.Header.Info);
             model = fit(patworks.decomposition.PCA(NumComponents=4), cal);
             for confidence = [0.95 0.99]
                 if confidence ~= 0.95
@@ -1389,6 +1392,28 @@ classdef AppExploreTest < matlab.unittest.TestCase
             prompt = findall(lower.Axes, 'Tag', 'PATworksLowerPrompt');
             testCase.verifyEqual(string(prompt.Visible), "on");
             testCase.verifySubstring(string(prompt.String), "nested");
+        end
+
+        function theLowerLegendLeavesTheClearestCorner(testCase)
+            % At a fixed upper right it hid the last value: in every view
+            % the corner chooseCorner finds clearest, also after a zoom.
+            d = patworks.datasets.load("beer");
+            app = testCase.launch(d, NumComponents=4);
+            app.selectSamples(50);
+            lower = app.Plots.Lower;
+            clearest = @(varargin) patworks.plotting.internal.chooseCorner(lower.Axes, BoxSize=[0.3 0.3], varargin{:});
+            for kind = ["lvpath" "qcontrib" "t2contrib" "loadings"]
+                app.showLower(kind);
+                testCase.verifyEqual(string(lower.Legend.Visible), "on", kind);
+                testCase.verifyEqual(string(lower.Legend.Location), clearest(), kind);
+            end
+            % Variance: the cumulative line ends at the top right, and the
+            % first bar fills the lower left corner.
+            app.showLower("variance");
+            testCase.verifyFalse(ismember(string(lower.Legend.Location), ["northeast" "southwest"]));
+            set(lower.Axes, 'XLim', [2.5 4.6], 'YLim', [0 60]);
+            drawnow;
+            testCase.verifyEqual(string(lower.Legend.Location), clearest('Exclude', "southwest"));
         end
 
         function thePathMeetsTheHandComputationForFittedAndGivenModels(testCase)

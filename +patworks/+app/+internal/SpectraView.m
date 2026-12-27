@@ -77,6 +77,9 @@ classdef SpectraView < handle
     %
     %   Options:
     %       Title, XLabel, YLabel - text of the title and the axis labels
+    %       AxisLabel   - the axis label of a view without XLabel (the axis
+    %                     named under the plot below it): the legend takes
+    %                     the unit of the cuts from it
     %       ColorValues - one value per spectrum (viridis), or [] to colour
     %                     by cohort
     %       ColorLimits - [low high] of the colour scale (default: the
@@ -208,6 +211,7 @@ classdef SpectraView < handle
         ColorValues = []
         ColorLimits = []
         DefaultCohort (1,1) string = "Calibration"
+        AxisLabel (1,1) string = ""   % Names the axis of a view without x label
         Groups = {}
         GroupColors = zeros(0, 3)
         GroupMarkers = strings(0, 1)
@@ -239,6 +243,7 @@ classdef SpectraView < handle
                 options.Title (1,1) string = ""
                 options.XLabel (1,1) string = ""
                 options.YLabel (1,1) string = ""
+                options.AxisLabel (1,1) string = ""
                 options.ColorValues {mustBeNumeric, mustBeReal} = []
                 options.ColorLimits {mustBeNumeric, mustBeReal} = []
                 options.ReverseX {mustBeScalarOrEmpty} = []
@@ -252,6 +257,7 @@ classdef SpectraView < handle
             obj.LineBudget = options.LineBudget;
             obj.NumAtypical = options.NumAtypical;
             obj.DefaultCohort = options.Cohort;
+            obj.AxisLabel = options.AxisLabel;
 
             if isa(parent, 'matlab.graphics.layout.TiledChartLayout')
                 layout = parent;
@@ -1320,7 +1326,11 @@ classdef SpectraView < handle
                 setName(obj.Keys.Cuts(1), sprintf('Cuts · %d ranges', size(ranges, 1)));
                 keys = [keys, obj.Keys.Cuts(1)];
             else
-                unit = axisUnit(strjoin(string(obj.Axes.XLabel.String), " "));
+                label = strjoin(string(obj.Axes.XLabel.String), " ");
+                if strlength(label) == 0
+                    label = obj.AxisLabel;
+                end
+                unit = axisUnit(label);
                 for k = 1:size(ranges, 1)
                     setName(obj.Keys.Cuts(k), "Cut · " + numberText(ranges(k, 1)) + "–" + ...
                         numberText(ranges(k, 2)) + unit);

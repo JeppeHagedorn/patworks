@@ -134,6 +134,10 @@ classdef AppCompareTest < matlab.unittest.TestCase
             matrix.setGrid("PCR", 1, 2);
             matrix.runCrossValidation();
             matrix.selectCandidate(2, "PCR");
+            board = matrix.Leaderboard;
+            unit = repmat(" LV", height(board), 1);
+            unit(board.Model == "PCR") = " PC";   % the components of a PCA
+            testCase.verifyEqual(string(control(matrix, 'Leaderboard').Data(:, 4)), board.NumComponents + unit);
             code = matrix.generateCode();
             testCase.verifySubstring(code, "Metadata=context");
             testCase.verifySubstring(code, "y = ycal(:);");
@@ -352,6 +356,32 @@ classdef AppCompareTest < matlab.unittest.TestCase
             testCase.verifyEmpty(r.Recipe);
             ws = accept(setRecipe(ws, r.Recipe), "Model", r);
             testCase.verifyEqual(ws.status("model"), "done");
+        end
+
+        function aLogGridAfterALinearOneHasReadableTicks(testCase)
+            % The curve axes keep the values of a component grid as ticks:
+            % another model's log grid gets ticks of its own.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y, Estimators="PLS");
+            app.setGrid("PLS", 1, 5);
+            ax = app.Axes.Curves;
+            testCase.verifyEqual(ax.XTick, 1:5);
+            app.setEstimators("LSSVM");
+            testCase.verifyEqual(string(ax.XScale), "log");
+            [ticks, labels] = patworks.app.internal.logTicks(ax.XLim);
+            testCase.verifyEqual(ax.XTick, ticks, RelTol=1e-12);
+            testCase.verifyGreaterThanOrEqual(numel(ticks), 2);
+            if isempty(labels)
+                testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+            end
+            % A zoom within one decade: the ticks of the view.
+            ax.XLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.XTick, [4 6 8], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["4" "6" "8"]);
+            app.setEstimators("PLS");
+            testCase.verifyEqual(ax.XTick, 1:5);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
         end
 
         function controlsAndKeysCallTheMethods(testCase)

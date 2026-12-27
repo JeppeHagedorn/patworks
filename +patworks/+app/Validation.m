@@ -2951,7 +2951,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 Title="Absolute error: baseline vs this model", ...
                 XLabel="|Baseline − reference|" + unitsText(obj.Units), ...
                 YLabel="|This model − reference|" + unitsText(obj.Units), Tag="ComparePlot", MaxLabels=1, ...
-                FixedHeader=true);   % the title names the baseline or the held model
+                FixedHeader=true, InfoLines=1, InfoWidth=patworks.app.internal.TileHeader.FullWidth);
+                % FixedHeader: the title names the baseline or the held model
             obj.Views.Compare.setDiagonal(true, "Equal error");
             obj.UI.Comparison = uitable(panel, 'Tag', 'ComparisonTable', 'RowName', {}, ...
                 'FontSize', T.HeaderFontSize, 'ColumnSortable', false);
@@ -2976,7 +2977,8 @@ classdef Validation < patworks.app.internal.AppWindow
                 Title="Class scores", Tag="ModelPlot", MaxLabels=1, FixedHeader=true, ...
                 LegendLocation="corner");
             obj.Axes.Confusion = confusionAxes(nexttile(layout, 2), "ConfusionPlot");
-            obj.Headers.Confusion = patworks.app.internal.TileHeader(obj.Axes.Confusion, Tag="ConfusionPlot");
+            obj.Headers.Confusion = patworks.app.internal.TileHeader(obj.Axes.Confusion, Tag="ConfusionPlot", ...
+                InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
             obj.own(obj.Headers.Confusion);
             middle = uigridlayout(panel, [1 3], 'ColumnWidth', {'1x', 'fit', 200}, common{:});
             obj.UI.StatisticsTitle = uilabel(middle, 'Text', ...
@@ -3004,7 +3006,8 @@ classdef Validation < patworks.app.internal.AppWindow
             obj.Axes.CompareBaseline = confusionAxes(nexttile(layout, 1), "CompareBaseline");
             obj.Axes.CompareCandidate = confusionAxes(nexttile(layout, 2), "CompareCandidate");
             for name = ["CompareBaseline", "CompareCandidate"]
-                obj.Headers.(name) = patworks.app.internal.TileHeader(obj.Axes.(name), Tag=name);
+                obj.Headers.(name) = patworks.app.internal.TileHeader(obj.Axes.(name), Tag=name, ...
+                    InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.HalfWidth);
                 obj.own(obj.Headers.(name));
             end
             % McNemar's test under the plots: a label, never the tiles' titles.
@@ -3041,8 +3044,9 @@ classdef Validation < patworks.app.internal.AppWindow
             measure(names == "Calibration (fit)") = "RMSEC";
             measure(names == "Calibration (CV)") = "RMSECV";
             ratioLabel = replace(measure, "RMSE", "RPD");
+            bias = patworks.app.internal.shownBias(stats.Bias, obj.YRef);
             cells = [cellstr(shown), cellstr(measure), num2cell(stats.N), ...
-                cellstr(compose("%.4g", [stats.RMSE, stats.Bias, stats.SEP, stats.R2, stats.Slope, ...
+                cellstr(compose("%.4g", [stats.RMSE, bias, stats.SEP, stats.R2, stats.Slope, ...
                 stats.Intercept, stats.Syx, stats.ReferenceSD])), ...
                 cellstr(ratioLabel + " " + compose("%.4g", stats.RPD))];
             set(obj.UI.Statistics, 'Data', cells, 'ColumnName', ...
@@ -3405,10 +3409,9 @@ classdef Validation < patworks.app.internal.AppWindow
         end
 
         function text = modelViewNote(obj)
-            text = "Fitted model on every row (calibration rows fitted, not cross-validated)";
+            text = "Fitted model, every row · calibration rows not cross-validated";
             if any(~obj.IsCal)
-                text = "Fitted model on every row · " + strjoin(lower(obj.Cohorts), "/") + ...
-                    " rows by their own marker";
+                text = "Fitted model, every row · " + strjoin(lower(obj.Cohorts), "/") + " by marker";
             end
         end
 
@@ -3534,6 +3537,7 @@ classdef Validation < patworks.app.internal.AppWindow
                     names = {'Pairs', 'RMSE_A', 'RMSE_B', 'DeltaRMSE', 'MAE_A', 'MAE_B', 'DeltaMAE', ...
                         'Bias_A', 'Bias_B', 'DeltaBias'};
                     values = s{1, names};
+                    values(8:10) = patworks.app.internal.shownBias(values(8:10), y);
                     cells = [num2cell(s.Pairs(1)), cellstr(compose("%.4g", values(2:end)))];
                     word = char(extractBefore(base.Word + " ", " "));   % "baseline" or "held"
                     set(obj.UI.Comparison, 'Data', cells, 'ColumnName', ...

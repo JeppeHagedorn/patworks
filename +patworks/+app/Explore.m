@@ -252,7 +252,7 @@ classdef Explore < patworks.app.internal.AppWindow
         % window's plots are about 250 and 242 px wide there, 230 px on
         % Windows when the y ticks are long (scores of a derivative, in
         % full: no exponent).
-        InfoWidth = 36
+        InfoWidth = patworks.app.internal.TileHeader.HalfWidth
         InfoLines = 3
     end
 
@@ -1875,6 +1875,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if sampleView
                 set([lower.Lines, lower.Zero, lower.Bars, lower.Cumulative], 'Visible', 'off');
                 obj.drawSampleView(state);
+                placeLowerLegend(lower.Legend, lower.Axes, lower.Bars);
                 return
             end
             pca = obj.latentEntry(state);
@@ -1948,6 +1949,7 @@ classdef Explore < patworks.app.internal.AppWindow
             if loadingsShown
                 ax.XTickMode = 'auto';
             end
+            placeLowerLegend(lower.Legend, ax, lower.Bars);
         end
 
         function drawSampleView(obj, state)
@@ -2760,7 +2762,8 @@ function lower = buildLower(ax)
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     % Title and info line as TileHeader text (tags LowerViewTitle and
     % LowerViewInfo): they change with the view and the method.
-    header = patworks.app.internal.TileHeader(ax, Title="Loadings", Tag="LowerView");
+    header = patworks.app.internal.TileHeader(ax, Title="Loadings", Tag="LowerView", ...
+        InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.FullWidth);
     ax.Tag = 'LowerPlot';
     tab10 = patworks.plotting.internal.colorMap('tab10');
     quiet = {'HitTest', 'off', 'PickableParts', 'none'};
@@ -2793,10 +2796,27 @@ function lower = buildLower(ax)
         'FontName', S.FontName, 'Visible', 'off', 'Tag', 'PATworksLowerPrompt', quiet{:});
     legendHandle = legend(ax, lines, 'Location', 'northeast', 'AutoUpdate', 'off', ...
         'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Interpreter', 'none');
+    % A zoom or pan moves it to the corner the view leaves clearest.
+    ax.XAxis.LimitsChangedFcn = @(~, ~) placeLowerLegend(legendHandle, ax, bars);
+    ax.YAxis.LimitsChangedFcn = @(~, ~) placeLowerLegend(legendHandle, ax, bars);
     lower = struct('Axes', ax, 'Lines', lines, 'Zero', zero, 'Bars', bars, ...
         'Cumulative', cumulative, 'Legend', legendHandle, 'Header', header, 'Band', band, ...
         'Contribution', contribution, 'PathQ', pathQ, 'PathT2', pathT2, 'PathLimit', pathLimit, ...
         'Prompt', prompt);
+end
+
+function placeLowerLegend(lgd, ax, bars)
+    % The lower plot's legend in the corner its lines or bars leave
+    % clearest (at a fixed upper right it hid the last bar, or the last
+    % count of the component path). Nothing while a prompt hides it.
+    if ~isgraphics(lgd) || ~isgraphics(ax) || ~strcmp(lgd.Visible, 'on')
+        return
+    end
+    exclude = strings(1, 0);
+    if isgraphics(bars) && strcmp(bars.Visible, 'on')
+        exclude = "southwest";   % the first and largest bar
+    end
+    patworks.app.internal.placeLegend(lgd, ax, [0.3 0.3], exclude);
 end
 
 function refill(cache, fields, keyField, valueField)

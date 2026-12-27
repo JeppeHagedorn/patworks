@@ -507,6 +507,27 @@ classdef AppModelTest < matlab.unittest.TestCase
             app.resetView();
         end
 
+        function aNarrowLogGridHasReadableTicks(testCase)
+            % A grid within one decade had one labelled tick; now 1, 2 and
+            % 5 times the powers, also after a zoom; a component grid has
+            % its own numbers again.
+            [X, ~, y] = exampleData();
+            app = testCase.launch(X, y);
+            app.setModel("LSSVM");
+            app.setGrid(0.3, 1.2, 4);
+            ax = app.Axes.Curve;
+            testCase.verifyEqual(string(ax.XScale), "log");
+            testCase.verifyEqual(ax.XTick, [2 5 10 20], RelTol=1e-12);
+            testCase.verifyEqual(reshape(string(ax.XTickLabel), 1, []), ["2" "5" "10" "20"]);
+            ax.XLim = [3 9];
+            drawnow;
+            testCase.verifyEqual(ax.XTick, [4 6 8], RelTol=1e-12);
+            app.setModel("PLS");
+            app.setGrid(1, 4);
+            testCase.verifyEqual(ax.XTick, 1:4);
+            testCase.verifyEqual(string(ax.XTickLabelMode), "auto");
+        end
+
         function controlsAndKeysCallTheMethods(testCase)
             [data, ~] = beer();
             app = testCase.launch(data);
@@ -622,7 +643,8 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(app.Suggestions.VanDerVoet));
             testCase.verifySubstring(app.Suggestions.Note, "partition");
             testCase.verifySubstring(string(control(app, 'SuggestionTextVanDerVoet').Text), "partition");
-            testCase.verifySubstring(app.Views.Predicted.InfoString, "fitted (not cross-validated)");
+            testCase.verifySubstring(app.Views.Predicted.InfoString, "Calibration: fitted, not CV");
+            testCase.verifyFalse(app.Views.Predicted.Header.Shortened);
 
             % The statistics give the pooled error of the held-out
             % predictions, as the curve, and no longer ask for a run.
@@ -827,8 +849,9 @@ classdef AppModelTest < matlab.unittest.TestCase
             testCase.verifyEqual([s.Lowest, s.Lowest2], [curve.Gamma(best), curve.KernelScale(best)]);
             testCase.verifyTrue(isnan(s.VanDerVoet));
             lowest = control(app, 'LowestCell');
-            % At the top of its cell: the cells show their values.
-            testCase.verifyEqual([lowest.XData, lowest.YData], [mod(best - 1, 3) + 1, ceil(best / 3) + 0.3]);
+            % In the upper left corner of its cell: the cells show their values.
+            testCase.verifyEqual([lowest.XData, lowest.YData], ...
+                [mod(best - 1, 3) + 1 - 0.35, ceil(best / 3) + 0.3], AbsTol=1e-12);
 
             % A click on a cell chooses it; a drag (a pan) does not.
             app.Heatmap.simulateClick([3.2 0.9]);

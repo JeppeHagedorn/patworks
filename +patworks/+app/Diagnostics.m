@@ -384,7 +384,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
         UI = struct()
         Form = []
         Side = struct('Handle', {}, 'Height', {}, 'Shown', {})   % Sidebar rows in order (layoutSidebar)
-        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'DrillBase', "", 'Table', "")
+        Drawn = struct('Map', "", 'Predictions', "", 'Drill', "", 'DrillBase', "", 'Table', "", ...
+            'MapNote', "", 'ScoreNote', "")   % Notes: what the info lines have no room for (tooltips)
         Bundled (1,1) logical = false
         StepNames = strings(1, 0)             % StepNames= (one per Pipeline step), or none
     end
@@ -1585,6 +1586,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.drawPredictions();
             obj.phase("predictions");
             obj.drawDrill();
+            obj.syncPlotTips();
             obj.phase("lower plot");
             obj.drawTable();
             obj.phase("table");
@@ -3879,7 +3881,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.addSide(T.heading(side, 'Sample (flag: a proposal, never applied)'), heading);
             obj.UI.SampleText = uilabel(side, 'Text', 'No sample selected', 'WordWrap', 'on', ...
                 'FontColor', T.MutedText, 'Tag', 'SampleText', 'VerticalAlignment', 'top');
-            obj.addSide(obj.UI.SampleText, 4 * 16);
+            obj.addSide(obj.UI.SampleText, 5 * 16);   % five lines: a flagged sample and its reason
             flagRow = uigridlayout(side, [1 3], 'ColumnWidth', {'1x', 48, 60}, plain{:});
             obj.addSide(flagRow, row);
             obj.UI.Reason = uieditfield(flagRow, 'text', 'Tag', 'Reason', 'Value', '', ...
@@ -3895,7 +3897,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             obj.UI.FlagList = uilistbox(side, 'Tag', 'FlagList', 'Items', {}, ...
                 'Tooltip', 'The flagged samples and their reasons (result(app).Flags)', ...
                 'ValueChangedFcn', @(source, ~) obj.guarded(@() obj.onFlagListPicked(source.Value)));
-            obj.addSide(obj.UI.FlagList, 5 * row);
+            obj.addSide(obj.UI.FlagList, 5 * row - 16);
             obj.layoutSidebar();
 
             obj.buildPlots();
@@ -3983,6 +3985,9 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % MATLAB from the data ("corner"). MATLAB's "best" was placed
             % by the browser while the hidden window got its size: the
             % same window showed it in another corner after a resize.
+            % The info lines keep to their own plot (ScatterView's default:
+            % two lines of at most TileHeader.HalfWidth characters); what
+            % does not fit is in the tooltip of the plot's drop-down.
             obj.Views.Map = patworks.app.internal.ScatterView(nexttile(layout, 1), Title="Sample map", ...
                 Tag="MapPlot", MaxLabels=1, FixedHeader=true, LegendLocation="corner");
             obj.Views.Predictions = patworks.app.internal.ScatterView(nexttile(layout, 2), ...
@@ -4030,10 +4035,6 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             end
             obj.layoutSidebar();
             setValue(obj.UI.Map, obj.MapKind);
-            obj.UI.Map.Tooltip = char("Upper left: " + obj.MapLabels(obj.MapKinds == obj.MapKind) + ...
-                " (a map this model lacks says why)");
-            obj.UI.Drill.Tooltip = char("Lower plot: " + obj.DrillLabels(obj.DrillKinds == obj.DrillKind) + ...
-                " (← →)");
             componentOn = ismember(obj.DrillKind, obj.ComponentDrills);
             drillRow = obj.UI.Drill.Parent;
             if componentOn ~= isequal(drillRow.ColumnWidth{3}, 52)
@@ -4241,6 +4242,27 @@ classdef Diagnostics < patworks.app.internal.AppWindow
 
         % ---- drawing ------------------------------------------------------
 
+        function syncPlotTips(obj)
+            % The drop-down of each plot says what is drawn, with the whole
+            % text its info line has no room for.
+            tip = "Upper left: " + obj.MapLabels(obj.MapKinds == obj.MapKind) + ...
+                " (a map this model lacks says why)";
+            if obj.Drawn.MapNote ~= "" && obj.Drawn.Map ~= ""
+                tip = tip + newline + obj.Drawn.MapNote;
+            end
+            setTip(obj.UI.Map, tip);
+            tip = "Upper right: predicted against reference, or the residuals";
+            if obj.Drawn.ScoreNote ~= ""
+                tip = "Upper right: " + obj.Drawn.ScoreNote;
+            end
+            setTip(obj.UI.Predictions, tip);
+            tip = "Lower plot: " + obj.DrillLabels(obj.DrillKinds == obj.DrillKind) + " (← →)";
+            if obj.Graphics.Header.Shortened
+                tip = tip + newline + obj.Graphics.Header.Info;
+            end
+            setTip(obj.UI.Drill, tip);
+        end
+
         function drawMap(obj)
             view = obj.Views.Map;
             kind = obj.MapKind;
@@ -4290,6 +4312,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 view.setInfo(labels(3));
                 view.resetView();
                 obj.Drawn.Map = key;
+                obj.Drawn.MapNote = limits.Note;
+                if limits.Note == "" && view.Header.Shortened
+                    obj.Drawn.MapNote = labels(3);
+                end
                 clear cleanup
             end
             obj.highlightIn(view, obj.Drawn.MapRows);
@@ -4301,7 +4327,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             rows = (1:n).';
             aids = struct('X', NaN, 'Y', NaN, 'Name', "", 'CurveX', [], 'CurveY', [], 'CurveName', "", ...
                 'Curve2X', [], 'Curve2Y', [], 'Curve2Name', "", ...
-                'Zero', false, 'ZeroWhich', "y", 'Colors', [], 'KeyNames', strings(0, 1), 'KeyColors', zeros(0, 3));
+                'Zero', false, 'ZeroWhich', "y", 'Colors', [], 'KeyNames', strings(0, 1), 'KeyColors', zeros(0, 3), ...
+                'Note', "");
             T = obj.View.Table;
             L = obj.View.Limits;
             label = obj.modelLabel();
@@ -4341,7 +4368,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     % values go to the info line (a long legend entry ran
                     % into the next tile's legend).
                     aids.Name = sprintf('%g %% limits', 100 * L.Confidence);
-                    limitText = string(sprintf('%g %% limits · T² %.3g calibration', 100 * L.Confidence, calLimit));
+                    limitText = string(sprintf('T² %.3g calibration', calLimit));
                     if isfinite(newLimit) && abs(newLimit - calLimit) > 1e-9 * max(abs(calLimit), realmin)
                         top = max([y; L.QCritical; 0]) * 1.05;
                         aids.CurveX = [newLimit newLimit];
@@ -4349,15 +4376,15 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         aids.CurveName = aids.Name;
                         limitText = limitText + sprintf(', %.3g new rows', newLimit);
                     end
-                    % Short enough for a tile of a 1024 px window.
-                    limitText = limitText + sprintf(' · Q %.3g', L.QCritical);
+                    % Two lines of a tile of a 1024 px window.
+                    limitText = limitText + sprintf(' · Q %.3g (%g %%)', L.QCritical, 100 * L.Confidence);
                     labels = [label + " T²", label + " Q", limitText];
                     if obj.triageKind() == "robustpls"
                         labels = [label + " T² (squared robust score distance)", ...
                             label + " Q (squared orthogonal distance)", ...
-                            "Robust distances of RSIMPLS (Hubert & Vanden Branden 2003) and their cutoffs"];
+                            "RSIMPLS distances and their cutoffs · Hubert & Vanden Branden 2003"];
                     elseif obj.triageKind() == "plsda"
-                        labels(3) = "PLS-DA · " + limitText;
+                        labels(3) = limitText + " · PLS-DA";
                     end
                 case "cooks"
                     % Cook's distance is a deletion statistic of the
@@ -4372,15 +4399,19 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     y(missing) = 0;
                     aids.Y = L.CooksDCutoff;
                     aids.Name = "4/N";
-                    info = "Cook's distance: calibration rows only";
+                    info = "Calibration rows only";
                     newRows = nnz(missing & ~T.Training);
                     undefined = nnz(missing & T.Training);
                     if newRows > 0
-                        info = info + " · " + newRows + " new rows not applicable (grey; triaged on " + ...
-                            "prediction-form |studentized| > 2)";
+                        info = info + " · " + newRows + " new rows grey (triage: |studentized| > 2)";
+                        aids.Note = "Cook's distance is a statistic of the calibration rows. It is not " + ...
+                            "applicable to the " + newRows + " new rows (grey): they are triaged on the " + ...
+                            "prediction-form |studentized| > 2.";
                     end
                     if undefined > 0
                         info = info + " · undefined for " + undefined + " calibration row(s) (grey)";
+                        aids.Note = strip(aids.Note + " Cook's distance is undefined for " + undefined + ...
+                            " calibration row(s) (grey).");
                     end
                     if any(missing)
                         accent = patworks.app.internal.AppTheme.Accent;
@@ -4409,8 +4440,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                             names = names + compose(" (X %.1f %%)", variance.X(pair).');
                         end
                         [aids, info] = obj.scoreEllipses(scores(obj.IsCal, pair), pair, aids);
-                        labels = [names, "Scores " + pair(1) + " vs " + pair(2) + ...
-                            " of the fitted object (transform); " + info];
+                        labels = [names, "Scores " + pair(1) + " vs " + pair(2) + " · " + info];
                     else
                         x = rows;
                         y = scores(:, 1);
@@ -4426,8 +4456,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     aids.Y = 1;
                     aids.Name = "Class limits (" + obj.Final.Rule + " rule)";
                     labels = ["T² / T²lim of " + obj.Classes(c), "Q / Qlim of " + obj.Classes(c), ...
-                        sprintf('SIMCA class model %s: %d components · T²lim %.3g · Qlim %.3g', ...
-                        obj.Classes(c), obj.Final.ClassModels{c}.NumComponents, info.T2Limits(c), info.QLimits(c))];
+                        sprintf('%d components · T²lim %.3g · Qlim %.3g', ...
+                        obj.Final.ClassModels{c}.NumComponents, info.T2Limits(c), info.QLimits(c))];
                     [aids.Colors, aids.KeyNames, aids.KeyColors] = obj.classColors(c);
                 case "alphas"
                     [values, support, text] = obj.dualCoefficients();
@@ -4460,7 +4490,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     aids.Name = sprintf('%g %% Q limit', 100 * L.Confidence);
                     aids.Zero = true;
                     aids.ZeroWhich = "x";
-                    info = string(sprintf('Q against the y residual · Q limit %.3g', L.QCritical));
+                    info = string(sprintf('Q limit %.3g', L.QCritical));
                     if numel(rows) < n
                         info = info + " · " + (n - numel(rows)) + " row(s) without a reference left out";
                     end
@@ -4475,14 +4505,22 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     end
                     x = xAll(rows);
                     y = yAll(rows);
-                    info = names(2) + " against " + names(1);
+                    % The axes name both columns: the info line says what
+                    % they do not.
+                    info = "";
                     if numel(rows) < n
-                        info = info + " · " + (n - numel(rows)) + " row(s) without a value left out";
+                        info = (n - numel(rows)) + " row(s) without a value left out";
                     end
                     if names(3) ~= "cohort"
                         values = obj.diagnosticValues(names(3));
                         [aids.Colors, aids.KeyNames, aids.KeyColors] = valueColors(values(rows), names(3));
-                        info = info + " · coloured by " + names(3) + " (viridis, low to high)";
+                        if info ~= ""
+                            info = info + " · ";
+                        end
+                        info = info + "coloured by " + names(3);
+                    end
+                    if info == ""
+                        info = names(2) + " against " + names(1);
                     end
                     labels = [names(1), names(2), info];
                 otherwise   % neighbors
@@ -4529,9 +4567,10 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                 curve = (center.' + vectors * (sqrt(limit * max(variances, 0)) .* circle)).';
                 aids.CurveX = curve(:, 1);
                 aids.CurveY = curve(:, 2);
-                aids.CurveName = sprintf('Robust %g %% score-distance cutoff (every row)', level);
-                info = string(sprintf(['robust ellipse: robust centre and covariance of the pair, ' ...
-                    'cutoff χ²(%g %%; 2) = %.3g (Hubert & Vanden Branden 2003)'], level, limit));
+                aids.CurveName = sprintf('Robust %g %% cutoff (every row)', level);
+                info = string(sprintf('robust %g %% ellipse · χ² %.3g · Hubert & Vanden Branden', level, limit));
+                aids.Note = string(sprintf(['Robust ellipse: robust centre and covariance of the pair, ' ...
+                    'score-distance cutoff χ²(%g %%; 2) = %.3g (Hubert & Vanden Branden 2003)'], level, limit));
                 aids.Zero = true;
                 return
             end
@@ -4553,15 +4592,17 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             curve = ellipse(calLimit);
             aids.CurveX = curve(:, 1);
             aids.CurveY = curve(:, 2);
-            aids.CurveName = sprintf('T² %g %% calibration limit (calibration rows)', level);
-            info = string(sprintf('ellipses: 2-component T² %g %%, calibration limit %.3g for calibration rows', ...
-                level, calLimit));
+            aids.CurveName = sprintf('T² %g %% (calibration rows)', level);
+            info = string(sprintf('%g %% ellipse · T² %.3g calibration', level, calLimit));
+            aids.Note = string(sprintf(['Ellipse of the 2-component T² around the calibration scores: ' ...
+                '%g %% calibration limit %.3g for the calibration rows'], level, calLimit));
             if any(~obj.IsCal) && isfinite(newLimit)
                 curve = ellipse(newLimit);
                 aids.Curve2X = curve(:, 1);
                 aids.Curve2Y = curve(:, 2);
-                aids.Curve2Name = sprintf('T² %g %% prediction limit (new rows)', level);
-                info = info + string(sprintf(', prediction limit %.3g for new rows', newLimit));
+                aids.Curve2Name = sprintf('T² %g %% (new rows)', level);
+                info = info + sprintf(', %.3g new rows', newLimit);
+                aids.Note = aids.Note + sprintf(', prediction limit %.3g for new rows', newLimit);
             end
             aids.Zero = true;
         end
@@ -4580,8 +4621,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             aids.Y = cut;
             aids.CurveX = [0 top];
             aids.CurveY = [-cut -cut];
-            aids.CurveName = sprintf('%g %% cutoffs: score distance %.3g, |standardized residual| %.3g', ...
-                100 * L.Confidence, L.ScoreCutoff, cut);
+            aids.CurveName = sprintf('%g %% cutoffs', 100 * L.Confidence);
             aids.Zero = true;
             [names, ~, code] = unique(string(T.Archetype), 'stable');
             palette = [0.6 0.63 0.68; 0.3059 0.4745 0.6549; 0.9490 0.5569 0.1686; ...
@@ -4599,10 +4639,11 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             aids.KeyNames(isKnown) = shown(at(isKnown));
             aids.KeyColors = colors;
             labels = [obj.modelLabel() + " robust score distance", "Standardized residual", ...
-                "Robust outlier map (Hubert & Vanden Branden 2003): regular · vertical outliers " + ...
+                string(sprintf('Cutoffs: distance %.3g · |residual| %.3g', L.ScoreCutoff, cut))];
+            aids.Note = "Robust outlier map (Hubert & Vanden Branden 2003): regular · vertical outliers " + ...
                 "(|residual| above, score distance below) · good leverage (score distance above, " + ...
                 "residual and orthogonal distance below) · bad leverage (both above) · orthogonal " + ...
-                "outliers (orthogonal distance above, residual below)"];
+                "outliers (orthogonal distance above, residual below)";
         end
 
         function [values, support, text] = dualCoefficients(obj)
@@ -4652,20 +4693,21 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     predicted(obj.IsCal) = obj.CVResult.OutOfFoldPredictions(:, min(end, obj.OutputColumn));
                     info = "Calibration: cross-validated";
                 end
+                [name, units] = patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
                 if obj.PredictionKind == "predicted"
                     x = T.Reference;
                     y = predicted;
-                    xLabel = "Reference";
-                    yLabel = "Predicted";
+                    xLabel = "Reference" + name;
+                    yLabel = "Predicted" + name;
                     return
                 end
                 y = T.Reference - predicted;
-                yLabel = "Reference − predicted";
+                yLabel = "Reference − predicted" + units;
             end
             switch obj.ResidualAxis
                 case "reference"
                     x = T.Reference;
-                    xLabel = "Reference";
+                    xLabel = "Reference" + patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
                 case "row"
                     x = (1:n).';
                     xLabel = "Row of the data";
@@ -4685,7 +4727,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ClassLabel=obj.classLiteralValue(c));
                 scores = obj.cached(name, @() predict(gateway, obj.Data.X));
                 label = "Score of " + obj.Classes(c);
-                info = gateway.ScoreDefinition;
+                info = scoreText(obj.Final, gateway.ScoreDefinition);
+                obj.Drawn.ScoreNote = gateway.ScoreDefinition;
             else
                 scores = nan(numel(obj.IsCal), 1);
                 label = "Score of " + obj.Classes(c);
@@ -4818,6 +4861,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             % token size, font and placement, a legend the browser laid
             % out anew each time.
             set(ax, 'XLimMode', 'auto', 'YLimMode', 'auto');
+            patworks.app.internal.placeLogTicks(ax);
             if isempty(shown)
                 g.Legend.Visible = 'off';
             else
@@ -4980,6 +5024,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         at = find(inner.Rows == row, 1);
                         set(g.Ring, 'XData', tNew(at), 'YData', uNew(at), 'DisplayName', char(obj.Keys.label(row)));
                     end
+                    ax.XLimitMethod = 'padded';   % points, as in the Q-Q plot
                     ax.XLabel.String = "t" + a + " (X score)";
                     ax.YLabel.String = "u" + a + " (y score, " + mode + ")";
                     info = "Inner relation of component " + a + " (patworks.diagnostics.plsInnerRelations, " + ...
@@ -5005,6 +5050,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                         end
                         set(g.Ring, 'XData', theoretical(at), 'YData', ordered(at), 'DisplayName', char(name));
                     end
+                    ax.XLimitMethod = 'padded';   % points: none on the frame (clearDrill: tight)
                     ax.XLabel.String = "Standard normal quantile";
                     ax.YLabel.String = "Studentized residual e/(s√(1−h))";
                     info = sprintf(['%s · studentized residuals of the %d calibration rows against normal ' ...
@@ -5116,7 +5162,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     ax.XLabel.String = "Residual (reference − predicted)";
                     ax.YLabel.String = "Density";
                     info = string(sprintf(['%s · fitted residuals of the %d calibration rows: mean %.3g, ' ...
-                        'SD %.3g (N−1); %d bins of width %.3g'], label, numel(calibration), m, sd, ...
+                        'SD %.3g (N−1); %d bins of width %.3g'], label, numel(calibration), ...
+                        patworks.app.internal.shownBias(m, double(T.Reference)), sd, ...
                         numel(edges) - 1, edges(2) - edges(1)));
                     if beyond > 0
                         info = info + "; " + beyond + " other row(s) beyond 3 calibration ranges " + ...
@@ -5626,6 +5673,27 @@ function tip = whyOff(reason, tip)
     end
 end
 
+function setTip(control, tip)
+    if ~strcmp(string(control.Tooltip), tip)
+        control.Tooltip = char(tip);
+    end
+end
+
+function text = scoreText(final, definition)
+    % What a class score is, for the info line of half a window; the
+    % other classifiers' DEFINITION (PredictionGateway) is short enough.
+    text = definition;
+    if isa(final, 'patworks.classification.SIMCA')
+        text = "−√((Q/Qlim)² + (T²/T²lim)²) · not a probability";
+    elseif isa(final, 'patworks.classification.KNN')
+        text = "Weighted vote share of neighbours · not a calibrated probability";
+    elseif isa(final, 'patworks.classification.PLSDA') && numel(final.Classes) == 2
+        text = "Margin: positive favours the class · not a probability";
+    elseif isa(final, 'patworks.classification.PLSDA')
+        text = "−(distance to the class centroid) · not a probability";
+    end
+end
+
 function setValue(control, value)
     value = char(value);
     if ~strcmp(control.Value, value) && any(strcmp(control.ItemsData, value))
@@ -5650,7 +5718,8 @@ function g = buildDrill(ax, resetFcn)
     ax.Tag = 'DrillPlot';
     % Title and info line as text the tiled layout does not measure
     % (TileHeader), so changing them never changes the layout.
-    g.Header = patworks.app.internal.TileHeader(ax, Title="Lower plot", Tag="DrillPlot");
+    g.Header = patworks.app.internal.TileHeader(ax, Title="Lower plot", Tag="DrillPlot", ...
+        InfoLines=2, InfoWidth=patworks.app.internal.TileHeader.FullWidth);
     patworks.app.internal.nativeNavigation(ax);   % MATLAB's toolbar and default zoom and pan
     ax.ButtonDownFcn = @(source, ~) onDrillPress(source, resetFcn);
     quiet = {'HitTest', 'off', 'PickableParts', 'none'};
@@ -5694,14 +5763,20 @@ function g = buildDrill(ax, resetFcn)
         'HandleVisibility', 'off', 'Visible', 'off', quiet{:});
     % Made once with every property it keeps (as ScatterView's); each
     % draw sets its entries and corner (drawDrill).
-    g.Legend = legend(ax, g.Main, {' '}, 'Location', 'northeast', 'Box', 'off', 'AutoUpdate', 'off', ...
+    g.Legend = legend(ax, g.Main, {' '}, 'Location', 'northeast', 'Box', 'on', 'AutoUpdate', 'off', ...
         'Interpreter', 'none', 'FontName', S.FontName, 'FontSize', S.LegendFontSize - 1, 'Visible', 'off');
     g.Legend.ItemTokenSize = [20 10];
     patworks.plotting.internal.enableInteractiveLegend(g.Legend);
-    % A zoom or pan moves it to the corner the view leaves clearest.
+    % A zoom or pan moves it to the corner the view leaves clearest, and
+    % gives a log axis (length scales) the ticks of the view.
     lgd = g.Legend;
-    ax.XAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
-    ax.YAxis.LimitsChangedFcn = @(~, ~) placeDrillLegend(lgd, ax);
+    ax.XAxis.LimitsChangedFcn = @(~, ~) onDrillLimits(lgd, ax);
+    ax.YAxis.LimitsChangedFcn = @(~, ~) onDrillLimits(lgd, ax);
+end
+
+function onDrillLimits(lgd, ax)
+    patworks.app.internal.placeLogTicks(ax);
+    placeDrillLegend(lgd, ax);
 end
 
 function placeDrillLegend(lgd, ax)
@@ -5711,10 +5786,7 @@ function placeDrillLegend(lgd, ax)
     if ~isgraphics(lgd) || ~isgraphics(ax) || string(lgd.Visible) ~= "on"
         return
     end
-    corner = patworks.plotting.internal.chooseCorner(ax, BoxSize=[0.4 0.34]);
-    if ~strcmp(lgd.Location, corner)
-        lgd.Location = corner;
-    end
+    patworks.app.internal.placeLegend(lgd, ax, [0.4 0.34]);
 end
 
 function onDrillPress(ax, resetFcn)
@@ -5726,13 +5798,13 @@ end
 
 function clearDrill(g)
     set(drillLines(g), 'XData', NaN, 'YData', NaN, 'DisplayName', '');
-    g.Axes.XTickMode = 'auto';
+    set(g.Axes, 'XTickMode', 'auto', 'YTickMode', 'auto', 'YTickLabelMode', 'auto');
     set([g.Main, g.Second], 'Marker', 'none', 'LineStyle', '-');
     set(g.Main, 'LineWidth', patworks.plotting.Style.LineWidth);
     set(g.Mean, 'LineWidth', 1);
     g.Zero.Visible = 'off';
     g.Prompt.Visible = 'off';
-    g.Axes.YScale = 'linear';
+    set(g.Axes, 'YScale', 'linear', 'XLimitMethod', 'tight');
 end
 
 function handles = drillLines(g)
