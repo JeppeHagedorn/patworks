@@ -280,6 +280,14 @@ classdef Audit121ReportTest < matlab.unittest.TestCase
             % The constant lines of FIG are at EXPECTED and inside their axes.
             drawnow
             lines = findall(fig, 'Type', 'constantline');
+            % A window that is being laid out hides its axes for a moment,
+            % and hidden axes report the limits -1 to 1.
+            started = tic;
+            while toc(started) < 20 && ~all(arrayfun(@(line) string(line.Parent.Visible) == "on", lines))
+                pause(0.1)
+            end
+            testCase.assertTrue(all(arrayfun(@(line) string(line.Parent.Visible) == "on", lines)), ...
+                'The axes are still hidden.');
             values = arrayfun(@(line) double(line.Value), lines);
             testCase.verifyEqual(sort(reshape(values, 1, [])), expected, AbsTol=1e-9);
             for k = 1:numel(lines)
