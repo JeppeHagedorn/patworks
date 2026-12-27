@@ -753,11 +753,14 @@ classdef (Abstract) AppWindow < handle
             %   and logs ACTION with its compute and draw time.
             %   Record=false skips the undo history (selection changes,
             %   whose budget is SelectBudgetMs instead of EditBudgetMs).
+            %   Elapsed=S adds S seconds of computation that were needed to
+            %   make CANDIDATE.
             arguments
                 obj
                 action (1,1) string
                 candidate
                 options.Record (1,1) logical = true
+                options.Elapsed (1,1) double = 0
             end
             % No settle may run inside this edit (it would draw every line
             % of views this edit is about to switch to density, on this
@@ -767,7 +770,7 @@ classdef (Abstract) AppWindow < handle
             busy = obj.beginBusy(); %#ok<NASGU>
             stopwatch = tic;
             obj.apply(candidate);
-            compute = toc(stopwatch);
+            compute = options.Elapsed + toc(stopwatch);
             previous = obj.State;
             obj.State = candidate;
             if options.Record && ~isequaln(previous, candidate)   % a NaN equals itself: no change
