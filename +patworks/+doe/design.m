@@ -653,6 +653,11 @@ function structured=checkStructure(family,optimal,schema,hard,options)
     numbered=~isempty(options.NumWholePlots); hasPlots=numbered || ~isempty(options.WholePlots);
     hasEffects=options.BlockEffects~="none";
     structured=hasPlots || hasEffects;
+    if hasPlots && family=="latin-hypercube"
+        error('patworks:doe:WholePlots', ...
+            ['A Latin hypercube gives every run its own setting of every factor, so runs ' ...
+            'cannot share a whole plot. Use a d-optimal or i-optimal design with NumWholePlots.']);
+    end
     if numbered && ~isempty(options.WholePlots)
         error('patworks:doe:WholePlots','Give NumWholePlots or WholePlots, not both.');
     end
@@ -661,20 +666,22 @@ function structured=checkStructure(family,optimal,schema,hard,options)
             ['Whole plots need HardToChange: the factors that keep one setting in each ' ...
             'whole plot.']);
     end
-    if hasPlots && family=="latin-hypercube"
-        error('patworks:doe:WholePlots', ...
-            ['A Latin hypercube gives every run its own setting of every factor, so runs ' ...
-            'cannot share a whole plot. Use a d-optimal or i-optimal design with NumWholePlots.']);
-    end
     if numbered && ~optimal
         error('patworks:doe:WholePlots', ...
             ['NumWholePlots needs a d-optimal or i-optimal design. Give WholePlots labels for ' ...
             'Family="%s".'],family);
     end
     if hasEffects && ~hasPlots && ~isempty(hard)
+        if optimal
+            remedy="Give NumWholePlots, or WholePlots labels.";
+        elseif family=="latin-hypercube"
+            remedy="Leave HardToChange out: a Latin hypercube has no whole plots.";
+        else
+            remedy="Give WholePlots labels.";
+        end
         error('patworks:doe:WholePlots', ...
-            ['The plan would be made for blocks only, although %s is hard to change. Give ' ...
-            'NumWholePlots, or WholePlots labels.'],strjoin(hard,", "));
+            'The plan would be made for blocks only, although %s is hard to change. %s', ...
+            strjoin(hard,", "),remedy);
     end
     if ~hasPlots && options.WholePlotVarianceRatio~=1
         error('patworks:doe:WholePlots', ...
