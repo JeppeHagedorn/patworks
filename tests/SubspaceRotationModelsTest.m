@@ -60,6 +60,49 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
             testCase.verifyEqual(R,[0 1;1 0],AbsTol=1e-14);
             testCase.verifyEqual(larger,[0 1;1.001 0],AbsTol=1e-14);
         end
+        function rotatedPcaAndPcrAreOrderedByVariance(testCase)
+            % Three pairs of equal channels, each pair with its own signal:
+            % varimax finds the pairs. The signals have sums of squares
+            % 8*[27 22 13]. The component rotated from PC2 is the third
+            % signal, so the order of the unrotated components is not the
+            % order by variance.
+            signals=hadamard(8);
+            signals=signals(:,2:4)*[-3 -3 -3;-3 -3 -2;-3 0 2].';
+            pairs=kron(eye(3),[1;1])/sqrt(2);
+            X=signals*pairs.'+[1 2 3 4 5 6];
+            share=[27;22;13]/62;
+            pca=patworks.decomposition.PCA(NumComponents=3).fit(X);
+            fitted={patworks.decomposition.RotatedPCA(NumComponents=3).fit(X), ...
+                patworks.decomposition.orthomax(pca), ...
+                patworks.decomposition.orthomax(patworks.decomposition.orthomax(pca))};
+            for k=1:numel(fitted)
+                model=fitted{k};name=sprintf('PCA model %d',k);
+                testCase.verifyEqual(model.XLoadings,pairs,name,AbsTol=1e-8);
+                testCase.verifyEqual(model.Components,pairs.',name,AbsTol=1e-8);
+                testCase.verifyEqual(model.XScores,signals,name,AbsTol=1e-7);
+                testCase.verifyEqual(model.transform(X),signals,name,AbsTol=1e-7);
+                testCase.verifyEqual(model.ExplainedVarianceRatio,share,name,AbsTol=1e-8);
+                testCase.verifyEqual(model.ExplainedVariance,share*62*8/7,name,AbsTol=1e-6);
+                testCase.verifyEqual(model.ScoreCovariance,signals.'*signals/7,name,AbsTol=1e-6);
+                testCase.verifyEqual(model.inverseTransform(signals),X,name,AbsTol=1e-7);
+            end
+            % The components of the first two come from the PCA; those of the
+            % third were rotated and in order before.
+            testCase.verifyEqual(pca.XLoadings*fitted{1}.RotationMatrix,pairs,AbsTol=1e-8);
+            testCase.verifyEqual(fitted{2}.RotationMatrix,fitted{1}.RotationMatrix,AbsTol=1e-12);
+            testCase.verifyEqual(fitted{3}.RotationMatrix,eye(3),AbsTol=1e-8);
+
+            y=signals*[1;2;-1]+4;
+            base=patworks.regression.PCR(NumComponents=3).fit(X,y);
+            model=patworks.decomposition.orthomax(base);
+            testCase.verifyEqual(model.XLoadings,pairs,AbsTol=1e-8);
+            testCase.verifyEqual(model.XScores,signals,AbsTol=1e-7);
+            testCase.verifyEqual(model.transform(X),signals,AbsTol=1e-7);
+            testCase.verifyEqual(model.ExplainedVarianceRatio,share,AbsTol=1e-8);
+            testCase.verifyEqual(model.ExplainedVariance,share*62*8/7,AbsTol=1e-6);
+            testCase.verifyEqual(model.inverseTransform(signals),X,AbsTol=1e-7);
+            testCase.verifyEqual(model.predict(X),y,AbsTol=1e-8);
+        end
         function rotatedPlsIsOrderedBySumOfSquaredLoadings(testCase)
             X=pcaFixture();y=X(:,1)-.3*X(:,3);
             base=patworks.regression.PLS(NumComponents=3).fit(X,y);
@@ -293,6 +336,7 @@ classdef SubspaceRotationModelsTest < matlab.unittest.TestCase
                 rows=randperm(stream,40);
                 first=template.fit(X);
                 second=template.fit(X(rows,:));
+                testCase.verifyLessThan(diff(first.ExplainedVarianceRatio),1e-9,sprintf('Data set %d',trial));
                 testCase.verifyEqual(second.XLoadings,first.XLoadings,sprintf('Data set %d',trial),AbsTol=1e-8);
                 testCase.verifyEqual(second.XScores,first.XScores(rows,:),sprintf('Data set %d',trial),AbsTol=1e-6);
             end

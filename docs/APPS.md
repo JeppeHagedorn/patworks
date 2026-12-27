@@ -1107,7 +1107,7 @@ embedding and the other views show the PCA.
 | Map | scores, *PC1 (52.3 %)* | rotated scores, *RC1 (30.1 %)*; the ellipse is tilted (the rotated scores correlate) | least-squares scores on the sparse loadings, *SPC1 (adj. 40.2 %)* |
 | Loadings | `Components` | rotated `XLoadings` (orthonormal) | sparse `XLoadings`, with the nonzero count of each |
 | T² vs Q | T² over the eigenvalues, Jackson-Mudholkar Q limit | T² on the full covariance of the rotated scores and Q: both the PCA's, since a rotation spans the same subspace | T² on the full score covariance (Mahalanobis); Q of the projection on the span of the loadings |
-| Explained variance | eigenvalue shares | variance of each rotated score over the total (not necessarily decreasing); the cumulative sum is the PCA's | adjusted variance: what each component adds to the projection on the earlier loadings (Shen & Huang 2008); sparse loadings are not orthogonal, so plain score variances would count shared variance twice |
+| Explained variance | eigenvalue shares | variance of each rotated score over the total (largest first; a model made by `RotatedPCA.fromPCA` or saved by an earlier version keeps its own order); the cumulative sum is the PCA's | adjusted variance: what each component adds to the projection on the earlier loadings (Shen & Huang 2008); sparse loadings are not orthogonal, so plain score variances would count shared variance twice |
 
 Every number is the class's own: `XScores`, `XLoadings`,
 `ExplainedVarianceRatio`, `HotellingT2` and `QResiduals` of the fitted
@@ -1536,7 +1536,10 @@ close(app)
   (`InterruptFcn=` of `assessMethodPerformance`): nothing of a stopped
   assessment is kept, the status bar says *Stopped*, and Assess runs it
   again from the start. While it runs, a change (an edit, undo, hold) is
-  refused. Every assessment is kept, so
+  refused. The precision plot shows the SD of four scopes: *Scan*,
+  *Repeat.* (repeatability), *Interm.* (intermediate precision) and
+  *Reprod.* (reproducibility); *N/E* marks a scope without
+  enough evidence. Every assessment is kept, so
   going back (undo) to settings that were assessed is instant; `result` and
   the code hold the assessment of the settings shown once it was made
   (`[]` before). For PATworks models, use this view;

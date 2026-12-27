@@ -3,9 +3,10 @@ function [X, y, options] = fromSpectralData(data, y, options, kind)
     %   [X,Y,OPTIONS] = fromSpectralData(D,Y,OPTIONS,KIND) splits D by its
     %   Samples.Role column into the calibration ("train"), test and
     %   validation cohorts (all rows are calibration rows when D has no
-    %   Role), takes the responses, axis and sample table from D, and
-    %   records each cohort's sample IDs, sample table and rows of D in
-    %   OPTIONS.SampleInfo. XTest and XValidation may also be SpectralData.
+    %   Role), takes the responses, axis, axis units and sample table from D,
+    %   and records each cohort's sample IDs, sample table and rows of D in
+    %   OPTIONS.SampleInfo and the plot label of the axis in
+    %   OPTIONS.AxisLabel. XTest and XValidation may also be SpectralData.
     %   KIND is "pca" or "pls"; PLS needs finite responses in every cohort.
     if ~isempty(y)
         error('patworks:inspector:ResponsesInData', ...
@@ -57,11 +58,23 @@ function [X, y, options] = fromSpectralData(data, y, options, kind)
     X = calibration.X;
     y = responsesOf(calibration, kind, "train");
     info.train = sampleInfo(calibration, cohorts.train);
+    % The label belongs to the coordinates that are drawn: an Axis given by
+    % the caller has the caller's units, or none that are known.
+    if isfield(options.Metadata, 'XAxisUnits')
+        options.AxisLabel = patworks.inspector.internal.spectralAxisLabel(options.Metadata.XAxisUnits);
+    elseif isempty(options.Axis)
+        options.AxisLabel = data.axisLabel();
+    else
+        options.AxisLabel = "";
+    end
     if isempty(options.Axis)
         options.Axis = data.Axis;
     end
     if ~isfield(options.Metadata, 'XAxis')
         options.Metadata.XAxis = data.Axis;
+        if ~isfield(options.Metadata, 'XAxisUnits') && strlength(data.AxisUnits) > 0
+            options.Metadata.XAxisUnits = data.AxisUnits;
+        end
     end
     options.SampleInfo = info;
     options.ResponseNames = reshape(string(data.ResponseNames), 1, []);

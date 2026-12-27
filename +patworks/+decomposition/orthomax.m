@@ -20,10 +20,14 @@ function [rotated, R, history, information] = orthomax(input, options)
     %       MaxIterations - sweeps over all column pairs (1000)
     %
     %   Notes:
-    %       Rotated columns are ordered by sum of squared loadings, with the
-    %       sign that makes the large loadings positive. Columns with equal
-    %       sums of squares (to 10 digits; always the case for PCA and PCR
-    %       loadings) keep the order of the unrotated components.
+    %       Every rotated column gets the sign that makes its large loadings
+    %       positive. The components of a fitted PCA, RotatedPCA or PCR are
+    %       ordered by the variance of their rotated scores, largest first.
+    %       Those of a PLS or PLSDA, and the columns of a LOADINGS matrix,
+    %       are ordered by sum of squared loadings. Equal values (to 10
+    %       digits) keep the order before the rotation. PCA loadings given
+    %       as a matrix all have sum of squares 1, so they keep it: rotate
+    %       the fitted model for the order by variance.
     %
     %   Example:
     %       d = patworks.datasets.load("beer");
@@ -117,14 +121,7 @@ function [rotated, R, history, information] = orthomax(input, options)
     end
 
     rotated = original * R;
-    % Orthonormal loadings (PCA, PCR) stay orthonormal: every column has the
-    % same sum of squares up to rounding. Compare 10 digits, so that the
-    % stable sort keeps the component order instead of sorting the rounding.
-    key = sum((rotated / scale).^2, 1);
-    if max(key) > 0
-        key = round(key / max(key), 10);
-    end
-    [~, order] = sort(key, 'descend');
+    order = largestFirst(rotated / scale);
     signs = sign(sum((rotated(:, order) / scale).^3, 1));
     signs(signs == 0) = 1;
     R = R(:, order) .* signs;
@@ -165,11 +162,29 @@ function [rotated, R, history, info] = rotateFittedModel(input, options)
     end
     args = namedargs2cell(options);
     [~, R, history, info] = patworks.decomposition.orthomax(input.XLoadings, args{:});
+    if ~isa(input, 'patworks.regression.PLS')
+        % PCA and PCR loadings are orthonormal and stay so: their sums of
+        % squares say nothing about the order. The variance of the rotated
+        % scores does.
+        T = double(input.XScores);
+        R = R(:, largestFirst((T / max(abs(T), [], 'all')) * R));
+    end
     if isPredictor
         rotated = patworks.decomposition.RotatedPredictor(input, R, RotationInfo=info);
     else
         rotated = patworks.decomposition.RotatedPCA.fromPCA(input, R, RotationInfo=info);
     end
+end
+
+function order = largestFirst(columns)
+    % Columns by sum of squares, largest first. The sums are compared to 10
+    % digits, so that the stable sort keeps the order of equal columns
+    % instead of sorting their rounding errors.
+    key = sum(columns.^2, 1);
+    if max(key) > 0
+        key = round(key / max(key), 10);
+    end
+    [~, order] = sort(key, 'descend');
 end
 
 function value = objective(A, gamma)

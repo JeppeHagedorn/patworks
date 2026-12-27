@@ -6,9 +6,9 @@ classdef RotatedPCA < patworks.Transformer
     %   default) so that each component loads strongly on fewer variables.
     %   The rotated model spans the same subspace: reconstruction, Q residual
     %   and T² are unchanged. Use it when you want to interpret components
-    %   (bands, process variables); use PCA when the ordering by explained
-    %   variance matters, and SparsePCA when loadings should be exactly zero
-    %   outside a few variables.
+    %   (bands, process variables); use PCA when each component should
+    %   explain as much of the remaining variance as possible, and SparsePCA
+    %   when loadings should be exactly zero outside a few variables.
     %
     %   Options:
     %       NumComponents - number of components to rotate (2)
@@ -25,7 +25,7 @@ classdef RotatedPCA < patworks.Transformer
     %   Properties (after fit):
     %       XScores, XLoadings     - rotated n-by-A scores, p-by-A loadings
     %       ExplainedVarianceRatio - share of total variance per rotated
-    %                                component (not decreasing)
+    %                                component, largest first
     %       ScoreCovariance        - A-by-A covariance of the rotated scores
     %                                (not diagonal: rotated scores correlate)
     %       RotationMatrix, RotationInfo (Converged, Iterations, StopReason)
@@ -35,10 +35,12 @@ classdef RotatedPCA < patworks.Transformer
     %   (QResiduals and HotellingT2 using the full score covariance).
     %
     %   Notes:
-    %       Centres internally, no scaling. The rotated loadings all have
-    %       unit sum of squares, so component k is the one rotated from PCA
-    %       component k; it need not have the k-th largest variance. The
-    %       sign is chosen so that the large loadings are positive.
+    %       Centres internally, no scaling. The rotated components are
+    %       ordered by the variance they explain, largest first: a rotation
+    %       spreads the variance over the components, so rotated component k
+    %       need not be PCA component k turned a little. fromPCA keeps the
+    %       order of the R you give. The sign is chosen so that the large
+    %       loadings are positive.
     %
     %   References:
     %       Kaiser, H.F. (1958). The varimax criterion for analytic rotation in
@@ -195,14 +197,13 @@ classdef RotatedPCA < patworks.Transformer
             normalize = obj.Normalize;
             tolerance = obj.Tolerance;
             maxIterations = obj.MaxIterations;
+            jobs = obj.NJobs;
 
             base = patworks.decomposition.PCA(NumComponents=obj.NumComponents).fit(X);
-            [~, R, ~, info] = patworks.decomposition.orthomax( ...
-                base.XLoadings, Method=method, Gamma=gamma, Normalize=normalize, ...
+            obj = patworks.decomposition.orthomax( ...
+                base, Method=method, Gamma=gamma, Normalize=normalize, ...
                 Tolerance=tolerance, MaxIterations=maxIterations);
-
-            obj = patworks.decomposition.RotatedPCA.fromPCA( ...
-                base, R, RotationInfo=info, NJobs=obj.NJobs);
+            obj.NJobs = jobs;
             obj.Method = method;
             obj.Gamma = gamma;
             obj.Normalize = normalize;

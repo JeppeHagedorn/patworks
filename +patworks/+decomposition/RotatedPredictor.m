@@ -5,9 +5,10 @@ classdef RotatedPredictor
     %   orthogonal A-by-A matrix R. Predictions, coefficients and class
     %   labels are those of BASE, unchanged; only the latent coordinates
     %   change. Usually created by patworks.decomposition.orthomax(BASE),
-    %   which finds a varimax R. Use it to read the LVs of a calibration as
-    %   simpler, more interpretable directions; use RotatedPCA for an
-    %   unsupervised PCA.
+    %   which finds a varimax R and puts the rotated components of a PCR in
+    %   the order of the variance they explain, largest first. Use it to
+    %   read the LVs of a calibration as simpler, more interpretable
+    %   directions; use RotatedPCA for an unsupervised PCA.
     %
     %   Options:
     %       RotationInfo - struct stored with the model, e.g. the fourth

@@ -27,7 +27,10 @@ classdef PCAInspector < patworks.inspector.internal.ModelInspector
     %       XValidation, YValidation - validation spectra and their colour values
     %       Axis         - one coordinate per raw variable, e.g. wavelengths
     %       Confidence   - confidence of the T² and Q limits (0.95)
-    %       Metadata     - metadata for the fitted preprocessing (struct())
+    %       Metadata     - metadata for the fitted preprocessing (struct());
+    %                      XAxisUnits also names the spectral axis of the
+    %                      plots ("nm": Wavelength (nm)); a SpectralData
+    %                      brings its own axis name and units
     %       StepNames    - names of the preprocessing steps in summaries
     %   Options of inspect:
     %       ComponentsScores   - score views: a component, a pair or a cell
