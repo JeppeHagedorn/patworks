@@ -495,6 +495,7 @@ function candidates = usableCandidates(task, model, terms, centers)
     if all(cellfun(@isempty, task.Candidates))
         error('patworks:doe:NoSuggestion','No candidate setting meets every limit.');
     end
+    if ~isempty(task.ConstraintFcn), refuseFewSettings(task, model, terms, info); end
     error('patworks:doe:NoSuggestion','The allowed settings cannot estimate %s.', modelName(model));
 end
 
@@ -733,6 +734,28 @@ function refuseRuns(task, model, numTerms, parts, least)
     error('patworks:doe:RunBudget', ...
         '%s in %s has %d terms; %sthe plan needs at least %d runs.', capital(modelName(model)), ...
         counted(task.NumFactors, "factor", 1), numTerms, condition, least);
+end
+
+function refuseFewSettings(task, model, terms, info)
+    % Name the first continuous factor of which the limits leave fewer
+    % settings than the model needs: two for a slope, three for a square.
+    for k = find(task.Continuous)
+        used = info.BasisFactorIndices == k;
+        needed = 1 + max(terms(:, used), [], 'all');
+        name = task.Schema.Names(k);
+        left = cellfun(@(runs) runs.(name), task.Candidates, 'UniformOutput', false);
+        left = unique(vertcat(left{:}));
+        if numel(left) >= needed, continue; end
+        remedy = "Set the range of " + name + " to the allowed part instead";
+        if task.NumSettings(k) > 0, remedy = "List other settings of " + name; end
+        if needed == 3 && numel(left) == 2
+            remedy = remedy + ", or choose a model without squares";
+        end
+        error('patworks:doe:NoSuggestion', ...
+            'The limits leave only %s of %s to choose from (%s); %s needs %d. %s.', ...
+            counted(numel(left), "setting", 1), name, ...
+            strjoin(compose("%.6g", left).', " and "), modelName(model), needed, remedy);
+    end
 end
 
 function text = counted(number, noun, lowest)
