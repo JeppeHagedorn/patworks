@@ -207,7 +207,7 @@ classdef DOESuggestDesignTest < matlab.unittest.TestCase
         end
         function centerOutsideTheConstraint(testCase)
             schema = factorSet(2);
-            limit = @(runs) runs.C1 + runs.C2 <= -0.5;
+            limit = @(runs) abs(runs.C1) + abs(runs.C2) >= 0.5;      % only the middle is out
             suggestion = patworks.doe.suggestDesign(schema, ConstraintFcn=limit);
             testCase.verifyEqual(suggestion.Options.CenterPoints, 0);
             testCase.verifyEqual(suggestion.Options.ConstraintFcn, limit);
