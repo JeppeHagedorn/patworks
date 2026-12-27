@@ -214,6 +214,29 @@ classdef MethodPerformanceTest < matlab.unittest.TestCase
             t.verifyEqual(reshape(string(precision.XTickLabel),1,[]),["Scan" "Repeat." "Interm." "Reprod."]);
             t.verifyEqual(precision.XTickLabelRotation,0);
             t.verifyEqual(string(precision.XLabel.String),"Precision scope");
+            % One result per level: a sentence instead of an empty 0 to 1 axis.
+            t.assertFalse(any(isfinite(a.Precision.SD)));
+            texts = findall(precision,'Type','text');
+            shownText = arrayfun(@(h) join(reshape(string(h.String),1,[])," "),texts);
+            t.verifyEqual(nnz(shownText=="Not estimable (N/E): needs repeated results with Preparation labels"),1);
+            t.verifyFalse(any(shownText=="N/E"));
+            t.verifyEmpty(precision.YTick);
+        end
+        function scopesWithoutAnEstimateAreMarkedAboveTheAxis(t)
+            d = nestedStudy(); d.Lab = [];
+            a = assess(d,NumSimulations=0);
+            missingScope = find(~isfinite(a.Precision.SD));
+            t.assertEqual(missingScope,4);   % no labs: no reproducibility
+            f = patworks.validation.plotMethodPerformance(a,Visible="off");
+            t.addTeardown(@close,f);
+            shown = findall(f,'Type','axes');
+            titles = arrayfun(@(ax) string(ax.Title.String),shown);
+            precision = shown(startsWith(titles,"Precision"));
+            note = findall(precision,'Type','text','String','N/E');
+            t.assertNumElements(note,1);
+            t.verifyEqual(string(note.Units),"normalized");
+            t.verifyEqual(note.Position(1:2),[.875 .04],AbsTol=1e-12);
+            t.verifyNotEmpty(precision.YTick);
         end
         function reportAndPlotUseStoredEstimates(t)
             a = assess(curvatureStudy(),IndependentUnit="ReportID",BiasLimit=.4);
