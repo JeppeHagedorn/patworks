@@ -110,7 +110,7 @@ follows one calibration from reportable units to handover.
 | Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
 | Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `kalmanFilter`, `kalmanModel`, `alignMeasurements` | [Monitoring](docs/MONITORING.md) |
 | Multiway | `PARAFAC`, `Tucker`, `NPLS`, `MultiwayPCA`, `MLPCA` | [Models](docs/MODELS.md) |
-| Design of experiments | `doe.design` (factorial, Latin hypercube, mixture; CCD, Box-Behnken and D-optimal with the Statistics toolbox), `fitResponseSurface`, `desirability`, `asca` | [Design of experiments](docs/DOE.md) |
+| Design of experiments | `doe.design` (full and fractional factorial, Plackett-Burman, definitive screening, CCD, Box-Behnken, mixture, Latin hypercube, D- and I-optimal; also split-plot and in blocks), `designPower`, `aliasMatrix`, `fitResponseSurface` with analysis of variance, `optimizeCandidates`, `designSpaceMC`, `asca` | [Design of experiments](docs/DOE.md) |
 | Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |
 | I/O and datasets | `readOPUS`, `readSPC`, `readJCAMP`, `readTable`, `SpectralData`; eight bundled studies (`beer`, `corn`, `tablets`, `barley`, `straw`, `glucose`, `dorrit`, `iris`) | [Data](docs/DATA.md) |
 | Use without MATLAB | `exportModel` and `exportBundle` write a fitted pipeline as plain Python and Java, with T², Q and leverage limits and programs that check it against MATLAB | [Handoff](docs/HANDOFF_EXPANSION.md) |
@@ -153,8 +153,7 @@ the plots and the apps. Two toolboxes are optional:
   bootstrap jobs in parallel (`NJobs=1` forces serial execution;
   [Parallel execution](docs/PARALLEL_EXECUTION.md)).
 - **Statistics and Machine Learning Toolbox** enables the MATLAB model
-  bridge (`compose.MatlabEstimator`), the MathWorks explanation bridges and
-  extra DoE design engines.
+  bridge (`compose.MatlabEstimator`) and the MathWorks explanation bridges.
 
 Install in one of two ways:
 
