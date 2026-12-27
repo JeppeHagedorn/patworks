@@ -7,16 +7,18 @@ permissions:
   contents: read
 jobs:
   windows-pictures:
-    runs-on: windows-2022
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-2022, ubuntu-24.04]
         part: [design, inspect, a-m, n-z]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - name: A screen as large as a desktop
+        if: runner.os == 'Windows'
         shell: powershell
         continue-on-error: true
         run: |
@@ -35,10 +37,20 @@ jobs:
             disp(r(:,["Name" "Status" "Message"]));
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: 'windows-${{ matrix.part }}', path: shots}
+        with: {name: '${{ matrix.os }}-${{ matrix.part }}', path: shots}
   tests:
-    runs-on: windows-2022
-    timeout-minutes: 60
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, part: 1, files: "AppCVSchemeTest.m AppExperimentTest.m AppModelTest.m AppPreprocessingTest.m AppSpectraViewTest.m AppWorkbenchTest.m PlotPictureFaultsTest.m"}
+          - {os: windows-2022, part: 2, files: "AppClassificationTest.m AppExploreTest.m AppPlotTextTest.m AppResponseSurfaceTest.m AppValidationTest.m InspectorInteractionTest.m"}
+          - {os: windows-2022, part: 3, files: "AppDiagnosticsTest.m AppLayoutStabilityTest.m AppPredictTest.m AppScatterViewTest.m AppVariableSelectionTest.m InspectorPolishTest.m"}
+          - {os: ubuntu-24.04, part: 1, files: "AppCVSchemeTest.m AppExperimentTest.m AppModelTest.m AppPreprocessingTest.m AppSpectraViewTest.m AppWorkbenchTest.m PlotPictureFaultsTest.m"}
+          - {os: ubuntu-24.04, part: 2, files: "AppClassificationTest.m AppExploreTest.m AppPlotTextTest.m AppResponseSurfaceTest.m AppValidationTest.m InspectorInteractionTest.m"}
+          - {os: ubuntu-24.04, part: 3, files: "AppDiagnosticsTest.m AppLayoutStabilityTest.m AppPredictTest.m AppScatterViewTest.m AppVariableSelectionTest.m InspectorPolishTest.m"}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -47,4 +59,5 @@ jobs:
       - uses: matlab-actions/run-command@v2
         with:
           command: >-
-            patworks.setup; r=runtests({'tests/AppPlotTextTest.m'}); disp(table(r(~[r.Passed]))); assertSuccess(r);
+            patworks.setup; r=runtests(cellstr(fullfile("tests",split("${{ matrix.files }}"))));
+            disp(table(r(~[r.Passed]))); assertSuccess(r);
