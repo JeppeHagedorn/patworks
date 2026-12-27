@@ -257,6 +257,7 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             again = open(wb, "recipe");
             testCase.verifyNotSameHandle(again, pre);
             commit(again);
+            testCase.verifySubstring(strjoin(summary(wb).Details{1}, " | "), "1 cut: 1880–2250 nm");
             testCase.verifyFalse(isStale(wb.Workflow, "recipe"));
             testCase.verifyEqual(overview(wb).Status(4), "done");
         end
@@ -836,6 +837,10 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             showView(wb, "summary");
             parity = findall(wb.Figure, 'Tag', 'SummaryParity');
             testCase.assertNotEmpty(findall(parity, 'Type', 'scatter'));
+            % The axes name the response with its unit.
+            label = wb.Workflow.Original.responseLabel(wb.Workflow.Response);
+            testCase.verifyEqual(string(parity.XLabel.String), "Reference " + label);
+            testCase.verifyEqual(string(parity.YLabel.String), "Predicted " + label);
             load(wb, file);
             testCase.assertEqual(wb.Workflow.Task, "classification");
             testCase.verifyEmpty(findall(parity, 'Type', 'scatter'));
@@ -864,6 +869,9 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(strjoin(table_.Details{table_.Stage == "model"}, " | "), expected);
             html = string(findall(now.Figure, 'Tag', 'SummaryText').Text);
             testCase.verifySubstring(html, "RPD (SD/RMSE)</th>");
+            % The mean residual of the fit, rounding noise, is shown as 0.
+            testCase.verifyLessThan(abs(stats.Bias(1)), 1e-12 * max(d.Y(:, 1)));
+            testCase.verifySubstring(html, ">0</td>");
             testCase.verifySubstring(html, "RPDP " + sprintf('%.4g', std(d.role("test").Y(:, 1)) / stats.RMSE(3)));
 
             r.Statistics = removevars(stats, {'ReferenceSD', 'RPD'});

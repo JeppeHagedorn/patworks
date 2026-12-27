@@ -1599,7 +1599,7 @@ classdef Preprocessing < patworks.app.internal.AppWindow
                 rawLabel = "Intensity (a.u.)";
             end
             raw = patworks.app.internal.SpectraView(stack, common{:}, Title="Raw spectra", ...
-                YLabel=rawLabel, Tag="RawView");
+                YLabel=rawLabel, AxisLabel=obj.AxisLabel, Tag="RawView");
             processedView = patworks.app.internal.SpectraView(stack, common{:}, ...
                 YLabel="Preprocessed (a.u.)", XLabel=obj.AxisLabel, Tag="ProcessedView");
             if ~isempty(limits)

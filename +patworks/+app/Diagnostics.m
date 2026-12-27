@@ -4694,7 +4694,7 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     predicted(obj.IsCal) = obj.CVResult.OutOfFoldPredictions(:, min(end, obj.OutputColumn));
                     info = "Calibration: cross-validated";
                 end
-                [name, units] = obj.responseText();
+                [name, units] = patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
                 if obj.PredictionKind == "predicted"
                     x = T.Reference;
                     y = predicted;
@@ -4708,30 +4708,13 @@ classdef Diagnostics < patworks.app.internal.AppWindow
             switch obj.ResidualAxis
                 case "reference"
                     x = T.Reference;
-                    xLabel = "Reference" + obj.responseText();
+                    xLabel = "Reference" + patworks.app.internal.responseText(obj.Data, obj.ResponseIndex);
                 case "row"
                     x = (1:n).';
                     xLabel = "Row of the data";
                 otherwise
                     x = double(obj.Data.Samples.(obj.ResidualAxis));
                     xLabel = obj.ResidualAxis;
-            end
-        end
-
-        function [name, units] = responseText(obj)
-            % " original extract (% Plato)" and " (% Plato)" of the response
-            % shown, for an axis label; "" when the data name none.
-            name = "";
-            units = "";
-            if obj.TaskName == "classification" || obj.ResponseIndex > obj.Data.NumResponses
-                return
-            end
-            label = obj.Data.responseLabel(obj.ResponseIndex);
-            if label ~= "y"   % the name of an unnamed response
-                name = " " + label;
-            end
-            if strlength(obj.Data.ResponseUnits(obj.ResponseIndex)) > 0
-                units = " (" + obj.Data.ResponseUnits(obj.ResponseIndex) + ")";
             end
         end
 
