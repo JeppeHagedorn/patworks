@@ -871,7 +871,8 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(html, "RPD (SD/RMSE)</th>");
             % The mean residual of the fit, rounding noise, is shown as 0.
             testCase.verifyLessThan(abs(stats.Bias(1)), 1e-12 * max(d.Y(:, 1)));
-            testCase.verifySubstring(html, ">0</td>");
+            testCase.verifySubstring(html, ">" + sprintf('%.4g', stats.RMSE(1)) + ...
+                "</td><td style=""padding-right:12px"">0</td>");
             testCase.verifySubstring(html, "RPDP " + sprintf('%.4g', std(d.role("test").Y(:, 1)) / stats.RMSE(3)));
 
             r.Statistics = removevars(stats, {'ReferenceSD', 'RPD'});
@@ -883,6 +884,20 @@ classdef AppWorkbenchTest < matlab.unittest.TestCase
             testCase.verifySubstring(text, "RPDCV ");
             testCase.verifyFalse(contains(text, "RPDP"));
             testCase.verifyFalse(contains(string(findall(old.Figure, 'Tag', 'SummaryText').Text), "Ref SD"));
+        end
+
+        function theComponentsOfAPCRAreCalledPC(testCase)
+            % As in Compare and Diagnostics; other models have LV.
+            d = patworks.datasets.load("beer");
+            ws = useDefaultSplits(patworks.app.WorkflowState(d, DataName="beer"));
+            pcr = patworks.Pipeline({patworks.regression.PCR(NumComponents=3)});
+            ws = setModel(ws, pcr, Fitted=fit(pcr, ws.Calibration, responses(ws)));
+            wb = patworks.app.Workbench(Workflow=ws, Visible="off");
+            testCase.addTeardown(@() deleteIfValid(wb));
+            table_ = overview(wb);
+            testCase.verifyTrue(startsWith(table_.Summary(table_.Stage == "model"), "PCR 3 PC"));
+            showView(wb, "summary");
+            testCase.verifySubstring(string(findall(wb.Figure, 'Tag', 'SummaryKeyFigures').Text), "PCR · 3 PC");
         end
 
         function compareSetsTheRecipeAndTheModelInOneStep(testCase)

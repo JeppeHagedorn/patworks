@@ -2133,7 +2133,7 @@ function text = modelSummary(ws)
     [~, last] = patworks.internal.unnestModel(ws.Model);
     text = shortName(last);
     if isprop(last, 'NumComponents') && isnumeric(last.NumComponents) && isscalar(last.NumComponents)
-        text = text + " " + last.NumComponents + " LV";
+        text = text + " " + last.NumComponents + " " + componentUnit(last);
     end
     cv = ws.CV;
     if isstruct(cv) && isfield(cv, 'Score') && isnumeric(cv.Score) && isscalar(cv.Score)
@@ -2321,6 +2321,14 @@ function lines = modelDetails(ws)
     end
     if ws.TestSeenAt > 0 && ws.ModelAcceptedAt >= ws.TestSeenAt
         lines(end+1) = "chosen after the test rows were seen";
+    end
+end
+
+function unit = componentUnit(estimator)
+    % What the model counts: the principal components of PCR, else latent variables.
+    unit = "LV";
+    if isa(estimator, 'patworks.regression.PCR')
+        unit = "PC";
     end
 end
 
@@ -2528,7 +2536,7 @@ function html = keyFiguresHtml(ws)
     parts = "<b>" + escapeHtml(shortName(last));
     [name, value] = tuningOf(ws, last);
     if name == "NumComponents" && isfinite(value)
-        parts = parts + " · " + sprintf('%g LV', value);
+        parts = parts + " · " + sprintf('%g ', value) + componentUnit(last);
     elseif strlength(name) > 0 && isfinite(value)
         parts = parts + " · " + escapeHtml(name) + " " + sprintf('%g', value);
     end
