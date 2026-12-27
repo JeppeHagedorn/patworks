@@ -279,9 +279,17 @@ window as usual and the status bar says why. In Data a `Curation=` given
 with the Restore (an empty `patworks.Curation()` too) replaces its curation
 (the view stays, the atypical order is ranked again), so proposed exclusions
 can be reviewed in the window as it was. `Restore` is a plain struct (no
-graphics), so it can be saved in a MAT file. One saved by an earlier version opens
-with the same decisions, and its results are computed again once. It is the one field of `result(app)` that the generated code does not
-make: compare the other fields with `rmfield(r, "Restore")`.
+graphics), so it can be saved in a MAT file. `Restore` is
+the one field of `result(app)` that the generated code does not make: compare
+the other fields with `rmfield(r, "Restore")`.
+
+A `Restore` saved by version 1.2.0 counts as made on other inputs: the decisions
+come back, the computed results do not. VariableSelection repeats its runs while
+it opens. In Model, Classification and Diagnostics run the cross-validation once
+more (in Diagnostics also **Importance**, **Shapley** and **Effects** if you used
+them), in Explore press **Compute** for a UMAP or t-SNE map, and in Validation
+**Assess** for simulated intervals. When a candidate was selected in Compare, that
+window opens as usual, without the earlier choices.
 
 ```matlab
 beer = patworks.datasets.load("beer");
@@ -881,11 +889,11 @@ validation rows are predicted by that calibration model.
   **2-D: also tune …** under the grid (`setTuning2D(app, true)`): LS-SVM
   with the rbf kernel tunes the kernel scale `KernelScale` beside `Gamma`.
   **Run cross-validation** then cross-validates every pair of the two grids
-  (`setGrid2(app, from, to, count)`; by default nine values in half decades
-  one decade either side of √p, p the variables the model gets, where the
-  `"auto"` median heuristic lands for autoscaled data; the grid uses only
-  the data's width, never its values, so with `Scale` off set the grid
-  yourself) and the CV curve becomes a heatmap
+  (`setGrid2(app, from, to, count)`; by default nine values in
+  quarter-decade steps, one decade either side of √p, p the variables the
+  model gets, where the `"auto"` median heuristic lands for autoscaled data;
+  the grid uses only the data's width, never its values, so with `Scale` off
+  set the grid yourself) and the CV curve becomes a heatmap
   of the RMSECV: the first parameter across, the second up, a colour bar,
   the value in each cell when there are at most 49, the lowest pair marked
   and the chosen pair framed. When the lowest pair lies on an edge of a
@@ -911,8 +919,8 @@ validation rows are predicted by that calibration model.
   are drawn against the reference value or the sample row. Statistics
   (RMSEC, RMSECV, RMSEP, R² and bias) come from `patworks.metrics`; when the
   splits do not test every row exactly once, the RMSECV is that of all held-out
-  predictions pooled. Click a
-  point to name the sample and ring it in both plots (Esc, or a click on
+  predictions pooled, and the plot keeps the fitted predictions, labelled so.
+  Click a point to name the sample and ring it in both plots (Esc, or a click on
   empty space, clears it); drag pans, scroll zooms, double-click resets.
 
 ```matlab
@@ -1943,9 +1951,11 @@ nothing is hidden:
   k-NN vote share, the negative SIMCA reduced distance
   −√((Q/Q_lim)² + (T²/T²_lim)²)). **CV** (R, `runCrossValidation(app)`) cross-validates the
   unfitted model on the calibration rows: `Model=`, or `Recipe=` plus an
-  unfitted estimator with every setting of the fitted one (when `Recipe=` does not
-  give the fitted steps, **CV** is off and the window names the step and the
-  setting that differ), on `Splits=` (default: the
+  unfitted estimator with every setting of the fitted one (when a setting in
+  `Recipe=` differs from the fitted step, **CV** is off and the window names the
+  step and the setting; a `Recipe=` with other steps stops with
+  `patworks:app:RecipeMismatch`; a fitted Pipeline with preprocessing steps needs
+  `Recipe=` or `Model=` for **CV**), on `Splits=` (default: the
   [shared design](#default-cross-validation)), refitted on every response
   the model was fitted on (a PLS2 as a PLS2); its predictions can then be
   shown for a regression model (a classifier's out-of-fold labels are no
@@ -2417,10 +2427,10 @@ close(wb)                                % closes Predict too
 
 The workbench decides nothing: it fits, transforms, predicts and scores
 nothing, never opens the next stage by itself and never reruns a stale stage
-(reopen it). When Variable selection or Model hands back before a CV scheme
-was chosen, the splits that window showed and used become the splits stage,
-unless the calibration rows changed while it was open: its result is then stored
-stale, and the reopened window makes splits on the current rows.
+(reopen it). When Variable selection, Model, Classification or Compare hands
+back before a CV scheme was chosen, the splits that window showed and used
+become the splits stage, unless the calibration rows changed while it was open:
+its result is then stored stale, and the reopened window makes splits on the current rows.
 **Review flags in Data** (`reviewFlags(wb, c)`) opens Data with the current
 curation merged with a proposal `c`, a `patworks.Curation` of scans with
 their reasons, keyed like every `Curation` by SampleID and Occurrence
