@@ -1,7 +1,7 @@
 classdef DemoNumbersTest < matlab.unittest.TestCase
     %DemoNumbersTest - The numbers a few registered demos report
     %   DemoSmokeTest only checks that every demo runs and returns its
-    %   result. This class runs five fast, deterministic demos headless
+    %   result. This class runs six fast, deterministic demos headless
     %   (Visible="off", no pauses, CreateFigures=false where a demo has it)
     %   and checks the numbers in RESULT.Metrics against values derived
     %   independently of PATworks: closed forms, counts read from the
@@ -103,6 +103,32 @@ classdef DemoNumbersTest < matlab.unittest.TestCase
                 "Fitted mean at 70 degC, pH 7 (last grid point).", AbsTol=0.4);
             centre = result.Model.predict(table(50, 6, 'VariableNames', {'Temperature', 'pH'}));
             testCase.verifyEqual(centre, 10, "Fitted mean at the centre.", AbsTol=0.3);
+        end
+
+        function experimentWindowsFindAndConfirmTheSetting(testCase)
+            % The suggestion for three factors is 10 terms + 7 = 17 runs, and
+            % the demo asks for one more. The simulated process is
+            % yield = 88 + 3t + 1.2p + 4m - 1.5tp - 2tm - 5.5t^2 - 4p^2 - 2.2m^2
+            % and impurity = 1.15 + 0.6t + 0.2p + 0.4m + 0.3tm + 0.2t^2 + 0.2p^2
+            % with scatter 0.6 and 0.07. Refitted in NumPy on the plan and the
+            % random numbers of the demo, the best yield is 89.33 on the
+            % impurity limit and 88.36 with the range of a new run inside. With
+            % other near-optimal plans and the same random numbers they stay
+            % within 0.5 of this. The fitted yield in the middle of the region is
+            % about 88.4: a search that finds nothing better fails the first check.
+            testCase.closeNewFigures();
+            before = findall(groot, 'Type', 'figure');
+            result = demoExperimentWindows(Visible="off", PauseBetweenSteps=false);
+            metrics = result.Metrics;
+            testCase.verifyEqual([metrics.SuggestedRuns, metrics.NumRuns], [17 18]);
+            testCase.verifyEqual(metrics.YieldOnLimit, 89.33, AbsTol=0.6);
+            testCase.verifyEqual(metrics.YieldRangeInside, 88.36, AbsTol=0.6);
+            testCase.verifyLessThan(metrics.YieldRangeInside, metrics.YieldOnLimit);
+            testCase.verifyLessThanOrEqual(metrics.ImpurityUpper, 1.3 + 1e-9);
+            testCase.verifyTrue(metrics.ScriptsRebuildResult);
+            testCase.verifyFalse(any(ismissing(result.Results), 'all'));
+            % Only the static plot is left: the demo closes its two windows.
+            testCase.verifyEqual(setdiff(findall(groot, 'Type', 'figure'), before), result.Figures(:));
         end
 
         function scalingSeparatesColumnAndRowMethods(testCase)

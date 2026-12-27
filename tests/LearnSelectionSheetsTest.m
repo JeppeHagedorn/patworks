@@ -63,6 +63,15 @@ classdef LearnSelectionSheetsTest < matlab.unittest.TestCase
             testCase.verifyFalse(study.Recommendation.GlobalOptimumCertified);
             testCase.verifyGreaterThan(study.PureErrorDF,0);
         end
+        function bestSettingIsNearTheTrueOptimumAndTheSameInTheWindows(testCase)
+            % The true quadratic is highest at 58.98 degC and pH 5.864. In
+            % 20000 simulated repeats of the experiment (NumPy) the fitted
+            % optimum had a standard deviation of 0.44 degC and 0.026.
+            proof=runStudy("experimentalDesignPlanning"); metrics=proof.Result.Metrics;
+            testCase.verifyEqual(metrics.BestTemperature,58.98,AbsTol=3);
+            testCase.verifyEqual(metrics.BestPH,5.864,AbsTol=0.2);
+            testCase.verifyTrue(metrics.WindowsAgree);
+        end
         function nativeDesignIsReproducibleAndPreservesEnvironment(testCase)
             first=runStudy("experimentalDesignPlanning");
             second=runStudy("experimentalDesignPlanning",true);

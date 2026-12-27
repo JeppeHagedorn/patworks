@@ -20,10 +20,15 @@ than a session.
 | Find unusual or influential samples and see why | `patworks.app.Diagnostics(fitted, d)` | flags and a `Curation` proposal (back to Data, never applied) |
 | Report the model: statistics per cohort, comparison, method performance | `patworks.app.Validation(fitted, d)` | the statistics, the comparison and the reports written |
 | Apply the model to new data and see which predictions to trust | `patworks.app.Predict(fitted, newData, Calibration=cal)` | the predictions, their flags and reasons, the limits and RMSEP with references |
+| Plan an experiment: which runs to do, and what they can show | `patworks.app.Experiment(factors)` | the plan and its run sheet; with results typed or read in, the input of Response surface |
+| Find the best setting from the results of an experiment and check it | `patworks.app.ResponseSurface(plan, results)` | the models, the setting, its prediction and the check with new runs |
 | Work without windows | `patworks.app.WorkflowState(d)` | the same chain of decisions, from code |
 
 Each window can be opened on its own from the command line; the Workbench
-opens them for you and passes each one the inputs of its stage.
+opens the windows of a calibration for you and passes each one the inputs of
+its stage. [Experiment](#experiment) and [Response surface](#response-surface)
+are for designed experiments. They work on factors and results, not on
+spectra, and are not stages of the Workbench.
 
 ## Worked example: a calibration in the Workbench
 
@@ -142,6 +147,8 @@ reference for each window: the [workflow state](#workflow-state) and the
 | `patworks.app.Validation` | Validate a fitted regression model or classifier: statistics per cohort, predicted vs reference, comparison with a baseline, method performance, reports | the statistics table, the predictions, the comparison, the method assessment and the reports written |
 | `patworks.app.Diagnostics` | Look inside one fitted model: residuals, the PLS triage, latent and parameter views of any model, permutation importance and Shapley values; flag samples | the sample table and limits, the CV, importance and Shapley results, the flags and a `patworks.Curation` proposal (never applied) |
 | `patworks.app.Predict` | Apply a fitted regression model to new data: axis check, T² and Q against the calibration limits, outside the calibration range, EWMA or CUSUM on the residuals; predictions over order or time, T² vs Q, RMSEP with references | the predictions with a reason per flag, the flags, the limits and the statistics |
+| `patworks.app.Experiment` | Plan an experiment: suggested type of plan and number of runs, where the runs are, how precisely the plan predicts, which effects it can detect, run sheet with the results | the plan, run sheet, suggestion, precision and power, the held plan and the results |
+| `patworks.app.ResponseSurface` | Analyse the results of an experiment: goals and limits, map of where they are met, best setting, terms and residuals, confirmation runs | one fitted model per response with its analysis, the setting with its prediction and range, the confirmation |
 | `patworks.app.Workbench` | Run a whole workflow: open each stage's window on the current state (Compare sets the recipe and model stages at once; Predict new data applies the model), keep what it hands back, show a Summary with the key figures, stale stages and the assembled script | the `patworks.app.WorkflowState` |
 
 RPD is the sample SD of the reference values divided by the RMSE of the
@@ -311,6 +318,13 @@ input of the next:
 | `Curation` | the curation record (Data); a proposal that excludes the flagged scans, never applied (Diagnostics) |
 | `Restore` | every window: reopen it as it was |
 
+The two windows for designed experiments hand over a plan and a table of
+results instead. **Analyze results** in Experiment (`analyse(app)`) opens
+Response surface on both. From a script, or with results of another day, pass
+them yourself: `patworks.app.ResponseSurface(plan, results)`, with `results`
+from `patworks.doe.joinResults`. Both windows return `Restore` as the others
+do.
+
 ## The GUI is optional
 
 A window only calls the public API, the same functions a script would. Its
@@ -385,15 +399,18 @@ that opens this guide.
 | --- | --- |
 | Ctrl+Z or Cmd+Z | Undo |
 | Ctrl+Shift+Z, Ctrl+Y (Cmd+Shift+Z, Cmd+Y) | Redo |
-| ↑ ↓ | Select the previous or next item (a step in Preprocessing); Model and Classification: the previous or next grid value, with 2-D tuning the second value |
+| ↑ ↓ | Select the previous or next item (a step in Preprocessing); Model and Classification: the previous or next grid value, with 2-D tuning the second value; Experiment: a factor; Response surface: a response |
 | Delete | Remove the selected item |
 | Ctrl+C or Cmd+C | Copy as code |
 | F1 | Show or hide the help (its × button closes it) |
 | Esc, or Ctrl+. | Hide the help; clear the named spectrum or the selection; in Data also end **Brush to cut**; stop a run (Model, Classification, VariableSelection, Diagnostics, Validation's Assess). The **Clear** button of the status bar does the same, and **Stop** stops a run. Not Cmd+.: in MATLAB Online it closes the figure |
+| 1, 2, 3 | Experiment: the pages Factors, Plan and Results. Response surface: Goals, Model and Confirm |
+| ← → | Experiment: one run fewer or more (optimal and Latin hypercube plans) |
+| R, T | Experiment: search the plan; show the next two factors in the first plot |
 | V | VariableSelection: compare the runs by CV error or by their selection (heat map) |
-| H | Validation: hold this model as the baseline of Compare |
+| H | Validation: hold this model as the baseline of Compare. Experiment: hold this plan to compare with |
 | F | Predict: mark the next flagged sample |
-| B | Preprocessing: spectra before or after the selected step |
+| B | Preprocessing: spectra before or after the selected step. Response surface: the map through the best setting |
 | A, Shift+A | Diagnostics: add the next or previous sample of the table to the selection |
 | X, Y (Shift: back) | Diagnostics: the next component on x or y of the scores map |
 
@@ -406,6 +423,8 @@ that opens this guide.
 | Drag | Pan, MATLAB's own (Data with **Brush to cut** on: cut the range) |
 | Scroll, pinch | Zoom, MATLAB's own |
 | Click a cell | Model and Classification with 2-D tuning: choose that pair of tuning values (on release, as a click on a point) |
+| Click the map | Response surface: propose that setting (**Use my setting** takes it) |
+| Click a circle, bar or dot | Experiment: name the runs or the term. Response surface: a point names its run and marks it in every plot |
 | Double-click | Reset the view (the **Reset view** button does the same) |
 | Toolbar (top right of a plot, on hover) | MATLAB's own axes toolbar: zoom in, zoom out, pan, restore view and data tips, as MATLAB provides them |
 | Click | Preprocessing: mark the spectrum in both plots and name it in the status bar (*S017 · row 17 · y = 12.3*) |
@@ -1010,6 +1029,206 @@ ws = useDefaultSplits(ws);
 ws = setRecipe(ws, r.Recipe);
 ws = accept(ws, "Model", r);
 ```
+
+## Experiment
+
+`patworks.app.Experiment(factors)` answers the questions before you go to the
+laboratory: *which runs, how many, and what will they be able to show?* You
+name the factors and say what you want to learn. The window suggests a plan and
+says why, and it shows what that plan can and cannot do before a single run is
+made. Afterwards the results go into the same window. `factors` is a
+`patworks.doe.FactorSchema`; without input the window opens an example with
+temperature, pH and time, to change into your own. The guide
+[Design of experiments](DOE.md) explains the plans themselves.
+
+First use:
+
+1. **Factors** (key 1). Select a factor in the table and type its name, its low
+   and high value and its unit. A factor can also be a category or a part of a
+   mixture. Tick **Hard to change** when it is costly to reset; the plan then
+   sets it once per group of runs. If some combinations cannot be run, type a
+   limit such as `Temperature + 10*pH <= 140`.
+2. **Plan** (key 2). Say what you want to learn: **Screen** (which factors
+   matter), **Predict** (how the response changes over the whole region) or
+   **Optimize** (where it is best). The window fills in the type of plan, the
+   model and the number of runs. The reason stands below the three buttons.
+3. **Read the line between the plots.** It says what to know about this plan,
+   the worst first. The example opens with *An effect of 2 × scatter in
+   Temperature would be missed in about 30 of 100 experiments*.
+4. **Try another plan.** Press **Hold this plan** (H) and add a run (→). The
+   held plan stays in the plots beside the new one, and the line says how much
+   the prediction error changes. In the example one run more lifts the chance for
+   every main effect above 80 %. **Use suggestion** drops the settings you chose
+   yourself.
+5. **Results** (key 3). Name what you measure and press **Save run sheet…**.
+   Make the runs in the order of the sheet, fill in the results and press
+   **Read results…**, or type them into the run sheet in the window. Rows are
+   matched by `RunID`, so their order does not matter.
+6. **Analyze results** opens [Response surface](#response-surface).
+
+What the plots say:
+
+- **Where the runs are** shows two factors at a time (T: the next two; or choose
+  them under **Show**). The number in a circle is the number of runs at that
+  point, also of runs that differ only in the other factors.
+- **How precisely it predicts** shows the standard error of the *predicted mean*
+  and the share of the region in which it is not exceeded. Lower and flatter is
+  better. It is not the scatter of a run: a single new run scatters around the
+  mean as well, by the **Scatter of one run**.
+- **What it can detect** shows for every term the chance to find the **Effect
+  worth finding**. The dashed line marks 80 %. Both numbers under **Assumed (you
+  decide)** are yours. The window cannot know the scatter before the runs are
+  done, and the chances are as good as your assumption. Left at 1, the scatter
+  is the unit of everything.
+
+Good to know:
+
+- **A long search waits for you.** Optimal plans are searched. A search that
+  would take several seconds, for example a quadratic model with eight factors,
+  starts when you press **Search** (R). Until then there is no plan. **Stop**
+  (Esc) ends a search and changes nothing; undo (Ctrl+Z) brings back the plan you
+  had before the change.
+- **An unfinished entry is kept.** While factors or limits do not make a plan
+  yet, there is no plan, and the line says what is missing. A design setting
+  that cannot give a plan is refused, and the plan stays.
+- **With results the plan is fixed.** **Remove results** frees it again.
+
+You can open an existing plan with `patworks.app.Experiment(plan)`. It is shown
+as it is, and results can be added to it. The first change of a factor, a limit
+or a design setting makes a *new* plan, which takes over the settings the window
+has a control for. **It does not keep** what the window has no control for:
+
+- your own list of model terms, and possible extra terms (`PotentialTerms`)
+- runs given in advance (`ForcedRuns`)
+- the settings the plan was to predict (`PredictionRuns`)
+- groups of runs made with `HardToChange` alone, without `NumWholePlots` or
+  `WholePlots`: they only order the runs
+- blocks that are not part of the model, unless the plan is an optimal one that
+  is not repeated
+- a fixed order of runs (`Randomize=false`)
+- special forms of a family: the inscribed composite, the fold-over, the maximin
+  hypercube, another number of fake factors, your own choice of blends
+
+The page Plan names what applies to your plan before you change anything, and
+Ctrl+Z brings the opened plan back. A constraint function of your script stays
+in force until you type a limit. It cannot be saved: to use `Restore=` later,
+open the window with the same plan.
+
+`result(app)` holds `Factors`, `Plan`, `RunSheet`, `Suggestion`, `Precision`,
+`Power`, `Assumed`, `Held`, `Results`, `ResponseUnits` and `Restore`. **Use
+plan** hands it back. **Copy as code** writes a script with the public calls:
+`factors`, `suggestion`, `plan`, `runSheet`, `precision` and `power`, the same
+for a held plan, and `results`. Results from a file are read from that file
+again; results with a typed change are written out in the script.
+
+```matlab
+factors = patworks.doe.FactorSchema(["Temperature" "pH" "Time"], ...
+    Bounds=[40 80; 5 8; 10 60], Units=["degC" "" "min"]);
+app = patworks.app.Experiment(factors, Goal="optimize", Visible="off");
+disp(app.Suggestion.Reason)            % why this plan: 17 runs
+disp(app.Check)                        % what it can and cannot show
+holdPlan(app);                         % H
+setDesign(app, NumRuns=18);            % one run more
+disp(app.Check)
+setResponses(app, ["Yield" "Impurity"], ["%" "%"]);
+saveRunSheet(app, fullfile(pwd, "run-sheet.csv"));
+% After the runs: readResults(app, file); surface = analyse(app);
+r = commit(app);                       % Use plan
+head(r.RunSheet)
+close(app)
+```
+
+## Response surface
+
+`patworks.app.ResponseSurface(plan, results)` answers the questions after the
+runs: *which setting is best, how much room is there around it, and does it hold
+in new runs?* It fits one model per response, so that a missing assay costs a run
+for that response only. `results` is the table of `patworks.doe.joinResults`, or
+a matrix with one column per response in the standard order of the plan. For an
+experiment that was not planned here, pass the factors, the settings and the
+results: `patworks.app.ResponseSurface(factors, runs, y)`. Without input the
+window opens a simulated example with yield and impurity.
+
+First use:
+
+1. **Goals** (key 1). The window does not guess what you want. It first shows
+   the middle of the region and asks for a goal. Select a response and choose
+   *As high as possible*, *As low as possible*, *Close to* a value or *Only the
+   limits*, and type its limits (at least, at most).
+2. **Look at the map.** It shows where the limits are met. Choose its factors in
+   the side bar, and set the others with the sliders. **Best
+   setting found** gives the setting and, per response, the prediction and the
+   95 % range of a new run. **Show best** (B) moves the map through that setting.
+3. **Is the setting safe?** The best setting often lies on a limit, and about
+   every second run there misses it. The table then warns that the range crosses
+   the limit. Press **Keep the range inside** to ask that the whole range of a
+   new run meets the limits. In the example the yield goes from 89.3 to 87.8 %
+   and the predicted impurity from 1.30 to 1.07 %.
+4. **Model** (key 2). Check the model of each response before you believe the map.
+   The table lists the terms: untick **Keep** to leave one out. The analysis of
+   variance has the test for lack of fit. The residuals should show no pattern.
+   **Notes** say what is unusual, for example that a smaller model is used
+   because some runs are not measured yet.
+5. **Confirm** (key 3). Press **Plan these runs**, make a few new runs at the
+   setting and type or read their results. The verdict compares their mean with
+   the range that the model gives for a mean of that many runs.
+
+What it does not promise:
+
+- A best setting, a map and a range are statements about the fitted model. A
+  setting that was chosen for its prediction tends to look too good, which is
+  why the page Confirm exists.
+- Every range holds for one response by itself. For all limits together, colour
+  the map by **Chance to meet every limit**: the share of simulated new runs
+  that keep them all. It needs a limit, a map of two factors, runs to spare and
+  runs that were not made in groups.
+- *Confirmed* means that the new runs do not contradict the model at this
+  setting. It says nothing about other settings. The window does not refit the
+  models with the new runs.
+- To try a setting of your own, click the map and press **Use my setting**. The
+  goals do not change, and **Show best** goes back.
+
+`result(app)` holds `Models`, `ResponseNames`, `Analysis`, `Goals`, `Best` (`[]`
+without goals), `Region`, `Chance`, `Setting`, `SettingPrediction`,
+`Confirmation` and `Restore`. **Use model** hands it back. **Copy as code**
+writes a script that starts from your variables and makes `models`, `analysis`,
+`limits`, `region`, `best`, `setting`, the prediction with its range and, when
+the window has them, `chance` and `confirmation`.
+
+```matlab
+app = patworks.app.ResponseSurface(Visible="off");   % the simulated example
+r = result(app);
+r.Goals                                % yield high and at least 85 %, impurity at most 1.3 %
+r.Best.Predicted                       % the best yield lies on the impurity limit
+setRequire(app, "interval");           % Keep the range inside
+showBest(app);                         % B
+r = result(app);
+r.Setting
+startConfirmation(app, 3);             % Plan these runs
+setConfirmation(app, [87.4 1.02; 88.3 1.11; 87.9 1.06]);   % invented results
+r = commit(app);                       % Use model
+r.Confirmation
+close(app)
+```
+
+### From the plan to the answer
+
+The two windows are independent. **Analyze results** (`surface =
+analyse(app)`) needs at least one response with as many results as the model has
+terms. It gives Response surface a copy of the plan and the results. When you
+correct a result in Experiment later, its page Results says that the results
+changed since; press **Analyze results** again for a new window. Each window is
+closed by itself.
+
+Their scripts use the same variable names, so one can follow the other in one
+file: the first makes `plan` and `results`, and the second starts from them.
+
+`demoExperimentWindows` goes the whole way on a simulated process, from the
+factors to three confirmation runs, and compares the scripts with the windows.
+`demoExperimentWindows(Visible="on", KeepOpen=true)` leaves both windows open to
+try. The [experimental design
+lesson](../examples/learn/experimentalDesignPlanning.m) explains each step with
+its reasons.
 
 ## Explore
 

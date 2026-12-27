@@ -196,6 +196,12 @@
          <file>examples/demoWorkbench.m</file>
       </demoitem>
       <demoitem>
+         <label>Plan an Experiment and Find the Best Setting in Two Windows</label>
+         <type>M-file</type>
+         <source>examples/demoExperimentWindows</source>
+         <file>examples/demoExperimentWindows.m</file>
+      </demoitem>
+      <demoitem>
          <label>Classifier Validation: MCC &amp; McNemar's Test</label>
          <type>M-file</type>
          <source>examples/demoClassifierComparison</source>

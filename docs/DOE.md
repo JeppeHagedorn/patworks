@@ -52,6 +52,11 @@ What each function answers:
 | Which spectrum belongs to which run? | `patworks.doe.joinSpectra` |
 | Which wavelengths respond to a factor? | `patworks.doe.asca` |
 
+Two windows do the same without code: [Experiment](APPS.md#experiment) plans the
+runs and shows what a plan can detect, and [Response
+surface](APPS.md#response-surface) finds and checks the best setting. Both write
+the script of what you did.
+
 A usual path is to screen many factors, to fit a response surface in the two to
 four that matter, and to confirm the chosen setting with new runs.
 
@@ -77,6 +82,9 @@ does not suit. With six or more factors `Goal="optimize"` suggests a screening
 plan first, unless the `NumRuns` you give is enough for a quadratic model (30 runs
 for six factors). Give `NumRuns`, `Model`, `NumBlocks`, `HardToChange` or
 `ConstraintFcn` to state what is already fixed.
+
+To see such a plan and compare it with one of more or fewer runs, open
+`patworks.app.Experiment(process)` ([guide](APPS.md#experiment)).
 
 ## Worked example
 
@@ -159,7 +167,8 @@ the region, here pH 4, also says that a wider pH range may be worth a second
 experiment.
 
 The [experimental design lesson](../examples/learn/experimentalDesignPlanning.m)
-and `demoExperimentalDesign` go through the same steps with more pictures.
+and `demoExperimentalDesign` go through the same steps with more pictures;
+`demoExperimentWindows` does them in the two windows.
 
 ## Words used in this guide
 
@@ -742,7 +751,8 @@ you asked for.
 prediction in response units before any run is made: `StandardError` against
 `Share`, the share of the region in which it is not exceeded. Compare two plans by
 this curve; the lower and flatter one is better. A single new run scatters by
-`ResidualSD` on top of it.
+`ResidualSD` on top of it. `patworks.app.Experiment(plan)` draws this curve and,
+after **Hold this plan**, that of a second plan beside it.
 
 ### Would the plan detect the effect?
 
@@ -964,12 +974,19 @@ patworks.doe.confirmRuns(twoModels, choice.Setting, newRuns, ResponseNames=["Yie
   get the one that misses them least, with `AllLimitsMet=false`. Read `Scope`: it
   also names a response that no setting changes. Such a response does not count in
   `Desirability`, which is `NaN` when no response with a goal changes.
+- A plan with a limit on combinations: pass `ConstraintFcn=plan.Region.ConstraintFcn`
+  to `findBestSetting` and `goalRegion` too. The model does not know that limit, and
+  without it the setting can be one you cannot run. The window below does this for you.
 - `goalRegion` shows how much room there is: the part of a slice, and of all
   settings, where every limit is met. It is a statement about the fitted model and
   not a probability; [`designSpaceMC`](#where-are-all-specifications-met) gives that.
 - `confirmRuns` compares the average of new runs with the range the model gives for
   it. Inside means that the runs do not contradict the model at this setting. It is
   no proof, and it says nothing about other settings.
+
+`patworks.app.ResponseSurface(plan, results)` does these three steps in a
+[window](APPS.md#response-surface), where you change a goal or a limit and see at
+once what it costs.
 
 ### Compare settings from your own list
 
