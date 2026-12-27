@@ -205,7 +205,9 @@ end
 
 function result = settle(fig, file, traceFolder, phase)
     % As renderAppGallery: drawnow, a short pause, then captures until
-    % three in a row match and 1.5 s have passed (at most about 4 s).
+    % three in a row match and 1.5 s have passed; gives up after 4 s and
+    % six comparisons, or 20 s. The gallery waits longer for quiet
+    % (layoutVerdict); AppLayoutStabilityTest calls this 250 times.
     % exportAppRetrying retries a failed export only (Windows runner),
     % never the comparison.
     drawnow;
@@ -215,22 +217,24 @@ function result = settle(fig, file, traceFolder, phase)
     frame = 1;
     result = capture(fig, file, traceFolder, phase, frame);
     previous = imread(result);
-    matches = 0;
-    while toc(started) < 4
+    changes = zeros(1, 0);
+    seconds = zeros(1, 0);
+    verdict = "waiting";
+    while verdict == "waiting"
         drawnow;
         pause(0.2);
         frame = frame + 1;
         result = capture(fig, file, traceFolder, phase, frame);
         image = imread(result);
-        matches = (changedShare(previous, image) <= 0.005) * (matches + 1);
+        changes(end+1) = changedShare(previous, image); %#ok<AGROW>
+        seconds(end+1) = toc(started); %#ok<AGROW>
         previous = image;
-        if matches >= 2 && toc(started) >= 1.5
-            break
-        end
+        [verdict, matches] = layoutVerdict(changes, seconds, Matches=2, Quiet=0, MinSeconds=1.5, ...
+            GiveUp=[4 6], MaxSeconds=20);
     end
     if traceFolder ~= ""
         appendRow(fullfile(traceFolder, "settle.csv"), "Phase,Frames,ConsecutiveMatches,Seconds,Settled", ...
-            "%s,%d,%d,%.6f,%d", phase, frame, matches, toc(started), matches >= 2);
+            "%s,%d,%d,%.6f,%d", phase, frame, matches, toc(started), verdict == "stable");
     end
 end
 

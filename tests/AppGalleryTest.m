@@ -98,6 +98,21 @@ classdef AppGalleryTest < matlab.unittest.TestCase
                 first = states(1);
             end
             testCase.verifyEqual(string(first.Resize.Status), "ok");
+            % A capture is called stable only after four matching
+            % comparisons and 3 s without a change, and lists them all.
+            windows = captureList(first.Captures);
+            windows = windows(cellfun(@(c) string(c.What) == "window", windows));
+            testCase.verifyNumElements(windows, 2);
+            for k = 1:numel(windows)
+                shares = windows{k}.ChangedPercent;
+                times = windows{k}.CheckedMs;
+                testCase.verifyEqual(numel(times), numel(shares));
+                testCase.verifyGreaterThanOrEqual(numel(shares), 4);
+                if windows{k}.Stable
+                    testCase.verifyLessThanOrEqual(max(shares(end-3:end)), 0.5);
+                    testCase.verifyGreaterThanOrEqual(times(end), 3000);
+                end
+            end
             testCase.verifyGreaterThanOrEqual(first.Resize.ChangedShare, 0);
             testCase.verifyLessThanOrEqual(first.Resize.ChangedShare, 1);
             testCase.verifyEqual(first.Resize.Threshold, 1);
@@ -107,6 +122,15 @@ classdef AppGalleryTest < matlab.unittest.TestCase
                 Registry=registry(2), Warmup=false), 'patworks:tools:AppGalleryFailed');
         end
     end
+end
+
+function captures = captureList(captures)
+    % The Captures of a manifest state as a cell row (jsondecode gives a
+    % struct array when every capture has the same fields).
+    if isstruct(captures)
+        captures = num2cell(captures);
+    end
+    captures = reshape(captures, 1, []);
 end
 
 function state = galleryState(name, kind, build)

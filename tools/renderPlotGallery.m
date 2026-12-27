@@ -10,8 +10,9 @@ function report = renderPlotGallery(options)
     %   An invisible figure lays out asynchronously: its first export can
     %   show legend boxes and margins measured before the fonts were known.
     %   A figure is therefore exported again every 0.2 s until three exports
-    %   in a row are identical and 1.5 s have passed; the last one is kept.
-    %   After 6 s the row gets a message instead (Status stays "rendered").
+    %   in a row are identical and 1.5 s have passed; the last one is kept
+    %   (exportSettled). When it gives up, after 6 s and at least five
+    %   exports, the row gets a message instead (Status stays "rendered").
     %
     %   The images are for docs/methods/plot-gallery.md, which
     %   tools/methodCatalogue.py writes from the help text; it shows an
@@ -24,7 +25,7 @@ function report = renderPlotGallery(options)
     %       Folder     - output folder (default artifacts/plot-gallery)
     %       Resolution - export resolution in dpi (default 72)
     %
-    %   See also exportgraphics, renderVerificationGallery
+    %   See also exportSettled, exportgraphics, renderVerificationGallery
     arguments
         options.Names (1,:) string = strings(1, 0)
         options.Folder {mustBeTextScalar} = ""
@@ -34,6 +35,7 @@ function report = renderPlotGallery(options)
     oldPath = path;
     restorePath = onCleanup(@() path(oldPath));
     addpath(root);
+    addpath(fullfile(root, 'tools'));
     folder = string(options.Folder);
     if strlength(folder) == 0
         folder = fullfile(root, "artifacts", "plot-gallery");
@@ -92,32 +94,6 @@ function report = renderPlotGallery(options)
     fid = fopen(fullfile(folder, "report.json"), 'w', 'n', 'UTF-8');
     closeFile = onCleanup(@() fclose(fid));
     fprintf(fid, "%s", jsonencode(report, PrettyPrint=true));
-end
-
-function settled = exportSettled(fig, file, resolution)
-    % Export FIG to FILE until three exports in a row show the same pixels.
-    settled = false;
-    matches = 0;
-    previous = [];
-    drawnow;
-    pause(0.3);
-    started = tic;
-    while toc(started) < 6
-        drawnow;
-        exportgraphics(fig, file, Resolution=resolution);
-        image = imread(file);
-        if isequal(image, previous)
-            matches = matches + 1;
-        else
-            matches = 0;
-        end
-        if matches >= 2 && toc(started) >= 1.5
-            settled = true;
-            return
-        end
-        previous = image;
-        pause(0.2);
-    end
 end
 
 function code = helpExample(file)

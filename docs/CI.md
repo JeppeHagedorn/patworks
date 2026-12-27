@@ -276,14 +276,20 @@ writes to `artifacts/app-gallery/`:
 | `index.html` | Contact sheet of all of the above |
 
 The window is captured with `exportapp`, then drawn and captured again every
-0.2 s until three captures in a row match in the plot area, and not before
-1.5 s (an intermediate layout can hold for two captures on a fast runner; the
-`_plots.png` image is cut from the same capture; `exportgraphics` is used
+0.2 s until four comparisons in a row match in the plot area and 3 s have
+passed since the last change (`tools/layoutVerdict.m`; an intermediate layout,
+with legend boxes at a placeholder size, can hold for a few captures). The
+`_plots.png` image is cut from the same capture. `exportgraphics` is used
 only for classic figures, as it lays a panel out again off-screen at its own
-size): a hidden window lays out asynchronously, and the time this takes is recorded as `SettleMs`
-(`timings.csv`, contact sheet). A layout still changing after 4 s keeps its
-last two captures as `<state>_<W>x<H>_unstable-a.png` and `-b.png` and gets a
-note in the manifest and on the contact sheet, but the state does not fail:
+size; it is repeated until three pictures in a row are identical
+(`tools/exportSettled.m`, also used by the plot gallery). A hidden window lays
+out asynchronously; the time from the first capture to the last change is
+recorded as `SettleMs` (`timings.csv`, contact sheet), and the manifest lists
+the changed share and the time of every comparison (`ChangedPercent`,
+`CheckedMs`). A layout not confirmed after 20 s and six comparisons (40 s at
+most) keeps its last two captures as `<state>_<W>x<H>_unstable-a.png` and
+`-b.png` and gets a note in the manifest and on the contact sheet, which says
+whether it was still changing or only not confirmed; the state does not fail:
 hidden windows on the CI runner can keep relaying out where a real display
 holds still (seen at 1024×768: unstable in CI, 0 changed pixels on the
 owner's display). The layout gate is `tools/ownerCheckApps`, run by the owner

@@ -10,7 +10,9 @@ function report = renderAppGallery(options)
     %                                    PlotArea) cut from that window
     %                                    capture, first size only
     %       <state>_<NN>-<figure>_<W>x<H>.png - each figure of a "figures"
-    %                                    state, at its own size
+    %                                    state, at its own size, exported
+    %                                    until it stops changing
+    %                                    (exportSettled)
     %       timings.csv                - one row per capture (one row for a
     %                                    state that failed before capturing)
     %       window-timings.csv         - the Timings table of each window
@@ -33,11 +35,15 @@ function report = renderAppGallery(options)
     %   Build timings are those of the first size.
     %
     %   Layout check: the window is captured (exportapp), then drawn and
-    %   captured again every 0.2 s until three captures in a row match in
-    %   the plot area (at most 0.5 % of its pixels differ), and at least
-    %   1.5 s after the first; the last one is saved. A hidden window lays out asynchronously, so this wait is
-    %   normal; its length is SettleMs. No exportgraphics touches an app
-    %   window: it lays a panel out again off-screen at its own size. A layout still changing after 4 s
+    %   captured again every 0.2 s until four comparisons in a row match in
+    %   the plot area (at most 0.5 % of its pixels differ) and 3 s have
+    %   passed since the last change; the last one is saved. A hidden
+    %   window lays out asynchronously, so a first change is normal, and an
+    %   intermediate layout (legends with a placeholder size) can hold for
+    %   a second or two. The manifest lists every comparison of a capture
+    %   (ChangedPercent, CheckedMs). No exportgraphics touches an app
+    %   window: it lays a panel out again off-screen at its own size.
+    %   A layout not confirmed after 20 s and six comparisons (40 s at most)
     %   keeps its last two captures (<state>_<W>x<H>_unstable-a/-b.png)
     %   and gets a note; it does not fail the state, because hidden CI
     %   windows can keep relaying out where a real display holds still
@@ -70,8 +76,10 @@ function report = renderAppGallery(options)
     %                      drawn window), when it has one
     %       FirstFrameMs - BuildMs plus the first drawnow after it
     %       ResizeDrawMs - the drawnow just before the capture
-    %       SettleMs     - time until the plot area stopped changing (layout
-    %                      check; NaN without a tiled layout)
+    %       SettleMs     - time from the first capture until the plot area
+    %                      (or the classic figure) stopped changing, without
+    %                      the wait that confirms it; NaN when it did not
+    %                      settle, and for the _plots images
     %       ExportMs     - exportapp or exportgraphics
     %   The windows are hidden and CI renders in software: compare these
     %   numbers between runs, not with the speed budget. A visible window on
@@ -106,7 +114,7 @@ function report = renderAppGallery(options)
     %       addpath tools
     %       report = renderAppGallery(States="preprocessing-recipe", Sizes=[1024 768]);
     %
-    %   See also appGalleryStates, exportapp, exportgraphics,
+    %   See also appGalleryStates, layoutVerdict, exportSettled, exportapp,
     %       benchmarkPreprocessingApp, renderPlotGallery
     arguments
         options.OutputFolder {mustBeTextScalar} = ""
@@ -266,7 +274,7 @@ function [result, timings] = renderState(state, folder, options)
             % runner can keep relaying out where a real display holds still
             % (ownerCheckApps on the owner's display is the layout gate).
             if ~isempty(unstable)
-                result.Notes(end+1) = "Layout still changing after 4 s at " + strjoin(unstable, ", ") + ...
+                result.Notes(end+1) = "Layout not settled at " + strjoin(unstable, ", ") + ...
                     " (hidden window; see the _unstable-a/-b images)";
             end
         elseif state.Kind == "figures"
@@ -277,7 +285,8 @@ function [result, timings] = renderState(state, folder, options)
             if isempty(created)
                 error('patworks:tools:AppGalleryState', 'Build opened no figure.');
             end
-            [result.Captures, result.Renderer] = captureFigures(state.Name, created, folder, options);
+            [result.Captures, result.Renderer, result.Notes] = ...
+                captureFigures(state.Name, created, folder, options);
         else
             error('patworks:tools:AppGalleryState', 'Unknown Kind "%s".', state.Kind);
         end
@@ -388,7 +397,8 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     drawMs = 1000 * toc(drawn);
     pause(0.3);
     drawnow;
-    [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(name, fig, folder, requested);
+    [stable, settleMs, image, exportMs, note, pane, checks] = ...
+        waitForStableWindow(name, fig, folder, requested);
     if strlength(note) > 0
         notes(end+1) = note;
     end
@@ -405,6 +415,8 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     captures{1} = captureRecord(file, "window", requested, actual, folder, drawMs, exportMs);
     captures{1}.SettleMs = settleMs;
     captures{1}.Stable = stable;
+    captures{1}.ChangedPercent = round(100 * checks.Changes, 2);
+    captures{1}.CheckedMs = round(1000 * checks.Seconds);
     if any(abs(imageSize - requested) > 1) || any(abs(actual - requested) > 1)
         notes(end+1) = sprintf("Asked for %dx%d: the window is %dx%d and the image %dx%d.", ...
             requested(1), requested(2), round(actual(1)), round(actual(2)), imageSize(1), imageSize(2));
@@ -424,20 +436,22 @@ function [captures, notes, stable] = captureApp(name, fig, folder, requested, op
     end
 end
 
-function [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(name, fig, folder, requested)
+function [stable, settleMs, image, exportMs, note, pane, checks] = waitForStableWindow(name, fig, folder, requested)
     % Capture the window (exportapp), then repeat (drawnow, pause 0.2 s,
-    % capture) until three captures in a row match in the plot area (the
-    % panel tagged PlotArea, else the whole window), and not before 1.5 s:
-    % at most 0.5 % of its pixels differ by more than a little, for
-    % antialiasing. Gives up after about 4 s. A hidden window lays out
-    % asynchronously, so a first difference is normal; on a fast runner an
-    % intermediate layout (titles and legends measured before the fonts)
-    % can hold for two captures, hence three and the minimum time. One
-    % that never settles is a defect. IMAGE is
-    % the last capture; SETTLEMS the time to the stable one; PANE the plot
-    % area rows and columns ({} without one). When it never settles, the
-    % last two captures are kept as <state>_<W>x<H>_unstable-a.png and
-    % -b.png, and the note lists the changed fraction of every comparison.
+    % capture) until layoutVerdict, with its defaults, calls the plot area
+    % (the panel tagged PlotArea, else the whole window) stable: four
+    % matches in a row and 3 s of quiet. A hidden window lays out
+    % asynchronously, so a first difference is normal, and an intermediate
+    % layout (titles and legends measured before the fonts) can hold for a
+    % few captures: with three in a row and 1.5 s, four pictures were saved
+    % as stable with the legend box at its placeholder size. It gives up
+    % after 20 s and six comparisons, never on time alone: one comparison
+    % can take seconds on a loaded runner. IMAGE is the last capture;
+    % SETTLEMS the time from the first capture to the last change; PANE the
+    % plot area rows and columns ({} without one); CHECKS the changed share
+    % (Changes) and the time since the first capture (Seconds) of every
+    % comparison. When it does not settle, the last two captures are kept
+    % as <state>_<W>x<H>_unstable-a.png and -b.png, with a note.
     %
     % The plot area is located once, before the loop: getpixelposition
     % asks MATLAB for a layout, so calling it between captures would
@@ -447,38 +461,44 @@ function [stable, settleMs, image, exportMs, note, pane] = waitForStableWindow(n
     note = "";
     file = fullfile(folder, name + "_window-check.png");
     cleanup = onCleanup(@() deleteFiles(file));
-    started = tic;
     [image, exportMs] = captureWindow(fig, file);
+    started = tic;
     pane = plotPane(fig, image);
     region = pane;
     if isempty(region)
         region = {1:size(image, 1), 1:size(image, 2)};
     end
     previous = image;
-    changes = zeros(1, 0);
-    matches = 0;
+    checks = struct('Changes', zeros(1, 0), 'Seconds', zeros(1, 0));
     while true
         drawnow;
         pause(0.2);
         [image, exportMs] = captureWindow(fig, file);
-        [same, changed] = sameImage(cropTo(previous, region), cropTo(image, region));
-        changes(end+1) = changed; %#ok<AGROW>
-        matches = same * (matches + 1);
-        if matches >= 2 && toc(started) >= 1.5
-            settleMs = 1000 * toc(started);
+        [~, changed] = sameImage(cropTo(previous, region), cropTo(image, region));
+        checks.Changes(end+1) = changed;
+        checks.Seconds(end+1) = toc(started);
+        [verdict, matches, lastChange] = layoutVerdict(checks.Changes, checks.Seconds);
+        if verdict == "stable"
+            settleMs = 1000 * lastChange;
             return
-        end
-        if toc(started) > 4
+        elseif verdict == "stopped"
             break
         end
         previous = image;
     end
     stable = false;
+    if matches == 0
+        what = "the plot area was still changing";
+    else
+        what = sprintf("the layout was not confirmed (last %d of %d comparisons match)", ...
+            matches, numel(checks.Changes));
+    end
     stem = sprintf("%s_%dx%d_unstable", name, requested(1), requested(2));
     imwrite(previous, fullfile(folder, stem + "-a.png"));
     imwrite(image, fullfile(folder, stem + "-b.png"));
-    note = sprintf("Layout check at %dx%d: the plot area was still changing after %.1f s (%s-a.png, %s-b.png; changed %% of the plot area per comparison: %s).", ...
-        requested(1), requested(2), toc(started), stem, stem, strjoin(compose("%.1f", 100 * changes), " "));
+    note = sprintf("Layout check at %dx%d: %s after %.1f s (%s-a.png, %s-b.png; changed %% of the plot area per comparison: %s).", ...
+        requested(1), requested(2), what, checks.Seconds(end), stem, stem, ...
+        strjoin(compose("%.1f", 100 * checks.Changes), " "));
 end
 
 function part = cropTo(image, region)
@@ -537,8 +557,11 @@ function deleteFiles(files)
     end
 end
 
-function [captures, renderer] = captureFigures(name, figures, folder, options)
-    % Oldest figure first, as the inspector opened them.
+function [captures, renderer, notes] = captureFigures(name, figures, folder, options)
+    % Oldest figure first, as the inspector opened them. Each is exported
+    % until it stops changing: the first export of a hidden figure can show
+    % a legend box measured before the fonts were known.
+    notes = strings(1, 0);
     numbers = arrayfun(@figureNumber, figures);
     [~, order] = sort(numbers);
     figures = figures(order);
@@ -561,9 +584,13 @@ function [captures, renderer] = captureFigures(name, figures, folder, options)
         drawn = tic;
         drawnow;
         drawMs = 1000 * toc(drawn);
-        exported = tic;
-        exportgraphics(fig, fullfile(folder, file), Resolution=options.Resolution);
-        captures{k} = captureRecord(file, "figure", [NaN NaN], actual, folder, drawMs, 1000 * toc(exported));
+        [settled, settleMs, exportMs] = exportSettled(fig, fullfile(folder, file), options.Resolution);
+        captures{k} = captureRecord(file, "figure", [NaN NaN], actual, folder, drawMs, exportMs);
+        captures{k}.SettleMs = settleMs;
+        captures{k}.Stable = settled;
+        if ~settled
+            notes(end+1) = file + ": the picture was still changing at the last export."; %#ok<AGROW>
+        end
         captures{k}.Figure = string(fig.Name);
     end
 end
@@ -586,7 +613,8 @@ function capture = captureRecord(file, what, requested, actual, folder, drawMs, 
         'RequestedWidth', requested(1), 'RequestedHeight', requested(2), ...
         'Width', round(actual(1)), 'Height', round(actual(2)), ...
         'ImageWidth', imageSize(1), 'ImageHeight', imageSize(2), ...
-        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'SettleMs', NaN, 'Figure', "", 'Stable', true);
+        'ResizeDrawMs', drawMs, 'ExportMs', exportMs, 'SettleMs', NaN, 'Figure', "", 'Stable', true, ...
+        'ChangedPercent', zeros(1, 0), 'CheckedMs', zeros(1, 0));
 end
 
 % ---- resize check ---------------------------------------------------------
