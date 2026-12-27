@@ -662,6 +662,7 @@ classdef SpectraView < handle
                 obj.Legend.Visible = 'off';
             end
             obj.setInfo("");
+            setappdata(obj.Axes, 'PATworksPromptShown', true);
             patworks.app.internal.nativeNavigation(obj.Axes);   % no toolbar over a prompt
         end
 
@@ -868,6 +869,9 @@ classdef SpectraView < handle
             obj.Prompt = "";
             obj.PromptLabel.Visible = 'off';
             obj.Axes.Visible = 'on';
+            if isappdata(obj.Axes, 'PATworksPromptShown')
+                rmappdata(obj.Axes, 'PATworksPromptShown');
+            end
             patworks.app.internal.nativeNavigation(obj.Axes);   % the toolbar is back
             set([obj.SelectedLine(:); obj.ExcludedLine(:)], 'Visible', 'on');
             obj.drawRegions();

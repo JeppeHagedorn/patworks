@@ -242,6 +242,18 @@ classdef AppWindowTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(ax.Toolbar.Visible), "on");
             testCase.verifyEmpty(findobj(ax.Toolbar.Children, '-regexp', 'Tag', '^PATworksNav'), ...
                 'No PATworks push buttons in the toolbar.');
+            % MATLAB hides axes while it lays a window out: the toolbar is
+            % on all the same. Only a prompt instead of the plot has none.
+            ax.Visible = 'off';
+            patworks.app.internal.nativeNavigation(ax);
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "on", 'Hidden axes without a prompt.');
+            setappdata(ax, 'PATworksPromptShown', true);
+            patworks.app.internal.nativeNavigation(ax);
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "off", 'Under a prompt.');
+            rmappdata(ax, 'PATworksPromptShown');
+            ax.Visible = 'on';
+            patworks.app.internal.nativeNavigation(ax);
+            testCase.verifyEqual(string(ax.Toolbar.Visible), "on");
             testCase.verifyFalse(isappdata(ax, 'PATworksInteractionsOff'));
             patworks.app.internal.nativeNavigation(ax, false);
             testCase.verifyTrue(isappdata(ax, 'PATworksInteractionsOff'));
