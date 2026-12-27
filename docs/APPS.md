@@ -1155,10 +1155,11 @@ First use:
    the middle of the region and asks for a goal. Select a response and choose
    *As high as possible*, *As low as possible*, *Close to* a value or *Only the
    limits*, and type its limits (at least, at most).
-2. **Look at the map.** It shows where the limits are met. Choose its factors in
-   the side bar, and set the others with the sliders. **Best
+2. **Look at the map.** Full colour means that the predictions meet the limits.
+   Choose its factors in the side bar, and set the others with the sliders. **Best
    setting found** gives the setting and, per response, the prediction and the
-   95 % range of a new run. **Show best** (B) moves the map through that setting.
+   95 % range of a new run. The map goes through that setting until you move a
+   slider; **Show best** (B) brings it back.
 3. **Is the setting safe?** The best setting often lies on a limit, and about
    every second run there misses it. The table then warns that the range crosses
    the limit. Press **Keep the range inside** to ask that the whole range of a
@@ -1171,7 +1172,8 @@ First use:
    because some runs are not measured yet.
 5. **Confirm** (key 3). Press **Plan these runs**, make a few new runs at the
    setting and type or read their results. The verdict compares their mean with
-   the range that the model gives for a mean of that many runs.
+   the range that the model gives for a mean of that many runs, and with your
+   limits.
 
 What it does not promise:
 
@@ -1185,7 +1187,7 @@ What it does not promise:
 - *Confirmed* means that the new runs do not contradict the model at this
   setting. It says nothing about other settings. The window does not refit the
   models with the new runs.
-- To try a setting of your own, click the map and press **Use my setting**. The
+- To try a setting of your own, click or tap the map and press **Use my setting**. The
   goals do not change, and **Show best** goes back.
 
 `result(app)` holds `Models`, `ResponseNames`, `Analysis`, `Goals`, `Best` (`[]`

@@ -1067,10 +1067,11 @@ window opens a simulated example with yield and impurity.</p>
 the middle of the region and asks for a goal. Select a response and choose
 <em>As high as possible</em>, <em>As low as possible</em>, <em>Close to</em> a value or <em>Only the
 limits</em>, and type its limits (at least, at most).</li>
-<li><strong>Look at the map.</strong> It shows where the limits are met. Choose its factors in
-the side bar, and set the others with the sliders. <strong>Best
+<li><strong>Look at the map.</strong> Full colour means that the predictions meet the limits.
+Choose its factors in the side bar, and set the others with the sliders. <strong>Best
 setting found</strong> gives the setting and, per response, the prediction and the
-95 % range of a new run. <strong>Show best</strong> (B) moves the map through that setting.</li>
+95 % range of a new run. The map goes through that setting until you move a
+slider; <strong>Show best</strong> (B) brings it back.</li>
 <li><strong>Is the setting safe?</strong> The best setting often lies on a limit, and about
 every second run there misses it. The table then warns that the range crosses
 the limit. Press <strong>Keep the range inside</strong> to ask that the whole range of a
@@ -1083,7 +1084,8 @@ variance has the test for lack of fit. The residuals should show no pattern.
 because some runs are not measured yet.</li>
 <li><strong>Confirm</strong> (key 3). Press <strong>Plan these runs</strong>, make a few new runs at the
 setting and type or read their results. The verdict compares their mean with
-the range that the model gives for a mean of that many runs.</li>
+the range that the model gives for a mean of that many runs, and with your
+limits.</li>
 </ol>
 <p>What it does not promise:</p>
 <ul>
@@ -1097,7 +1099,7 @@ runs that were not made in groups.</li>
 <li><em>Confirmed</em> means that the new runs do not contradict the model at this
 setting. It says nothing about other settings. The window does not refit the
 models with the new runs.</li>
-<li>To try a setting of your own, click the map and press <strong>Use my setting</strong>. The
+<li>To try a setting of your own, click or tap the map and press <strong>Use my setting</strong>. The
 goals do not change, and <strong>Show best</strong> goes back.</li>
 </ul>
 <p><code>result(app)</code> holds <code>Models</code>, <code>ResponseNames</code>, <code>Analysis</code>, <code>Goals</code>, <code>Best</code> (<code>[]</code>
