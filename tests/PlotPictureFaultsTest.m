@@ -91,6 +91,21 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             testCase.verifyEqual(numel(shown), 2);
             testCase.verifyEqual(strjoin(shown, " "), yText);
 
+            % The unit in brackets stays in one piece; only a bracket longer
+            % than a line is broken inside.
+            [~, wide] = patworks.plotting.setupFigure(FigSize=[8.6 5.0], Visible="off");
+            yText = "Centred effect on predicted original extract (% Plato)";
+            patworks.plot.internal.finish(wide, "Title", "", "x", yText);
+            shown = linesOf(wide.YLabel);
+            testCase.verifyEqual(numel(shown), 2);
+            testCase.verifyEqual(strjoin(shown, " "), yText);
+            testCase.verifyTrue(endsWith(shown(end), "(% Plato)"));
+            yText = "Response (" + strjoin(repmat("word", 1, 16), " ") + ")";
+            patworks.plot.internal.finish(wide, "Title", "", "x", yText);
+            shown = linesOf(wide.YLabel);
+            testCase.verifyEqual(strjoin(shown, " "), yText);
+            testCase.verifyTrue(startsWith(shown(1), "Response (word"));
+
             % Short texts, and texts without a place to break, are untouched.
             unbroken = join(repmat("x", 1, 200), "");
             patworks.plot.internal.finish(ax, "Title", unbroken, "x", "Predicted (mg)");
@@ -153,6 +168,29 @@ classdef PlotPictureFaultsTest < matlab.unittest.TestCase
             area = cell2mat(get(handles, 'SizeData'));
             testCase.assertEqual(nnz(star), 2);
             testCase.verifyGreaterThan(min(area(star)), max(area(~star)));
+        end
+
+        function groupNumbersReadTheSameInEveryPlot(testCase)
+            [model, d] = calibration();
+            d = d.join(table(d.SampleID, repmat([1; 2], d.NumSamples / 2, 1), ...
+                'VariableNames', {'SampleID', 'Instrument'}));
+            names = "Instrument " + (1:2);
+            h = patworks.plot.spectra(d, ColorBy="Instrument", Visible="off");
+            testCase.verifyEqual(linesOf(h.Graphics.Legend), names);
+            h = patworks.plot.spectra(d, ColorBy="Instrument", Summary="mean", Visible="off");
+            testCase.verifyEqual(linesOf(h.Graphics.Legend), names + " (n = 15)");
+            testCase.verifyEqual(h.Data.Group, ["1"; "2"]);
+            h = patworks.plot.distances(model, d, ColorBy="Instrument", Visible="off");
+            testCase.verifyEqual(linesOf(h.Graphics.Legend), names);
+            h = patworks.plot.trajectory(model, d, GroupBy="Instrument", Visible="off");
+            testCase.verifyEqual(linesOf(h.Graphics.Legend), [names "Reference"]);
+
+            % Group names, and the group without a value, stay as they are.
+            named = @(groups) patworks.plot.internal.groupNames(groups, "Batch");
+            testCase.verifyEqual(named(["A"; "2"]), ["A"; "2"]);
+            testCase.verifyEqual(named(["3"; "(missing)"]), ["Batch 3"; "(missing)"]);
+            testCase.verifyEqual(named("(missing)"), "(missing)");
+            testCase.verifyEqual(patworks.plot.internal.groupNames(["1"; "2"], ""), ["1"; "2"]);
         end
 
         %% Cards and legends of single plots
@@ -231,7 +269,7 @@ end
 
 function lines = linesOf(handle)
     % The lines of a text, or the entries of a legend, as a string row.
-    lines = splitlines(join(reshape(string(handle.String), 1, []), newline));
+    lines = strip(splitlines(join(reshape(string(handle.String), 1, []), newline)));
     lines = reshape(lines, 1, []);
 end
 

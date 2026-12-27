@@ -4,7 +4,8 @@ function finish(ax, titleText, subtitleText, xText, yText)
     %   preprocessing, data, n). Empty texts are skipped. A subtitle wider
     %   than the figure or the tile continues on a second line, broken at
     %   one of its "  ·  " separators; a y label longer than the height is
-    %   broken at a space. Without that, the figure edge cuts the text.
+    %   broken at a space, outside its brackets when these fit on a line.
+    %   Without that, the figure edge cuts the text.
     arguments
         ax
         titleText (1,1) string
@@ -18,7 +19,12 @@ function finish(ax, titleText, subtitleText, xText, yText)
         xlabel(ax, xText, 'FontName', S.FontName, 'Interpreter', 'none');
     end
     if strlength(yText) > 0
-        yText = twoLines(yText, " ", room(2) / (0.45 * 1.1 * ax.FontSize));
+        width = room(2) / (0.45 * 1.1 * ax.FontSize);
+        hard = string(char(160));
+        if all(strlength(regexp(yText, '\([^()]*\)', 'match')) <= width)
+            yText = regexprep(yText, ' (?=[^()]*\))', hard);   % keep "(% Plato)" in one piece
+        end
+        yText = replace(twoLines(yText, " ", width), hard, " ");
         ylabel(ax, yText, 'FontName', S.FontName, 'Interpreter', 'none');
     end
     if strlength(subtitleText) > 0
