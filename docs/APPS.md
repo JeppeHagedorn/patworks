@@ -1053,8 +1053,8 @@ First use:
    **Optimize** (where it is best). The window fills in the type of plan, the
    model and the number of runs. The reason stands below the three buttons.
 3. **Read the line between the plots.** It says what to know about this plan,
-   the worst first. The example opens with *An effect of 2 × scatter in
-   Temperature would be missed in about 30 of 100 experiments*.
+   what to watch first and in color. The example opens with *A main effect of
+   2 × scatter would be missed in about 30 of 100 experiments*.
 4. **Try another plan.** Press **Hold this plan** (H) and add a run (→). The
    held plan stays in the plots beside the new one, and the line says how much
    the prediction error changes. In the example one run more lifts the chance for
@@ -1062,8 +1062,9 @@ First use:
    yourself.
 5. **Results** (key 3). Name what you measure and press **Save run sheet…**.
    Make the runs in the order of the sheet, fill in the results and press
-   **Read results…**, or type them into the run sheet in the window. Rows are
-   matched by `RunID`, so their order does not matter.
+   **Read results…**, or type them into the run sheet in the window, which takes
+   the full width on this page. Rows are matched by `RunID`, so their order does
+   not matter.
 6. **Analyze results** opens [Response surface](#response-surface).
 
 What the plots say:
