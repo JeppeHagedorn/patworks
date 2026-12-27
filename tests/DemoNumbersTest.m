@@ -112,16 +112,17 @@ classdef DemoNumbersTest < matlab.unittest.TestCase
             % and impurity = 1.15 + 0.6t + 0.2p + 0.4m + 0.3tm + 0.2t^2 + 0.2p^2
             % with scatter 0.6 and 0.07. Refitted in NumPy on the plan and the
             % random numbers of the demo, the best yield is 89.33 on the
-            % impurity limit and 88.36 with the range of a new run inside. The
-            % tolerance of 1.5 (more than twice the scatter of a run) holds for
-            % other good plans too.
+            % impurity limit and 88.36 with the range of a new run inside. With
+            % other near-optimal plans and the same random numbers they stay
+            % within 0.5 of this. The fitted yield in the middle of the region is
+            % about 88.4: a search that finds nothing better fails the first check.
             testCase.closeNewFigures();
             before = findall(groot, 'Type', 'figure');
             result = demoExperimentWindows(Visible="off", PauseBetweenSteps=false);
             metrics = result.Metrics;
             testCase.verifyEqual([metrics.SuggestedRuns, metrics.NumRuns], [17 18]);
-            testCase.verifyEqual(metrics.YieldOnLimit, 89.33, AbsTol=1.5);
-            testCase.verifyEqual(metrics.YieldRangeInside, 88.36, AbsTol=1.5);
+            testCase.verifyEqual(metrics.YieldOnLimit, 89.33, AbsTol=0.6);
+            testCase.verifyEqual(metrics.YieldRangeInside, 88.36, AbsTol=0.6);
             testCase.verifyLessThan(metrics.YieldRangeInside, metrics.YieldOnLimit);
             testCase.verifyLessThanOrEqual(metrics.ImpurityUpper, 1.3 + 1e-9);
             testCase.verifyTrue(metrics.ScriptsRebuildResult);
