@@ -82,8 +82,8 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
 
         function aFixedHeaderNeverChangesTheAxesTitle(testCase)
             % FixedHeader: the title and info line are text objects; the
-            % axes' own title keeps one blank line for each and its subtitle
-            % none, so a tiled layout never measures new text.
+            % axes' own title and subtitle keep one blank line each, so a
+            % tiled layout never measures new text.
             fig = uifigure(Visible="off");
             testCase.addTeardown(@() delete(fig));
             ax = axes(fig);
@@ -95,8 +95,8 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             view.setInfo("Calibration: cross-validated");
             testCase.verifyEqual(view.TitleString, "Predicted vs reference · NumComponents = 4");
             testCase.verifyEqual(view.InfoString, "Calibration: cross-validated");
-            testCase.verifyEqual(reshape(string(ax.Title.String), 1, []), [" " " "]);
-            testCase.verifyEmpty(char(ax.Subtitle.String));
+            testCase.verifyEqual(string(ax.Title.String), " ");
+            testCase.verifyEqual(string(ax.Subtitle.String), " ");
             title = findall(ax, 'Tag', 'VTitle');
             info = findall(ax, 'Tag', 'VInfo');
             testCase.verifyEqual(string(title.String{1}), "Predicted vs reference · NumComponents = 4");
@@ -120,8 +120,8 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
                 patworks.app.internal.TileHeader.HalfWidth);
             testCase.verifyFalse(half.Header.Shortened);
 
-            % InfoLines=2: three blank title lines reserve the room once
-            % (the title drawn is padded at the same size); a
+            % InfoLines=2: two blank subtitle lines at the title's size
+            % reserve the room once (the title is padded at that size); a
             % long info line is broken at its " · " separators into lines
             % of at most InfoWidth characters; a short one takes the first
             % line, under the title.
@@ -129,11 +129,10 @@ classdef AppScatterViewTest < matlab.unittest.TestCase
             wide = patworks.app.internal.ScatterView(ax, Title="Map", Tag="W", FixedHeader=true, ...
                 InfoLines=2, InfoWidth=40);
             testCase.addTeardown(@() delete(wide));
-            testCase.verifyEqual(reshape(string(ax.Title.String), 1, []), [" " " " " "]);
-            testCase.verifyEmpty(char(ax.Subtitle.String));
+            testCase.verifyEqual(reshape(string(ax.Subtitle.String), 1, []), [" " " "]);
             title = findall(ax, 'Tag', 'WTitle');
             testCase.verifyEqual(reshape(string(title.String), 1, []), ["Map" string(char(160)) string(char(160))]);
-            testCase.verifyEqual(ax.Title.FontSize, title.FontSize);
+            testCase.verifyEqual(ax.Subtitle.FontSize, title.FontSize);
             info = findall(ax, 'Tag', 'WInfo');
             long = "PC1 vs PC2 · mean-centred · fitted on 40 calibration · 20 projected";
             wide.setInfo(long);

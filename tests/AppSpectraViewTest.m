@@ -51,15 +51,13 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(v.InfoLabel.String), "12 spectra");
             testCase.verifyEqual(v.InfoString, "12 spectra");
             testCase.verifyEqual(string(v.InfoLabel.Tag), "RawInfo");
-            blank = reshape(string(v.Axes.Title.String), 1, []);
+            blank = [string(v.Axes.Title.String), string(v.Axes.Subtitle.String)];
             testCase.verifyEqual(blank, [" " " "]);
-            testCase.verifyEmpty(char(v.Axes.Subtitle.String));
             v.setTitle("Raw spectra");
             v.setInfo("changed");
             testCase.verifyEqual(v.TitleString, "Raw spectra");
             testCase.verifyEqual(v.InfoString, "changed");
-            testCase.verifyEmpty(char(v.Axes.Subtitle.String));
-            testCase.verifyEqual(reshape(string(v.Axes.Title.String), 1, []), blank, ...
+            testCase.verifyEqual([string(v.Axes.Title.String), string(v.Axes.Subtitle.String)], blank, ...
                 'New text changes nothing the layout measures.');
             testCase.verifyEqual(string(v.Axes.XLimitMethod), "tight");
             testCase.verifyEqual(string(v.Axes.YLabel.String), "Absorbance");
