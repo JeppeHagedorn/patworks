@@ -527,6 +527,14 @@ classdef AppCVSchemeTest < matlab.unittest.TestCase
             order = string(get(allchild(app.Graphics.Spread), 'Tag'));   % the topmost first
             testCase.verifyLessThan(find(order == "TestValues"), find(order == "TestMedians"));
             testCase.verifyTrue(ismember("Test range", string(app.Graphics.SpreadLegend.String)));
+            % With many rows per split they hid it: then it lies over them.
+            app = patworks.app.CVScheme((1:200).', Method="kfold", NumFolds=5, Visible="off");
+            testCase.addTeardown(@() closeApp(app));
+            order = string(get(allchild(app.Graphics.Spread), 'Tag'));
+            testCase.verifyLessThan(find(order == "TestMedians"), find(order == "TestValues"));
+            app.setMethod("loo");
+            order = string(get(allchild(app.Graphics.Spread), 'Tag'));
+            testCase.verifyLessThan(find(order == "TestValues"), find(order == "TestMedians"));
         end
 
         function theShareHeldOutIsShownPerSplit(testCase)

@@ -106,7 +106,7 @@ classdef SpectraView < handle
     %       markExcluded(V, ROWS)  - draw spectra grey dashed, on top of
     %                                the others ("Excluded · N")
     %       markAtypical(V, ROWS)  - draw spectra dark ("N most atypical")
-    %       setGuide(V, LEVEL)     - a dashed horizontal guide line (tag
+    %       setGuide(V, LEVEL)     - a dotted horizontal guide line (tag
     %                                PATworksGuide; NaN removes it)
     %       shadeRanges(V, RANGES) - coral bands over the n-by-2 axis ranges
     %                                (clipped to the axis; [] removes them)
@@ -328,7 +328,7 @@ classdef SpectraView < handle
             obj.Keys.Cuts = [patch(ax, NaN, NaN, coral, 'FaceAlpha', 0.12, 'EdgeColor', coral, ...
                 'Tag', 'PATworksCutKey', common{:}), patch(ax, NaN, NaN, coral, 'FaceAlpha', 0.12, ...
                 'EdgeColor', coral, 'Tag', 'PATworksCutKey', common{:})];
-            obj.Keys.Guide = line(ax, NaN, NaN, 'LineWidth', 1, 'LineStyle', '--', ...
+            obj.Keys.Guide = line(ax, NaN, NaN, 'LineWidth', 1.4, 'LineStyle', ':', ...
                 'Color', T.Heading, 'Tag', 'PATworksGuideKey', common{:});
 
             obj.storeColors(options.ColorValues, options.ColorLimits);
@@ -519,7 +519,7 @@ classdef SpectraView < handle
         end
 
         function setGuide(obj, level)
-            %setGuide - A dashed horizontal guide line at LEVEL ("Guide · LEVEL")
+            %setGuide - A dotted horizontal guide line at LEVEL ("Guide · LEVEL")
             %   setGuide(V, LEVEL) draws the line (tag PATworksGuide);
             %   setGuide(V, NaN) or setGuide(V, []) removes it. It selects
             %   nothing.
@@ -540,7 +540,8 @@ classdef SpectraView < handle
                 end
             elseif isempty(obj.GuideLine) || ~isvalid(obj.GuideLine)
                 T = patworks.app.internal.AppTheme;
-                obj.GuideLine = yline(obj.Axes, obj.Guide, '--', 'Color', T.Heading, 'LineWidth', 1, ...
+                % Dotted: excluded spectra are grey and dashed.
+                obj.GuideLine = yline(obj.Axes, obj.Guide, ':', 'Color', T.Heading, 'LineWidth', 1.4, ...
                     'HandleVisibility', 'off', 'Tag', 'PATworksGuide');
                 try
                     set(obj.GuideLine, 'HitTest', 'off', 'PickableParts', 'none');

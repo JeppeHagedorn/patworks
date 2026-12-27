@@ -114,6 +114,13 @@ classdef AppVariableSelectionTest < matlab.unittest.TestCase
             % One height per fold: folds of one value do not hide each other.
             testCase.verifyNumElements(unique(dots.YData), numel(dots.YData));
             testCase.verifyEqual(round(dots.YData), repelem([1 2], numel(splits)));
+            % Two folds that follow each other in value are not at
+            % neighbouring heights (with two folds there is no other way).
+            if numel(splits) > 3
+                [~, order] = sort(dots.XData(1:numel(splits)));
+                step = 0.44 / (numel(splits) - 1);
+                testCase.verifyGreaterThan(min(abs(diff(dots.YData(order)))), 1.5 * step);
+            end
             pooled = control(app, 'PooledRMSECV');
             testCase.verifyEqual(pooled.XData, [baseline.Score, cv.Score]);
             pooledLabels = findall(app.Plots.CV, 'Tag', 'PooledLabel');

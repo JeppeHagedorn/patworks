@@ -1498,7 +1498,8 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'LineWidth', 1, 'DisplayName', 'All rows (median)', 'Tag', 'AllRowsMedian', quiet{1:4});
             g.Ranges = line(spread, NaN, NaN, 'Color', [0.45 0.47 0.5], 'LineWidth', 1, ...
                 'DisplayName', 'Test range', 'Tag', 'TestRanges', quiet{1:4});
-            % Under the test rows: over them it hid the rows near the median.
+            % Under the test rows: over them it hid the rows near the median
+            % (with many rows per split it comes on top: drawSpread).
             g.Medians = line(spread, NaN, NaN, 'Color', T.Text, 'LineWidth', 2.5, ...
                 'DisplayName', 'Test median', 'Tag', 'TestMedians', quiet{1:4});
             g.Dots = line(spread, NaN, NaN, 'LineStyle', 'none', 'Marker', 's', 'MarkerSize', 4, ...
@@ -1512,6 +1513,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'Box', 'off', 'FontName', S.FontName);
             T.styleLegend(g.SpreadLegend, S.LegendFontSize);
             ylabel(spread, obj.ResponseLabel);
+            g.MediansOnTop = false;
             g.Drawn = struct('Order', [], 'Key', "");
             obj.Graphics = g;
         end
@@ -1715,7 +1717,7 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 dotsY{k} = values(:);
                 if ~isempty(values)
                     ranges(:, k) = [min(values); max(values); NaN];
-                    medians(:, k) = [k - 0.3; k + 0.3; NaN];
+                    medians(:, k) = [k - 0.4; k + 0.4; NaN];
                     ranges(:, K + k) = [k; k; NaN];
                     medians(:, K + k) = median(values) * [1; 1; NaN];
                 end
@@ -1725,6 +1727,13 @@ classdef CVScheme < patworks.app.internal.AppWindow
                 'YData', reshape(ranges(:, 1:K), 1, []));
             set(g.Medians, 'XData', reshape(medians(:, 1:K), 1, []), ...
                 'YData', reshape(medians(:, K + (1:K)), 1, []));
+            % Few rows: the median under them. So many that they hide it: over them.
+            onTop = sum(cellfun(@numel, dotsY)) > 25 * K;
+            if onTop ~= g.MediansOnTop
+                front = [g.Dots, g.Medians];
+                uistack(front(1 + onTop), 'top');
+                obj.Graphics.MediansOnTop = onTop;
+            end
             pad = 0.05 * max(high - low, 1e-6 * max(1, abs(high)));
             g.Spread.YLim = [low - pad, high + pad];
         end

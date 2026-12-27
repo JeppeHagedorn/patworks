@@ -518,6 +518,9 @@ classdef AppSpectraViewTest < matlab.unittest.TestCase
             testCase.verifyEqual(legendText(testCase), "Calibration · 6");
             v.setGuide(0.5);
             testCase.verifyEqual(legendText(testCase), ["Calibration · 6", "Guide · 0.5"]);
+            % Excluded spectra are grey and dashed: the guide is dotted.
+            guide = findall(v.Axes, '-regexp', 'Tag', '^PATworksGuide');
+            testCase.verifyEqual(unique(string(get(guide, 'LineStyle'))), ":");
             v.setGuide([]);
             testCase.verifyEqual(legendText(testCase), "Calibration · 6");
             v.shadeRanges([]);

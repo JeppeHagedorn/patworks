@@ -2277,7 +2277,9 @@ classdef Classification < patworks.app.internal.AppWindow
                     set(g.ErrorFit, 'XData', values, 'YData', fitError);
                     set(g.Lowest, 'XData', s.Lowest, 'YData', cvError(values == s.Lowest));
                     ax.YLimMode = 'manual';
-                    ax.YLim = [0, max(0.05, 1.08 * max([high; cvError; fitError]))];
+                    % No tick at the top, beside the info line.
+                    limits = patworks.app.internal.openLimits(0, max([0.045; high; cvError; fitError]), 0.08);
+                    ax.YLim = [0, limits(2)];
                 end
             end
             subtitle = view.Entry.Name + " · " + numel(obj.Splits) + " splits · not cross-validated yet";

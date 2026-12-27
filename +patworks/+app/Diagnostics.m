@@ -4374,9 +4374,8 @@ classdef Diagnostics < patworks.app.internal.AppWindow
                     aids.Name = sprintf('%g %% limits', 100 * L.Confidence);
                     limitText = string(sprintf('T² %.3g calibration', calLimit));
                     if isfinite(newLimit) && abs(newLimit - calLimit) > 1e-9 * max(abs(calLimit), realmin)
-                        top = max([y; L.QCritical; 0]) * 1.05;
-                        aids.Curve2X = [newLimit newLimit];
-                        aids.Curve2Y = [0 top];
+                        aids.Curve2X = [newLimit newLimit];   % a vertical line: over the whole height
+                        aids.Curve2Y = [0 1];
                         aids.Curve2Name = sprintf('T² %g %% (new rows)', 100 * L.Confidence);
                         limitText = limitText + sprintf(', %.3g new rows', newLimit);
                     end

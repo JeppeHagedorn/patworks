@@ -1176,6 +1176,9 @@ classdef AppDiagnosticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(vertical.Value, L.T2CalibrationLimit, RelTol=1e-12);
             curve = findall(app.Axes.Map, 'Tag', 'PATworksSecondCurve');
             testCase.verifyEqual(curve.XData, [L.T2PredictionLimit L.T2PredictionLimit], RelTol=1e-12);
+            upright = findall(app.Axes.Map, 'Tag', 'PATworksSecondX');
+            testCase.verifyEqual(upright.Value, L.T2PredictionLimit, RelTol=1e-12);
+            testCase.verifyEqual(string(upright.Visible), "on");
             % Dotted, with a legend entry that says which rows it is for.
             testCase.verifyEqual(string(curve.LineStyle), ":");
             testCase.verifyTrue(any(string(app.Axes.Map.Legend.String) == "T² 95 % (new rows)"));

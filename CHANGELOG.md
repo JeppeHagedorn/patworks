@@ -253,10 +253,13 @@ the model.
   "Trusted" for spectra that were not compared with a calibration. A setting
   that is refused is named with its value. Two models that differ only in the
   number of components are told apart in Validation. The name of a selected
-  sample stands where it covers no other sample.
-- **`PLSInspector`** says "Reference − predicted" on the axis of the residuals
+  sample stands where it covers as few other samples, limits and rings as
+  possible, and never under the legend.
+- **`PLSInspector`** says "Reference − predicted" on every axis of residuals
   and "(percentile)" at the leverage limit, which is a percentile of the
   calibration set.
+- **`ResidualDistributionPlot`** calls the kurtosis on its card "Excess
+  kurtosis" (0 for a normal distribution). The number is unchanged.
 - **Shorter texts.** The precision plot uses the names Scan, Repeat., Interm.
   and Reprod. The metrics card writes RPD without "(SD/RMSE)" and the unit
   once.

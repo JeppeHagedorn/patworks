@@ -1848,7 +1848,7 @@ classdef Explore < patworks.app.internal.AppWindow
                 info = info + " · T² on the full score covariance";
             end
             view.setInfo(info + " · limits from " + nnz(obj.IsCal) + ...
-                " calibration · " + nnz(above) + " beyond a limit");
+                char(160) + "calibration · " + nnz(above) + " beyond a limit");   % the number stays with its word
             view.resetView();
         end
 

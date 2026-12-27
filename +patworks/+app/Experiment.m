@@ -2932,7 +2932,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 end
                 return
             end
-            setRuler(ax, 'X', schema, at(1));
+            setRuler(ax, 'X', schema, at(1), obj.State.Plan);
             if isscalar(shown)
                 highest = 1;
                 for plan = {obj.State.Plan, heldPlanOf(obj.State)}
@@ -2946,7 +2946,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 ax.YTickLabelMode = 'auto';
                 ax.YLabel.String = 'Runs';
             else
-                setRuler(ax, 'Y', schema, at(2));
+                setRuler(ax, 'Y', schema, at(2), obj.State.Plan);
             end
         end
 
@@ -4253,8 +4253,10 @@ function area = circleArea(count)
     area = min(180 + 45 * (reshape(count, [], 1) - 1), 630);
 end
 
-function setRuler(ax, which, schema, k)
+function setRuler(ax, which, schema, k, plan)
     % Limits, ticks and name of one axis for factor K, with room for circles.
+    % The ticks are the levels of PLAN when these are few and round: MATLAB's
+    % own depend on the system and can miss every level.
     bounds = schema.Bounds(k, :);
     name = char(withUnit(schema.Names(k), schema.Units(k)));
     if schema.Types(k) == "categorical"
@@ -4264,12 +4266,34 @@ function setRuler(ax, which, schema, k)
         ax.([which 'TickLabel']) = cellstr(shorten(schema.Levels{k}, 14));
     else
         ax.([which 'Lim']) = bounds + [-0.14 0.14] * diff(bounds);
-        ax.([which 'TickMode']) = 'auto';
+        ticks = levelTicks(plan, schema.Names(k), bounds);
+        if isempty(ticks)
+            ax.([which 'TickMode']) = 'auto';
+        else
+            ax.([which 'Tick']) = ticks;
+        end
         ax.([which 'TickLabelMode']) = 'auto';
     end
     label = ax.([which 'Label']);
     label.Interpreter = 'none';
     label.String = name;
+end
+
+function ticks = levelTicks(plan, name, bounds)
+    % The 2 to 5 levels of the numeric factor NAME in PLAN (a row), when each
+    % lies within BOUNDS and has at most 4 digits and they are at least 12 %
+    % of the range apart; else empty.
+    ticks = zeros(1, 0);
+    if isempty(plan) || ~ismember(name, plan.Schema.Names) || ...
+            plan.Schema.Types(plan.Schema.Names == name) == "categorical"
+        return
+    end
+    levels = unique(double(plan.PhysicalRuns.(name)(:))).';
+    if numel(levels) >= 2 && numel(levels) <= 5 && all(levels >= bounds(1) & levels <= bounds(2)) && ...
+            all(diff(levels) >= 0.12 * diff(bounds)) && ...
+            all(abs(levels - round(levels, 4, 'significant')) <= 1e-9 * max(abs(levels)))
+        ticks = levels;
+    end
 end
 
 function rulers(ax, shown)

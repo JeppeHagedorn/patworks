@@ -533,7 +533,7 @@ classdef Data < patworks.app.internal.AppWindow
 
         function setGuide(obj, level)
             %setGuide - A horizontal guide line at LEVEL (an aid; it acts on nothing)
-            %   setGuide(APP, 2.5) draws a dashed line at 2.5 (for example
+            %   setGuide(APP, 2.5) draws a dotted line at 2.5 (for example
             %   absorbance units) to judge saturation by eye; setGuide(APP,
             %   NaN) or setGuide(APP, []) removes it. The line selects and
             %   removes nothing.

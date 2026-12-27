@@ -739,7 +739,7 @@ classdef AppValidationTest < matlab.unittest.TestCase
             testCase.verifySubstring(note, "b = " + s.OnlyACorrect + " (only the baseline right)");
             testCase.verifySubstring(note, "c = " + s.OnlyBCorrect + " (only this model right)");
             testCase.verifySubstring(note, "exact p = ");
-            testCase.verifySubstring(replace(note, char(160), " "), "mid-p = ");
+            testCase.verifySubstring(replace(note, [string(char(160)), string(char(8209))], [" ", "-"]), "mid-p = ");
             testCase.verifySubstring(note, "MCC ");
             testCase.verifyFalse(contains(note, "unit: specimen"));
             testCase.verifySubstring(string(control(app, 'CompareNote').Tooltip), "Fagerland");
