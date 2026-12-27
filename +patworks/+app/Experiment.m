@@ -3800,6 +3800,7 @@ end
 
 function plan = makePlan(schema, options, limit, limitText, progress)
     % The plan, its constraint function replaced by the text of the limit.
+    % PROGRESS is the ProgressFcn of patworks.doe.design ([] for none).
     if ~isempty(limit)
         options.ConstraintFcn = limit;
     end

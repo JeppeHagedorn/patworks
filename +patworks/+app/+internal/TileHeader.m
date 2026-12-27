@@ -4,8 +4,8 @@ classdef TileHeader < handle
     %   axes AX (a tile of a tiled layout) a bold title and a muted info
     %   line under it, left-aligned above the plot, like a title and a
     %   subtitle. The text is drawn by two text objects anchored at the top
-    %   left corner of the axes; the axes' own Title and Subtitle hold one
-    %   blank line each, set once, so they reserve the same room.
+    %   left corner of the axes; the axes' own Title holds as many blank
+    %   lines, set once, and reserves the same room (its Subtitle is empty).
     %
     %   Why: a tiled layout measures the titles and subtitles of its tiles.
     %   When one of them changed while a hidden app window was still
@@ -14,7 +14,10 @@ classdef TileHeader < handle
     %   about 30 px under the title that only a resize removed (the
     %   intermittent app gallery resize failure of Model and
     %   Classification; tools/probeAppLayout shows it). Text that the layout
-    %   does not measure can change at any time.
+    %   does not measure can change at any time. The Subtitle stays empty
+    %   for the same reason: MATLAB keeps the height of a title above its
+    %   subtitle in data units, and a window that got its size late kept the
+    %   value of the smaller plot, twice the room for three info lines.
     %
     %   InfoLines=N (default 1) reserves N lines for the info line, set
     %   once; with InfoWidth=W (characters, default Inf) no line of it is
@@ -24,9 +27,9 @@ classdef TileHeader < handle
     %   last line (Shortened is true; Info keeps it whole). The break
     %   depends on the text alone, never on a measured width, so it is the
     %   same at every window size (two scatter views side by side in a
-    %   1024 px window are about 250 px wide each: Explore). With N > 1
-    %   the reserved lines and the title's padding use the title's font
-    %   size, so the title stays inside the room the layout reserves.
+    %   1024 px window are about 250 px wide each: Explore). The reserved
+    %   lines and the title's padding use the title's font size, so the
+    %   title stays inside the room the layout reserves.
     %
     %   HalfWidth and FullWidth (constant) are the InfoWidth of a plot that
     %   shares its row with another and of a plot as wide as the window:
@@ -82,20 +85,15 @@ classdef TileHeader < handle
             T = patworks.app.internal.AppTheme;
             obj.InfoLines = options.InfoLines;
             obj.InfoWidth = options.InfoWidth;
-            % Blank lines (one for the title, InfoLines for the info): the
-            % room the tiled layout reserves, set once and never changed.
-            % The title text is padded with InfoLines blank lines at its
-            % own size; more than one reserved line takes that size too,
-            % so the padded title ends where the reserved room does (at
-            % the info size, three lines left it about 7 pt above).
+            % Blank lines (one for the title, InfoLines for the info) in the
+            % axes' own title: the room the tiled layout reserves, set once
+            % and never changed. The title text is padded with InfoLines
+            % blank lines at the same size, so it ends where the reserved
+            % room does.
             ax.TitleHorizontalAlignment = 'left';
-            reserveSize = T.HeaderFontSize - 1;
-            if obj.InfoLines > 1
-                reserveSize = T.FontSize;
-            end
-            set(ax.Title, 'String', ' ', 'FontSize', T.FontSize, 'FontWeight', 'bold');
-            set(ax.Subtitle, 'String', blankLines(obj.InfoLines), 'FontSize', reserveSize, ...
-                'FontWeight', 'normal');
+            set(ax.Title, 'String', repmat({' '}, 1, obj.InfoLines + 1), 'FontSize', T.FontSize, ...
+                'FontWeight', 'bold');
+            ax.Subtitle.String = '';
             common = {'Units', 'normalized', 'Position', [0 1 0], 'HorizontalAlignment', 'left', ...
                 'VerticalAlignment', 'bottom', 'Interpreter', 'none', 'Clipping', 'off', ...
                 'HitTest', 'off', 'PickableParts', 'none', 'HandleVisibility', 'off', ...
@@ -196,15 +194,6 @@ classdef TileHeader < handle
             lines(end) = cut + "…";
             shortened = true;
         end
-    end
-end
-
-function value = blankLines(count)
-    % COUNT lines of one space (a cell for more than one).
-    if count == 1
-        value = ' ';
-    else
-        value = repmat({' '}, 1, count);
     end
 end
 

@@ -22,13 +22,13 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
     methods (Test, TestTags = {'Graphics'})
         function exampleMatchesIndependentReference(testCase)
             app = testCase.launch();
+            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Response surface");
             testCase.verifyEqual(app.Slice.Time, app.Setting.Time, 'The map opens through the best setting.');
             testCase.verifyEqual(string(control(app, 'ShowBest').Enable), "off", 'It is shown already.');
             app.setSlice("Time", 35);
             testCase.verifyEqual(string(control(app, 'ShowBest').Enable), "on");
             expected = testCase.Reference.Example;
             r = app.result();
-            testCase.verifyEqual(string(app.Figure.Name), "PATworks | Response surface");
             testCase.verifyEqual(r.ResponseNames, ["Yield" "Impurity"]);
             for k = 1:2
                 terms = r.Analysis{k}.Coefficients;
