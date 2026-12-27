@@ -36,7 +36,7 @@ benchmark records.
 | Function | Data | Time of 1.2.0 divided by time now |
 | --- | --- | --- |
 | `regression.RobustPLS` | 200 × 2000, 10 components | 75 (16 s to 0.2 s) |
-| `monitoring.alignMeasurements`, causal | 5000 scans, 40 assays | 40 |
+| `monitoring.alignMeasurements`, causal | 5000 scans, 40 assays | more than 30 |
 | `regression.bayesianCLS`: nonnegative / simplex / unconstrained | 20 × 2000, 4 pure spectra | 21 / 15 / 8 |
 | `preprocessing.OPLEC`, fit | 5000 × 100, 3 components | 15 |
 | `regression.CLS`: stepwise / stepwise nonnegative | 500 × 1500, 6 library spectra | 10 / 4.6 |

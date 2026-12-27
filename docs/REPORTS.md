@@ -85,7 +85,7 @@ plain sentence when it is not. The report never invents a name or a unit.
 | --- | --- | --- |
 | Test set | RMSEP, test-set checks, test plots | Checks on the cross-validated predictions; the summary says slope and bias need a test set or cross-validation |
 | Test reference values (or true classes) | Test metrics and confusion matrix | The test set is predicted but not scored, and the summary says why |
-| `CrossValidation=` (or `Splits=` and `Template=`) | RMSECV, the CV plots, the fold statement below. Splits that do not test every sample exactly once (repeated or partial) give pooled RMSECV and RPDCV and the fold statement, but no CV plots and no check of slope and bias | No RMSECV; with no test set either, the summary says the errors are calibration errors only |
+| `CrossValidation=` (or `Splits=` and `Template=`) | RMSECV, the CV plots, the fold statement below. In the calibration report, splits that do not test every sample exactly once (repeated or partial) give pooled RMSECV and RPDCV and the fold statement, but no CV plots, and slope and bias are then checked on a test set only. The classification report does not score such a result and says so | No RMSECV; with no test set either, the summary says the errors are calibration errors only |
 | `Search=`, `Bootstrap=` | The Model selection and Uncertainty sections | One line in the summary naming the option that adds each (or, when the section is asked for by name, the section with that line) |
 | Response name (`ResponseNames`) | Used in titles, axes and tables | "Response 1", "Response 2", ... |
 | Response units (`ResponseUnits` or `Units=`) | Shown after every error | No units anywhere (never "a.u.") |

@@ -457,15 +457,15 @@ diagnostic scatter leaves such rows out and counts them in its subtitle.
 `patworks.inspector.PLSInspector(model, d)` and
 `patworks.inspector.PCAInspector(model, d)` build the inspector without
 opening figures; with matrices they take
-`(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`. The PLS inspector also gives
+`(model, Xcal, Ycal, XTest=Xt, YTest=Yt)`. `PLSInspector` writes the response
+units of a `SpectralData` on its prediction and residual axes; with matrices give
+it `Metadata=struct('ResponseUnits', "% w/w")`. It also gives
 linked views of their own: `createLatentDiagnosticsPlot` (Q/T² by component count),
 `createCooksDistancePlot`, and `createInnerRelationsPlot`.
 `patworks.plotting.InfluenceExplorer(model, Xcal, XTest=Xt, Axis=w)` links a
 Q-versus-T² overview to the selected samples' spectra and contributions.
 `patworks.plotting.linkSelections({view1, view2, ...})` synchronises
-selection across views, the influence explorer included. A `SpectralData` brings
-its response units to the prediction and residual axes; with matrices give
-`Metadata=struct('ResponseUnits', "% w/w")`.
+selection across views, the influence explorer included.
 
 - Click selects a sample; Shift-click adds or removes it. The component
   dropdown or Left/Right keys change the LV count without refitting.

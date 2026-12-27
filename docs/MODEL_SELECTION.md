@@ -291,9 +291,11 @@ Good models sit low and left. The ratio guards against overfitting: a model
 that predicts its own calibration much better than held-out samples has
 learned noise. The coral lines bound the **sweet spot**: RMSECV within
 `RMSECVTolerance` of the lowest RMSECV and ratio at most `MaxRatio` (default
-1.25). The dark line is the Pareto front. The card counts the models inside the
-lines as drawn, also when you give the plot another `MaxRatio` or `RMSECVLimit`;
-`InSweetSpot` in the table keeps the limits of the screen.
+1.25). The dark line is the Pareto front. The card counts the models inside both
+lines. When there are none it reads "none within both limits", and `InSweetSpot`
+in the table then marks the Pareto models within the RMSECV limit. To draw other
+limits use `patworks.plotting.ScreeningRatioPlot(screen, MaxRatio=, RMSECVLimit=)`;
+its box counts with the limits it draws.
 
 - `RMSECVTolerance` is a **fraction** (default 0.05: within 5 % of the
   lowest RMSECV), or `"1se"`: within one standard error of the fold RMSEs of

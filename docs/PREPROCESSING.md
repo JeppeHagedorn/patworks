@@ -359,8 +359,9 @@ noise, plus the dark-current shot noise and quantization at that exposure).
   faster than linearly and biases the gain high; the result then carries
   `Curvature` or `ScaleVariation` warnings. With few acquisitions per group the
   gain comes out too low and the read variance too high.
-  `Fit.LevelNoiseBiasBound` gives the size of that bias, and a `LevelNoise`
-  warning appears when it exceeds one standard error. More acquisitions per
+  `Fit.LevelNoiseBiasBound` gives about the largest size of that bias (it is
+  smaller when part of the read variance is dark-current shot noise), and a
+  `LevelNoise` warning appears when it exceeds one standard error. More acquisitions per
   group, or `ReadVariance` from darks, reduce it; more channels do not.
 
 ```matlab
