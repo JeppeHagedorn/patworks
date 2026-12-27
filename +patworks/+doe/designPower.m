@@ -32,7 +32,7 @@ function result = designPower(plan, options)
     %       Term             - term name; the labels of a categorical factor and
     %                          the parts of a mixture form one term
     %       DF, DFE          - degrees of freedom of the term and of the
-    %                          residual
+    %                          residual, after fixed block effects
     %       EffectSize       - effect the power is computed for (NaN with
     %                          Coefficients)
     %       Noncentrality    - noncentrality of the F test
@@ -46,9 +46,19 @@ function result = designPower(plan, options)
     %   Notes:
     %       The test is the partial F test of each term given the others, with
     %       effect coding of categorical factors. Runs are assumed independent
-    %       with equal variance. If factors are hard to change or runs fall
-    %       into blocks, a warning says that this does not hold; the power is
-    %       then too high for the hard-to-change factors.
+    %       with equal variance.
+    %
+    %       A plan made with BlockEffects="fixed" is judged as fitResponseSurface
+    %       fits it with Blocks: every term is adjusted for the block effects,
+    %       which also cost degrees of freedom, and ResidualSD is the scatter
+    %       inside a block. Power for plans with whole plots or random blocks is
+    %       not available (patworks:doe:StructuredPlan); PLAN.Diagnostics tells
+    %       with RelativeStandardError and WholePlotDegreesOfFreedom how well
+    %       such a plan estimates each term.
+    %
+    %       If the plan names hard-to-change factors or blocks but does not
+    %       allow for them, a warning says that the assumption does not hold;
+    %       the power is then too high for the hard-to-change factors.
     %
     %       What an effect of size E means:
     %         "X1"        the response changes by E between the two bounds
@@ -108,7 +118,7 @@ function result = designPower(plan, options)
     end
 
     [matrix, testMatrix, info] = modelMatrices(plan);
-    [always, dfe] = errorStructure(plan, matrix);
+    [always, dfe, assumption] = errorStructure(plan, matrix);
     groups = patworks.doe.internal.termGroups(plan.Schema, info);
     sums = patworks.doe.internal.termSumsOfSquares(testMatrix, groups, ...
         zeros(size(matrix, 1), 0), "partial", always);
@@ -164,26 +174,44 @@ function result = designPower(plan, options)
         noncentrality, power, detectable, VariableNames=["Term","DF","DFE", ...
         "EffectSize","Noncentrality","Power","DetectableEffect"]);
     result.Properties.Description = "Power of the partial F test of every term; " + ...
-        "assumes independent runs with equal variance.";
+        "assumes independent runs with equal variance" + assumption + ".";
 end
 
-function [always, dfe] = errorStructure(plan, matrix)
-    % Columns that every comparison model holds and the residual degrees of
-    % freedom. All assumptions on the errors of the runs are made here.
-    if isfield(plan, 'ErrorStructure') && plan.ErrorStructure.Structured
-        error('patworks:doe:StructuredPlan', ...
-            'Power for plans with whole plots or block effects is not available.');
+function [always, dfe, assumption] = errorStructure(plan, matrix)
+    % Columns that every comparison model holds (fixed block effects), the
+    % residual degrees of freedom, and what to add to the stated assumption.
+    % All assumptions on the errors of the runs are made here.
+    [numRuns, numTerms] = size(matrix);
+    always = zeros(numRuns, 0);
+    dfe = numRuns - numTerms;
+    assumption = "";
+    [structure, errors] = patworks.doe.internal.planErrors(plan);
+    if structure.Structured
+        if ~isempty(errors.PlotIndicator) || ~isempty(errors.BlockIndicator)
+            error('patworks:doe:StructuredPlan', ...
+                ['Power for plans with whole plots or random blocks is not available. See ' ...
+                'RelativeStandardError and WholePlotDegreesOfFreedom in the Diagnostics of ' ...
+                'the plan.']);
+        end
+        always = errors.BlockColumns;
+        degrees = patworks.doe.internal.errorDegreesOfFreedom(matrix, {always});
+        if degrees(1) < size(always, 2)
+            error('patworks:doe:RankDeficient', ...
+                ['Model terms are confounded with the blocks of the plan; power is not ' ...
+                'defined.']);
+        end
+        dfe = degrees(2);
+        assumption = " inside the fixed blocks";
     end
     hard = isfield(plan, 'Provenance') && isfield(plan.Provenance, 'HardToChange') && ...
         ~isempty(plan.Provenance.HardToChange);
-    blocked = isfield(plan, 'Blocks') && numel(unique(plan.Blocks)) > 1;
+    blocked = isempty(always) && isfield(plan, 'Blocks') && numel(unique(plan.Blocks)) > 1;
     if hard || blocked
         warning('patworks:doe:PowerAssumption', ...
-            ['The plan has hard-to-change factors or blocks; this power assumes fully ' ...
-            'independent runs and is too high for hard-to-change factors.']);
+            ['The plan has hard-to-change factors or blocks that it does not allow for. This ' ...
+            'power assumes fully independent runs and is too high for hard-to-change ' ...
+            'factors. For blocks, give BlockEffects="fixed" to design.']);
     end
-    always = zeros(size(matrix, 1), 0);
-    dfe = size(matrix, 1) - size(matrix, 2);
 end
 
 function [matrix, testMatrix, info] = modelMatrices(plan)

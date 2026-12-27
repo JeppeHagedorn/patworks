@@ -3,11 +3,13 @@ classdef DOEPowerTest < matlab.unittest.TestCase
     %   Expected values are closed forms or come from
     %   tests/fixtures/doe_analysis_reference.json: powers from the noncentral F
     %   distribution of scipy, noncentralities as differences of residual sums
-    %   of squares of the true mean in nested statsmodels fits.
+    %   of squares of the true mean in nested statsmodels fits. Those of plans
+    %   with blocks are in doe_blocked_analysis_reference.json.
 
     properties
         Reference % Values of doe_analysis_reference.json
         Designs   % Values of doe_screening_reference.json
+        Blocked   % Values of doe_blocked_analysis_reference.json
     end
 
     methods (TestClassSetup)
@@ -18,6 +20,7 @@ classdef DOEPowerTest < matlab.unittest.TestCase
             folder = fullfile(tests, 'fixtures');
             testCase.Reference = jsondecode(fileread(fullfile(folder, 'doe_analysis_reference.json')));
             testCase.Designs = jsondecode(fileread(fullfile(folder, 'doe_screening_reference.json')));
+            testCase.Blocked = jsondecode(fileread(fullfile(folder, 'doe_blocked_analysis_reference.json')));
         end
     end
 
@@ -339,6 +342,57 @@ classdef DOEPowerTest < matlab.unittest.TestCase
             testCase.verifyEqual(result.DetectableEffect, [NaN; NaN]);
             testCase.verifyLessThan(result.Power, 1e-3);
         end
+        function fixedBlocksCostDegreesOfFreedom(testCase)
+            % A 2^2 factorial, once in each of two blocks: 8 - 3 - 1 = 4
+            % degrees of freedom, and blocks that do not touch the terms.
+            schema = doetest.processSchema();
+            plan = patworks.doe.design(schema, Replicates=2, ...
+                Blocks=repelem(["Monday"; "Tuesday"], 4), BlockEffects="fixed");
+            result = testCase.verifyWarningFree(@() patworks.doe.designPower(plan));
+            testCase.verifyEqual(result{:, ["DF" "DFE"]}, [1 4; 1 4]);
+            testCase.verifyEqual(result.Noncentrality, [8; 8], RelTol=1e-12);
+            testCase.verifyEqual(result.Power, repmat(testCase.Blocked.PowerTwoBlocks, 2, 1), ...
+                AbsTol=1e-10);
+            testCase.verifyEqual(result.Power, repmat(0.5716094577, 2, 1), AbsTol=1e-9);
+            testCase.verifySubstring(char(result.Properties.Description), 'inside the fixed blocks');
+            planned = patworks.doe.designPower(plan, Coefficients=[40 1 0.5]);
+            testCase.verifyEqual(planned.Noncentrality, [8; 2], RelTol=1e-10);
+
+            % The degrees of freedom are those of the table after the runs.
+            y = [1; 2; 3; 5; 2; 3; 4; 7];
+            model = patworks.doe.fitResponseSurface(schema, plan.PhysicalRuns, y, Blocks=plan.Blocks);
+            anova = model.analyze().Anova;
+            testCase.verifyEqual(anova.DenominatorDF(anova.RowType == "term"), result.DFE);
+        end
+        function unevenBlocksLowerTheNoncentrality(testCase)
+            % Dose by catalyst, 15 runs in two blocks that share the settings
+            % unevenly, so that the block effect overlaps with the terms.
+            item = testCase.Blocked.cases{cellfun(@(c) strcmp(c.Name, ...
+                'dose by catalyst, two blocks'), testCase.Blocked.cases)};
+            schema = patworks.doe.FactorSchema(["Dose" "Catalyst"], ...
+                Types=["continuous" "categorical"], Bounds=[-1 1; NaN NaN], ...
+                Levels={[], ["A" "B" "C"]});
+            runs = table(item.Dose, string(item.Catalyst), VariableNames=["Dose" "Catalyst"]);
+            plan = blockedPlan(schema, runs, item.Blocks);
+            plan.Model = "interactions";
+            result = patworks.doe.designPower(plan);
+            testCase.verifyEqual(result.Term, string(item.Terms));
+            testCase.verifyEqual(result{:, ["DF" "DFE" "Noncentrality" "Power"]}, ...
+                item.Power_DF_DFE_Lambda_Power, RelTol=1e-8);
+            % A block effect that equals a term leaves nothing to test.
+            plan = blockedPlan(patworks.doe.FactorSchema("A"), ...
+                table([-1; -1; 1; 1], VariableNames="A"), [1; 1; 2; 2]);
+            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:RankDeficient');
+        end
+        function randomEffectsAreRefused(testCase)
+            schema = doetest.processSchema();
+            plan = patworks.doe.design(schema, Replicates=2, HardToChange="Temperature", ...
+                WholePlots=[1; 2; 1; 2; 3; 4; 3; 4]);
+            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:StructuredPlan');
+            plan = patworks.doe.design(schema, Replicates=2, Blocks=repelem([1; 2], 4), ...
+                BlockEffects="random");
+            testCase.verifyError(@() patworks.doe.designPower(plan), 'patworks:doe:StructuredPlan');
+        end
         function wrongInputsAreRefused(testCase)
             plan = patworks.doe.design(doetest.processSchema(), Replicates=2);
             power = @(varargin) patworks.doe.designPower(plan, varargin{:});
@@ -364,9 +418,6 @@ classdef DOEPowerTest < matlab.unittest.TestCase
             blocked = plan; blocked.Blocks = repelem(["a"; "b"], 4);
             testCase.verifyWarning(@() patworks.doe.designPower(blocked), ...
                 'patworks:doe:PowerAssumption');
-            hard.ErrorStructure = struct('Structured', true);
-            testCase.verifyError(@() patworks.doe.designPower(hard), ...
-                'patworks:doe:StructuredPlan');
         end
     end
 
@@ -394,6 +445,13 @@ function plan = planOf(values, options)
     plan = struct('Schema', patworks.doe.FactorSchema(names), ...
         'PhysicalRuns', array2table(values, VariableNames=cellstr(names)), ...
         'Model', options.Model, 'Terms', options.Terms);
+end
+
+function plan = blockedPlan(schema, runs, blocks)
+    % A plan with fixed block effects for given runs.
+    plan = struct('Schema', schema, 'PhysicalRuns', runs, 'Model', "linear", 'Terms', [], ...
+        'Blocks', blocks, 'WholePlots', [], 'ErrorStructure', struct('Structured', true, ...
+        'WholePlotVarianceRatio', 0, 'BlockEffects', "fixed", 'BlockVarianceRatio', 0));
 end
 
 function plan = mixturePlan(names, bounds, points, model)
