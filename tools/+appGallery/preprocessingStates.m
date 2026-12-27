@@ -83,17 +83,22 @@ function app = rejectedState(data, position)
     control.ValueChangedFcn(control, []);
 end
 
-function app = denseEditingState(data, position)
+function app = denseEditingState(data, position, delay)
     % IdleDelay=Inf keeps the editing view: no timer switches back to lines.
     % The raw plot is settled first: an edit leaves it as it is.
-    app = openPreprocessing(position, data, Steps=["MSC", "SavGol"], IdleDelay=Inf);
+    if nargin < 3
+        delay = Inf;
+    end
+    app = openPreprocessing(position, data, Steps=["MSC", "SavGol"], IdleDelay=delay);
     settle(app);
     setOption(app, 2, "Window", 17);
 end
 
 function app = denseSettledState(data, position)
     % The edit, then what the idle timer does: Timings gets a settle row.
-    app = denseEditingState(data, position);
+    % The delay is that of a window: its timer also measures a legend again
+    % that was laid out before its text had a size.
+    app = denseEditingState(data, position, 0.7);
     settle(app);
 end
 
