@@ -304,6 +304,38 @@ classdef DOESuggestDesignTest < matlab.unittest.TestCase
             testCase.verifyEqual(message, "A quadratic model in 3 factors has 10 terms; " + ...
                 "with 3 center runs the plan needs at least 12 runs.");
         end
+        function limitThatLeavesTooFewSettingsNamesTheFactor(testCase)
+            % A plan chooses among the low end, the middle and the high end.
+            names = ["Temperature", "Time"]; bounds = [40 80; 10 60];
+            schema = patworks.doe.FactorSchema(names, Bounds=bounds);
+            low = @(runs) runs.Temperature <= 70;
+            testCase.verifyEqual(refusal(schema, ConstraintFcn=low), ...
+                "The limits leave only 2 settings of Temperature to choose from (40 and 60); a quadratic " + ...
+                "model needs 3. Set the range of Temperature to the allowed part instead, or choose a " + ...
+                "model without squares.");
+            testCase.verifyEqual(refusal(schema, ConstraintFcn=@(runs) runs.Time > 50, Model="linear"), ...
+                "The limits leave only 1 setting of Time to choose from (60); a linear model needs 2. " + ...
+                "Set the range of Time to the allowed part instead.");
+            listed = patworks.doe.FactorSchema(names, Bounds=bounds, Levels={[40 50 80], []});
+            testCase.verifySubstring(refusal(listed, ConstraintFcn=low), ...
+                "(40 and 50); a quadratic model needs 3. List other settings of Temperature, or");
+
+            % What the message proposes works.
+            suggestion = patworks.doe.suggestDesign(schema, ConstraintFcn=low, Model="interactions");
+            testCase.verifyEqual(suggestion.NumTerms, 4);
+            schema = patworks.doe.FactorSchema(names, Bounds=[40 70; 10 60]);
+            testCase.verifyEqual(patworks.doe.suggestDesign(schema, ConstraintFcn=low).NumTerms, 6);
+        end
+    end
+end
+
+function message = refusal(schema, varargin)
+    % The message of the error that suggestDesign raises ("" for none).
+    message = "";
+    try
+        patworks.doe.suggestDesign(schema, varargin{:});
+    catch problem
+        message = string(problem.message);
     end
 end
 
