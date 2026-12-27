@@ -68,7 +68,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Regions(1).FaceColor, blue, AbsTol=1e-3);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(numel(h.Graphics.Legend.String), 2);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "IndexSelector"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "IndexSelector")));
         end
 
         function regionsComposePipelineSelectorsAndMasks(testCase)
@@ -99,7 +99,7 @@ classdef PlotApiGroupCTest < matlab.unittest.TestCase
             card = string(h.Graphics.Metrics.String);
             testCase.verifyTrue(any(contains(card, "RMSECV 0.5 mg")));
             testCase.verifyTrue(any(contains(card, "2 LV")));
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "interval 3"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "interval 3")));
 
             cal = d.role("calibration");
             search = patworks.modelSelection.intervalPLSSearch(cal.X, cal.Y, Width=10, ...

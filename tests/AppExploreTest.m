@@ -1401,7 +1401,7 @@ classdef AppExploreTest < matlab.unittest.TestCase
             app = testCase.launch(d, NumComponents=4);
             app.selectSamples(50);
             lower = app.Plots.Lower;
-            clearest = @(varargin) patworks.plotting.internal.chooseCorner(lower.Axes, BoxSize=[0.3 0.3], varargin{:});
+            clearest = @(varargin) patworks.plotting.internal.chooseCorner(lower.Axes, varargin{:}, BoxSize=[0.3 0.3]);
             for kind = ["lvpath" "qcontrib" "t2contrib" "loadings"]
                 app.showLower(kind);
                 testCase.verifyEqual(string(lower.Legend.Visible), "on", kind);

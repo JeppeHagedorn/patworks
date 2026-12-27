@@ -108,7 +108,7 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(card(1), "RMSEC "));
             testCase.verifyTrue(contains(card(1), "mg"));
             testCase.verifyEqual(string(h.Axes.Title.String), "How the model was built");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "synthetic"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "synthetic")));
         end
 
         function pipelineThumbnailsFollowTheStages(testCase)
@@ -139,7 +139,7 @@ classdef PlotApiPipelineTest < matlab.unittest.TestCase
             coloured = patworks.plot.pipeline(testCase.Model, cal, ColorBy="response", Visible="off");
             colouredLines = findobj(coloured.Graphics.Thumbnails(1), 'Type', 'line', 'LineWidth', 0.6);
             testCase.verifyEqual(numel(colouredLines), 20);
-            testCase.verifyTrue(contains(string(coloured.Axes.Subtitle.String), "API"));
+            testCase.verifyTrue(any(contains(string(coloured.Axes.Subtitle.String), "API")));
             % Without thumbnails there is only the main axes.
             plain = patworks.plot.pipeline(testCase.Model, cal, Thumbnails=false, Visible="off");
             testCase.verifyEmpty(plain.Graphics.Thumbnails);

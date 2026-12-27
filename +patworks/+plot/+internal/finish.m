@@ -79,6 +79,11 @@ function room = textRoom(ax)
         room = box(3:4) .* share - [60 0];   % 60: the ticks and the y label
     else
         own = points * getpixelposition(ax);
-        room = [box(3) - own(1), min(box(4), own(4) / 0.8)];
+        height = own(4) / 0.8;
+        if string(ax.Units) == "normalized" && string(ax.PositionConstraint) == "outerposition"
+            % The axes shrink for long labels; their outer frame does not.
+            height = ax.OuterPosition(4) * box(4);
+        end
+        room = [box(3) - own(1), min(box(4), height)];
     end
 end

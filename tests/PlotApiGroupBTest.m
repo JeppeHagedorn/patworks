@@ -122,7 +122,7 @@ classdef PlotApiGroupBTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Limits(2).Color, coral, AbsTol=1e-12);
             testCase.verifyNotEqual(h.Graphics.Bias.Color, coral);
             testCase.verifyTrue(endsWith(string(h.Axes.YLabel.String), "API (mg)"));
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "PLS  ·  2 LV  ·  MC"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "PLS  ·  2 LV  ·  MC")));
         end
 
         function trajectoryFollowsTimeAndGroups(testCase)

@@ -50,8 +50,8 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.SampleID, d.SampleID);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "UMAP 1");
             testCase.verifyEqual(string(h.Axes.YLabel.String), "UMAP 2");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "5 neighbours"));
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "min dist 0.1"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "5 neighbours")));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "min dist 0.1")));
             testCase.verifyEqual(h.Info.Settings.NumNeighbors, 5);
 
             % Independent brute-force neighbourhood purity.
@@ -76,7 +76,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyTrue(bare.Info.IsTraining);
             testCase.verifyEqual(bare.Info.ColorKind, "continuous");
             testCase.verifyTrue(isnan(bare.Info.Purity));
-            testCase.verifyTrue(contains(string(bare.Axes.Subtitle.String), "training map, n = 30"));
+            testCase.verifyTrue(any(contains(string(bare.Axes.Subtitle.String), "training map, n = 30")));
         end
 
         function embeddingPlacesNewRowsOnTheFixedUMAPMap(testCase)
@@ -91,7 +91,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.ReferenceCoordinates, umap.Embedding(:, 1:2));
             testCase.verifyEqual(numel(h.Graphics.Reference.XData), 30);
             testCase.verifyEqual(string(h.Graphics.Legend.String), ["Training map", "New rows"]);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "new rows"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "new rows")));
 
             % A pipeline: training rows are recognised after the preprocessing.
             pipe = patworks.Pipeline({patworks.preprocessing.StandardScaler(WithStd=false), ...
@@ -99,7 +99,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             fromPipe = patworks.plot.embedding(pipe, d, Visible="off");
             testCase.verifyTrue(fromPipe.Info.IsTraining);
             testCase.verifyEqual(fromPipe.Data.Coordinate1, pipe.Steps{end}.Embedding(:, 1));
-            testCase.verifyTrue(contains(string(fromPipe.Axes.Subtitle.String), "MC"));
+            testCase.verifyTrue(any(contains(string(fromPipe.Axes.Subtitle.String), "MC")));
         end
 
         function embeddingOfTSNEIsTrainingOnly(testCase)
@@ -110,7 +110,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(string(h.Axes.XLabel.String), "t-SNE 1");
             testCase.verifyEqual(h.Data.Coordinate2, tsne.Embedding(:, 2));
             testCase.verifyEqual(h.Info.Settings.Perplexity, 5);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "perplexity 5"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "perplexity 5")));
             testCase.verifyError(@() patworks.plot.embedding(tsne, d.rows(1:5), Visible="off"), ...
                 'patworks:plot:Transductive');
             testCase.verifyError(@() patworks.plot.embedding(tsne, ShowReference=true, Components=[1 3], ...
@@ -148,7 +148,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Positive.FaceColor, blue, AbsTol=1e-3);
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(string(h.Axes.YLabel.String), "Mean |Shapley value| (mg)");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "16 permutations"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "16 permutations")));
             testCase.verifyEqual(h.Info.NumExplained, 4);
             testCase.verifyEqual(h.Info.BaseValue, result.BaseValue);
 
@@ -339,7 +339,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Graphics.Image.AlphaData(2, 5), 0);
             testCase.verifyEqual(colormap(h.Axes), patworks.plotting.internal.colorMap('viridis'), ...
                 AbsTol=1e-12);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "1 missing"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "1 missing")));
         end
 
         function landscapeDivergingMapIsCentredAndUniform(testCase)
@@ -383,7 +383,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual([min(y) max(y)], [1.5 2.5]);
             coral = patworks.plotting.internal.colorRgb(patworks.plotting.Style.ThresholdColor);
             testCase.verifyEqual(h.Graphics.Mask.Color(1:3), coral, AbsTol=1e-3);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "1 alarms"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "1 alarms")));
             % Two adjacent pixels share no inner edge.
             mask(2, 4) = true;
             pair = patworks.plot.landscape(Z, Mask=mask, Visible="off");
@@ -407,7 +407,7 @@ classdef PlotApiGroupETest < matlab.unittest.TestCase
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Excitation (nm)");
             testCase.verifyEqual(string(h.Axes.YLabel.String), "Emission (nm)");
             testCase.verifyEqual(string(h.Axes.Title.String), "Landscape of sample c");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "toy (n = 4)"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "toy (n = 4)")));
             testCase.verifyEqual(string(h.Graphics.Colorbar.Label.String), "Intensity");
             levels = h.Graphics.Contours.LevelList;
             testCase.verifyEqual(numel(levels), 3);

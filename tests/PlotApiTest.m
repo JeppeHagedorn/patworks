@@ -44,7 +44,7 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(h.Axes.XLabel.String), "Wavelength (nm)");
             testCase.verifyEqual(numel(h.Graphics.Lines), d.NumSamples);
             testCase.verifyEqual(string(h.Axes.Title.String), "Spectra");
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "synthetic"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "synthetic")));
             testCase.verifyEqual(h.Info.AxisRange, [1000 1490]);
         end
 
@@ -72,7 +72,7 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Data.N, [20; 10]);
             testCase.verifyEqual(h.Data.Mean(1, :), mean(d.role("calibration").X, 1), AbsTol=1e-12);
             testCase.verifyEqual(numel(h.Graphics.Excluded), 1);
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "mean"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "mean")));
         end
 
         function plainMatricesAreAccepted(testCase)
@@ -108,7 +108,7 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.T2Limit, limit, RelTol=1e-10);
             testCase.verifyEqual(h.Info.EllipseRadii(1), expected, RelTol=1e-10);
             testCase.verifyEqual(h.Info.NumOutside, nnz(h.Data.OutsideLimit));
-            testCase.verifyTrue(contains(string(h.Axes.Subtitle.String), "PLS  ·  2 LV  ·  MC"));
+            testCase.verifyTrue(any(contains(string(h.Axes.Subtitle.String), "PLS  ·  2 LV  ·  MC")));
         end
 
         function scoresWithoutDataShowCalibration(testCase)
@@ -168,7 +168,7 @@ classdef PlotApiTest < matlab.unittest.TestCase
             testCase.verifyEqual(h.Info.Metrics.RMSE(2), 0.1, RelTol=1e-12);
             only = patworks.plot.predicted(outOfFold, cal, Names="cv", Visible="off");
             testCase.verifyEqual(only.Info.Metrics.Metric, "RMSECV");
-            testCase.verifyFalse(startsWith(string(only.Axes.Subtitle.String), "  ·"));
+            testCase.verifyFalse(startsWith(strjoin(reshape(string(only.Axes.Subtitle.String), 1, []), " "), "  ·"));
             testCase.verifyError(@() patworks.plot.predicted(outOfFold, cal, cal, Visible="off"), ...
                 'patworks:plot:NoModel');
             testCase.verifyError(@() patworks.plot.predicted(outOfFold(1:3), cal, Visible="off"), ...
