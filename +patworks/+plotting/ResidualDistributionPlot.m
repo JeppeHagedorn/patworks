@@ -182,13 +182,15 @@ classdef ResidualDistributionPlot < patworks.plotting.BasePlot
                     numel(obj.Values),shownMean,obj.Std,obj.Skewness,obj.Kurtosis);
                 patworks.plotting.internal.metricsBox(ax,string(caption),Location="northeast");
             end
-            % Free height for the legend and the card above the bars.
-            hasLegend = ~isempty(ax.Legend) && isgraphics(ax.Legend);
-            if (obj.ShowMetrics || hasLegend) && ~isempty(highest) && isfinite(highest) && highest > 0
+            % The bars stand on the axis, with free height above them for the
+            % legend and the card.
+            if ~isempty(highest) && isfinite(highest) && highest > 0
                 limits = ylim(ax);
-                if limits(2) < 1.25*highest
-                    ylim(ax,[limits(1) 1.25*highest]);
+                top = limits(2);
+                if obj.ShowMetrics || ~isempty(ax.Legend) && isgraphics(ax.Legend)
+                    top = max(top,1.25*highest);
                 end
+                ylim(ax,[0 top]);
             end
         end
     end
