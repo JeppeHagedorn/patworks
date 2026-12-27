@@ -22,7 +22,8 @@ function report = ipadCheck(options)
     %   paste back: Window, Data, OpenSeconds (tic/toc of the constructor
     %   and drawnow), StartupSeconds and OpenedMs (the window's own record,
     %   app.StartupSeconds and the "opened" row of app.Timings), Budget,
-    %   WithinBudget and Note. Every window is closed again.
+    %   WithinBudget and Note. Every window is closed again, also one that
+    %   you opened from it (Analyze results opens a second window).
     %
     %   REPORT = ipadCheck(Windows=["Data" "Model"]) checks only those
     %   windows. Visible="off" opens them hidden (for the test suite).
@@ -90,11 +91,12 @@ function report = ipadCheck(options)
         end
         [openWindow, label] = opener(name, beer, iris, cal, fitted, baseline, recipe, cv, visible);
         fprintf('\n== %d/%d %s (%s)\n', k, n, name, label);
+        before = findall(groot, 'Type', 'figure');
         tic;
         app = openWindow();
         drawnow;
         seconds = toc;
-        cleanup = onCleanup(@() closeWindow(app));
+        cleanup = onCleanup(@() closeWindow(app, before));
         opened = NaN;
         timings = app.Timings;
         if ~isempty(timings) && any(timings.Action == "opened")
@@ -261,7 +263,7 @@ function steps = checklist(name)
                 "T shows the next two factors; all rows of the page Plan fit without scrolling" ...
                 "Results: type values in the last column of the run sheet, or one by one in the sidebar" ...
                 "Save run sheet… and Read results… open a file dialog" ...
-                "With 10 or more results Analyze results opens the Response surface window"];
+                "With 10 or more results Analyze results opens the Response surface window (Return closes both)"];
         case "ResponseSurface"
             steps = ["1, 2, 3 switch Goals, Model, Confirm; Up/Down arrows or a tap on a goal show another response" ...
                 "Drag the slider: the map follows while it moves and its legend stays in place" ...
@@ -360,8 +362,11 @@ function text = verdict(seconds, budget)
     end
 end
 
-function closeWindow(app)
+function closeWindow(app, before)
+    % Close APP and every window opened from it (Analyze results of the
+    % Experiment window opens ResponseSurface): all figures not in BEFORE.
     if isvalid(app)
         close(app);
     end
+    delete(setdiff(findall(groot, 'Type', 'figure'), before));
 end
