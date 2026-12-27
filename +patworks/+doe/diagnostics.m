@@ -18,6 +18,7 @@ function result=diagnostics(plan,options)
     %
     %   Result:
     %       Rank, NumTerms, NumRuns, ResidualDegreesOfFreedom, IsFullRank
+    %                            (fixed block effects count as fitted)
     %       ConditionNumber, SingularValues, LogDetInformation
     %       AliasDirections    - null-space directions (coefficient changes
     %                            the runs cannot distinguish)
@@ -41,10 +42,29 @@ function result=diagnostics(plan,options)
     %       PredictionRegion   - Source and NumPoints of the region, MomentRank
     %                            (independent terms it covers), CheckSource
     %                            and NumCheckPoints of the maximum
-    %       The average, the maximum and GEfficiency are NaN when the plan is rank
-    %       deficient.
+    %       RelativeStandardError - standard error of every term, in the order
+    %                            of TermNames, divided by the run-to-run
+    %                            standard deviation
+    %       WholePlotDegreesOfFreedom, BlockDegreesOfFreedom,
+    %       RunDegreesOfFreedom - what is left to estimate the variance between
+    %                            whole plots, between random blocks and between
+    %                            runs; NaN for a part the plan does not have.
+    %                            fitResponseSurface needs at least 1 of each;
+    %                            aim for 3 or more between whole plots
+    %       ErrorStructure     - the error structure of the plan (see design)
+    %       The average, the maximum, GEfficiency and RelativeStandardError are
+    %       NaN when the plan is rank deficient.
     %
     %   Notes:
+    %       For a plan with whole plots or BlockEffects (see design) C'*C is
+    %       replaced by C'*inv(V)*C, where V holds the assumed variances of the
+    %       runs in units of the run-to-run variance; fixed block effects are
+    %       taken out first. Leverage is then the variance of the fitted mean at
+    %       each run. DEfficiency and GEfficiency cannot reach 1 with whole
+    %       plots: the best plan for two two-level factors in 4 whole plots of 2
+    %       runs has 0.48 and 0.43. Compare them only between plans with the same
+    %       factors, model, number of runs and error structure.
+    %
     %       The feasible region is the declared bounds, cut by the ConstraintFcn
     %       of the plan, with every setting equally likely. Candidate Levels of
     %       a continuous factor do not restrict it. PredictionRegion.Source is
@@ -66,6 +86,8 @@ function result=diagnostics(plan,options)
     %         37, 339-369.
     %       Atkinson, A.C., Donev, A.N. and Tobias, R.D. (2007). Optimum
     %         Experimental Designs, with SAS. Oxford University Press.
+    %       Jones, B. and Goos, P. (2012). I-optimal versus D-optimal split-plot
+    %         response surface designs. J. Quality Technology 44, 85-101.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);

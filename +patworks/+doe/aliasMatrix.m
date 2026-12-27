@@ -26,7 +26,9 @@ function A=aliasMatrix(plan,options)
     %
     %   Notes:
     %       With X1 the columns of the stated model and X2 those of the omitted
-    %       terms, both on the coded scale, A = X1\X2. Categorical factors use
+    %       terms, both on the coded scale, A = X1\X2. For a plan with whole
+    %       plots or block effects both are weighted by the assumed variance
+    %       ratios first, as in the fit of such a plan. Categorical factors use
     %       effect coding (see modelMatrix), so a balanced plan shows zeros
     %       whichever label comes first. Explicit Terms that hold a product or
     %       some indicators of a category without the lower-order terms describe
@@ -63,6 +65,18 @@ function A=aliasMatrix(plan,options)
     [wider,widerInfo]=patworks.doe.modelMatrix(plan.Schema,plan.PhysicalRuns, ...
         Model=options.Omitted,CategoryCoding=coding);
     omitted=~ismember(widerInfo.Terms,info.Terms,'rows');
+    [~,errors]=patworks.doe.internal.planErrors(plan);
+    if ~isempty(errors)
+        if ~isempty(errors.BlockColumns)
+            degrees=patworks.doe.internal.errorDegreesOfFreedom(stated,{errors.BlockColumns});
+            if degrees(1)<size(errors.BlockColumns,2)
+                error('patworks:doe:RankDeficient', ...
+                    ['The plan cannot tell its stated model from the block effects; the ' ...
+                    'alias matrix is not defined.']);
+            end
+        end
+        stated=errors.Factor*stated; wider=errors.Factor*wider;
+    end
     [u,r]=qr(stated,"econ");
     values=r\(u.'*wider(:,omitted));
     values(abs(values)<1e-12)=0;
