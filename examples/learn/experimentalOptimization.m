@@ -1,5 +1,5 @@
 %[text] # Coffee, one round after another: which brew next, and when to stop?
-%[text] You make a few brews, a panel tastes them, and you want the best cup. With a plan you decide on all brews before the first one. Here every round of brews uses what the earlier ones taught: a smooth model of the results so far proposes the next brews. This way of working is called Bayesian optimisation. The lesson goes from the first brew to the confirmed setting with `suggestRuns`, `addRuns` and `joinResults`, and then gives the same number of brews to a classical plan.
+%[text] You make a few brews, a panel tastes them, and you want the best cup. With a plan you decide on all brews before the first one. Here every round of brews uses what the earlier ones taught: a smooth model of the results so far proposes the next brews. This way of working is called Bayesian optimisation. The lesson goes from the first brew to the brews that check the chosen setting, with `suggestRuns`, `addRuns` and `joinResults`, and then gives the same number of brews to a classical plan.
 %[text] **The coffee and the panel are simulated.** All equations and numbers are invented for teaching; no coffee was brewed and nobody tasted it. Because it is a simulation, the truth can be shown at the end. With real brews it cannot. Everything runs in base MATLAB.
 %[text:tableOfContents]{"heading":"Outline"}
 %%
@@ -97,7 +97,7 @@ title(ax, "Expected taste through the best setting");
 %%
 %[text] ## 6. Confirm it with new brews
 %[text] A setting that was chosen because its prediction is high needs new brews before you rely on it. Add three brews at the best setting as a round of the type `confirmation`, taste them, and ask again. The advice compares their average with the range that the model gave before it saw them, and checks the limit.
-%[text] The answer can be a "no". The setting was chosen to keep the limit with a chance of about 80 %, so about every fifth such setting does not. Then the advice says not to rely on it: go on with more brews, or ask for a safer setting with a higher `LimitChance`.
+%[text] The answer can be a "no", and with a limit that is not rare. The setting was chosen to keep the limit with a chance of at least 80 %, not with certainty, and the average of three brews on one day scatters as well. If it breaks the limit, the advice says not to rely on the setting. Then go on with more brews, or ask for a safer setting with a higher `LimitChance`.
 plan = patworks.doe.addRuns(plan, repmat(best.Setting, 3, 1), Type="confirmation");
 sheet = patworks.doe.planRunSheet(plan, Rounds="last");
 sheet = [sheet, array2table(panel(sheet), VariableNames=scoreNames)];

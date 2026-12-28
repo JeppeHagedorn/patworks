@@ -1,7 +1,7 @@
 classdef LearnExperimentSheetTest < matlab.unittest.TestCase
     %LearnExperimentSheetTest - Verify the lesson on experiments in rounds
     %   experimentalOptimization takes simulated coffee from the first brews to
-    %   a confirmed setting and compares it with one plan. The lesson runs once.
+    %   the brews that check the chosen setting, and compares with one plan. The lesson runs once.
     %   Which brews are proposed depends on random numbers that cannot be
     %   regenerated here, so the test checks what holds for every outcome: the
     %   true scores against demoSupport.tastingProcess, the second-order model

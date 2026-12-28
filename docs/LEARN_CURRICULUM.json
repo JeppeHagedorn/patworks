@@ -360,7 +360,7 @@
       "Track": "DoE",
       "Dataset": "simulated",
       "PLSDemos": [],
-      "Objective": "Go from the first simulated coffee brews to a confirmed setting in small rounds, with a failed run, a limit and advice on what to do next; compare with the same number of brews in one I-optimal plan, and see a process where the plan does as well.",
+      "Objective": "Go in small rounds from the first simulated coffee brews to the brews that check the chosen setting, with a failed run, a limit and advice on what to do next; compare with the same number of brews in one I-optimal plan, and see a process where the plan does as well.",
       "File": "examples/learn/experimentalOptimization.m"
     }
   ]
