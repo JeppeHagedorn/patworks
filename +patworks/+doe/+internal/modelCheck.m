@@ -65,5 +65,5 @@ function [check, doubtful] = modelCheck(model, runIDs)
         upper(j) = expected + spread;
     end
     doubtful = table(names(found), rows(found), worstRun(found), value, lower, upper, ...
-        VariableNames=["Response", "Row", "RunID", "Value", "Lower", "Upper"]);
+        VariableNames=["Response", "RunRow", "RunID", "Value", "Lower", "Upper"]);
 end

@@ -307,7 +307,7 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             testCase.verifyEqual(check.LargestResidualRun(2), "RUN-000006");
             testCase.verifyGreaterThan(check.LargestResidual(2), 3);
             testCase.verifyEqual(doubtful.RunID, "RUN-000006");
-            testCase.verifyEqual([doubtful.Row, doubtful.Value], [6, y(6, 2)]);
+            testCase.verifyEqual([doubtful.RunRow, doubtful.Value], [6, y(6, 2)]);
             testCase.verifyEqual(doubtful.Response, "Y2");
             testCase.verifyLessThan(doubtful.Upper, doubtful.Value);
             left = model.LeaveOneOut;
