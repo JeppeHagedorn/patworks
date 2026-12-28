@@ -213,6 +213,7 @@ function names = uncitedFiles()
         "patworks.adaptation.scaleByFactor"
         "patworks.adaptation.subtractReference"
         "patworks.doe.FactorSchema"
+        "patworks.doe.addRuns"
         "patworks.doe.diagnostics"
         "patworks.doe.exportPlan"
         "patworks.doe.joinResults"
