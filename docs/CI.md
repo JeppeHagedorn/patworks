@@ -171,7 +171,7 @@ written here. Flags can be combined.
 | `[toolboxes]` | the `pct`, `statistics` and `pct-statistics` profiles (18 more shard jobs) | yes |
 | `[seed-sweep]` | the `seed-sweep` job: `seedSweep(Offsets=0:19)`, as in the [weekly run](#weekly-robustness-run) | yes |
 | `[package]` | the `package` job | no |
-| `[gallery]` | the `gallery` job (help examples of `patworks.plot`) | no |
+| `[gallery]` | the `gallery` job (help examples of `patworks.plot`) and four `app-gallery-windows` jobs ([the app windows on Windows](#the-same-windows-on-windows)) | no |
 
 - Pull requests ignore every flag. Tags ignore the first four: a version tag
   runs the base profiles, `package` and `attach`, whatever the message of the
@@ -179,7 +179,8 @@ written here. Flags can be combined.
 - The coverage, `package` and `attach` jobs wait for every shard of every
   profile in the run. With `[toolboxes] [package]` the package is therefore
   built only after all 24 shard jobs pass, and an optional profile that fails
-  stops it. No job waits for the seed sweep, but the run fails when it fails.
+  stops it. No job waits for the seed sweep or the `[gallery]` jobs, but the
+  run fails when one of them fails.
 - GitHub limits how many jobs run at once, so a `[toolboxes]` run takes
   longer than a default one. Use `[statistics]` when the change needs only
   the Statistics and Machine Learning Toolbox.
@@ -339,10 +340,7 @@ step. **The timings are relative only**: the windows are hidden and the
 runner renders in software, which understates drawing time by about a factor
 of two against a visible window on a real display. Compare them between runs
 to spot a regression; judge speed with `benchmarkPreprocessingApp` on a
-desktop. The Windows runner clamps hidden windows to its 1024×768 screen, so
-the gallery runs on Ubuntu only (a Windows copy would duplicate the small
-size and add a second MATLAB setup to every push); `manifest.json` notes any
-window the runner clamped.
+desktop.
 
 Locally:
 
@@ -350,6 +348,29 @@ Locally:
 addpath('tools')
 report = renderAppGallery(States="preprocessing-recipe", Sizes=[1280 800]);
 web(fullfile('artifacts', 'app-gallery', 'index.html'))
+```
+
+### The same windows on Windows
+
+Windows draws other fonts and controls than Linux, and some faults show only
+there. The four `app-gallery-windows` jobs capture every state on Windows
+2022. They run only for a push with `[gallery]` in its head commit message and
+for a manual run with the input `gallery`. Every other push skips them. Job K
+takes the states K, K+4, K+8, ... of `appGalleryStates` and uploads the
+artifact `app-gallery-windows-K` with the same files as above. The resize
+check is left out: the Ubuntu job and the test suite do it.
+
+The runner starts with a 1024×768 screen, which would clamp the 1280×800
+windows. The job first sets it to 1920×1080 (`Set-DisplayResolution`). If that
+does not work, the job goes on with a warning in the run summary, and
+`manifest.json` notes every clamped window. The test shards on Windows keep
+the small screen.
+
+A green job says only that every window opened. Somebody has to look at the
+pictures:
+
+```bash
+gh run download <run> -p 'app-gallery-windows-*' -D app-gallery-windows
 ```
 
 ## Weekly robustness run

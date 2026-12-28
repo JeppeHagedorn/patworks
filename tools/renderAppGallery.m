@@ -67,7 +67,8 @@ function report = renderAppGallery(options)
     %   state runs. When every state has run and the files are written, an
     %   error patworks:tools:AppGalleryFailed is thrown if any state failed
     %   (ThrowOnFailure=false returns the report instead). CI runs this in
-    %   the app-gallery job on every push; see docs/CI.md.
+    %   the app-gallery job on every push, and on Windows for a push with
+    %   [gallery] in its commit message; see docs/CI.md.
     %
     %   Timings (milliseconds):
     %       BuildMs      - Build: construct the window and drive it to the

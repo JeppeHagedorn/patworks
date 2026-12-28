@@ -213,7 +213,8 @@ and drives it through its public methods) and writes PNGs at 1280×800 and
 `window-timings.csv`, `manifest.json` and an `index.html` contact sheet to
 `artifacts/app-gallery/`. A failing state is recorded and the rest still run;
 the function throws `patworks:tools:AppGalleryFailed` at the end. CI runs it
-on every push (job `app-gallery`, artifact `app-gallery`); download it with
+on every push (job `app-gallery`, artifact `app-gallery`) and on Windows for
+pushes with `[gallery]` (artifacts `app-gallery-windows-1` to `-4`); download it with
 `gh api repos/JeppeHagedorn/patworks/actions/runs/<run>/artifacts` and the
 `archive_download_url` of the `app-gallery` entry (or `gh run download <run>
 -n app-gallery`). Its timings come from hidden windows with software

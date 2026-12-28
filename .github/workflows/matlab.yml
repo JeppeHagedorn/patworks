@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       gallery:
-        description: Render the patworks.plot help examples for the plot gallery
+        description: Render the plot gallery, and the app windows on Windows
         type: boolean
         default: false
 
@@ -402,10 +402,8 @@ jobs:
   # with a hidden window: PNGs at 1280x800 and 1024x768, timings.csv,
   # manifest.json and an index.html contact sheet, uploaded as the
   # app-gallery artifact even when a state fails. This is how reviewers see
-  # the GUIs; the job fails if any state failed. Ubuntu only: the Windows
-  # runner clamps hidden windows to its 1024x768 screen, so its 1280x800
-  # capture would duplicate the small one and add a second 20+ min
-  # MATLAB setup to every push. Timings are relative (software rendering).
+  # the GUIs; the job fails if any state failed. Timings are relative
+  # (software rendering). The windows as Windows draws them: next job.
   app-gallery:
     needs: licence
     if: >-
@@ -456,6 +454,82 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-gallery
+          path: artifacts/app-gallery/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The same states as Windows draws them, on a 1920x1080 screen (the runner
+  # starts with 1024x768, which clamps the 1280x800 windows). Runs, like the
+  # plot gallery, for pushes whose head commit message contains [gallery] and
+  # on request (input gallery). Each of the parallel jobs takes every fourth
+  # state. No resize check here: app-gallery and the tests do that. No job
+  # waits for this one, but the run fails when a state fails.
+  app-gallery-windows:
+    needs: licence
+    if: >-
+      needs.licence.outputs.available == 'true' && needs.licence.outputs.token != 'true' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.gallery) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[gallery]')))
+    name: R2026b / windows-2022 / app gallery ${{ matrix.part }} of 4
+    runs-on: windows-2022
+    # All 82 states took 45 min of Windows time in December 2026, split over
+    # four jobs of 4 to 15 min by window; every fourth state is a fairer split.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      PATWORKS_GALLERY_PART: ${{ matrix.part }}
+      PATWORKS_GALLERY_PARTS: ${{ strategy.job-total }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # On a smaller screen the pictures are still made, but clamped: warn.
+      - name: Set the screen to 1920x1080
+        shell: powershell
+        run: |
+          try {
+            Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          } catch {
+            Write-Host "Set-DisplayResolution: $_"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Write-Host "Screen: $($bounds.Width)x$($bounds.Height)"
+          if ($bounds.Width -lt 1920 -or $bounds.Height -lt 1080) {
+            Write-Host "::warning title=Small screen::The screen is $($bounds.Width)x$($bounds.Height), not 1920x1080: windows larger than it are clamped in these pictures."
+          }
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+
+      - name: Render this job's share of the app gallery
+        # Below the job limit, so a state that hangs still leaves time to upload.
+        timeout-minutes: 40
+        uses: matlab-actions/run-command@v2
+        with:
+          command: >-
+            patworks.setup;
+            addpath('tools');
+            disp(get(groot, 'ScreenSize'));
+            states = appGalleryStates();
+            names = [states.Name];
+            part = str2double(getenv('PATWORKS_GALLERY_PART'));
+            parts = str2double(getenv('PATWORKS_GALLERY_PARTS'));
+            report = renderAppGallery(States=names(part:parts:end), ResizeCheck=false);
+            disp(report);
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-gallery-windows-${{ matrix.part }}
           path: artifacts/app-gallery/
           if-no-files-found: warn
           retention-days: 14

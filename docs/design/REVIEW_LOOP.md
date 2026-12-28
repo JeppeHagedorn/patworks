@@ -14,7 +14,7 @@ gh api "repos/JeppeHagedorn/patworks/actions/runs?head_sha=$SHA" \
   --jq '.workflow_runs[] | [.id, .name, .status, .conclusion] | @tsv'
 RUN=<id of the "PATworks MATLAB" run>
 gh api "repos/JeppeHagedorn/patworks/actions/runs/$RUN/jobs" \
-  --jq '.jobs[] | select(.name | contains("app gallery")) | [.id, .status, .conclusion] | @tsv'
+  --jq '.jobs[] | select(.name | contains("ubuntu-24.04 / app gallery")) | [.id, .status, .conclusion] | @tsv'
 ```
 
 The gallery job runs well within its 30-minute limit; wait for `completed`. If it
@@ -35,6 +35,11 @@ ls "$DIR"
 (`gh run download "$RUN" -n app-gallery -D "$DIR"` does the same.) Keep it
 out of the repository: `artifacts/` is git-ignored, but a scratch folder
 avoids mixing runs.
+
+A push with `[gallery]` in its head commit message also has the windows as
+Windows draws them: `gh run download "$RUN" -p 'app-gallery-windows-*' -D "$DIR-windows"`
+([CI.md](../CI.md#the-same-windows-on-windows)). Look at both before a new
+window or page is approved.
 
 ## 3. Read it
 

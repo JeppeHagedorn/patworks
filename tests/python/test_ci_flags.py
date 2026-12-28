@@ -2,9 +2,11 @@
 
 Runs the script of the licence job in bash for every kind of trigger and
 compares the job outputs that select the test matrix and the seed sweep.
+Evaluates the conditions of the jobs that [gallery] starts.
 """
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -88,6 +90,35 @@ class CiFlagsTest(unittest.TestCase):
                     ("false", "true", STATISTICS), ("true", "true", ALL)]:
                 with self.subTest(ref=ref, parallel=parallel, statistics=statistics):
                     self.check(self.outputs("workflow_dispatch", ref, "", parallel, statistics), profiles)
+
+    def starts(self, job, event, message="", gallery=False, available="true", token="false"):
+        # The condition as Python; a name that is not known here is an error.
+        values = {"needs.licence.outputs.available": available, "needs.licence.outputs.token": token,
+                  "github.event_name": event, "github.event.head_commit.message": message,
+                  "inputs.gallery": gallery}
+        text = re.sub(r"[a-z]+(?:\.[a-z_]+)+", lambda name: repr(values[name[0]]), self.jobs[job]["if"])
+        text = text.replace("&&", " and ").replace("||", " or ")
+        return bool(eval(text, {"__builtins__": {}, "contains": lambda whole, part: part in whole}))
+
+    def test_gallery_jobs_run_only_when_asked_for(self):
+        for job in ("gallery", "app-gallery-windows"):
+            with self.subTest(job=job):
+                self.assertTrue(self.starts(job, "push", "Fix\n\n[full-ci] [gallery]"))
+                self.assertTrue(self.starts(job, "workflow_dispatch", gallery=True))
+                for message in ("", "Fix", "Fix the gallery", "Fix [full-ci] [toolboxes] [package]"):
+                    self.assertFalse(self.starts(job, "push", message))
+                self.assertFalse(self.starts(job, "workflow_dispatch"))
+                self.assertFalse(self.starts(job, "pull_request", "Fix [gallery]"))
+                self.assertFalse(self.starts(job, "push", "[gallery]", available="false"))
+                self.assertFalse(self.starts(job, "push", "[gallery]", token="true"))
+
+    def test_windows_gallery_is_four_jobs_that_nothing_waits_for(self):
+        job = self.jobs["app-gallery-windows"]
+        self.assertEqual(job["needs"], "licence")
+        self.assertEqual(job["strategy"]["matrix"], {"part": [1, 2, 3, 4]})
+        for name, other in self.jobs.items():
+            needs = other.get("needs", [])
+            self.assertNotIn("app-gallery-windows", [needs] if isinstance(needs, str) else needs, name)
 
     def test_the_message_is_never_executed_or_written_out(self):
         message = 'x"; touch injected; $(touch injected) `touch injected`\nprofiles=["evil"]\n* [a-z]'
