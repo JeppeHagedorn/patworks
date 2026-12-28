@@ -112,6 +112,15 @@ classdef Experiment < patworks.app.internal.AppWindow
     %       window has no control for is not, such as your own model terms or
     %       runs given in advance; the page Plan names it.
     %
+    %       A plan with rounds (patworks.doe.addRuns) opens with all its runs.
+    %       A new plan does not keep the added ones. Runs that were not planned
+    %       by a family are named "Given runs": single settings cannot change
+    %       then, but Use suggestion starts a new plan. The sheets of the
+    %       rounds can be read one after the other. The column State of a sheet
+    %       says which runs failed, were withdrawn or skipped; their results
+    %       are not used. The states and the settings really used are kept in
+    %       PLAN (RunStates, MadeRuns).
+    %
     %       A constraint function inside PLAN is kept and used for new plans
     %       until you type a limit. It cannot be saved in Restore: reopen the
     %       window with the same PLAN. Guide: docs/APPS.md.
@@ -618,6 +627,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 obj (1,1) patworks.app.Experiment
             end
             obj.requireEditable();
+            mustBePlanned(obj.State);
             [candidate, problem] = obj.prepare(obj.State);
             if ~isempty(problem)
                 error('patworks:app:NoPlan', 'There is nothing to search yet: %s', problem.message);
@@ -810,6 +820,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 candidate.Responses.File = old.File;
                 candidate.Responses.Note = old.Note;
             end
+            candidate.Plan = withoutLostResults(candidate.Plan, values);
             if isequaln(candidate, obj.State)
                 return
             end
@@ -854,6 +865,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             candidate.Responses.Values(row, column) = value;
             candidate.Responses.File = "";
+            if ~isnan(value) && isfield(candidate.Plan, 'RunStates') && candidate.Plan.RunStates(row) ~= ""
+                candidate.Plan.RunStates(row) = "made";      % it has a result after all
+            end
+            candidate.Plan = withoutLostResults(candidate.Plan, candidate.Responses.Values);
             text = shortNumber(value);
             if isnan(value)
                 text = "removed";
@@ -867,7 +882,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             %   Excel file to the runs by their RunID
             %   (patworks.doe.joinResults). Runs that are not measured yet may be
             %   empty or left out. Every column that is not part of the run
-            %   sheet is a response.
+            %   sheet is a response. Of a plan with rounds the sheets can be
+            %   read one after the other: the results that are there stay, and
+            %   a value in the new sheet takes the place of an older one.
             %
             %   See also saveRunSheet, setResult
             arguments
@@ -880,18 +897,30 @@ classdef Experiment < patworks.app.internal.AppWindow
                 error('patworks:app:NoPlan', 'Results belong to the runs of a plan, and there is no plan yet.');
             end
             quiet = silence(); %#ok<NASGU>
-            [results, info] = patworks.doe.joinResults(candidate.Plan, string(file));
+            source = string(file);
+            isMore = hasRounds(candidate.Plan) && hasResults(candidate);
+            if isMore
+                source = {resultTable(candidate), source};
+            end
+            [results, info, candidate.Plan] = readSheets(candidate.Plan, source, []);
             names = reshape(string(info.ResponseNames), 1, []);
             units = strings(1, numel(names));
             [known, at] = ismember(names, candidate.Responses.Names);
             units(known) = candidate.Responses.Units(at(known));
             note = "";
             if ~isempty(info.ChangedSettings)
-                note = sprintf("The settings of %d runs in the file differ from the plan (%s); the planned " + ...
-                    "settings are used.", numel(info.ChangedSettings), shortList(info.ChangedSettings));
+                words = "the planned settings are used.";
+                if isfield(candidate.Plan, 'MadeRuns')
+                    words = "the plan keeps both, and the analysis takes those of the file.";
+                end
+                note = sprintf("The settings of %d runs in the file differ from the plan (%s); %s", ...
+                    numel(info.ChangedSettings), shortList(info.ChangedSettings), words);
             end
             candidate.Responses = struct('Names', names, 'Units', units, 'Values', results{:, 2:end}, ...
                 'File', string(file), 'Note', note);
+            if isMore
+                candidate.Responses.File = "";         % the values come from more than this file
+            end
             measured = nnz(any(~isnan(candidate.Responses.Values), 2));
             obj.transact(sprintf("Read the results of %d of %d runs: %s", measured, ...
                 numel(candidate.Plan.RunIDs), strjoin(names, ", ")), candidate);
@@ -911,6 +940,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             candidate.Responses.Values(:) = NaN;
             candidate.Responses.File = "";
             candidate.Responses.Note = "";
+            candidate.Plan = withoutLostResults(candidate.Plan, candidate.Responses.Values);
             obj.EntryFor = {"", []};                % the field starts again with the first run
             obj.transact("Removed the results", candidate);
         end
@@ -1373,7 +1403,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             if ~readNames
                 chosen = responses;
             end
-            [results, info] = patworks.doe.joinResults(state.Plan, options.Results, ResponseNames=chosen);
+            [results, info, state.Plan] = readSheets(state.Plan, options.Results, chosen);
             found = reshape(string(info.ResponseNames), 1, []);
             state.Responses = struct('Names', found, 'Units', checkedUnits(options.ResponseUnits, numel(found)), ...
                 'Values', results{:, 2:end}, 'File', "", 'Note', "");
@@ -1392,8 +1422,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             chosen = struct('Family', string(valueOf(made, 'Family', "full-factorial")), ...
                 'Model', string(plan.Model));
             state.Hard = reshape(string(valueOf(made, 'HardToChange', strings(1, 0))), 1, []);
+            first = isFirstRound(plan);                % what the family planned
             if sizeIsFree(chosen.Family) || chosen.Family == "plackett-burman"
-                chosen.NumRuns = height(plan.PhysicalRuns);
+                chosen.NumRuns = nnz(first);
             end
             if isempty(state.Hard)
                 chosen.CenterPoints = valueOf(made, 'CenterPoints', 0);
@@ -1415,10 +1446,10 @@ classdef Experiment < patworks.app.internal.AppWindow
             end
             effects = string(valueOf(errors, 'BlockEffects', "none"));
             if effects == "none" && keepsBlocks(plan)
-                state.Settings.NumBlocks = numel(unique(plan.Blocks));
+                state.Settings.NumBlocks = numel(unique(plan.Blocks(first)));
             end
             if effects ~= "none"
-                state.Settings.NumBlocks = numel(unique(plan.Blocks));
+                state.Settings.NumBlocks = numel(unique(plan.Blocks(first)));
                 state.Settings.BlockEffects = effects;
                 if effects == "random"
                     state.Assumed.BlockVarianceRatio = ratioOf(errors, 'BlockVarianceRatio');
@@ -1427,9 +1458,11 @@ classdef Experiment < patworks.app.internal.AppWindow
             state.Settings.Seed = double(valueOf(made, 'Seed', 2300));
             state.Settings.NumStarts = double(valueOf(settings, 'NumStarts', 10));
             state.Chosen = chosen;
-            [prepared, problem] = obj.prepare(state);
-            if isempty(problem)
-                state.Suggestion = prepared.Suggestion;
+            if chosen.Family ~= "given"                % no family suggests such runs
+                [prepared, problem] = obj.prepare(state);
+                if isempty(problem)
+                    state.Suggestion = prepared.Suggestion;
+                end
             end
             state.Shown = shownFactors(state.Shown, state.Schema, []);
             state.Responses.Values = NaN(height(plan.PhysicalRuns), numel(state.Responses.Names));
@@ -1460,6 +1493,7 @@ classdef Experiment < patworks.app.internal.AppWindow
         function [state, notes] = complete(obj, state, kind)
             % Schema, suggestion and plan for the decisions in STATE, or the
             % reason why there is no plan. An error leaves everything as it is.
+            mustBePlanned(state);
             notes = strings(1, 0);
             if kind == "factors"
                 [state, notes] = dropLost(state, obj.State);
@@ -1569,7 +1603,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             for known = {obj.Numbers.This, obj.Numbers.Held}
                 numbers = known{1};
                 if ~isempty(numbers) && numbers.SD == sd && numbers.Effect == effect && ...
-                        isequaln(numbers.Plan, plan)
+                        isequaln(withoutRecord(numbers.Plan), withoutRecord(plan))
                     return
                 end
             end
@@ -1708,9 +1742,7 @@ classdef Experiment < patworks.app.internal.AppWindow
             if name ~= text
                 note = " (""" + text + """ as a MATLAB name)";
             end
-            reserved = ["RunID", "Block", "WholePlot", "StandardOrder", "RunOrder", "RunType", ...
-                "ReplicateGroup", "ReplicateIndex"];
-            if ismember(name, reserved)
+            if ismember(name, patworks.doe.internal.sheetColumns())
                 error('patworks:app:Factor', '%s is a column of the run sheet; choose another name.', name);
             elseif ismember(name, taken)
                 error('patworks:app:Factor', 'There is already a factor %s.', name);
@@ -1747,6 +1779,7 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if source ~= "plan"
                     lines(end+1) = "plan = " + source + ";";
                 end
+                lines = [lines, recordCode("plan", state.Plan, obj.InputPlan)];
                 lines(end+1) = "factors = plan.Schema;";
             elseif ~isempty(state.Schema)
                 lines = [lines, factorCode("factors", state.Schema)];
@@ -1772,7 +1805,8 @@ classdef Experiment < patworks.app.internal.AppWindow
             % The plan and what it can show.
             if ~isempty(state.Plan)
                 if ~state.Given
-                    lines = [lines, designCode("plan", "factors", state.Options, limit)];
+                    lines = [lines, designCode("plan", "factors", state.Options, limit), ...
+                        recordCode("plan", state.Plan, withoutRecord(state.Plan))];
                 end
                 lines = [lines, "runSheet = patworks.doe.planRunSheet(plan);", ...
                     numbersCode("precision", "power", "plan", obj.Numbers.This, state)];
@@ -1797,6 +1831,11 @@ classdef Experiment < patworks.app.internal.AppWindow
             lines = strings(1, 0);
             if recipe.Given
                 lines(end+1) = "heldPlan = " + source + ";";
+                known = obj.InputPlan;
+                if source == "plan" && state.Given
+                    known = state.Plan;                % the lines above have changed it
+                end
+                lines = [lines, recordCode("heldPlan", held.Plan, known)];
             else
                 factors = "factors";
                 if ~isequaln(held.Plan.Schema, state.Schema)
@@ -1811,7 +1850,8 @@ classdef Experiment < patworks.app.internal.AppWindow
                         isequal(recipe.Constraint, state.Constraint))
                     limit = constraintCode(factors, recipe.Constraint);
                 end
-                lines = [lines, designCode("heldPlan", factors, recipe.Options, limit)];
+                lines = [lines, designCode("heldPlan", factors, recipe.Options, limit), ...
+                    recordCode("heldPlan", held.Plan, withoutRecord(held.Plan))];
             end
             lines = [lines, numbersCode("heldPrecision", "heldPower", "heldPlan", obj.Numbers.Held, state)];
         end
@@ -2307,6 +2347,9 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if ~isempty(lost)
                     reason = "This is the plan you opened. A new plan will not keep: " + strjoin(lost, ", ") + ".";
                 end
+                if hasGivenRuns(state)
+                    reason = "This is the plan you opened. " + givenText();
+                end
             elseif ~isempty(state.Suggestion)
                 reason = state.Suggestion.Reason;
             end
@@ -2330,7 +2373,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             put(obj.UI.NumRuns, 'Step', max(1, now.Replicates));
             put(obj.UI.NumRuns, 'Enable', onOff(free));
             tip = "Number of runs, center runs included (← → one fewer or more)";
-            if ~free
+            if hasGivenRuns(state)
+                tip = givenText();
+            elseif ~free
                 tip = "The size of this family follows from the factors; choose an optimal plan to set the runs";
             end
             put(obj.UI.NumRuns, 'Tooltip', char(tip));
@@ -2348,6 +2393,9 @@ classdef Experiment < patworks.app.internal.AppWindow
             put(obj.UI.Generators, 'Value', char(now.Generators));
             put(obj.UI.Seed, 'Value', state.Settings.Seed);
             put(obj.UI.NumStarts, 'Value', state.Settings.NumStarts);
+            for name = ["Family", "Model", "CenterPoints", "Replicates", "NumBlocks", "Seed", "NumStarts"]
+                put(obj.UI.(name), 'Enable', onOff(~hasGivenRuns(state)));
+            end
             obj.syncSearchButton();
             put(obj.UI.EffectSize, 'Value', state.Assumed.EffectSize);
             put(obj.UI.EffectUnit, 'Value', char(state.Assumed.EffectUnit));
@@ -2366,6 +2414,15 @@ classdef Experiment < patworks.app.internal.AppWindow
             % The families with what fits the factors, and the suggested one.
             % Kept until something changes that the table depends on.
             state = obj.State;
+            if family == "given"
+                if ~isequal(obj.UI.Family.Items, {'Given runs'})
+                    set(obj.UI.Family, 'Items', {'Given runs'}, 'ItemsData', {'given'});
+                end
+                put(obj.UI.Family, 'Value', 'given');
+                put(obj.UI.Family, 'Tooltip', char(givenText()));
+                suggested = "";
+                return
+            end
             bare = state;
             bare.Chosen = struct();
             key = {state.Factors, state.Constraint, state.ScriptLimit, state.Hard, state.Goal, ...
@@ -2406,6 +2463,9 @@ classdef Experiment < patworks.app.internal.AppWindow
                 if families(k) == menu.Suggested
                     labels(k) = labels(k) + " (suggested)";
                 end
+            end
+            if ~isequal(obj.UI.Family.ItemsData, cellstr(families))
+                set(obj.UI.Family, 'Items', cellstr(labels), 'ItemsData', cellstr(families));
             end
             put(obj.UI.Family, 'Items', cellstr(labels));
             if family == ""
@@ -3183,6 +3243,10 @@ classdef Experiment < patworks.app.internal.AppWindow
                 runs = patworks.doe.planRunSheet(state.Plan);
                 count = height(runs);
                 parts = {string((1:count).'), string(runs.RunID)};
+                if hasRounds(state.Plan)
+                    names{end+1} = 'Round';
+                    parts{end+1} = string(runs.RoundNumber);
+                end
                 if state.Settings.NumBlocks > 1 || numel(unique(runs.Block)) > 1
                     names{end+1} = 'Block';
                     parts{end+1} = string(runs.Block);
@@ -3199,6 +3263,11 @@ classdef Experiment < patworks.app.internal.AppWindow
                     parts{end+1} = columnText(runs.(name)); %#ok<AGROW>
                 end
                 [~, rows] = ismember(string(runs.RunID), state.Plan.RunIDs);
+                unused = unusedStates(state.Plan);
+                if any(unused ~= "")
+                    names{end+1} = 'State';
+                    parts{end+1} = unused(rows);
+                end
                 for k = 1:numel(state.Responses.Names)
                     names{end+1} = char(withUnit(state.Responses.Names(k), state.Responses.Units(k))); %#ok<AGROW>
                     parts{end+1} = shortNumber(state.Responses.Values(rows, k), ""); %#ok<AGROW>
@@ -3834,6 +3903,13 @@ function parts = lostParts(plan)
     family = string(valueOf(made, 'Family', ""));
     settings = valueOf(made, 'AlgorithmSettings', struct());
     parts = strings(1, 0);
+    if family == "given"
+        parts = "its " + countText(height(plan.PhysicalRuns), "run");
+        return
+    end
+    if hasRounds(plan)
+        parts(end+1) = "its " + countText(nnz(~isFirstRound(plan)), "added run");
+    end
 
     % The terms of the named model; the square of a factor with two settings
     % may be left out, as suggestDesign does.
@@ -3859,7 +3935,7 @@ function parts = lostParts(plan)
     if ~structured && ~isempty(plots)
         parts(end+1) = "its " + countText(numel(unique(plots)), "group");
     end
-    if hasIdleBlocks(plan) && ~keepsBlocks(plan)
+    if hasIdleBlocks(plan) && ~keepsBlocks(plan) && numel(unique(plan.Blocks(isFirstRound(plan)))) > 1
         parts(end+1) = "its blocks";
     end
     if ~valueOf(made, 'Randomized', true)
@@ -3915,10 +3991,65 @@ function tf = hasIdleBlocks(plan)
 end
 
 function tf = keepsBlocks(plan)
-    % Such blocks can become blocks of a new plan of the same family.
+    % Such blocks can become blocks of a new plan of the same family. Those
+    % of added runs are no part of the plan.
     made = plan.Provenance;
-    tf = hasIdleBlocks(plan) && isSearched(string(valueOf(made, 'Family', ""))) && ...
+    tf = hasIdleBlocks(plan) && ~hasRounds(plan) && isSearched(string(valueOf(made, 'Family', ""))) && ...
         valueOf(made, 'Replicates', 1) == 1;
+end
+
+function tf = hasRounds(plan)
+    % Runs were added after the first ones (patworks.doe.addRuns).
+    tf = max(valueOf(plan, 'RoundNumber', 1)) > 1;
+end
+
+function first = isFirstRound(plan)
+    % The runs of the plan before any were added, one logical per run.
+    first = true(height(plan.PhysicalRuns), 1);
+    if hasRounds(plan)
+        first = reshape(plan.RoundNumber == 1, [], 1);
+    end
+end
+
+function tf = hasGivenRuns(state)
+    % The runs of the plan in the window were not planned by a family.
+    tf = state.Given && string(valueOf(state.Plan.Provenance, 'Family', "")) == "given";
+end
+
+function text = givenText()
+    text = "These runs were not planned by a family. Start a new plan for that (Use suggestion).";
+end
+
+function mustBePlanned(state)
+    % A single setting of runs that were not planned by a family has no meaning.
+    if isfield(state.Chosen, 'Family') && state.Chosen.Family == "given"
+        error('patworks:app:Design', '%s', givenText());
+    end
+end
+
+function plan = withoutRecord(plan)
+    % The plan without what the sheets say about its runs.
+    for name = ["RunStates", "MadeRuns"]
+        if isfield(plan, name)
+            plan = rmfield(plan, name);
+        end
+    end
+end
+
+function states = unusedStates(plan)
+    % "failed", "withdrawn" or "skipped" per run, "" where a result counts.
+    states = strings(height(plan.PhysicalRuns), 1);
+    if isfield(plan, 'RunStates')
+        states = reshape(string(plan.RunStates), [], 1);
+        states(~ismember(states, ["failed", "withdrawn", "skipped"])) = "";
+    end
+end
+
+function plan = withoutLostResults(plan, values)
+    % A run whose results were removed is not "made" any more: it waits for them.
+    if isfield(plan, 'RunStates')
+        plan.RunStates(plan.RunStates == "made" & all(isnan(values), 2)) = "";
+    end
 end
 
 function runs = predictionRunsOf(plan)
@@ -4068,7 +4199,8 @@ function guard = silence()
         warning('query', 'patworks:doe:PowerAssumption'), ...
         warning('query', 'patworks:doe:PredictionRegion'), ...
         warning('query', 'patworks:doe:SearchNotConverged'), ...
-        warning('query', 'patworks:doe:SettingsDiffer')];
+        warning('query', 'patworks:doe:SettingsDiffer'), ...
+        warning('query', 'patworks:doe:ResultsMissing')];
     for k = 1:numel(previous)
         warning('off', previous(k).identifier);
     end
@@ -4087,13 +4219,34 @@ function results = resultTable(state)
         array2table(state.Responses.Values, VariableNames=state.Responses.Names)];
 end
 
+function [results, info, plan] = readSheets(plan, source, names)
+    % joinResults for a file or table, or a cell of them of which the last
+    % counts. The plan takes the states and the settings used when it has a
+    % record of its runs, or when the sheet marks one as not to be used. Else
+    % it stays as it was, as before version 1.4.0.
+    args = {'ResponseNames', names, 'Conflicts', "last"};
+    if any(isfield(plan, {'RoundNumber', 'RunStates', 'MadeRuns'}))
+        [results, info, plan] = patworks.doe.joinResults(plan, source, args{:});
+        return
+    end
+    [results, info] = patworks.doe.joinResults(plan, source, args{:});
+    try
+        [~, ~, known] = patworks.doe.joinResults(plan, source, args{:});
+    catch
+        return             % a factor cell that is no setting: only its planned one is known
+    end
+    if any(unusedStates(known) ~= "")
+        plan = known;
+    end
+end
+
 function names = checkedResponses(names, factors)
     names = strip(reshape(string(names), 1, []));
     if isempty(names) || any(ismissing(names) | names == "") || numel(unique(names)) ~= numel(names)
         error('patworks:app:Response', 'Give every response a name of its own.');
     end
-    reserved = ["RunID", "Block", "WholePlot", "StandardOrder", "RunOrder", "RunType", "ReplicateGroup", ...
-        "ReplicateIndex", "Properties", "Row", "Variables", "RowNames", "VariableNames", ":"];
+    reserved = [patworks.doe.internal.sheetColumns(), "Properties", "Row", "Variables", "RowNames", ...
+        "VariableNames", ":"];
     taken = names(ismember(names, [reserved, factors]));
     if ~isempty(taken)
         error('patworks:app:Response', '%s is a factor or a column of the run sheet; choose another name.', ...
@@ -4414,7 +4567,9 @@ end
 function text = familyLabel(family)
     [names, labels] = familyNames();
     text = family;
-    if ismember(family, names)
+    if family == "given"
+        text = "Given runs";
+    elseif ismember(family, names)
         text = labels(names == family);
     end
 end
@@ -4821,6 +4976,36 @@ function lines = numbersCode(precision, power, plan, numbers, state)
     end
     if isempty(numbers.Power)
         lines(2) = power + " = [];   % " + numbers.PowerNote;
+    end
+end
+
+function lines = recordCode(name, plan, known)
+    % What the sheets say about the runs of a plan, where the plan KNOWN,
+    % which the variable NAME holds so far, does not say it.
+    lines = strings(1, 0);
+    if isfield(plan, 'RunStates') && ~(isfield(known, 'RunStates') && isequal(known.RunStates, plan.RunStates))
+        cells = """" + reshape(string(plan.RunStates), 1, []) + """;";
+        cells(end) = extractBefore(cells(end), strlength(cells(end))) + "];";
+        lines = wrapCode(name + ".RunStates = [", cells, "");
+    elseif isfield(known, 'RunStates') && ~isfield(plan, 'RunStates')
+        lines = name + " = rmfield(" + name + ", ""RunStates"");";
+    end
+    if isfield(plan, 'MadeRuns') && ~(isfield(known, 'MadeRuns') && isequal(known.MadeRuns, plan.MadeRuns))
+        lines(end+1) = name + ".MadeRuns = " + name + ".PhysicalRuns;";
+        for factor = plan.Schema.Names
+            planned = plan.PhysicalRuns.(factor);
+            made = plan.MadeRuns.(factor);
+            for row = find(made ~= planned).'
+                if isnumeric(made)
+                    value = numberText(double(made(row)));
+                else
+                    value = stringRow(made(row));
+                end
+                lines(end+1) = name + ".MadeRuns.(""" + factor + """)(" + row + ") = " + value + ";"; %#ok<AGROW>
+            end
+        end
+    elseif isfield(known, 'MadeRuns') && ~isfield(plan, 'MadeRuns')
+        lines(end+1) = name + " = rmfield(" + name + ", ""MadeRuns"");";
     end
 end
 
