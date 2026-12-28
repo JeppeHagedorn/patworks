@@ -458,7 +458,7 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     name: R2026b / ubuntu-24.04 / app gallery
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -472,9 +472,9 @@ jobs:
 
       - name: Render the app gallery
         # Below the job limit, so a state that hangs still leaves time to
-        # upload. 66 states took 16 min in December 2026, before each
-        # capture waited for 3 s without a change (about 8 min more).
-        timeout-minutes: 42
+        # upload. The time depends on the runner: 82 states took 27 min in
+        # December 2026, and 94 states with their resize checks more than 42.
+        timeout-minutes: 65
         uses: matlab-actions/run-command@v2
         with:
           command: >-
