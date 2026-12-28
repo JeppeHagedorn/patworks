@@ -289,6 +289,230 @@ classdef DOEJoinResultsTest < matlab.unittest.TestCase
             testCase.verifyEqual(info.NumMeasured, 0);
             testCase.verifyEqual(info.MissingRunIDs, plan.RunIDs);
         end
+        % --- Several sources ---------------------------------------------------
+        function sourcesFillEachOther(testCase)
+            % A column in one file only, runs in one file only, an empty cell
+            % against a filled one in both directions, and a table in the list.
+            plan = processPlan();
+            first = testCase.write("round1.csv", ["RunID,Yield,Impurity"; ...
+                "RUN-000001,81,"; "RUN-000002,82,0.2"]);
+            second = testCase.write("round2.csv", ["RunID,Purity,Yield"; ...
+                "RUN-000003,97,83"; "RUN-000002,96,"]);
+            third = table(plan.RunIDs([4 1]), [NaN; 0.1], VariableNames=["RunID", "Impurity"]);
+            expected = table(plan.RunIDs, [81; 82; 83; NaN], [0.1; 0.2; NaN; NaN], [NaN; 96; 97; NaN], ...
+                VariableNames=["RunID", "Yield", "Impurity", "Purity"]);
+            [results, info] = testCase.verifyWarningFree( ...
+                @() patworks.doe.joinResults(plan, {first, second, third}));
+            testCase.verifyEqual(results, expected);
+            testCase.verifyEqual(info.ResponseNames, ["Yield", "Impurity", "Purity"]);
+            testCase.verifyEqual(info.NumMeasured, [3 2 2]);
+            testCase.verifyEqual(info.MissingRunIDs, plan.RunIDs(4));
+            testCase.verifyEqual(info.DecimalMark, ["point", "unknown", "unknown"]);
+            % A string array of files; the same value in both is no conflict.
+            again = testCase.write("again.csv", ["RunID,Yield"; "RUN-000001,81.0"]);
+            results = patworks.doe.joinResults(plan, [first, second, again], ResponseNames=["Purity", "Yield"]);
+            testCase.verifyEqual(results, expected(:, ["RunID", "Purity", "Yield"]));
+            % One entry in a list is as the entry itself.
+            testCase.verifyEqual(patworks.doe.joinResults(plan, {char(first)}), ...
+                patworks.doe.joinResults(plan, first));
+        end
+        function everySourceHasItsOwnDecimalMark(testCase)
+            plan = processPlan();
+            comma = testCase.write("comma.csv", ["RunID;Yield"; "RUN-000001;85,3"; "RUN-000002;1,234"]);
+            point = testCase.write("point.csv", ["RunID,Yield"; "RUN-000003,85.3"; "RUN-000004,1.234"]);
+            [results, info] = patworks.doe.joinResults(plan, [comma, point]);
+            testCase.verifyEqual(results.Yield, [85.3; 1.234; 85.3; 1.234], RelTol=1e-15);
+            testCase.verifyEqual(info.DecimalMark, ["comma", "point"]);
+        end
+        function sourcesThatDisagree(testCase)
+            plan = processPlan();
+            first = testCase.write("round1.csv", ["RunID,pH,Yield,State"; "RUN-000001,4,81,"; ...
+                "RUN-000002,4,82,failed"; "RUN-000003,8,83,"]);
+            corrected = {["RunID,Yield"; "RUN-000001,18"], [18; NaN; 83; NaN], ["made"; "failed"; "made"; ""], ...
+                    4, 'Run RUN-000001, Yield: 81 in '; ...
+                ["RunID,State"; "RUN-000002,made"], [81; 82; 83; NaN], ["made"; "made"; "made"; ""], ...
+                    4, 'Run RUN-000002, State: failed in '; ...
+                ["RunID,State"; "RUN-000002,skipped"], [81; NaN; 83; NaN], ["made"; "skipped"; "made"; ""], ...
+                    4, 'Run RUN-000002, State: failed in '; ...
+                ["RunID,pH"; "RUN-000003,7.5"], [81; NaN; 83; NaN], ["made"; "failed"; "made"; ""], ...
+                    7.5, 'Run RUN-000003, pH: 8 in '};
+            expectedPH = plan.PhysicalRuns.pH;
+            for k = 1:size(corrected, 1)
+                file = testCase.write("fix.csv", corrected{k, 1});
+                message = messageOf(@() patworks.doe.joinResults(plan, [first, file]));
+                testCase.verifySubstring(message, corrected{k, 5});
+                testCase.verifySubstring(message, char(first));
+                testCase.verifySubstring(message, char(file));
+                testCase.verifyError(@() patworks.doe.joinResults(plan, [first, file]), ...
+                    'patworks:doe:ResultsConflict');
+                state = warning('off', 'patworks:doe:SettingsDiffer');
+                restore = onCleanup(@() warning(state));
+                [results, info, joined] = patworks.doe.joinResults(plan, [first, file], Conflicts="last");
+                clear restore
+                testCase.verifyEqual(results.Yield, corrected{k, 2});
+                testCase.verifyEqual(joined.RunStates, corrected{k, 3});
+                isChanged = corrected{k, 4} == 7.5;
+                expected = expectedPH;
+                if isChanged, expected(3) = 7.5; end
+                testCase.verifyEqual(joined.MadeRuns.pH, expected);
+                testCase.verifyEqual(numel(info.ChangedSettings), double(isChanged));
+            end
+        end
+        function problemsNameTheSource(testCase)
+            plan = processPlan();
+            good = testCase.write("good.csv", ["RunID,Yield"; "RUN-000001,1"]);
+            bad = testCase.write("bad.csv", ["RunID,Yield"; "RUN-000002,n/a"]);
+            message = messageOf(@() patworks.doe.joinResults(plan, [good, bad]));
+            testCase.verifySubstring(message, 'bad.csv: Run RUN-000002, Yield: "n/a" is not a number.');
+            unknown = table("RUN-000009", 1, VariableNames=["RunID", "Yield"]);
+            testCase.verifySubstring(messageOf(@() patworks.doe.joinResults(plan, {good, unknown})), ...
+                'source 2: The plan has no run RUN-000009.');
+            noIDs = testCase.write("none.csv", ["Run,Yield"; "RUN-000002,1"]);
+            testCase.verifyError(@() patworks.doe.joinResults(plan, [good, noIDs]), ...
+                'patworks:doe:ResultColumns');
+            testCase.verifyError(@() patworks.doe.joinResults(plan, [good, good], ...
+                ResponseNames="Purity"), 'patworks:doe:ResultColumns');
+            for wrong = {{}, strings(1, 0), {good, 5}, {good, [good, bad]}, {{good}}}
+                testCase.verifyError(@() patworks.doe.joinResults(plan, wrong{1}), ...
+                    'patworks:doe:ResultsFile');
+            end
+        end
+
+        % --- States of the runs and settings that were used ----------------------
+        function statesOfRuns(testCase)
+            plan = roundPlan();                              % 4 runs and 3 in round 2
+            sheet = patworks.doe.planRunSheet(plan);
+            sheet.State = ["Failed"; " withdrawn "; "skipped"; ""; ""; "made"; "made"];
+            sheet.Note(2) = "wrong vial";
+            sheet.Yield = [1; 2; NaN; 4; NaN; 6; NaN];
+            [results, info, joined] = testCase.verifyWarningFree( ...
+                @() patworks.doe.joinResults(plan, sheet));
+            testCase.verifyEqual(string(results.Properties.VariableNames), ["RunID", "Yield"]);
+            testCase.verifyEqual(results.Yield, [NaN; NaN; NaN; 4; NaN; 6; NaN]);
+            testCase.verifyEqual(info.NumMeasured, 2);
+            testCase.verifyEqual(info.Notes, [""; "wrong vial"; strings(5, 1)]);
+            % The last run is called made, but nothing is known of its result.
+            testCase.verifyEqual(joined.RunStates, ["failed"; "withdrawn"; "skipped"; "made"; ""; "made"; ""]);
+            testCase.verifyEqual(joined.MadeRuns, plan.PhysicalRuns);
+            changed = rmfield(joined, {'RunStates', 'MadeRuns'});
+            testCase.verifyTrue(isequaln(changed, rmfield(plan, {'RunStates', 'MadeRuns'})));
+            for wrong = {"lost", "ok"}
+                sheet.State(5) = wrong{1};
+                testCase.verifyError(@() patworks.doe.joinResults(plan, sheet), 'patworks:doe:RunState');
+            end
+            testCase.verifySubstring(messageOf(@() patworks.doe.joinResults(plan, sheet)), ...
+                'Run RUN-000005, State: "ok"');
+        end
+        function statesStayUntilASheetSpeaks(testCase)
+            plan = roundPlan();
+            plan.RunStates = ["made"; "failed"; "withdrawn"; ""; ""; ""; ""];
+            % No column State: a state of the plan holds, a result makes a run.
+            short = table(plan.RunIDs([1 3 5]), [1; 3; 5], VariableNames=["RunID", "Yield"]);
+            [results, ~, joined] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, short));
+            testCase.verifyEqual(results.Yield, [1; NaN; NaN; NaN; 5; NaN; NaN]);
+            testCase.verifyEqual(joined.RunStates, ["made"; "failed"; "withdrawn"; ""; "made"; ""; ""]);
+            % With the column an empty cell says that nothing is wrong.
+            short.State = strings(3, 1);
+            [results, ~, joined] = patworks.doe.joinResults(plan, short);
+            testCase.verifyEqual(results.Yield, [1; NaN; 3; NaN; 5; NaN; NaN]);
+            testCase.verifyEqual(joined.RunStates, ["made"; "failed"; "made"; ""; "made"; ""; ""]);
+        end
+        function aSheetThatIsLeftOutIsNoticed(testCase)
+            plan = roundPlan();
+            first = table(plan.RunIDs(1:4), (1:4).', VariableNames=["RunID", "Yield"]);
+            second = table(plan.RunIDs(5:7), (5:7).', VariableNames=["RunID", "Yield"]);
+            [~, ~, plan] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, {first, second}));
+            testCase.verifyEqual(plan.RunStates, repmat("made", 7, 1));
+            [results, ~, joined] = testCase.verifyWarning( ...
+                @() patworks.doe.joinResults(plan, second), 'patworks:doe:ResultsMissing');
+            testCase.verifyEqual(results.Yield, [NaN(4, 1); (5:7).']);
+            testCase.verifyEqual(joined.RunStates, repmat("made", 7, 1));
+            % A result that is given up on purpose is not missing.
+            first.State = ["skipped"; ""; ""; ""];
+            first.Yield(1) = NaN;
+            [~, ~, joined] = testCase.verifyWarningFree( ...
+                @() patworks.doe.joinResults(plan, {first, second}));
+            testCase.verifyEqual(joined.RunStates, ["skipped"; repmat("made", 6, 1)]);
+        end
+        function settingsThatWereUsed(testCase)
+            schema = patworks.doe.FactorSchema(["Catalyst", "Dose"], ...
+                Types=["categorical", "continuous"], Bounds=[NaN NaN; 0 10], Levels={["A", "B"], []});
+            plan = patworks.doe.design(schema, Randomize=false);      % A, B, A, B at 0, 0, 10, 10
+            lines = ["RunID;Catalyst;Dose;Yield"; "RUN-000001;B;0,5;85,3"; "RUN-000002;;-0,5;1"; ...
+                "RUN-000003;A;1,234;2"; "RUN-000004;B;10,0;"];
+            file = testCase.write("used.csv", lines);
+            [~, info, joined] = testCase.verifyWarning(@() patworks.doe.joinResults(plan, file), ...
+                'patworks:doe:SettingsDiffer');
+            testCase.verifyEqual(info.ChangedSettings, plan.RunIDs(1:3));
+            testCase.verifyEqual(joined.PhysicalRuns, plan.PhysicalRuns);
+            testCase.verifyEqual(joined.MadeRuns, table(["B"; "B"; "A"; "B"], [0.5; -0.5; 1.234; 10], ...
+                VariableNames=["Catalyst", "Dose"]));
+            % What is known stays, until a sheet gives the planned setting again.
+            later = table(plan.RunIDs(2:3), [5; 6], VariableNames=["RunID", "Yield"]);
+            state = warning('off', 'patworks:doe:ResultsMissing');
+            testCase.addTeardown(@() warning(state));
+            [~, ~, second] = patworks.doe.joinResults(joined, later);
+            testCase.verifyEqual(second.MadeRuns, joined.MadeRuns);
+            later.Dose = [0; NaN];
+            [~, ~, third] = patworks.doe.joinResults(joined, later);
+            testCase.verifyEqual(third.MadeRuns.Dose, [0.5; 0; 1.234; 10]);
+        end
+        function settingsThatCannotBeUsed(testCase)
+            schema = patworks.doe.FactorSchema(["Catalyst", "Dose"], ...
+                Types=["categorical", "continuous"], Bounds=[NaN NaN; 0 10], Levels={["A", "B"], []});
+            plan = patworks.doe.design(schema, Randomize=false);
+            cells = {"C", 5, 'Run RUN-000002, Catalyst: "C" cannot'; ...
+                "A", "about 5", 'Run RUN-000002, Dose: "about 5" cannot'; ...
+                "A", "1,234", 'Run RUN-000002, Dose: "1,234" cannot'; ...
+                "A", datetime(2026, 3, 1), 'Run RUN-000002, Dose: "a value of type datetime" cannot'};
+            for k = 1:size(cells, 1)
+                source = table(plan.RunIDs(2), cells{k, 1}, cells{k, 2}, 7, ...
+                    VariableNames=["RunID", "Catalyst", "Dose", "Yield"]);
+                % Without the third output it is only a warning, as before.
+                results = testCase.verifyWarning(@() patworks.doe.joinResults(plan, source), ...
+                    'patworks:doe:SettingsDiffer');
+                testCase.verifyEqual(results.Yield, [NaN; 7; NaN; NaN]);
+                testCase.verifyError(@() threeOutputs(plan, source), 'patworks:doe:ResultColumns');
+                testCase.verifySubstring(messageOf(@() threeOutputs(plan, source)), cells{k, 3});
+            end
+        end
+        function factorsMayHaveTheNamesOfRoundColumns(testCase)
+            % As in version 1.3.0; such a plan cannot get rounds.
+            schema = patworks.doe.FactorSchema(["State", "Note"]);
+            plan = patworks.doe.design(schema, Randomize=false);
+            filled = patworks.doe.planRunSheet(plan);
+            filled.Yield = (1:4).';
+            [results, info, joined] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, filled));
+            testCase.verifyEqual(results.Yield, (1:4).');
+            testCase.verifyEqual(info.Notes, strings(4, 1));
+            testCase.verifyEqual(joined.RunStates, repmat("made", 4, 1));
+        end
+        function recordOverThreeRounds(testCase)
+            % From first runs to the third round, each with its own file.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            names = ["Temperature", "pH"];
+            plan = patworks.doe.addRuns(doetest.processSchema(), ...
+                array2table([20 4; 80 8; 50 6], VariableNames=names));
+            response = @(runs) runs.Temperature + 10*runs.pH;
+            files = strings(1, 0);
+            for round = 1:3
+                files(end+1) = string(fullfile(folder, "round" + round + ".csv")); %#ok<AGROW>
+                sheet = patworks.doe.planRunSheet(plan, Rounds="last");
+                sheet.Yield = response(sheet);
+                writetable(sheet, files(end));
+                [results, info, plan] = testCase.verifyWarningFree(@() patworks.doe.joinResults(plan, files));
+                testCase.verifyEqual(results.Yield, response(plan.PhysicalRuns), AbsTol=1e-9);
+                testCase.verifyEmpty(info.MissingRunIDs);
+                testCase.verifyEqual(plan.RunStates, repmat("made", height(results), 1));
+                if round < 3
+                    plan = patworks.doe.addRuns(plan, ...
+                        array2table([30 5; 60 7] + [round 0], VariableNames=names));
+                end
+            end
+            testCase.verifyEqual(plan.RoundNumber, [1; 1; 1; 2; 2; 3; 3]);
+            testCase.verifyEqual(plan.RunStates, repmat("made", 7, 1));
+            testCase.verifyEqual(plan.PhysicalRuns.Temperature, [20; 80; 50; 31; 61; 32; 62]);
+        end
         function sourcesThatAreNoResultsFile(testCase)
             plan = processPlan();
             file = testCase.write("results.json", "{}");
@@ -324,6 +548,16 @@ end
 
 function plan = processPlan()
     plan = patworks.doe.design(doetest.processSchema(), Randomize=false);
+end
+
+function plan = roundPlan()
+    % The four runs of processPlan and a second round of three.
+    runs = table([50; 60; 70], [6; 6; 6], VariableNames=["Temperature", "pH"]);
+    plan = patworks.doe.addRuns(processPlan(), runs, Randomize=false);
+end
+
+function plan = threeOutputs(plan, source)
+    [~, ~, plan] = patworks.doe.joinResults(plan, source);
 end
 
 function writeBytes(file, bytes)
