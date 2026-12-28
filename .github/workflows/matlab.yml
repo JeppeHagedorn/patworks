@@ -7,7 +7,6 @@ on:
     branches-ignore:
       - 'claude/speedup-fixture*'
       - 'claude/speedup-benchmark*'
-      - 'claude/nifty-curie-afoa6f'   # while probe-legend.yml is here
     tags:
       - '**'
   pull_request:

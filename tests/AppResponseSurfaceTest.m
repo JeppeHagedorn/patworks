@@ -216,6 +216,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 2);
             app.setMap(["Time" "pH"]);
             testCase.verifyEqual(app.Axes.Map.Legend.NumColumns, 1, 'Best: at Temperature 56.6 degC is long.');
+            verifyMeasured(testCase, app.Axes.Map.Legend, "Best: at Temperature");
             testCase.verifyEqual(string(fieldnames(app.Slice)), "Temperature");
             testCase.change(app, 'MapAcross', 'pH');   % the two change places
             testCase.verifyEqual(app.MapFactors, ["pH" "Time"]);
@@ -1212,6 +1213,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             r = app.result();
             testCase.verifySubstring(app.Status, "Added 3 suggested runs: 12 runs");
             testCase.verifyEmpty(r.Next);
+            verifyMeasured(testCase, app.Axes.Progress.Legend, "Range expected before");
             testCase.verifyEqual(r.Plan.RunIDs(10:12), "RUN-0000" + (10:12).');
             testCase.verifyEqual(r.Plan.RunStates(10:12), ["made"; ""; "failed"]);
             testCase.verifyEqual(r.Plan.MadeRuns.Temperature(10:11), [78; 51.5]);
@@ -1888,6 +1890,16 @@ function value = decisions(r)
     % The fields of result() that the script makes. Plan, Results and Next are
     % compared with allPlan, allResults and next where there are some.
     value = rmfield(r, {'Restore', 'Goals', 'ResponseNames', 'Plan', 'Results', 'Next'});
+end
+
+function verifyMeasured(testCase, lgd, entry)
+    % The legend has the size of its present entries. On Linux MATLAB keeps
+    % the first one it measured, and added or longer entries overlap.
+    testCase.verifyTrue(any(startsWith(string(lgd.String), entry)), strjoin(string(lgd.String), " | "));
+    box = getpixelposition(lgd);
+    patworks.app.internal.AppTheme.measureLegend(lgd);
+    again = getpixelposition(lgd);
+    testCase.verifyEqual(box(3:4), again(3:4), AbsTol=1.5);
 end
 
 function width = boldWidth(text)
