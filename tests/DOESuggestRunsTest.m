@@ -23,7 +23,10 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
     methods (Test)
         function fourRounds(testCase)
             % A failed run, a changed suggestion, a run made at another setting, a
-            % stop, and confirmation runs that agree or do not.
+            % stop, and confirmation runs that agree or do not. The yield follows
+            % the temperature evenly, so that seven runs already predict it; the
+            % gain is most of its range. So the statuses do not depend on where the
+            % suggested runs lie.
             ask = {'Goals', "maximize", 'WorthwhileGain', 25, 'ResponseUnits', "%"};
             plan = testCase.Plan;
             sheet = filledSheet(plan, 0);
@@ -54,8 +57,9 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifySubstring(again.Advice, "None of its 3 runs has a result yet");
 
             sheets = {sheet, filledSheet(plan, 0.4)};
-            sheets{2}.Temperature(sheets{2}.RunID == "RUN-000011") = ...
-                0.5*(60 + plan.PhysicalRuns.Temperature(11));
+            planned = plan.PhysicalRuns.Temperature(11);
+            made = planned + 3 - 6*(planned > 60);
+            sheets{2}.Temperature(sheets{2}.RunID == "RUN-000011") = made;
             [results, ~, plan] = testCase.verifyWarning(@() ...
                 patworks.doe.joinResults(plan, sheets), 'patworks:doe:SettingsDiffer');
             plan.History(2).StopChance = 0.41;           % as if it had been low before
@@ -64,7 +68,7 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifyEqual(next.Stop.Previous, 0.41);
             testCase.verifyGreaterThanOrEqual(next.Stop.Chance, 0.95);
             testCase.verifySubstring(next.Advice, "Make one more round of 1 run, then add its result");
-            testCase.verifyEqual(next.Model.Runs.Temperature(11), plan.MadeRuns.Temperature(11));
+            testCase.verifyEqual(next.Model.Runs.Temperature(11), made);
             testCase.verifyEqual(next.RangeCheck.NumRuns, 2);    % not the run made elsewhere
             plan = patworks.doe.addRuns(plan, next);
 
@@ -79,7 +83,8 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
 
             % Three new runs at the recommended setting.
             plan = patworks.doe.addRuns(plan, repmat(next.Best.Setting, 3, 1), Type="confirmation");
-            sheets{4} = filledSheet(plan, 0.2);
+            sheets{4} = filledSheet(plan, 0);
+            sheets{4}.Yield = round(next.Best.Predicted + [-0.1; 0.2; 0], 1);
             [results, ~, confirmed] = joined(plan, sheets);
             last = patworks.doe.suggestRuns(confirmed, results, ask{:});
             testCase.verifyEqual(last.Status, "stop");
@@ -94,6 +99,43 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifyEqual(last.Status, "continue");
             testCase.verifyEqual(height(last.Settings), 1);
             testCase.verifySubstring(last.Advice, "do not agree with the model: average Yield");
+        end
+        function confirmationRunsThatAreStillMeasured(testCase)
+            % The yield is there, the impurity takes longer.
+            [plan, yield, impurity] = smallExperiment();
+            suggest = @(plan, y) patworks.doe.suggestRuns(plan, y, Goals=["maximize", "limit"], ...
+                Limits=[-Inf Inf; -Inf 2], ResponseNames=["Yield", "Impurity"], NumRuns=0);
+            next = suggest(plan, [yield, impurity]);
+            best = next.Best;
+            plan = patworks.doe.addRuns(plan, repmat(best.Setting, 3, 1), Type="confirmation");
+            y = [yield, impurity; best.Predicted(1) + [-0.1; 0.1; 0], NaN(3, 1)];
+            next = suggest(plan, y);
+            testCase.verifySubstring(next.Advice, "Add the missing results of Impurity for the 3 " + ...
+                "confirmation runs first. So far they agree with the model: average Yield");
+            testCase.verifyFalse(contains(next.Advice, "new runs"));
+            testCase.verifyEqual(next.Confirmation.NumRuns, [3; 0]);
+            % A yield that is far off is said at once.
+            next = suggest(plan, y - [zeros(9, 2); repmat([40 0], 3, 1)]);
+            testCase.verifySubstring(next.Advice, "do not agree with the model: average Yield");
+        end
+        function noStopWithAModelThatPredictsNothing(testCase)
+            % High and low in turn: from the other runs nothing can be said, so two
+            % high chances in a row are no reason to stop.
+            [plan, yield] = smallExperiment();
+            yield(:) = 50 + 5*(-1).^(1:9);
+            ask = {'Goals', "maximize", 'WorthwhileGain', 40, 'NumRuns', 0};
+            question = patworks.doe.suggestRuns(plan, yield(:), ask{:}).Question;
+            plan.History(1).Type = "suggested";
+            plan.History(1).Question = question;
+            plan.History(1).StopChance = 0.99;
+            next = patworks.doe.suggestRuns(plan, yield(:), ask{:});
+            testCase.verifyLessThan(next.ModelCheck.R2, 0);
+            testCase.verifyGreaterThanOrEqual(next.Stop.Chance, 0.95);
+            testCase.verifyEqual(next.Stop.Previous, 0.99);
+            testCase.verifyFalse(next.Stop.Advised);
+            testCase.verifyEqual(next.Status, "continue");
+            testCase.verifyTrue(startsWith(next.Advice, "Do not stop yet, although the model gives"));
+            testCase.verifySubstring(next.Advice, "Treat the predictions and chances as rough for now");
         end
 
         % --- First runs -----------------------------------------------------
@@ -120,6 +162,12 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             end
             testCase.verifyError(@() patworks.doe.suggestRuns(testCase.Factors, [], ...
                 Goals="maximize", MaxRuns=4), 'patworks:doe:RunBudget');
+            % A large budget changes nothing, for one factor neither.
+            one = patworks.doe.FactorSchema("T", Bounds=[40 80]);
+            for budget = {[], 100, 12, 11; 6, 6, 6, 5}
+                next = patworks.doe.suggestRuns(one, [], Goals="maximize", MaxRuns=budget{1});
+                testCase.verifyEqual(height(next.Settings), budget{2});
+            end
         end
         function statesOfTheFirstRuns(testCase)
             plan = testCase.Plan;
@@ -141,6 +189,12 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             next = patworks.doe.suggestRuns(plan, y, Goals="maximize", MaxRuns=8);
             testCase.verifyEqual(next.Status, "budget");
             testCase.verifySubstring(next.Advice, "only 4 have usable results");
+            % Two of eight results, and two more runs: a model is out of reach.
+            plan.RunStates(3:8) = "failed";
+            next = patworks.doe.suggestRuns(plan, [y(1:2); NaN(6, 1)], Goals="maximize", MaxRuns=10);
+            testCase.verifyEqual([next.Status, height(next.Settings)], ["budget", "0"]);
+            testCase.verifySubstring(next.Advice, "With MaxRuns=10 at most 4 results are possible");
+            plan.RunStates(3:4) = "";
             % Skipped runs free their place in the budget.
             plan.RunStates(5:8) = "skipped";
             next = patworks.doe.suggestRuns(plan, y, Goals="maximize", MaxRuns=8);
@@ -201,19 +255,28 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
         function runsOfASchema(testCase)
             % Runs that are in no plan: the same model, no advice to stop.
             [plan, yield] = smallExperiment();
-            next = patworks.doe.suggestRuns(plan.Schema, yield, Runs=plan.PhysicalRuns, ...
+            free = patworks.doe.suggestRuns(plan.Schema, yield, Runs=plan.PhysicalRuns, ...
                 Goals="maximize", WorthwhileGain=30, NumRuns=1);
-            testCase.verifyEqual(next.Status, "continue");
-            testCase.verifyTrue(startsWith(next.Advice, "Put the runs you have into a plan first"));
-            testCase.verifyFalse(next.Stop.Advised);
-            testCase.verifySubstring(next.Stop.WhyNot, "addRuns");
-            testCase.verifyError(@() patworks.doe.addRuns(plan.Schema, next), 'patworks:doe:AddedRuns');
-            extended = patworks.doe.addRuns(plan, next);
+            testCase.verifyEqual(free.Status, "continue");
+            testCase.verifyTrue(startsWith(free.Advice, "Put the runs you have into a plan first"));
+            testCase.verifyFalse(free.Stop.Advised);
+            testCase.verifySubstring(free.Stop.WhyNot, "addRuns");
+            testCase.verifyError(@() patworks.doe.addRuns(plan.Schema, free), 'patworks:doe:AddedRuns');
+            extended = patworks.doe.addRuns(plan, free);
             testCase.verifyEqual(height(extended.PhysicalRuns), 10);
+            % The same before there are results, or the old runs would be lost.
+            runs = plan.PhysicalRuns(1:3, :);
+            next = patworks.doe.suggestRuns(plan.Schema, [], Runs=runs, Goals="maximize");
+            testCase.verifyEqual([next.Status, height(next.Settings)], ["start", "3"]);
+            testCase.verifyEqual(next.NumOldRuns, 3);
+            testCase.verifyTrue(startsWith(next.Advice, "Put the runs you have into a plan first"));
+            testCase.verifyError(@() patworks.doe.addRuns(plan.Schema, next), 'patworks:doe:AddedRuns');
+            begun = patworks.doe.addRuns(patworks.doe.addRuns(plan.Schema, runs), next);
+            testCase.verifyEqual(begun.PhysicalRuns, [runs; next.Settings]);
             % One block and no block are the same.
             judged = patworks.doe.suggestRuns(plan, yield, Goals="maximize", WorthwhileGain=30, NumRuns=0);
-            testCase.verifyEqual(judged.Best, next.Best);
-            testCase.verifyEqual(judged.Stop.Chance, next.Stop.Chance);
+            testCase.verifyEqual(judged.Best, free.Best);
+            testCase.verifyEqual(judged.Stop.Chance, free.Stop.Chance);
             testCase.verifyEqual(height(judged.Settings), 0);
         end
         function blocksAreShifts(testCase)
@@ -291,6 +354,7 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             next = patworks.doe.suggestRuns(plan, yield, Goals="maximize", NumRuns=1, ...
                 Hold=struct('Temperature', 47), OnlyLevels="pH");
             testCase.verifyEqual(next.Settings.Temperature, 47);
+            testCase.verifyEqual(next.Question.OnlyLevels, "pH");
             testCase.verifyTrue(all(ismember([next.Settings.pH; next.Best.Setting.pH], [5 6 7 8])));
             testCase.verifyGreaterThan(next.Best.Setting.Temperature, 52);  % the whole region
             testCase.verifyEqual(next.Hold, struct('Temperature', 47));
@@ -405,8 +469,10 @@ function y = smallYield(runs)
 end
 
 function y = yieldOf(runs)
-    % The same for three factors; Time matters little.
-    y = smallYield(runs) - 0.004*(runs.Time - 40).^2;
+    % Three factors: more with the temperature, a flat top in pH, and a scatter of
+    % about 0.3. Time matters little.
+    y = 50 + 0.7*(runs.Temperature - 40) - 2*(runs.pH - 6.4).^2 - 0.002*(runs.Time - 40).^2 + ...
+        0.4*sin(13*runs.Temperature + 7*runs.pH);
 end
 
 function sheet = filledSheet(plan, shift)

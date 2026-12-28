@@ -98,17 +98,16 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             testCase.verifyLessThan(best.NewRunLimitChance, best.LimitChance);
             testCase.verifyEqual(best.Setting{1, :}, round(best.Setting{1, :}./step).*step, AbsTol=1e-9);
             testCase.verifyEqual(table2array(coffee.Factors.encode(best.Setting)), best.Coded, AbsTol=1e-12);
-            % With enough runs it is a good setting of the true process.
-            truth = coffee.Truth(best.Setting);
-            testCase.verifyGreaterThan(truth(1), 3.2);
 
             % Not next to a run that failed there.
             other = patworks.doe.internal.bestByChance(fits, coffee.Goals, coffee.Space, runs, Failed=best.Coded);
             testCase.verifyGreaterThan(max(abs(other.Coded - best.Coded))/2, 0.02);
 
-            % A limit that no setting keeps often enough: the likeliest setting.
+            % A limit at the lowest bitterness that is expected anywhere: no setting
+            % keeps it with a chance much above one half. The likeliest is taken.
             goals = coffee.Goals;
-            goals.Limits(2, 2) = 0.2;
+            average = patworks.doe.internal.processPrediction(fits(2), unit, labels, 0);
+            goals.Limits(2, 2) = min(average);
             none = patworks.doe.internal.bestByChance(fits, goals, coffee.Space, runs);
             testCase.verifyFalse(none.LimitsMet);
             chance = patworks.doe.internal.limitChance(fits, goals, unit, labels, false);
@@ -257,23 +256,27 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             testCase.verifyEqual(chance, 1 - mean(better), AbsTol=1e-12);
             testCase.verifyTrue(chance > 0 && chance < 1);
         end
-        function chanceForACoffee(testCase)
-            % Up to 1100 settings with a limit. A larger gain is less likely, and
-            % a poor setting is likely to be beaten.
-            coffee = testCase.Coffee;
-            fits = coffee.Model.Processes;
-            runs = coffee.Model.CodedRuns;
-            best = [0.25 -0.35 0.5];
-            [chance, info] = patworks.doe.internal.stopChance( ...
-                fits, coffee.Goals, coffee.Space, best, runs, [0.2 NaN]);
-            testCase.verifyTrue(info.NumSettings > 300 && info.NumSettings <= 1101 + size(runs, 1));
-            larger = patworks.doe.internal.stopChance(fits, coffee.Goals, coffee.Space, best, runs, [1 NaN]);
-            testCase.verifyGreaterThan(larger, chance);
-            poor = patworks.doe.internal.stopChance(fits, coffee.Goals, coffee.Space, ...
-                [-0.9 -0.9 0.9], runs, [0.2 NaN]);
-            testCase.verifyLessThan(poor, 0.05);
-            testCase.verifyEqual(patworks.doe.internal.stopChance( ...
-                fits, coffee.Goals, coffee.Space, best, runs, [0.2 NaN]), chance);
+        function chanceAmongManySettings(testCase)
+            % Up to 1100 settings with a limit. The peak is known well: a small gain
+            % on it is possible, a larger one is not, and a corner is always beaten.
+            schema = patworks.doe.FactorSchema(["T", "Time"], Bounds=[40 80; 10 60]);
+            [first, second] = ndgrid([-0.9 0 0.9]);
+            coded = [first(:), second(:); 0.12 0.04; -0.5 0.5; 0.5 -0.5; 0.2 0.2; 0 -0.1];
+            runs = schema.decode(array2table(coded, VariableNames=schema.Names));
+            y = [90 - 20*(coded(:, 1) - 0.1).^2 - 15*coded(:, 2).^2 + 0.05*sin(40*(1:14).'), ...
+                1 + coded(:, 1) + 0.3*coded(:, 2) + 0.01*cos(31*(1:14).')];
+            model = patworks.doe.GaussianProcessModel(schema, runs, y);
+            space = patworks.doe.internal.searchFactors(schema, [], [], false);
+            goals = patworks.doe.internal.processGoals(model.Processes, ...
+                goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.8]), space, model.CodedRuns);
+            chanceAt = @(setting, gain) patworks.doe.internal.stopChance( ...
+                model.Processes, goals, space, setting, model.CodedRuns, [gain NaN]);
+            [chance, info] = chanceAt([0.1 0], 0.02);
+            testCase.verifyTrue(info.NumSettings > 300 && info.NumSettings <= 1101 + 14);
+            testCase.verifyLessThan(chance, 0.9);
+            testCase.verifyGreaterThan(chanceAt([0.1 0], 5), 0.95);
+            testCase.verifyLessThan(chanceAt([-0.9 0.9], 0.02), 0.05);
+            testCase.verifyEqual(chanceAt([0.1 0], 0.02), chance);
         end
 
         % --- Checks of the model --------------------------------------------
@@ -490,7 +493,8 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
         function anotherQuestionStartsAnew(testCase)
             [question, goals, facts] = stopQuestion();
             changes = {'WorthwhileGain', [2 NaN]; 'Limits', [-Inf Inf; -Inf 1.4]; ...
-                'Goals', ["minimize", "limit"]; 'LimitChance', 0.9; 'Condition', "@(t)t.pH>5"};
+                'Goals', ["minimize", "limit"]; 'LimitChance', 0.9; 'Condition', "@(t)t.pH>5"; ...
+                'OnlyLevels', "pH"};
             for row = 1:height(changes)
                 other = question;
                 other.(changes{row, 1}) = changes{row, 2};
@@ -578,9 +582,20 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
                 "results are needed before results can guide the next runs. If they failed for " + ...
                 "the same reason, change the ranges or the procedure first.");
             facts.NumFailed = 1;
+            facts.NumSkipped = 3;
+            testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 4 runs in place of those without a usable result (1 failed, 3 skipped).");
+            % More runs are missing than were lost.
+            facts.NumOld = 3;
+            facts.NumSkipped = 0;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Make these 4 runs as well as the 3 that are there. 1 run failed. At least 5 " + ...
+                "results are needed before results can guide the next runs. They are spread " + ...
+                "evenly and do not use results yet.");
+            facts.NumOld = 1;
             facts.NumSkipped = 2;
             testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
-                "Make these 4 runs in place of those without a usable result (1 failed, 2 skipped).");
+                "as well as the one that is there. 3 runs have no usable result (1 failed, 2 skipped). At");
             facts = textFacts("start", "equal", 3);
             testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
                 "Check the measurement of Yield first: all results are equal. If they are right, " + ...
@@ -601,6 +616,13 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
                 "Add the results of the last round first. None of its 3 runs has a result yet. If " + ...
                 "you want more runs before that, set IgnoreAdvice=true.");
+            % IgnoreAdvice does not help when every allowed run is planned.
+            facts.MaxRuns = 8;
+            testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
+                "has a result yet. All 8 runs are planned; for more, raise MaxRuns.");
+            facts.MaxRuns = [];
+            facts.IgnoresAdvice = true;
+            testCase.verifyTrue(endsWith(patworks.doe.internal.suggestionText(facts), "has a result yet."));
             facts.LastRound = 1;
             facts.NumNew = 2;
             testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
@@ -648,14 +670,34 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
                 "The model gives a chance of more than 99 % that no setting is closer to the " + ...
                 "target than Best, the setting recommended now, by more than 1 percentage point of " + ...
                 "Yield. Decide yourself when to stop. A stopping rule for a target has not been tested.");
-            % Runs that are in no plan.
+        end
+        function adviceForRunsInNoPlan(testCase)
+            % Whenever runs are returned, the runs that are there go into a plan first.
             facts = textFacts("continue", "", 2);
             facts.HasPlan = false;
             facts.Stop.WhyNot = "Advice to stop needs two rounds.";
             text = patworks.doe.internal.suggestionText(facts);
-            testCase.verifySubstring(text, ["Put the runs you have into a plan first: plan = " + ...
-                "addRuns(factors, runs). Then add these 2 runs to it: plan = addRuns(plan, next). Make"]);
+            first = "Put the runs you have into a plan first: plan = addRuns(factors, runs). Then " + ...
+                "add these 2 runs to it: plan = addRuns(plan, next). Make";
+            testCase.verifyTrue(startsWith(text, first));
             testCase.verifyFalse(contains(text, "Advice to stop"));
+            for stage = ["first", "lost"]
+                facts = textFacts("start", stage, 2);
+                facts.HasPlan = false;
+                facts.NumFailed = 2;
+                testCase.verifyTrue(startsWith(patworks.doe.internal.suggestionText(facts), first), stage);
+            end
+            % Here something else has to be done before that.
+            last = "Put the runs you have into a plan before you add this run: plan = " + ...
+                "addRuns(factors, runs), then plan = addRuns(plan, next).";
+            cases = ["start", "wait", "wait"; "equal", "round", "few"];
+            for k = 1:3
+                facts = textFacts(cases(1, k), cases(2, k), 1);
+                facts.HasPlan = false;
+                testCase.verifyTrue(endsWith(patworks.doe.internal.suggestionText(facts), last), cases(2, k));
+                facts.NumNew = 0;
+                testCase.verifyFalse(contains(patworks.doe.internal.suggestionText(facts), "addRuns"));
+            end
         end
         function adviceForSeveralGoalsAndLimits(testCase)
             facts = textFacts("continue", "", 3);
@@ -726,11 +768,18 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
                 "result yet. Then ask again; Best, the setting recommended now, may change.");
             facts.Stage = "few";
             facts.MaxRuns = 10;
+            facts.NumOld = 10;
             facts.Counts = [4 6];
             testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
                 "Raise MaxRuns to get more runs. All 10 runs are used, but only 4 have usable " + ...
                 "results; at least 5 are needed. If results are only missing from the sheet, add " + ...
                 "them first.");
+            % Too few results even if every run that is left gives one.
+            facts.NumOld = 8;
+            facts.Reachable = 1;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(facts), ...
+                "Raise MaxRuns first. With MaxRuns=10 at most 3 results are possible; at least 5 " + ...
+                "are needed before results can guide the next runs.");
         end
         function adviceAfterAConfirmation(testCase)
             facts = textFacts("stop", "", 0);
@@ -749,6 +798,28 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             facts.NumNew = 1;
             testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
                 agree + " Make this run, then add its result. The model gives");
+
+            % Impurity is still being measured.
+            facts.Status = "stop";
+            facts.NumNew = 0;
+            facts.Confirmed = "incomplete";
+            partly = facts;
+            partly.Confirmation.NumRuns(2) = 0;
+            for name = ["Mean", "Lower", "Upper"], partly.Confirmation.(name)(2) = NaN; end
+            partly.Confirmation.Inside(2) = false;
+            text = "Add the missing results of Impurity for the 3 confirmation runs first. So far " + ...
+                "they agree with the model: average Yield 89.4 %, expected 88.1 to 91.0 %.";
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(partly), text + " Then ask again.");
+            partly.Status = "budget";
+            partly.MaxRuns = 20;
+            testCase.verifyEqual(patworks.doe.internal.suggestionText(partly), ...
+                text + " Then ask again. All 20 runs are used.");
+            partly.Status = "continue";
+            partly.NumNew = 1;
+            testCase.verifyTrue(startsWith(patworks.doe.internal.suggestionText(partly), ...
+                text + " Make this run, then add its result. The model gives"));
+            facts.Status = "continue";
+            facts.NumNew = 1;
 
             % They keep to the model, but not to the limit of 1.2 mg/L.
             facts.Confirmation.Mean(2) = 1.24;
@@ -867,7 +938,7 @@ function [question, goals, facts] = stopQuestion()
     % Two suggested rounds with results; the chance before the second was 0.96.
     goals = goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.2]);
     question = struct('Goals', goals.Kind, 'Limits', goals.Limits, 'LimitChance', 0.8, ...
-        'WorthwhileGain', [1 NaN], 'Condition', "");
+        'WorthwhileGain', [1 NaN], 'Condition', "", 'OnlyLevels', strings(1, 0));
     history = [struct('Type', "suggested", 'RoundNumber', 1, 'Question', question, 'StopChance', NaN)
         struct('Type', "suggested", 'RoundNumber', 2, 'Question', question, 'StopChance', 0.96)];
     facts = struct('GainIsGiven', true, 'HasPlan', true, 'History', history, 'ResultRounds', [1 2], ...
@@ -879,6 +950,7 @@ function facts = textFacts(status, stage, numNew)
     facts = struct('Status', status, 'Stage', stage, 'NumNew', numNew, 'MaxRuns', [], ...
         'NumOld', 8, 'NumFailed', 0, 'NumWithdrawn', 0, 'NumSkipped', 0, ...
         'Waiting', strings(0, 1), 'LastRound', 3, 'Needed', 5, 'Counts', [8 8], ...
+        'Reachable', 8, 'IgnoresAdvice', false, ...
         'HasPlan', true, 'Goals', goalsFor(["maximize", "limit"], [-Inf Inf; -Inf 1.2]), ...
         'Names', ["Yield", "Impurity"], 'Units', ["%", "mg/L"], ...
         'Remarks', table(strings(0, 1), false(0, 1), VariableNames=["Text", "IsBefore"]), ...

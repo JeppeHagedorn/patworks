@@ -12,9 +12,11 @@ function [advice, remarks] = suggestionText(facts)
     %                          "equal" (all results are equal)
     %                   wait   "few" (too few results for a model) or "round"
     %                          (the last round has none)
-    %                   budget "few", "waiting" (runs are still to come) or ""
+    %                   budget "few" (MaxRuns leaves too few results for a
+    %                          model), "equal", "waiting" (runs are still to
+    %                          come) or ""
     %       NumNew    - runs that are returned
-    %       NumRuns   - runs that were asked for
+    %       IgnoresAdvice - was IgnoreAdvice set?
     %       MaxRuns   - or []
     %       NumOld    - runs made, waiting, failed or withdrawn
     %       NumFailed, NumWithdrawn, NumSkipped - runs in this state
@@ -23,6 +25,8 @@ function [advice, remarks] = suggestionText(facts)
     %       LastRound - number of runs of the last round
     %       Needed    - results needed for a model
     %       Counts    - results per response (row)
+    %       Reachable - results there or still to come, of the response with the
+    %                   fewest
     %       HasPlan   - do the runs belong to a plan?
     %       Goals     - output of goalSettings
     %       Names, Units - of the responses (rows)
@@ -61,6 +65,16 @@ function [advice, remarks] = suggestionText(facts)
         main = main + " " + runsWord(facts.NumNew, "The run is", "The %d runs are") + ...
             " returned because IgnoreAdvice is true.";
     end
+    if facts.NumNew > 0 && ~facts.HasPlan && facts.NumOld > 0
+        these = pick(facts.NumNew, "this run", "these " + facts.NumNew + " runs");
+        if facts.Status == "wait" || facts.Stage == "equal"      % something else comes first
+            main = main + " Put the runs you have into a plan before you add " + these + ...
+                ": plan = addRuns(factors, runs), then plan = addRuns(plan, next).";
+        else
+            main = "Put the runs you have into a plan first: plan = addRuns(factors, runs). " + ...
+                "Then add " + these + " to it: plan = addRuns(plan, next). " + main;
+        end
+    end
     texts = facts.Remarks.Text;
     isBefore = facts.Remarks.IsBefore;
     shown = (1:numel(texts)).' <= room;
@@ -76,6 +90,9 @@ end
 function text = startText(facts)
     number = facts.NumNew;
     rest = "At least " + facts.Needed + " results are needed before results can guide the next runs.";
+    counts = [facts.NumFailed, facts.NumWithdrawn, facts.NumSkipped];
+    lost = sum(counts);
+    reason = "";
     switch facts.Stage
         case "equal"
             text = "Check the measurement of " + listed(decisive(facts)) + " first: all results are equal. ";
@@ -89,31 +106,44 @@ function text = startText(facts)
             end
             return
         case "lost"
-            isFailedOnly = facts.NumWithdrawn + facts.NumSkipped == 0;
-            if isFailedOnly
-                text = capital(makeThese(number, "")) + " in place of the failed ones. " + ...
-                    runsWord(facts.NumFailed, "1 run", "%d runs") + " failed. " + rest;
+            words = counts + " " + ["failed", "withdrawn", "skipped"];
+            words = strjoin(words(counts > 0), ", ");
+            isFailedOnly = lost == facts.NumFailed;
+            if number <= lost                    % more can be missing than were lost
+                text = capital(makeThese(number, "")) + " in place of ";
+                if isFailedOnly
+                    text = text + "the failed " + pick(lost, "one", "ones") + ". " + ...
+                        runsWord(lost, "1 run", "%d runs") + " failed. ";
+                else
+                    text = text + pick(lost, "the one", "those") + " without a usable result (" + ...
+                        words + "). ";
+                end
+                text = text + rest + sameReason(facts);
+                return
+            elseif isFailedOnly
+                reason = runsWord(lost, "1 run", "%d runs") + " failed. ";
             else
-                counts = [facts.NumFailed, facts.NumWithdrawn, facts.NumSkipped];
-                words = counts + " " + ["failed", "withdrawn", "skipped"];
-                text = capital(makeThese(number, "")) + ...
-                    " in place of those without a usable result (" + ...
-                    strjoin(words(counts > 0), ", ") + "). " + rest;
+                reason = runsWord(lost, "1 run has", "%d runs have") + " no usable result (" + ...
+                    words + "). ";
             end
-            if facts.NumFailed > 1
-                text = text + " If they failed for the same reason, change the ranges or the " + ...
-                    "procedure first.";
-            end
-            return
     end
     if facts.NumOld == 0
-        text = capital(makeThese(number, "first ")) + ". " + ...
+        text = capital(makeThese(number, "first ")) + ". " + reason + ...
             pick(number, "It does not use results yet.", ...
             "They are spread evenly and do not use results yet.");
     else
-        text = capital(makeThese(number, "")) + " as well as the " + facts.NumOld + ...
-            " that are there. " + rest + " " + pick(number, "It lies far from the other runs " + ...
-            "and does not use results yet.", "They are spread evenly and do not use results yet.");
+        text = capital(makeThese(number, "")) + " as well as the " + ...
+            pick(facts.NumOld, "one that is", facts.NumOld + " that are") + " there. " + reason + ...
+            rest + " " + pick(number, "It lies far from the other runs and does not use " + ...
+            "results yet.", "They are spread evenly and do not use results yet.");
+    end
+    if facts.Stage == "lost", text = text + sameReason(facts); end
+end
+
+function text = sameReason(facts)
+    text = "";
+    if facts.NumFailed > 1
+        text = " If they failed for the same reason, change the ranges or the procedure first.";
     end
 end
 
@@ -125,7 +155,9 @@ function text = waitText(facts)
         else
             text = text + "None of its " + facts.LastRound + " runs has a result yet.";
         end
-        if facts.NumNew == 0
+        if ~isempty(facts.MaxRuns) && facts.NumOld >= facts.MaxRuns
+            text = text + " All " + facts.MaxRuns + " runs are planned; for more, raise MaxRuns.";
+        elseif ~facts.IgnoresAdvice
             text = text + " If you want more runs before that, set IgnoreAdvice=true.";
         end
         return
@@ -141,6 +173,13 @@ function text = budgetText(facts)
     number = "All " + facts.MaxRuns + " runs are used";
     switch facts.Stage
         case "few"
+            if facts.NumOld < facts.MaxRuns
+                possible = facts.Reachable + facts.MaxRuns - facts.NumOld;
+                text = "Raise MaxRuns first. With MaxRuns=" + facts.MaxRuns + " at most " + ...
+                    possible + pick(possible, " result is", " results are") + " possible; at least " + ...
+                    facts.Needed + " are needed before results can guide the next runs.";
+                return
+            end
             text = "Raise MaxRuns to get more runs. " + number + ", but only " + min(facts.Counts) + ...
                 pick(min(facts.Counts), " has a usable result", " have usable results") + ...
                 "; at least " + facts.Needed + " are needed. If results are only missing from the " + ...
@@ -159,6 +198,8 @@ function text = budgetText(facts)
     end
     if facts.Confirmed == "agrees"
         text = confirmedText(facts);
+    elseif facts.Confirmed == "incomplete"
+        text = incompleteText(facts) + " Then ask again. " + number + ".";
     elseif isNotConfirmed(facts)
         text = notConfirmedText(facts) + " " + number + ": raise MaxRuns to go on.";
     elseif facts.Best.LimitsMet
@@ -173,6 +214,9 @@ end
 function text = stopText(facts)
     if facts.Confirmed == "agrees"
         text = confirmedText(facts);
+        return
+    elseif facts.Confirmed == "incomplete"
+        text = incompleteText(facts) + " Then ask again.";
         return
     end
     peak = "peak";
@@ -199,21 +243,16 @@ function text = continueText(facts)
     number = facts.NumNew;
     goals = facts.Goals;
     text = "";
-    if number > 0 && ~facts.HasPlan
-        text = "Put the runs you have into a plan first: plan = addRuns(factors, runs). Then add " + ...
-            pick(number, "this run", "these " + number + " runs") + " to it: plan = addRuns(plan, next). ";
-    end
     if isNotConfirmed(facts)
-        text = text + notConfirmedText(facts);
+        text = notConfirmedText(facts);
         if number > 0
             text = text + " Then " + makeThese(number, "") + ", which already " + ...
                 pick(number, "uses", "use") + " the new results.";
         end
         return
     end
-    if facts.Confirmed == "agrees"
-        text = text + agreement(facts) + " ";
-    end
+    if facts.Confirmed == "agrees", text = agreement(facts) + " "; end
+    if facts.Confirmed == "incomplete", text = incompleteText(facts) + " "; end
 
     lead = text;
     isFirstTime = facts.Stop.GainIsGiven && facts.Stop.WhyNot == "" && facts.IsTrusted && ...
@@ -327,6 +366,17 @@ function text = agreement(facts)
     number = max(measured.NumRuns);
     text = runsWord(number, "The confirmation run agrees", "The %d confirmation runs agree") + ...
         " with the model: " + comparisons(facts, measured) + ".";
+end
+
+function text = incompleteText(facts)
+    % Some responses of the confirmation runs are still being measured.
+    measured = facts.Confirmation(facts.Confirmation.NumRuns > 0, :);
+    number = max(measured.NumRuns);
+    text = "Add the missing results of " + ...
+        listed(facts.Confirmation.Response(facts.Confirmation.NumRuns == 0).') + " for the " + ...
+        runsWord(number, "confirmation run", "%d confirmation runs") + " first. So far " + ...
+        pick(number, "it agrees", "they agree") + " with the model: " + ...
+        comparisons(facts, measured) + ".";
 end
 
 function text = notConfirmedText(facts)

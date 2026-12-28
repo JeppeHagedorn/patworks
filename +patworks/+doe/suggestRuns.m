@@ -67,7 +67,8 @@ function next = suggestRuns(experiment, results, options)
     %                      "wait"     add results first
     %                      "continue" make the suggested runs
     %                      "stop"     little more is to be expected
-    %                      "budget"   MaxRuns is reached
+    %                      "budget"   MaxRuns is reached, or leaves too few
+    %                                 results for a model
     %       Advice       - the same in words, with the reasons
     %       Settings     - table with one row per suggested run, no rows with
     %                      "wait", "stop" and "budget". You may change it before
@@ -98,15 +99,19 @@ function next = suggestRuns(experiment, results, options)
     %       RangeCheck   - table per round and response: were the results like the
     %                      prediction? NumRuns, Distance, PValue, Counts, IsUnlike
     %       Confirmation - table of confirmRuns for the last round of the type
-    %                      "confirmation", against a model of the runs before it
+    %                      "confirmation", against a model of the runs before it.
+    %                      NumRuns is 0 for a response that has no result yet
     %       Progress     - table per run with a result, in the order made: RunID,
     %                      RoundNumber, LimitsMet, BestSoFar (by results alone)
     %       Model        - fitted GaussianProcessModel; [] with "start" and
     %                      without enough results
     %       Question     - what was asked: Goals, Limits, Targets, Importance,
-    %                      LimitChance, WorthwhileGain, ResponseNames, ResponseUnits
-    %                      and Condition. Two rounds count as two in a row only if
-    %                      this is the same
+    %                      LimitChance, WorthwhileGain, ResponseNames,
+    %                      ResponseUnits, Condition and OnlyLevels (names of the
+    %                      factors bound to their levels). Two rounds count as two
+    %                      in a row only if this is the same
+    %       NumOldRuns   - runs that are there already: made, waiting, failed or
+    %                      withdrawn
     %       Remarks      - more remarks that have no room in Advice (string column)
     %       ConstraintFcn, Hold - as used
     %       ScaleEnds    - with several goals the ends of the desirability
@@ -137,8 +142,8 @@ function next = suggestRuns(experiment, results, options)
     %
     %       Fewer results than 5, or one more than there are factors, are too few
     %       for a model. The first runs are max(6, 2p+2) for p factors, a mixture
-    %       counted as its parts minus one; with MaxRuns about half of it if that is
-    %       less.
+    %       counted as its parts minus one. With MaxRuns they are at most half of
+    %       it, but enough for a model.
     %
     %       Runs without a result are waiting: no new run is placed near them, and
     %       they count in MaxRuns. If a run will not be made, write skipped into the
@@ -263,9 +268,7 @@ function next = suggestRuns(experiment, results, options)
     needed = space.MinRuns;
     maxRuns = runBudget(options.MaxRuns, space);
     numFirst = max(6, 2*space.NumFactors + 2);
-    if ~isempty(maxRuns)
-        numFirst = max(needed, min(2*space.NumFactors + 2, floor(maxRuns/2)));
-    end
+    if ~isempty(maxRuns), numFirst = max(needed, min(numFirst, floor(maxRuns/2))); end
     numUsed = nnz(state ~= "skipped");
     room = Inf;
     if ~isempty(maxRuns), room = max(maxRuns - numUsed, 0); end
@@ -290,6 +293,8 @@ function next = suggestRuns(experiment, results, options)
         stepBest = patworks.doe.internal.roundingStep(region.Schema, options.Step);
         stepRuns = patworks.doe.internal.roundingStep(near.Schema, options.Step);
     end
+    % Levels also bind the recommended setting, so they belong to the question.
+    question.OnlyLevels = schema.Names(region.Schema.Types ~= schema.Types);
     coded = patworks.doe.internal.codeMadeRuns(schema, record.MadeRuns);
     there = coded(state ~= "skipped", :);
     failed = coded(state == "failed", :);
@@ -356,15 +361,15 @@ function next = suggestRuns(experiment, results, options)
     numNew = 0;
     stage = "";
     if isempty(model)
-        if reachable < numFirst && room > 0
+        if reachable + room < needed
+            [status, stage] = deal("budget", "few");
+        elseif reachable < numFirst && room > 0
             status = "start";
             numNew = min(numFirst - reachable, room);
             stage = "first";
             if any(ismember(state, ["failed", "withdrawn", "skipped"])), stage = "lost"; end
-        elseif reachable >= needed
-            [status, stage] = deal("wait", "few");
         else
-            [status, stage] = deal("budget", "few");
+            [status, stage] = deal("wait", "few");
         end
     elseif isWaiting
         [status, stage] = deal("wait", "round");
@@ -424,6 +429,7 @@ function next = suggestRuns(experiment, results, options)
         'NumOld', numUsed, 'NumFailed', nnz(state == "failed"), ...
         'NumWithdrawn', nnz(state == "withdrawn"), 'NumSkipped', nnz(state == "skipped"), ...
         'Waiting', waiting, 'LastRound', nnz(isLast), 'Needed', needed, 'Counts', counts, ...
+        'Reachable', reachable, 'IgnoresAdvice', options.IgnoreAdvice, ...
         'HasPlan', record.HasPlan, 'Goals', goals, 'Names', names, 'Units', units, ...
         'Remarks', remarks, 'Stop', stop, 'IsTrusted', isTrusted, 'Best', best, ...
         'Predicted', predicted(1:min(1, end), :), 'Gain', details.Gain(1:min(1, end)), ...
@@ -438,8 +444,8 @@ function next = suggestRuns(experiment, results, options)
         'ModelCheck', check, 'RangeCheck', rounds, 'Confirmation', confirmation, ...
         'Progress', patworks.doe.internal.runProgress(record.RunIDs, record.RoundNumber, ...
         record.RunOrder, y, goals), 'Model', model, 'Question', question, 'Remarks', remarks, ...
-        'ConstraintFcn', condition, 'Hold', {options.Hold}, 'ScaleEnds', settled.Ends, ...
-        'NumEvaluated', numEvaluated, 'Scope', scopeOf(canSearch, settled, names));
+        'NumOldRuns', numUsed, 'ConstraintFcn', condition, 'Hold', {options.Hold}, ...
+        'ScaleEnds', settled.Ends, 'NumEvaluated', numEvaluated, 'Scope', scopeOf(canSearch, settled, names));
 end
 
 function record = recordOf(experiment, options)
@@ -738,10 +744,11 @@ function [result, verdict, setting] = confirmationOf(record, y, names, goals, op
     setting = settingText(record.MadeRuns(where, :), schema);
 
     % It counts for the advice until the next suggested round.
-    if any(types(last+1:end) == "suggested") || any(result.NumRuns == 0), return; end
+    if any(types(last+1:end) == "suggested"), return; end
     isOff = ~result.Inside & ~isnan(result.Lower);
     isBroken = result.Mean < goals.Limits(:, 1) | result.Mean > goals.Limits(:, 2);
     verdict = "agrees";
+    if any(result.NumRuns == 0), verdict = "incomplete"; end
     if any(isOff)
         verdict = "differs";
     elseif any(isBroken)

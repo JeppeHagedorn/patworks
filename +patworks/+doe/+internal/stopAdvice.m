@@ -14,8 +14,9 @@ function [advised, previous, whyNot] = stopAdvice(chance, question, goals, numFa
     %                      chance that was asked for?
     %       Confirmed    - what the confirmation runs made since the last
     %                      suggested round say: "agrees", "differs" (from the
-    %                      model), "limit" (they agree but break a limit), or ""
-    %                      without such runs
+    %                      model), "limit" (they agree but break a limit),
+    %                      "incomplete" (they agree so far, but a response has no
+    %                      result yet), or "" without such runs
     %       IsTrusted    - false when the results of several rounds were unlike
     %                      the predictions, or the model predicts no better than
     %                      the average
