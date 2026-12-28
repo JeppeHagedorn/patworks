@@ -141,7 +141,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     end
 
     properties (Access = private)
-        Data = struct()                 % The experiment, see readInputs
+        % Of the experiment, whatever runs it has:
+        Schema = []                     % The factors
+        Units = strings(1, 0)           % Unit of each response, "" without
+        Constraint = []                 % The settings that can be run: [] or a function handle
+        PlanModel (1,1) string = ""     % Model type of the plan, "" without
+        PlanTerms = []                  % Exponent rows of the model of the plan, [] without
+        % Its runs and results as they were at opening. Read them with dataOf.
+        Given = struct()
         NamedTerms = struct()           % Terms of each model type
         StartModels = {}                % The models the window opened with
         OpeningNotes = strings(1, 0)    % What had to be changed at opening
@@ -373,13 +380,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 row (1,1) double {mustBeInteger, mustBeNonnegative}
             end
             obj.requireWindow();
-            if row > height(obj.Data.Runs)
-                error('patworks:app:PointIndex', 'The experiment has runs 1 to %d.', height(obj.Data.Runs));
+            D = obj.dataOf(obj.State);
+            if row > height(D.Runs)
+                error('patworks:app:PointIndex', 'The experiment has runs 1 to %d.', height(D.Runs));
             end
             obj.Highlighted = row;
             text = "No run marked";
             if row > 0
-                text = obj.Data.RunIDs(row) + ": " + obj.settingText(obj.Data.Runs(row, :));
+                text = D.RunIDs(row) + ": " + obj.settingText(D.Runs(row, :));
             end
             obj.refreshView(text, 0, obj.SelectBudgetMs);
         end
@@ -522,7 +530,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             factors = reshape(string(factors), 1, []);
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             if all(schema.Types == "categorical")
                 if ~isscalar(factors) || ~ismember(factors, schema.Names)
                     error('patworks:app:OptionValue', 'Name one of the factors: %s.', ...
@@ -640,7 +648,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.requireWindow();
             r = obj.responseIndex(response);
-            if any(obj.Data.Schema.Types == "mixture")
+            if any(obj.Schema.Types == "mixture")
                 error('patworks:app:NotAvailable', ...
                     'With a mixture the terms belong together: choose the linear or the quadratic model.');
             end
@@ -697,7 +705,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 grouped (1,1) logical
             end
             obj.requireWindow();
-            if grouped && ~obj.hasGroups()
+            if grouped && ~hasGroups(obj.dataOf(obj.State))
                 error('patworks:app:NotAvailable', 'The runs of this experiment are not in groups.');
             end
             state = obj.State;
@@ -873,7 +881,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %   The variables of the experiment keep their names. The example
             %   starts with the calls that make it.
             obj.finishSearch();
-            D = obj.Data;
             state = obj.State;
             view = obj.View;
             count = numel(obj.ResponseNames);
@@ -899,7 +906,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             lines = [lines, "", "% Where the limits are met: one row [low high] per response", ...
                 "limits = " + numericCode(state.Limits) + ";"];
             constraint = "";
-            if ~isempty(D.Constraint)
+            if ~isempty(obj.Constraint)
                 constraint = ", ConstraintFcn=" + names.Constraint;
             end
             require = "";
@@ -1048,12 +1055,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % With many factors the search takes a second or more: then draw
             % shows the plots first and calls finishSearch (IsSearching).
             count = numel(obj.ResponseNames);
+            D = obj.dataOf(candidate);
             view = struct();
             view.Entries = cell(1, count);
             view.Models = cell(1, count);
             view.Analysis = cell(1, count);
             for r = 1:count
-                entry = obj.fitted(r, candidate.Models{r}, candidate.Grouped);
+                entry = obj.fitted(D, r, candidate.Models{r}, candidate.Grouped);
                 view.Entries{r} = entry;
                 view.Models{r} = entry.Model;
                 view.Analysis{r} = entry.Analysis;
@@ -1065,7 +1073,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             view.SearchProblem = "";
             [view.Best, view.IsSearching] = obj.knownBest(candidate);
-            if view.IsSearching && numel(obj.Data.Schema.Names) < obj.SearchLater
+            if view.IsSearching && numel(obj.Schema.Names) < obj.SearchLater
                 view.Best = obj.searchBest(candidate, view.Models);
                 view.IsSearching = false;
             end
@@ -1131,14 +1139,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     numel(state.Models) ~= numel(obj.ResponseNames)
                 error('patworks:app:RestoreFormat', 'it has another number of responses');
             end
-            names = obj.Data.Schema.Names;
+            names = obj.Schema.Names;
             if ~all(ismember([state.Axes, string(fieldnames(state.Slice)).'], names))
                 error('patworks:app:RestoreFormat', 'it has other factors');
             end
             if istable(state.Setting)
                 obj.checkedSetting(state.Setting);     % another constraint can exclude it
             end
-            state.Grouped = state.Grouped && obj.hasGroups();
+            D = obj.dataOf(state);
+            state.Grouped = state.Grouped && hasGroups(D);
             fields = restore.Fields;
             if isfield(fields, 'Page') && ismember(fields.Page, ["goals" "model" "confirm"])
                 obj.Page = fields.Page;
@@ -1154,7 +1163,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 obj.ResidualView = fields.ResidualView;
             end
             if sameInput
-                if isfield(fields, 'Highlighted') && fields.Highlighted <= height(obj.Data.Runs)
+                if isfield(fields, 'Highlighted') && fields.Highlighted <= height(D.Runs)
                     obj.Highlighted = fields.Highlighted;
                 end
                 refill(obj.Bests, fields, 'BestKeys', 'Bests');
@@ -1167,19 +1176,20 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % counts by its text and the values it holds (linearConstraint
             % always has the same text): the bytes of a function handle differ
             % between sessions. A value that cannot be compared gives no
-            % stamp, and nothing computed is reused.
+            % stamp, and nothing computed is reused. It is the stamp of what
+            % the window was opened with, whatever the state.
             if obj.StampCache == ""
-                D = obj.Data;
+                D = obj.Given;
                 constraint = {};
-                if ~isempty(D.Constraint)
-                    [text, held] = handleParts(D.Constraint);
+                if ~isempty(obj.Constraint)
+                    [text, held] = handleParts(obj.Constraint);
                     if ~all(cellfun(@isPlain, struct2cell(held)))
                         stamp = "";
                         return
                     end
                     constraint = {text, orderfields(held)};
                 end
-                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(D.Schema.toStruct(), D.Runs, ...
+                obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Schema.toStruct(), D.Runs, ...
                     D.Y, D.Names, D.WholePlots, D.Blocks, D.BlockEffects, constraint);
             end
             stamp = obj.StampCache;
@@ -1255,13 +1265,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         % ---- input -------------------------------------------------------
 
         function options = readInputs(obj, plan, results, y, options, passed)
-            % Read the experiment into Data:
-            %   Schema, Runs, RunIDs, Position (when each run was made, []),
-            %   Y (runs by responses, NaN = no result), Names, Units,
-            %   WholePlots, Blocks ([] or numbers), BlockEffects, Constraint
-            %   ([] or handle), PlanModel, PlanTerms, and for the code: Kind,
-            %   Preamble, PlanName, RunsName, ResultsName, RunColumns, Forms,
-            %   Columns, Wrap, Joined, *FromPlan.
+            % Read the experiment. Into properties: Schema, Units, Constraint,
+            % PlanModel and PlanTerms. Into Given, which dataOf returns:
+            %   Runs, RunIDs, Position (when each run was made, []), Y (runs by
+            %   responses, NaN = no result), Names, WholePlots, Blocks ([] or
+            %   numbers), BlockEffects, and for the code: Kind, Preamble,
+            %   PlanName, RunsName, ResultsName, RunColumns, Forms, Columns,
+            %   Wrap, Joined, *FromPlan.
             % OPTIONS come back with one row or value per response.
             D = struct('Kind', "plan", 'Preamble', strings(1, 0), 'Joined', false, 'RunColumns', strings(1, 0), ...
                 'PlotsFromPlan', false, 'BlocksFromPlan', false, 'ConstraintFromPlan', false);
@@ -1324,24 +1334,37 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 error('patworks:app:OptionValue', 'ResponseUnits needs one unit per response (%d).', count);
             end
             units(ismissing(units)) = "";
-            D.Units = units;
             options = checkedGoals(options, D.Names);
-            obj.Data = D;
+            obj.Schema = D.Schema;
+            obj.Units = units;
+            obj.Constraint = D.Constraint;
+            obj.PlanModel = D.PlanModel;
+            obj.PlanTerms = D.PlanTerms;
+            obj.Given = rmfield(D, {'Schema', 'Constraint', 'PlanModel', 'PlanTerms'});
+        end
+
+        function D = dataOf(obj, state) %#ok<INUSD>
+            % The runs and results that STATE stands for, with the fields of
+            % Given (see readInputs): the only source of them. What computes
+            % for a candidate asks for that candidate, because obj.State is
+            % still the old one then; what draws asks for the state it draws.
+            % Today every state stands for the runs of the opening.
+            D = obj.Given;
         end
 
         function state = startState(obj, options)
             % The models the window opens with, the map and the slice.
-            D = obj.Data;
-            schema = D.Schema;
+            D = obj.Given;
+            schema = obj.Schema;
             for name = ["linear" "interactions" "purequadratic" "quadratic"]
                 [~, info] = patworks.doe.modelMatrix(schema, D.Runs(1, :), Model=name);
                 obj.NamedTerms.(name) = info.Terms;
             end
             wanted = string(options.Model);
-            grouped = obj.hasGroups();
-            [specs, refusal] = obj.chooseModels(grouped, wanted);
+            grouped = hasGroups(D);
+            [specs, refusal] = obj.chooseModels(D, grouped, wanted);
             if grouped && (refusal ~= "" || any(cellfun(@isempty, specs)))
-                [separate, ~] = obj.chooseModels(false, wanted);
+                [separate, ~] = obj.chooseModels(D, false, wanted);
                 % A response without enough runs is no reason to ignore the groups.
                 if refusal ~= "" || any(cellfun(@isempty, specs) & ~cellfun(@isempty, separate))
                     if refusal == ""
@@ -1366,15 +1389,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             if ~all(fits)
                 D.Y = D.Y(:, fits);
-                for name = ["Names" "Units" "Forms" "Columns" "Wrap"]
+                for name = ["Names" "Forms" "Columns" "Wrap"]
                     D.(name) = D.(name)(fits);
                 end
+                obj.Units = obj.Units(fits);
                 for name = ["Goals" "Targets" "Importance"]
                     options.(name) = options.(name)(fits);
                 end
                 options.Limits = options.Limits(fits, :);
                 specs = specs(fits);
-                obj.Data = D;
+                obj.Given = D;
                 remove(obj.Fits, keys(obj.Fits));    % they are numbered by response
             end
             obj.ResponseNames = D.Names;
@@ -1407,14 +1431,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             state.Setting = "best";
             state.Confirm = [];
             if any(schema.Types ~= "categorical")
-                entry = obj.fitted(1, specs{1}, grouped);
+                entry = obj.fitted(D, 1, specs{1}, grouped);
                 region = patworks.doe.goalRegion(entry.Model, GridSize=5, IncludeRegionShare=false);
                 state.Axes = region.Factors;
             end
-            obj.CentreSetting = centreOf(schema, D.Runs, D.Constraint);
+            obj.CentreSetting = centreOf(schema, D.Runs, obj.Constraint);
             models = cell(1, count);
             for r = 1:count
-                models{r} = obj.fitted(r, specs{r}, grouped).Model;
+                models{r} = obj.fitted(D, r, specs{r}, grouped).Model;
             end
             state.Slice = obj.sliceThrough(state.Axes, obj.CentreSetting);
             for r = find(state.Goals == "target" & isnan(state.Targets))
@@ -1425,21 +1449,19 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function first = firstModel(obj, wanted)
             % The model asked for: the option, else that of the plan ([] without).
-            D = obj.Data;
             first = [];
             if wanted ~= ""
                 first = wanted;
-            elseif ~isempty(D.PlanTerms)
-                first = obj.namedModel(D.PlanTerms);
-            elseif D.PlanModel ~= ""
-                first = D.PlanModel;
+            elseif ~isempty(obj.PlanTerms)
+                first = obj.namedModel(obj.PlanTerms);
+            elseif obj.PlanModel ~= ""
+                first = obj.PlanModel;
             end
         end
 
-        function [specs, refusal] = chooseModels(obj, grouped, wanted)
-            % The first model of each response that its runs can estimate.
+        function [specs, refusal] = chooseModels(obj, D, grouped, wanted)
+            % The first model of each response that its runs in D can estimate.
             % REFUSAL says why the groups of runs cannot be accounted for.
-            D = obj.Data;
             count = size(D.Y, 2);
             specs = cell(1, count);
             refusal = "";
@@ -1469,7 +1491,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                         continue
                     end
                     try
-                        obj.fitted(r, list{k}, grouped);
+                        obj.fitted(D, r, list{k}, grouped);
                     catch problem
                         if ~startsWith(problem.identifier, 'patworks:doe:')
                             rethrow(problem);
@@ -1491,7 +1513,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function names = modelTypes(obj)
             % Model types offered, the smallest first.
             names = ["linear" "interactions" "purequadratic" "quadratic"];
-            if any(obj.Data.Schema.Types == "mixture")
+            if any(obj.Schema.Types == "mixture")
                 names = ["linear" "quadratic"];
             end
         end
@@ -1508,8 +1530,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % The name of the model type with these terms, else TERMS.
             spec = terms;
             types = ["linear" "quadratic" "interactions" "purequadratic"];
-            if obj.Data.PlanModel ~= ""
-                types = [obj.Data.PlanModel, types];   % two types can be the same model
+            if obj.PlanModel ~= ""
+                types = [obj.PlanModel, types];   % two types can be the same model
             end
             for name = types(ismember(types, obj.modelTypes()))
                 if isequal(terms, obj.NamedTerms.(name))
@@ -1524,15 +1546,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % the plan and of SPEC. Kept marks those of SPEC; Unit numbers the
             % terms that go together (the labels of a category), with one row
             % of Signature (exponent per factor) and one name per unit.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             current = obj.termsOf(spec);
             rows = obj.NamedTerms.quadratic;
-            more = [obj.Data.PlanTerms; current];
+            more = [obj.PlanTerms; current];
             if ~isempty(more)
                 more = more(~ismember(more, rows, 'rows'), :);
                 rows = [rows; unique(more, 'rows', 'stable')];
             end
-            [~, info] = patworks.doe.modelMatrix(schema, obj.Data.Runs(1, :), Terms=rows);
+            [~, info] = patworks.doe.modelMatrix(schema, obj.dataOf(obj.State).Runs(1, :), Terms=rows);
             source = info.BasisFactorIndices;
             exponents = zeros(size(rows, 1), numel(schema.Names));
             for f = 1:numel(schema.Names)
@@ -1562,39 +1584,19 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'UnitNames', unitNames);
         end
 
-        function tf = hasGroups(obj)
-            tf = ~isempty(obj.Data.WholePlots) || ~isempty(obj.Data.Blocks);
-        end
-
-        function args = groupArgs(obj, use, grouped)
-            % WholePlots and Blocks for a fit of the runs USE.
-            D = obj.Data;
-            args = {};
-            if ~grouped
-                return
-            end
-            if ~isempty(D.WholePlots)
-                args = [args, {'WholePlots', D.WholePlots(use)}];
-            end
-            if blocksUsed(D, use)
-                args = [args, {'Blocks', D.Blocks(use), 'BlockEffects', D.BlockEffects}];
-            end
-        end
-
-        function entry = fitted(obj, r, spec, grouped)
-            % The fit and the analysis of one response, made once.
+        function entry = fitted(obj, D, r, spec, grouped)
+            % The fit and the analysis of one response of D, made once.
             key = fitKey(r, spec, grouped);
             if isKey(obj.Fits, key)
                 entry = obj.Fits(key);
                 return
             end
-            D = obj.Data;
             use = ~isnan(D.Y(:, r));
-            args = [specArgs(spec), obj.groupArgs(use, grouped)];
+            args = [specArgs(spec), groupArgs(D, use, grouped)];
             % A variance that is estimated as zero is said in the window.
             state = warning('off', 'patworks:doe:ZeroVarianceComponent');
             restore = onCleanup(@() warning(state)); %#ok<NASGU>
-            model = patworks.doe.fitResponseSurface(D.Schema, D.Runs(use, :), D.Y(use, r), args{:});
+            model = patworks.doe.fitResponseSurface(obj.Schema, D.Runs(use, :), D.Y(use, r), args{:});
             entry = struct();
             entry.Model = model;
             entry.Analysis = model.analyze(ResponseNames=D.Names(r));
@@ -1662,7 +1664,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 args = [args, {'Importance', state.Importance}];
             end
             best = patworks.doe.findBestSetting(models, args{:}, Require=state.Require, ...
-                ConstraintFcn=obj.Data.Constraint);
+                ConstraintFcn=obj.Constraint);
             obj.Bests(obj.goalsKey(state)) = best;
             obj.Counters.Searches = obj.Counters.Searches + 1;
         end
@@ -1715,11 +1717,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function region = regionFor(obj, state, models)
             % goalRegion for the map, without the share of all settings.
             region = [];
-            if all(obj.Data.Schema.Types == "categorical")
+            if all(obj.Schema.Types == "categorical")
                 return
             end
             region = patworks.doe.goalRegion(models, Limits=state.Limits, Factors=state.Axes, ...
-                Fixed=state.Slice, Require=state.Require, ConstraintFcn=obj.Data.Constraint, ...
+                Fixed=state.Slice, Require=state.Require, ConstraintFcn=obj.Constraint, ...
                 IncludeRegionShare=false);
             obj.Counters.Regions = obj.Counters.Regions + 1;
         end
@@ -1733,7 +1735,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             region = patworks.doe.goalRegion(models, Limits=state.Limits, Require=state.Require, ...
-                ConstraintFcn=obj.Data.Constraint, GridSize=5);
+                ConstraintFcn=obj.Constraint, GridSize=5);
             share = struct('RegionShare', region.RegionShare, 'NumRegionPoints', region.NumRegionPoints);
             obj.Shares(key) = share;
             obj.Counters.Shares = obj.Counters.Shares + 1;
@@ -1765,10 +1767,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 all(cellfun(@(entry) isequal(entry.Use, view.Entries{1}.Use), view.Entries));
             joint = together || isscalar(models);
             if together
-                D = obj.Data;
+                D = obj.dataOf(state);
                 use = view.Entries{1}.Use;
-                args = [specArgs(state.Models{1}), obj.groupArgs(use, state.Grouped)];
-                fit = patworks.doe.fitResponseSurface(D.Schema, D.Runs(use, :), D.Y(use, :), args{:});
+                args = [specArgs(state.Models{1}), groupArgs(D, use, state.Grouped)];
+                fit = patworks.doe.fitResponseSurface(obj.Schema, D.Runs(use, :), D.Y(use, :), args{:});
                 if hasJointScatter(fit)
                     models = fit;
                 else
@@ -1795,7 +1797,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             result.Joint = joint;
             % designSpaceMC knows no constraint: the same grid of goalRegion does.
             mask = patworks.doe.goalRegion(obj.View.Models, Factors=state.Axes, Fixed=state.Slice, ...
-                GridSize=size(result.Grid1, 1), ConstraintFcn=obj.Data.Constraint, IncludeRegionShare=false);
+                GridSize=size(result.Grid1, 1), ConstraintFcn=obj.Constraint, IncludeRegionShare=false);
             chance = struct();
             chance.Result = result;
             chance.Feasible = mask.Feasible & result.Feasible;
@@ -1826,7 +1828,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function slice = sliceThrough(obj, axes, setting)
             % The values of the factors that are not on the map, from SETTING.
             % One part of a mixture takes the remainder and is not in SLICE.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             slice = struct();
             free = freeFactors(schema, axes);
             for f = free
@@ -1846,7 +1848,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % factors the search comes after the plots. ELAPSED: the seconds it took.
             elapsed = 0;
             if ~ismember(obj.View.Source, ["best" "centre"]) || istable(state.Setting) || ...
-                    numel(obj.Data.Schema.Names) >= obj.SearchLater || ...
+                    numel(obj.Schema.Names) >= obj.SearchLater || ...
                     obj.awayText(obj.View.Setting, obj.State) ~= ""
                 return
             end
@@ -1856,9 +1858,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 [best, isMissing] = obj.knownBest(state);
                 if isMissing
                     count = numel(obj.ResponseNames);
+                    D = obj.dataOf(state);
                     entries = cell(1, count);
                     for r = 1:count
-                        entries{r} = obj.fitted(r, state.Models{r}, state.Grouped);
+                        entries{r} = obj.fitted(D, r, state.Models{r}, state.Grouped);
                     end
                     if state.Require == "interval" && ~obj.hasRanges(struct('Entries', {entries}), state)
                         return                         % apply refuses it and says why
@@ -1873,7 +1876,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function slice = slicedAt(obj, state, name, value)
             % STATE.Slice with VALUE for factor NAME, checked.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             slice = state.Slice;
             name = string(name);
             if isempty(fieldnames(slice))
@@ -1900,7 +1903,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function setting = checkedSetting(obj, setting)
             % A table with one row, the factors in order, inside the region.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             if isstruct(setting) && isscalar(setting)
                 setting = struct2table(setting, AsArray=true);
             end
@@ -1920,7 +1923,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             setting = settingTable(schema, values);
             schema.encode(setting);
-            if ~patworks.doe.internal.feasibleRuns(obj.Data.Constraint, setting)
+            if ~patworks.doe.internal.feasibleRuns(obj.Constraint, setting)
                 error('patworks:app:OptionValue', '%s cannot be run: it breaks the limit on the settings.', ...
                     obj.settingText(setting));
             end
@@ -1928,7 +1931,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function [setting, reason] = settingAt(obj, x, y)
             % The setting of a point of the map, in steps that can be set.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             state = obj.State;
             region = obj.View.Region;
             setting = [];
@@ -1992,7 +1995,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % The setting of a struct of values, or [] and why it cannot be run.
             reason = "";
             try
-                setting = obj.checkedSetting(settingTable(obj.Data.Schema, values));
+                setting = obj.checkedSetting(settingTable(obj.Schema, values));
             catch problem
                 setting = [];
                 reason = string(problem.message);
@@ -2040,7 +2043,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function names = scriptNames(obj)
             % The variables of the experiment as the script names them, with
             % the lines that make or rename them.
-            D = obj.Data;
+            D = obj.dataOf(obj.State);
             assigned = ["models" "analysis" "limits" "region" "best" "setting" "predicted" "lower" "upper" ...
                 "use" "joint" "chance" "confirmation" "confirmedAt" "measured" "allowed" "allowedWith"];
             lines = D.Preamble;
@@ -2070,16 +2073,16 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             names.Constraint = "";
             if D.ConstraintFromPlan
                 names.Constraint = names.Plan + ".Region.ConstraintFcn";
-            elseif ~isempty(D.Constraint)
+            elseif ~isempty(obj.Constraint)
                 names.Constraint = "allowed";
-                lines = [lines, handleCode(D.Constraint)];
+                lines = [lines, handleCode(obj.Constraint)];
             end
             names.Lines = lines;
         end
 
         function text = responseCode(obj, r, names, subset)
             % The results of one response in the script (SUBSET: of the runs use).
-            D = obj.Data;
+            D = obj.dataOf(obj.State);
             base = names.Results;
             rows = "";
             if subset
@@ -2105,7 +2108,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function text = groupCode(obj, use, grouped, names)
             % WholePlots and Blocks of a fit in the script, "" without groups.
-            D = obj.Data;
+            D = obj.dataOf(obj.State);
             text = "";
             if ~grouped
                 return
@@ -2166,14 +2169,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function text = withUnit(obj, value, r)
             % "89.3 %": a value of response R in four digits.
             text = shortNumber(value);
-            if strlength(obj.Data.Units(r)) > 0
-                text = text + " " + obj.Data.Units(r);
+            if strlength(obj.Units(r)) > 0
+                text = text + " " + obj.Units(r);
             end
         end
 
         function text = valueText(obj, name, value)
             % "Time 35 min": the value of a factor.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             f = find(schema.Names == name, 1);
             if schema.Types(f) == "categorical"
                 text = name + " " + string(value);
@@ -2188,7 +2191,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function text = settingText(obj, setting)
             % "Temperature 60 degC, pH 6.5, Time 40 min".
-            names = obj.Data.Schema.Names;
+            names = obj.Schema.Names;
             parts = strings(1, numel(names));
             for f = 1:numel(names)
                 parts(f) = obj.valueText(names(f), setting.(names(f)));
@@ -2351,7 +2354,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function names = edgeFactors(obj, setting)
             % The process factors that stand at an end of their range.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             names = strings(1, 0);
             for f = find(schema.Types == "continuous")
                 bounds = schema.Bounds(f, :);
@@ -2382,7 +2385,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             elseif obj.ModelNotes(r) ~= ""
                 parts(end+1) = "Caution: " + obj.ModelNotes(r);
             end
-            if obj.hasGroups() && ~obj.State.Grouped
+            if hasGroups(obj.dataOf(obj.State)) && ~obj.State.Grouped
                 note = "Ranges assume independent runs.";
                 if obj.GroupNote ~= ""
                     note = obj.GroupNote + " " + note;
@@ -2437,9 +2440,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function text = summaryText(obj)
             % Two lines above the page buttons.
-            D = obj.Data;
+            D = obj.dataOf(obj.State);
             count = numel(obj.ResponseNames);
-            text = plural(numel(D.Schema.Names), "factor") + " · " + plural(height(D.Runs), "run") + " · " + ...
+            text = plural(numel(obj.Schema.Names), "factor") + " · " + plural(height(D.Runs), "run") + " · " + ...
                 plural(count, "response");
             used = sum(~isnan(D.Y), 1);
             short = find(used < height(D.Runs));
@@ -2462,7 +2465,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             T = patworks.app.internal.AppTheme;
             row = T.RowHeight;
             heading = T.HeadingHeight;
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             side = obj.Layout.Sidebar;
             side.ColumnWidth = {'1x'};
             side.RowSpacing = T.Spacing / 2;
@@ -2618,7 +2621,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function buildMapAxes(obj, side, plain, label)
             % The menus that choose the factors of the map.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             numeric = schema.Names(schema.Types ~= "categorical");
             texts = {'Across', 'Up', 'Third'};       % 'Left', 'Right', 'Top' in a triangle
             tags = {'MapAcross', 'MapUp', 'MapThird'};
@@ -2651,7 +2654,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function buildSliceRow(obj, side, plain, f)
             % The slider and field, or the menu, of one factor that is not on the map.
             T = patworks.app.internal.AppTheme;
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             name = schema.Names(f);
             unit = "";
             if ~ismissing(schema.Units(f)) && strlength(schema.Units(f)) > 0
@@ -2692,8 +2695,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             goals = obj.Page == "goals";
             shown = struct('goals', goals, 'model', obj.Page == "model", 'confirm', obj.Page == "confirm");
             shown.target = goals && obj.State.Goals(obj.Response) == "target";
-            shown.groups = shown.model && obj.hasGroups();
-            names = obj.Data.Schema.Names;
+            shown.groups = shown.model && hasGroups(obj.dataOf(obj.State));
+            names = obj.Schema.Names;
             for f = 1:numel(names)
                 shown.("slice" + f) = goals && isfield(obj.State.Slice, names(f));
             end
@@ -2826,7 +2829,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function syncSlices(obj, state)
             % The sliders at the slice, each limited to what the mixture allows.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             for name = string(fieldnames(state.Slice)).'
                 f = find(schema.Names == name, 1);
                 field = obj.UI.SliceFields.(name);
@@ -3005,7 +3008,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % A factor that is on another axis already changes places with it.
             % A triangle becomes a map of two factors when one of them is not a
             % part of its mixture.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             factors = obj.State.Axes;
             if name == "(none)"
                 obj.setMap(factors(1:min(k - 1, end)));
@@ -3206,7 +3209,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % Terms, analysis of variance and the two plots of the residuals.
             obj.UI.Coefficients = obj.tableTile(model, 1, 1, "Terms of the model", 'Coefficients');
             obj.UI.Anova = obj.tableTile(model, 1, 2, "Analysis of variance", 'Anova');
-            hasMixture = any(obj.Data.Schema.Types == "mixture");
+            hasMixture = any(obj.Schema.Types == "mixture");
             % The terms keep a width that holds their names; in a small window
             % the table scrolls sideways, and its last columns matter least.
             terms = obj.termList("quadratic").Names;
@@ -3253,7 +3256,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Graphics.Confirm = confirmGraphics(ax, numel(obj.ResponseNames));
             obj.UI.ConfirmTable = obj.tableTile(confirm, 2, 1, "Results of the new runs", 'ConfirmTable');
             count = numel(obj.ResponseNames);
-            set(obj.UI.ConfirmTable, 'ColumnName', cellstr(["Run", responseLabels(obj.ResponseNames, obj.Data.Units)]), ...
+            set(obj.UI.ConfirmTable, 'ColumnName', cellstr(["Run", responseLabels(obj.ResponseNames, obj.Units)]), ...
                 'ColumnEditable', [false, true(1, count)], ...
                 'CellEditCallback', @(~, event) obj.guarded(@() obj.onConfirmEdited(event)), ...
                 'Tooltip', 'Type the results here, or read them from the filled sheet. Empty: not measured yet.');
@@ -3397,13 +3400,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             T = patworks.app.internal.AppTheme;
             g = obj.Graphics.Map;
             ax = obj.Axes.Map;
-            D = obj.Data;
+            schema = obj.Schema;
             isChance = obj.ColorBy == "chance";
             r = obj.Response;
             if ~isChance
                 r = find(obj.ResponseNames == obj.ColorBy, 1);
             end
-            label = responseLabels(obj.ResponseNames(r), D.Units(r));
+            label = responseLabels(obj.ResponseNames(r), obj.Units(r));
             kind = mapKind(region);
             set([g.Surface, g.Shares, g.Edge, g.Range, g.Mean, g.Runs, g.SettingRim, g.Setting, g.ProposalRim, ...
                 g.Proposal, reshape(g.Limits, 1, [])], 'Visible', 'off');
@@ -3438,8 +3441,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
                 % Named whenever a setting can be excluded, also on a slice where
                 % none is: the legend must not change while a slider moves.
-                mixtures = D.Schema.Names(D.Schema.Types == "mixture");
-                if ~isempty(D.Constraint) || any(ismember(state.Axes, mixtures))
+                mixtures = schema.Names(schema.Types == "mixture");
+                if ~isempty(obj.Constraint) || any(ismember(state.Axes, mixtures))
                     [x, y] = edgeLine(region, kind);
                     set(g.Edge, 'XData', x, 'YData', y, 'Visible', 'on');
                     handles(end+1) = g.Edge;
@@ -3477,7 +3480,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             % Two columns, unless the limits or the factors off the map have long
             % names: neither changes while a slider moves, so the height stays.
-            isLong = any(strlength(limitLabels) > 22) || hasLongValue(D.Schema, state.Axes);
+            isLong = any(strlength(limitLabels) > 22) || hasLongValue(schema, state.Axes);
             obj.Graphics.Map.Legend = placedLegend(g.Legend, ax, handles, labels, 2 - isLong, 30);
 
             set([g.Corners, g.Shares], 'Visible', matlab.lang.OnOffSwitchState(kind == "triangle"));
@@ -3563,7 +3566,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function [middle, low, high] = labelPredictions(obj, state, r)
             % Predictions for every label of the factor across, the others as in the slice.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             f = find(schema.Names == state.Axes(1), 1);
             levels = reshape(schema.Levels{f}, [], 1);
             columns = cell(1, numel(schema.Names));
@@ -3605,7 +3608,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 otherwise
                     x = value;
                     if kind == "labels"
-                        schema = obj.Data.Schema;
+                        schema = obj.Schema;
                         x = find(schema.Levels{schema.Names == axesNames(1)} == string(value), 1);
                     end
                     predicted = obj.predictionsAt(setting, obj.View.Models(r));
@@ -3615,14 +3618,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function [x, y] = runsOnMap(obj, state, r, kind)
             % The runs within 5 % of the slice; for lines at their measured value.
-            D = obj.Data;
+            schema = obj.Schema;
+            D = obj.dataOf(state);
             near = true(height(D.Runs), 1);
-            for f = freeFactors(D.Schema, state.Axes)
-                name = D.Schema.Names(f);
-                if D.Schema.Types(f) == "categorical"
+            for f = freeFactors(schema, state.Axes)
+                name = schema.Names(f);
+                if schema.Types(f) == "categorical"
                     near = near & string(D.Runs.(name)) == state.Slice.(name);
                 else
-                    near = near & abs(D.Runs.(name) - state.Slice.(name)) <= 0.05*diff(D.Schema.Bounds(f, :));
+                    near = near & abs(D.Runs.(name) - state.Slice.(name)) <= 0.05*diff(schema.Bounds(f, :));
                 end
             end
             isLine = kind == "line" || kind == "labels";
@@ -3638,7 +3642,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     if kind == "line"
                         x(k) = value;
                     else
-                        x(k) = find(D.Schema.Levels{D.Schema.Names == state.Axes(1)} == string(value), 1);
+                        x(k) = find(schema.Levels{schema.Names == state.Axes(1)} == string(value), 1);
                     end
                     y(k) = D.Y(rows(k), r);
                 else
@@ -3649,7 +3653,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function text = awayText(obj, setting, state)
             % "Time 52.5 min" when the setting is not on this slice.
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             text = "";
             for f = freeFactors(schema, state.Axes)
                 name = schema.Names(f);
@@ -3692,7 +3696,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function placeMapAxes(obj, ax, state, kind, label)
             % Limits and labels of the map axes, set only when what it shows changes
             % (a zoom of the user stays).
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             key = kind + "|" + strjoin(state.Axes, "|");
             isLine = kind == "line" || kind == "labels";
             if isLine
@@ -3839,7 +3843,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             terms = entry.Analysis.Coefficients;
             isBlend = height(entry.Analysis.Blending) > 0;
             if isBlend
-                terms = asBends(entry.Analysis.Blending, obj.Data.Schema);
+                terms = asBends(entry.Analysis.Blending, obj.Schema);
             else
                 terms = terms(terms.Term ~= "Intercept", :);
             end
@@ -3893,10 +3897,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             ax.YLim = [0.4, count + 0.6];
             ax.XLim = paddedLimits([terms.Estimate; terms.Lower; terms.Upper; 0]);
             unit = "";
-            if obj.Data.Units(r) ~= ""
-                unit = " in " + obj.Data.Units(r);
+            if obj.Units(r) ~= ""
+                unit = " in " + obj.Units(r);
             end
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             parts = strings(1, 0);
             if isBlend
                 words = "Prediction or bend";
@@ -3929,7 +3933,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.Headers.Effects.setInfo(strjoin(parts, " · "));
             ax.XLabel.Interpreter = 'none';
-            ax.XLabel.String = words + unitText(obj.Data.Units(r));
+            ax.XLabel.String = words + unitText(obj.Units(r));
             set(ax.YAxis, 'FontSize', T.points(T.StatusFontSize));
         end
 
@@ -3955,7 +3959,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.Drawn.Fit = entry.Key;
             T = patworks.app.internal.AppTheme;
-            label = responseLabels(obj.ResponseNames(r), obj.Data.Units(r));
+            label = responseLabels(obj.ResponseNames(r), obj.Units(r));
             view.setTitle("Measured against predicted");
             view.Axes.XLabel.Interpreter = 'none';
             view.Axes.YLabel.Interpreter = 'none';
@@ -3969,7 +3973,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             view.setPrompt("");
             y = entry.Model.FittedResponse + entry.Model.Residuals;
             view.setPoints(y, entry.Model.FittedResponse, repmat("Runs", numel(y), 1), ...
-                obj.Data.RunIDs(entry.Use));
+                obj.dataOf(obj.State).RunIDs(entry.Use));
             obj.markRun(view, entry);
             statistics = entry.Analysis.Statistics;
             color = T.MutedText;
@@ -4005,7 +4009,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         function drawBest(obj)
             % The setting in force in a table, with the range of a new run.
             T = patworks.app.internal.AppTheme;
-            schema = obj.Data.Schema;
+            schema = obj.Schema;
             state = obj.State;
             view = obj.View;
             prediction = view.SettingPrediction;
@@ -4100,7 +4104,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             T = patworks.app.internal.AppTheme;
             uit = obj.UI.Coefficients;
             blending = entry.Analysis.Blending;
-            hasMixture = any(obj.Data.Schema.Types == "mixture");
+            hasMixture = any(obj.Schema.Types == "mixture");
             terms = entry.Analysis.Coefficients;
             if hasMixture
                 if height(blending) > 0
@@ -4173,10 +4177,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             obj.Drawn.Residuals = key;
-            unit = unitText(obj.Data.Units(r));
+            D = obj.dataOf(obj.State);
+            unit = unitText(obj.Units(r));
             residual = entry.Model.Residuals;
             count = numel(residual);
-            ids = obj.Data.RunIDs(entry.Use);
+            ids = D.RunIDs(entry.Use);
             cohort = repmat("Runs", count, 1);
             isExact = entry.IsConstant || all(abs(residual) <= 1e-10*max(abs(entry.Model.FittedResponse)));
             for view = {first, second}
@@ -4196,7 +4201,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             first.Axes.XLabel.Interpreter = 'none';
-            first.Axes.XLabel.String = "Predicted " + responseLabels(obj.ResponseNames(r), obj.Data.Units(r));
+            first.Axes.XLabel.String = "Predicted " + responseLabels(obj.ResponseNames(r), obj.Units(r));
             first.holdLegend(true);                  % each legend is placed once
             second.holdLegend(true);
             first.setPoints(entry.Model.FittedResponse, residual, cohort, ids);
@@ -4216,7 +4221,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 ends = [min(x), max(x)];
                 set(obj.Graphics.NormalLine, 'XData', ends, 'YData', spread*ends, 'Visible', 'on');
             else
-                position = obj.Data.Position;
+                position = D.Position;
                 if isempty(position)
                     x = find(entry.Use);
                     second.setTitle("Residual in row order");
@@ -4320,7 +4325,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.Graphics.Confirm.Legend = placedLegend(g.Legend, ax, handles, labels);
             ax.YLim = [0.4, count + 0.6];
             ax.YTick = 1:count;
-            ax.YTickLabel = cellstr(responseLabels(obj.ResponseNames, obj.Data.Units));
+            ax.YTickLabel = cellstr(responseLabels(obj.ResponseNames, obj.Units));
             reach = max([1.2, 1.1*max(abs([runX, meanX, outX]))]);
             ax.XLim = [-reach, reach];
             ax.XTick = [-1 0 1];
@@ -4331,7 +4336,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function runs = confirmationRuns(obj, setting, count)
             % New runs at one setting in the form that joinResults reads.
-            runs = struct('Schema', obj.Data.Schema, 'PhysicalRuns', setting(ones(count, 1), :), ...
+            runs = struct('Schema', obj.Schema, 'PhysicalRuns', setting(ones(count, 1), :), ...
                 'RunIDs', "CONF-" + compose("%02d", (1:count).'));
         end
     end
@@ -4581,9 +4586,28 @@ function limits = checkedLimits(limits, name)
     limits = reshape(double(limits), 1, 2);
 end
 
+function tf = hasGroups(D)
+    % The runs were made in groups: whole plots or blocks.
+    tf = ~isempty(D.WholePlots) || ~isempty(D.Blocks);
+end
+
 function tf = blocksUsed(D, use)
     % More than one block is left among the runs USE.
     tf = ~isempty(D.Blocks) && numel(unique(D.Blocks(use))) > 1;
+end
+
+function args = groupArgs(D, use, grouped)
+    % WholePlots and Blocks for a fit of the runs USE.
+    args = {};
+    if ~grouped
+        return
+    end
+    if ~isempty(D.WholePlots)
+        args = [args, {'WholePlots', D.WholePlots(use)}];
+    end
+    if blocksUsed(D, use)
+        args = [args, {'Blocks', D.Blocks(use), 'BlockEffects', D.BlockEffects}];
+    end
 end
 
 % ---- settings and slices -------------------------------------------------
