@@ -1276,7 +1276,9 @@ the page Goals.
    run will not be made. If the sheet names another setting, that one counts.
 4. **Add to the data.** All pages then use the new runs. Untick **This round is
    another day** when they were made together with the last runs. A run without a
-   result stays in the plan as waiting; reading its sheet later fills it in.
+   result stays in the plan as waiting. Its result can come in later with **Read
+   results...**; while no other runs are suggested, **Save sheet...** writes a
+   sheet of the waiting runs.
 5. **Ask again**, until the answer is that stopping is reasonable, or until you
    have made all the runs that you can afford. **Confirm the best setting** then
    takes the recommended setting to the page Confirm.
@@ -1293,8 +1295,9 @@ The curves on the left show one factor each, the others at the best setting foun
 here, all with the same scale. The band is the range of one new run. The curves of
 a mixture change one part and keep the proportions of the others. **Progress of
 the best result** shows the results in the order made. Filled circles keep every
-limit; the line is the best run so far by all goals; the grey bars are the ranges
-that were expected before the runs were made.
+limit, open ones miss a limit or have no result for it; the line is the best run so
+far by all goals; the grey bars are the ranges that were expected before the runs
+were made.
 
 Good to know:
 
@@ -1307,7 +1310,12 @@ Good to know:
   this smooth model, and the verdict says so.
 - When you change a goal, the suggested runs stay, because you may be making them
   already. The sentence on top turns amber and says that something has changed since
-  they were suggested.
+  they were suggested. The same happens when a late result comes in, and when you
+  open a saved window with another condition (`ConstraintFcn`). In the last two
+  cases the copied script writes the runs out, because `suggestRuns` can give others
+  now.
+- The keys R, ← and → work after a click or tap on a plot. While the number of runs
+  or the table has the focus, the keys belong to it.
 - The page does not start an experiment from nothing. For the first runs use
   `suggestRuns` in a script, or plan them in Experiment.
 - To go on another day, keep `result(app).Restore`: it holds the suggested runs and
@@ -1350,7 +1358,11 @@ takes back, and it is kept in `Restore`.
   runs**. The notes there say when added runs were made on another day and the
   model ignores it.
 - **Confirm is empty afterwards.** New runs are needed to confirm the new model.
-  Reading the old sheet again is noticed.
+  Reading the old sheet again is noticed, also in a window that you open with
+  the extended plan and its results.
+- **A condition says what can be suggested, not what was made.** Added runs stay
+  when you open the saved window with another `ConstraintFcn`. This condition
+  stands in place of the one in the plan.
 
 `result(app).Plan` is the plan with all runs and `result(app).Results` their
 results; save them with `patworks.doe.exportPlan` and `writetable`. The copied
