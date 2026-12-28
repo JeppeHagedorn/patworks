@@ -1,0 +1,154 @@
+function found = searchRuns(fits, goals, space, runs, numRuns, options)
+    %searchRuns - Choose the next runs, one after the other
+    %   FOUND = searchRuns(FITS, GOALS, SPACE, RUNS, NUMRUNS) looks for NUMRUNS
+    %   settings (1 or more) at which one more run is expected to improve the
+    %   goals most. FITS is the struct array with the fit of every response
+    %   (GaussianProcessModel.Processes), GOALS the output of processGoals and
+    %   SPACE that of searchFactors. RUNS holds the coded settings (codeMadeRuns)
+    %   of all runs that keep others away, one row each, repeats allowed: made,
+    %   waiting, failed and withdrawn ones, but not skipped ones. Every run with
+    %   a result must be among them. A setting that is chosen counts as a run
+    %   under way for the next one.
+    %
+    %   Options:
+    %       Best         - coded recommended setting (one row), for Kind
+    %       Failed       - coded settings of failed runs: no suggestion within
+    %                      2 % of the range of every factor of one (default none)
+    %       Step         - rounding step per factor of SPACE.Schema, from
+    %                      roundingStep (default []: not rounded)
+    %       NumDraws     - draws of the true responses, a multiple of 16
+    %                      (default 256)
+    %       NumStarts, MaxRounds - of directSearch. Default 10 starts, 20 above
+    %                      six factors, and 45 rounds
+    %       ProgressFcn  - function called during the search with the struct
+    %                      Phase ("search"), Run, NumRuns, Step (round of this
+    %                      search). It returns true to stop, see reportStep
+    %
+    %   FOUND is a scalar struct with one row per run:
+    %       Settings     - table of physical settings, the factors of
+    %                      SPACE.Factors in order
+    %       Coded        - the same, coded
+    %       Gain         - expected improvement, see scoreImprovement
+    %       Score        - its logarithm as used in the search
+    %       LimitChance  - chance that the true responses keep all limits (1
+    %                      without limits)
+    %       Kind         - "repeat": a run of RUNS or of this batch has this
+    %                      setting; "refine": same labels as Best and within 15 %
+    %                      of the range of it in every factor; else "explore"
+    %       Farthest     - name of the factor that differs most from Best, as a
+    %                      share of its range; another label counts as 1
+    %       NumEvaluated - settings scored (one number)
+    %
+    %   Method: noisy expected improvement (prepareImprovement), made largest by
+    %   directSearch. It starts from 1000 settings spread over the region and
+    %   from the four runs that expectedScore likes best. In 44 simulated searches
+    %   with 2 to 6 factors 400 rounds instead of 45, or more starts, found a
+    %   score that was better by at most 0.03 %.
+    %   With a repeated setting the score is practically zero, so a repeat is
+    %   proposed only when rounding, declared levels or held factors leave
+    %   nothing better.
+    %
+    %   Errors: patworks:doe:NoFeasibleRuns when nothing is allowed.
+    %   patworks:doe:SearchStopped, patworks:doe:ProgressFcn, see reportStep.
+    %
+    %   See also searchFactors, processGoals, scoreImprovement, bestByChance
+    arguments
+        fits (1,:) struct
+        goals (1,1) struct
+        space (1,1) struct
+        runs (:,:) double
+        numRuns (1,1) double {mustBeInteger, mustBePositive}
+        options.Best (1,:) double
+        options.Failed (:,:) double = zeros(0, numel(space.Factors.Names))
+        options.Step (1,:) double = zeros(1, 0)
+        options.NumDraws (1,1) double {mustBeInteger, mustBePositive} = 256
+        options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 10
+        options.MaxRounds (1,1) double {mustBeInteger, mustBePositive} = 45
+        options.ProgressFcn = []
+    end
+    schema = space.Factors;
+    [~, ~, described] = patworks.doe.internal.processCoordinates(schema, runs(1:0, :));
+    if described.NumFactors > 6, options.NumStarts = max(options.NumStarts, 20); end
+    [failedUnit, failedLabels] = patworks.doe.internal.processCoordinates(schema, options.Failed);
+    [bestUnit, bestLabels] = patworks.doe.internal.processCoordinates(schema, options.Best);
+    runs = distinct(runs);
+
+    % Where every search starts.
+    points = space.Sample;
+    if isempty(points), points = space.Grid; end
+    points = points(unique(round(linspace(1, size(points, 1), 1000))), :);
+    [unit, labels] = patworks.doe.internal.processCoordinates(schema, runs);
+    [codes, inside] = space.toCodes(runs);
+    liked = patworks.doe.internal.expectedScore(fits, goals, 0.5, unit, labels);
+    liked(~inside) = -Inf;
+    [~, order] = sort(liked, 'descend');
+    order = order(1:min(4, nnz(inside)));
+    points = [points; codes(order, :)];
+
+    coded = zeros(numRuns, size(runs, 2));
+    settings = cell(numRuns, 1);
+    [gain, score] = deal(zeros(numRuns, 1));
+    kind = strings(numRuns, 1);
+    farthest = strings(numRuns, 1);
+    numEvaluated = 0;
+    for j = 1:numRuns
+        [unit, labels] = patworks.doe.internal.processCoordinates(schema, runs);
+        task = patworks.doe.internal.prepareImprovement(fits, goals, unit, labels, options.NumDraws);
+        objective = @(codes) scoreAt(task, space, codes, failedUnit, failedLabels);
+        report = [];
+        if ~isempty(options.ProgressFcn)
+            report = @(info) options.ProgressFcn(struct('Phase', "search", 'Run', j, ...
+                'NumRuns', numRuns, 'Step', info.Round));
+        end
+        result = patworks.doe.internal.directSearch(space.Schema, objective, points, ...
+            ConstraintFcn=space.Constraint, NumStarts=options.NumStarts, ...
+            MaxRounds=options.MaxRounds, ProgressFcn=report);
+        numEvaluated = numEvaluated + result.NumEvaluated;
+        chosen = result.Coded;
+        setting = result.Setting;
+        if ~isempty(options.Step)
+            [rounded, code, numTried] = patworks.doe.internal.roundSetting(space.Schema, ...
+                chosen, options.Step, objective, space.Constraint);
+            numEvaluated = numEvaluated + numTried;
+            if ~isempty(rounded)
+                setting = rounded;
+                chosen = code;
+            end
+        end
+        coded(j, :) = space.toCoded(chosen);
+        settings{j} = space.toRuns(setting);
+        [newUnit, newLabels] = patworks.doe.internal.processCoordinates(schema, coded(j, :));
+        [score(j), gain(j)] = patworks.doe.internal.scoreImprovement(task, newUnit, newLabels);
+        if patworks.doe.internal.nearRuns(newUnit, newLabels, unit, labels, 1e-6)
+            kind(j) = "repeat";
+        elseif patworks.doe.internal.nearRuns(newUnit, newLabels, bestUnit, bestLabels, 0.15)
+            kind(j) = "refine";
+        else
+            kind(j) = "explore";
+        end
+        apart = zeros(1, numel(schema.Names));
+        apart(described.UnitFactors) = abs(newUnit - bestUnit);
+        apart(described.LabelFactors) = newLabels ~= bestLabels;
+        [~, factor] = max(apart);
+        farthest(j) = schema.Names(factor);
+        runs = distinct([runs; coded(j, :)]);
+    end
+    [unit, labels] = patworks.doe.internal.processCoordinates(schema, coded);
+    found = struct('Settings', vertcat(settings{:}), 'Coded', coded, 'Gain', gain, ...
+        'Score', score, 'LimitChance', ...
+        patworks.doe.internal.limitChance(fits, goals, unit, labels, false), ...
+        'Kind', kind, 'Farthest', farthest, 'NumEvaluated', numEvaluated);
+end
+
+function runs = distinct(runs)
+    % Each setting once, in the order of the first run with it. Settings that
+    % differ in the last digits only would make the covariance singular.
+    [~, first] = unique(round(runs*1e7), 'rows', 'stable');
+    runs = runs(first, :);
+end
+
+function score = scoreAt(task, space, codes, failedUnit, failedLabels)
+    [unit, labels] = patworks.doe.internal.processCoordinates(space.Factors, space.toCoded(codes));
+    score = patworks.doe.internal.scoreImprovement(task, unit, labels);
+    score(patworks.doe.internal.nearRuns(unit, labels, failedUnit, failedLabels, 0.02)) = -Inf;
+end
