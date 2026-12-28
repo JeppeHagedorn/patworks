@@ -7692,7 +7692,7 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     % number of entries and columns must not change while a slider moves.
     % On Linux, so in MATLAB Online too, MATLAB keeps the column widths and
     % row heights it measured first, even for a new legend on the same axes,
-    % so added or longer entries overlap: see measureAgain.
+    % so added or longer entries overlap: see AppTheme.measureLegend.
     % SAMPLEWIDTH: a dashed line needs more than the 14 pixels of a dot.
     S = patworks.plotting.Style;
     if nargin < 5
@@ -7701,8 +7701,10 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
     if nargin < 6
         sampleWidth = 14;
     end
+    isNew = isempty(lgd) || ~isvalid(lgd) || ~isequal(handles(:), lgd.PlotChildren(:)) || ...
+        ~isequal(reshape(string(lgd.String), 1, []), labels);
     for k = 1:numel(handles)
-        handles(k).DisplayName = labels(k);
+        handles(k).DisplayName = labels(k);          % renames the entry in the legend too
     end
     if isempty(lgd) || ~isvalid(lgd)
         lgd = legend(ax, handles, cellstr(labels), 'Location', 'southoutside', 'Orientation', 'horizontal', ...
@@ -7712,13 +7714,11 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
         lgd.Layout.Tile = 'south';
         return
     end
-    isNew = ~isequal(handles(:), lgd.PlotChildren(:));
-    if isNew
+    if ~isequal(handles(:), lgd.PlotChildren(:))
         lgd.PlotChildren = handles;
     end
     if ~isequal(reshape(string(lgd.String), 1, []), labels)
         lgd.String = cellstr(labels);
-        isNew = true;
     end
     if lgd.NumColumns ~= numColumns
         lgd.NumColumns = numColumns;
@@ -7727,17 +7727,8 @@ function lgd = placedLegend(lgd, ax, handles, labels, numColumns, sampleWidth)
         lgd.Visible = 'on';
     end
     if isNew
-        measureAgain(lgd);
+        patworks.app.internal.AppTheme.measureLegend(lgd);
     end
-end
-
-function measureAgain(lgd)
-    % Reading the position lays the legend out with the sizes kept from
-    % before; another number of columns and back then measures the entries.
-    lgd.Position;
-    columns = lgd.NumColumns;
-    lgd.NumColumns = columns + 1;
-    lgd.NumColumns = columns;
 end
 
 function limits = paddedLimits(values)

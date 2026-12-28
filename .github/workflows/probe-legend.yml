@@ -7,7 +7,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,9 +21,4 @@ jobs:
           release: R2026b
       - uses: matlab-actions/run-command@v2
         with:
-          command: patworks.setup; addpath('tools'); probeLegend();
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: legend
-          path: artifacts/legend/
+          command: patworks.setup; addpath('tools'); probeLegend(${{ matrix.part }}, 4);

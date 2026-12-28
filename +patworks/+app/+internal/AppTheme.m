@@ -245,6 +245,26 @@ classdef AppTheme
             lgd.ItemTokenSize = patworks.app.internal.AppTheme.points(lineSample);
         end
 
+        function measureLegend(lgd)
+            %measureLegend - Lay a legend out for the entries it has now
+            %   measureLegend(LGD): call it after entries of a legend were
+            %   added or renamed. On Linux, so in MATLAB Online too, MATLAB
+            %   R2026b keeps the column widths and row heights it measured
+            %   first, even for a new legend on the same axes, and longer or
+            %   added entries overlap. Reading the position lays the legend
+            %   out with the sizes it kept; another number of columns and
+            %   back then measures the entries. Neither step does it alone.
+            arguments
+                lgd (1,1)
+            end
+            lgd.Position;
+            mode = lgd.NumColumnsMode;
+            columns = lgd.NumColumns;
+            lgd.NumColumns = columns + 1;
+            lgd.NumColumns = columns;
+            lgd.NumColumnsMode = mode;
+        end
+
         function plotInPixels(ax)
             %plotInPixels - Take the point sizes of the text in AX as pixels
             %   plotInPixels(AX) is for axes that drawing code shared with
