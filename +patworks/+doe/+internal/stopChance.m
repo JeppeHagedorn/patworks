@@ -17,7 +17,7 @@ function [chance, info] = stopChance(fits, goals, space, best, runs, gain, optio
     %   (settings compared), NumDraws and NumKept (draws in which BEST keeps all
     %   limits).
     %
-    %   Method: the true responses are drawn 256 times at up to about 1100
+    %   Method: the true responses are drawn 256 times at up to about 1000
     %   settings together: BEST, the runs, 100 settings around BEST, and those
     %   with the highest mean plus two standard deviations, 400 from a sample of
     %   1000 and 400 from the whole sample of the region. CHANCE is the share of

@@ -11,7 +11,8 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %   under way for the next one.
     %
     %   Options:
-    %       Best         - coded recommended setting (one row), for Kind
+    %       Best         - coded recommended setting (one row), for Kind and
+    %                      Farthest. Must be given
     %       Failed       - coded settings of failed runs: no suggestion within
     %                      2 % of the range of every factor of one (default none)
     %       Step         - rounding step per factor of SPACE.Schema, from
@@ -64,7 +65,7 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
         options.NumDraws (1,1) double {mustBeInteger, mustBePositive} = 256
         options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 10
         options.MaxRounds (1,1) double {mustBeInteger, mustBePositive} = 45
-        options.ProgressFcn = []
+        options.ProgressFcn {mustBeProgressFcn} = []
     end
     schema = space.Factors;
     [~, ~, described] = patworks.doe.internal.processCoordinates(schema, runs(1:0, :));
@@ -151,4 +152,10 @@ function score = scoreAt(task, space, codes, failedUnit, failedLabels)
     [unit, labels] = patworks.doe.internal.processCoordinates(space.Factors, space.toCoded(codes));
     score = patworks.doe.internal.scoreImprovement(task, unit, labels);
     score(patworks.doe.internal.nearRuns(unit, labels, failedUnit, failedLabels, 0.02)) = -Inf;
+end
+
+function mustBeProgressFcn(value)
+    if ~isempty(value) && ~isa(value, 'function_handle')
+        error('patworks:doe:ProgressFcn', 'ProgressFcn must be a function handle.');
+    end
 end

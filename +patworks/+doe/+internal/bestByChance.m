@@ -42,7 +42,7 @@ function best = bestByChance(fits, goals, space, runs, options)
         options.LimitChance (1,1) double = 0.8
         options.Failed (:,:) double = zeros(0, numel(space.Factors.Names))
         options.Step (1,:) double = zeros(1, 0)
-        options.ProgressFcn = []
+        options.ProgressFcn {mustBeProgressFcn} = []
     end
     schema = space.Factors;
     [failedUnit, failedLabels] = patworks.doe.internal.processCoordinates(schema, options.Failed);
@@ -99,4 +99,10 @@ function [names, isUpper] = atBounds(schema, coded)
     end
     names = schema.Names(atLow | atHigh);
     isUpper = atHigh(atLow | atHigh);
+end
+
+function mustBeProgressFcn(value)
+    if ~isempty(value) && ~isa(value, 'function_handle')
+        error('patworks:doe:ProgressFcn', 'ProgressFcn must be a function handle.');
+    end
 end
