@@ -758,6 +758,44 @@
       "note": "writes a file; every generated value is rejected by the arguments block before anything is written"
     },
     {
+      "name": "patworks.app.ResponseSurface.addConfirmation",
+      "args": [
+        "ctx.surface"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs confirmation runs with results; every generated value is rejected by the arguments block before that is looked at"
+    },
+    {
+      "name": "patworks.app.ResponseSurface.setNextResults",
+      "args": [
+        "ctx.surface",
+        "[88.9 1.21]"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs a suggested run; every generated value is rejected by the arguments block before that is looked at"
+    },
+    {
+      "name": "patworks.app.ResponseSurface.saveNextSheet",
+      "args": [
+        "ctx.surface",
+        "tempname"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs a suggested run; every generated value is rejected by the arguments block before that is looked at"
+    },
+    {
+      "name": "patworks.app.ResponseSurface.addRuns",
+      "args": [
+        "ctx.surface"
+      ],
+      "extra": [],
+      "dummy": true,
+      "note": "needs a suggested run with a result; every generated value is rejected by the arguments block before that is looked at"
+    },
+    {
       "name": "patworks.app.Validation",
       "args": [
         "ctx.plsPipe",

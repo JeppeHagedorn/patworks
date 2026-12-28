@@ -1915,7 +1915,7 @@
   "patworks.app.ResponseSurface.showPage": {
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
-      {"name": "name", "kind": "required", "type": ["choices={'goals','model','confirm'}"]}
+      {"name": "name", "kind": "required", "type": ["choices={'goals','model','confirm','next'}"]}
     ]
   },
   "patworks.app.ResponseSurface.selectResponse": {
@@ -2031,6 +2031,81 @@
     "inputs": [
       {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
       {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.addConfirmation": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "AnotherDay", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.suggestRuns": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "numRuns", "kind": "ordered", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.cancelSearch": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setWorthRun": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "gain", "kind": "required", "type": ["numeric"]},
+      {"name": "response", "kind": "ordered", "type": [["string", "scalar"], ["numeric", "scalar", "integer", "positive"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.selectRun": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "k", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setNextRun": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "k", "kind": "required", "type": ["numeric", "scalar", "integer", "positive"]},
+      {"name": "setting", "kind": "required", "type": [["table"], ["struct", "scalar"]]}
+    ]
+  },
+  "patworks.app.ResponseSurface.setNextResults": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "values", "kind": "required", "type": ["numeric", "2d"]},
+      {"name": "States", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.saveNextSheet": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]},
+      {"name": "Overwrite", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "AnotherDay", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.readNextResults": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "file", "kind": "required", "type": ["string", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.addRuns": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "AnotherDay", "kind": "namevalue", "type": ["logical", "scalar"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.dropRuns": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]}
+    ]
+  },
+  "patworks.app.ResponseSurface.confirmBest": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.app.ResponseSurface"]},
+      {"name": "numRuns", "kind": "ordered", "type": ["numeric", "scalar", "integer", "positive"]}
     ]
   },
   "patworks.app.ResponseSurface.commit": {

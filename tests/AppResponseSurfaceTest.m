@@ -837,6 +837,8 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyFalse(app.Grouped, 'Adding runs does not change how the models treat days.');
             testCase.verifySubstring(notes(app), "Added runs were made on another day");
             testCase.verifySubstring(notes(app), "Account for groups of runs");
+            testCase.verifyFalse(contains(notes(app), "WholePlots or Blocks"), ...
+                'The days are known: nothing to open the window with.');
             testCase.verifyEqual(string(control(app, 'Grouped').Visible), "on");
             [out, allPlan, allResults] = runScript(app.generateCode(), plan=plan, results=results);
             testCase.verifyEqual(out, decisions(r));
@@ -1449,6 +1451,29 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(allPlan, app.result().Plan);
         end
 
+        function manyCurvesHaveFewNumbers(testCase)
+            % Seven factors: four rows of curves, each too low for more than
+            % three numbers beside the axis.
+            names = ["A" "B" "C" "D" "E" "F" "G"];
+            schema = patworks.doe.FactorSchema(names, Bounds=repmat([0 1], 7, 1));
+            share = round(mod((1:10).'*sqrt([2 3 5 7 11 13 17]), 1), 2);
+            y = round(60 + share*[9; 6; 4; 3; 2; 1; 0] + 0.4*sin(5*(1:10).'), 1);
+            app = testCase.launch(schema, array2table(share, VariableNames=names), y, ...
+                Model="linear", ResponseNames="Yield", Goals="maximize");
+            app.suggestRuns(1);
+            curves = app.Axes.Curves;
+            testCase.assertNumElements(curves, 7);
+            ticks = curves(1).YTick;
+            testCase.verifyTrue(ismember(numel(ticks), [2 3]), string(numel(ticks)));
+            testCase.verifyTrue(all(ticks > curves(1).YLim(1) & ticks < curves(1).YLim(2)));
+            testCase.verifyEqual(ticks, round(ticks), AbsTol=1e-9);
+            for f = 2:7
+                testCase.verifyEqual(curves(f).YTick, ticks);
+                testCase.verifyEqual(curves(f).YLim, curves(1).YLim);
+            end
+            testCase.verifyEmpty(curves(2).YTickLabel, 'The same scale as its neighbour.');
+        end
+
         function noNextRunsWithWholePlots(testCase)
             [schema, runs, y, plots] = groupedRuns();
             app = testCase.launch(schema, runs, y, WholePlots=plots, Model="interactions", Goals="maximize");
@@ -1466,6 +1491,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                 isShown = arrayfun(@(k) string(side.Children(k).Visible) == "on", 1:numel(side.Children));
                 testCase.verifyNumElements(side.RowHeight, nnz(isShown) + 2, page);
                 testCase.verifyEqual(side.RowHeight{end}, 0);
+                % Two rows that share the rest of the height can add up to too
+                % much, and the side bar then keeps room for a scroll bar.
+                testCase.verifyEqual(nnz(cellfun(@ischar, side.RowHeight)), 1, page);
             end
         end
 

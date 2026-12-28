@@ -935,9 +935,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %   cancelSearch ends it, and nothing is changed then. No other
             %   change is possible meanwhile (patworks:app:Busy).
             %
-            %   In a round of 3 or more runs with one goal and no limits the
-            %   last run fills the largest gap between all runs, in case there
-            %   is a second peak.
+            %   In a round of 3 or more runs the last one fills the largest gap
+            %   between all runs, in case there is a second peak. This is done
+            %   only with one response to be high or low, and no limits.
             %
             %   See also cancelSearch, setWorthRun, addRuns, patworks.doe.suggestRuns
             arguments
@@ -1086,13 +1086,15 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %   Options:
             %       States - one word per run (default [], none): "" for a run
             %                that is waiting or was made, "failed" when it
-            %                gave nothing usable, "withdrawn" when its result
-            %                is doubtful, "skipped" when it will not be made.
-            %                The results of the last three are not used
+            %                gave nothing usable, "withdrawn" when you know
+            %                that its result is wrong, such as a mixed-up
+            %                sample, "skipped" when it will not be made. The
+            %                results of the last three are not used. Do not
+            %                withdraw a result only because it surprises you
             arguments
                 obj (1,1) patworks.app.ResponseSurface
                 values {mustBeNumeric, mustBeReal}
-                options.States {mustBeText} = strings(0, 1)
+                options.States {mustBeText, mustBeVector(options.States, "allow-all-empties")} = strings(0, 1)
             end
             obj.requireFree();
             next = obj.nextRun(1);
@@ -3370,6 +3372,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             notes = reshape(entry.Analysis.Notes, 1, []);
             said = ["(saturated)", "exactly, so there is no estimate of the error"];
             notes = notes(~contains(notes, said));               % said above in plain words
+            if hasGroups(D)                                      % the groups are known already
+                notes = replace(notes, " If factors were hard to change or runs fall into blocks, " + ...
+                    "fit with WholePlots or Blocks.", "");
+            end
             notes = replace(notes, "fit with WholePlots or Blocks.", "open this window with WholePlots or Blocks.");
             text = strjoin(["", parts, notes], newline);
             text = extractAfter(text, 1);
@@ -3618,8 +3624,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             obj.UI.NextCount = uispinner(runRow, 'Tag', 'NextCount', 'Limits', [1 8], 'Value', count, ...
                 'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Tooltip', ...
-                ['Runs in this round. With 3 or more, one goal and no limits, the last run fills the largest gap ' ...
-                'between all runs, in case there is a second peak']);
+                ['Runs in this round. With 3 or more, one response to be high or low, and no limits, the last ' ...
+                'run fills the largest gap between all runs, in case there is a second peak']);
             obj.UI.Suggest = uibutton(runRow, 'Text', 'Suggest runs', 'Tag', 'SuggestRuns', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.onSuggest()));
             obj.addSide(runRow, row, "next");
@@ -3654,7 +3660,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.UI.Advice = uitextarea(side, 'Value', {''}, 'Editable', 'off', 'Tag', 'Advice', ...
                 'FontName', T.FontName, 'FontSize', T.StatusFontSize, 'FontColor', T.Text, ...
                 'BackgroundColor', T.Sidebar, 'WordWrap', 'on');
-            obj.addSide(obj.UI.Advice, '20x', "next");      % the height that is left
+            obj.addSide(obj.UI.Advice, '1x', "next");       % the height that is left, see layoutSidebar
             obj.UI.ConfirmBest = uibutton(side, 'Text', 'Confirm the best setting', 'Tag', 'ConfirmBest', ...
                 'Tooltip', 'Plan new runs at the setting recommended here, on the page Confirm', ...
                 'ButtonPushedFcn', @(~, ~) obj.guarded(@() obj.confirmBest()));
@@ -3750,7 +3756,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % row that takes the rest of the height, then one row of height 0
             % that holds everything hidden (as in the Experiment window). A
             % row of height 0 still takes its row spacing: one row per hidden
-            % control would make the pages scroll in a small window.
+            % control would make the pages scroll in a small window. When a
+            % control takes the rest of the height, the empty row takes none:
+            % two such rows can add up to a fraction of a pixel too much, and
+            % the side bar then keeps room for a scroll bar.
             shown = obj.sidebarShown();
             side = obj.Layout.Sidebar;
             count = numel(obj.Side);
@@ -3762,7 +3771,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             order = [find(on), find(~on)];
             visibleCount = nnz(on);
-            heights = [{obj.Side(on).Height}, {'1x'}, {0}];
+            rest = '1x';
+            if any(cellfun(@ischar, {obj.Side(on).Height}))
+                rest = 0;
+            end
+            heights = [{obj.Side(on).Height}, {rest}, {0}];
             if ~isequal(side.RowHeight, heights)
                 % Rows go only after the controls in them have moved.
                 spare = max(0, numel(side.RowHeight) - numel(heights));
@@ -5122,7 +5135,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 'ColumnName', cellstr(headers), 'ColumnFormat', format, 'ColumnEditable', isEditable, ...
                 'ColumnWidth', nextWidths(headers, schema), 'Tooltip', ...
                 ['Type the results here, or read them from the filled sheet. Expected: the 95 % range of one new ' ...
-                'run. State: failed (nothing usable came out), withdrawn (a doubtful result) or skipped (not ' ...
+                'run. State: failed (nothing usable came out), withdrawn (known to be wrong) or skipped (not ' ...
                 'made). A setting can be changed as well'], ...
                 'CellSelectionCallback', @(~, event) obj.guarded(@() obj.onNextPicked(event)), ...
                 'CellEditCallback', @(~, event) obj.guarded(@() obj.onNextEdited(event)));
@@ -6347,6 +6360,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     ax.XLim = bounds + 0.02*diff(bounds)*[-1 1];
                 end
                 ax.YLim = limits;
+                if number > 6
+                    ax.YTick = fewTicks(limits);     % four rows: about 40 px each at 1280x800
+                end
                 at = placeOn(schema, best.Setting, f);
                 g.BestLine.Value = at;
                 set(g.Best, 'XData', at, 'YData', best.Predicted(k));
@@ -7089,9 +7105,9 @@ function text = windowWords(text)
     % The advice of patworks.doe.suggestRuns for somebody who sees buttons.
     text = replace(text, ["set WorthwhileGain:", ", and compare them with confirmRuns", ...
         " If you want more runs before that, set IgnoreAdvice=true.", ...
-        "fitResponseSurface, findBestSetting, confirmRuns.", ": addRuns takes a table"], ...
+        "fitResponseSurface, findBestSetting, confirmRuns."], ...
         ["fill in ""A gain worth a run"":", " (button Confirm the best setting)", "", ...
-        "the pages Goals, Model and Confirm.", ": patworks.doe.addRuns in a script takes a table"]);
+        "the pages Goals, Model and Confirm."]);
 end
 
 function word = kindWord(kind)
@@ -7721,6 +7737,21 @@ function limits = paddedLimits(values)
         pad = max(0.5, 0.05*abs(high));
     end
     limits = [low - pad, high + pad];
+end
+
+function ticks = fewTicks(limits)
+    % Two or three round numbers inside LIMITS, for an axis with little room.
+    span = diff(limits);
+    steps = [1 2 5 10 20 50]*10^(floor(log10(span)) - 1);
+    for step = steps
+        ticks = step*(ceil(limits(1)/step - 1e-9):floor(limits(2)/step + 1e-9));
+        if numel(ticks) <= 5
+            break
+        end
+    end
+    if numel(ticks) > 3
+        ticks = ticks(1:2:end);
+    end
 end
 
 function values = orNaN(values)
