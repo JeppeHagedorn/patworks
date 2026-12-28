@@ -48,7 +48,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %       BlockEffects  - "fixed" or "random" (default "", as planned, and
     %                       "fixed" without a plan)
     %       ConstraintFcn - @(runs) one logical value per row: the settings
-    %                       that can be run (default [], that of the plan)
+    %                       that can be run, in place of the condition of the
+    %                       plan (default [], that of the plan)
     %       VariableName, RunsName, ResultsName - names of your variables in the
     %                       generated code (default "", as passed)
     %       Title         - window title (default "Response surface")
@@ -83,7 +84,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
     %                                   for the advice on when to stop
     %       selectRun(APP, K), setNextRun(APP, K, SETTING)
     %       setNextResults(APP, VALUES, States=S)
-    %       saveNextSheet(APP, FILE), readNextResults(APP, FILE)
+    %       saveNextSheet(APP, FILE), readNextResults(APP, FILE) - their run
+    %                                   sheet, also later for results that
+    %                                   are still missing
     %       addRuns(APP)              - make the suggested runs part of the data
     %       dropRuns(APP)             - forget the suggested runs
     %       confirmBest(APP)          - take the setting recommended there to
@@ -206,6 +209,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         MapGesture = struct('Point', [], 'Pixel', [], 'UpFcn', [])   % A press on the map, until its release
         StampCache (1,1) string = ""
         DataStampCache (1,1) string = ""
+        ConditionStampCache (1,1) string = ""
         View = struct()                 % What the state gives, see apply
         HasOpened (1,1) logical = false % The first frame was shown
         UI = struct()
@@ -951,27 +955,32 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             key = askKey(ask);
             stopwatch = tic;
             isKnown = isKey(obj.Suggestions, key);
-            if ~isKnown
+            if isKnown
+                answer = obj.Suggestions(key);
+            else
                 answer = obj.runSuggestion(ask);
                 if isempty(answer)
                     return                       % stopped, or the window is gone
                 end
+            end
+            state = obj.State;
+            count = height(answer.Settings);
+            values = NaN(count, numel(obj.ResponseNames));
+            ids = strings(0, 1);
+            if count > 0
+                entry = newRound("suggested", answer.Settings, answer.Settings, values, strings(count, 1));
+                plan = obj.withRound(obj.recordOf(state), answer.Settings, entry, isempty(state.Rounds));
+                ids = plan.RunIDs(end-count+1:end);
+            end
+            if ~isKnown
                 obj.Suggestions(key) = answer;
                 if ~isempty(answer.Model)            % for the page Confirm
                     obj.Smooths(smoothKey(ask.Runs, answer.Question.ResponseNames)) = answer.Model;
                 end
             end
-            answer = obj.Suggestions(key);
-            count = height(answer.Settings);
-            ids = strings(0, 1);
-            if count > 0
-                plan = patworks.doe.addRuns(obj.recordOf(obj.State), answer.Settings);
-                ids = plan.RunIDs(end-count+1:end);
-            end
-            state = obj.State;
             state.Next = struct('Ask', ask, 'Key', string(key), 'RunIDs', ids, ...
                 'Settings', answer.Settings, 'Made', answer.Settings, ...
-                'Values', NaN(count, numel(obj.ResponseNames)), 'States', strings(count, 1));
+                'Values', values, 'States', strings(count, 1));
             obj.SelectedRun = 1;
             if obj.hasWindow()
                 obj.UI.NextCount.Value = numRuns;
@@ -1112,9 +1121,11 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             %saveNextSheet - Write the run sheet of the suggested runs (CSV)
             %   saveNextSheet(APP, FILE) writes the suggested runs in the
             %   order to make them, with a column State, a column Note and one
-            %   column per response to fill in (patworks.doe.planRunSheet). A
-            %   file that exists is not replaced unless Overwrite=true
-            %   (default false). AnotherDay is that of addRuns.
+            %   column per response to fill in (patworks.doe.planRunSheet).
+            %   Without suggested runs it writes the runs that were added here
+            %   and still miss a result. A file that exists is not replaced
+            %   unless Overwrite=true (default false). AnotherDay is that of
+            %   addRuns.
             %
             %   See also readNextResults, addRuns
             arguments
@@ -1124,18 +1135,29 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 options.AnotherDay (1,1) logical = true
             end
             obj.requireWindow();
-            next = obj.nextRun(1);
+            late = obj.lateRuns(obj.State);
+            if isempty(late)
+                next = obj.nextRun(1);
+            end
             file = string(file);
             if isfile(file) && ~options.Overwrite
                 error('patworks:app:FileExists', '%s exists already; choose another name.', file);
             end
-            sheet = patworks.doe.planRunSheet(obj.grownPlan(obj.State, options.AnotherDay), Rounds="last");
-            [~, rows] = ismember(sheet.RunID, next.RunIDs);
-            sheet.State = next.States(rows);
-            values = strings(size(next.Values));
-            known = ~isnan(next.Values);
+            if isempty(late)
+                sheet = patworks.doe.planRunSheet(obj.grownPlan(obj.State, options.AnotherDay), Rounds="last");
+                [ids, states, given] = deal(next.RunIDs, next.States, next.Values);
+            else
+                [plan, results] = obj.recordOf(obj.State);
+                sheet = patworks.doe.planRunSheet(plan);
+                sheet = sheet(ismember(sheet.RunID, late), :);
+                [ids, states, given] = deal(plan.RunIDs, unusedStates(plan.RunStates), results{:, 2:end});
+            end
+            [~, rows] = ismember(sheet.RunID, ids);
+            sheet.State = states(rows);
+            values = strings(size(given));
+            known = ~isnan(given);
             if any(known, 'all')
-                values(known) = compose("%.15g", next.Values(known));
+                values(known) = compose("%.15g", given(known));
             end
             sheet = [sheet, array2table(values(rows, :), VariableNames=obj.ResponseNames)];
             writetable(sheet, file, FileType="text", Delimiter=",");
@@ -1298,8 +1320,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             value.Next = obj.answerOf(obj.State);
             if ~isempty(value.Next)
                 value.Next.Settings = obj.State.Next.Settings;
-                value.Next.ConstraintFcn = patworks.doe.internal.planConstraint(obj.recordOf(obj.State), ...
-                    obj.Constraint);
+                if obj.State.Next.Ask.Condition == obj.conditionStamp()        % else that of then is not known
+                    value.Next.ConstraintFcn = patworks.doe.internal.planConstraint(obj.recordOf(obj.State), ...
+                        obj.Constraint);
+                end
             end
             value.Restore = obj.restorePoint();
         end
@@ -1620,16 +1644,23 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if ~all(ismember([state.Axes, string(fieldnames(state.Slice)).'], names))
                 error('patworks:app:RestoreFormat', 'it has other factors');
             end
-            if istable(state.Setting)
-                obj.checkedSetting(state.Setting);     % another constraint can exclude it
-            end
-            fields = restore.Fields;
             if ~isfield(state, 'Rounds')
                 state.Rounds = struct([]);             % saved by 1.3.0
             end
+            fields = restore.Fields;
             if ~isfield(state, 'Next')
                 state.Next = [];
                 state.Worth = NaN(1, numel(obj.ResponseNames));
+            end
+            if istable(state.Setting)
+                try
+                    obj.checkedSetting(state.Setting);     % another constraint can exclude it
+                catch problem
+                    if isempty(state.Rounds) && isempty(state.Next)
+                        rethrow(problem);
+                    end
+                    state.Setting = "best";            % the runs are worth more than this setting
+                end
             end
             if ~(isempty(state.Rounds) && isempty(state.Next)) && ~(isfield(fields, 'DataStamp') && ...
                     fields.DataStamp ~= "" && isequal(string(fields.DataStamp), obj.dataStamp()))
@@ -1675,14 +1706,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % the window was opened with, whatever the state.
             if obj.StampCache == ""
                 D = obj.Given;
-                constraint = {};
-                if ~isempty(obj.Constraint)
-                    [text, held] = handleParts(obj.Constraint);
-                    if ~all(cellfun(@isPlain, struct2cell(held)))
-                        stamp = "";
-                        return
-                    end
-                    constraint = {text, orderfields(held)};
+                [constraint, isKnown] = conditionParts(obj.Constraint);
+                if ~isKnown
+                    stamp = "";
+                    return
                 end
                 obj.StampCache = patworks.app.internal.AppWindow.fingerprint(obj.Schema.toStruct(), D.Runs, ...
                     D.Y, D.Names, D.WholePlots, D.Blocks, D.BlockEffects, constraint);
@@ -1699,6 +1726,22 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     D.FullY, D.Names, D.WholePlots, D.Blocks, D.BlockEffects);
             end
             stamp = obj.DataStampCache;
+        end
+
+        function stamp = conditionStamp(obj)
+            % Names the condition on the settings, "" without one: suggested
+            % runs answer the question with this condition. One that cannot be
+            % compared between sessions has another name in every window.
+            if obj.ConditionStampCache == "" && ~isempty(obj.Constraint)
+                [parts, isKnown] = conditionParts(obj.Constraint);
+                if isKnown
+                    obj.ConditionStampCache = patworks.app.internal.AppWindow.fingerprint(parts);
+                else
+                    [~, name] = fileparts(tempname);
+                    obj.ConditionStampCache = "window " + name;
+                end
+            end
+            stamp = obj.ConditionStampCache;
         end
 
         function text = describeResult(obj, ~)
@@ -1906,8 +1949,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             restore2 = onCleanup(@() warning(state2)); %#ok<NASGU>
             [plan, results] = obj.recordOf([]);
             for k = 1:numel(rounds)
-                args = obj.roundArguments(rounds(k), k == 1);
-                plan = patworks.doe.addRuns(plan, suggestionOf(rounds(k)), args{:});
+                plan = obj.withRound(plan, suggestionOf(rounds(k)), rounds(k), k == 1);
                 if ~isempty(rounds(k).Predicted)
                     plan.History(end).Predicted = rounds(k).Predicted;
                     plan.History(end).Covariance = rounds(k).Covariance;
@@ -1941,6 +1983,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             % The plan and the results of STATE as addRuns, joinResults and
             % suggestRuns take them. A table of runs becomes a plan here. The
             % results hold every value, those of runs outside a bound as well.
+            % The plan has the condition of the window, not another one of its
+            % own: every round shall be asked for under the same condition.
             D = obj.dataOf(state);
             if D.Key ~= ""
                 plan = D.Plan;
@@ -1959,6 +2003,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     if ~isempty(D.BlockLabels)
                         plan.Blocks = D.BlockLabels;
                     end
+                    if obj.replacesCondition()
+                        plan.Region.ConstraintFcn = obj.Constraint;
+                    end
                 end
                 results = [table(reshape(string(plan.RunIDs), [], 1), VariableNames="RunID"), ...
                     array2table(D.FullY, VariableNames=D.Names)];
@@ -1968,16 +2015,42 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             results = obj.Base.Results;
         end
 
-        function args = roundArguments(obj, entry, isFirst)
-            % The options of addRuns for a round. The condition of the window
-            % goes into the plan with the first one.
+        function tf = replacesCondition(obj)
+            % Was the window opened with another condition than the plan holds?
+            plan = obj.Given.Plan;
+            tf = ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan && isfield(plan, 'Region') && ...
+                isfield(plan.Region, 'ConstraintFcn') && ~isempty(plan.Region.ConstraintFcn);
+        end
+
+        function plan = withRound(obj, plan, runs, entry, isFirst)
+            % PLAN with RUNS as its next round, and the options in ENTRY (see
+            % newRound); roundCode writes the same. The condition of the window
+            % goes into the plan with the first round. It says what can be
+            % suggested, not what was made: runs that were planned under
+            % another condition are added all the same.
             args = {'Type', entry.Type, 'Randomize', entry.Randomize, 'Note', entry.Note};
             if ~isempty(entry.Block)
                 args = [args, {'Block', entry.Block}];
             end
-            if isFirst && ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan
+            keeps = obj.keepsCondition(entry);
+            if ~keeps
+                args = [args, {'ConstraintFcn', @(t) true(height(t), 1)}];
+            elseif isFirst && ~isempty(obj.Constraint) && ~obj.Given.ConstraintFromPlan
                 args = [args, {'ConstraintFcn', obj.Constraint}];
             end
+            plan = patworks.doe.addRuns(plan, runs, args{:});
+            if ~keeps
+                plan.Region.ConstraintFcn = obj.Constraint;
+                plan.Diagnostics = patworks.doe.diagnostics(plan);
+                if plan.Provenance.Family == "given"
+                    plan.Provenance.ConstraintFunction = string(func2str(obj.Constraint));
+                end
+            end
+        end
+
+        function tf = keepsCondition(obj, entry)
+            % Does every run of a round, as planned, keep the condition of now?
+            tf = all(patworks.doe.internal.feasibleRuns(obj.Constraint, entry.Settings));
         end
 
         function reason = roundsReason(obj)
@@ -2738,6 +2811,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             for name = ["Forms" "Columns" "Wrap"]        % how a response is taken from names.Results
                 names.(name) = D.(name);
             end
+            names.Constraint = "";
+            if D.ConstraintFromPlan
+                names.Constraint = names.Plan + ".Region.ConstraintFcn";       % of the plan as it was given
+            end
             if D.PlanRead
                 % The sheet says which runs count and at which settings.
                 lines = [lines, "[measured, ~, allPlan] = patworks.doe.joinResults(" + names.Plan + ", " + ...
@@ -2750,10 +2827,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     ", ResponseNames=" + stringCode(D.Columns) + ");";
                 names.Results = "measured";
             end
-            names.Constraint = "";
-            if D.ConstraintFromPlan
-                names.Constraint = names.Plan + ".Region.ConstraintFcn";
-            elseif ~isempty(obj.Constraint)
+            if ~isempty(obj.Constraint) && ~D.ConstraintFromPlan
                 names.Constraint = "allowed";
                 lines = [lines, handleCode(obj.Constraint)];
             end
@@ -2786,13 +2860,8 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 entry = rounds(k);
                 lines(end+1) = "newRuns = " + columnsCode(entry.Settings) + ";"; %#ok<AGROW>
                 if ~isempty(entry.Question)
-                    lines(end+1) = "newRuns = struct('Settings', newRuns, 'Question', " + ...
-                        plainCode(entry.Question) + ", ..." + newline + "    'Stop', struct('Chance', " + ...
-                        numberCode(entry.StopChance) + "));"; %#ok<AGROW>
-                    if any(entry.Kinds == "spread")
-                        lines(end+1) = "newRuns.Details = " + ...
-                            columnsCode(table(entry.Kinds, VariableNames="Kind")) + ";"; %#ok<AGROW>
-                    end
+                    lines = [lines, suggestionCode("newRuns", "newRuns", entry.Question, entry.StopChance, ...
+                        entry.Kinds)]; %#ok<AGROW>
                 end
                 text = "allPlan = patworks.doe.addRuns(" + plan + ", newRuns, Type=" + quoted(entry.Type);
                 plan = "allPlan";
@@ -2802,13 +2871,25 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if ~entry.Randomize
                     text = text + ", Randomize=false";
                 end
-                if k == 1 && ~isempty(obj.Constraint) && ~D.ConstraintFromPlan
+                keeps = obj.keepsCondition(entry);
+                if ~keeps
+                    text = text + ", ConstraintFcn=@(t) true(height(t), 1)";
+                elseif k == 1 && ~isempty(obj.Constraint) && ~D.ConstraintFromPlan
                     text = text + ", ConstraintFcn=" + names.Constraint;
                 end
                 if entry.Note ~= ""
                     text = text + ", ..." + newline + "    Note=" + quoted(oneLine(entry.Note));
                 end
                 lines(end+1) = text + ");"; %#ok<AGROW>
+                if ~keeps
+                    lines = [lines, "% They were planned under another condition than the one of now", ...
+                        "allPlan.Region.ConstraintFcn = " + names.Constraint + ";", ...
+                        "allPlan.Diagnostics = patworks.doe.diagnostics(allPlan);"]; %#ok<AGROW>
+                    if obj.dataOf(obj.State).Plan.Provenance.Family == "given"
+                        lines(end+1) = "allPlan.Provenance.ConstraintFunction = string(func2str(" + ...
+                            names.Constraint + "));"; %#ok<AGROW>
+                    end
+                end
                 if ~isempty(entry.Predicted)
                     lines = [lines, "allPlan.History(end).Predicted = " + plainCode(entry.Predicted) + ";", ...
                         "allPlan.History(end).Covariance = " + plainCode(entry.Covariance) + ";"]; %#ok<AGROW>
@@ -2851,6 +2932,14 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 record.Plan = "allPlan";
                 record.Runs = "allPlan." + D.RunsField;
             end
+            if obj.replacesCondition()
+                if record.Plan ~= "allPlan"
+                    lines(end+1) = "allPlan = " + names.Plan + ";";
+                end
+                lines(end+1) = "allPlan.Region.ConstraintFcn = " + names.Constraint + ";";
+                record.Plan = "allPlan";
+                record.Runs = "allPlan." + D.RunsField;
+            end
             if ~D.IsSheet
                 record.Results = "oldResults";
                 lines(end+1) = "oldResults = " + obj.resultsCode(names, record.Plan + ".RunIDs") + ";";
@@ -2879,9 +2968,28 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
         end
 
         function lines = nextCode(obj, names, record)
-            % The call of suggestRuns whose answer the page Next runs shows.
+            % The call of suggestRuns whose answer the page Next runs shows. When
+            % results were read since, or the condition is another one, no
+            % call gives this answer: then the runs are written out, with what
+            % addRuns takes of the answer.
             next = obj.State.Next;
             ask = next.Ask;
+            answer = obj.answerOf(obj.State);
+            if ask.Runs ~= roundsKey(obj.State) || ask.Condition ~= obj.conditionStamp()
+                lines = ["", "% The runs of the page Next runs. They were suggested before the last results", ...
+                    "% were read; suggestRuns can give others now."];
+                if ask.Runs == roundsKey(obj.State)
+                    lines(2:3) = ["% The runs of the page Next runs. They were suggested in a window that may have", ...
+                        "% had another condition on the settings; suggestRuns can give others now."];
+                end
+                if height(next.Settings) == 0
+                    lines(end+1) = "next = [];   % there was no run to make";
+                else
+                    lines = [lines, suggestionCode("next", columnsCode(next.Settings), answer.Question, ...
+                        answer.Stop.Chance, answer.Details.Kind)];
+                end
+                return
+            end
             text = "next = patworks.doe.suggestRuns(" + record.Plan + ", " + record.Results + ", Goals=" + ...
                 stringCode(ask.Goals) + ", ..." + newline + "    Limits=" + numericCode(ask.Limits);
             if any(ask.Goals == "target")
@@ -2900,7 +3008,6 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 text = text + ", ConstraintFcn=" + names.Constraint;
             end
             lines = ["", "% Which runs to make next (this can take a minute)", text + ");"];
-            answer = obj.answerOf(obj.State);
             for k = 1:height(next.Settings)
                 if ~isequaln(next.Settings(k, :), answer.Settings(k, :))
                     lines(end+1) = "next.Settings(" + k + ", :) = " + tableCode(next.Settings(k, :)) + ...
@@ -3640,8 +3747,10 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function layoutSidebar(obj)
             % The rows shown first, in order, each at its height, then the
-            % row that takes the rest of the height; the hidden rows after
-            % it, at height 0 and not visible (as in the Validation window).
+            % row that takes the rest of the height, then one row of height 0
+            % that holds everything hidden (as in the Experiment window). A
+            % row of height 0 still takes its row spacing: one row per hidden
+            % control would make the pages scroll in a small window.
             shown = obj.sidebarShown();
             side = obj.Layout.Sidebar;
             count = numel(obj.Side);
@@ -3653,12 +3762,17 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             order = [find(on), find(~on)];
             visibleCount = nnz(on);
-            heights = [{obj.Side(on).Height}, {'1x'}, repmat({0}, 1, count - visibleCount)];
+            heights = [{obj.Side(on).Height}, {'1x'}, {0}];
             if ~isequal(side.RowHeight, heights)
-                side.RowHeight = heights;
+                % Rows go only after the controls in them have moved.
+                spare = max(0, numel(side.RowHeight) - numel(heights));
+                side.RowHeight = [heights, repmat({0}, 1, spare)];
             end
             for r = 1:count
-                place = r + (r > visibleCount);
+                place = r;
+                if r > visibleCount
+                    place = visibleCount + 2;
+                end
                 handle = obj.Side(order(r)).Handle;
                 if handle.Layout.Row ~= place
                     handle.Layout.Row = place;
@@ -3667,6 +3781,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if handle.Visible ~= visible
                     handle.Visible = visible;
                 end
+            end
+            if numel(side.RowHeight) ~= numel(heights)
+                side.RowHeight = heights;
             end
         end
 
@@ -3931,26 +4048,29 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function text = knownRuns(obj, confirm)
             % The runs of a round with the settings and results of CONFIRM, ""
-            % without: the sheet of runs that were added was read again. One
-            % value alone can be equal by chance.
+            % without: the sheet of runs that were added was read again, here
+            % or in a window opened with the plan that has them. One value
+            % alone can be equal by chance.
             text = "";
             [made, values] = confirmedRuns(confirm);
             if nnz(~isnan(values)) < 2
                 return
             end
             D = obj.dataOf(obj.State);
-            last = D.NumGiven;
+            if ~isfield(D.Plan, 'RoundNumber')
+                return
+            end
             has = ~isnan(values);
-            for k = 1:numel(obj.State.Rounds)
-                entry = obj.State.Rounds(k);
-                first = last + 1;
-                last = last + height(entry.Settings);
-                if isequal(~isnan(entry.Values), has) && ...
-                        all(abs(entry.Values(has) - values(has)) <= 1e-9*max(1, abs(values(has)))) && ...
-                        sameSettings(obj.Schema, entry.Made, made)
-                    text = D.RunIDs(first);
-                    if last > first
-                        text = text + " to " + D.RunIDs(last);
+            numbers = unique(D.Plan.RoundNumber);
+            for number = reshape(numbers(2:end), 1, [])          % the first round is the plan itself
+                rows = find(D.Plan.RoundNumber == number);
+                known = D.FullY(rows, :);
+                if isequal(~isnan(known), has) && ...
+                        all(abs(known(has) - values(has)) <= 1e-9*max(1, abs(values(has)))) && ...
+                        sameSettings(obj.Schema, D.Runs(rows, :), made)
+                    text = D.RunIDs(rows(1));
+                    if numel(rows) > 1
+                        text = text + " to " + D.RunIDs(rows(end));
                     end
                     return
                 end
@@ -4168,7 +4288,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             obj.requireIdle();
         end
 
-        function ask = askOf(~, state, numRuns)
+        function ask = askOf(obj, state, numRuns)
             % What suggestRuns is asked for STATE. The gain is given for every
             % response with a goal, or for none.
             hasGoal = isGoal(state.Goals);
@@ -4179,11 +4299,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             end
             ask = struct('NumRuns', numRuns, 'Goals', state.Goals, 'Limits', state.Limits, ...
                 'Targets', state.Targets, 'Importance', state.Importance, 'Worth', worth, ...
-                'Runs', roundsKey(state));
+                'Runs', roundsKey(state), 'Condition', obj.conditionStamp());
         end
 
         function tf = isStale(obj, state)
-            % Were the suggested runs computed for other goals, gains or data?
+            % Were the suggested runs computed for other goals, gains, data or
+            % another condition?
             tf = ~isempty(state.Next) && ~isequaln(obj.askOf(state, state.Next.Ask.NumRuns), state.Next.Ask);
         end
 
@@ -4357,8 +4478,7 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 entry.Block = lastBlock(plan);
             end
             answer.Settings = next.Settings;               % as they are now, perhaps changed
-            args = obj.roundArguments(entry, isempty(state.Rounds));
-            plan = patworks.doe.addRuns(plan, answer, args{:});
+            plan = obj.withRound(plan, answer, entry, isempty(state.Rounds));
             plan.MadeRuns(end-height(next.Made)+1:end, :) = next.Made;
         end
 
@@ -4434,6 +4554,23 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
                 note = note + ", a run the window was opened with. Open it again with this result.";
             end
+        end
+
+        function [ids, isWaiting] = lateRuns(obj, state)
+            % The run IDs of the runs added here that still miss a result,
+            % while there are no suggested runs: their sheet can be written.
+            % ISWAITING: which of them have no result at all.
+            ids = strings(0, 1);
+            isWaiting = false(0, 1);
+            if nextRows(state) > 0 || isempty(state.Rounds)
+                return
+            end
+            plan = obj.recordOf(state);
+            values = vertcat(state.Rounds.Values);
+            isLate = any(isnan(values), 2) & vertcat(state.Rounds.States) == "";
+            added = plan.RunIDs(obj.Given.NumGiven+1:end);
+            ids = added(isLate);
+            isWaiting = all(isnan(values(isLate, :)), 2);
         end
 
         function confirm = confirmAt(obj, state, setting, values)
@@ -4531,7 +4668,12 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 end
                 set(button, 'Text', words, 'Enable', onOff(reason == ""), 'Tooltip', tip);
             end
-            obj.UI.SaveNext.Enable = onOff(count > 0);
+            isLate = ~isempty(obj.lateRuns(state));
+            tip = "Write a CSV file with one row per suggested run";
+            if isLate
+                tip = "Write a CSV file with the added runs that still miss a result";
+            end
+            set(obj.UI.SaveNext, 'Enable', onOff(count > 0 || isLate), 'Tooltip', tip);
             obj.UI.ReadNext.Enable = onOff(count > 0 || ~isempty(state.Rounds));
             obj.UI.NextDay.Enable = onOff(count > 0);
             obj.UI.DropNext.Enable = onOff(count > 0);
@@ -4667,11 +4809,20 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                     "takes from a few seconds to a minute. Stop ends it.";
             elseif obj.isStale(state)
                 kind = "warning";
-                headline = "Goals, gain or data have changed since these runs were suggested. Suggest again, or " + ...
-                    "make them anyway.";
-                if nextRows(state) == 0
-                    headline = "Goals, gain or data have changed since this answer. Suggest again.";
+                what = "Goals, gain or data have changed";
+                if state.Next.Ask.Condition ~= obj.conditionStamp()
+                    what = "The condition on the settings may have changed";
                 end
+                headline = what + " since these runs were suggested. Suggest again, or make them anyway.";
+                if nextRows(state) == 0
+                    headline = what + " since this answer. Suggest again.";
+                end
+            end
+            [ids, isWaiting] = obj.lateRuns(state);
+            if any(isWaiting)
+                parts = [advice, "Save sheet writes a sheet of the waiting runs (" + ...
+                    strjoin(ids(isWaiting).', ", ") + "); Read results takes the filled one."];
+                advice = strjoin(parts(parts ~= ""), string(newline) + newline);
             end
         end
 
@@ -4790,13 +4941,19 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
 
         function saveNextFromDialog(obj)
             obj.requireDialog("Save sheet...", "saveNextSheet(app, file)");
-            obj.nextRun(1);
-            plan = obj.recordOf(obj.State);
-            number = 2;
-            if isfield(plan, 'RoundNumber')
-                number = max(plan.RoundNumber) + 1;
+            name = "waiting-runs.csv";
+            words = 'Save the sheet of the runs without a result';
+            if isempty(obj.lateRuns(obj.State))
+                obj.nextRun(1);
+                plan = obj.recordOf(obj.State);
+                number = 2;
+                if isfield(plan, 'RoundNumber')
+                    number = max(plan.RoundNumber) + 1;
+                end
+                name = "round" + number + ".csv";
+                words = 'Save the sheet of the suggested runs';
             end
-            [file, folder] = uiputfile('*.csv', 'Save the sheet of the suggested runs', "round" + number + ".csv");
+            [file, folder] = uiputfile('*.csv', words, name);
             if ~isequal(file, 0)
                 obj.saveNextSheet(fullfile(folder, file), Overwrite=true, ...      % the dialog asked
                     AnotherDay=logical(obj.UI.NextDay.Value));
@@ -6104,6 +6261,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 k = find(answer.Question.ResponseNames == name, 1);
                 if isempty(k)
                     text = name + " has no goal and no limit";
+                    if state.Goals(r) ~= "none"
+                        text = name + " had no goal when these runs were suggested";
+                    end
                 elseif isempty(answer.Model) || height(answer.Best.Setting) == 0
                     text = "Too few results for a smooth model";
                     k = [];
@@ -6245,28 +6405,32 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 return
             end
             obj.Drawn.Progress = key;
-            [plan, results] = obj.recordOf(state);
+            % A table of runs needs no plan here: not every one can become one.
             D = obj.dataOf(state);
-            y = results{:, 2:end};
+            y = D.FullY;
             total = height(D.Runs);
             rounds = ones(total, 1);
-            if isfield(plan, 'RoundNumber')
-                rounds = plan.RoundNumber;
+            position = (1:total).';
+            if isfield(D.Plan, 'RoundNumber')
+                rounds = D.Plan.RoundNumber;
             end
-            position = zeros(total, 1);
-            position(plan.RunOrder) = 1:total;
+            if isfield(D.Plan, 'RunOrder') && numel(D.Plan.RunOrder) == total
+                position(D.Plan.RunOrder) = 1:total;
+            end
             [~, order] = sortrows([rounds, position]);
             [isMet, best] = deal(true(total, 1), zeros(total, 1));
             hasGoals = any(state.Goals ~= "none");
             if hasGoals
                 goals = patworks.doe.internal.goalSettings(struct('Goals', state.Goals, 'Limits', state.Limits, ...
                     'Targets', state.Targets, 'Importance', state.Importance), numel(state.Goals));
-                progress = patworks.doe.internal.runProgress(plan.RunIDs, rounds, position, y, goals);
-                [~, rows] = ismember(progress.RunID, plan.RunIDs);
+                progress = patworks.doe.internal.runProgress(D.RunIDs, rounds, position, y, goals);
+                [~, rows] = ismember(progress.RunID, D.RunIDs);
                 isMet(rows) = progress.LimitsMet;
                 order = rows;                                % only runs with a result of a goal
                 best = bestRows(progress.BestSoFar, rows);
             end
+            isBroken = any(y < state.Limits(:, 1).' | y > state.Limits(:, 2).', 2);
+            isOpen = any(~isMet(order) & ~isBroken(order));     % a response with a limit was not measured
             values = y(order, r);
             isMet = isMet(order);
             count = numel(order);
@@ -6290,6 +6454,9 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
             if limited
                 handles = [g.Met, g.Missed];
                 labels = ["Run, limits met", "Run, a limit missed"];
+                if isOpen
+                    labels(2) = "Run, a limit missed or not measured";
+                end
             end
             info = "Set a goal to see the best run";
             [stepX, stepY] = deal(NaN);
@@ -6305,16 +6472,13 @@ classdef ResponseSurface < patworks.app.internal.AppWindow
                 if ~isnan(bestValues(end))
                     info = info + ", " + obj.withUnit(bestValues(end), r);
                 end
-                info = info + " · A single high result can be luck";
-                if all(state.Goals(isGoal(state.Goals)) == "minimize") && any(isGoal(state.Goals))
-                    info = replace(info, "single high", "single low");
-                end
+                info = info + " · A single good result can be luck";
             elseif hasGoals
                 info = "No run has met every limit yet";
             end
             set(g.Best, 'XData', stepX, 'YData', stepY);
 
-            [barX, barY] = expectedBars(plan, order, obj.ResponseNames(r));
+            [barX, barY] = expectedBars(D.Plan, order, obj.ResponseNames(r));
             set(g.Expected, 'XData', orNaN(barX), 'YData', orNaN(barY));
             if ~isempty(barX)
                 handles(end+1) = g.Expected;
@@ -6806,6 +6970,15 @@ function runs = suggestionOf(entry)
     end
 end
 
+function lines = suggestionCode(name, settings, question, chance, kinds)
+    % The lines that make NAME, as suggestionOf makes it, from the code SETTINGS.
+    lines = name + " = struct('Settings', " + settings + ", 'Question', " + plainCode(question) + ...
+        ", ..." + newline + "    'Stop', struct('Chance', " + numberCode(chance) + "));";
+    if any(kinds == "spread")
+        lines(end+1) = name + ".Details = " + columnsCode(table(kinds, VariableNames="Kind")) + ";";
+    end
+end
+
 function results = roundResults(schema, rounds, ids, names)
     % The added runs as a sheet for joinResults: RunID, the settings where
     % they are not all as planned, the State where one is known, the results.
@@ -6849,7 +7022,7 @@ end
 function key = askKey(ask)
     % Names what suggestRuns was asked, with the runs it knew.
     key = char(strjoin([ask.Runs, strjoin(ask.Goals, ","), numberKey(ask.Limits), numberKey(ask.Targets), ...
-        numberKey(ask.Importance), numberKey(ask.Worth), string(ask.NumRuns)], "|"));
+        numberKey(ask.Importance), numberKey(ask.Worth), string(ask.NumRuns), ask.Condition], "|"));
 end
 
 function key = smoothKey(rounds, names)
@@ -8007,6 +8180,18 @@ function [text, held] = handleParts(handle)
     info = functions(handle);
     if isfield(info, 'workspace') && ~isempty(info.workspace) && isstruct(info.workspace{1})
         held = info.workspace{1};
+    end
+end
+
+function [parts, isKnown] = conditionParts(constraint)
+    % The text of a condition and the values it holds, {} without one. ISKNOWN
+    % is false when a value cannot be compared with that of another session.
+    parts = {};
+    isKnown = true;
+    if ~isempty(constraint)
+        [text, held] = handleParts(constraint);
+        isKnown = all(cellfun(@isPlain, struct2cell(held)));
+        parts = {text, orderfields(held)};
     end
 end
 

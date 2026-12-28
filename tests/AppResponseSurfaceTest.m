@@ -880,6 +880,11 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             limited = open(results, ConstraintFcn=@(runs) runs.Temperature <= 78);
             testCase.verifyEqual(limited.Restored, "state", 'Another condition keeps the added runs.');
             testCase.verifyEqual(limited.result().Results, r.Results);
+            % Nor does one that the added runs and the setting in force do not keep.
+            limited = open(results, ConstraintFcn=@(runs) runs.Temperature <= 55);
+            testCase.verifyEqual(limited.Restored, "state");
+            testCase.verifyEqual(limited.result().Results, r.Results);
+            testCase.verifyLessThanOrEqual(limited.Setting.Temperature, 55);
         end
 
         function addedRunsCountAtTheSettingUsed(testCase)
@@ -927,6 +932,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(again.result().Models, r.Models);
             testCase.verifyEqual(runScript(again.generateCode(), plan=r.Plan, results=r.Results), ...
                 decisions(again.result()));
+            again.readConfirmation(file);
+            testCase.verifySubstring(string(control(again, 'Verdict').Text), ...
+                "in the data already (RUN-000015 to RUN-000017)", 'Also when the runs came with the plan.');
 
             % Just outside a bound: in the plan, not in these models. Far
             % outside it is refused, and nothing changes.
@@ -1070,6 +1078,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app.setConfirmation([2.5; 2.6]);
             app.showPage("confirm");
             testCase.verifySubstring(string(control(app, 'AddConfirmation').Tooltip), "a factor is called State");
+            app.showPage("next");
+            testCase.verifySubstring(string(control(app, 'NextHeadline').Text), "a factor is called State");
+            testCase.verifyEqual(control(app, 'ProgressMet').YData, [1 2 3 4.5 2.4], 'The progress needs no plan.');
 
             % A sheet of runs without a plan cannot say which runs to use.
             [schema, runs] = twoFactors([-1 -1; 1 -1; -1 1; 1 1; 0 0]);
@@ -1092,6 +1103,7 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyNumElements(control(app, 'ProgressMet').XData, 9, 'The progress needs no model.');
             best = control(app, 'ProgressBest').YData;
             testCase.verifyEqual(best(end), max(results.Yield));
+            testCase.verifySubstring(app.Headers.Progress.Info, "A single good result can be luck");
             testCase.verifyEmpty(control(app, 'NextTable').Data);
 
             % Stop leaves everything as it was, and no other change is possible.
@@ -1216,12 +1228,34 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifySubstring(string(headline.Text), "The runs are in the data");
             testCase.verifyEqual(app.Counters.Suggestions, 1, 'Nothing is asked by itself.');
 
-            % A result that comes later, from the same sheet.
-            filled.Yield(filled.RunID == "RUN-000011") = 62.5;
-            writetable(filled, file);
-            app.readNextResults(file);
+            % A result that comes later: the sheet of the waiting run can be
+            % written again. The runs suggested before it came are not those
+            % that the function suggests with it, and the script says so.
+            testCase.verifyEqual(string(control(app, 'SaveNextSheet').Enable), "on");
+            testCase.verifySubstring(strjoin(string(control(app, 'Advice').Value), " "), ...
+                "a sheet of the waiting runs (RUN-000011)");
+            late = string(fullfile(folder, 'waiting.csv'));
+            app.saveNextSheet(late);
+            waiting = readtable(late, TextType="string");
+            testCase.verifyEqual(waiting.RunID, "RUN-000011");
+            testCase.verifyEqual(waiting.Temperature, 51.5);
+            [waiting.State, waiting.Note] = deal("");
+            waiting.Yield = 62.5;
+            writetable(waiting, late);
+            app.suggestRuns(1);
+            open = app.result().Next;
+            app.readNextResults(late);
+            testCase.verifySubstring(string(headline.Text), "data have changed since these runs were suggested");
+            [~, allPlan, ~, next] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(next.Settings, open.Settings);
+            grown = patworks.doe.addRuns(allPlan, next);
+            testCase.verifyEqual(grown.History(end).Question, open.Question);
+            testCase.verifyEqual(grown.History(end).StopChance, open.Stop.Chance);
+            app.dropRuns();
             r = app.result();
             testCase.verifyEqual(r.Results.Yield(10:12), [66.4; 62.5; NaN]);
+            testCase.verifyEqual(string(control(app, 'SaveNextSheet').Enable), "off");
+            testCase.verifyError(@() app.saveNextSheet(late, Overwrite=true), 'patworks:app:NotAvailable');
             [out, allPlan, allResults] = runScript(app.generateCode(), plan=plan, results=results);
             testCase.verifyEqual(out, decisions(r));
             testCase.verifyEqual(allPlan, r.Plan);
@@ -1231,8 +1265,9 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyError(@() app.readNextResults(file), 'patworks:app:ResponseValues');
 
             % Back to the typed results, saved, and opened again.
-            app.undo();
-            app.undo();
+            for k = 1:4
+                app.undo();
+            end
             again = app.result();
             testCase.verifyEqual(again.Next, before.Next);
             testCase.verifyFalse(holdsFunction(again.Restore));
@@ -1249,9 +1284,13 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
         end
 
         function adviceToStopAndConfirm(testCase)
-            % Two rounds in a row with a gain that nothing can reach.
+            % Two rounds in a row with a gain that nothing can reach. The
+            % condition of the window stands in place of that of the plan in
+            % both, or they would not be the same question.
             [plan, results] = evenYield();
-            app = testCase.launch(plan, results, Goals="maximize", Model="linear", ResponseUnits="%");
+            plan.Region.ConstraintFcn = @(t) t.pH <= 9;
+            app = testCase.launch(plan, results, Goals="maximize", Model="linear", ResponseUnits="%", ...
+                ConstraintFcn=@(t) t.Temperature <= 90);
             app.showPage("next");
             testCase.verifyNotEmpty(char(control(app, 'WorthRun').Placeholder), 'The scatter of one run.');
             testCase.change(app, 'WorthRun', '40');
@@ -1259,11 +1298,15 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             app.suggestRuns(1);
             next = app.result().Next;
             testCase.verifyTrue(next.Stop.GainIsGiven);
+            testCase.verifyEqual(next.Question.Condition, "@(t)t.Temperature<=90");
+            [~, ~, ~, again] = runScript(app.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(again.Question, next.Question);
             app.setNextResults(round(next.Predicted, 1));
             app.addRuns();
             app.suggestRuns(1);
             next = app.result().Next;
             testCase.assertEqual(next.Status, "stop", next.Advice);
+            testCase.verifyEqual(next.Question.Condition, "@(t)t.Temperature<=90");
             testCase.verifyTrue(startsWith(string(control(app, 'NextHeadline').Text), ...
                 "Stopping is reasonable. Make 3 new runs at Best"), string(control(app, 'NextHeadline').Text));
             testCase.verifyEqual(string(control(app, 'AddNextRuns').Enable), "off");
@@ -1293,6 +1336,52 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
                 struct2table(struct('Temperature', 50, 'pH', 6)), values, ResponseNames="Yield"));
         end
 
+        function suggestedRunsUnderAnotherCondition(testCase)
+            % A plan that lost its condition (1.2.0), whose suggested runs are
+            % opened again with a narrower one: they are not taken as the
+            % answer to it, and can still be added when they were made.
+            [plan, results] = evenYield();
+            plan.Provenance.ConstraintApplied = true;
+            open = @(most, varargin) testCase.launch(plan, results, varargin{:}, Goals="maximize", ...
+                Model="linear", ConstraintFcn=coolerThan(most));
+            app = open(75);
+            app.suggestRuns(1);
+            r = app.result();
+            testCase.assertGreaterThan(r.Next.Settings.Temperature, 40);
+            testCase.verifyClass(r.Next.ConstraintFcn, 'function_handle');
+            same = open(75, 'Restore', r.Restore);
+            testCase.verifyFalse(contains(string(control(same, 'NextHeadline').Text), "may have changed"));
+
+            other = open(40, 'Restore', r.Restore);
+            testCase.verifyEqual(other.Restored, "state");
+            testCase.verifySubstring(string(control(other, 'NextHeadline').Text), ...
+                "The condition on the settings may have changed");
+            testCase.verifyEqual(string(control(other, 'ConfirmBest').Enable), "off");
+            testCase.verifyEmpty(other.result().Next.ConstraintFcn);
+            other.suggestRuns(1);
+            testCase.verifyEqual(other.Counters.Suggestions, 1, 'Asked again, not taken from the session.');
+            testCase.verifyLessThanOrEqual(other.result().Next.Settings.Temperature, 40);
+            other.undo();
+            [~, ~, ~, next] = runScript(other.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(next.Settings, r.Next.Settings);
+
+            other.setNextResults(66.1);
+            other.addRuns();
+            added = other.result();
+            testCase.verifyEqual(added.Results.Yield(10), 66.1);
+            testCase.verifyEqual(added.Plan.PhysicalRuns(10, :), r.Next.Settings);
+            condition = added.Plan.Region.ConstraintFcn;
+            testCase.verifyEqual(condition(table([39; 41], VariableNames="Temperature")), [true; false]);
+            [out, allPlan, allResults] = runScript(other.generateCode(), plan=plan, results=results);
+            testCase.verifyEqual(out, decisions(added));
+            testCase.verifyEqual(allResults, added.Results);
+            allPlan.Region.ConstraintFcn = condition;              % the same text, another function handle
+            testCase.verifyEqual(allPlan, added.Plan);
+            again = open(75, 'Restore', added.Restore);
+            testCase.verifyEqual(again.Restored, "state");
+            testCase.verifyEqual(again.result().Results, added.Results);
+        end
+
         function nextRunsOfTwoResponsesAndLabels(testCase)
             % A category, a condition, a response without a goal, and a round
             % with a limit, which has no gap run.
@@ -1317,6 +1406,11 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(max(band.Vertices(unique(band.Faces), 1)), 70, 'Only what can be run.');
             app.selectResponse("Cost");
             testCase.verifySubstring(string(shown(app, 'CurvePrompt').String), "Cost has no goal and no limit");
+            app.setGoal("Cost", Goal="minimize", Limits=[-Inf 7]);
+            testCase.verifySubstring(string(shown(app, 'CurvePrompt').String), "Cost had no goal when");
+            testCase.verifyTrue(any(string(app.Graphics.Progress.Legend.String) == ...
+                "Run, a limit missed or not measured"), 'Runs 3 and 11 have a cost and no yield.');
+            app.undo();
             app.selectResponse("Yield");
             app.setNextResults([64.1 6.3]);
             app.addRuns();
@@ -1363,6 +1457,16 @@ classdef AppResponseSurfaceTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(control(app, 'SuggestRuns').Enable), "off");
             testCase.verifyError(@() app.suggestRuns(), 'patworks:app:NotAvailable');
             testCase.verifyNumElements(control(app, 'ProgressMet').XData, 32);
+
+            % What is hidden takes one row of the side bar, not one row (and
+            % its spacing) each: the pages would scroll in a small window.
+            for page = ["goals" "model" "confirm" "next"]
+                app.showPage(page);
+                side = control(app, 'Summary').Parent;
+                isShown = arrayfun(@(k) string(side.Children(k).Visible) == "on", 1:numel(side.Children));
+                testCase.verifyNumElements(side.RowHeight, nnz(isShown) + 2, page);
+                testCase.verifyEqual(side.RowHeight{end}, 0);
+            end
         end
 
         function sliceIsFast(testCase)
@@ -1606,6 +1710,10 @@ function [plan, results] = evenYield()
     plan = patworks.doe.addRuns(schema, runs, Randomize=false);
     y = 60 + 8*a(:) - 3*b(:) - 3*a(:).^2 + 0.3*sin(3*(1:9).');
     results = table(plan.RunIDs, round(y, 2), VariableNames=["RunID" "Yield"]);
+end
+
+function allowed = coolerThan(most)
+    allowed = @(t) t.Temperature <= most;
 end
 
 function stopAndTry(testCase, app)
