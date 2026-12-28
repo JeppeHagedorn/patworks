@@ -768,7 +768,7 @@ function texts = reasonsOf(found, goals, names, units, predicted, lower, upper)
     for j = 1:numel(texts)
         switch found.Kind(j)
             case "repeat"
-                texts(j) = "Repeats a run: rounding, declared levels or held factors leave nothing better.";
+                texts(j) = "Repeats a run: no other setting promises more.";
             case "refine"
                 texts(j) = "Close to Best; differs most in " + found.Farthest(j) + ".";
             otherwise

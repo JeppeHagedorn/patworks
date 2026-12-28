@@ -45,9 +45,10 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %   from the four runs that expectedScore likes best. In 44 simulated searches
     %   with 2 to 6 factors 400 rounds instead of 45, or more starts, found a
     %   score that was better by at most 0.03 %.
-    %   With a repeated setting the score is practically zero, so a repeat is
-    %   proposed only when rounding, declared levels or held factors leave
-    %   nothing better.
+    %   With a repeated setting the score is practically zero. If rounding leads
+    %   back to a run, the search is made once more among the settings that are at
+    %   least one step away from every run. So a repeat is proposed only when no
+    %   other setting promises more.
     %
     %   Errors: patworks:doe:NoFeasibleRuns when nothing is allowed.
     %   patworks:doe:SearchStopped, patworks:doe:ProgressFcn, see reportStep.
@@ -101,19 +102,21 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
             report = @(info) options.ProgressFcn(struct('Phase', "search", 'Run', j, ...
                 'NumRuns', numRuns, 'Step', info.Round));
         end
-        result = patworks.doe.internal.directSearch(space.Schema, objective, points, ...
-            ConstraintFcn=space.Constraint, NumStarts=options.NumStarts, ...
-            MaxRounds=options.MaxRounds, ProgressFcn=report);
-        numEvaluated = numEvaluated + result.NumEvaluated;
-        chosen = result.Coded;
-        setting = result.Setting;
+        search = @(score) bestRounded(space, score, points, options, report);
+        [chosen, setting, number] = search(objective);
+        numEvaluated = numEvaluated + number;
         if ~isempty(options.Step)
-            [rounded, code, numTried] = patworks.doe.internal.roundSetting(space.Schema, ...
-                chosen, options.Step, objective, space.Constraint);
-            numEvaluated = numEvaluated + numTried;
-            if ~isempty(rounded)
-                setting = rounded;
-                chosen = code;
+            % The best setting can lie so close to a run that it is rounded to it.
+            % Then the best one that is at least a step away from every run may win.
+            isTaken = @(codes) withinOneStep(space, options.Step, codes, runs);
+            elsewhere = @(codes) scoreUnless(isTaken(codes), objective(codes));
+            if isTaken(chosen) && any(elsewhere(points) > -Inf)
+                [other, otherSetting, number] = search(elsewhere);
+                numEvaluated = numEvaluated + number;
+                if objective(other) > objective(chosen)
+                    chosen = other;
+                    setting = otherSetting;
+                end
             end
         end
         coded(j, :) = space.toCoded(chosen);
@@ -139,6 +142,44 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
         'Score', score, 'LimitChance', ...
         patworks.doe.internal.limitChance(fits, goals, unit, labels, false), ...
         'Kind', kind, 'Farthest', farthest, 'NumEvaluated', numEvaluated);
+end
+
+function [chosen, setting, numEvaluated] = bestRounded(space, objective, points, options, report)
+    % The best setting that directSearch finds, rounded if there are steps. CHOSEN
+    % is in the coding of SPACE.Schema.
+    result = patworks.doe.internal.directSearch(space.Schema, objective, points, ...
+        ConstraintFcn=space.Constraint, NumStarts=options.NumStarts, ...
+        MaxRounds=options.MaxRounds, ProgressFcn=report);
+    chosen = result.Coded;
+    setting = result.Setting;
+    numEvaluated = result.NumEvaluated;
+    if isempty(options.Step), return; end
+    [rounded, code, numTried] = patworks.doe.internal.roundSetting(space.Schema, ...
+        chosen, options.Step, objective, space.Constraint);
+    numEvaluated = numEvaluated + numTried;
+    if ~isempty(rounded)
+        setting = rounded;
+        chosen = code;
+    end
+end
+
+function near = withinOneStep(space, step, codes, runs)
+    % Settings that differ from a run by less than one step in every factor.
+    schema = space.Factors;
+    width = 0.5*ones(1, numel(step));                % another label is another setting
+    isNumber = schema.Types == "continuous";
+    width(isNumber) = 2*step(isNumber)./diff(schema.Bounds(isNumber, :), 1, 2).';
+    width(schema.Types == "mixture") = step(schema.Types == "mixture");
+    width(isNumber & ~space.IsFree) = 1e-5;          % held, or on declared levels
+    values = space.toCoded(codes);
+    near = false(size(codes, 1), 1);
+    for k = 1:size(runs, 1)
+        near = near | all(abs(values - runs(k, :)) < width - 1e-9, 2);
+    end
+end
+
+function score = scoreUnless(isOut, score)
+    score(isOut) = -Inf;
 end
 
 function runs = distinct(runs)
