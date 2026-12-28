@@ -42,13 +42,15 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %
     %   Method: noisy expected improvement (prepareImprovement), made largest by
     %   directSearch. It starts from 1000 settings spread over the region and
-    %   from the four runs that expectedScore likes best. In 44 simulated searches
-    %   with 2 to 6 factors 400 rounds instead of 45, or more starts, found a
-    %   score that was better by at most 0.03 %.
-    %   With a repeated setting the score is practically zero. If rounding leads
-    %   back to a run, the search is made once more among the settings that are at
-    %   least one step away from every run. So a repeat is proposed only when no
-    %   other setting promises more.
+    %   from the four runs that expectedScore likes best. In 16 simulated searches
+    %   with 2 to 5 factors and a limit or two goals, 400 rounds instead of 45
+    %   raised the expected improvement by at most 0.05 %. Rounding costs more,
+    %   above all for a target, which only a narrow band of settings reaches.
+    %   A repeat promises an improvement of zero. If rounding leads back to a run,
+    %   the search is made once more among the settings that are at least one step
+    %   away from every run. So a repeat is proposed only when nothing else is
+    %   allowed, or when no other setting promises more than about a millionth of
+    %   the standard deviation of the results.
     %
     %   Errors: patworks:doe:NoFeasibleRuns when nothing is allowed.
     %   patworks:doe:SearchStopped, patworks:doe:ProgressFcn, see reportStep.

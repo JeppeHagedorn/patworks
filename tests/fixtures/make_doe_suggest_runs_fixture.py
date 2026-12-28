@@ -13,7 +13,7 @@ Cases            runs with results, parameter sets with weights, "At" = all runs
                  also show that the results say nothing more once the true values at the runs are known.
   LogGain        log of sum_t w_t s h((m_t - best_t)/s), for a maximum and a minimum
   Scores         goals with two responses: the drawn values m + s z with the stored normal numbers, the score u
-                 of every draw, and log mean of softplus(d) + 0.05/(1 + d^2), d = (u - best u at the runs)/0.01;
+                 of every draw, and log mean of softplus(d) + 0.05/(1 + d^2), d = (u - best u at the runs)/1e-6;
                  Gain: mean of the improvement without smoothing, in the unit of the goal
 Chance           several limits: product over the responses of the weighted chance per set, true mean and one new run
 Range            d'inv(C)d and its chi-square tail for two rounds and two responses
@@ -175,7 +175,7 @@ for name in ("blocks", "category"):
                            Normals=number(np.column_stack(normals)))
     for key, (u, unit_of_gain, cut) in rows.items():
         best, each = u(drawn).max(1), u([a for a in at_new])
-        d = (each - best) / 0.01
+        d = (each - best) / 1e-6
         smooth = np.logaddexp(0, d) + 0.05 / (1 + d * d)
         plain = np.maximum(each, 0) - np.maximum(best, 0) if cut else each - best
         record["Goals"][key] = dict(Score=number(np.log(smooth.mean(1))), Gain=number(unit_of_gain * np.maximum(plain, 0).mean(1)), Best=number(best))

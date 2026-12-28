@@ -14,10 +14,13 @@ function [score, gain] = scoreImprovement(task, unit, labels)
     %
     %   Method. One goal without limits: noisyImprovement. Everything else: one
     %   value of every response per draw, scored by scoreOfDraws. An improvement
-    %   d over the best run of the draw, in steps of 0.01, counts as
+    %   d over the best run of the draw, in steps of 1e-6, counts as
     %       log(1 + exp(d)) + 0.05/(1 + d^2)
     %   which is close to d for a real improvement and still has a slope far
-    %   below it, where the plain value is zero in all draws.
+    %   below it, where the plain value is zero in all draws. The step has to be
+    %   this small: a setting that has been run gets d = 0 and so the value 0.74
+    %   without any improvement. With steps of 0.01 a repeat of the best run beat
+    %   every setting that promised less than 0.007 standard deviations.
     %
     %   Settings are taken 1000 at a time.
     %
@@ -54,7 +57,7 @@ function [score, gain] = scoreImprovement(task, unit, labels)
             values{k} = average + deviation(:, drawn.Column).*task.Normals(:, k).';
         end
         each = patworks.doe.internal.scoreOfDraws(goals, values);
-        step = (each - task.Reference)/0.01;
+        step = (each - task.Reference)/1e-6;
         smooth = max(step, 0) + log1p(exp(-abs(step))) + 0.05./(1 + step.^2);
         score(rows) = log(mean(smooth, 2));
         if nargout < 2, continue; end

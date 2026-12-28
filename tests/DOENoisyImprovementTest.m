@@ -282,6 +282,42 @@ classdef DOENoisyImprovementTest < matlab.unittest.TestCase
                 testCase.verifyEqual(found.NumEvaluated > 1000, true);
             end
         end
+        function noRepeatWhileSomethingElsePromisesMore(testCase)
+            % Late in an experiment: 19 runs that scatter little, the best one made
+            % six times. A repeat gains nothing, other settings still gain a little.
+            schema = testCase.Data.Factors;
+            space = testCase.Data.Space;
+            [first, second] = ndgrid([-0.9 0 0.9]);
+            coded = [first(:), second(:); repmat([0.12 0.04], 6, 1); -0.5 0.5; 0.5 -0.5; 0.2 0.2; 0 -0.1];
+            runs = schema.decode(array2table(coded, VariableNames=schema.Names));
+            y = [90 - 20*(coded(:, 1) - 0.1).^2 - 15*(coded(:, 2) - 0.02).^2 + ...
+                6*coded(:, 1).*coded(:, 2) + 0.03*sin(40*(1:19).'), ...
+                1 + coded(:, 1) + 0.3*coded(:, 2) + 0.004*cos(31*(1:19).')];
+            model = patworks.doe.GaussianProcessModel(schema, runs, y);
+            fits = model.Processes;
+            [first, second] = ndgrid(linspace(0, 1, 101));
+            grid = [first(:), second(:)];
+            step = patworks.doe.internal.roundingStep(schema, []);
+            options = struct('Goals', ["maximize", "limit"], 'Limits', [-Inf Inf; -Inf 2], ...
+                'Targets', [], 'Importance', []);
+            for goal = ["maximize", "target"]
+                if goal == "target"
+                    options.Goals = ["target", "none"];
+                    options.Limits = [];
+                    options.Targets = [90 NaN];
+                end
+                goals = patworks.doe.internal.goalSettings(options, 2);
+                goals = patworks.doe.internal.processGoals(fits, goals, space, model.CodedRuns);
+                found = patworks.doe.internal.searchRuns(fits, goals, space, model.CodedRuns, 1, ...
+                    Best=[0.12 0.04], Step=step);
+                task = patworks.doe.internal.prepareImprovement(fits, goals, ...
+                    (unique(coded, 'rows', 'stable') + 1)/2, zeros(14, 0), 256);
+                [~, gain] = patworks.doe.internal.scoreImprovement(task, grid, zeros(101^2, 0));
+                testCase.verifyNotEqual(found.Kind, "repeat", goal);
+                % Rounding to a hundredth of the range costs a part of the gain.
+                testCase.verifyGreaterThan(found.Gain, 0.5*max(gain), goal);
+            end
+        end
         function severalRunsWithEveryRestriction(testCase)
             % A category held, a factor on its levels, a condition, a failed run
             % where the best next run would be, and rounding.
