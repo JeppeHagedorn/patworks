@@ -683,6 +683,15 @@
       "discoveryScope": "native-companion"
     },
     {
+      "name": "GaussianProcessModel",
+      "matlab": "patworks.doe.GaussianProcessModel",
+      "types": [
+        "regressor"
+      ],
+      "requiredProducts": [],
+      "discoveryScope": "native-companion"
+    },
+    {
       "name": "GradientBoosting",
       "matlab": "patworks.classification.GradientBoosting",
       "types": [

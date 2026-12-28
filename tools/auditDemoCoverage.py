@@ -44,6 +44,7 @@ NATIVE_COMPANION_TYPES = {
     "patworks.decomposition.SparsePCA": ["transformer"],
     "patworks.decomposition.TSNE": ["transformer"],
     "patworks.decomposition.UMAP": ["transformer"],
+    "patworks.doe.GaussianProcessModel": ["regressor"],
     "patworks.doe.ResponseSurfaceModel": ["regressor"],
     "patworks.featureSelection.CARSSelector": ["transformer", "selector"],
     "patworks.featureSelection.CovSelSelector": ["transformer", "selector"],

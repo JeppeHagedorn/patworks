@@ -800,18 +800,26 @@
       {"name": "TargetPower", "kind": "namevalue", "type": ["numeric", "scalar"]}
     ]
   },
+  "patworks.doe.planRunSheet": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
+      {"name": "Rounds", "kind": "namevalue", "type": [["choices={'all','last'}"], ["numeric", "vector"]]}
+    ]
+  },
   "patworks.doe.exportPlan": {
     "inputs": [
       {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
       {"name": "filename", "kind": "required", "type": ["string", "scalar"]},
-      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "Rounds", "kind": "namevalue", "type": [["choices={'all','last'}"], ["numeric", "vector"]]}
     ]
   },
   "patworks.doe.joinResults": {
     "inputs": [
       {"name": "plan", "kind": "required", "type": ["struct", "scalar"]},
-      {"name": "source", "kind": "required", "type": [["string", "scalar"], ["table"]]},
-      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+      {"name": "source", "kind": "required", "type": [["string", "vector"], ["table"], ["cell", "vector"]]},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]},
+      {"name": "Conflicts", "kind": "namevalue", "type": [["choices={'error','last'}"]]}
     ]
   },
   "patworks.doe.modelMatrix": {
@@ -852,6 +860,24 @@
       {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
     ]
   },
+  "patworks.doe.GaussianProcessModel": {
+    "inputs": [
+      {"name": "schema", "kind": "required", "type": ["patworks.doe.FactorSchema", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "y", "kind": "required", "type": ["numeric"]},
+      {"name": "Blocks", "kind": "namevalue"},
+      {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.GaussianProcessModel.predict": {
+    "inputs": [
+      {"name": "obj", "kind": "required", "type": ["patworks.doe.GaussianProcessModel", "scalar"]},
+      {"name": "runs", "kind": "required", "type": ["table"]},
+      {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
+      {"name": "Interval", "kind": "namevalue", "type": [["choices={'mean','prediction'}"]]},
+      {"name": "NumNewRuns", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"]}
+    ]
+  },
   "patworks.doe.designSpaceMC": {
     "inputs": [
       {"name": "models", "kind": "required"},
@@ -876,6 +902,7 @@
       {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Plan", "kind": "namevalue", "type": ["struct"]},
       {"name": "IncludeRegionShare", "kind": "namevalue", "type": ["logical", "scalar"]}
     ]
   },
@@ -889,6 +916,7 @@
       {"name": "Require", "kind": "namevalue", "type": [["choices={'prediction','interval'}"]]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Plan", "kind": "namevalue", "type": ["struct"]},
       {"name": "Round", "kind": "namevalue", "type": ["logical", "scalar"]},
       {"name": "Step", "kind": "namevalue", "type": ["numeric", "vector"]}
     ]
@@ -900,6 +928,18 @@
       {"name": "y", "kind": "required", "type": ["numeric", "2d"]},
       {"name": "Confidence", "kind": "namevalue", "type": ["numeric", "scalar"]},
       {"name": "ResponseNames", "kind": "namevalue", "type": ["string", "vector"]}
+    ]
+  },
+  "patworks.doe.addRuns": {
+    "inputs": [
+      {"name": "plan", "kind": "required", "type": [["struct", "scalar"], ["patworks.doe.FactorSchema", "scalar"]]},
+      {"name": "runs", "kind": "required", "type": [["struct", "scalar"], ["table"]]},
+      {"name": "Type", "kind": "namevalue", "type": [["choices={'suggested','added','confirmation'}"]]},
+      {"name": "Block", "kind": "namevalue", "type": [["numeric", "vector"], ["string", "vector"]]},
+      {"name": "ConstraintFcn", "kind": "namevalue", "type": ["function_handle"]},
+      {"name": "Randomize", "kind": "namevalue", "type": ["logical", "scalar"]},
+      {"name": "Seed", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=0"]},
+      {"name": "Note", "kind": "namevalue", "type": ["string", "scalar"]}
     ]
   },
   "patworks.validation.propagateSpectralUncertainty": {

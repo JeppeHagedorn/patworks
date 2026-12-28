@@ -4,6 +4,44 @@ All notable changes to **PATworks** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `patworks.doe.GaussianProcessModel`: a smooth model of an experiment without a
+  stated formula, for responses with ridges, plateaus or several peaks. It
+  allows for shifts between days (`Blocks`), missing results, categories and
+  mixtures, and gives leave-one-out errors. `findBestSetting`, `goalRegion`,
+  `confirmRuns` and `optimizeCandidates` accept it.
+- `findBestSetting` and `goalRegion` have the option `Plan`: the condition that
+  the plan stores then counts, together with `ConstraintFcn`.
+- `patworks.doe.addRuns` adds a round of runs to a plan, or begins a plan from
+  given runs. Run IDs, order and settings of the old runs stay as they are.
+- `planRunSheet` and `exportPlan`: `Rounds="last"` lists the new runs only. The
+  sheet of a plan with rounds has the columns `RoundNumber`, `State` and `Note`;
+  its .json record has `FormatVersion` "2.1" and names the condition that new
+  runs must keep. The factor columns hold the setting that was used, where the
+  plan knows it.
+- `joinResults` reads several files and tables together (`Conflicts` says what
+  happens when they differ), takes the state of a run (failed, withdrawn,
+  skipped) from the column `State`, and returns the plan with `RunStates` and
+  `MadeRuns`, the settings really used, as third output.
+- `patworks.doctor` finds empty files: the new field `DamagedFiles` names them,
+  and `Status` is then "incomplete".
+- CI: a push with `[gallery]` also takes pictures of every app window on
+  Windows (four jobs, artifacts `app-gallery-windows-1` to `-4`).
+
+### Changed
+- `joinResults` reads the words NaN, NaT and <undefined> as empty cells in every
+  column, not only in results.
+- A results column named `RoundNumber`, `State` or `Note` is no longer read as a
+  response by `joinResults`, and `exportPlan` does not take these names, nor
+  `WholePlot`, as `ResponseNames`.
+- The text of the warning `patworks:doe:SettingsDiffer`.
+- `patworks.version` warns once per session (`patworks:version:Unreadable`)
+  when it cannot read its version. The value is still "unknown".
+
+### Fixed
+- `VIPSelector` and `SRSelector` accept a model whose last pipeline step is
+  itself a pipeline.
+
 ## [1.3.0] - 2026-12-27
 
 ### Highlights

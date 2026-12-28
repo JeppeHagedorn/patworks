@@ -188,6 +188,40 @@
       "dummy": false
     },
     {
+      "name": "patworks.doe.planRunSheet",
+      "args": ["patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))"],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.addRuns",
+      "args": [
+        "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]))",
+        "table([50;60], [6;5], 'VariableNames', {'Temperature','pH'})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.GaussianProcessModel",
+      "args": [
+        "patworks.doe.FactorSchema([\"A\", \"B\"])",
+        "table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'})",
+        "[1;2.5;4;6;3;3.4]"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
+      "name": "patworks.doe.GaussianProcessModel.predict",
+      "args": [
+        "patworks.doe.GaussianProcessModel(patworks.doe.FactorSchema([\"A\", \"B\"]), table([-1;1;-1;1;0;0], [-1;-1;1;1;0;0], 'VariableNames', {'A','B'}), [1;2.5;4;6;3;3.4])",
+        "table([0;1], [0;1], 'VariableNames', {'A','B'})"
+      ],
+      "extra": [],
+      "dummy": false
+    },
+    {
       "name": "patworks.doe.exportPlan",
       "args": [
         "patworks.doe.design(patworks.doe.FactorSchema([\"Temperature\", \"pH\"], 'Bounds', [20 80; 4 8]), 'Replicates', 2)",
