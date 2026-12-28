@@ -127,6 +127,11 @@ classdef DemoNumbersTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(metrics.ImpurityUpper, 1.3 + 1e-9);
             testCase.verifyTrue(metrics.ScriptsRebuildResult);
             testCase.verifyFalse(any(ismissing(result.Results), 'all'));
+            % One round was asked for: there cannot be advice to stop yet.
+            testCase.verifyEqual(result.Next.Status, "continue");
+            testCase.verifyEqual(height(result.Next.Settings), 1);
+            testCase.verifyEqual(result.Next.Stop.WorthwhileGain(1), 1);
+            testCase.verifyTrue(metrics.ChanceNothingBetter >= 0 && metrics.ChanceNothingBetter <= 1);
             % Only the static plot is left: the demo closes its two windows.
             testCase.verifyEqual(setdiff(findall(groot, 'Type', 'figure'), before), result.Figures(:));
         end

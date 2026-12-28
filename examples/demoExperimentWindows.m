@@ -5,15 +5,17 @@ function result = demoExperimentWindows(options)
     %   runs for three factors (temperature, pH and time), and takes the
     %   results back. patworks.app.ResponseSurface fits the yield and an
     %   impurity, finds the setting with the highest yield that keeps the
-    %   impurity at most 1.3 %, and checks it with three new runs. The demo
-    %   calls the public methods behind the buttons and keys. The process is
-    %   simulated; nothing here is a measurement.
+    %   impurity at most 1.3 %, says which run to make next if one wants to
+    %   go on, and checks the setting with three new runs. The demo calls the
+    %   public methods behind the buttons and keys. The process is simulated;
+    %   nothing here is a measurement.
     %
     %   At the end the scripts of both windows run one after the other, and
     %   the demo checks that they make the same plan, models and setting.
     %   R.Plan is the plan, R.Results the results in its standard order,
-    %   R.Best the setting found, R.Confirmation the check with new runs and
-    %   R.Script the two scripts together.
+    %   R.Best the setting found, R.Next the suggested run with the advice,
+    %   R.Confirmation the check with new runs and R.Script the two scripts
+    %   together.
     %
     %   R = demoExperimentWindows(Visible="on") shows both windows while
     %   they are driven; KeepOpen=true leaves them open at the end (they are
@@ -97,9 +99,20 @@ function result = demoExperimentWindows(options)
     demoSupport.observe(mode,inside.Setting);
     demoSupport.observe(mode,bestTable(inside));
 
-    demoSupport.reviewStep(mode,6,"Confirm the setting with three new runs", ...
-        "A setting that was chosen for its prediction needs new runs. The window compares their mean with the range the model gives for a mean of three runs. This checks this setting only.");
+    demoSupport.reviewStep(mode,6,"Next runs: is one more run worth it?", ...
+        "The page Next runs asks a smooth model that needs no formula. You say which gain is worth a run to you, here 1 percentage point of yield. It answers with a run to make, what this run may gain, and the chance that nothing better by more than that is left. This takes some seconds. Read what it says about the second-order model: would you make this run, or confirm what you have?");
     % @demo 6
+    setWorthRun(surface, 1, "Yield");
+    suggestRuns(surface, 1);
+    next = surface.result().Next;
+    % @end
+    demoSupport.observe(mode,next.Settings);
+    demoSupport.observe(mode,next.Advice);
+
+    demoSupport.reviewStep(mode,7,"Confirm the setting with three new runs", ...
+        "Here we drop the suggested run and confirm. A setting that was chosen for its prediction needs new runs. The window compares their mean with the range the model gives for a mean of three runs. This checks this setting only.");
+    % @demo 7
+    dropRuns(surface);
     startConfirmation(surface, 3);
     newRuns = simulatedProcess(repmat(inside.Setting, 3, 1), stream);
     setConfirmation(surface, newRuns{:, :});
@@ -108,9 +121,9 @@ function result = demoExperimentWindows(options)
     found = surface.result();
     demoSupport.observe(mode,found.Confirmation);
 
-    demoSupport.reviewStep(mode,7,"The two scripts make the same result", ...
+    demoSupport.reviewStep(mode,8,"The two scripts make the same result", ...
         "Copy as code gives a script for each window. They use the same variable names, so they run one after the other. Do they make the plan, the models and the setting that the windows show?");
-    % @demo 7
+    % @demo 8
     code = generateCode(app) + newline + newline + generateCode(surface);
     made = runScripts(code);
     same = isequaln(made.Plan, app.Plan) && isequaln(made.Results, app.Results) && ...
@@ -131,6 +144,7 @@ function result = demoExperimentWindows(options)
         'YieldOnLimit',onLimit.Predicted(1), ...
         'YieldRangeInside',inside.Predicted(1), ...
         'ImpurityUpper',inside.Upper(2), ...
+        'ChanceNothingBetter',next.Stop.Chance, ...
         'MeansConfirmed',all(found.Confirmation.Inside), ...
         'ScriptsRebuildResult',same);
     result = demoSupport.result(mfilename,map.Figure,metrics, ...
@@ -138,6 +152,7 @@ function result = demoExperimentWindows(options)
     result.Plan = app.Plan;
     result.Results = app.Results;
     result.Best = inside;
+    result.Next = next;
     result.Confirmation = found.Confirmation;
     result.Script = code;
     if demoSupport.showSteps(mode)

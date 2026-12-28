@@ -1,7 +1,6 @@
 # Designed experiments: plan, analyse, confirm
 
-Factors in physical units; the response is one number per run. Start from
-the aim, not from the name of a design.
+Factors in physical units; the response is one number per run.
 
 ## Plan
 
@@ -31,7 +30,7 @@ Make the runs in the order of the sheet. `RunID` matches the rows.
 
 ```matlab
 sheet = readtable("run_sheet.csv", TextType="string");
-t = (sheet.Temperature - 60)/20;   % invented results: replace by yours
+t = (sheet.Temperature - 60)/20;   % invented: replace by yours
 p = (sheet.pH - 6.5)/1.5;
 wobble = sin(7*(1:height(sheet)).');
 sheet.Yield = 85 + 4*t + p - 5*t.^2 - 3*p.^2 + 0.3*wobble;
@@ -57,7 +56,7 @@ best = patworks.doe.findBestSetting(model, Goals=["maximize" "limit"], ...
 disp(best.Setting)
 region = patworks.doe.goalRegion(model, Limits=limits);   % room around it
 disp(region.RegionShare)   % share of all settings that meet the limits
-newRuns = best.Predicted + [0.2 0.02; -0.3 0.01; 0.1 -0.03];   % replace by yours
+newRuns = best.Predicted + [0.2 0.02; -0.3 0.01; 0.1 -0.03];   % yours
 disp(patworks.doe.confirmRuns(model, best.Setting, newRuns, ResponseNames=["Yield" "Impurity"]))
 ```
 
@@ -74,7 +73,7 @@ the best setting matters and ridges or several peaks are plausible.
 ask = {"Goals", "maximize", "ResponseUnits", "%", "WorthwhileGain", 2, "NumRuns", 3};
 next = patworks.doe.suggestRuns(factors, [], ask{:});   % first runs, spread evenly
 [rounds, sheet] = patworks.doe.addRuns(factors, next);
-sheet.Yield = 85 - 0.02*(sheet.Temperature - 66).^2 - 3*(sheet.pH - 6.8).^2;   % replace by yours
+sheet.Yield = 85 - 0.02*(sheet.Temperature - 66).^2 - 3*(sheet.pH - 6.8).^2;   % yours
 sheets = {sheet};
 
 % After every round: the sheets (or files) of ALL rounds
@@ -93,7 +92,8 @@ at the end: `addRuns(rounds, repmat(next.Best.Setting, 3, 1), Type="confirmation
 
 `patworks.app.Experiment(factors)` plans and takes results;
 `patworks.app.ResponseSurface(plan, results)` finds and confirms the
-setting. Hidden, from a script:
+setting; its page Next runs suggests runs and says when to stop
+(`suggestRuns(surface, 3)`, `addRuns(surface)`). From a script:
 
 ```matlab
 surface = patworks.app.ResponseSurface(plan, results, Visible="off");
