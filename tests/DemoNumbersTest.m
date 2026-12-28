@@ -1,7 +1,7 @@
 classdef DemoNumbersTest < matlab.unittest.TestCase
     %DemoNumbersTest - The numbers a few registered demos report
     %   DemoSmokeTest only checks that every demo runs and returns its
-    %   result. This class runs six fast, deterministic demos headless
+    %   result. This class runs a few fast, deterministic demos headless
     %   (Visible="off", no pauses, CreateFigures=false where a demo has it)
     %   and checks the numbers in RESULT.Metrics against values derived
     %   independently of PATworks: closed forms, counts read from the
@@ -129,6 +129,32 @@ classdef DemoNumbersTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(ismissing(result.Results), 'all'));
             % Only the static plot is left: the demo closes its two windows.
             testCase.verifyEqual(setdiff(findall(groot, 'Type', 'figure'), before), result.Figures(:));
+        end
+
+        function nextRunsShowsAPlanAndRounds(testCase)
+            % The yield 88 + 3t + 1.2p + 4m - 1.5tp - 2tm - 5.5t^2 - 4p^2 - 2.2m^2
+            % is 89.95 at its highest (grid of 201 points per factor, NumPy). With the
+            % scatter of the demo, 0.3, the setting of a plan of 17 runs loses at
+            % most a few tenths, and the second-order model predicts left-out runs
+            % with an R2 above 0.9 (200 plans, NumPy). For the coffee the brews
+            % depend on MATLAB's random numbers, so only its record and its true
+            % score are checked.
+            testCase.closeNewFigures();
+            result = demoNextRuns(Visible="off", PauseBetweenSteps=false);
+            metrics = result.Metrics;
+            testCase.verifyEqual(metrics.PlanRuns, 17);
+            testCase.verifyEqual(metrics.YieldAtPlanBest, 89.95, AbsTol=0.5);
+            testCase.verifyGreaterThan(metrics.PredictedR2, 0.9);
+            testCase.verifyEqual(metrics.QuadraticServesYield, "yes");
+            testCase.verifyEqual([metrics.CoffeeRuns, metrics.CoffeeRounds], [12 3]);
+            testCase.verifyEqual(numel(unique(result.Plan.RunIDs)), 12);
+            testCase.verifyFalse(any(isnan(result.Results.Taste)));
+            coffee = demoSupport.tastingProcess();
+            best = result.Next.Best.Setting;
+            scores = coffee.Truth(table(92, best.Time, best.Grind, ...
+                VariableNames=["Temperature", "Time", "Grind"]));
+            testCase.verifyEqual(metrics.TasteAtBest, scores(1), AbsTol=1e-12);
+            testCase.verifyNumElements(result.Figures, 1);
         end
 
         function scalingSeparatesColumnAndRowMethods(testCase)

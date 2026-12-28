@@ -103,6 +103,12 @@
          <file>examples/learn/experimentalDesignPlanning.m</file>
       </demoitem>
       <demoitem>
+         <label>Choose the next runs from the results so far</label>
+         <type>M-file</type>
+         <source>examples/learn/experimentalOptimization</source>
+         <file>examples/learn/experimentalOptimization.m</file>
+      </demoitem>
+      <demoitem>
          <label>Quantify bootstrap bands, resampling regimes and JaB+ intervals</label>
          <type>M-file</type>
          <source>examples/learn/beerBootstrapUncertainty</source>
@@ -200,6 +206,12 @@
          <type>M-file</type>
          <source>examples/demoExperimentWindows</source>
          <file>examples/demoExperimentWindows.m</file>
+      </demoitem>
+      <demoitem>
+         <label>Which Run Next? A Plan or One Round After Another</label>
+         <type>M-file</type>
+         <source>examples/demoNextRuns</source>
+         <file>examples/demoNextRuns.m</file>
       </demoitem>
       <demoitem>
          <label>Classifier Validation: MCC &amp; McNemar's Test</label>
