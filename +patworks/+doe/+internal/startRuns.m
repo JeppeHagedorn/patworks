@@ -23,7 +23,7 @@ function [settings, coded] = startRuns(space, numRuns, runs, options)
     %   label adds 0.5. When every setting is taken, the one with the fewest runs
     %   is repeated. The answer is the same on every call.
     %
-    %   See also searchFactors, searchRuns, maximinLatinHypercube
+    %   See also searchFactors, searchRuns, gapRun, maximinLatinHypercube
     arguments
         space (1,1) struct
         numRuns (1,1) double {mustBeInteger, mustBePositive}
@@ -42,7 +42,7 @@ function [settings, coded] = startRuns(space, numRuns, runs, options)
     rows = cell(numRuns, 1);
     coded = zeros(numRuns, numel(types));
     for j = 1:numRuns
-        [setting, code] = roundedSetting(space, codes(j, :), options.Step);
+        [setting, code] = patworks.doe.internal.roundToNearest(space, codes(j, :), options.Step);
         rows{j} = space.toRuns(setting);
         coded(j, :) = space.toCoded(code);
     end
@@ -113,7 +113,7 @@ function codes = farthestSettings(space, numRuns, runs, failed, step)
         end
         codes(j, :) = pool(row, :);
         % The run that will be made is the rounded one.
-        [~, code] = roundedSetting(space, codes(j, :), step);
+        [~, code] = patworks.doe.internal.roundToNearest(space, codes(j, :), step);
         [newUnit, newLabels] = patworks.doe.internal.processCoordinates(schema, space.toCoded(code));
         away = distanceFrom(unit, labels, newUnit, newLabels);
         nearest = min(nearest, away);
@@ -125,21 +125,4 @@ end
 
 function away = distanceFrom(unit, labels, oneUnit, oneLabels)
     away = sqrt(sum((unit - oneUnit).^2, 2)) + 0.5*sum(labels ~= oneLabels, 2);
-end
-
-function [setting, code] = roundedSetting(space, code, step)
-    % The allowed setting on the steps that is closest to CODE, as a share of
-    % the ranges. Without one, or without steps, CODE itself.
-    if ~isempty(step)
-        unit = patworks.doe.internal.processCoordinates(space.Schema, code);
-        closeness = @(codes) -sum((patworks.doe.internal.processCoordinates( ...
-            space.Schema, codes) - unit).^2, 2);
-        [setting, rounded] = patworks.doe.internal.roundSetting( ...
-            space.Schema, code, step, closeness, space.Constraint);
-        if ~isempty(setting)
-            code = rounded;
-            return
-        end
-    end
-    setting = space.Schema.decode(array2table(code, VariableNames=cellstr(space.Schema.Names)));
 end

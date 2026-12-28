@@ -374,6 +374,10 @@ classdef DOENoisyImprovementTest < matlab.unittest.TestCase
             goals = patworks.doe.internal.processGoals(model.Processes, goals, space, model.CodedRuns);
             found = patworks.doe.internal.searchRuns(model.Processes, goals, space, model.CodedRuns, 2, Best=2);
             testCase.verifyEqual(found.Kind, ["repeat"; "repeat"]);
+            % Nor is there a gap to fill; the last run is searched like the others.
+            other = patworks.doe.internal.searchRuns(model.Processes, goals, space, model.CodedRuns, 2, ...
+                Best=2, GapRun=true);
+            testCase.verifyEqual(other, found);
             % 15 % of the range in every factor, and the same labels.
             near = patworks.doe.internal.nearRuns([0.5 0.5; 0.65 0.35; 0.66 0.5; 0.5 0.5], [1; 1; 1; 2], ...
                 [0.5 0.5], 1, 0.15);
@@ -413,6 +417,134 @@ classdef DOENoisyImprovementTest < matlab.unittest.TestCase
 
             function stop = count(info)
                 rounds(end+1) = info.Round;
+                stop = false;
+            end
+        end
+
+        % --- The run in the largest gap -------------------------------------
+        function largestGapByTryingEverySetting(testCase)
+            % Forty settings of three factors; each of them is tried in a loop.
+            schema = patworks.doe.FactorSchema(["T", "Time", "Resin"], ...
+                Types=["continuous", "continuous", "categorical"], Bounds=[40 80; 10 60; NaN NaN], ...
+                Levels={[], [], ["P", "Q"]});
+            space = patworks.doe.internal.searchFactors(schema, [], [], false);
+            space.Sample = space.Sample(1:40, :);
+            runs = [-0.9 -0.8 1; 0.9 0.7 1; 0.1 0 2; -0.7 0.9 2; 0.8 -0.9 1; 0.1 0 2];
+            left = distanceLeft(space.Sample, runs);
+            [~, best] = min(left);
+            [setting, coded] = patworks.doe.internal.gapRun(space, runs);
+            testCase.verifyEqual(coded, space.Sample(best, :), AbsTol=1e-12);
+            testCase.verifyEqual(table2array(schema.encode(setting)), coded, AbsTol=1e-12);
+            % A run failed there: 2 % of the range around it are left out.
+            failed = space.Sample(best, :) + [0.03 0 0];
+            left = distanceLeft(space.Sample, [runs; failed]);
+            isNear = all(abs(space.Sample - failed) <= [0.04 0.04 0] + 1e-9, 2);
+            testCase.assertTrue(isNear(best));
+            left(isNear) = Inf;
+            [~, best] = min(left);
+            [~, coded] = patworks.doe.internal.gapRun(space, [runs; failed], Failed=failed);
+            testCase.verifyEqual(coded, space.Sample(best, :), AbsTol=1e-12);
+        end
+        function gapRunKeepsEveryRestriction(testCase)
+            % A label held, a factor on its levels, a condition, and rounding.
+            schema = patworks.doe.FactorSchema(["T", "Time", "Resin"], ...
+                Types=["continuous", "continuous", "categorical"], Bounds=[40 80; 10 60; NaN NaN], ...
+                Levels={[40 50 60 70 80], [], ["P", "Q"]});
+            condition = @(runs) runs.T + runs.Time <= 125;
+            space = patworks.doe.internal.searchFactors(schema, condition, struct('Resin', "Q"), "T");
+            step = patworks.doe.internal.roundingStep(space.Schema, [NaN 0.5 NaN]);
+            runs = [-1 -1 2; 0 -0.4 2; 1 0.5 1; -0.5 0.9 2; 1 -0.8 2];
+            sample = space.toCoded(space.Sample(1:2000, :));
+            [~, best] = min(distanceLeft(sample, runs));
+            [setting, coded] = patworks.doe.internal.gapRun(space, runs, Step=step);
+            testCase.verifyEqual(coded([1 3]), sample(best, [1 3]), AbsTol=1e-12);
+            testCase.verifyEqual(coded(2), sample(best, 2), AbsTol=0.02 + 1e-9);   % one step
+            testCase.verifyEqual(setting.Time, round(2*setting.Time)/2);
+            testCase.verifyTrue(ismember(setting.T, 40:10:80) && setting.Resin == "Q" && condition(setting));
+            testCase.verifyEqual(table2array(schema.encode(setting)), coded, AbsTol=1e-12);
+        end
+        function gapRunIsNoRepeat(testCase)
+            % The settings that can be set are 0, 0.5 and 1. The largest gap lies
+            % between two of the runs, but every setting in it is rounded to a run.
+            schema = patworks.doe.FactorSchema("x", Bounds=[0 1]);
+            space = patworks.doe.internal.searchFactors(schema, [], [], false);
+            step = patworks.doe.internal.roundingStep(space.Schema, 0.5);
+            gap = @(x, failed) patworks.doe.internal.gapRun(space, 2*x - 1, Failed=2*failed - 1, Step=step);
+            none = zeros(0, 1);
+            testCase.verifyEqual(gap([0; 0.5; 0.95], none), table(1, VariableNames="x"));
+            testCase.verifyEmpty(gap([0; 0.5; 1], none));
+            testCase.verifyEmpty(gap([0; 0.5; 0.99], 0.99));       % next to a failed run
+            % Without rounding it is the middle of the gap, about.
+            [~, coded] = patworks.doe.internal.gapRun(space, [-1; -0.2; 1]);
+            testCase.verifyEqual(coded, 0.4, AbsTol=0.1);
+            % Too narrow a region for a sample: far from the runs.
+            schema = patworks.doe.FactorSchema(["x", "y"], Bounds=[0 1; 0 1]);
+            space = patworks.doe.internal.searchFactors(schema, @(t) abs(t.x - t.y) < 1e-6, [], false);
+            testCase.verifyFalse(space.IsUniform);
+            [~, coded] = patworks.doe.internal.gapRun(space, [-1 -1; 1 1]);
+            testCase.verifyEqual(coded, [0 0], AbsTol=1e-12);
+            testCase.verifyEmpty(patworks.doe.internal.gapRun(space, [-1 -1; 1 1; 0 0]));
+            % Failed runs at all three settings of its grid: no error, no setting.
+            failed = [-1 -1; 0 0; 1 1];
+            [setting, coded] = patworks.doe.internal.gapRun(space, [failed; 0.4 0.4], Failed=failed);
+            testCase.verifyEmpty(setting);
+            testCase.verifySize(coded, [0 2]);
+        end
+        function gapAtTheLastLevelOfTheLastFactor(testCase)
+            % 3125 combinations of levels. The runs leave out the highest level of
+            % the last factor, which stands at the end of the grid.
+            schema = patworks.doe.FactorSchema(["A", "B", "C", "D", "E"], ...
+                Bounds=repmat([0 4], 5, 1), Levels=repmat({0:4}, 1, 5));
+            space = patworks.doe.internal.searchFactors(schema, [], [], true);
+            testCase.verifySize(space.Sample, [3125 5]);
+            testCase.verifyEqual(sortrows(space.Sample), sortrows(space.Grid));
+            again = patworks.doe.internal.searchFactors(schema, [], [], true);
+            testCase.verifyEqual(again.Sample, space.Sample);
+            [a, b, c, d, e] = ndgrid([0 2 4], [0 2 4], [0 2 4], [0 2 4], [0 2]);
+            runs = [a(:), b(:), c(:), d(:), e(:)]/2 - 1;
+            setting = patworks.doe.internal.gapRun(space, runs);
+            testCase.verifyEqual(setting.E, 4);
+            % The first runs reach it too.
+            first = patworks.doe.internal.startRuns(space, 20, zeros(0, 5));
+            testCase.verifyEqual(max(first.E), 4);
+            % The same for a grid that stands in for a region too thin to sample.
+            schema = patworks.doe.FactorSchema(["A", "B", "C", "D", "E", "x", "y"], ...
+                Bounds=[repmat([0 4], 5, 1); 0 1; 0 1], Levels=[repmat({0:4}, 1, 5), {[0 1], [0 1]}]);
+            space = patworks.doe.internal.searchFactors(schema, ...
+                @(t) t.x == 0 & t.y == 0, [], false);
+            testCase.verifyFalse(space.IsUniform);
+            testCase.verifySize(space.Sample, [3125 7]);
+            testCase.verifyEqual(max(space.Sample(1:2000, 5)), 1);
+        end
+        function lastRunOfARoundFillsTheGap(testCase)
+            data = testCase.Data;
+            fits = data.Model.Processes;
+            runs = data.Model.CodedRuns;
+            goals = goalsFor(data, struct('Goals', ["maximize", "none"], ...
+                'Limits', [], 'Targets', [], 'Importance', []));
+            step = patworks.doe.internal.roundingStep(data.Space.Schema, []);
+            reported = zeros(1, 0);
+            search = @(gapRun, report) patworks.doe.internal.searchRuns(fits, goals, data.Space, runs, 3, ...
+                Best=[0 0], Step=step, MaxRounds=12, GapRun=gapRun, ProgressFcn=report);
+            plain = search(false, []);
+            found = search(true, @note);
+            testCase.verifyEqual(found.Coded(1:2, :), plain.Coded(1:2, :));
+            testCase.verifyEqual(found.Kind(1:2), plain.Kind(1:2));
+            testCase.verifyEqual(found.Gain(1:2), plain.Gain(1:2));
+            testCase.verifyFalse(any(plain.Kind == "spread"));
+            testCase.verifyEqual(found.Kind(3), "spread");
+            there = [runs; found.Coded(1:2, :)];
+            [setting, coded] = patworks.doe.internal.gapRun(data.Space, there, Step=step);
+            testCase.verifyEqual(found.Coded(3, :), coded);
+            testCase.verifyEqual(found.Settings(3, :), setting);
+            % Its gain is the expected improvement, as for the others.
+            task = patworks.doe.internal.prepareImprovement(fits, goals, (there + 1)/2, zeros(13, 0), 256);
+            [~, gain] = patworks.doe.internal.scoreImprovement(task, (coded + 1)/2, zeros(1, 0));
+            testCase.verifyEqual(found.Gain(3), gain, RelTol=1e-9);
+            testCase.verifyEqual(unique(reported), 1:3);
+
+            function stop = note(info)
+                reported(end+1) = info.Run;
                 stop = false;
             end
         end
@@ -499,6 +631,16 @@ function goals = goalsFor(data, options)
     goals = patworks.doe.internal.goalSettings(options, 2);
     goals = patworks.doe.internal.processGoals( ...
         data.Model.Processes, goals, data.Space, data.Model.CodedRuns);
+end
+
+function left = distanceLeft(sample, runs)
+    % For every setting of SAMPLE the mean distance of all of them to the nearest
+    % run when a run is added there. Two numeric factors, then a label.
+    apart = @(a, b) sqrt(sum(((a(:, 1:2) - b(1:2))/2).^2, 2)) + 0.5*(a(:, 3) ~= b(3));
+    nearest = Inf(size(sample, 1), 1);
+    for k = 1:size(runs, 1), nearest = min(nearest, apart(sample, runs(k, :))); end
+    left = zeros(size(sample, 1), 1);
+    for k = 1:size(sample, 1), left(k) = mean(min(nearest, apart(sample, sample(k, :)))); end
 end
 
 function values = columnsOf(values, number)

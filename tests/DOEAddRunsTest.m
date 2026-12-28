@@ -174,7 +174,7 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
             entry = plan.History;
             testCase.verifySize(entry, [1 1]);
             testCase.verifyEqual(string(fieldnames(entry)), ["RoundNumber"; "Type"; "RunIDs"; "Note"; ...
-                "Question"; "StopChance"; "Predicted"; "Covariance"; "PlannedRuns"]);
+                "Question"; "StopChance"; "GapRun"; "Predicted"; "Covariance"; "PlannedRuns"]);
             testCase.verifyEqual(entry.Predicted, [62 285; 66.8 408; 77 490], AbsTol=1e-12);
             shared = [1 .5 .5; .5 1 .5; .5 .5 1];
             testCase.verifyEqual(entry.Covariance, cat(3, shared, 2*shared));
@@ -199,6 +199,24 @@ classdef DOEAddRunsTest < matlab.unittest.TestCase
             testCase.verifyEmpty(plan.History.Question);
             testCase.verifyEmpty(plan.History.Predicted);
             testCase.verifyEmpty(plan.History.Covariance);
+        end
+        function gapRunIsRemembered(testCase)
+            next = suggested([57; 60; 70], [5; 6; 7]);
+            testCase.verifyEqual(patworks.doe.addRuns(processPlan(), next).History.GapRun, "");
+            next.Details = table(["refine"; "explore"; "spread"], VariableNames="Kind");
+            next.Settings.pH(3) = 7.1;                       % still the run in the gap
+            plan = patworks.doe.addRuns(processPlan(), next);
+            testCase.verifyEqual(plan.History.GapRun, plan.RunIDs(7));
+            testCase.verifyEqual(plan.PhysicalRuns.pH(7), 7.1);
+            % A run was taken out: it could be the one in the gap.
+            next.Settings = next.Settings(2:3, :);
+            testCase.verifyEqual(patworks.doe.addRuns(processPlan(), next).History.GapRun, "");
+            next.Details = next.Details(2:3, :);
+            plan = patworks.doe.addRuns(processPlan(), next);
+            testCase.verifyEqual(plan.History.GapRun, plan.RunIDs(6));
+            % Runs of one's own have none.
+            plan = patworks.doe.addRuns(plan, settings([50; 50; 50], [6; 6; 6]));
+            testCase.verifyEqual(string({plan.History.GapRun}), [plan.RunIDs(6), ""]);
         end
         function resultsWithoutRunsAreRefused(testCase)
             next = suggested(zeros(0, 1), zeros(0, 1));

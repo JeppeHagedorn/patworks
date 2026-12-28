@@ -17,6 +17,10 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %                      2 % of the range of every factor of one (default none)
     %       Step         - rounding step per factor of SPACE.Schema, from
     %                      roundingStep (default []: not rounded)
+    %       GapRun       - true: the last run does not follow the results but fills
+    %                      the largest gap between all runs, see gapRun. If no
+    %                      setting is left for that, it is searched like the others
+    %                      (default false)
     %       NumDraws     - draws of the true responses, a multiple of 16
     %                      (default 256)
     %       NumStarts, MaxRounds - of directSearch. Default 10 starts, 20 above
@@ -33,9 +37,10 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %       Score        - its logarithm as used in the search
     %       LimitChance  - chance that the true responses keep all limits (1
     %                      without limits)
-    %       Kind         - "repeat": a run of RUNS or of this batch has this
-    %                      setting; "refine": same labels as Best and within 15 %
-    %                      of the range of it in every factor; else "explore"
+    %       Kind         - "spread": fills the largest gap (GapRun); "repeat": a
+    %                      run of RUNS or of this batch has this setting;
+    %                      "refine": same labels as Best and within 15 % of the
+    %                      range of it in every factor; else "explore"
     %       Farthest     - name of the factor that differs most from Best, as a
     %                      share of its range; another label counts as 1
     %       NumEvaluated - settings scored (one number)
@@ -55,7 +60,7 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
     %   Errors: patworks:doe:NoFeasibleRuns when nothing is allowed.
     %   patworks:doe:SearchStopped, patworks:doe:ProgressFcn, see reportStep.
     %
-    %   See also searchFactors, processGoals, scoreImprovement, bestByChance
+    %   See also searchFactors, processGoals, scoreImprovement, bestByChance, gapRun
     arguments
         fits (1,:) struct
         goals (1,1) struct
@@ -65,6 +70,7 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
         options.Best (1,:) double
         options.Failed (:,:) double = zeros(0, numel(space.Factors.Names))
         options.Step (1,:) double = zeros(1, 0)
+        options.GapRun (1,1) logical = false
         options.NumDraws (1,1) double {mustBeInteger, mustBePositive} = 256
         options.NumStarts (1,1) double {mustBeInteger, mustBePositive} = 10
         options.MaxRounds (1,1) double {mustBeInteger, mustBePositive} = 45
@@ -104,28 +110,26 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
             report = @(info) options.ProgressFcn(struct('Phase', "search", 'Run', j, ...
                 'NumRuns', numRuns, 'Step', info.Round));
         end
-        search = @(score) bestRounded(space, score, points, options, report);
-        [chosen, setting, number] = search(objective);
-        numEvaluated = numEvaluated + number;
-        if ~isempty(options.Step)
-            % The best setting can lie so close to a run that it is rounded to it.
-            % Then the best one that is at least a step away from every run may win.
-            isTaken = @(codes) withinOneStep(space, options.Step, codes, runs);
-            elsewhere = @(codes) scoreUnless(isTaken(codes), objective(codes));
-            if isTaken(chosen) && any(elsewhere(points) > -Inf)
-                [other, otherSetting, number] = search(elsewhere);
-                numEvaluated = numEvaluated + number;
-                if objective(other) > objective(chosen)
-                    chosen = other;
-                    setting = otherSetting;
-                end
-            end
+        setting = [];
+        if options.GapRun && j == numRuns
+            patworks.doe.internal.reportStep(report, struct('Round', 1));
+            [setting, values] = patworks.doe.internal.gapRun(space, runs, ...
+                Failed=options.Failed, Step=options.Step);
         end
-        coded(j, :) = space.toCoded(chosen);
-        settings{j} = space.toRuns(setting);
+        isGapRun = ~isempty(setting);
+        if ~isGapRun
+            [chosen, setting, number] = bestAwayFromRuns(space, objective, points, runs, options, report);
+            numEvaluated = numEvaluated + number;
+            values = space.toCoded(chosen);
+            setting = space.toRuns(setting);
+        end
+        coded(j, :) = values;
+        settings{j} = setting;
         [newUnit, newLabels] = patworks.doe.internal.processCoordinates(schema, coded(j, :));
         [score(j), gain(j)] = patworks.doe.internal.scoreImprovement(task, newUnit, newLabels);
-        if patworks.doe.internal.nearRuns(newUnit, newLabels, unit, labels, 1e-6)
+        if isGapRun
+            kind(j) = "spread";
+        elseif patworks.doe.internal.nearRuns(newUnit, newLabels, unit, labels, 1e-6)
             kind(j) = "repeat";
         elseif patworks.doe.internal.nearRuns(newUnit, newLabels, bestUnit, bestLabels, 0.15)
             kind(j) = "refine";
@@ -144,6 +148,23 @@ function found = searchRuns(fits, goals, space, runs, numRuns, options)
         'Score', score, 'LimitChance', ...
         patworks.doe.internal.limitChance(fits, goals, unit, labels, false), ...
         'Kind', kind, 'Farthest', farthest, 'NumEvaluated', numEvaluated);
+end
+
+function [chosen, setting, numEvaluated] = bestAwayFromRuns(space, objective, points, runs, options, report)
+    % As bestRounded. The best setting can lie so close to a run that it is
+    % rounded to it. Then the best one that is at least a step away from every
+    % run may win.
+    [chosen, setting, numEvaluated] = bestRounded(space, objective, points, options, report);
+    if isempty(options.Step), return; end
+    isTaken = @(codes) withinOneStep(space, options.Step, codes, runs);
+    elsewhere = @(codes) scoreUnless(isTaken(codes), objective(codes));
+    if ~isTaken(chosen) || ~any(elsewhere(points) > -Inf), return; end
+    [other, otherSetting, number] = bestRounded(space, elsewhere, points, options, report);
+    numEvaluated = numEvaluated + number;
+    if objective(other) > objective(chosen)
+        chosen = other;
+        setting = otherSetting;
+    end
 end
 
 function [chosen, setting, numEvaluated] = bestRounded(space, objective, points, options, report)
