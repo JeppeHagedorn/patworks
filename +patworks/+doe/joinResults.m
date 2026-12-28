@@ -1,4 +1,4 @@
-function [results, info] = joinResults(plan, source, options)
+function [results, info, plan] = joinResults(plan, source, options)
     %joinResults - Read measured results back and match them to the runs by run ID
     %   RESULTS = patworks.doe.joinResults(PLAN, FILE) reads a filled run
     %   sheet (exportPlan with one column added per result) and returns the
@@ -10,8 +10,16 @@ function [results, info] = joinResults(plan, source, options)
     %   [RESULTS, INFO] = patworks.doe.joinResults(...) also reports what is
     %   missing and what differs from the plan.
     %
+    %   [RESULTS, INFO, PLAN] = patworks.doe.joinResults(...) also returns the
+    %   plan with what the sheets say about the runs: their states and the
+    %   settings that were really used. suggestRuns needs this plan.
+    %
+    %   RESULTS = patworks.doe.joinResults(PLAN, [FILE1, FILE2, ...]) reads the
+    %   sheets of several rounds together. To mix files and tables, list them
+    %   in a cell array.
+    %
     %   Inputs:
-    %       PLAN      - struct from patworks.doe.design
+    %       PLAN      - struct from patworks.doe.design or patworks.doe.addRuns
     %       FILE or T - .csv, .txt, .tsv, .xlsx, .xlsm or .xls file (first
     %                   sheet), or a table. One row holds the column names,
     %                   with a column RunID, and one row follows per run.
@@ -19,6 +27,9 @@ function [results, info] = joinResults(plan, source, options)
     %   Options:
     %       ResponseNames - columns with results (default []: every column
     %                       that is not a factor or a run sheet column)
+    %       Conflicts     - when two sources differ for one run: "error"
+    %                       (default), or "last" to take the later source. With
+    %                       "last" a new file can correct an older one
     %
     %   Result:
     %       RESULTS - table with RunID and one numeric column per result, one
@@ -26,14 +37,43 @@ function [results, info] = joinResults(plan, source, options)
     %                 is measured
     %       INFO    - struct: ResponseNames, NumMeasured (runs with a value,
     %                 per result), MissingRunIDs (runs without any value),
-    %                 ChangedSettings (runs whose factor cells differ from the
-    %                 plan by more than 1e-6 of the factor range), DecimalMark
-    %                 ("point", "comma", "mixed" or "unknown")
+    %                 ChangedSettings (runs that were made at another setting
+    %                 than the planned one, by more than 1e-6 of the factor
+    %                 range, according to their factor cells), DecimalMark
+    %                 ("point", "comma", "mixed" or "unknown"; one per source),
+    %                 Notes (text of the column Note, one per planned run)
+    %       PLAN    - the plan with two fields, one row per run:
+    %                 RunStates "made" (it has a result), "failed", "withdrawn",
+    %                           "skipped" or "" (waiting for its results)
+    %                 MadeRuns  the settings that were really used; the planned
+    %                           ones where the sources give nothing else
     %
     %   Notes:
     %       Results must be numbers. An empty cell or NaN means not measured.
     %       Any other text, such as "<0.05", "n/a", "12 %" or a date, is an
-    %       error that names the run and the column; nothing is guessed.
+    %       error that names the run and the column; nothing is guessed. In every
+    %       column the words NaN, NaT and <undefined> count as empty, because
+    %       readtable and writetable turn empty cells into them.
+    %
+    %       A column State says why a run has no result, or that its result
+    %       must not be used. Leave it empty for a run that is still to be made
+    %       or that went well. Capitals make no difference:
+    %       failed    - the run was made, but nothing usable came out
+    %       withdrawn - there is a result, but it is doubtful
+    %       skipped   - the run was not made and will not be, or its result was
+    %                   lost for a reason that has nothing to do with the setting
+    %       The results of such a run are NaN, also when numbers are there. A
+    %       state in the plan stays until a source with a column State names the
+    %       run. "made" is what the plan notes for a run with a result. In a
+    %       sheet it counts only beside a result. State, Note, RoundNumber and
+    %       the other run sheet columns are never read as results.
+    %
+    %       With several sources every one needs the column RunID and is read by
+    %       itself, with its own decision on commas. An empty cell never
+    %       contradicts anything. Different results, states or settings for one
+    %       run are the error patworks:doe:ResultsConflict; see Conflicts. Give
+    %       all sheets every time: a run that had a result before and has none
+    %       now gives the warning patworks:doe:ResultsMissing.
     %
     %       A comma can be a decimal mark or a thousands separator. One
     %       decision holds for the whole source. "85,3" can only be a decimal
@@ -50,7 +90,8 @@ function [results, info] = joinResults(plan, source, options)
     %       Between commas, a number with a decimal comma needs quotes, as
     %       spreadsheets write it. A row where a number may have been split in
     %       two is an error if it has more or fewer cells than there are
-    %       columns. A split number that fills the row exactly cannot be told
+    %       columns. This includes a number at the end of a remark in the
+    %       column Note. A split number that fills the row exactly cannot be told
     %       from two results; with decimal commas, use quotes or semicolons
     %       between the columns.
     %
@@ -59,10 +100,20 @@ function [results, info] = joinResults(plan, source, options)
     %       numbers are taken as they are; a cell formatted as a percentage
     %       holds 0.853 where it shows 85.3 %.
     %
-    %       Factor cells are only compared with the plan. A difference gives
-    %       the warning patworks:doe:SettingsDiffer; the planned settings stay
-    %       in force. If a run was done at other settings, plan it as such
-    %       (ForcedRuns of design) or leave it out.
+    %       If a run was made at another setting, write that setting into its
+    %       factor cells. The difference gives the warning
+    %       patworks:doe:SettingsDiffer. PLAN.PhysicalRuns keeps the planned
+    %       settings and PLAN.MadeRuns gets the ones that were used; give
+    %       MadeRuns to fitResponseSurface for a fit on them. With the third
+    %       output, a factor cell that is no number, or no label of the factor,
+    %       is an error.
+    %
+    %       A run sheet of all rounds also lists runs whose results are in an
+    %       older sheet. A factor cell that only repeats the planned setting, or
+    %       the one in PLAN.MadeRuns, therefore counts only in a row with a
+    %       result or with the state failed, withdrawn or skipped. When such a
+    %       row gives the planned setting for a run that was known to be made at
+    %       another one, the warning patworks:doe:SettingsDiffer names the run.
     %
     %   Example:
     %       factors = patworks.doe.FactorSchema(["Temperature","pH"], Bounds=[20 80; 4 8]);
@@ -74,47 +125,323 @@ function [results, info] = joinResults(plan, source, options)
     %       [results, info] = patworks.doe.joinResults(plan, file)
     %       delete(file);
     %
-    %   See also exportPlan, planRunSheet, joinSpectra, fitResponseSurface
+    %   See also exportPlan, planRunSheet, addRuns, joinSpectra, fitResponseSurface
     arguments
         plan (1,1) struct
         source
         options.ResponseNames = []
+        options.Conflicts {mustBeTextScalar, mustBeMember(options.Conflicts, ["error", "last"])} = "error"
     end
     planned = reshape(string(plan.RunIDs), [], 1);
     if numel(unique(planned)) ~= numel(planned)
         error('patworks:doe:RunIdentity','Planned run IDs must be unique.');
     end
-    schema = plan.Schema;
-    sheet = checkedSheet(readSheet(source));
-    names = sheet.Names;
-    isFactor = ismember(names, schema.Names);
-    isResult = ~isFactor & ~ismember(names, ["RunID", "Block", "StandardOrder", "RunOrder", ...
-        "RunType", "ReplicateGroup", "ReplicateIndex", "WholePlot"]);
-    [responses, automatic] = responseColumns(options.ResponseNames, names, isResult);
-    [ids, run] = matchedRuns(sheet, planned);
+    [sources, labels] = sourceList(source);
+    count = numel(sources);
+    sheets = cell(1, count);
+    candidates = strings(1, 0);
+    for s = 1:count
+        sheets{s} = inSource(@() checkedSheet(readSheet(sources{s})), labels(s), count);
+        names = sheets{s}.Names;
+        candidates = [candidates, names(isResultColumn(names, plan.Schema))]; %#ok<AGROW>
+    end
+    [responses, automatic] = responseColumns(options.ResponseNames, unique(candidates, 'stable'));
 
-    [changed, pointSeen, commaSeen] = compareSettings(sheet, plan, run, find(isFactor));
-    checkShortRows(sheet, ids, changed, find(isResult));
+    % Every source is read by itself; then each fills what the ones before left
+    % open. COLLECTED holds one matrix with a row per run for the results, the
+    % settings (labels as their numbers) and the states (as numbers).
+    numRuns = numel(planned);
+    factors = plan.Schema.Names;
+    collected = struct('Results', emptyPart(numRuns, numel(responses)), ...
+        'Settings', emptyPart(numRuns, numel(factors)), 'States', emptyPart(numRuns, 1));
+    changed = false(numRuns, numel(factors));        % as far as the sources say now
+    elsewhere = madeElsewhere(plan);                 % made at another setting, once known
+    unread = strings(numRuns, numel(factors));       % factor cells that are no setting
+    hasStates = false(numRuns, 1);                   % runs of a source with a column State
+    notes = strings(numRuns, 1);
+    marks = strings(1, count);
+    for s = 1:count
+        part = inSource(@() readPart(sheets{s}, plan, planned, responses, automatic), ...
+            labels(s), count);
+        for kind = ["Results", "Settings", "States"]
+            [collected.(kind), clash] = overlay(collected.(kind), part.(kind), part.Run, s);
+            if ~isempty(clash) && options.Conflicts == "error"
+                raiseConflict(clash, kind, planned(part.Run(clash.Row)), responses, plan.Schema, ...
+                    labels(clash.Source), labels(s));
+            end
+        end
+        given = part.Settings.Given;
+        unread(part.Run, :) = replaced(unread(part.Run, :), part.Unread, given);
+        isOpen = collected.Settings.Source(part.Run, :) == 0;    % no source has settled it
+        changed(part.Run, :) = replaced(changed(part.Run, :), part.Changed, ...
+            given | part.Changed & isOpen);
+        elsewhere = elsewhere | changed;
+        hasStates(part.Run) = hasStates(part.Run) | part.HasStates;
+        notes(part.Run) = bothNotes(notes(part.Run), part.Notes);
+        marks(s) = part.Mark;
+    end
 
-    [~, columns] = ismember(responses, names);
-    [values, mark] = readValues(sheet, columns, ids, pointSeen, commaSeen, automatic);
-    measured = NaN(numel(planned), numel(responses));
-    measured(run, :) = values;
+    [states, lost] = runStates(plan, collected.States.Value, hasStates, collected.Results.Value);
+    measured = collected.Results.Value;
+    measured(ismember(states, ["failed", "withdrawn", "skipped"]), :) = NaN;
     results = [table(planned, VariableNames="RunID"), ...
         array2table(measured, VariableNames=responses)];
     info = struct('ResponseNames', responses, 'NumMeasured', sum(~isnan(measured), 1), ...
         'MissingRunIDs', planned(all(isnan(measured), 2)), ...
-        'ChangedSettings', planned(ismember(planned, ids(changed))), 'DecimalMark', mark);
-    if any(changed)
+        'ChangedSettings', planned(any(changed, 2)), 'DecimalMark', marks, 'Notes', notes);
+    if nargout > 2
+        plan.RunStates = states;
+        plan.MadeRuns = madeRuns(plan, planned, collected.Settings, unread);
+    end
+    if any(changed, 'all')
         warning('patworks:doe:SettingsDiffer', ...
-            'The settings of %s differ from the plan; the planned settings are used.', ...
+            ['The settings of %s differ from the plan. PhysicalRuns keeps the planned settings; ' ...
+            'the plan in the third output of joinResults has the settings used, in MadeRuns.'], ...
             shortList(info.ChangedSettings));
+    end
+    isBack = any(elsewhere & ~changed & collected.Settings.Source > 0, 2);
+    if any(isBack)
+        warning('patworks:doe:SettingsDiffer', ...
+            ['%s was known to be made at another setting, but the last source gives the planned ' ...
+            'one, which counts now. If that is wrong, correct the factor cells of the run.'], ...
+            shortList(planned(isBack)));
+    end
+    if any(lost)
+        warning('patworks:doe:ResultsMissing', ...
+            ['%s had a result before and has none now. Give the sheets of all rounds; to give ' ...
+            'up a result write withdrawn into the column State.'], shortList(planned(lost)));
+    end
+end
+
+function [sources, labels] = sourceList(source)
+    % The sources as a cell row, and what to call each in a message.
+    sources = {source};
+    if iscell(source)
+        sources = reshape(source, 1, []);
+    elseif isstring(source) && ~isscalar(source)
+        sources = reshape(num2cell(source), 1, []);
+    end
+    if isempty(sources)
+        error('patworks:doe:ResultsFile','Supply a file name or a table with the results.');
+    end
+    labels = "source " + (1:numel(sources));
+    for k = 1:numel(sources)
+        item = sources{k};
+        if (ischar(item) && isrow(item) || isstring(item) && isscalar(item)) && ~ismissing(string(item))
+            labels(k) = string(item);
+        end
+    end
+end
+
+function value = inSource(action, label, count)
+    % Run ACTION; with several sources an error says which one it is about.
+    if count == 1
+        value = action();
+        return
+    end
+    try
+        value = action();
+    catch problem
+        if ~startsWith(string(problem.identifier), "patworks:"), rethrow(problem); end
+        throw(MException(problem.identifier, '%s: %s', label, problem.message));
+    end
+end
+
+function mask = isResultColumn(names, schema)
+    % A factor of an older plan may have the name of a run sheet column.
+    mask = ~ismember(names, schema.Names) & ...
+        ~ismember(names, patworks.doe.internal.sheetColumns());
+end
+
+function part = readPart(sheet, plan, planned, responses, automatic)
+    % What one source says about its runs (rows Run of the plan).
+    names = sheet.Names;
+    isResult = isResultColumn(names, plan.Schema);
+    [ids, run] = matchedRuns(sheet, planned);
+    [settings, pointSeen, commaSeen] = compareSettings(sheet, plan, run, ...
+        find(ismember(names, plan.Schema.Names)));
+    isNote = isColumn(names, "Note", plan.Schema);
+    isSurprise = any(settings.Changed & ~settings.Repeats, 2);
+    checkShortRows(sheet, ids, isSurprise, find(isResult | isNote), isNote);
+
+    [present, columns] = ismember(responses, names);
+    [values, mark] = readValues(sheet, columns(present), ids, pointSeen, commaSeen, automatic);
+    results = NaN(numel(run), numel(responses));
+    results(:, present) = values;
+    [used, unread] = usedSettings(settings, mark);
+    ranges = diff(plan.Schema.Bounds, 1, 2).';
+    ranges(plan.Schema.Types == "categorical") = 0;
+    [states, hasStates] = readStates(sheet, ids, isColumn(names, "State", plan.Schema));
+
+    % planRunSheet fills in "made" and the settings of a run. In a sheet of all
+    % rounds they say nothing new about a run whose result is in another sheet.
+    hasResult = any(~isnan(results), 2);
+    states(states == 1 & ~hasResult) = NaN;
+    speaks = settings.Given & (~settings.Repeats | hasResult | states > 1);
+    part = struct('Run', run, ...
+        'Results', givenPart(results, ~isnan(results), 1e-12*abs(results)), ...
+        'Settings', givenPart(used, speaks, 1e-6*ranges), ...
+        'States', givenPart(states, ~isnan(states), 0), ...
+        'Changed', settings.Changed, 'Unread', unread, 'HasStates', hasStates, ...
+        'Notes', cellTexts(sheet, isNote), 'Mark', mark);
+end
+
+function mask = isColumn(names, name, schema)
+    mask = names == name & ~any(schema.Names == name);
+end
+
+function part = emptyPart(numRuns, width)
+    part = struct('Value', NaN(numRuns, width), 'Source', zeros(numRuns, width));
+end
+
+function part = givenPart(value, given, tolerance)
+    part = struct('Value', value, 'Given', given, 'Tolerance', tolerance);
+end
+
+function [part, clash] = overlay(part, new, run, source)
+    % Put the given cells of NEW over PART. CLASH describes the first one that
+    % contradicts an earlier source, [] if none does.
+    value = part.Value(run, :);
+    from = part.Source(run, :);
+    same = abs(value - new.Value) <= new.Tolerance | isnan(value) & isnan(new.Value);
+    [column, row] = find((new.Given & from > 0 & ~same).', 1);
+    clash = [];
+    if ~isempty(row)
+        clash = struct('Row', row, 'Column', column, 'Old', value(row, column), ...
+            'New', new.Value(row, column), 'Source', from(row, column));
+    end
+    part.Value(run, :) = replaced(value, new.Value, new.Given);
+    from(new.Given) = source;
+    part.Source(run, :) = from;
+end
+
+function old = replaced(old, new, given)
+    old(given) = new(given);
+end
+
+function raiseConflict(clash, kind, run, responses, schema, before, now)
+    words = [cellText(clash.Old, kind, clash.Column, schema), cellText(clash.New, kind, clash.Column, schema)];
+    name = "State";
+    if kind == "Results"
+        name = responses(clash.Column);
+    elseif kind == "Settings"
+        name = schema.Names(clash.Column);
+    end
+    error('patworks:doe:ResultsConflict', ...
+        ['Run %s, %s: %s in %s, but %s in %s. Correct one of them, or give Conflicts="last" to ' ...
+        'take the later source.'], run, name, words(1), before, words(2), now);
+end
+
+function text = cellText(value, kind, column, schema)
+    if isnan(value)
+        text = "text that is no setting";
+    elseif kind == "States"
+        text = stateWords(value);
+    elseif kind == "Settings" && schema.Types(column) == "categorical"
+        text = string(schema.Levels{column}(value));
+    else
+        text = string(sprintf('%.15g', value));
+    end
+end
+
+function words = stateWords(numbers)
+    words = ["made", "failed", "withdrawn", "skipped"];
+    if nargin > 0, words = words(numbers); end
+end
+
+function [states, hasStates] = readStates(sheet, ids, column)
+    % The number of each word in the column State, NaN for an empty cell.
+    states = NaN(numel(ids), 1);
+    hasStates = any(column);
+    text = cellTexts(sheet, column);
+    [known, number] = ismember(lower(text), stateWords());
+    states(known) = number(known);
+    wrong = find(text ~= "" & ~known, 1);
+    if ~isempty(wrong)
+        error('patworks:doe:RunState', ...
+            ['Run %s, State: "%s" is no state of a run. Write failed, withdrawn or skipped, or ' ...
+            'leave the cell empty. Remarks belong into the column Note.'], ids(wrong), text(wrong));
+    end
+end
+
+function text = cellTexts(sheet, column)
+    % A column as text; empty without the column.
+    text = strings(size(sheet.Text, 1), 1);
+    if ~any(column), return; end
+    text = sheet.Text(:, column);
+    number = sheet.Number(:, column);
+    text(~isnan(number)) = string(number(~isnan(number)));
+    other = sheet.Other(:, column);
+    noText = text == "" & other ~= "";
+    text(noText) = "a value of type " + other(noText);
+end
+
+function notes = bothNotes(notes, new)
+    isNew = new ~= "" & new ~= notes;
+    joined = isNew & notes ~= "";
+    notes(joined) = notes(joined) + "; " + new(joined);
+    notes(isNew & ~joined) = new(isNew & ~joined);
+end
+
+function [states, lost] = runStates(plan, numbers, hasStates, measured)
+    % The state of every run, and LOST: runs that had a result and have none.
+    before = strings(numel(numbers), 1);
+    if isfield(plan, 'RunStates'), before = reshape(string(plan.RunStates), [], 1); end
+    states = before;
+    states(hasStates) = "";
+    given = ~isnan(numbers);
+    states(given) = stateWords(numbers(given));
+    isUsed = ~ismember(states, ["failed", "withdrawn", "skipped"]);
+    hasValue = any(~isnan(measured), 2);
+    lost = isUsed & ~hasValue & before == "made";
+    states(isUsed) = "";
+    states(isUsed & hasValue | lost) = "made";
+end
+
+function made = madeRuns(plan, planned, settings, unread)
+    % The settings that the sources give, over those the plan knows.
+    made = knownSettings(plan);
+    [column, row] = find((settings.Source > 0 & isnan(settings.Value)).', 1);
+    if ~isempty(row)
+        error('patworks:doe:ResultColumns', ...
+            ['Run %s, %s: "%s" cannot be used as a setting. Write a plain number, or one of ' ...
+            'the declared labels.'], planned(row), plan.Schema.Names(column), unread(row, column));
+    end
+    for k = 1:numel(plan.Schema.Names)
+        rows = settings.Source(:, k) > 0;
+        values = settings.Value(rows, k);
+        if plan.Schema.Types(k) == "categorical"
+            values = reshape(plan.Schema.Levels{k}(values), [], 1);
+        end
+        made.(plan.Schema.Names(k))(rows) = values;
+    end
+end
+
+function made = knownSettings(plan)
+    % The settings that were used, as far as the plan knows.
+    made = plan.PhysicalRuns;
+    if isfield(plan, 'MadeRuns'), made = plan.MadeRuns; end
+end
+
+function answer = madeElsewhere(plan)
+    % Per run and factor: does the plan know another setting than the planned?
+    made = knownSettings(plan);
+    answer = false(height(made), numel(plan.Schema.Names));
+    for k = 1:numel(plan.Schema.Names)
+        name = plan.Schema.Names(k);
+        if plan.Schema.Types(k) == "categorical"
+            answer(:, k) = string(made.(name)) ~= string(plan.PhysicalRuns.(name));
+        else
+            answer(:, k) = abs(made.(name) - plan.PhysicalRuns.(name)) > ...
+                1e-6*diff(plan.Schema.Bounds(k, :));
+        end
     end
 end
 
 function sheet = readSheet(source)
     % Names (1-by-c), and per cell Number (NaN if not stored as a number),
-    % Text ("" if not text) and Other (type of a cell that is neither).
+    % Text ("" if there is none) and Other (type of a cell that is neither a
+    % number nor text; for a date or TRUE, Text says what it holds).
     if istable(source)
         sheet = tableSheet(source);
         return
@@ -158,7 +485,7 @@ function sheet = tableSheet(source)
         elseif isstring(value) || iscategorical(value)
             text(:, k) = string(value);
         else
-            other(:, k) = string(class(value));
+            [text(:, k), other(:, k)] = otherCells(value, count);
         end
     end
     sheet = newSheet(string(source.Properties.VariableNames), number, tidy(text), other);
@@ -179,10 +506,31 @@ function [number, text, other] = sortCells(cells)
         elseif ischar(value) && isrow(value) || isstring(value) && isscalar(value)
             text(k) = string(value);
         else
-            other(k) = string(class(value));
+            [text(k), other(k)] = otherCells(value, 1);
         end
     end
     text = tidy(text);
+end
+
+function [text, type] = otherCells(value, count)
+    % Text and type of COUNT cells that hold no number and no text. A missing
+    % date is an empty cell.
+    text = "";
+    type = string(class(value));
+    if numel(value) ~= count, return; end
+    if isdatetime(value)
+        absent = isnat(value);
+    elseif isduration(value)
+        absent = isnan(value);
+    elseif islogical(value)
+        absent = false(size(value));
+    else
+        return
+    end
+    text = string(value);
+    type = repmat(type, count, 1);
+    text(absent) = "";
+    type(absent) = "";
 end
 
 function text = tidy(text)
@@ -330,6 +678,9 @@ function sheet = checkedSheet(sheet)
     if nnz(sheet.Names == "RunID") ~= 1
         noRunIDs();
     end
+    % How writetable writes a missing number, date or category. readtable makes
+    % NaN of every column that is still empty, State and Note included.
+    sheet.Text(ismember(sheet.Text, ["NaN", "NaT", "<undefined>"])) = "";
     filled = ~isnan(sheet.Number) | sheet.Text ~= "" | sheet.Other ~= "";
     named = sheet.Names ~= "";
     nameless = find(any(filled, 1) & ~named, 1);
@@ -357,10 +708,10 @@ function noRunIDs()
         'Fill the run sheet written by exportPlan, or copy its RunID column.']);
 end
 
-function [responses, automatic] = responseColumns(requested, names, isResult)
+function [responses, automatic] = responseColumns(requested, candidates)
     automatic = isempty(requested) && ~ischar(requested) && ~isstring(requested);
     if automatic
-        responses = names(isResult);
+        responses = candidates;
         if isempty(responses)
             error('patworks:doe:ResultColumns', ...
                 'There is no result: every column is a factor or a run sheet column.');
@@ -373,11 +724,11 @@ function [responses, automatic] = responseColumns(requested, names, isResult)
         if isempty(responses) || numel(unique(responses)) ~= numel(responses)
             error('patworks:doe:ResultColumns','ResponseNames must name different columns.');
         end
-        unknown = responses(~ismember(responses, names(isResult)));
+        unknown = responses(~ismember(responses, candidates));
         if ~isempty(unknown)
             error('patworks:doe:ResultColumns', ...
                 '%s is no result column. The result columns are: %s.', ...
-                shortList(unknown), shortList(names(isResult)));
+                shortList(unknown), shortList(candidates));
         end
     end
     if any(strlength(responses) > namelengthmax)
@@ -413,51 +764,101 @@ function [ids, run] = matchedRuns(sheet, planned)
     end
 end
 
-function [changed, pointSeen, commaSeen] = compareSettings(sheet, plan, run, columns)
+function [cells, pointSeen, commaSeen] = compareSettings(sheet, plan, run, columns)
     % Compare the factor cells with the plan. A text is a change when no
     % reading of it equals the planned value. The reading that does equal it
-    % shows which decimal mark the sheet has.
-    changed = false(numel(run), 1);
+    % shows which decimal mark the sheet has. CELLS has one column per factor
+    % of the plan: Given (not empty), Changed, Repeats (it is the planned
+    % value, or the one in MadeRuns), Value (that value where it repeats one, a
+    % stored number, or the number of a label) and, for a changed text, its two
+    % readings.
+    made = knownSettings(plan);
+    empty = NaN(numel(run), numel(plan.Schema.Names));
+    cells = struct('Given', ~isnan(empty), 'Changed', ~isnan(empty), ...
+        'Repeats', ~isnan(empty), 'Value', empty, ...
+        'AsPoint', empty, 'AsComma', empty, 'Text', strings(size(empty)));
     pointSeen = false;
     commaSeen = false;
     for column = columns
         name = sheet.Names(column);
         settings = plan.PhysicalRuns.(name);
         settings = settings(run);
+        known = made.(name);
+        known = known(run);
         text = sheet.Text(:, column);
         number = sheet.Number(:, column);
         factor = find(plan.Schema.Names == name);
+        blank = text == "" & isnan(number) & sheet.Other(:, column) == "";
         if plan.Schema.Types(factor) == "categorical"
             text(~isnan(number)) = string(number(~isnan(number)));
             same = text == strip(string(settings));
+            repeats = same | text == strip(string(known));
+            [isLabel, value] = ismember(text, strip(plan.Schema.Levels{factor}));
+            value(~isLabel) = NaN;
         else
             tolerance = 1e-6*diff(plan.Schema.Bounds(factor, :));
             [asPoint, asComma] = readings(text);
-            pointFits = abs(asPoint - settings) <= tolerance;
-            commaFits = abs(asComma - settings) <= tolerance;
-            same = pointFits | commaFits | abs(number - settings) <= tolerance;
+            isPlanned = abs([asPoint, asComma, number] - settings) <= tolerance;
+            fits = isPlanned | abs([asPoint, asComma, number] - known) <= tolerance;
+            same = any(isPlanned, 2);
+            repeats = any(fits, 2);
             pointSeen = pointSeen || ...
-                any(~isnan(asPoint) & (isnan(asComma) | pointFits & ~commaFits));
+                any(~isnan(asPoint) & (isnan(asComma) | fits(:, 1) & ~fits(:, 2)));
             commaSeen = commaSeen || ...
-                any(~isnan(asComma) & (isnan(asPoint) | commaFits & ~pointFits));
+                any(~isnan(asComma) & (isnan(asPoint) | fits(:, 2) & ~fits(:, 1)));
+            value = number;
+            value(isinf(value)) = NaN;
+            value(repeats) = known(repeats);
+            value(same) = settings(same);
+            cells.AsPoint(:, factor) = asPoint;
+            cells.AsComma(:, factor) = asComma;
         end
-        blank = text == "" & isnan(number) & sheet.Other(:, column) == "";
-        changed = changed | ~(same | blank);
+        cells.Given(:, factor) = ~blank;
+        cells.Changed(:, factor) = ~(same | blank);
+        cells.Repeats(:, factor) = repeats;
+        cells.Value(:, factor) = value;
+        other = sheet.Other(:, column);
+        text(other ~= "") = "a value of type " + other(other ~= "");
+        text(isinf(number)) = "Inf";
+        cells.Text(:, factor) = text;
     end
 end
 
-function checkShortRows(sheet, ids, changed, columns)
+function [value, unread] = usedSettings(cells, mark)
+    % The setting in every factor cell. A changed text is read as readValues
+    % reads a result; NaN, and the text in UNREAD, where that gives no number.
+    value = cells.Value;
+    isOpen = cells.Given & isnan(value);
+    onlyPoint = ~isnan(cells.AsPoint) & isnan(cells.AsComma);
+    onlyComma = ~isnan(cells.AsComma) & isnan(cells.AsPoint);
+    twoWays = ~isnan(cells.AsPoint) & ~isnan(cells.AsComma);
+    equal = twoWays & cells.AsPoint == cells.AsComma;
+    withComma = contains(cells.Text, ",");
+    takePoint = isOpen & (onlyPoint | equal | ...
+        twoWays & ~withComma & (mark == "point" | mark == "unknown"));
+    takeComma = isOpen & ~takePoint & (onlyComma | twoWays & withComma & mark == "comma");
+    value(takePoint) = cells.AsPoint(takePoint);
+    value(takeComma) = cells.AsComma(takeComma);
+    unread = strings(size(value));
+    isUnread = cells.Given & isnan(value);
+    unread(isUnread) = cells.Text(isUnread);
+end
+
+function checkShortRows(sheet, ids, changed, columns, isNote)
     % Spreadsheets leave out empty cells at the end of a row. In a file with
     % commas between the columns, such a row could also hide a number typed
     % without quotes: "85,3", "1.234,5" or "1,234.5" in two cells. The left
     % part is then a whole number, perhaps with points between thousands. The
-    % right part is digits only, or three digits before a decimal point.
+    % right part is digits only, or three digits before a decimal point. A note
+    % before the results can lose the end of any number: "it was 80,5".
     if sheet.Delimiter ~= ","
         return
     end
     neighbours = columns(2:end) - columns(1:end-1) == 1;
+    fromNote = isNote(columns(1:end-1));
     for row = reshape(find(sheet.Short), 1, [])
-        left = isLike(sheet.Text(row, columns(1:end-1)), '^[+-]?\d+(?:[.]\d{3})*$');
+        before = sheet.Text(row, columns(1:end-1));
+        left = isLike(before, '^[+-]?\d+(?:[.]\d{3})*$') | fromNote & isLike(before, '\d$');
         right = isLike(sheet.Text(row, columns(2:end)), ...
             '^(?:\d+|\d{3}[.]\d+)(?:[eE][+-]?\d+)?$');
         if changed(row) || any(left & right & neighbours)
@@ -474,7 +875,6 @@ function [values, mark] = readValues(sheet, columns, ids, pointSeen, commaSeen, 
     % The numbers of the result columns. What a comma means is decided once
     % for all of them.
     text = sheet.Text(:, columns);
-    text(text == "NaN") = "";                 % how writetable writes a missing number
     number = sheet.Number(:, columns);
     other = sheet.Other(:, columns);
     [asPoint, asComma] = readings(text);
