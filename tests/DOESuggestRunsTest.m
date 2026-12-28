@@ -40,10 +40,12 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifyFalse(next.Stop.Advised);
             testCase.verifyEqual(next.ModelCheck.NumRuns, 7);
             testCase.verifyEqual(height(next.Progress), 7);
+            testCase.verifyEqual(next.Details.Kind == "spread", [false; false; true]);
 
             next.Settings.pH(2) = 6.8;
             plan = patworks.doe.addRuns(plan, next);
             testCase.verifyEqual(plan.History(2).StopChance, next.Stop.Chance);
+            testCase.verifyEqual(plan.History(2).GapRun, "RUN-000011");
             [expected, ~, upper] = next.Model.predict(next.Settings(2, :), Interval="prediction");
             testCase.verifyEqual(plan.History(2).Predicted(2), expected, RelTol=1e-10);
             testCase.verifyEqual(sqrt(plan.History(2).Covariance(2, 2))*1.959963984540054, ...
@@ -63,7 +65,7 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             [results, ~, plan] = testCase.verifyWarning(@() ...
                 patworks.doe.joinResults(plan, sheets), 'patworks:doe:SettingsDiffer');
             plan.History(2).StopChance = 0.41;           % as if it had been low before
-            next = patworks.doe.suggestRuns(plan, results, ask{:}, NumRuns=1);
+            next = patworks.doe.suggestRuns(plan, results, ask{:}, NumRuns=1, GapRun=false);
             testCase.verifyEqual(next.Status, "continue");
             testCase.verifyEqual(next.Stop.Previous, 0.41);
             testCase.verifyGreaterThanOrEqual(next.Stop.Chance, 0.95);
@@ -77,7 +79,14 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             next = patworks.doe.suggestRuns(plan, results, ask{:}, NumRuns=2);
             testCase.verifyEqual(next.Status, "stop");
             testCase.verifyTrue(next.Stop.Advised);
+            % Another GapRun than in the round before is no new question.
             testCase.verifyEqual(next.Stop.Previous, plan.History(3).StopChance);
+            testCase.verifySubstring(next.Advice, "In simulations 5 to 10 of 100 such stops were wrong");
+            testCase.verifySubstring(next.Advice, "Rounds of 3 or more runs keep one run for the largest gap");
+            filled = plan;                               % as if round 3 had had a gap run
+            filled.History(3).GapRun = "RUN-000012";
+            testCase.verifySubstring(patworks.doe.suggestRuns(filled, results, ask{:}).Advice, ...
+                "In simulations fewer than 5 of 100 such stops were wrong");
             testCase.verifyEqual(height(next.Settings), 0);
             testCase.verifyEqual(next.RangeCheck.Counts, [false; true]);
 
@@ -342,6 +351,56 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
                 testCase.assertEqual(string(fieldnames(info)), ["Phase"; "Run"; "NumRuns"; "Step"]);
                 phases(end+1) = info.Phase;
                 stop = false;
+            end
+        end
+
+        % --- The run in the largest gap -------------------------------------
+        function lastRunOfARoundFillsTheGap(testCase)
+            [plan, yield] = smallExperiment();
+            suggest = @(varargin) patworks.doe.suggestRuns(plan, yield, varargin{:});
+            with = suggest(Goals="minimize", NumRuns=3);
+            without = suggest(Goals="minimize", NumRuns=3, GapRun=false);
+            testCase.verifyEqual(with.Details.Kind == "spread", [false; false; true]);
+            testCase.verifyFalse(any(without.Details.Kind == "spread"));
+            testCase.verifyTrue(startsWith(with.Details.Reason(3), "Fills the largest gap between the " + ...
+                "runs so far, in case there is a second low point. Expected: Y1 "));
+            testCase.verifyTrue(with.Details.Gain(3) >= 0 && with.Details.LimitChance(3) == 1);
+            % Nothing else is different, and it is not part of the question.
+            testCase.verifyEqual(with.Settings(1:2, :), without.Settings(1:2, :));
+            testCase.verifyEqual(with.Details(1:2, :), without.Details(1:2, :));
+            for name = ["Best", "Stop", "Question", "Advice"]
+                testCase.verifyEqual(with.(name), without.(name), name);
+            end
+            % The mean distance from a grid to the nearest run becomes smaller than
+            % with any other setting of a coarser grid, but for the rounding.
+            coded = @(runs) table2array(plan.Schema.encode(runs));
+            there = coded([plan.PhysicalRuns; with.Settings(1:2, :)]);
+            [first, second] = ndgrid(linspace(-1, 1, 41));
+            grid = [first(:), second(:)];
+            nearest = min(sqrt((grid(:, 1) - there(:, 1).').^2 + (grid(:, 2) - there(:, 2).').^2), [], 2);
+            left = @(new) mean(min(nearest, sqrt(sum((grid - new).^2, 2))));
+            others = arrayfun(@(row) left(grid(row, :)), (1:5:size(grid, 1)).');
+            chosen = left(coded(with.Settings(3, :)));
+            testCase.verifyLessThan(chosen - min(others), 0.1*(mean(nearest) - min(others)));
+        end
+        function noGapRunWhereItWasNotTested(testCase)
+            % Rounds of two, here because MaxRuns leaves no more; limits; a target;
+            % several goals. The factors stay on their levels: a quick search.
+            [plan, yield, impurity] = smallExperiment();
+            plan.Schema = patworks.doe.FactorSchema(["Temperature", "pH"], Bounds=[40 80; 5 8], ...
+                Levels={[40 50 60 70 80], [5 6 7 8]});
+            y = [yield, impurity];
+            cases = {1:2, {'Goals', ["maximize", "none"]}, 3, true
+                1, {'Goals', "maximize", 'MaxRuns', 11}, 2, false
+                1, {'Goals', "maximize", 'Limits', [-Inf 200]}, 3, false
+                1, {'Goals', "target", 'Targets', 80}, 3, false
+                1:2, {'Goals', ["maximize", "minimize"]}, 3, false};
+            for row = 1:size(cases, 1)
+                next = patworks.doe.suggestRuns(plan, y(:, cases{row, 1}), cases{row, 2}{:}, ...
+                    NumRuns=3, OnlyLevels=true);
+                testCase.verifyEqual(height(next.Settings), cases{row, 3});
+                testCase.verifyEqual(any(next.Details.Kind == "spread"), cases{row, 4}, "case " + row);
+                testCase.verifyTrue(all(ismember(next.Settings.pH, 5:8)));
             end
         end
 

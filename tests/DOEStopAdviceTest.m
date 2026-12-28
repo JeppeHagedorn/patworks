@@ -546,6 +546,29 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
             testCase.verifyEqual(whyNot, "");
         end
 
+        function everyRoundNeedsAGapRun(testCase)
+            % First runs, two rounds with a gap run, and confirmation runs.
+            ids = "R" + (1:12);
+            round = @(number, type, gapRun, predicted) struct('RoundNumber', number, 'Type', type, ...
+                'GapRun', gapRun, 'Predicted', predicted);
+            history = [round(1, "suggested", "", []); round(2, "suggested", "", []); ...
+                round(3, "suggested", "R8", [1; 2; 3]); round(4, "confirmation", "", []); ...
+                round(5, "suggested", "R11", [1; 2; 3])];
+            every = @(history, measured) patworks.doe.internal.everyRoundHasGapRun(history, measured);
+            testCase.verifyTrue(every(history, ids.'));
+            % Round 2 completed the first runs. Without result a gap run does not count.
+            testCase.verifyFalse(every(history, ids([1:7 9:12])));
+            % A round of two, or one with GapRun=false; runs of one's own.
+            testCase.verifyFalse(every([history; round(6, "suggested", "", [1; 2])], ids));
+            testCase.verifyFalse(every([history; round(6, "added", "", [])], ids));
+            % Old runs that began the plan are no added round.
+            history(1).Type = "added";
+            testCase.verifyTrue(every(history, ids));
+            % No round yet.
+            testCase.verifyFalse(every(history(1:2), ids));
+            testCase.verifyFalse(every([], ids));
+        end
+
         % --- Texts ----------------------------------------------------------
         function numbersInSentences(testCase)
             valueText = @patworks.doe.internal.valueText;
@@ -735,10 +758,22 @@ classdef DOEStopAdviceTest < matlab.unittest.TestCase
                 "Stopping is reasonable. Make 3 new runs at Best, the setting recommended now, and " + ...
                 "compare them with confirmRuns. The model gives a 97 % chance that Best cannot be " + ...
                 "beaten by more than 0.1 mg/L of Impurity; the round before it was 96 %. This is a " + ...
-                "judgement of the model, not a proof: in simulations about 1 in 10 such stops was " + ...
-                "wrong, nearly always because a second low point had been missed, and then by a " + ...
+                "judgement of the model, not a proof. In simulations fewer than 5 of 100 such stops " + ...
+                "were wrong, nearly always because a second low point had been missed, and then by a " + ...
                 "lot. If a second low point is plausible, make a few runs far from Best before the " + ...
                 "3 new runs: addRuns takes a table with your own settings.");
+            % A round without a gap run, and what would make false stops rarer.
+            wrong = "In simulations 5 to 10 of 100 such stops were wrong, nearly always because a " + ...
+                "second low point had been missed, and then by a lot. ";
+            rarer = ["possible", "Rounds of 3 or more runs keep one run for the largest gap and make this rarer. "
+                "off", "Rounds of 3 or more runs with GapRun=true keep one run for the largest gap and " + ...
+                "make this rarer. "
+                "no", ""];
+            for row = 1:3
+                facts.GapRuns = rarer(row, 1);
+                testCase.verifySubstring(patworks.doe.internal.suggestionText(facts), ...
+                    "not a proof. " + wrong + rarer(row, 2) + "If a second low point is plausible");
+            end
             facts = textFacts("stop", "", 2);
             facts.Stop.Chance = 0.97;
             facts.Stop.Previous = 0.96;
@@ -955,7 +990,7 @@ function facts = textFacts(status, stage, numNew)
         'Names', ["Yield", "Impurity"], 'Units', ["%", "mg/L"], ...
         'Remarks', table(strings(0, 1), false(0, 1), VariableNames=["Text", "IsBefore"]), ...
         'IsTrusted', true, 'Predicted', [89 1], 'Gain', 1.31, 'RunSD', [1.2 0.1], ...
-        'Confirmed', "", 'Confirmation', table(), 'ConfirmedSetting', "");
+        'Confirmed', "", 'Confirmation', table(), 'ConfirmedSetting', "", 'GapRuns', "every");
     facts.Stop = struct('Chance', 0.41, 'WorthwhileGain', [1 NaN], 'GainIsGiven', true, ...
         'Previous', NaN, 'Advised', false, 'WhyNot', "");
     facts.Best = struct('Predicted', [88 1.1], 'LimitChance', 0.81, 'NewRunLimitChance', 0.62, ...

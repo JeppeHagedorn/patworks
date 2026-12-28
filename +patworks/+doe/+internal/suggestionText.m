@@ -44,6 +44,10 @@ function [advice, remarks] = suggestionText(facts)
     %       Confirmed - see stopAdvice
     %       Confirmation - table of confirmRuns, or no rows
     %       ConfirmedSetting - the setting in words
+    %       GapRuns   - only for "stop". "every": each round had a run that fills
+    %                   the largest gap, see everyRoundHasGapRun. Otherwise
+    %                   "possible" when such rounds are possible from now on,
+    %                   "off" when GapRun=false prevents it, or "no"
     %
     %   See also suggestionRemarks, stopAdvice, patworks.doe.suggestRuns
     switch facts.Status
@@ -233,10 +237,23 @@ function text = stopText(facts)
     end
     sentence = chanceText(facts, false);
     text = text + extractBefore(sentence, strlength(sentence)) + "; the round before it was " + percent(facts.Stop.Previous) + ...
-        ". This is a judgement of the model, not a proof: in simulations about 1 in 10 such " + ...
-        "stops was wrong, nearly always because a second " + peak + " had been missed, and then " + ...
-        "by a lot. If a second " + peak + " is plausible, make a few runs far from Best before " + ...
+        ". This is a judgement of the model, not a proof. " + falseStops(facts.GapRuns, peak) + ...
+        " If a second " + peak + " is plausible, make a few runs far from Best before " + ...
         "the 3 new runs: addRuns takes a table with your own settings.";
+end
+
+function text = falseStops(gapRuns, peak)
+    % How often such advice was wrong in simulations, and what makes it rarer.
+    number = "5 to 10";
+    if gapRuns == "every", number = "fewer than 5"; end
+    text = "In simulations " + number + " of 100 such stops were wrong, nearly always because a " + ...
+        "second " + peak + " had been missed, and then by a lot.";
+    if gapRuns == "possible"
+        text = text + " Rounds of 3 or more runs keep one run for the largest gap and make this rarer.";
+    elseif gapRuns == "off"
+        text = text + " Rounds of 3 or more runs with GapRun=true keep one run for the largest gap " + ...
+            "and make this rarer.";
+    end
 end
 
 function text = continueText(facts)

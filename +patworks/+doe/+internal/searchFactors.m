@@ -22,6 +22,7 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
     %                    listed once; with labels only, all their combinations.
     %                    Sample may have no rows when the condition leaves very
     %                    little
+    %       IsUniform  - is Sample spread evenly over the region? See regionPoints
     %       toCoded    - handle: codes to coded settings
     %       toCodes    - handle: [CODES, INSIDE] = toCodes(CODED). INSIDE is false
     %                    for a setting that the search cannot reach: outside the
@@ -83,6 +84,7 @@ function space = searchFactors(schema, constraint, hold, onlyLevels)
         'Condition', constraint, 'IsFree', isFree, 'Coded', {coded}, 'Physical', {physical}, ...
         'Grid', unique(region.Grid, 'rows', 'stable'), ...
         'Sample', unique(region.Sample, 'rows', 'stable'), ...
+        'IsUniform', region.IsUniform, ...
         'toCoded', @(codes) codedSettings(codes, coded), ...
         'toCodes', @(values) searchCodes(values, schema, coded), 'toRuns', toRuns);
 end
@@ -94,7 +96,7 @@ function region = coveringPoints(search, condition)
         if status == "ok"
             runs = runs(patworks.doe.internal.feasibleRuns(condition, runs), :);
             codes = table2array(search.encode(runs));
-            region = struct('Grid', codes, 'Sample', codes);
+            region = struct('Grid', codes, 'Sample', codes, 'IsUniform', true);
             return
         end
     end

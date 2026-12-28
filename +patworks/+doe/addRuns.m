@@ -57,9 +57,10 @@ function [plan, sheet] = addRuns(plan, runs, options)
     %                     the planned ones otherwise
     %       History     - struct array, one per call of addRuns: RoundNumber,
     %                     Type, RunIDs, Note, Question and StopChance (of NEXT;
-    %                     [] and NaN for a table), Predicted and Covariance
-    %                     (what the model of NEXT expects, see Notes) and
-    %                     PlannedRuns
+    %                     [] and NaN for a table), GapRun (ID of the run that
+    %                     fills the largest gap, see suggestRuns; "" without
+    %                     one), Predicted and Covariance (what the model of NEXT
+    %                     expects, see Notes) and PlannedRuns
     %
     %   Notes:
     %       A new run with the setting of an older one is a repeat: it joins
@@ -81,6 +82,9 @@ function [plan, sheet] = addRuns(plan, runs, options)
     %       round for response r, including the scatter of a single run and the
     %       shift of the block. They are computed here from NEXT.Model for the
     %       settings as they are now; empty without a model.
+    %
+    %       If you remove rows of NEXT.Settings and not the same rows of
+    %       NEXT.Details, GapRun is "": it is then not known which run is left.
     %
     %       RoundNumber counts calls, Blocks says what was made under the same
     %       conditions. Give plan.Blocks to a fit, never plan.RoundNumber.
@@ -183,8 +187,10 @@ function [plan, sheet] = addRuns(plan, runs, options)
     end
     entry = struct('RoundNumber', number, 'Type', type, 'RunIDs', newIDs, ...
         'Note', string(options.Note), 'Question', {result.Question}, ...
-        'StopChance', result.StopChance, 'Predicted', average, 'Covariance', covariance, ...
+        'StopChance', result.StopChance, 'GapRun', "", ...
+        'Predicted', average, 'Covariance', covariance, ...
         'PlannedRuns', settings);
+    if any(result.IsGapRun), entry.GapRun = newIDs(find(result.IsGapRun, 1)); end
     if isfield(plan, 'History') && ~isempty(plan.History)
         plan.History = [reshape(plan.History, [], 1); entry];
     else
@@ -217,7 +223,7 @@ function [settings, result] = newSettings(schema, runs)
     % The new runs as a plain table in the order of the schema, and what comes
     % with a result of suggestRuns.
     result = struct('Type', "added", 'Model', [], 'Question', [], 'StopChance', NaN, ...
-        'ConstraintFcn', [], 'HasOldRuns', false);
+        'ConstraintFcn', [], 'HasOldRuns', false, 'IsGapRun', false);
     settings = runs;
     status = "";
     if isstruct(runs) && isscalar(runs) && isfield(runs, 'Settings') && istable(runs.Settings)
@@ -232,6 +238,11 @@ function [settings, result] = newSettings(schema, runs)
         result.HasOldRuns = ~isempty(result.Model) || ...
             isfield(runs, 'NumOldRuns') && runs.NumOldRuns > 0;
         if isfield(runs, 'Status'), status = string(runs.Status); end
+        if isfield(runs, 'Details') && istable(runs.Details) && ...
+                height(runs.Details) == height(settings) && ...
+                ismember("Kind", string(runs.Details.Properties.VariableNames))
+            result.IsGapRun = runs.Details.Kind == "spread";
+        end
     elseif ~istable(runs)
         error('patworks:doe:AddedRuns', ...
             'Give the result of suggestRuns or a table with one column per factor.');
