@@ -25,6 +25,7 @@ Use the page's Find command to search for a dataset, method or lesson name.
 | Work with incomplete spectra | `open beerMissingBands` | `open beerImputationCheck` |
 | Classify samples | `open coffeeClassification` | `open coffeeSVMTuning` |
 | Explain a prediction | `open beerExplainingPredictions` | [Explainability](EXPLAINABILITY.md) |
+| Find the best setting of a process | `open experimentalDesignPlanning` | `open experimentalOptimization` |
 | Hand a calibration to a colleague | `open tabletsFromModelToReport` | [Reports](REPORTS.md) |
 
 ## Find a lesson on your installation

@@ -2,7 +2,7 @@
   "SchemaVersion": 1,
   "Created": "2026-11-14",
   "MinimumMATLABRelease": "R2026b",
-  "NewSheetCount": 28,
+  "NewSheetCount": 29,
   "ExistingSheets": [
     "exploreDatasets",
     "glucoseMonitoring",
@@ -352,6 +352,16 @@
       "PLSDemos": [],
       "Objective": "Compare training-only means and iterative PCA imputation using hidden absorbances and out-of-fold extract predictions.",
       "File": "examples/learn/beerImputationCheck.m"
+    },
+    {
+      "Number": 29,
+      "Name": "experimentalOptimization",
+      "Title": "Choose the next runs from the results so far",
+      "Track": "DoE",
+      "Dataset": "simulated",
+      "PLSDemos": [],
+      "Objective": "Go from the first simulated coffee brews to a confirmed setting in small rounds, with a failed run, a limit and advice on what to do next; compare with the same number of brews in one I-optimal plan, and see a process where the plan does as well.",
+      "File": "examples/learn/experimentalOptimization.m"
     }
   ]
 }

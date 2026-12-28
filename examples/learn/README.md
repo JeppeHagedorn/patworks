@@ -50,6 +50,7 @@ open exploreDatasets
 | [Corn deployment monitoring](cornDeploymentMonitoring.m) | Is the model still on familiar ground? |
 | [Fluorescence landscapes](fluorescenceMultiwayModels.m) | PARAFAC, Tucker and unfolded PCA on excitation–emission data. |
 | [Experimental design](experimentalDesignPlanning.m) | Plan the runs before you fit the response surface. |
+| [Experiments in rounds](experimentalOptimization.m) | Which run next, and when to stop? Does going in rounds beat one plan with the same number of runs? Simulated coffee. |
 | [Beer explaining predictions](beerExplainingPredictions.m) | Do Shapley values, ALE, VIP and the regression vector tell the same story? |
 | [Exploring with embeddings](exploringWithEmbeddings.m) | When is a UMAP or t-SNE map worth making, how do you choose its settings, and what must not be read from it? |
 | [Coffee SVM tuning](coffeeSVMTuning.m) | Does a tuned SVM beat PLS-DA, and can the tuning itself be trusted? |
@@ -89,6 +90,6 @@ The lessons illustrate workflows on small public studies, not deployment
 performance. Fitted preprocessing stays inside calibration folds and held-out
 data never tune a search; searches run serially (`NJobs=1`) so the numbers are
 reproducible. Beer keeps its published calibration/test partition, corn
-instrument cohorts are not time series, and the design lesson uses explicitly
-simulated responses. Dataset authors and source terms are in
+instrument cohorts are not time series, and the two lessons on experiments use
+explicitly simulated responses. Dataset authors and source terms are in
 [the study notice](../../third_party/PUBLIC_STUDIES_NOTICE.md).
