@@ -8,8 +8,8 @@ abstract: >-
   performance, monitoring and interactive diagnostics.
 authors:
   - name: Jeppe Hagedorn
-version: 1.3.0
-date-released: 2026-12-27
+version: 1.4.0
+date-released: 2026-12-28
 license: MIT
 repository-code: "https://github.com/JeppeHagedorn/patworks"
 keywords:

@@ -233,7 +233,7 @@ parallel; the fast lane stays one job. The shard count is `SHARDS` in the
   the coverage job, so nothing is packaged or attached to a release unless
   all of them passed.
 - **Version.** The `attach` job refuses a package whose version is not that
-  of the tag (`PATworks_MATLAB_1.3.0.mltbx` for `v1.3.0`). On every push
+  of the tag (`PATworks_MATLAB_1.4.0.mltbx` for `v1.4.0`). On every push
   `VersionSourcesTest` checks that all texts listed in
   `tests/fixtures/version_sources.json` state one version.
 

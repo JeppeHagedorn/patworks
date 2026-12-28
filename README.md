@@ -7,7 +7,7 @@
 
 <p align="center">
   <img alt="MATLAB R2026b" src="https://img.shields.io/badge/MATLAB-R2026b-E16737">
-  <img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-4E79A7">
+  <img alt="Version 1.4.0" src="https://img.shields.io/badge/version-1.4.0-4E79A7">
   <img alt="Dependencies: base MATLAB" src="https://img.shields.io/badge/dependencies-base%20MATLAB-59A14F">
   <a href="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml"><img alt="CI" src="https://github.com/JeppeHagedorn/patworks/actions/workflows/matlab.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT with third-party exceptions" src="https://img.shields.io/badge/license-MIT%20%2B%20exceptions-79706E"></a>
@@ -147,7 +147,7 @@ base MATLAB runs everything without them. See [Apps](docs/APPS.md).
 | `patworks.app.Validation` | Statistics per cohort (with MCC for classifiers), comparison with a baseline (McNemar's test for classifiers), method performance and reports |
 | `patworks.app.Predict` | Apply a fitted regression model to new spectra; see which predictions need review, and why |
 | `patworks.app.Experiment` | Plan an experiment: a suggested plan, how precisely it predicts, which effects it can detect, the run sheet and the results |
-| `patworks.app.ResponseSurface` | Analyse an experiment: where all limits are met, the best setting, the analysis of variance and residuals, and a check with new runs |
+| `patworks.app.ResponseSurface` | Analyse an experiment: where all limits are met, the best setting, the analysis of variance and residuals, a check with new runs, and which runs to make next |
 | `patworks.app.Workbench` | Ties the calibration windows into one workflow with stale-stage tracking and one assembled script |
 
 `patworks.app.WorkflowState` holds the same chain of decisions without any
@@ -229,7 +229,7 @@ non-redistributable terms.
 
 [`CITATION.cff`](CITATION.cff) holds the citation data. There is no DOI yet, so
 cite PATworks by name, version and URL, for example: *PATworks: chemometrics
-and process analytical technology for MATLAB, version 1.3.0,
+and process analytical technology for MATLAB, version 1.4.0,
 https://github.com/JeppeHagedorn/patworks*.
 Please also cite the original papers of the methods you used; each guide lists
 them under References.

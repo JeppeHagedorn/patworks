@@ -2,7 +2,26 @@
 
 All notable changes to **PATworks** are documented in this file.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-28
+
+### Highlights
+- **Which run next?** `patworks.doe.suggestRuns` looks at the results so far and
+  says what to do now: make these runs, add results, stop, or confirm the best
+  setting. It works for one or several goals and with limits, for factors,
+  categories and mixtures, and it allows for shifts between days.
+- **The same without code.** The Response surface window has a page Next runs. It
+  suggests the runs, takes their results and adds them to the data.
+- **Experiments in rounds.** Runs can be added to a plan, one sheet can hold only
+  the new runs, and a run can be marked as failed, withdrawn or skipped.
+- **Honest about its limits.** In our simulations a plan made for a second-order
+  model was as good on simple surfaces, and one round after another was better on
+  ridges and surfaces with two peaks. Advice to stop can be wrong, and the texts
+  say how often it was.
+
+### Upgrading from 1.3.0
+No public function, option or property was removed or renamed, and no model gives
+other numbers. Results columns named `RoundNumber`, `State` or `Note` now have a
+meaning of their own; rename a response with such a name. See "Changed".
 
 ### Added
 - `patworks.doe.suggestRuns` suggests which run to make next from the results so
