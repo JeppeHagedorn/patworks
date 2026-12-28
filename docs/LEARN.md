@@ -15,6 +15,7 @@ Use the page's Find command to search for a dataset, method or lesson name.
 | Work with incomplete spectra | `open beerMissingBands` | `open beerImputationCheck` |
 | Classify samples | `open coffeeClassification` | `open coffeeSVMTuning` |
 | Explain a prediction | `open beerExplainingPredictions` | [Explainability](EXPLAINABILITY.md) |
+| Find the best setting of a process | `open experimentalDesignPlanning` | `open experimentalOptimization` |
 | Hand a calibration to a colleague | `open tabletsFromModelToReport` | [Reports](REPORTS.md) |
 
 ## Find a lesson on your installation
@@ -68,6 +69,7 @@ and [the glossary](GLOSSARY.md) to interpret unfamiliar statistics.
 | `open cornDeploymentMonitoring` | Is the model still on familiar ground? |
 | `open fluorescenceMultiwayModels` | PARAFAC, Tucker and unfolded PCA on excitation–emission data. |
 | `open experimentalDesignPlanning` | Plan the runs before you fit the response surface. |
+| `open experimentalOptimization` | Which run next, and when to stop? Does going in rounds beat one plan with the same number of runs? Simulated coffee. |
 | `open beerExplainingPredictions` | Do Shapley values, ALE, VIP and the regression vector tell the same story? |
 | `open exploringWithEmbeddings` | When is a UMAP or t-SNE map worth making, how do you choose its settings, and what must not be read from it? |
 | `open coffeeSVMTuning` | Does a tuned SVM beat PLS-DA, and can the tuning itself be trusted? |

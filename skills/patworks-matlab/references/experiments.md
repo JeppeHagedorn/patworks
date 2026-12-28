@@ -16,19 +16,18 @@ plan = patworks.doe.design(factors, settings{:}, Seed=1);
 % Before any run: scatter of repeated runs (your estimate), effect that matters
 precision = patworks.doe.predictionError(plan, ResidualSD=0.5);
 power = patworks.doe.designPower(plan, ResidualSD=0.5, EffectSize=2);
-fprintf("Standard error of the predicted mean: %.2f on average\n", precision.AverageError);
+disp(precision.AverageError)   % of the predicted mean; one run scatters more
 disp(power(:, ["Term" "Power"]))
 patworks.doe.exportPlan(plan, "run_sheet.csv", ResponseNames=["Yield" "Impurity"]);
 ```
 
-Already decided? Pass `NumRuns`, `HardToChange` (a factor that is costly
-to reset), `NumBlocks` (days, lots) or `ConstraintFcn` to `suggestDesign`.
-Text such as "Temperature + 10*pH <= 140" becomes a constraint with
-`patworks.doe.linearConstraint`.
+`suggestDesign` also takes `NumRuns`, `HardToChange` (costly to
+reset), `NumBlocks` (days, lots) and `ConstraintFcn`;
+`patworks.doe.linearConstraint` makes one from "Temperature + 10*pH <= 140".
 
 ## Analyse
 
-The runs are made in the order of the sheet. Rows are matched by `RunID`.
+Make the runs in the order of the sheet. `RunID` matches the rows.
 
 ```matlab
 sheet = readtable("run_sheet.csv", TextType="string");
@@ -54,46 +53,67 @@ Runs in groups or blocks: also pass `WholePlots=plan.WholePlots` or
 ```matlab
 limits = [-Inf Inf; -Inf 1.2];   % one row [low high] per response
 best = patworks.doe.findBestSetting(model, Goals=["maximize" "limit"], ...
-    Limits=limits, Require="interval");   % the range of a new run keeps the limits
+    Limits=limits, Require="interval");   % range of a new run inside
 disp(best.Setting)
 region = patworks.doe.goalRegion(model, Limits=limits);   % room around it
-fprintf("Limits met in %.0f %% of the region\n", 100*region.RegionShare);
+disp(region.RegionShare)   % share of all settings that meet the limits
 newRuns = best.Predicted + [0.2 0.02; -0.3 0.01; 0.1 -0.03];   % replace by yours
 disp(patworks.doe.confirmRuns(model, best.Setting, newRuns, ResponseNames=["Yield" "Impurity"]))
 ```
 
-A plan with a limit on combinations: also pass
-`ConstraintFcn=plan.Region.ConstraintFcn` to `findBestSetting` and
-`goalRegion`. The model does not know that limit; without it the setting can
-be one you cannot run.
+A plan with a limit on combinations: also pass `Plan=plan` to both.
+The model does not know that limit.
+
+## Which run next?
+
+Choose before the first run. A plan (above) suits one bend per factor and
+many runs at once, or effects. Rounds suit few runs at a time, when only
+the best setting matters and ridges or several peaks are plausible.
+
+```matlab
+ask = {"Goals", "maximize", "ResponseUnits", "%", "WorthwhileGain", 2, "NumRuns", 3};
+next = patworks.doe.suggestRuns(factors, [], ask{:});   % first runs, spread evenly
+[rounds, sheet] = patworks.doe.addRuns(factors, next);
+sheet.Yield = 85 - 0.02*(sheet.Temperature - 66).^2 - 3*(sheet.pH - 6.8).^2;   % replace by yours
+sheets = {sheet};
+
+% After every round: the sheets (or files) of ALL rounds
+[soFar, ~, rounds] = patworks.doe.joinResults(rounds, sheets);
+next = patworks.doe.suggestRuns(rounds, soFar, ask{:});
+disp(next.Advice)   % what to do now
+if height(next.Settings) > 0
+    [rounds, sheet] = patworks.doe.addRuns(rounds, next);   % fill in, then sheets{end+1} = sheet
+end
+```
+
+No result will come? Write failed, skipped or withdrawn in `State`. Confirm
+at the end: `addRuns(rounds, repmat(next.Best.Setting, 3, 1), Type="confirmation")`.
 
 ## The same in windows
 
-`patworks.app.Experiment(factors)` plans and takes the results;
+`patworks.app.Experiment(factors)` plans and takes results;
 `patworks.app.ResponseSurface(plan, results)` finds and confirms the
-setting. A person decides there; scripts can drive them hidden:
+setting. Hidden, from a script:
 
 ```matlab
-app = patworks.app.Experiment(plan, Results=results, Visible="off");
-disp(app.Check)   % what the plan can show
-surface = analyse(app);   % Analyze results
+surface = patworks.app.ResponseSurface(plan, results, Visible="off");
 setGoal(surface, "Yield", Goal="maximize");
 setGoal(surface, "Impurity", Limits=[-Inf 1.2]);
 setRequire(surface, "interval");
 r = result(surface);   % Models, Analysis, Best, Setting, ...
 code = generateCode(surface);
 close(surface)
-close(app)
-eval(code);   % from plan and results: models, analysis, best, setting
+eval(code);
 isequal(best.Setting, r.Best.Setting)   % true
 ```
 
 ## Mistakes to avoid
 
-- Calling a predicted best setting a result: confirm it with new runs.
+- Calling a predicted best setting a result or "the optimum": confirm it.
+- Going in rounds where a plan would do; stopping because `Details.Gain`
+  is small (it only ranks runs); leaving out the sheets of earlier rounds.
 - With the default `Require="prediction"` a best setting often lies on a
   limit, and every second run there misses it.
-- `precision` is about the mean; a single run scatters more.
 - Repeated samples of one run are not repeated runs.
 
 Many factors: `Goal="screen"` first. Spectra as response: join them with

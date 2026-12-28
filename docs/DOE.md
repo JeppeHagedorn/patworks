@@ -4,7 +4,8 @@
 sheet, and tells you afterwards which factors matter, whether the model fits
 and where to run the process. It covers screening, response surfaces,
 mixtures, plans with few runs, factors that are hard to change and runs in
-blocks. Everything runs in base MATLAB; no design family needs another
+blocks. If you cannot plan all runs at once, it proposes the next ones from the
+results so far. Everything runs in base MATLAB; no design family needs another
 toolbox. The rule that matters most: **state the factors, their limits, the
 number of runs and the model before the first run, and analyse the runs the way
 they were actually made.**
@@ -25,7 +26,8 @@ Start with your situation, not with the name of a design.
 | Few runs, and interactions are possible but not certain | [Potential terms](#interactions-that-are-only-possible) | `Family="d-optimal", NumRuns=N, PotentialTerms="interactions"` |
 | A factor is slow or costly to change (temperature, column, coating) | [Split-plot](#a-factor-that-is-hard-to-change) | `Family="i-optimal", NumRuns=N, HardToChange="Temperature", NumWholePlots=7` |
 | The runs take several days or several lots of material | [Blocks](#runs-in-blocks) | add `Blocks=labels, BlockEffects="fixed"` |
-| Extend an experiment that is already done | [Extension](#extend-an-experiment) | `Family="i-optimal", NumRuns=N, ForcedRuns=oldRuns`, old and new runs in two blocks |
+| Extend an experiment that is already done, for a model with more terms | [Extension](#extend-an-experiment) | `Family="i-optimal", NumRuns=N, ForcedRuns=oldRuns`, old and new runs in two blocks |
+| Runs come one after another or in small rounds, and only the best setting matters | [Which run next?](#which-run-next) | no design: `patworks.doe.suggestRuns(factors, [], Goals="maximize")` |
 | No model yet: spread runs evenly, for example for calibration samples or a simulation | [Latin hypercube](#spread-the-runs-evenly) | `Family="latin-hypercube", NumRuns=N` |
 
 To choose among samples that you already have, use
@@ -49,7 +51,7 @@ What each function answers:
 | Which row of my own list of settings is best? | `patworks.doe.optimizeCandidates`, `patworks.doe.desirability` |
 | Where are all specifications met with 90 % probability? | `patworks.doe.designSpaceMC` |
 | Do new runs agree with the model? | `patworks.doe.confirmRuns(model, setting, y)` |
-| Which run next, from the results so far, and when to stop? | `patworks.doe.suggestRuns(plan, results, Goals=G)` |
+| [Which run next](#which-run-next), from the results so far, and when to stop? | `patworks.doe.suggestRuns(plan, results, Goals=G)` |
 | How do I add a round of runs to a plan that is under way? | `patworks.doe.addRuns(plan, newRuns)` |
 | What if the response has a ridge, a plateau or two peaks? | `patworks.doe.GaussianProcessModel(factors, runs, y)` |
 | Which spectrum belongs to which run? | `patworks.doe.joinSpectra` |
@@ -61,7 +63,9 @@ surface](APPS.md#response-surface) finds and checks the best setting. Both write
 the script of what you did.
 
 A usual path is to screen many factors, to fit a response surface in the two to
-four that matter, and to confirm the chosen setting with new runs.
+four that matter, and to confirm the chosen setting with new runs. If the runs come
+in small rounds anyway, or if a second-order model may not fit, go in rounds instead:
+[Which run next?](#which-run-next)
 
 ### Let PATworks suggest the design
 
@@ -187,6 +191,9 @@ and `demoExperimentalDesign` go through the same steps with more pictures;
 | Alias | Two effects that the runs cannot tell apart |
 | Block | A group of runs made under the same conditions, such as a day or a lot |
 | Whole plot | A group of runs made after a hard-to-change factor was set once |
+| Round | The runs that are made before anybody looks at the results again |
+| Recommended setting (*Best*) | The setting the model favours now. Not the run with the highest result, which may have been lucky |
+| Worthwhile gain | The smallest improvement that is worth more runs to you |
 | Power | The chance that the analysis finds an effect of a given size |
 
 ## Declare the factors
@@ -687,6 +694,14 @@ blockResult.Anova(:, ["RowType","Source","DF","SumSq","F","pValue"])
 
 ### Extend an experiment
 
+There are two ways, for two questions.
+
+- **More runs for a model with more terms.** Let `design` choose them around the runs
+  you have, as below.
+- **More runs of any kind**, such as the next round of `suggestRuns`, settings of
+  your own or confirmation runs: `addRuns` adds them to the plan. The old runs keep
+  their IDs, their order and their blocks, so sheets that are filled in stay valid.
+
 Suppose a small factorial with center points showed curvature. Keep its runs as
 `ForcedRuns` and let the search add the best new ones for the quadratic model.
 Something may have changed in the meantime, so the old and the new runs are two
@@ -698,16 +713,29 @@ start = patworks.doe.design(two, Family="full-factorial", CenterPoints=3, ...
 extended = patworks.doe.design(two, Family="i-optimal", Model="quadratic", NumRuns=13, ...
     ForcedRuns=start.PhysicalRuns, Blocks=repelem([1;2], [7;6]), BlockEffects="fixed", Seed=1);
 newRuns = extended.PhysicalRuns(extended.RunTypes == "design", :)
+[campaign, newSheet] = patworks.doe.addRuns(start, newRuns);
+newSheet(:, ["RunID","RoundNumber","Block","RunOrder","Temperature","pH"])
 ```
 
-The run order covers all runs; make only the new ones, in the order in which they
-appear on the run sheet of `extended`.
+`campaign` is the old plan with a second round. `newSheet` lists the six new runs in
+random order; `exportPlan(campaign, file, Rounds="last")` writes the same sheet to a
+file. Give `joinResults` the sheets of both rounds, and the results come back in the
+order of `campaign.PhysicalRuns`:
 
-Forced runs come first in `PhysicalRuns`, so the response for the analysis is
-`[oldY; newY]`, with `Blocks=extended.Blocks`. Both parts must be in standard
-order, not in the order of measurement: `oldY` follows `start.PhysicalRuns` and
-`newY` follows `newRuns`. The column `StandardOrder` of a run sheet gives the row
-of each run in its own plan; in `extended` the new runs are rows 8 to 13. A
+```matlab
+oldSheet = patworks.doe.planRunSheet(start);               % invented results again
+curved = @(s) 60 + 0.1*(s.Temperature - 50) - 0.01*(s.Temperature - 50).^2 - 2*(s.pH - 6).^2;
+oldSheet.Yield = curved(oldSheet) + 0.2*sin(5*oldSheet.RunOrder);
+newSheet.Yield = curved(newSheet) + 0.2*sin(5*newSheet.RunOrder) + 0.8;     % another day
+bothRounds = patworks.doe.joinResults(campaign, {oldSheet, newSheet});
+fuller = patworks.doe.fitResponseSurface(two, campaign.PhysicalRuns, bothRounds.Yield, ...
+    Model="quadratic", Blocks=campaign.Blocks);
+```
+
+`campaign.Model` stays the model of the first plan, so state the larger one in the
+fit. Without `addRuns` you can also analyse `extended` itself with
+`Blocks=extended.Blocks`. Its forced runs come first, so the response is
+`[oldY; newY]`, each part in standard order and not in the order of measurement. A
 response in the wrong order gives a wrong model and no error.
 
 If the first experiment had whole plots, give `WholePlots` labels for all runs,
@@ -981,9 +1009,9 @@ patworks.doe.confirmRuns(twoModels, choice.Setting, newRuns, ResponseNames=["Yie
   get the one that misses them least, with `AllLimitsMet=false`. Read `Scope`: it
   also names a response that no setting changes. Such a response does not count in
   `Desirability`, which is `NaN` when no response with a goal changes.
-- A plan with a limit on combinations: pass `ConstraintFcn=plan.Region.ConstraintFcn`
-  to `findBestSetting` and `goalRegion` too. The model does not know that limit, and
-  without it the setting can be one you cannot run. The window below does this for you.
+- A plan with a limit on combinations: pass `Plan=plan` to `findBestSetting` and
+  `goalRegion` too. The model does not know that limit, and without it the setting can
+  be one you cannot run. The window below does this for you.
 - `goalRegion` shows how much room there is: the part of a slice, and of all
   settings, where every limit is met. It is a statement about the fitted model and
   not a probability; [`designSpaceMC`](#where-are-all-specifications-met) gives that.
@@ -1048,6 +1076,348 @@ there are fewer residual degrees of freedom than responses, the draws are
 independent as well, with the warning `patworks:doe:IndependentResponses`. Models
 with whole plots or random blocks are not accepted.
 
+## Which run next?
+
+`suggestRuns` proposes the next runs from the results so far and says when it is
+reasonable to stop. You make a round of one or a few runs, add the results, and
+ask again. Behind it is a smooth model of the results
+([`GaussianProcessModel`](#use-the-smooth-model-by-itself)) that needs no formula.
+From the model it works out where a new run is likely to improve the best setting,
+and prefers those places. This is called *Bayesian optimisation*.
+
+### Plan, or one round after another?
+
+Decide this before the first run. Take a **plan for a second-order model**
+([`suggestDesign`](#let-patworks-suggest-the-design)) if
+
+- you can make at least 5 runs more than the model has terms, all at once (terms:
+  6, 10, 15, 21 and 28 for 2 to 6 continuous factors), and
+- you expect about one bend per factor, or you need the effects of the factors.
+
+Take **`suggestRuns`** if
+
+- runs come one after another or in small rounds anyway,
+- only the best setting matters, and
+- ridges, plateaus or several peaks are plausible.
+
+This is our judgement of a simulation study: 1,824 experiments on invented processes,
+with the same number of runs both ways, made with a research version of this method
+and without shifts between days. It is not a tested rule. The differences are in
+percent of the range of the response:
+
+| Invented process | Setting found after the last run |
+| --- | --- |
+| One bend per factor (second order) | Equal on the whole. With little scatter the plan is better by about half a percent |
+| Plateau, skewed response, one category | Rounds better by 1 to 2.5 % |
+| Curved ridge, two peaks | Rounds better by 12 to 26 %, but they can also end on the lower peak |
+| Single experiments | Rounds worse by more than 5 % in 7 of 100, better by more than 5 % in 31 of 100 |
+
+How often each case occurs among real processes nobody knows. A comparison on a
+real process, the pulping of wood on pilot scale with 15 runs each way, led to the
+same best setting and saved no runs (Rummukainen et al. 2024). Rounds also take
+waiting time, which is in none of these numbers. And they do not give you
+everything that a plan gives: no effects, no test of lack of fit, no good model of
+the whole region, because the runs crowd near the best setting, and no evidence
+for a design space.
+
+**If you already have the results of such a plan**, look at the predicted R² of
+the second-order model (`Statistics` of `analyze`). Above 0.9 use
+[`findBestSetting`](#choose-a-setting) and confirm. From 0.8 to 0.9 this is also
+acceptable if nothing suggests a second peak. Below 0.8 go on in rounds from the
+runs you have. These bounds were read off one table of the study. They do not hold
+for runs that `suggestRuns` has placed.
+
+If you start from nothing and want to go in rounds, let `suggestRuns` choose the
+first runs too. They are spread evenly, which suits a search better than the
+corners and center points of a classical plan.
+
+### The loop
+
+A round can take days, so the work is saved in between. This part is done once:
+
+```matlab
+% Once
+factors = patworks.doe.FactorSchema(["Temperature" "pH" "Time"], Bounds=[40 80; 5 8; 20 60]);
+names = ["Yield" "Impurity"];
+ask = {"Goals", ["maximize" "limit"], "Limits", [-Inf Inf; -Inf 1.3], "WorthwhileGain", 1, ...
+    "ResponseUnits", ["%" "mg/L"], "NumRuns", 3};
+next = patworks.doe.suggestRuns(factors, [], ask{:});                  % 8 first runs
+plan = patworks.doe.addRuns(factors, next);
+patworks.doe.exportPlan(plan, "round1.csv", ResponseNames=names);
+save("study.mat", "plan", "names", "ask")
+```
+
+Make the runs in the order of the sheet, type the results into it and save it. To
+try the loop without a laboratory, let an invented process fill in the newest sheet:
+
+```matlab
+% Instead of a laboratory: an invented process with small run-to-run errors.
+newest = "round" + max(plan.RoundNumber) + ".csv";
+filled = readtable(newest, TextType="string");
+t = filled.Temperature - 62;
+p = filled.pH - 6.4;
+m = filled.Time - 40;
+wobble = 0.3*sin(97*t + 31*p + 7*m);
+filled.Yield = round(90 - 0.03*t.^2 - 6*p.^2 - 0.01*m.^2 - 0.05*t.*p + wobble, 1);
+filled.Impurity = round(1.08 + 0.02*t + 0.012*m + 0.05*wobble, 2);
+writetable(filled, newest);
+```
+
+This part is the same after every round. Keep it as a script:
+
+```matlab
+% After every round, when the results are in the sheet
+load("study.mat")
+files = "round" + (1:max(plan.RoundNumber)) + ".csv";
+[results, ~, plan] = patworks.doe.joinResults(plan, files);
+next = patworks.doe.suggestRuns(plan, results, ask{:});
+disp(next.Advice)
+if height(next.Settings) > 0                                           % none with "wait", "stop", "budget"
+    plan = patworks.doe.addRuns(plan, next);
+    file = "round" + max(plan.RoundNumber) + ".csv";
+    patworks.doe.exportPlan(plan, file, ResponseNames=names, Rounds="last");
+end
+save("study.mat", "plan", "names", "ask")
+```
+
+`next.Advice` says what to do now. It begins with the action: make these runs, add
+the missing results first, stop, or confirm. `next.Settings` are the runs,
+`next.Details` says for each why it is proposed, and `next.Best.Setting` is the
+setting recommended now. You may change `next.Settings` before `addRuns`, for
+instance to a value that your equipment can really hold. If you run the script
+twice without new results it only says "wait", so no harm is done.
+
+Run the last two blocks in turn to see how such an experiment develops. In one
+simulated experiment on this process, with shifts between the days, the chance that
+nothing better by more than 1 percentage point was left went like this over six
+rounds: 12, 26, 62, 83, 96 and 98 %. After the sixth the advice was to stop. Your
+numbers will differ. The advice may add that a second-order model describes the runs
+as well; for this invented process that is true.
+
+When the advice is to stop, or your runs are used up, make new runs at the
+recommended setting:
+
+```matlab
+% After "stop"
+plan = patworks.doe.addRuns(plan, repmat(next.Best.Setting, 3, 1), Type="confirmation");
+patworks.doe.exportPlan(plan, "round" + max(plan.RoundNumber) + ".csv", ResponseNames=names, Rounds="last");
+save("study.mat", "plan", "names", "ask")
+```
+
+Add their results and run the script once more. It compares their average with the
+range that the model of the earlier runs gave (`next.Confirmation`), checks the
+limits, and says whether you can use the setting.
+
+- **Runs per round.** `NumRuns=1` is the default. One run at a time finds a slightly
+  better setting for the same total number; the price of rounds of 3 to 5 was about
+  half a percent of the range in the study. Take what suits your laboratory.
+- **Runs you can afford.** `MaxRuns=20` counts all runs, also waiting and failed
+  ones. The first runs then take at most about half of it, and at the end the
+  status is `"budget"`.
+- **Units and names** go into the texts only. A response in `%` is spoken of in
+  percentage points.
+- **Time.** A call takes from a few seconds to a minute. The same data give the same
+  answer.
+
+#### A plan you already have
+
+A plan of `design` with results is continued the same way. It has no rounds yet, so
+its first pass reads its own sheet. After that the script above runs unchanged:
+
+<!-- not run: a template for a plan of your own -->
+```matlab
+[results, ~, plan] = patworks.doe.joinResults(plan, "round1.csv");      % its own sheet, filled in
+next = patworks.doe.suggestRuns(plan, results, ask{:});
+```
+
+Then the `if` block and `save` as in the script; `addRuns` makes round 2.
+
+#### Runs from a spreadsheet
+
+Runs that were made without a plan are put into one first. Read them with
+`readtable`; the table for `addRuns` has the columns of the factors only:
+
+```matlab
+earlier = table([42; 75; 58; 47; 70; 63], [5.4; 7.6; 6.5; 7.2; 5.6; 7.8], ...
+    [61.2; 66.0; 88.9; 71.5; 80.1; 77.4], VariableNames=["Temperature" "pH" "Yield"]);
+process = patworks.doe.FactorSchema(["Temperature" "pH"], Bounds=[40 80; 5 8]);
+record = patworks.doe.addRuns(process, earlier(:, process.Names), ...
+    Block=[1; 1; 1; 2; 2; 2], Randomize=false);                        % made on two days
+soFar = table(record.RunIDs, earlier.Yield, VariableNames=["RunID" "Yield"]);
+continued = patworks.doe.suggestRuns(record, soFar, Goals="maximize", ResponseUnits="%");
+continued.Advice
+record = patworks.doe.addRuns(record, continued);
+```
+
+At least 5 results are needed, or one more than there are factors if that is more.
+If there are fewer, the advice says how many runs to make first.
+
+### What happened to a run
+
+An empty cell in a result column can mean several things. Say which in the column
+`State` of the sheet, and the reason in `Note`:
+
+| `State` | Meaning | What follows |
+| --- | --- | --- |
+| empty | Not made yet, or not measured yet: the run is *waiting* | No new run is placed close to it. It counts in `MaxRuns` |
+| `failed` | Made, but it gave nothing usable at this setting: a clogged filter, a solid block | Nothing closer than 2 % of the range is proposed or recommended. It counts in `MaxRuns` |
+| `withdrawn` | Made, but the result is known to be wrong, such as a mixed-up sample | The number is not used, also if it stands in the sheet. The setting may be recommended |
+| `skipped` | Not made and will not be, or lost for a reason that has nothing to do with the setting | Its place is free again |
+
+- Do you want more runs while others are still being measured? `IgnoreAdvice=true`
+  returns runs although the advice is to wait.
+- A failed run teaches the model nothing about *why* it failed. If you know the
+  reason, give it as a condition (`ConstraintFcn`).
+- Do not withdraw a result only because it surprises you. It may be the
+  improvement you are looking for. Repeat the run.
+- If you had to use another setting than planned, write the setting that was used
+  into the sheet. `joinResults` tells you, keeps both (`plan.PhysicalRuns` and
+  `plan.MadeRuns`), and the model takes the one that was used.
+- Keep the sheets of all rounds and give all of them to `joinResults`. If one is
+  left out, `suggestRuns` stops with `patworks:doe:ResultsMissing`.
+
+### Days
+
+Every round becomes a block of its own, and the model allows for a shift between
+blocks that is the same for all settings. In simulations with shifts of 20 % of the
+range this made the final setting better by 3 to 4 % of the range; without any shift it
+did no harm. If a round is made under the same conditions as the one before, for
+instance on the same day, say so: `addRuns(plan, next, Block=plan.Blocks(end))`.
+With `Blocks="none"` in `suggestRuns` there are no shifts at all. A day that changes
+the shape of the response, not only its level, is not caught.
+
+A hard-to-change factor can be kept for a round: `Hold=struct("Temperature", 60)`
+proposes runs at 60 °C only, while the recommended setting still refers to the
+whole region. This is no split-plot analysis, and plans with whole plots are
+refused.
+
+If you fit a second-order model to such runs, pass `Blocks=plan.Blocks` to
+`fitResponseSurface`. With fixed blocks, a block of a single run adds nothing to the
+other terms. Use `BlockEffects="random"` then, or leave the blocks out if
+`next.ModelCheck.BlockSD` is small.
+
+### Limits and chances
+
+The recommended setting has the best expected value among those that keep all limits
+with a chance of at least 80 %. Two chances are reported:
+
+- `next.Best.LimitChance`: that the *average* of many runs at the setting keeps the
+  limits. This is the 80 %.
+- `next.Best.NewRunLimitChance`: that one new run keeps them. For a product where
+  every batch must pass, this is the number to look at.
+
+`LimitChance=0.95` asks for a safer setting, which usually costs something in the
+goal. Both numbers are calculated from the model, so the confirmation runs have to
+show that the limits are kept. Several limited responses count as independent of
+each other.
+
+- **A wished value.** If 90 % yield is good enough, make it a limit:
+  `Goals="limit", Limits=[90 Inf]`. The search then looks for a setting that
+  reaches it safely.
+- **Scores**, such as taste from 0 to 5, are allowed. A range can pass the end of
+  the scale; read it as cut off there. Do not give the ends of the scale as limits.
+- **A response over several orders of magnitude**: give its logarithm, and the
+  logarithm of the limits and of the worthwhile gain.
+- **A score made from several measurements**: calculate it in MATLAB and add it as a
+  column of its own. If the parts have limits of their own, keep them as separate
+  responses.
+
+### When to stop
+
+Name the smallest improvement that is worth more runs to you, in the unit of the
+response: `WorthwhileGain=1`. It is a decision about cost and not about statistics.
+The advice to stop comes when the model gives at least a 95 % chance that no
+setting is better than the recommended one by more than this gain, in two rounds
+in a row. Without the option the chance is still shown, in `next.Stop.Chance`, but
+nobody advises you to stop.
+
+**It is a judgement of the model and not a proof.** No model sees a peak that no
+run has come near. How often such a stop was wrong in simulations, for a gain of
+10 % of the range and without limits:
+
+| Runs | Wrong stops |
+| --- | --- |
+| Rounds of 3 with a [gap run](#one-run-of-the-round-for-the-largest-gap) in every round | fewer than 5 of 100 |
+| Other rounds, and one run at a time | 5 to 10 of 100 |
+
+Nearly all wrong stops had missed a second peak, and then by a lot: typically by a
+quarter of the range or more. Among processes with two peaks and no gap run, about
+20 to 40 of 100 stops were wrong. So if a second peak is plausible in your process,
+make a few runs far from the recommended setting before you stop. `addRuns` takes a
+table with settings of your own.
+
+- **The advice often does not come.** In half to two thirds of the simulated
+  experiments the runs were used up first. With a gain smaller than the scatter of
+  one run it hardly ever comes. Then `MaxRuns` ends the work, and the chance tells
+  you what you leave open.
+- `Details.Gain` is the improvement expected from a run. It ranks the runs of a
+  round. Do not stop because it is small.
+- **With a limit** on another response, 2 of 64 stops were wrong by more than the
+  gain, and at 8 of 64 the recommended setting broke the limit by more than 1 % of the
+  range. Look at the limited response in the confirmation runs too.
+- The advice is given only where it was tested: one response to maximise or
+  minimise, limits on at most one other response, up to 6 factors, and up to 3 with
+  a limit. With several goals or a target you see the chance and decide yourself.
+- The advice is also held back while the model predicts the runs no better than
+  their average, or was wrong about the results of 3 of the last 6 rounds.
+
+### One run of the round for the largest gap
+
+The runs that promise most crowd near the best setting found so far. A second peak
+elsewhere then stays unseen. So in a round of 3 or more runs the last one is placed
+where it fills the largest gap between all runs so far. Its `Kind` in
+`next.Details` is `"spread"`. It is often a poor run by itself; that is its job.
+
+This applies to one response to maximise or minimise without limits, the case that
+was tested. We simulated 756 experiments with rounds of 3, each with and without it:
+about 1 of 100 stops was wrong with the gap run and about 5 of 100 without. An experiment needed about one
+run more before it stopped. On ridges and on surfaces with one peak the setting
+found was not measurably worse. `GapRun=false` switches it off. With limits, a
+target, several goals, or rounds of one or two runs there is no gap run, because
+this was not tested; there make some runs of your own.
+
+The idea of spending a part of each round on spreading out comes from
+[ProcessOptimizer](https://doi.org/10.1021/acs.jcim.4c02240) (Bertelsen et al. 2025)
+and from [Brownie Bee](https://browniebee.io/), a web page built on it for people who
+do not write code. The rule for where the run goes, and when, is our own.
+
+### Use the smooth model by itself
+
+`next.Model` is the fitted model. `patworks.doe.GaussianProcessModel(factors, runs, y)`
+fits the same model without suggestions, for instance to a finished plan with a
+clear lack of fit. It predicts like a response surface model, and `findBestSetting`,
+`goalRegion` and `confirmRuns` accept it:
+
+```matlab
+smooth = continued.Model;
+[expected, lower, upper] = smooth.predict(continued.Best.Setting, Interval="prediction");
+smooth.LengthScales                                % short: the response changes fast
+smooth.LeaveOneOut.R2                              % each run predicted from the others
+```
+
+With few and noisy runs its ranges are somewhat too narrow: ranges of 95 % held the
+true value in 86 to 92 % of the simulated cases. `next.ModelCheck` compares its
+error on left-out runs with that of a second-order model, once there are at least 5
+runs more than terms. `QuadraticServes="yes"` means that the simpler model serves as
+well. "no" is weak evidence: with noisy runs placed by `suggestRuns`, most processes
+that truly are of second order get it too.
+
+### What `suggestRuns` does not do
+
+- It does not search for a curve of trade-offs between two goals. State goals,
+  limits and `Importance` instead, as for `findBestSetting`.
+- It does not take plans with whole plots, noise that grows with the level, costs
+  that differ between runs, or data from a related process.
+- It removes no doubtful result. It names the run, and you decide.
+- Simulated were 2 to 6 factors, 5 to 36 runs, one or two responses and one category
+  with three labels. More is allowed but was not tested.
+- There is nothing to set for the search itself, such as how much to explore.
+
+The lesson [Coffee, one round after another](../examples/learn/experimentalOptimization.m)
+goes through a whole experiment and gives the same number of runs to a plan.
+`demoNextRuns` shows one process where a plan serves as well and one where it does
+not.
+
 ## Run sheets, records and spectra
 
 `exportPlan` writes the run sheet. With `ResponseNames` it adds an empty column for
@@ -1067,11 +1437,20 @@ delete(sheetFile)
 It accepts decimal points and decimal commas and refuses a number that can be read
 in two ways, naming the run and the column. An empty cell means not measured.
 
+An experiment in [rounds](#which-run-next) has one sheet per round.
+`exportPlan(plan, file, Rounds="last")` writes the new runs only, and
+`joinResults(plan, files)` reads all sheets together. Such sheets have three more
+columns: `RoundNumber`, `State` ([what happened to the run](#what-happened-to-a-run))
+and `Note`. If two sheets give different values for one run, `joinResults` stops and
+names them. `Conflicts="last"` takes the later one instead, which is the way to
+correct a value in a new file. The third output is the plan with the state of every
+run and the settings that were really used (`MadeRuns`).
+
 ```matlab
-patworks.doe.exportPlan(plan, "run_sheet.csv");    % for the laboratory
-patworks.doe.exportPlan(plan, "plan_record.json"); % how the plan was made
-spectra = sheet.Yield.*exp(-((1:50) - 25).^2/50);  % invented, in execution order
-[X, association] = patworks.doe.joinSpectra(plan, sheet.RunID, spectra);
+patworks.doe.exportPlan(climatePlan, "run_sheet.csv");    % for the laboratory
+patworks.doe.exportPlan(climatePlan, "plan_record.json"); % how the plan was made
+spectra = filled.Yield.*exp(-((1:50) - 25).^2/50);        % invented, in execution order
+[X, association] = patworks.doe.joinSpectra(climatePlan, filled.RunID, spectra);
 size(X)                                            % one row per run, standard order
 ```
 
@@ -1114,6 +1493,7 @@ no model for repeated measures. `demoASCADesign` shows the plots.
 
 ## Limits, and what is not offered
 
+- What `suggestRuns` leaves out is listed [there](#what-suggestruns-does-not-do).
 - A plan is good for the model you state. If the truth is more complicated, only
   extra runs, center points and the test of lack of fit can show it.
 - Optimal plans come from a search with several starts, without a proof that they
@@ -1192,6 +1572,22 @@ Designs:
   numbers and sizes of whole plots. *Technometrics* 45, 235–245.
 - Jones, B. and Goos, P. (2012). I-optimal versus D-optimal split-plot response
   surface designs. *J. Quality Technology* 44, 85–101.
+
+Runs one after another:
+
+- Letham, B., Karrer, B., Ottoni, G. and Bakshy, E. (2019). Constrained Bayesian
+  optimization with noisy experiments. *Bayesian Analysis* 14, 495–519.
+- Ament, S. et al. (2023). Unexpected improvements to expected improvement for
+  Bayesian optimization. *Advances in Neural Information Processing Systems* 36.
+- Rasmussen, C.E. and Williams, C.K.I. (2006). *Gaussian Processes for Machine
+  Learning*. MIT Press.
+- Bertelsen, S., Carlsen, S., Furbo, S., Nielsen, M.B., Obdrup, A. and Taaning, R.
+  (2025). ProcessOptimizer, an open-source Python package for easy optimization of
+  real-world processes using Bayesian optimization: showcase of features and example
+  of use. *J. Chem. Inf. Model.* 65, 1702–1707. Related work: a similar tool in
+  Python, on which the web page Brownie Bee is built.
+- Rummukainen, H. et al. (2024). Traditional or adaptive design of experiments? A
+  pilot-scale comparison on wood delignification. *Heliyon* 10, e24484.
 
 Analysis:
 

@@ -26,7 +26,7 @@ Never open `scripts` (tooling, not help).
 | PLS-DA classifier, instrument transfer, monitoring | [advanced](references/advanced.md) |
 | HTML report; save or hand over a model for MATLAB | [reporting](references/reporting.md) |
 | Export a model as Python or Java code to predict without MATLAB | [exporting](references/exporting.md) |
-| Plan an experiment (DoE); response surface, best factor settings | [experiments](references/experiments.md) |
+| Plan an experiment (DoE); response surface, best factor settings; which run next, when to stop | [experiments](references/experiments.md) |
 | Data or preprocessing windows, headless | [apps](references/apps.md) |
 | Model, split, variable, classifier, PCA or Compare windows | [apps-modelling](references/apps-modelling.md) |
 | Workbench; Diagnostics, Validation or Predict window; new data | [apps-workflow](references/apps-workflow.md) |

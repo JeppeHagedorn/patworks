@@ -41,7 +41,9 @@ written in MATLAB from end to end and runs in base MATLAB R2026b.
   predict and which effects it can detect. It then analyses the results, finds
   the best setting within your limits and compares it with new runs. Factors
   that are hard to change, blocks and mixtures are part of the plan and of the
-  analysis. Two windows do the same without code.
+  analysis. Two windows do the same without code. If runs come in small rounds,
+  `suggestRuns` proposes the next ones from the results so far and says when it is
+  reasonable to stop. The guide says when a plan serves you as well or better.
 - **Plain data layout.** Samples in rows, variables in columns, 1-based
   indices throughout. `SpectralData` carries the axis, responses and sample
   table with the spectra.
@@ -116,7 +118,7 @@ follows one calibration from reportable units to handover.
 | Calibration transfer and adaptation | `DirectStandardization`, `PiecewiseDirectStandardization`, `SpectralSpaceTransform`, `TransferOrthogonalProjection`, `DomainInvariantPLS`, `kernelTwoSampleTest` | [Calibration transfer](docs/CALIBRATION_TRANSFER.md) |
 | Monitoring | `ResidualControlChart` (EWMA, CUSUM), `BatchMonitor`, `movingBlockSD`, `variogram`, `replayReferenceRun`, `kalmanFilter`, `kalmanModel`, `alignMeasurements` | [Monitoring](docs/MONITORING.md) |
 | Multiway | `PARAFAC`, `Tucker`, `NPLS`, `MultiwayPCA`, `MLPCA` | [Models](docs/MODELS.md) |
-| Design of experiments | `doe.suggestDesign`, `doe.design` (full and fractional factorial, Plackett-Burman, definitive screening, central composite, Box-Behnken, mixture, Latin hypercube, D- and I-optimal; also split-plot and in blocks), `predictionError`, `designPower`, `aliasMatrix`, `joinResults`, `fitResponseSurface` with analysis of variance, `findBestSetting`, `goalRegion`, `confirmRuns`, `designSpaceMC`, `asca` | [Design of experiments](docs/DOE.md) |
+| Design of experiments | `doe.suggestDesign`, `doe.design` (full and fractional factorial, Plackett-Burman, definitive screening, central composite, Box-Behnken, mixture, Latin hypercube, D- and I-optimal; also split-plot and in blocks), `predictionError`, `designPower`, `aliasMatrix`, `joinResults`, `fitResponseSurface` with analysis of variance, `findBestSetting`, `goalRegion`, `confirmRuns`, `designSpaceMC`, `asca`; in rounds: `suggestRuns`, `addRuns`, `GaussianProcessModel` | [Design of experiments](docs/DOE.md) |
 | Detection and hyperspectral | `iterativeTargetDetection`, `StreamingRX`, `fitNetAnalyteSignal`, `spectralSimilarity` | [Target detection](docs/TARGET_DETECTION.md), [Detection performance](docs/DETECTION_PERFORMANCE.md) |
 | I/O and datasets | `readOPUS`, `readSPC`, `readJCAMP`, `readTable`, `SpectralData`; eight bundled studies (`beer`, `corn`, `tablets`, `barley`, `straw`, `glucose`, `dorrit`, `iris`) | [Data](docs/DATA.md) |
 | Use without MATLAB | `exportModel` and `exportBundle` write a fitted pipeline as plain Python and Java, with T², Q and leverage limits and programs that check it against MATLAB | [Handoff](docs/HANDOFF_EXPANSION.md) |
