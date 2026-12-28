@@ -14,6 +14,7 @@ variables (components), e a residual (predicted − observed), h leverage.
 | RMSEC, RMSECV, RMSEP, SEP, bias | `crossValidate`, `regressionStatistics`, reports | [Errors and statistics](#errors-and-statistics) |
 | MCC, McNemar | classifier validation | [Classification](#classification) |
 | Venetian, contiguous, grouped, nested | `makeSplits`, the CV scheme window | [Cross-validation](#cross-validation) |
+| Round, waiting run, expected improvement, worthwhile gain | `suggestRuns`, `addRuns`, run sheets | [Experiments in rounds](#experiments-in-rounds) |
 | Recipe, curation, scan key, cohort | `Pipeline`, `Curation`, `SpectralData` | [PATworks data and workflow](#patworks-data-and-workflow) |
 | Hand-off, stale stage, Restore | the app windows and the Workbench | [Apps and the Workbench](#apps-and-the-workbench) |
 
@@ -193,6 +194,45 @@ tuning repeated inside each outer training set.
 
 **Test set.** Samples kept out of every choice and predicted once at the
 end (`Role` "test" in the bundled studies). [Validation](VALIDATION.md#choose-a-test-set)
+
+## Experiments in rounds
+
+The words of plans (factor, block, center point, lack of fit) are in the
+[guide to experiments](DOE.md#words-used-in-this-guide).
+
+**Bayesian optimisation.** Choosing the next experiments from a model of the
+results so far, where they are likely to improve the best setting.
+`patworks.doe.suggestRuns`. [Which run next?](DOE.md#which-run-next)
+
+**Gaussian process.** A smooth model without a stated formula: settings that are
+close to each other give similar results, and how close is learned from the data.
+It gives a prediction and its uncertainty everywhere; far from all runs it is
+unsure. `patworks.doe.GaussianProcessModel` for experiments,
+`patworks.regression.GaussianProcess` for calibrations.
+[Smooth model](DOE.md#use-the-smooth-model-by-itself)
+
+**Expected improvement.** By how much a new run is expected to beat the best
+setting so far, on average, a worse result counting as zero. High where the
+model expects a good result and where it knows little. `suggestRuns` uses a form
+for noisy results and shows it as `Details.Gain`. It ranks runs; it is no rule for
+stopping. [Which run next?](DOE.md#the-loop)
+
+**Waiting run.** A run that is planned or made but has no result yet (also called
+a *pending* run). No new run is proposed close to it.
+[What happened to a run](DOE.md#what-happened-to-a-run)
+
+**Gap run.** The last run of a round of three or more. It goes into the largest gap
+between all runs so far, in case there is a second peak (`Kind` is `"spread"`).
+[Largest gap](DOE.md#one-run-of-the-round-for-the-largest-gap)
+
+**Worthwhile gain.** The smallest improvement that is worth more runs to you, in
+the unit of the response. A decision about cost, not a statistic. Advice to stop
+needs it (`WorthwhileGain`). [When to stop](DOE.md#when-to-stop)
+
+**Recommended setting (Best).** The setting that the model favours now, among those
+that keep all limits with the chance you ask for. It is a prediction until new runs
+confirm it, and not the run with the highest result.
+[Limits and chances](DOE.md#limits-and-chances)
 
 ## PATworks data and workflow
 
