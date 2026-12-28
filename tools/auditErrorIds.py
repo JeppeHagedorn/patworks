@@ -29,7 +29,8 @@ AREA RULE
 ---------
 * ``+patworks/+<ns>/**`` (including ``+<ns>/+internal``) raises
   ``patworks:<ns>:<Reason>``.
-* Root classes: ``Pipeline`` -> ``pipeline``, ``SpectralData`` -> ``data``.
+* Root files: ``Pipeline`` -> ``pipeline``, ``SpectralData`` -> ``data``,
+  ``version`` -> ``version`` (``ROOT_AREA``).
 * Cross-cutting areas, allowed in every namespace:
   ``estimator`` (the fit contract shared by every estimator and transformer:
   ``NotFitted``, ``FeatureMismatch``, ``MissingResponses``), ``data`` (input
@@ -65,7 +66,7 @@ CORE_REASONS = {"NotFitted", "FeatureMismatch", "MissingResponses"}
 
 # Root-level files (+patworks/<File>.m).
 ROOT_AREA = {"Curation": "curation", "Pipeline": "pipeline", "SpectralData": "data",
-             "Transformer": "estimator"}
+             "Transformer": "estimator", "version": "version"}
 
 # Shared helpers in +patworks/+internal: area of the concern they check.
 FILE_AREA = {

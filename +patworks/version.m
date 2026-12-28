@@ -6,14 +6,17 @@ function value = version()
     %   records the same value in its provenance section.
     %
     %   The value is the "Version" line of the package's Contents.m, the
-    %   same text that ver and the toolbox installer show; "unknown" when
-    %   that file cannot be read.
+    %   same text that ver and the toolbox installer show. When that file is
+    %   missing or empty the value is "unknown" and the function warns, once
+    %   per session (patworks:version:Unreadable): the copy is then damaged,
+    %   and other files may be empty too. patworks.doctor checks some of them.
     %
     %   Example:
     %       provenance = struct("PATworks", patworks.version, "MATLAB", string(version));
     %       disp(provenance)
     %
-    %   See also patworks.setup, patworks.report.calibration, version
+    %   See also patworks.setup, patworks.doctor, patworks.report.calibration, version
+    persistent hasWarned
     value = "unknown";
     contents = fullfile(fileparts(mfilename('fullpath')), 'Contents.m');
     if isfile(contents)
@@ -21,5 +24,12 @@ function value = version()
         if ~isempty(tokens)
             value = string(tokens{1});
         end
+    end
+    if value == "unknown" && isempty(hasWarned)
+        hasWarned = true;
+        warning('patworks:version:Unreadable', ...
+            ['PATworks cannot read its version from Contents.m in %s. This copy of the toolbox ' ...
+            'seems damaged, and other files may be empty too. Copy or install the toolbox again.'], ...
+            fileparts(contents));
     end
 end

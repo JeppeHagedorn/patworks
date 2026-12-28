@@ -4,6 +4,9 @@ function report = doctor(options)
     %   search path for package roots. Providers records where a few core
     %   functions and two optional Learn examples resolve. When two copies are
     %   present, even a single missing helper can come from the other copy.
+    %   DamagedFiles lists those of these files that are empty in this copy,
+    %   and Contents.m when it is missing or states no version. Status is then
+    %   "incomplete": copy or install the toolbox again.
     %
     %   With no output, doctor prints the result and a suggested next step.
     %   It does not change folders, the path, installation or preferences.
@@ -42,6 +45,7 @@ function report = doctor(options)
     if options.IncludePaths
         rootInfo.Folder = roots;
     end
+    contents = "+patworks/Contents.m";
     names = ["patworks.version";"patworks.Pipeline";"patworks.regression.PLS"; ...
         "patworks.decomposition.PCA";"patworks.io.FeatureSchema"; ...
         "patworks.internal.parallelPlan";"patworks.metrics.rpd"; ...
@@ -73,7 +77,11 @@ function report = doctor(options)
     if options.IncludePaths
         providers.ResolvedFile = resolved;
     end
-    if isempty(primary) || any(~expected & provider~="missing")
+    damaged = damagedFiles(owningRoot,contents,files);
+    if ~isempty(damaged)
+        status = "incomplete";
+        action = "Files of this copy are empty or damaged (DamagedFiles). Copy or install the toolbox again; others may be empty too.";
+    elseif isempty(primary) || any(~expected & provider~="missing")
         status = "mixed-providers";
         action = "Inspect Providers, then start a fresh session with one PATworks root and its matching examples.";
     elseif any(~optional & provider=="missing")
@@ -87,9 +95,11 @@ function report = doctor(options)
         action = "Core providers resolve to one root.";
     end
     report = struct('Status',status,'Action',action,'RootCount',numel(roots), ...
-        'Roots',rootInfo,'Providers',providers,'LearnAvailable',expected(end));
+        'Roots',rootInfo,'Providers',providers,'DamagedFiles',damaged, ...
+        'LearnAvailable',expected(end));
     if nargout==0
         fprintf('PATworks %s (%d roots)\n%s\n',status,numel(roots),action);
+        for file = reshape(damaged,1,[]), fprintf('  %s\n',file); end
         if options.IncludePaths
             disp(rootInfo)
         end
@@ -101,6 +111,25 @@ function report = doctor(options)
         end
         clear report   % printed already; do not also display it as ans
     end
+end
+
+function damaged = damagedFiles(root,contents,files)
+    % Files of the copy in ROOT without content, as names relative to it.
+    % CONTENTS must also exist and state a version, as patworks.version reads it.
+    damaged = strings(0,1);
+    if isempty(regexp(textOf(root,contents),'Version\s+\S+','once'))
+        damaged = contents;
+    end
+    for file = reshape(files,1,[])
+        if isfile(fullfile(root,file)) && ~any(textOf(root,file)>' ')
+            damaged(end+1,1) = file; %#ok<AGROW>
+        end
+    end
+end
+
+function text = textOf(root,file)
+    text = '';
+    if isfile(fullfile(root,file)), text = fileread(fullfile(root,file)); end
 end
 
 function value = keys(value)

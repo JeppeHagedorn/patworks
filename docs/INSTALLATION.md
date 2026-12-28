@@ -199,6 +199,12 @@ be present without supplying any of the sampled functions. The diagnostic
 leaves your path untouched. The optional Learn folder may be absent from a
 source-only setup.
 
+The status `incomplete` means that files are missing or empty, for example
+after a copy to MATLAB Drive that was interrupted. `h.DamagedFiles` names the
+empty ones among the files it checks. Copy or install the whole toolbox again:
+other files may be empty too. In such a copy `patworks.version` returns
+`"unknown"` and warns once per session.
+
 ```matlab
 patworks.version                          % for example "1.3.0"
 which('patworks.Pipeline', '-all')        % the copy MATLAB runs
