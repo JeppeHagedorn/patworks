@@ -233,6 +233,9 @@ function next = suggestRuns(experiment, results, options)
             mustBeGreaterThan(options.Confidence, 0), mustBeLessThan(options.Confidence, 1)} = 0.95
         options.ProgressFcn = []
     end
+    if ~isempty(options.ProgressFcn) && ~isa(options.ProgressFcn, 'function_handle')
+        error('patworks:doe:ProgressFcn', 'ProgressFcn must be a function handle.');
+    end
     % What was asked, and what is there. "record" holds one row per run.
     record = recordOf(experiment, options);
     schema = record.Schema;
@@ -627,7 +630,8 @@ end
 
 function text = givenText(text, name)
     if isequal(text, []), text = strings(1, 0); end
-    if ~(ischar(text) || isstring(text) || iscellstr(text)) || any(ismissing(string(text)))
+    if ~(ischar(text) || isstring(text) || iscellstr(text)) || ...
+            ~(isvector(text) || isempty(text)) || any(ismissing(string(text)))
         error('patworks:doe:ResponseSize', '%s must be text, one per response.', name);
     end
     text = reshape(string(text), 1, []);

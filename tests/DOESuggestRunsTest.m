@@ -363,6 +363,9 @@ classdef DOESuggestRunsTest < matlab.unittest.TestCase
             testCase.verifyError(@() suggest(plan, yield, Blocks=1:3), 'patworks:doe:Blocks');
             testCase.verifyError(@() suggest(plan, yield, ConstraintFcn="pH > 6"), 'patworks:doe:Constraint');
             testCase.verifyError(@() patworks.doe.suggestRuns(plan, yield), 'patworks:doe:GoalSettings');
+            testCase.verifyError(@() suggest(plan.Schema, [], ProgressFcn=42), 'patworks:doe:ProgressFcn');
+            testCase.verifyError(@() suggest(plan.Schema, [], ResponseNames=["A" "B"; "C" "D"]), ...
+                'patworks:doe:ResponseSize');
 
             % A result that was there before is missing: a sheet was left out.
             plan.RunStates = repmat("made", 9, 1);
